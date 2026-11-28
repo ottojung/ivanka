@@ -89,7 +89,13 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
         bound, pilot, "pilot", provenance_root)
 
 
-def balanced_pending(plan, pending, remap_state=None):
+class _Pending(list):
+    """Pending arms plus per-run remap state, without changing call arity."""
+
+    remap_state = None
+
+
+def balanced_pending(plan, pending):
     """Yield remap arms at highest PX priority, with ordinary fallback.
 
     Remap stays first while it succeeds. Ordinary arms are interleaved ONLY
@@ -99,7 +105,13 @@ def balanced_pending(plan, pending, remap_state=None):
     newly granted alias is never permanently skipped. Ordinary arm order and
     fairness are unchanged.
     """
-    state = {} if remap_state is None else remap_state
+    state = getattr(pending, "remap_state", None)
+    if state is None:
+        state = {}
+        try:
+            pending.remap_state = state
+        except AttributeError:
+            pass
     deferred = state.setdefault("deferred_aliases", set())
     state.setdefault("remap_deferred", False)
     remap_queue = deque(arm for arm in pending
@@ -162,11 +174,12 @@ class BackgroundSupervisor:
         for tool in plan["tools"]:
             if not verify_handoff(self.root, self.registry, tool):
                 raise HandoffRequired("no verified image-agent handoff for " + tool)
-        pending = sched.resume(plan, self.root)
+        pending = _Pending(sched.resume(plan, self.root))
+        pending.remap_state = {}
         completed, deferred = [], []
         stopped = False
-        remap_state = {}
-        for arm in balanced_pending(plan, pending, remap_state):
+        remap_state = pending.remap_state
+        for arm in balanced_pending(plan, pending):
             if self._stopped():
                 stopped = True
                 break

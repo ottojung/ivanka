@@ -89,6 +89,17 @@ class ScoreRecoveryTests(unittest.TestCase):
                 attempt_dir=self.attempt, receipt=self.receipt,
                 panel_path=self.panel)
 
+    def test_drifted_guard_bounds_fail_closed_even_with_valid_receipt(self):
+        drifted = dict(self.receipt)
+        drifted["guard_bounds"] = dict(drifted["guard_bounds"])
+        drifted["guard_bounds"]["wall_seconds"] = 10 ** 9
+        drifted["receipt_sha256"] = runner.digest(
+            {k: v for k, v in drifted.items() if k != "receipt_sha256"})
+        with self.assertRaisesRegex(ValueError, "guard bounds disagree"):
+            recovery.recover_score_from_retained(
+                attempt_dir=self.attempt, receipt=drifted,
+                panel_path=self.panel)
+
     def test_wrong_panel_or_source_pin_fails_closed(self):
         other = self.root / "other-panel.json"
         other.write_text(json.dumps([["ref-1", "TTTTTTTTTTTT"]]))

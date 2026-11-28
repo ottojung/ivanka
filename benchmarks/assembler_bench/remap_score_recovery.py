@@ -69,9 +69,12 @@ def recover_score_from_retained(*, attempt_dir, receipt: dict, panel_path,
     timing = json.loads((attempt / "timing.json").read_text())
     if timing.get("exit_code") != 0:
         raise ValueError("recovery requires a successful in-container exit")
+    if receipt.get("guard_bounds") != runner.GUARD:
+        raise ValueError("recovery guard bounds disagree with frozen guard")
     seconds = timing.get("seconds")
     if (type(seconds) not in (int, float) or isinstance(seconds, bool)
-            or not math.isfinite(seconds) or not 0 < seconds <= receipt["guard_bounds"]["wall_seconds"]):
+            or not math.isfinite(seconds)
+            or not 0 < seconds <= runner.GUARD["wall_seconds"]):
         raise ValueError("recovery runtime is not finite and bounded")
 
     scoring = ctl._score_physical(

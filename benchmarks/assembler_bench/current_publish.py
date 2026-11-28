@@ -12,7 +12,8 @@ import tempfile
 from .current_inputs import PANEL, PHYSICAL_MANIFEST, PROGRESS_SCHEMA
 from .current_validation_v2 import V6_COHORT_SHA
 from .remap_diagnostic import TOOL_ID
-from .remap_runner import IMAGE_ID, INVOCATION_SHA256, METHOD_KIND, SOURCE_COMMIT
+from .remap_runner import (IMAGE_ID, INVOCATION_SHA256, METHOD_KIND,
+                           SOURCE_COMMIT, digest as runner_digest)
 from .current_runs import current,write
 from .public_view import merge_evidence, sanitize_document
 from .site_build import validate_public_site
@@ -48,8 +49,16 @@ def _verified_remap_retry(prior_row, row, alias, cohort):
         return False
     if evidence.get("prior_failure_receipt_sha256") != prior_receipt:
         return False
+    # A combined cohort publishes R-R### / S-H### aliases; canonicalize back
+    # to the underlying real/synthetic case before checking any pin.
+    source_alias, source_cohort = alias, cohort
+    if cohort == "combined" and isinstance(alias, str):
+        if alias.startswith("R-"):
+            source_alias, source_cohort = alias[2:], "real"
+        elif alias.startswith("S-"):
+            source_alias, source_cohort = alias[2:], "synthetic"
     manifest = {"real": PHYSICAL_MANIFEST,
-                "synthetic": V6_COHORT_SHA}.get(cohort)
+                "synthetic": V6_COHORT_SHA}.get(source_cohort)
     if (manifest is None
             or evidence.get("canonical_manifest_sha256") != manifest
             or evidence.get("reference_panel_sha256") != PANEL
@@ -64,11 +73,18 @@ def _verified_remap_retry(prior_row, row, alias, cohort):
             or any(not (isinstance(reads[key], str) and HEX64.fullmatch(reads[key]))
                    for key in ("R1", "R2"))):
         return False
-    if not (isinstance(evidence.get("paired_input_sha256"), str)
-            and HEX64.fullmatch(evidence["paired_input_sha256"])):
+    pair = evidence.get("paired_input_sha256")
+    if not (isinstance(pair, str) and HEX64.fullmatch(pair)):
+        return False
+    # Bind the pair digest to these exact reads; a bare 64-hex string is not
+    # evidence. The retry must use the SAME attested pair as the failed case.
+    if runner_digest(reads) != pair:
+        return False
+    prior_reads = old.get("read_sha256") if isinstance(old, dict) else None
+    if (prior_reads != reads or old.get("paired_input_sha256") != pair):
         return False
     if (evidence.get("canonical_alias") is not None
-            and evidence["canonical_alias"] != alias):
+            and evidence["canonical_alias"] != source_alias):
         return False
     score = (row.get("score") or {}).get(TOOL_ID)
     seconds = (row.get("seconds") or {}).get(TOOL_ID)

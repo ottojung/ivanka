@@ -449,6 +449,27 @@ class RemapPilotCliTests(unittest.TestCase):
         self.assertIn("stop_owner_mismatch", report["blockers"])
         self.assertEqual(calls, [])
 
+    def test_execute_materializes_pinned_timer_before_controller_call(self):
+        calls = []
+        rc, report = self.run_execute(calls)
+        self.assertEqual(rc, cli.EXIT_ADMITTED, report.get("blockers"))
+        timer = self.attempt / "timer.json"
+        self.assertTrue(timer.is_file())
+        source = (Path(cli.__file__).resolve().parents[2] / "benchmarks"
+                  / "inside_container_timing.py")
+        self.assertEqual(timer.read_bytes(), source.read_bytes())
+        self.assertEqual(len(calls), 1)
+        import subprocess
+        import sys
+        timing = self.attempt / "timing-check.json"
+        rc_timer = subprocess.call(
+            [sys.executable, str(timer), str(timing), sys.executable, "-c", "pass"])
+        self.assertEqual(rc_timer, 0)
+        payload = json.loads(timing.read_text())
+        self.assertEqual(payload["timing_origin"], "micall_in_container_monotonic_v1")
+        self.assertEqual(payload["exit_code"], 0)
+        self.assertGreaterEqual(payload["seconds"], 0)
+
     def test_execute_rejects_unbound_watchdog_checker(self):
         for overrides in ({"identity_bound": False},
                           {"pid_ns": 1, "starttime": 1},

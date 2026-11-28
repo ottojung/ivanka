@@ -34,6 +34,12 @@ from .px_ram_semantics import (
     COMPARABLE_SCOPE, METHOD_KEY, SCOPE_KEY, UNAVAILABLE_KEY, VERSION_KEY,
 )
 
+# The only string diagnostics accepted by the display boundary are the
+# pinned sampling-method annotations; arbitrary strings are not measurements.
+_TEXT_ANNOTATIONS = frozenset((METHOD_KEY, VERSION_KEY, SCOPE_KEY,
+                               "unavailable_reason",
+                               "peak_ram_unavailable_reason"))
+
 TOOL_ID = "micall-remap"
 LABEL = "MiCall remap (reference-based)"
 METHOD_KIND = "reference-based"
@@ -445,8 +451,9 @@ def build_rows(receipts, *, run_id: str, cohort: str) -> dict:
             # accepts numeric metrics and text annotations only.
             "diagnostics": {
                 key: value for key, value in receipt["diagnostics"].items()
-                if value is None or isinstance(value, (int, float, str))
-                and not isinstance(value, bool)},
+                if value is None
+                or isinstance(value, (int, float)) and not isinstance(value, bool)
+                or key in _TEXT_ANNOTATIONS and isinstance(value, str)},
 
             "unavailable": list(receipt["unavailable"]),
             "unstitched_contigs": "not-applicable",

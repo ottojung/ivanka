@@ -313,11 +313,16 @@ class RemapReceiptTests(unittest.TestCase):
         plan = self.plan
         receipt = runner.build_receipt(
             plan, status="failed", failure_reason="missing_exit_status",
-            diagnostics={"log_observation": {"terminal": True, "reason": None}})
+            diagnostics={"log_observation": {"terminal": True, "reason": None},
+                         "unknown_text": "must not reach metric rows",
+                         runner.METHOD_KEY: "container_process_tree_sampled_rss"})
         rows = runner.build_rows([receipt], run_id=plan["run_id"],
                                  cohort="synthetic")
         case = rows["cases"][0]
         self.assertNotIn("log_observation", case["diagnostics"])
+        self.assertNotIn("unknown_text", case["diagnostics"])
+        self.assertEqual(case["diagnostics"][runner.METHOD_KEY],
+                         "container_process_tree_sampled_rss")
         self.assertEqual(receipt["diagnostics"]["log_observation"],
                          {"terminal": True, "reason": None})
         from assembler_bench import remap_diagnostic as display

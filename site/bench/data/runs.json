@@ -1,5 +1,5 @@
 {
-  "published_at": "2026-11-28T22:09:56.724069+00:00",
+  "published_at": "2026-11-28T22:16:05.302199+00:00",
   "runs": [
     {
       "cohort": "synthetic",
@@ -287877,6 +287877,38 @@
               "run_receipt_sha256": "be7ec6f11eafca874ebe4c2115bc2c1f2f9b89832a6f853589f99ce297ced275",
               "score": null,
               "score_origin": "micall_final_max_reference_panel_v1"
+            },
+            {
+              "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
+              "attempt": 2,
+              "binding_receipts": 3,
+              "canonical_alias": "R001",
+              "canonical_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
+              "cohort": "real",
+              "diagnostics": {
+                "peak_ram_observed_mib": null,
+                "peak_ram_scope": "launcher_process_group",
+                "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm"
+              },
+              "failure_reason": "binding_unavailable",
+              "image_sha256": "7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411",
+              "input_sha256": {
+                "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+                "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"
+              },
+              "launcher_seconds": null,
+              "method": "best_final_max_contig_local_alignment_over_reference_panel",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_observed_mib": null,
+              "peak_ram_scope": "launcher_process_group",
+              "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm",
+              "peak_rss_bytes": null,
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": null,
+              "score": null,
+              "score_origin": "micall_final_max_reference_panel_v1",
+              "source_commit": "1429301eb24df9162f3c9386e8522f942594ae42"
             }
           ],
           "id": "unicycler",
@@ -309041,7 +309073,11 @@
               "unique_aligned_fragments": 538,
               "unstitched_contig_count": 1
             },
-            "unicycler": {},
+            "unicycler": {
+              "peak_ram_observed_mib": null,
+              "peak_ram_scope": "launcher_process_group",
+              "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm"
+            },
             "velvet": {
               "peak_ram_observed_mib": 2525.859375
             }
@@ -309055,6 +309091,7 @@
             "idba-ud",
             "minia",
             "ray",
+            "unicycler",
             "soapdenovo2",
             "fermi-lite",
             "penguin"
@@ -309261,6 +309298,30 @@
               "scorer_source_sha256": "6745f660d08a61278f9dc90882a7ad9b6d3bb51eac0f6f3b1d84a667424fc6c9",
               "source_commit": "fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
               "timing_origin": "guarded_launcher_total_wall_with_podman_cleanup_v1"
+            },
+            "unicycler": {
+              "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
+              "attempt": 2,
+              "canonical_alias": "R001",
+              "canonical_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
+              "failure_reason": "binding_unavailable",
+              "image_sha256": "7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411",
+              "input_sha256": {
+                "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+                "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"
+              },
+              "launcher_seconds": null,
+              "method": "best_final_max_contig_local_alignment_over_reference_panel",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_observed_mib": null,
+              "peak_ram_scope": "launcher_process_group",
+              "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm",
+              "peak_rss_bytes": null,
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": null,
+              "score_origin": "micall_final_max_reference_panel_v1",
+              "source_commit": "1429301eb24df9162f3c9386e8522f942594ae42"
             }
           },
           "outcome": "failure",
@@ -397605,8 +397666,8 @@
         },
         "unicycler": {
           "expected": 198,
-          "failed": 1,
-          "finished": 1
+          "failed": 2,
+          "finished": 2
         },
         "velvet": {
           "expected": 198,
@@ -449014,6 +449075,38 @@
               "run_receipt_sha256": "be7ec6f11eafca874ebe4c2115bc2c1f2f9b89832a6f853589f99ce297ced275",
               "score": null,
               "score_origin": "micall_final_max_reference_panel_v1"
+            },
+            {
+              "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
+              "attempt": 2,
+              "binding_receipts": 3,
+              "canonical_alias": "R001",
+              "canonical_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
+              "cohort": "real",
+              "diagnostics": {
+                "peak_ram_observed_mib": null,
+                "peak_ram_scope": "launcher_process_group",
+                "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm"
+              },
+              "failure_reason": "binding_unavailable",
+              "image_sha256": "7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411",
+              "input_sha256": {
+                "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+                "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"
+              },
+              "launcher_seconds": null,
+              "method": "best_final_max_contig_local_alignment_over_reference_panel",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_observed_mib": null,
+              "peak_ram_scope": "launcher_process_group",
+              "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm",
+              "peak_rss_bytes": null,
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": null,
+              "score": null,
+              "score_origin": "micall_final_max_reference_panel_v1",
+              "source_commit": "1429301eb24df9162f3c9386e8522f942594ae42"
             }
           ],
           "id": "unicycler",
@@ -470202,7 +470295,11 @@
               "unique_aligned_fragments": 538,
               "unstitched_contig_count": 1
             },
-            "unicycler": {},
+            "unicycler": {
+              "peak_ram_observed_mib": null,
+              "peak_ram_scope": "launcher_process_group",
+              "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm"
+            },
             "velvet": {
               "peak_ram_observed_mib": 2525.859375
             }
@@ -470216,6 +470313,7 @@
             "idba-ud",
             "minia",
             "ray",
+            "unicycler",
             "soapdenovo2",
             "fermi-lite",
             "penguin"
@@ -470423,6 +470521,30 @@
               "scorer_source_sha256": "6745f660d08a61278f9dc90882a7ad9b6d3bb51eac0f6f3b1d84a667424fc6c9",
               "source_commit": "fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
               "timing_origin": "guarded_launcher_total_wall_with_podman_cleanup_v1"
+            },
+            "unicycler": {
+              "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
+              "attempt": 2,
+              "canonical_alias": "R001",
+              "canonical_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
+              "failure_reason": "binding_unavailable",
+              "image_sha256": "7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411",
+              "input_sha256": {
+                "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+                "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"
+              },
+              "launcher_seconds": null,
+              "method": "best_final_max_contig_local_alignment_over_reference_panel",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_observed_mib": null,
+              "peak_ram_scope": "launcher_process_group",
+              "peak_ram_unavailable_reason": "Legacy launcher-process-group RSS excludes container MiCall processes; comparable whole-container peak is unavailable for this arm",
+              "peak_rss_bytes": null,
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": null,
+              "score_origin": "micall_final_max_reference_panel_v1",
+              "source_commit": "1429301eb24df9162f3c9386e8522f942594ae42"
             }
           },
           "outcome": "failure",
@@ -771772,8 +771894,8 @@
         },
         "unicycler": {
           "expected": 662,
-          "failed": 1,
-          "finished": 2
+          "failed": 2,
+          "finished": 3
         },
         "velvet": {
           "expected": 662,

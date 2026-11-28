@@ -260,6 +260,7 @@ class BackgroundSupervisor:
                 from types import SimpleNamespace
                 case = SimpleNamespace(alias=arm["alias"],
                                        cohort=arm["cohort"],
+                                       r1=case.r1, r2=case.r2,
                                        input_hashes=case.input_hashes)
             if dispatch_reserve != self.reserve_bytes:
                 # Extra disk_stop headroom must be verified under the actual
@@ -287,6 +288,12 @@ class BackgroundSupervisor:
                     raise ValueError("no guarded remap runner is configured")
                 report = self.remap_runner(arm, case,
                                            reserve_bytes=dispatch_reserve)
+                if report.get("outcome") == "deferred":
+                    # STOP/lock/gate blocked: no receipt, no completion, and
+                    # ordinary PX backfill may proceed on the next cycle.
+                    return "deferred"
+                if report.get("outcome") not in ("success", "failure"):
+                    raise ValueError("guarded remap runner returned no terminal outcome")
                 completed.append(sched.receipt_id(arm))
                 sched.write_checkpoint(self.root, plan, completed)
                 return

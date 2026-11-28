@@ -14,6 +14,7 @@ from pathlib import Path
 from . import exploratory_policy, job_temp, px_metrics, px_retention
 from . import px_cohort_scheduler as sched
 from . import px_supervisor as sup
+from . import px_remap_dispatch
 from .exploratory_runtime import launch
 from . import px_timing_semantics as timing
 from .px_ram_semantics import (METHOD_KEY, SCOPE_KEY, VERSION_KEY, attested)
@@ -468,6 +469,10 @@ def main():
                         help="audit stale job temporaries at cohort end; no deletion")
     parser.add_argument("--apply-temp", action="store_true",
                         help="reclaim verified stale job temporaries (requires --armed)")
+    parser.add_argument("--remap-operator",
+                        help="owner-bound STOP token for scheduler-selected remap arms")
+    parser.add_argument("--remap-panel", type=Path,
+                        help="digest-pinned posthoc panel for guarded remap cases")
     args = parser.parse_args()
     if args.audit_temp:
         if args.apply_temp and not args.armed:
@@ -518,8 +523,17 @@ def main():
     if baseline is None:
         raise ValueError("missing or changed PX storage baseline")
     runner = SupervisedRunner(args.registry, baseline, launch.operate, args.root)
+    # Persistent production wiring: when the operator supplies the STOP owner
+    # and pinned panel, scheduler-selected remap arms execute through the same
+    # guarded remap CLI with fresh case-bound gates. Without that config, remap
+    # is BLOCKED and ordinary PX backfill continues (P1 still owns first claim).
+    remap_runner = None
+    if args.remap_operator and args.remap_panel:
+        remap_runner = px_remap_dispatch.RemapDispatch(
+            args.root, operator=args.remap_operator,
+            panel_path=args.remap_panel)
     result = sup.BackgroundSupervisor(args.registry, baseline, source, args.root,
-                                      runner,
+                                      runner, remap_runner=remap_runner,
                                       diagnostics=posthoc_extract_and_retain
                                       ).start(armed=True)
     print(json.dumps(result, sort_keys=True))

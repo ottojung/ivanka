@@ -285,7 +285,7 @@ class SupervisorTests(unittest.TestCase):
             registry, self.baseline(), self.source(), self.px,
             self.fake_runner(calls, stop_after=1), remap_runner=remap_runner)
         result = supervisor.start(armed=True)
-        self.assertEqual(remap_calls, ["micall-remap-physical-R001"])
+        self.assertEqual(remap_calls, ["micall-remap-physical-R002"])
         self.assertEqual(calls, [])
         self.assertEqual(result["status"], "stopped")
         self.assertFalse((self.px / "receipts"
@@ -309,10 +309,10 @@ class SupervisorTests(unittest.TestCase):
             self.fake_runner(calls, stop_after=1), remap_runner=remap_runner,
             diagnostics=diagnostics)
         result = supervisor.start(armed=True)
-        self.assertEqual(remap_calls, ["micall-remap-physical-R001"])
+        self.assertEqual(remap_calls, ["micall-remap-physical-R002"])
         self.assertEqual(len(calls), 1)
         self.assertIn("skesa-physical-PX-R001", result["completed"])
-        self.assertNotIn("micall-remap-physical-R001", result["completed"])
+        self.assertNotIn("micall-remap-physical-R002", result["completed"])
 
     def test_missing_remap_runner_falls_back_to_ordinary(self):
         registry = self.registry()
@@ -329,7 +329,7 @@ class SupervisorTests(unittest.TestCase):
         result = supervisor.start(armed=True)
         self.assertEqual(len(calls), 1)
         self.assertIn("skesa-physical-PX-R001", result["completed"])
-        self.assertNotIn("micall-remap-physical-R001", result["completed"])
+        self.assertNotIn("micall-remap-physical-R002", result["completed"])
 
     def test_remap_reconsidered_at_every_arm_boundary(self):
         registry = self.registry()
@@ -343,7 +343,7 @@ class SupervisorTests(unittest.TestCase):
         def remap_runner(arm, case, *, reserve_bytes):
             alias = arm["alias"]
             events.append("remap:" + alias)
-            if (alias == "R001"
+            if (alias == "R002"
                     and len([e for e in events if e.startswith("remap:")]) == 1):
                 # Grant arrives mid-run: the same alias is retried and succeeds.
                 return {"outcome": "deferred", "blockers": ["grant_absent"]}
@@ -365,7 +365,7 @@ class SupervisorTests(unittest.TestCase):
             remap_runner=remap_runner, diagnostics=diagnostics)
         supervisor.start(armed=True)
         self.assertEqual(events[:4], [
-            "remap:R001", "px:PX-R001", "remap:R001", "remap_complete:R001"])
+            "remap:R002", "px:PX-R001", "remap:R002", "remap_complete:R002"])
         self.assertEqual(len([e for e in events if e.startswith("px:")]), 3)
 
     def test_balanced_no_feedback_is_finite_and_cohort_ordered(self):
@@ -376,7 +376,7 @@ class SupervisorTests(unittest.TestCase):
         ordered = list(sup.balanced_pending(plan, sched.resume(plan, self.px)))
         self.assertEqual(ordered[0]["tool_id"], sched.REMAP_TOOL_ID)
         self.assertEqual(sum(a["tool_id"] == sched.REMAP_TOOL_ID
-                             for a in ordered), 662)
+                             for a in ordered), 197)
         ordinary = [a for a in ordered if a["tool_id"] != sched.REMAP_TOOL_ID]
         # Original per-cohort balance: two tools alternate on the same alias
         # before advancing, and all 396 physical arms precede any synthetic.
@@ -397,14 +397,14 @@ class SupervisorTests(unittest.TestCase):
         pending.remap_state = {}
         generator = sup.balanced_pending(plan, pending)
         remap = next(generator)
-        self.assertEqual(remap["alias"], "R001")
+        self.assertEqual(remap["alias"], "R002")
         pending.remap_state["feedback"] = (remap, "deferred")
         ordinary = next(generator)
         self.assertEqual(ordinary["tool_id"], "skesa")
         self.assertEqual(ordinary["cohort"], "physical")
         retry = next(generator)
         self.assertEqual((retry["tool_id"], retry["alias"]),
-                         (sched.REMAP_TOOL_ID, "R001"))
+                         (sched.REMAP_TOOL_ID, "R002"))
 
     def test_terminal_remap_alias_never_redelivered(self):
         registry = self.registry()
@@ -418,7 +418,7 @@ class SupervisorTests(unittest.TestCase):
         pending.remap_state["feedback"] = (remap, "success")
         rest = list(generator)
         self.assertFalse(any(a["tool_id"] == sched.REMAP_TOOL_ID
-                             and a["alias"] == "R001" for a in rest))
+                             and a["alias"] == "R002" for a in rest))
 
     def test_successful_remap_stays_ahead_of_ordinary(self):
         registry = self.registry()
@@ -442,7 +442,7 @@ class SupervisorTests(unittest.TestCase):
             registry, self.baseline(), self.source(), self.px, ordinary,
             remap_runner=remap_runner, diagnostics=diagnostics)
         supervisor.start(armed=True)
-        self.assertEqual(events, ["R001", "R002", "R003"])
+        self.assertEqual(events, ["R002", "R003", "R004"])
 
     def test_newly_granted_alias_retried_on_next_start(self):
         registry = self.registry()
@@ -473,7 +473,7 @@ class SupervisorTests(unittest.TestCase):
         self.assertNotIn("micall-remap-physical-R001", first["completed"])
         (self.px / sup.STOP_FILE).unlink()
         second = supervisor.start(armed=True)
-        self.assertIn("micall-remap-physical-R001", second["completed"])
+        self.assertIn("micall-remap-physical-R002", second["completed"])
 
     def test_generic_p1_stop_prevents_remap_and_ordinary(self):
         registry = self.registry()
@@ -766,7 +766,9 @@ class RemapDispatchTests(unittest.TestCase):
                 "label": remap_runner.LABEL, "method_kind": remap_runner.METHOD_KIND,
                 "de_novo": False, "executed": False,
                 "qualification_claim": "NONE",
-                "run_id": f"remap-real-{stamp.lower()}-{token}",
+                "run_id": ("remap-" + ("synthetic" if alias.startswith("H")
+                                       else "real")
+                           + f"-{stamp.lower()}-{token}"),
                 "cohort": ("synthetic" if alias.startswith("H") else "real"),
                 "alias": alias,
                 "attempt_id": f"remap-{alias}-{stamp}-{token}",
@@ -867,12 +869,11 @@ class RemapDispatchTests(unittest.TestCase):
         truth_manifest = self.root / "synthetic-truth.json"
         truth_manifest.write_text(json.dumps(
             {"sha256": {"hidden-truth/haplotypes.fasta": truth_sha}}))
-        grant = dict(self.grant, aliases=["H001"], cohorts=["synthetic"],
-                     truth_manifest=str(truth_manifest),
-                     truth_fasta=str(truth_fasta),
-                     truth_sha256=truth_sha)
+        grant = dict(self.grant, aliases=["H001"], cohorts=["synthetic"])
         self.grant_path.write_text(json.dumps(grant))
-        arm = dict(self.arm, alias="H001", cohort="synthetic")
+        arm = dict(self.arm, alias="H001", cohort="synthetic",
+                   truth_manifest=str(truth_manifest),
+                   truth_fasta=str(truth_fasta), truth_sha256=truth_sha)
         patches = self._patches(admitted=True)
         with patches[0], patches[1], patches[2]:
             dispatcher = dispatch.RemapDispatch(
@@ -883,9 +884,45 @@ class RemapDispatchTests(unittest.TestCase):
         self.assertEqual(report["outcome"], "failure")
         self.assertEqual(report["alias"], "H001")
         self.assertEqual(patches[3][0], ["H001"])
-        self.assertIsNotNone(sched.verify_remap_receipt(
-            self.root, dict(arm, manifest_sha256="d" * 64,
-                            input_sha256=case_input(self.case))))
+        self.assertIsNotNone(sched.verify_remap_receipt(self.root, arm))
+
+    def test_distinct_synthetic_arms_use_distinct_truth_pins(self):
+        seen = {}
+        base_patches = self._patches(admitted=True)
+        original_execute = base_patches[3][1]
+
+        def recording_execute(pilot_case, **kwargs):
+            seen[pilot_case.alias] = pilot_case.truth_fasta
+            return original_execute(pilot_case, **kwargs)
+
+        with base_patches[0], base_patches[1]:
+            with patch.object(cli, "digest_file",
+                              side_effect=lambda p: (
+                                  remap_runner.PANEL_SHA256
+                                  if Path(p).name == "panel.json"
+                                  else hashlib.sha256(Path(p).read_bytes()).hexdigest())):
+                self.grant_path.write_text(json.dumps(dict(
+                    self.grant, aliases=["H001", "H002"],
+                    cohorts=["synthetic"])))
+                dispatcher = dispatch.RemapDispatch(
+                    self.root, grant_path=self.grant_path, config=self.config,
+                    probes=FakeProbes(), execute=recording_execute)
+                for alias, content in (("H001", b">t1\nACGT\n"),
+                                       ("H002", b">t2\nTTTT\n")):
+                    fasta = self.root / f"{alias}-truth.fasta"
+                    fasta.write_bytes(content)
+                    truth_sha = hashlib.sha256(content).hexdigest()
+                    manifest = self.root / f"{alias}-truth.json"
+                    manifest.write_text(json.dumps(
+                        {"sha256": {"hidden-truth/haplotypes.fasta": truth_sha}}))
+                    arm = dict(self.arm, alias=alias, cohort="synthetic",
+                               truth_manifest=str(manifest),
+                               truth_fasta=str(fasta), truth_sha256=truth_sha)
+                    report = dispatcher(arm, self.case)
+                    self.assertEqual(report["alias"], alias)
+        self.assertEqual(seen["H001"].endswith("H001-truth.fasta"), True)
+        self.assertEqual(seen["H002"].endswith("H002-truth.fasta"), True)
+        self.assertNotEqual(seen["H001"], seen["H002"])
 
     def test_blocked_readiness_defers_without_receipt(self):
         patches = self._patches(admitted=False)

@@ -85,16 +85,7 @@ class RemapDispatch:
         panel = Path(record["panel_path"])
         if cli.digest_file(panel) != record["panel_sha256"]:
             raise ValueError("remap grant panel digest drift")
-        truth = None
-        if alias.startswith("H"):
-            for key in ("truth_manifest", "truth_fasta", "truth_sha256"):
-                if not isinstance(record.get(key), str):
-                    raise ValueError("remap grant lacks synthetic truth pins")
-            if cli.digest_file(record["truth_fasta"]) != record["truth_sha256"]:
-                raise ValueError("remap grant truth digest drift")
-            truth = (Path(record["truth_manifest"]),
-                     Path(record["truth_fasta"]), record["truth_sha256"])
-        return record["operator"].strip(), panel, expires, truth
+        return record["operator"].strip(), panel, expires
 
     def _precheck(self, operator):
         """Fail closed BEFORE copying reads or writing per-case gate files."""
@@ -192,7 +183,7 @@ class RemapDispatch:
             return {"outcome": "deferred",
                     "blockers": ["unsupported_remap_alias"]}
         try:
-            operator, panel_path, grant_expires, truth = self._grant(alias)
+            operator, panel_path, grant_expires = self._grant(alias)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return {"outcome": "deferred", "blockers": ["grant_" + type(exc).__name__]}
         blocked = self._precheck(operator)
@@ -206,10 +197,24 @@ class RemapDispatch:
                 destination_root=self.root / "remap" / "reads")
         except (OSError, ValueError) as exc:
             return {"outcome": "deferred", "blockers": ["reads_" + type(exc).__name__]}
+        truth = None
+        if alias.startswith("H"):
+            for key in ("truth_manifest", "truth_fasta", "truth_sha256"):
+                if not arm.get(key):
+                    return {"outcome": "deferred",
+                            "blockers": ["per_case_truth_pin_missing"]}
+            if cli.digest_file(arm["truth_fasta"]) != arm["truth_sha256"]:
+                return {"outcome": "deferred",
+                        "blockers": ["per_case_truth_digest_drift"]}
+            truth = (Path(arm["truth_manifest"]), Path(arm["truth_fasta"]),
+                     arm["truth_sha256"])
         now = self.clock()
         stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         token = f"pxremap-{alias}-{uuid.uuid4().hex[:8]}"
-        run_id = f"remap-real-{stamp.lower()}-{token}"
+        # runner.plan_case derives remap-real for R### and remap-synthetic for
+        # H###; the authorization must bind that EXACT run_id.
+        cohort_token = ("real" if alias.startswith("R") else "synthetic")
+        run_id = f"remap-{cohort_token}-{stamp.lower()}-{token}"
         try:
             attempt_dir, auth_path, checker_path = self._gate_files(
                 operator=operator, alias=alias, run_id=run_id, token=token,

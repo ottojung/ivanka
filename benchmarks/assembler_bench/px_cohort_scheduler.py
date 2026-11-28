@@ -34,6 +34,10 @@ REMAP_TOOL_ID = "micall-remap"
 REMAP_REGISTRY_NAME = "remap-scheduling-registry.json"
 REMAP_RECEIPT_DIR = "remap/receipts"
 REMAP_TERMINAL_STATUSES = frozenset(("measured", "failed", "unavailable"))
+# R001's genuine guarded execution completed and its recovered observation is
+# published in main (1deb3816). The score-recovery record was independently
+# hashed on host; no re-run of this unchanged case is admissible.
+REMAP_RECOVERED = {"R001": "78ff052721499af9c1129d62e14b22d6bce000f8ac7353f4a5b5b33dff64e263"}
 # Startup/no-CID outcomes are infrastructure deferrals, never scientific
 # terminal evidence for a remap arm. The original receipt stays preserved.
 REMAP_INFRA_FAILURE_REASONS = frozenset((
@@ -548,6 +552,18 @@ def verify_remap_receipt_data(receipt, arm):
     infra_no_cid = (receipt.get("status") == "failed"
                     and receipt.get("failure_reason")
                     in REMAP_INFRA_FAILURE_REASONS)
+    binding = inputs.get("original_input_binding") if isinstance(inputs, dict) else None
+    wrong_binding = False
+    if binding is not None:
+        from . import remap_guarded_exec as gexec
+        wrong_binding = (not isinstance(binding, dict)
+                         or binding.get("alias") != alias
+                         or binding.get("cohort") != expected_cohort
+                         or binding.get("source_verified") is not True
+                         or binding.get("original_manifest_sha256")
+                         != gexec.ORIGINAL_MANIFEST_SHA256
+                         or binding.get("read_sha256")
+                         != inputs.get("read_sha256"))
     if (receipt.get("schema") != remap_runner.RECEIPT_SCHEMA
             or receipt.get("alias") != alias
             or receipt.get("cohort") != expected_cohort
@@ -555,6 +571,9 @@ def verify_remap_receipt_data(receipt, arm):
             or receipt.get("qualification_claim") != "NONE"
             or receipt.get("de_novo") is not False
             or not isinstance(inputs, dict) or wrong_image or wrong_source
+            or wrong_binding
+            # The CLI binds a ONE-case manifest (runner.input_manifest([case])),
+            # not the whole-cohort registry manifest. Verify that exact digest.
             or inputs.get("canonical_manifest_sha256")
             != arm.get("manifest_sha256")
             or inputs.get("read_sha256") != arm.get("input_sha256")
@@ -590,25 +609,82 @@ def remap_registry(root):
         return None, None
 
 
-def remap_candidates(root, case_hashes=None):
-    """All remap arm identities with canonical read pins (no receipt scans)."""
+def remap_candidates(root, case_hashes=None, source=None):
+    """Build all 662 exact remap arm identities.
+
+    Each arm binds its OWN read pair, its one-case plan manifest digest
+    (``runner.input_manifest([case])``), and for synthetic cases its own
+    pinned hidden-truth manifest/fasta hash from the verified v6 cohort. An
+    absent read hash or truth pin is rejected, never queued.
+    """
+    from types import SimpleNamespace
+    from . import remap_runner as rr
     registry, registry_sha = remap_registry(root)
     if registry is None or not registry["enabled"]:
         return [], registry_sha
+
+    if sha256_file(SYNTHETIC_COHORT) != SYNTHETIC_COHORT_SHA256:
+        raise ValueError("original v6 synthetic cohort SHA256 changed")
+    cohort_rows = json.loads(SYNTHETIC_COHORT.read_bytes())["cases"]
+    # Bind by exact case id: canonical H-alias order is NOT cohort row order.
+    synthetic_truth = {}
+    for row in cohort_rows:
+        truth = row["sha256"].get("hidden-truth/haplotypes.fasta")
+        if SHA256.fullmatch(str(truth or "")):
+            synthetic_truth[row["id"]] = truth
+    source_cases = {}
+    if source is not None:
+        for case in source.cases("synthetic"):
+            source_cases[case.alias.replace("PX-", "", 1)] = case
+
     arms = []
     for cohort, prefix, count in (("physical", "R", PHYSICAL_COUNT),
                                   ("synthetic", "H", SYNTHETIC_COUNT)):
-        manifest = registry["inputs"]["real" if cohort == "physical"
-                              else "synthetic"]
+        cohort_manifest = registry["inputs"]["real" if cohort == "physical"
+                                    else "synthetic"]
         for index in range(1, count + 1):
             alias = f"{prefix}{index:03d}"
-            key = ("physical", "PX-" + alias) if cohort == "physical" else (
-                "synthetic", "PX-" + alias)
-            arms.append({"tool_id": REMAP_TOOL_ID, "cohort": cohort,
-                         "alias": alias, "manifest_sha256": manifest,
-                         "source_commit": registry["source_commit"],
-                         "image_sha256": registry["image"]["sha256"],
-                         "input_sha256": (case_hashes or {}).get(key, {})})
+            if alias in REMAP_RECOVERED:
+                continue  # genuine published recovery: never re-run
+            hashes = (case_hashes or {}).get(
+                ("physical" if cohort == "physical" else "synthetic",
+                 "PX-" + alias))
+            if (not isinstance(hashes, dict)
+                    or not SHA256.fullmatch(str(hashes.get("R1") or ""))
+                    or not SHA256.fullmatch(str(hashes.get("R2") or ""))):
+                continue  # absent hash: reject, do not queue
+            pair = SimpleNamespace(alias=alias,
+                                   cohort=("real" if cohort == "physical"
+                                           else "synthetic"),
+                                   r1_sha256=hashes["R1"],
+                                   r2_sha256=hashes["R2"])
+            truth_manifest = truth_fasta = truth_sha = None
+            if cohort == "synthetic":
+                case = source_cases.get(alias)
+                pinned = synthetic_truth.get(case.source_id) if case else None
+                if pinned is None or case is None:
+                    continue  # per-case truth pin absent: reject
+                case_dir = case.r1.parent.parent
+                truth_manifest = case_dir / "manifest.json"
+                truth_fasta = case_dir / "hidden-truth" / "haplotypes.fasta"
+                if (not truth_manifest.is_file()
+                        or not truth_fasta.is_file()):
+                    continue  # per-case truth artifact absent: reject
+                manifest = json.loads(truth_manifest.read_bytes())
+                truth_sha = manifest["sha256"].get(
+                    "hidden-truth/haplotypes.fasta")
+                if truth_sha != pinned or sha256_file(truth_fasta) != pinned:
+                    continue  # truth binding drift: reject
+            arms.append({
+                "tool_id": REMAP_TOOL_ID, "cohort": cohort, "alias": alias,
+                "input_sha256": {"R1": hashes["R1"], "R2": hashes["R2"]},
+                "manifest_sha256": rr.input_manifest([pair]),
+                "cohort_manifest_sha256": cohort_manifest,
+                "source_commit": registry["source_commit"],
+                "image_sha256": registry["image"]["sha256"],
+                "truth_manifest": str(truth_manifest) if truth_manifest else None,
+                "truth_fasta": str(truth_fasta) if truth_fasta else None,
+                "truth_sha256": truth_sha})
     return arms, registry_sha
 
 
@@ -657,7 +733,7 @@ def build_plan(registry, source, root, *, provenance_root=None):
         "arm_identities": [_arm_identity(arm) for arm in arms],
         "pending_arms": len(pending), "pending": pending,
     }
-    remap_all, remap_registry_sha = remap_candidates(root, case_hashes)
+    remap_all, remap_registry_sha = remap_candidates(root, case_hashes, source)
     # Additive plan fields only: _plan_digest() deliberately binds the same
     # ordinary arm identities as before, so an existing checkpoint stays valid.
     plan["remap_arms"] = remap_all

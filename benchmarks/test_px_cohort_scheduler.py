@@ -286,11 +286,13 @@ class PlannerTests(unittest.TestCase):
         value.update(overrides)
         return write_json(self.px / sched.REMAP_REGISTRY_NAME, value)
 
-    def _remap_receipt(self, alias, status="failed", input_sha256=None):
+    def _remap_receipt(self, alias, status="failed", input_sha256=None,
+                       manifest_sha256=None):
         receipt = {"schema": remap_runner.RECEIPT_SCHEMA, "alias": alias,
                    "cohort": "real", "status": status,
                    "qualification_claim": "NONE", "de_novo": False,
-                   "inputs": {"canonical_manifest_sha256": "d" * 64,
+                   "inputs": {"canonical_manifest_sha256":
+                              manifest_sha256 or "d" * 64,
                               "read_sha256": input_sha256 or {}},
                    "image": {"id": "b" * 64, "digest": remap_runner.IMAGE_DIGEST,
                              "reuse": "frozen-clinical-base", "rebuilt": False},
@@ -304,38 +306,96 @@ class PlannerTests(unittest.TestCase):
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
         self.assertEqual(plan["qualifying"], False)
         self.assertNotIn(sched.REMAP_TOOL_ID, plan["tools"])
-        self.assertEqual(len(plan["remap_all_ids"]), 662)
-        self.assertEqual(plan["remap_pending"][0]["alias"], "R001")
+        self.assertEqual(len(plan["remap_all_ids"]), 197)
+        self.assertEqual(plan["remap_pending"][0]["alias"], "R002")
+        self.assertNotIn("R001", [a["alias"] for a in plan["remap_pending"]])
         pending = sched.resume(plan, self.px)
         self.assertEqual([a["alias"] for a in pending[:3]],
-                         ["R001", "R002", "R003"])
-        self.assertEqual(pending[197]["alias"], "R198")
-        self.assertEqual(len(pending), 662 + 1324)
-        self.assertEqual(pending[661]["alias"], "H464")
-        self.assertEqual(pending[662]["tool_id"], "skesa")
+                         ["R002", "R003", "R004"])
+        self.assertEqual(pending[196]["alias"], "R198")
+        # Fake source has no per-case truth artifacts, so synthetic arms are
+        # rejected rather than queued; physical hashes are all present.
+        self.assertEqual(len(pending), 197 + 1324)
+        self.assertTrue(all(not a["alias"].startswith("H") for a in pending))
+        self.assertEqual(pending[197]["tool_id"], "skesa")
 
     def test_remap_receipts_advance_only_past_completed_arms(self):
         self._remap_registry()
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
-        self._remap_receipt("R001", status="measured",
-                            input_sha256=plan["remap_arms"][0]["input_sha256"])
-        self._remap_receipt("R002", status="failed",
-                            input_sha256=plan["remap_arms"][1]["input_sha256"])
+        self._remap_receipt("R002", status="measured",
+                            input_sha256=plan["remap_arms"][0]["input_sha256"],
+                            manifest_sha256=plan["remap_arms"][0]["manifest_sha256"])
+        self._remap_receipt("R003", status="failed",
+                            input_sha256=plan["remap_arms"][1]["input_sha256"],
+                            manifest_sha256=plan["remap_arms"][1]["manifest_sha256"])
         pending = sched.resume(plan, self.px)
-        self.assertEqual([a["alias"] for a in pending[:2]], ["R003", "R004"])
-        arm = {"alias": "R002", "cohort": "physical",
-               "manifest_sha256": "d" * 64, "image_sha256": "b" * 64,
-               "source_commit": "a" * 40,
-               "input_sha256": plan["remap_arms"][1]["input_sha256"]}
+        self.assertEqual([a["alias"] for a in pending[:2]], ["R004", "R005"])
+        arm = dict(plan["remap_arms"][1])
         self.assertIsNotNone(sched.verify_remap_receipt(self.px, arm))
+
+    def test_genuine_shape_r001_receipt_binds_one_case_manifest(self):
+        """Actual R001 field shape: one-case manifest, not cohort manifest."""
+        arm = {"alias": "R001", "cohort": "physical",
+               "input_sha256": {
+                   "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+                   "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"},
+               "manifest_sha256": "0458bf5e59daf575203594355fac7a5f81f27a07ef80c61e43121dd201074ca8",
+               "cohort_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
+               "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+               "image_sha256": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"}
+        receipt = {"schema": remap_runner.RECEIPT_SCHEMA, "alias": "R001",
+                   "cohort": "real", "status": "failed",
+                   "qualification_claim": "NONE", "de_novo": False,
+                   "failure_reason": "posthoc_scoring_error:ValueError",
+                   "inputs": {"canonical_manifest_sha256": arm["manifest_sha256"],
+                              "read_sha256": dict(arm["input_sha256"])},
+                   "image": {"id": arm["image_sha256"],
+                             "digest": remap_runner.IMAGE_DIGEST},
+                   "source": {"commit": arm["source_commit"]}}
+        receipt["receipt_sha256"] = remap_runner.digest(receipt)
+        path = sched.remap_receipt_path(self.px, "R001")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(receipt))
+        self.assertIsNotNone(sched.verify_remap_receipt(self.px, arm))
+        # Whole-cohort manifest is NOT a valid one-case binding.
+        receipt["inputs"]["canonical_manifest_sha256"] = arm["cohort_manifest_sha256"]
+        receipt["receipt_sha256"] = remap_runner.digest(
+            {k: v for k, v in receipt.items() if k != "receipt_sha256"})
+        path.write_text(json.dumps(receipt))
+        self.assertIsNone(sched.verify_remap_receipt(self.px, arm))
+
+    def test_cli_plan_identity_matches_dispatch_run_id(self):
+        from assembler_bench import guarded_canary_launcher as launcher
+        for alias, cohort, prefix in (("R001", "real", "remap-real-"),
+                                      ("H001", "synthetic", "remap-synthetic-")):
+            case = remap_runner.Case(
+                alias=alias, cohort=cohort, r1_sha256="a" * 64,
+                r2_sha256="b" * 64, reads_dir=str(self.px),
+                attempt_dir=str(self.px), timer=str(self.px / "timer.json"),
+                cidfile=str(self.px / "cid"), storage_root=str(self.px),
+                runroot=str(self.px),
+                name=f"podman-name-remap-{alias}-token123",
+                stamp="20261128T220000Z",
+                token="token123")
+            with (patch.object(launcher, "verify_isolated_reads",
+                               return_value=None),
+                  patch.object(launcher, "assert_reference_blind",
+                               return_value=None)):
+                plan = remap_runner.plan_case(
+                    case, remap_runner.input_manifest([case]),
+                    stamp="20261128T220000Z", token="token123")
+            self.assertTrue(plan["run_id"].startswith(prefix))
+            self.assertEqual(plan["run_id"],
+                             f"{prefix}20261128t220000z-token123")
 
     def test_wrong_image_fields_and_infra_failure_are_not_terminal(self):
         self._remap_registry()
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
         arm = dict(plan["remap_arms"][0])
-        path = self.px / sched.REMAP_RECEIPT_DIR / "R001.json"
+        path = self.px / sched.REMAP_RECEIPT_DIR / "R002.json"
         receipt = json.loads(self._remap_receipt(
-            "R001", input_sha256=arm["input_sha256"]).read_text())
+            "R002", input_sha256=arm["input_sha256"],
+            manifest_sha256=arm["manifest_sha256"]).read_text())
         receipt["image"] = {"sha256": "b" * 64}
         receipt["receipt_sha256"] = remap_runner.digest(
             {k: v for k, v in receipt.items() if k != "receipt_sha256"})
@@ -343,7 +403,8 @@ class PlannerTests(unittest.TestCase):
         self.assertIsNone(sched.verify_remap_receipt(self.px, arm))
 
         receipt = json.loads(self._remap_receipt(
-            "R001", status="failed", input_sha256=arm["input_sha256"]).read_text())
+            "R002", status="failed", input_sha256=arm["input_sha256"],
+            manifest_sha256=arm["manifest_sha256"]).read_text())
         receipt["failure_reason"] = "missing_exit_status"
         receipt["receipt_sha256"] = remap_runner.digest(
             {k: v for k, v in receipt.items() if k != "receipt_sha256"})
@@ -363,8 +424,8 @@ class PlannerTests(unittest.TestCase):
         self._remap_registry()
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
         sched.write_checkpoint(self.px, plan,
-                               ["micall-remap-physical-R001"])
-        self.assertEqual(sched.resume(plan, self.px)[0]["alias"], "R001")
+                               ["micall-remap-physical-R002"])
+        self.assertEqual(sched.resume(plan, self.px)[0]["alias"], "R002")
 
     def test_each_plan_hashes_attested_inputs_once_and_revalidates(self):
         physical = cases_for("physical", self.r1, self.r2)

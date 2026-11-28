@@ -309,6 +309,20 @@ class RemapReceiptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             runner.build_receipt(self.plan, resource=bad_guard, **base)
 
+    def test_structured_execution_evidence_stays_out_of_metric_rows(self):
+        plan = self.plan
+        receipt = runner.build_receipt(
+            plan, status="failed", failure_reason="missing_exit_status",
+            diagnostics={"log_observation": {"terminal": True, "reason": None}})
+        rows = runner.build_rows([receipt], run_id=plan["run_id"],
+                                 cohort="synthetic")
+        case = rows["cases"][0]
+        self.assertNotIn("log_observation", case["diagnostics"])
+        self.assertEqual(receipt["diagnostics"]["log_observation"],
+                         {"terminal": True, "reason": None})
+        from assembler_bench import remap_diagnostic as display
+        display.validate_rows(rows)
+
     def test_emitted_rows_satisfy_display_registry_when_present(self):
         if importlib.util.find_spec("assembler_bench.remap_diagnostic") is None:
             self.skipTest("display registry module belongs to the parallel PR")

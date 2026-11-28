@@ -528,6 +528,30 @@ def _watchdog_checker(path, *, config, graphroot, snapshot=None,
     return checker
 
 
+def _ensure_timer_script(attempt_dir) -> Path:
+    """Place the pinned in-container timer at the exact mount source.
+
+    The frozen plan mounts ``<attempt_dir>/timer.json`` at
+    ``/ivanka-timer.py``; Podman refuses a missing bind source before any
+    arm can start. The bytes come only from the reviewed repository timer.
+    """
+    source = (Path(__file__).resolve().parents[2] / "benchmarks"
+              / "inside_container_timing.py")
+    try:
+        payload = source.read_bytes()
+    except OSError as exc:
+        raise ValueError("pinned timer script unavailable: " +
+                         type(exc).__name__) from exc
+    target = Path(attempt_dir) / "timer.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(payload)
+        handle.flush()
+        os.fsync(handle.fileno())
+    return target
+
+
 def execute_report(*, alias, reads_dir, attempt_dir, cidfile, stamp, token,
                    operator, authorization_file, watchdog_checker_file,
                    panel_path, config=None, probes=None, snapshot=None,
@@ -578,6 +602,7 @@ def execute_report(*, alias, reads_dir, attempt_dir, cidfile, stamp, token,
         out["blockers"] = blockers
         return out
 
+    _ensure_timer_script(attempt_dir)
     inputs = readiness["inputs"]
     case = runner.Case(
         alias=str(alias), cohort=inputs["cohort"],

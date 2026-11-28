@@ -440,7 +440,14 @@ def build_rows(receipts, *, run_id: str, cohort: str) -> dict:
             "read_sha256": dict(receipt["inputs"]["read_sha256"]),
             "paired_input_sha256": receipt["inputs"]["paired_input_sha256"],
             "receipt_sha256": receipt["receipt_sha256"],
-            "diagnostics": dict(receipt["diagnostics"]),
+            # Structured execution evidence (e.g. log_observation) belongs in
+            # the receipt, not in comparable metric rows: the display boundary
+            # accepts numeric metrics and text annotations only.
+            "diagnostics": {
+                key: value for key, value in receipt["diagnostics"].items()
+                if value is None or isinstance(value, (int, float, str))
+                and not isinstance(value, bool)},
+
             "unavailable": list(receipt["unavailable"]),
             "unstitched_contigs": "not-applicable",
             "failure_reason": receipt["failure_reason"],

@@ -180,6 +180,44 @@ class PxCohortIngestTests(unittest.TestCase):
         self.assertEqual(repeated, [])
         self.assertEqual(again, merged)
 
+    def test_remap_evidence_is_not_rescoped_by_ordinary_px_ingestion(self):
+        from assembler_bench.current_inputs import PHYSICAL_MANIFEST, PANEL
+        from assembler_bench.remap_runner import IMAGE_ID, SOURCE_COMMIT
+        from assembler_bench.px_ram_semantics import classify, COMPARABLE_METHOD, COMPARABLE_METHOD_VERSION, COMPARABLE_SCOPE
+        report = self._report()
+        item = next(x for x in self.evidence["assemblers"]
+                    if x["id"] == "micall-remap")
+        proof, diagnostics = classify(104857600, {
+            "peak_ram_method": COMPARABLE_METHOD,
+            "peak_ram_method_version": COMPARABLE_METHOD_VERSION,
+            "peak_ram_scope": COMPARABLE_SCOPE})
+        case = {
+            "canonical_alias": "R003", "cohort": "real",
+            "canonical_manifest_sha256": PHYSICAL_MANIFEST,
+            "reference_panel_sha256": PANEL, "score_origin": PHYSICAL_SCORE,
+            "input_sha256": self.mates, "binding_receipts": 3,
+            "score": 120.0, "outcome": "success", "launcher_seconds": None,
+            "source_commit": SOURCE_COMMIT, "image_sha256": IMAGE_ID,
+            "runtime_seconds": 20.0, "timing_origin": timing.ORIGIN,
+            "timing_method_version": timing.METHOD_VERSION,
+            "timer_source_sha256": timing.TIMER_SOURCE_SHA256,
+            "timing_file_sha256": "e" * 64, "diagnostics": diagnostics,
+            **proof,
+        }
+        item["cases"] = [case]
+        for run in report["runs"]:
+            for sample in run["samples"]:
+                for key in ("score", "seconds", "diagnostics", "measurement_evidence"):
+                    sample.get(key, {}).pop("micall-remap", None)
+        evidence, merged, _, _ = ingest(report, self.evidence, self.root, self.real)
+        stored = next(x for x in evidence["assemblers"] if x["id"] == "micall-remap")
+        self.assertEqual(stored["cases"], [case])
+        run = next(r for r in merged["runs"] if r["cohort"] == "real")
+        sample = next(s for s in run["samples"] if s["alias"] == "R003")
+        self.assertEqual(sample["score"]["micall-remap"], 120.0)
+        self.assertEqual(sample["seconds"]["micall-remap"], 20.0)
+        self.assertEqual(sample["diagnostics"]["micall-remap"]["peak_ram_observed_mib"], 100.0)
+
     def test_unattested_receipt_keeps_runtime_null(self):
         evidence, merged, _, _ = ingest(
             self._report(), self.evidence, self.root, self.real)

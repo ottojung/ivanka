@@ -518,6 +518,10 @@ class RealGuardedExecutionTests(unittest.TestCase):
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         (output_dir / "conseq.csv").write_text("name,consensus\nA,ACGT\n")
+        Path(attempt_dir).mkdir(parents=True, exist_ok=True)
+        (Path(attempt_dir) / "timing.json").write_text(json.dumps({
+            "timing_origin": "micall_in_container_monotonic_v1",
+            "seconds": 12.5, "exit_code": 0}))
         cid = "a" * 64
         return {
             "schema": gexec.EXECUTION_SCHEMA, "status": "finished",
@@ -696,6 +700,10 @@ class RealGuardedExecutionTests(unittest.TestCase):
         """
         root = self.root / "groot"
         root.mkdir(parents=True)
+        (root / "attempt").mkdir()
+        (root / "attempt" / "timing.json").write_text(json.dumps({
+            "timing_origin": "micall_in_container_monotonic_v1",
+            "seconds": 12.5, "exit_code": 0}))
         owner = "remap-review-owner"
         stop_path = root / "STOP"
         gexec.stop.arm(stop_path, owner)
@@ -904,3 +912,30 @@ class LogDrainAndRetentionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WallTimingBindingTests(unittest.TestCase):
+    """Measured wall time comes from the retained in-container record."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def test_reads_exact_timing_record(self):
+        (self.root / "timing.json").write_text(json.dumps({
+            "timing_origin": "micall_in_container_monotonic_v1",
+            "seconds": 599.944011035, "exit_code": 0}))
+        self.assertEqual(gexec.wall_seconds_from_attempt(self.root),
+                         599.944011035)
+
+    def test_rejects_wrong_origin_or_nonzero_exit(self):
+        for record in ([
+            {"timing_origin": "other", "seconds": 12.0, "exit_code": 0},
+            {"timing_origin": "micall_in_container_monotonic_v1",
+             "seconds": 12.0, "exit_code": 1},
+            {"timing_origin": "micall_in_container_monotonic_v1",
+             "seconds": -1.0, "exit_code": 0}]):
+            with self.subTest(record=record):
+                (self.root / "timing.json").write_text(json.dumps(record))
+                self.assertIsNone(gexec.wall_seconds_from_attempt(self.root))

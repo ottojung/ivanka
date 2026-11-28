@@ -407,6 +407,20 @@ def _verify_all(archive, planned, mode):
     return states
 
 
+def _projected_allocated(path, frame, proof):
+    """Allocated bytes of a prepared frame plus its proof before install."""
+    payload = (json.dumps(proof, sort_keys=True, indent=2) + "\n").encode()
+    handle, temp_name = tempfile.mkstemp(
+        prefix=path.name + codec.META_SUFFIX + ".tmp.", dir=path.parent)
+    os.close(handle)
+    temp = Path(temp_name)
+    try:
+        temp.write_bytes(payload)
+        return frame.stat().st_blocks * 512 + temp.stat().st_blocks * 512
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def _archive_one(path, item, root):
     expected = _expected(item)
     frame, meta, has_frame, has_meta = _pair_state(path)
@@ -419,9 +433,12 @@ def _archive_one(path, item, root):
             if codec.logical_digest(
                     path, format=codec.SCRATCH_FORMAT) != expected:
                 raise ValueError("archived scratch changed")
+            # The pair was allocated by an earlier interrupted run; this run
+            # frees exactly the plain file's allocated bytes by unlinking it.
+            before = path.stat().st_blocks * 512
             path.unlink()
             _fsync_dir(path.parent)
-            return
+            return before
         _discard_partial_pair(path)
     # Preflight the whole temporary frame before allocating any of it: zstd
     # expansion plus the proof must fit above the shared workspace reserve.
@@ -434,8 +451,15 @@ def _archive_one(path, item, root):
         needed = proof["compressed_size"] + proof_bytes
         _require_headroom(root, needed)
         if needed >= item["bytes"]:
-            raise ValueError("compression does not reduce scratch size")
+            return 0  # no logical benefit: preserve the plain source
+        before = path.stat().st_blocks * 512
+        after = _projected_allocated(path, frame, proof)
+        if after >= before:
+            # Allocated savings, not logical size, decide. Leave the plain
+            # file intact and let following entries still be processed.
+            return 0
         codec.install_scratch(path, frame, proof)
+        return before - after
     finally:
         codec.discard_scratch_frame(frame)
 
@@ -453,14 +477,14 @@ def _apply(archive, prior, cid, source, dead, root, *, mode):
         state = states[path]
         if state in ("archived", "deleted"):
             continue
-        before = path.stat().st_blocks * 512
         if mode == ARCHIVE_MODE:
-            _archive_one(path, item, root)
-            after = sum(_regular_variant(p).stat().st_blocks * 512 for p in (
-                path.with_name(path.name + codec.ZST_SUFFIX),
-                path.with_name(path.name + codec.META_SUFFIX)))
-            reclaimed += before - after
+            gained = _archive_one(path, item, root)
+            if gained:
+                reclaimed += gained
+            # A no-benefit entry keeps its original bytes and does not abort
+            # the remaining profitable entries in this archive.
         else:
+            before = path.stat().st_blocks * 512
             path.unlink()
             _fsync_dir(path.parent)
             reclaimed += before

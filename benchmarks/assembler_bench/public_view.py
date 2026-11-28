@@ -378,6 +378,18 @@ def merge_evidence(report, evidence):
                 run["images"].pop(image)
         for tool in tools:
             run.setdefault("images", {}).setdefault(tool, None)
+        # Remap is the frozen reference-based MiCall invocation, not an
+        # adapter image. Regeneration starts from the original seven images;
+        # preserve its separately attested image identity across publication.
+        from .remap_runner import IMAGE_ID, SOURCE_COMMIT, TOOL_ID
+        remap = by_id.get(TOOL_ID, {})
+        if TOOL_ID in tools and remap.get("image_sha256") is not None:
+            if (remap.get("image_sha256") != IMAGE_ID
+                    or remap.get("source_commit") != SOURCE_COMMIT):
+                raise ValueError("remap image/source identity changed")
+            if run["images"].get(TOOL_ID) not in (None, IMAGE_ID):
+                raise ValueError("remap image identity changed")
+            run["images"][TOOL_ID] = IMAGE_ID
         run["dominance_matrix"] = public_matrix(run)
     assert_clean_object(result)
     return result, joined

@@ -47,6 +47,15 @@ class ScoreRecoveryTests(unittest.TestCase):
         (self.attempt / "timing.json").write_text(json.dumps({
             "timing_origin": "micall_in_container_monotonic_v1",
             "seconds": 12.5, "exit_code": 0}))
+        (self.attempt / "execution.json").write_text(json.dumps({
+            "status": "finished", "returncode": 0, "unmount_verified": True,
+            "final_max_present": True,
+            "final_max_sha256": hashlib.sha256(
+                (self.attempt / "conseq.csv").read_bytes()).hexdigest(),
+            "resource": {"guard_receipt": {
+                "bound_cid": "a" * 64,
+                "teardown": {"cid": "a" * 64, "container_removed": True,
+                             "fresh_absence_check": True}}}}))
         with patch.object(runner, "PANEL_SHA256", self.panel_pin):
             self.receipt = runner.build_receipt(
                 self.plan, status="failed",
@@ -98,6 +107,26 @@ class ScoreRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "guard bounds disagree"):
             recovery.recover_score_from_retained(
                 attempt_dir=self.attempt, receipt=drifted,
+                panel_path=self.panel)
+
+    def test_timing_origin_and_clean_execution_record_are_bound(self):
+        record = recovery.recover_score_from_retained(
+            attempt_dir=self.attempt, receipt=self.receipt,
+            panel_path=self.panel)
+        self.assertEqual(record["timing_origin"],
+                         "micall_in_container_monotonic_v1")
+        self.assertEqual(record["evidence_sha256"]["timing_json"],
+                         hashlib.sha256(
+                             (self.attempt / "timing.json").read_bytes()).hexdigest())
+        self.assertEqual(record["evidence_sha256"]["execution_json"],
+                         hashlib.sha256(
+                             (self.attempt / "execution.json").read_bytes()).hexdigest())
+        bad = json.loads((self.attempt / "timing.json").read_text())
+        bad["timing_origin"] = "other"
+        (self.attempt / "timing.json").write_text(json.dumps(bad))
+        with self.assertRaisesRegex(ValueError, "timing origin drift"):
+            recovery.recover_score_from_retained(
+                attempt_dir=self.attempt, receipt=self.receipt,
                 panel_path=self.panel)
 
     def test_wrong_panel_or_source_pin_fails_closed(self):

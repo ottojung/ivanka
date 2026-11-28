@@ -51,17 +51,32 @@ for(const run of runs){
  assert.equal(rows,run.tools.length,run.cohort);
  for(const tool of run.tools){
   const label=vm.runInContext('toolLabel('+JSON.stringify(tool)+')',sandbox);
-  assert(html.includes('<th scope="row">'+label+'</th>'),tool);
+  // Scope every assertion to this assembler's own row: several arms
+  // legitimately reuse the exact same frozen image digest.
+  const rows=html.split("<tr>").filter(chunk=>
+    chunk.includes('<th scope="row">'+label));
+  assert.equal(rows.length,1,tool+" provenance row count");
+  const row=rows[0];
+  assert(row.includes("</th>"),tool+" row label not closed");
   const image=run.micall_fork_provenance.images[tool];
   const provenance=run.roster.find(row=>row.id===tool)?.provenance||{};
   const digest=image?.image_sha256||provenance.image_sha256||run.images[tool];
   const commit=image?.source_commit||provenance.adapter_commit;
-  if(digest)assert.equal(html.split(digest).length-1,1,tool);
-  if(commit)assert(html.includes(commit),tool);
+  if(digest)assert.equal(row.split(digest).length-1,1,tool+" row digest count");
+  if(commit)assert(row.includes(commit),tool);
+  if(tool==="micall-remap"){
+    // The frozen reference-based invocation has no adapter fork. Its honest
+    // identity is the pinned frozen commit, shown in the source column; do
+    // not require a dedicated adapter branch cell for this arm.
+    assert.equal(provenance.source_commit,
+      '8458f9e5d34c39a6694b1fb6a40e055d7ce89553',"remap frozen source pin");
+    assert(row.includes(provenance.source_commit),"remap pin not rendered");
+    continue;
+  }
   const branch=image?.source_branch||provenance.source_branch;
   assert(branch,tool+" missing branch");
-  assert(html.includes("<td>"+branch+"</td>"),tool+" branch not rendered");
-  if(!digest)assert(html.includes('Not recorded'),tool);
+  assert(row.includes("<td>"+branch+"</td>"),tool+" branch not rendered");
+  if(!digest)assert(row.includes('Not recorded'),tool);
  }
  // A cohort with a different roster must never show out-of-cohort builds.
  sandbox.TEST_RUN={...run,tools:[run.tools.at(-1)]};

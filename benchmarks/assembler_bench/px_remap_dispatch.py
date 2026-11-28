@@ -82,7 +82,7 @@ class RemapDispatch:
         panel = Path(record["panel_path"])
         if cli.digest_file(panel) != record["panel_sha256"]:
             raise ValueError("remap grant panel digest drift")
-        return record["operator"].strip(), panel
+        return record["operator"].strip(), panel, expires
 
     def _precheck(self, operator):
         """Fail closed BEFORE copying reads or writing per-case gate files."""
@@ -103,10 +103,13 @@ class RemapDispatch:
             blockers.append("watchdog_not_ready")
         return blockers
 
-    def _gate_files(self, *, operator, alias, run_id, token):
+    def _gate_files(self, *, operator, alias, run_id, token, grant_expires):
         """Write and re-verify one fresh authorization and ALIVE-bound checker."""
         graphroot, _ = cli._storage_paths(self.config.storage_conf)
         now = self.clock()
+        auth_expires = min(now + self.ttl_seconds, grant_expires)
+        if not auth_expires > now:
+            raise ValueError("remap grant cannot cover a fresh case authorization")
         authorization = {
             "schema": cli.AUTHORIZATION_SCHEMA,
             "issue": cli.ISSUE_ID,
@@ -117,7 +120,7 @@ class RemapDispatch:
             "scope": cli.AUTHORIZATION_SCOPE,
             "watchdog_graphroot": str(graphroot),
             "id": f"px-scheduler-remap-{alias}-{int(now)}-{uuid.uuid4().hex[:8]}",
-            "expires_at_utc": now + self.ttl_seconds,
+            "expires_at_utc": auth_expires,
         }
         stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         attempt_dir = (self.root / "remap" / "attempts"
@@ -140,7 +143,8 @@ class RemapDispatch:
             clock=self.clock)()
         return attempt_dir, auth_path, checker_path
 
-    def _publish_receipt(self, alias, attempt_dir):
+    def _publish_receipt(self, arm, attempt_dir):
+        alias = arm["alias"]
         """Copy the controller's immutable receipt into the scheduler's index."""
         source = attempt_dir / "receipt.json"
         target = self.root / sched.REMAP_RECEIPT_DIR / (alias + ".json")
@@ -163,6 +167,8 @@ class RemapDispatch:
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
+        if sched.verify_remap_receipt(self.root, arm) is None:
+            raise ValueError("published remap receipt fails exact arm binding")
         return receipt
 
     def __call__(self, arm, case, *, reserve_bytes=None):
@@ -173,7 +179,7 @@ class RemapDispatch:
             return {"outcome": "deferred",
                     "blockers": ["only_physical_execute_supported"]}
         try:
-            operator, panel_path = self._grant(alias)
+            operator, panel_path, grant_expires = self._grant(alias)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return {"outcome": "deferred", "blockers": ["grant_" + type(exc).__name__]}
         blocked = self._precheck(operator)
@@ -193,7 +199,8 @@ class RemapDispatch:
         run_id = f"remap-real-{stamp.lower()}-{token}"
         try:
             attempt_dir, auth_path, checker_path = self._gate_files(
-                operator=operator, alias=alias, run_id=run_id, token=token)
+                operator=operator, alias=alias, run_id=run_id, token=token,
+                grant_expires=grant_expires)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return {"outcome": "deferred", "blockers": ["gate_" + type(exc).__name__]}
         try:
@@ -210,7 +217,17 @@ class RemapDispatch:
         if not result.get("executed"):
             return {"outcome": "deferred",
                     "blockers": list(result.get("blockers", []))}
-        receipt = self._publish_receipt(alias, attempt_dir)
+        receipt = json.loads((attempt_dir / "receipt.json").read_bytes())
+        if (receipt.get("status") == "failed"
+                and receipt.get("failure_reason")
+                in sched.REMAP_INFRA_FAILURE_REASONS):
+            # Startup/no-CID infrastructure failure: the controller's original
+            # receipt stays in the attempt directory, but this arm MUST remain
+            # pending. Never terminalize it as a scientific failure.
+            return {"outcome": "deferred",
+                    "blockers": ["remap_infrastructure_"
+                                 + str(receipt["failure_reason"])]}
+        receipt = self._publish_receipt(arm, attempt_dir)
         report = {"alias": alias, "cohort": arm["cohort"],
                   "input_sha256": case.input_hashes(),
                   "outcome": ("success" if receipt["status"] == "measured"

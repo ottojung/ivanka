@@ -321,6 +321,41 @@ class SupervisorTests(unittest.TestCase):
         self.assertIn("skesa-physical-PX-R001", result["completed"])
         self.assertNotIn("micall-remap-physical-R001", result["completed"])
 
+    def test_remap_reconsidered_at_every_arm_boundary(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        events = []
+
+        def diagnostics(root, arm, case, receipt):
+            sched.verify_receipt(root, arm)
+
+        def remap_runner(arm, case, *, reserve_bytes):
+            alias = arm["alias"]
+            events.append("remap:" + alias)
+            if alias == "R001":
+                return {"outcome": "deferred", "blockers": ["grant_absent"]}
+            events.append("remap_complete:" + alias)
+            return {"outcome": "success"}
+
+        def ordinary(arm, case, *, reserve_bytes):
+            events.append("px:" + arm["alias"])
+            if len([e for e in events if e.startswith("px:")]) >= 3:
+                (self.px / sup.STOP_FILE).write_text("test\n")
+            return {"outcome": "success", "output_path": self.out,
+                    "alias": arm["alias"], "cohort": arm["cohort"],
+                    "input_sha256": arm["input_sha256"],
+                    "seconds": 1.0, "peak_rss": 1000,
+                    "runner_receipt_sha256": "c" * 64}
+
+        supervisor = sup.BackgroundSupervisor(
+            registry, self.baseline(), self.source(), self.px, ordinary,
+            remap_runner=remap_runner, diagnostics=diagnostics)
+        supervisor.start(armed=True)
+        self.assertEqual(events[:4], [
+            "remap:R001", "px:PX-R001", "remap:R002", "remap_complete:R002"])
+        self.assertEqual(len([e for e in events if e.startswith("px:")]), 3)
+
     def test_generic_p1_stop_prevents_remap_and_ordinary(self):
         registry = self.registry()
         self.handoff_all(registry)

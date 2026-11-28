@@ -34,6 +34,12 @@ REMAP_TOOL_ID = "micall-remap"
 REMAP_REGISTRY_NAME = "remap-scheduling-registry.json"
 REMAP_RECEIPT_DIR = "remap/receipts"
 REMAP_TERMINAL_STATUSES = frozenset(("measured", "failed", "unavailable"))
+# Startup/no-CID outcomes are infrastructure deferrals, never scientific
+# terminal evidence for a remap arm. The original receipt stays preserved.
+REMAP_INFRA_FAILURE_REASONS = frozenset((
+    "missing_exit_status", "watchdog_failed", "heartbeat_missing",
+    "authorization_rejected", "exclusive_slot", "reserve",
+    "startup_not_ready", "identity_lost"))
 
 PHYSICAL_COUNT = 198
 SYNTHETIC_COUNT = 464
@@ -524,7 +530,13 @@ def remap_receipt_path(root, alias):
 
 
 def verify_remap_receipt(root, arm):
-    """Accept only a receipt bound to this exact arm identity and pins."""
+    """Accept only a receipt bound to this exact arm and image/source pins.
+
+    The real guarded controller receipt carries ``image.id`` (64-hex digest)
+    and ``image.digest`` (``sha256:<digest>``); it does NOT carry
+    ``image.sha256``. A receipt with only a self-digest or with a wrong image,
+    source, manifest or read pair is refused.
+    """
     from . import remap_runner
     alias = arm["alias"]
     path = remap_receipt_path(root, alias)
@@ -534,24 +546,32 @@ def verify_remap_receipt(root, arm):
         receipt = json.loads(path.read_bytes())
     except (OSError, ValueError, UnicodeError):
         return None
+    if not isinstance(receipt, dict):
+        return None
+    inputs, image, source = (receipt.get("inputs"), receipt.get("image"),
+                             receipt.get("source"))
     expected_cohort = ("real" if arm["cohort"] == "physical" else "synthetic")
-    inputs = receipt.get("inputs") if isinstance(receipt, dict) else None
-    image = receipt.get("image") if isinstance(receipt, dict) else None
-    if (not isinstance(receipt, dict)
-            or receipt.get("schema") != remap_runner.RECEIPT_SCHEMA
+    image_digest = arm.get("image_sha256")
+    wrong_image = (not isinstance(image, dict)
+                   or image.get("id") != image_digest
+                   or image.get("digest") != remap_runner.IMAGE_DIGEST
+                   or "sha256" in image)
+    wrong_source = (not isinstance(source, dict)
+                    or source.get("commit") != arm.get("source_commit"))
+    infra_no_cid = (receipt.get("status") == "failed"
+                    and receipt.get("failure_reason")
+                    in REMAP_INFRA_FAILURE_REASONS)
+    if (receipt.get("schema") != remap_runner.RECEIPT_SCHEMA
             or receipt.get("alias") != alias
             or receipt.get("cohort") != expected_cohort
             or receipt.get("status") not in REMAP_TERMINAL_STATUSES
             or receipt.get("qualification_claim") != "NONE"
             or receipt.get("de_novo") is not False
-            or not isinstance(inputs, dict) or not isinstance(image, dict)
-            or (arm.get("manifest_sha256")
-                and inputs.get("canonical_manifest_sha256")
-                != arm["manifest_sha256"])
-            or (arm.get("input_sha256")
-                and inputs.get("read_sha256") != arm["input_sha256"])
-            or (arm.get("image_sha256")
-                and image.get("sha256") != arm["image_sha256"])):
+            or not isinstance(inputs, dict) or wrong_image or wrong_source
+            or inputs.get("canonical_manifest_sha256")
+            != arm.get("manifest_sha256")
+            or inputs.get("read_sha256") != arm.get("input_sha256")
+            or infra_no_cid):
         return None
     binding = dict(receipt)
     binding.pop("receipt_sha256", None)

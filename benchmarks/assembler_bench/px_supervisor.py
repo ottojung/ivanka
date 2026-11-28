@@ -89,36 +89,35 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
         bound, pilot, "pilot", provenance_root)
 
 
-def balanced_pending(plan, pending):
-    """Dispatch least-complete tools first, without changing plan identity.
+def balanced_pending(plan, pending, remap_skipped=None):
+    """Yield at most one remap arm per arm boundary, then ordinary PX.
 
-    Pending is the receipt-authoritative result of resume(). All tools in
-    a cohort share the same denominator. Count accepted terminal arms as
-    expected minus pending; a retryable infrastructure failure stays pending.
-    Keep canonical alias order within each tool and registry order for ties.
-    The original plan (including its digest) is never modified.
+    Remap priority is re-evaluated after every terminal ordinary arm, not once
+    per supervisor run. A remap alias deferred for this run is skipped so the
+    next grant-eligible alias can be tried; the full queue is reconsidered on
+    the next start. Ordinary backfill never waits on a missing grant.
     """
-    # P1 is owned by the coordinator outside this worker. Inside ordinary PX
-    # scheduling, at most ONE runnable remap arm is tried per boundary. If it
-    # defers (no grant, unsupported case, STOP/lock), the ordinary balanced
-    # queue below still runs, so remap can never starve PX backfill.
-    for arm in pending:
-        if arm["tool_id"] == sched.REMAP_TOOL_ID:
-            yield arm
-            break
+    skipped = set() if remap_skipped is None else remap_skipped
+    remap_queue = deque(arm for arm in pending
+                        if arm["tool_id"] == sched.REMAP_TOOL_ID
+                        and arm["alias"] not in skipped)
     tools = plan["tools"]
-    for cohort in sched.COHORTS:
-        queues = {tool: deque() for tool in tools}
-        for arm in pending:
-            if (arm["tool_id"] == sched.REMAP_TOOL_ID
-                    or arm["cohort"] != cohort):
-                continue
-            queues[arm["tool_id"]].append(arm)
-        while any(queues.values()):
-            # Larger remaining count means fewer finished arms. max() keeps
-            # the first registry-order tool on equal counts.
-            tool = max(tools, key=lambda name: len(queues[name]))
-            yield queues[tool].popleft()
+    queues = {tool: deque() for tool in tools}
+    for arm in pending:
+        if arm["tool_id"] == sched.REMAP_TOOL_ID or arm["cohort"] not in sched.COHORTS:
+            continue
+        queues[arm["tool_id"]].append(arm)
+    tried_remap = False
+    while True:
+        if not tried_remap and remap_queue:
+            tried_remap = True
+            yield remap_queue.popleft()
+            continue
+        if not any(queues.values()):
+            return
+        tool = max(tools, key=lambda name: len(queues[name]))
+        tried_remap = False
+        yield queues[tool].popleft()
 
 
 class BackgroundSupervisor:
@@ -158,11 +157,14 @@ class BackgroundSupervisor:
         pending = sched.resume(plan, self.root)
         completed, deferred = [], []
         stopped = False
-        for arm in balanced_pending(plan, pending):
+        remap_skipped = set()
+        for arm in balanced_pending(plan, pending, remap_skipped):
             if self._stopped():
                 stopped = True
                 break
             outcome = self._run_arm(arm, plan, completed)
+            if outcome == "deferred" and arm["tool_id"] == sched.REMAP_TOOL_ID:
+                remap_skipped.add(arm["alias"])
             if outcome == "stopped":
                 # The inner drain boundary may have observed a STOP that the
                 # owner retired before control returned here. Remember it so

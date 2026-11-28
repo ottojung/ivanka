@@ -83,7 +83,10 @@ class RemapDispatchTests(unittest.TestCase):
                       "acceptance_effect": "none"}
         self.grant_path.write_text(json.dumps(self.grant))
         self.arm = {"tool_id": sched.REMAP_TOOL_ID, "cohort": "physical",
-                    "alias": "R001", "input_sha256": dict(self.hashes)}
+                    "alias": "R001", "input_sha256": dict(self.hashes),
+                    "manifest_sha256": "d" * 64,
+                    "image_sha256": remap_runner.IMAGE_ID,
+                    "source_commit": remap_runner.SOURCE_COMMIT}
         self.case = SimpleNamespace(
             alias="R001", cohort="physical", r1=self.r1, r2=self.r2,
             input_hashes=lambda: dict(self.hashes))
@@ -112,7 +115,6 @@ class RemapDispatchTests(unittest.TestCase):
                            "sample_py_sha256": remap_runner.SAMPLE_PY_SHA256,
                            "projects_json_sha256": remap_runner.PROJECTS_JSON_SHA256},
                 "image": {"id": remap_runner.IMAGE_ID,
-                          "sha256": "b" * 64,
                           "digest": remap_runner.IMAGE_DIGEST,
                           "reuse": "frozen-clinical-base", "rebuilt": False},
                 "reference": {"panel_sha256": remap_runner.PANEL_SHA256,
@@ -187,9 +189,7 @@ class RemapDispatchTests(unittest.TestCase):
         self.assertEqual(report["outcome"], "failure")
         self.assertEqual(report["failure_reason"], "fake_subprocess_exit")
         self.assertEqual(patches[3][0], ["R001"])
-        receipt = sched.verify_remap_receipt(
-            self.root, dict(self.arm, manifest_sha256="d" * 64,
-                            image_sha256="b" * 64))
+        receipt = sched.verify_remap_receipt(self.root, self.arm)
         self.assertIsNotNone(receipt)
         self.assertEqual(receipt["status"], "failed")
         self.assertFalse((self.root / "receipts" / "micall-remap-physical-R001.json").exists())

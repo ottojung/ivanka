@@ -75,13 +75,17 @@ def recover_score_from_retained(*, attempt_dir, receipt: dict, panel_path,
         raise ValueError("recovery requires a successful in-container exit")
     execution_bytes = (attempt / "execution.json").read_bytes()
     execution = json.loads(execution_bytes)
-    if (execution.get("status") != "finished"
-            or execution.get("returncode") != 0
-            or execution.get("unmount_verified") is not True
+    if (execution.get("returncode") != 0
             or not execution.get("final_max_present")
             or execution.get("final_max_sha256") != conseq_sha):
         raise ValueError("recovery execution record does not attest a clean run")
-    resource_guard = (execution.get("resource") or {}).get("guard_receipt") or {}
+    guarded_bytes = (attempt / "guarded-execution.json").read_bytes()
+    guarded = json.loads(guarded_bytes)
+    if (guarded.get("status") != "finished"
+            or guarded.get("unmount_verified") is not True
+            or not guarded.get("bound_cid")):
+        raise ValueError("recovery guarded execution lacks clean completion")
+    resource_guard = guarded.get("guard_receipt") or {}
     teardown = resource_guard.get("teardown") or {}
     if (teardown.get("container_removed") is not True
             or teardown.get("fresh_absence_check") is not True
@@ -121,11 +125,13 @@ def recover_score_from_retained(*, attempt_dir, receipt: dict, panel_path,
             "conseq_csv": conseq_sha,
             "timing_json": _sha256_bytes(timing_bytes),
             "execution_json": _sha256_bytes(execution_bytes),
+            "guarded_execution_json": _sha256_bytes(guarded_bytes),
             "reference_panel": panel_pin,
         },
         "conseq_csv_sha256": conseq_sha,
         "timing_json_sha256": _sha256_bytes(timing_bytes),
         "execution_json_sha256": _sha256_bytes(execution_bytes),
+        "guarded_execution_json_sha256": _sha256_bytes(guarded_bytes),
         "guard_bound_cid": resource_guard.get("bound_cid"),
         "guard_teardown": teardown,
         "panel_sha256": panel_pin,

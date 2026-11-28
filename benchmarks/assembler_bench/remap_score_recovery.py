@@ -63,12 +63,30 @@ def recover_score_from_retained(*, attempt_dir, receipt: dict, panel_path,
         raise ValueError("recovery image pins disagree with frozen image")
 
     conseq = attempt / "conseq.csv"
-    conseq_sha = _sha256_bytes(conseq.read_bytes())
+    conseq_bytes = conseq.read_bytes()
+    conseq_sha = _sha256_bytes(conseq_bytes)
     if conseq_sha != (receipt.get("outputs") or {}).get("conseq_csv_sha256"):
         raise ValueError("recovery final MAX digest drift")
-    timing = json.loads((attempt / "timing.json").read_text())
+    timing_bytes = (attempt / "timing.json").read_bytes()
+    timing = json.loads(timing_bytes)
+    if timing.get("timing_origin") != "micall_in_container_monotonic_v1":
+        raise ValueError("recovery timing origin drift")
     if timing.get("exit_code") != 0:
         raise ValueError("recovery requires a successful in-container exit")
+    execution_bytes = (attempt / "execution.json").read_bytes()
+    execution = json.loads(execution_bytes)
+    if (execution.get("status") != "finished"
+            or execution.get("returncode") != 0
+            or execution.get("unmount_verified") is not True
+            or not execution.get("final_max_present")
+            or execution.get("final_max_sha256") != conseq_sha):
+        raise ValueError("recovery execution record does not attest a clean run")
+    resource_guard = (execution.get("resource") or {}).get("guard_receipt") or {}
+    teardown = resource_guard.get("teardown") or {}
+    if (teardown.get("container_removed") is not True
+            or teardown.get("fresh_absence_check") is not True
+            or teardown.get("cid") != resource_guard.get("bound_cid")):
+        raise ValueError("recovery lacks exact-CID teardown proof")
     if receipt.get("guard_bounds") != runner.GUARD:
         raise ValueError("recovery guard bounds disagree with frozen guard")
     seconds = timing.get("seconds")
@@ -98,7 +116,18 @@ def recover_score_from_retained(*, attempt_dir, receipt: dict, panel_path,
         "recovered_seconds": float(seconds),
         "scoring_method": scoring.get("method"),
         "best_reference": scoring.get("best_reference"),
+        "evidence_sha256": {
+            "original_receipt": declared,
+            "conseq_csv": conseq_sha,
+            "timing_json": _sha256_bytes(timing_bytes),
+            "execution_json": _sha256_bytes(execution_bytes),
+            "reference_panel": panel_pin,
+        },
         "conseq_csv_sha256": conseq_sha,
+        "timing_json_sha256": _sha256_bytes(timing_bytes),
+        "execution_json_sha256": _sha256_bytes(execution_bytes),
+        "guard_bound_cid": resource_guard.get("bound_cid"),
+        "guard_teardown": teardown,
         "panel_sha256": panel_pin,
         "source_commit": source["commit"],
         "sample_py_sha256": source["sample_py_sha256"],

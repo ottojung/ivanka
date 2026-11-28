@@ -37,7 +37,9 @@ REMAP_TERMINAL_STATUSES = frozenset(("measured", "failed", "unavailable"))
 # R001's genuine guarded execution completed and its recovered observation is
 # published in main (1deb3816). The score-recovery record was independently
 # hashed on host; no re-run of this unchanged case is admissible.
-REMAP_RECOVERED = {"R001": "78ff052721499af9c1129d62e14b22d6bce000f8ac7353f4a5b5b33dff64e263"}
+REMAP_RECOVERED_RECORD_SHA = "78ff052721499af9c1129d62e14b22d6bce000f8ac7353f4a5b5b33dff64e263"
+SITE_EVIDENCE = (Path(__file__).resolve().parents[2]
+                 / "site" / "bench" / "data" / "assembler-evidence.json")
 # Startup/no-CID outcomes are infrastructure deferrals, never scientific
 # terminal evidence for a remap arm. The original receipt stays preserved.
 REMAP_INFRA_FAILURE_REASONS = frozenset((
@@ -609,7 +611,52 @@ def remap_registry(root):
         return None, None
 
 
-def remap_candidates(root, case_hashes=None, source=None):
+def verified_remap_recovery(alias, evidence_path=None):
+    """Skip a case ONLY when published evidence proves a retained recovery.
+
+    R001's guarded execution and score recovery were published in main; a
+    re-run would be needless. Every pinned field must match the published
+    neutral evidence and the retained recovery-record digest. Any missing or
+    drifted field fails closed (the alias stays queued).
+    """
+    if alias != "R001":
+        return False
+    path = Path(evidence_path) if evidence_path is not None else SITE_EVIDENCE
+    if not path.is_file() or path.is_symlink():
+        return False
+    try:
+        evidence = json.loads(path.read_bytes())
+        remap = next(row for row in evidence["assemblers"]
+                     if row.get("id") == REMAP_TOOL_ID)
+        case = next(row for row in remap["cases"]
+                    if row.get("canonical_alias") == alias)
+    except (OSError, ValueError, TypeError, KeyError, StopIteration):
+        return False
+    expected = {
+        "measurement_origin": "retained-run-recovery",
+        "recovery_record_sha256": REMAP_RECOVERED_RECORD_SHA,
+        "original_receipt_sha256": (
+            "c9c68ba8ec9d924e6d59bfe9d7dfff999bc5c6211ff0ee2a8e5ecdcbe8e2a3f8"),
+        "output_sha256": (
+            "b981c636227dc2d7ab4dd677cbd845325c683a42ecf8eca4917bc40a995b179e"),
+        "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+        "reference_panel_sha256": (
+            "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8"),
+        "timer_source_sha256": (
+            "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e"),
+    }
+    if any(case.get(key) != value for key, value in expected.items()):
+        return False
+    if case.get("score") != 1005.0 or case.get("runtime_seconds") != 599.944011035:
+        return False
+    reads = case.get("input_sha256") or {}
+    return (reads.get("R1") ==
+            "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862"
+            and reads.get("R2") ==
+            "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f")
+
+
+def remap_candidates(root, case_hashes=None, source=None, site_evidence=None):
     """Build all 662 exact remap arm identities.
 
     Each arm binds its OWN read pair, its one-case plan manifest digest
@@ -644,7 +691,7 @@ def remap_candidates(root, case_hashes=None, source=None):
                                     else "synthetic"]
         for index in range(1, count + 1):
             alias = f"{prefix}{index:03d}"
-            if alias in REMAP_RECOVERED:
+            if verified_remap_recovery(alias, site_evidence):
                 continue  # genuine published recovery: never re-run
             hashes = (case_hashes or {}).get(
                 ("physical" if cohort == "physical" else "synthetic",

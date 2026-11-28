@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from assembler_bench import exploratory_policy
 from assembler_bench import px_cohort_scheduler as sched
+from assembler_bench import remap_guarded_exec as gexec
 from assembler_bench import remap_diagnostic, remap_runner
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -348,7 +349,14 @@ class PlannerTests(unittest.TestCase):
                    "qualification_claim": "NONE", "de_novo": False,
                    "failure_reason": "posthoc_scoring_error:ValueError",
                    "inputs": {"canonical_manifest_sha256": arm["manifest_sha256"],
-                              "read_sha256": dict(arm["input_sha256"])},
+                              "read_sha256": dict(arm["input_sha256"]),
+                              "original_input_binding": {
+                                  "schema": gexec.BINDING_SCHEMA,
+                                  "alias": "R001", "cohort": "real",
+                                  "source_verified": True,
+                                  "original_manifest_sha256":
+                                      gexec.ORIGINAL_MANIFEST_SHA256,
+                                  "read_sha256": dict(arm["input_sha256"])}},
                    "image": {"id": arm["image_sha256"],
                              "digest": remap_runner.IMAGE_DIGEST},
                    "source": {"commit": arm["source_commit"]}}
@@ -357,6 +365,14 @@ class PlannerTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(receipt))
         self.assertIsNotNone(sched.verify_remap_receipt(self.px, arm))
+        receipt["inputs"]["original_input_binding"]["source_verified"] = False
+        receipt["receipt_sha256"] = remap_runner.digest(
+            {k: v for k, v in receipt.items() if k != "receipt_sha256"})
+        path.write_text(json.dumps(receipt))
+        self.assertIsNone(sched.verify_remap_receipt(self.px, arm))
+        receipt["inputs"]["original_input_binding"]["source_verified"] = True
+        receipt["receipt_sha256"] = remap_runner.digest(
+            {k: v for k, v in receipt.items() if k != "receipt_sha256"})
         # Whole-cohort manifest is NOT a valid one-case binding.
         receipt["inputs"]["canonical_manifest_sha256"] = arm["cohort_manifest_sha256"]
         receipt["receipt_sha256"] = remap_runner.digest(
@@ -387,6 +403,18 @@ class PlannerTests(unittest.TestCase):
             self.assertTrue(plan["run_id"].startswith(prefix))
             self.assertEqual(plan["run_id"],
                              f"{prefix}20261128t220000z-token123")
+
+    def test_r001_skip_requires_published_recovery_evidence(self):
+        self.assertTrue(sched.verified_remap_recovery("R001"))
+        bad = json.loads(sched.SITE_EVIDENCE.read_bytes())
+        row = next(a for a in bad["assemblers"] if a.get("id") == "micall-remap")
+        case = next(c for c in row["cases"]
+                    if c.get("canonical_alias") == "R001")
+        case["recovery_record_sha256"] = "0" * 64
+        path = self.root / "altered-evidence.json"
+        path.write_text(json.dumps(bad))
+        self.assertFalse(sched.verified_remap_recovery("R001", path))
+        self.assertFalse(sched.verified_remap_recovery("R002"))
 
     def test_wrong_image_fields_and_infra_failure_are_not_terminal(self):
         self._remap_registry()

@@ -886,6 +886,38 @@ class RemapDispatchTests(unittest.TestCase):
         self.assertEqual(patches[3][0], ["H001"])
         self.assertIsNotNone(sched.verify_remap_receipt(self.root, arm))
 
+    def test_grant_expiry_bounds_fresh_case_authorization(self):
+        patches = self._patches(admitted=True)
+        with patches[0], patches[1], patches[2]:
+            expires = time.time() + 120
+            self.grant_path.write_text(json.dumps(
+                dict(self.grant, expires_at_utc=expires)))
+            dispatcher = dispatch.RemapDispatch(
+                self.root, grant_path=self.grant_path, config=self.config,
+                probes=FakeProbes(), ttl_seconds=600)
+            operator, panel, grant_expiry = dispatcher._grant("R001")
+            _, auth_path, _ = dispatcher._gate_files(
+                operator=operator, alias="R001", run_id="remap-real-test-token",
+                token="token", grant_expires=grant_expiry)
+            auth = json.loads(auth_path.read_text())
+            self.assertEqual(grant_expiry, expires)
+            self.assertLessEqual(auth["expires_at_utc"], expires)
+            self.assertGreater(auth["expires_at_utc"], time.time())
+
+    def test_expired_grant_defers_without_dispatch(self):
+        patches = self._patches(admitted=True)
+        with patches[0], patches[1], patches[2]:
+            self.grant_path.write_text(json.dumps(
+                dict(self.grant, expires_at_utc=time.time() - 1)))
+            dispatcher = dispatch.RemapDispatch(
+                self.root, grant_path=self.grant_path, config=self.config,
+                probes=FakeProbes())
+            dispatcher.execute = patches[3][1]
+            report = dispatcher(self.arm, self.case)
+        self.assertEqual(report["outcome"], "deferred")
+        self.assertIn("grant_ValueError", report["blockers"])
+        self.assertEqual(patches[3][0], [])
+
     def test_distinct_synthetic_arms_use_distinct_truth_pins(self):
         seen = {}
         base_patches = self._patches(admitted=True)

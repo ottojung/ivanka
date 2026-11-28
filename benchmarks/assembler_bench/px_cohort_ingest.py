@@ -597,6 +597,11 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             cohort, alias = bound
             bound_receipts[(tool, cohort, alias)] = receipt
     for item in assemblers.values():
+        # Reference-based remap is measured through its separately verified
+        # receipt namespace. Ordinary PX index entries cannot attest or
+        # invalidate its in-container clock and whole-container RSS.
+        if item["id"] == "micall-remap":
+            continue
         for case in item.get("cases", []):
             key = (item["id"], case.get("cohort"), case.get("canonical_alias"))
             normalize_case(case, bound_receipts.get(key))

@@ -297,6 +297,8 @@ def _join_scores(run, assemblers, joined):
                         "adapter_commit", "image_sha256", "outcome",
                         "failure_reason", "attempt", "superseded",
                         "retry_authorization_sha256", timing.RUNTIME_KEY,
+                        "measurement_origin", "recovery_record_sha256",
+                        "original_receipt_sha256", "prior_attempt_receipts",
                         timing.LAUNCHER_KEY, *timing.PROOF_KEYS):
                 if key in case:
                     evidence_row[key] = case[key]

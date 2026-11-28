@@ -39,6 +39,9 @@ TOOL_ID = "micall-remap"
 LABEL = "MiCall remap (reference-based)"
 METHOD_KIND = "reference-based"
 NOT_APPLICABLE = "not applicable"
+# The diagnostic reuses the exact frozen clinical MiCall base. There is no
+# dedicated adapter branch: the truthful source identity is the pinned commit.
+FROZEN_SOURCE_COMMIT = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
 
 # Mirrors the frozen original comparator roster used by the private physical
 # decision. It is duplicated deliberately: importing a private gate here
@@ -227,6 +230,111 @@ def validate_rows(rows):
             if de_novo_only(key) and key not in diagnostics:
                 raise ValueError("de novo-only metric needs a null reading")
     return rows
+
+
+DEFAULT_MODE_DESCRIPTION = (
+    "Ordinary frozen MiCall without --denovo; final MAX sequences scored by "
+    "the cohort's ordinary post-hoc scorer. Physical reference-panel alignment "
+    "may reflect the shared reference family and is diagnostic, not "
+    "reference-blind assembly evidence."
+)
+
+
+def default_roster_entry():
+    """Neutral roster placeholder: visible, pending, no fabricated measurement."""
+    return {
+        "id": TOOL_ID,
+        "name": LABEL,
+        "status": "pending",
+        "provenance": {
+            "source_commit": FROZEN_SOURCE_COMMIT,
+            "source_branch": FROZEN_SOURCE_COMMIT,
+            "source_url": ("https://github.com/ottojung/MiCall/tree/"
+                           + FROZEN_SOURCE_COMMIT),
+        },
+        "cases": [],
+    }
+
+
+def ensure_default_roster(report):
+    """Keep micall-remap visible in ordinary public runs, even before rows.
+
+    The tool is a diagnostic peer comparator, not an acceptance input. This
+    makes it present in selectors/matrix/total views with explicit null/pending
+    state while leaving all measurements absent until authentic receipts arrive.
+    Idempotent and safe on copies of the public report.
+    """
+    if not isinstance(report, dict):
+        return report
+    for run in report.get("runs", []):
+        if not isinstance(run, dict):
+            continue
+        if run.get("cohort") not in COHORTS | {"combined"}:
+            continue
+        tools = run.setdefault("tools", [])
+        if TOOL_ID not in tools:
+            tools.append(TOOL_ID)
+        roster = run.setdefault("roster", [])
+        entry = None
+        for item in roster:
+            if isinstance(item, dict) and item.get("id") == TOOL_ID:
+                entry = item
+                break
+        if entry is None:
+            entry = default_roster_entry()
+            roster.append(entry)
+        entry.setdefault("name", LABEL)
+        if entry.get("name") == TOOL_ID:
+            entry["name"] = LABEL
+        has_measurement = any(
+            isinstance((s.get("score") or {}).get(TOOL_ID), (int, float))
+            or TOOL_ID in (s.get("failures") or [])
+            for s in run.get("samples", [])
+            if isinstance(s, dict))
+        if not has_measurement:
+            entry["status"] = "pending"
+        else:
+            entry.setdefault("status", "pending")
+        provenance = entry.setdefault("provenance", {})
+        provenance.setdefault("source_commit", FROZEN_SOURCE_COMMIT)
+        # No adapter fork exists; the pinned frozen commit is the honest
+        # source branch identity published in the provenance table. Treat an
+        # explicit null from older publications the same as absent.
+        if not provenance.get("source_branch"):
+            provenance["source_branch"] = (provenance.get("source_commit")
+                                           or FROZEN_SOURCE_COMMIT)
+        entry.setdefault("cases", [])
+        run.setdefault("tool_labels", {})[TOOL_ID] = LABEL
+        run.setdefault("tool_modes", {})[TOOL_ID] = {
+            "kind": METHOD_KIND,
+            "de_novo": False,
+            "description": DEFAULT_MODE_DESCRIPTION,
+        }
+        notes = run.setdefault("tool_notes", {})
+        notes.setdefault(TOOL_ID,
+                         "Reference-based diagnostic method; no measured rows "
+                         "published yet. Pending/null values are not scores.")
+        run.setdefault("images", {}).setdefault(TOOL_ID, None)
+        for sample in run.get("samples", []):
+            if not isinstance(sample, dict):
+                continue
+            sample.setdefault("score", {}).setdefault(TOOL_ID, None)
+            sample.setdefault("seconds", {}).setdefault(TOOL_ID, None)
+            diag = sample.setdefault("diagnostics", {})
+            if isinstance(diag, dict):
+                diag.setdefault(TOOL_ID, {})
+            evidence = sample.setdefault("measurement_evidence", {})
+            if isinstance(evidence, dict):
+                evidence.setdefault(TOOL_ID, {})
+        expected = run.get("expected_sample_count", run.get("sample_count", 0))
+        progress = run.setdefault("tool_progress", {})
+        if TOOL_ID not in progress:
+            progress[TOOL_ID] = {
+                "expected": expected, "finished": 0, "failed": 0,
+            }
+        if "dominance_matrix" in run:
+            run["dominance_matrix"] = public_matrix(run)
+    return report
 
 
 def _strip_run(run):
@@ -583,8 +691,15 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None):
                     else "not measured in this attempt")
             evidence = sample.setdefault("measurement_evidence", {}).setdefault(
                 TOOL_ID, {})
+            # A retry supersedes a failed observation but must retain its
+            # receipt in history; monotone uses it to prove continuity.
+            prior_receipt = evidence.get("receipt_sha256")
+            if (prior_receipt and prior_receipt != case["receipt_sha256"]):
+                evidence.setdefault("prior_failure_receipt_sha256", prior_receipt)
             evidence.update({
                 "receipt_sha256": case["receipt_sha256"],
+                "canonical_alias": case["alias"],
+                "canonical_manifest_sha256": case["canonical_manifest_sha256"],
                 "reference_panel_sha256": case["reference_panel_sha256"],
                 "image_sha256": rows["image_sha256"],
                 "frozen_master_commit": rows["frozen_master_commit"],

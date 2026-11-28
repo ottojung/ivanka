@@ -528,12 +528,18 @@ def _watchdog_checker(path, *, config, graphroot, snapshot=None,
     return checker
 
 
+TIMER_SOURCE_SHA256 = (
+    "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e")
+
+
 def _ensure_timer_script(attempt_dir) -> Path:
-    """Place the pinned in-container timer at the exact mount source.
+    """Place the hash-pinned timer at the exact mount source, fail-closed.
 
     The frozen plan mounts ``<attempt_dir>/timer.json`` at
     ``/ivanka-timer.py``; Podman refuses a missing bind source before any
-    arm can start. The bytes come only from the reviewed repository timer.
+    arm can start. A fresh attempt-local file is created exclusively; if one
+    already exists it must be a regular file with exactly the pinned bytes.
+    Symlinks, directories and drifted content are never silently replaced.
     """
     source = (Path(__file__).resolve().parents[2] / "benchmarks"
               / "inside_container_timing.py")
@@ -542,9 +548,23 @@ def _ensure_timer_script(attempt_dir) -> Path:
     except OSError as exc:
         raise ValueError("pinned timer script unavailable: " +
                          type(exc).__name__) from exc
+    if hashlib.sha256(payload).hexdigest() != TIMER_SOURCE_SHA256:
+        raise ValueError("timer_source_digest_drift")
     target = Path(attempt_dir) / "timer.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        if target.is_symlink() or not target.is_file():
+            raise ValueError("timer_target_not_regular")
+        try:
+            existing = target.read_bytes()
+        except OSError as exc:
+            raise ValueError("timer_target_unreadable: " +
+                             type(exc).__name__) from exc
+        if existing != payload:
+            raise ValueError("timer_target_bytes_drift")
+        return target
     with os.fdopen(fd, "wb") as handle:
         handle.write(payload)
         handle.flush()

@@ -470,6 +470,20 @@ class RemapPilotCliTests(unittest.TestCase):
         self.assertEqual(payload["exit_code"], 0)
         self.assertGreaterEqual(payload["seconds"], 0)
 
+    def test_timer_materialization_refuses_symlink_and_drift(self):
+        target = self.attempt / "timer.json"
+        target.symlink_to(self.attempt / "elsewhere.py")
+        with self.assertRaisesRegex(ValueError, "timer_target_not_regular"):
+            cli._ensure_timer_script(self.attempt)
+        target.unlink()
+        target.write_bytes(b"not the pinned timer")
+        with self.assertRaisesRegex(ValueError, "timer_target_bytes_drift"):
+            cli._ensure_timer_script(self.attempt)
+        target.unlink()
+        with patch.object(cli, "TIMER_SOURCE_SHA256", "0" * 64):
+            with self.assertRaisesRegex(ValueError, "timer_source_digest_drift"):
+                cli._ensure_timer_script(self.attempt)
+
     def test_execute_rejects_unbound_watchdog_checker(self):
         for overrides in ({"identity_bound": False},
                           {"pid_ns": 1, "starttime": 1},

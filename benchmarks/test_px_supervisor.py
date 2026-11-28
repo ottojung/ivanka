@@ -376,7 +376,7 @@ class SupervisorTests(unittest.TestCase):
         ordered = list(sup.balanced_pending(plan, sched.resume(plan, self.px)))
         self.assertEqual(ordered[0]["tool_id"], sched.REMAP_TOOL_ID)
         self.assertEqual(sum(a["tool_id"] == sched.REMAP_TOOL_ID
-                             for a in ordered), 198)
+                             for a in ordered), 662)
         ordinary = [a for a in ordered if a["tool_id"] != sched.REMAP_TOOL_ID]
         # Original per-cohort balance: two tools alternate on the same alias
         # before advancing, and all 396 physical arms precede any synthetic.
@@ -696,6 +696,10 @@ class FakeProbes:
         return {"ready": True}
 
 
+def case_input(case):
+    return case.input_hashes()
+
+
 class RemapDispatchTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -734,7 +738,8 @@ class RemapDispatchTests(unittest.TestCase):
         self.grant_path = self.root / "remap-grant.json"
         self.grant = {"schema": dispatch.GRANT_SCHEMA,
                       "issue": cli.ISSUE_ID, "operator": OPERATOR,
-                      "aliases": ["R001"], "panel_path": str(self.panel),
+                      "aliases": ["R001"], "cohorts": ["physical", "synthetic"],
+                      "panel_path": str(self.panel),
                       "panel_sha256": remap_runner.PANEL_SHA256,
                       "expires_at_utc": time.time() + 3600,
                       "acceptance_effect": "none"}
@@ -762,7 +767,8 @@ class RemapDispatchTests(unittest.TestCase):
                 "de_novo": False, "executed": False,
                 "qualification_claim": "NONE",
                 "run_id": f"remap-real-{stamp.lower()}-{token}",
-                "cohort": "real", "alias": alias,
+                "cohort": ("synthetic" if alias.startswith("H") else "real"),
+                "alias": alias,
                 "attempt_id": f"remap-{alias}-{stamp}-{token}",
                 "argv": ["micall", "analyze", "sample", "--all_projects"],
                 "argv_sha256": "b" * 64,
@@ -792,7 +798,8 @@ class RemapDispatchTests(unittest.TestCase):
                         "plan": plan, "inputs": {}, "shared_guard": {}}
             return {"admitted": True, "blockers": [], "plan": plan,
                     "preflight": {"admitted": True, "reasons": []},
-                    "inputs": {"cohort": "real", "read_sha256": hashes,
+                    "inputs": {"cohort": ("synthetic" if alias.startswith("H")
+                                          else "real"), "read_sha256": hashes,
                                "read_basenames": [p.name for p in reads]},
                     "shared_guard": {"stop": {"armed": True,
                                               "owner": OPERATOR}}}
@@ -850,6 +857,35 @@ class RemapDispatchTests(unittest.TestCase):
         self.assertIsNotNone(receipt)
         self.assertEqual(receipt["status"], "failed")
         self.assertFalse((self.root / "receipts" / "micall-remap-physical-R001.json").exists())
+
+    def test_synthetic_remap_uses_grant_truth_pins(self):
+        truth_fasta = self.root / "hidden-truth.fasta"
+        truth_fasta.write_bytes(b">t1\nACGT\n")
+        # cli.digest_file is faked by _patches for the pinned panel; use that
+        # same pinned digest for the grant's truth pin in this hermetic test.
+        truth_sha = remap_runner.PANEL_SHA256
+        truth_manifest = self.root / "synthetic-truth.json"
+        truth_manifest.write_text(json.dumps(
+            {"sha256": {"hidden-truth/haplotypes.fasta": truth_sha}}))
+        grant = dict(self.grant, aliases=["H001"], cohorts=["synthetic"],
+                     truth_manifest=str(truth_manifest),
+                     truth_fasta=str(truth_fasta),
+                     truth_sha256=truth_sha)
+        self.grant_path.write_text(json.dumps(grant))
+        arm = dict(self.arm, alias="H001", cohort="synthetic")
+        patches = self._patches(admitted=True)
+        with patches[0], patches[1], patches[2]:
+            dispatcher = dispatch.RemapDispatch(
+                self.root, grant_path=self.grant_path, config=self.config,
+                probes=FakeProbes())
+            dispatcher.execute = patches[3][1]
+            report = dispatcher(arm, self.case)
+        self.assertEqual(report["outcome"], "failure")
+        self.assertEqual(report["alias"], "H001")
+        self.assertEqual(patches[3][0], ["H001"])
+        self.assertIsNotNone(sched.verify_remap_receipt(
+            self.root, dict(arm, manifest_sha256="d" * 64,
+                            input_sha256=case_input(self.case))))
 
     def test_blocked_readiness_defers_without_receipt(self):
         patches = self._patches(admitted=False)

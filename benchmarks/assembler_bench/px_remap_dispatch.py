@@ -69,7 +69,10 @@ class RemapDispatch:
                 or not isinstance(record.get("operator"), str)
                 or not record["operator"].strip()
                 or not isinstance(record.get("aliases"), list)
-                or alias not in record["aliases"]
+                or not isinstance(record.get("cohorts"), list)
+                or not (alias in record["aliases"]
+                        or ("physical" if alias.startswith("R")
+                            else "synthetic") in record["cohorts"])
                 or not isinstance(record.get("panel_path"), str)
                 or not isinstance(record.get("panel_sha256"), str)
                 or record.get("acceptance_effect") != "none"):
@@ -82,7 +85,16 @@ class RemapDispatch:
         panel = Path(record["panel_path"])
         if cli.digest_file(panel) != record["panel_sha256"]:
             raise ValueError("remap grant panel digest drift")
-        return record["operator"].strip(), panel, expires
+        truth = None
+        if alias.startswith("H"):
+            for key in ("truth_manifest", "truth_fasta", "truth_sha256"):
+                if not isinstance(record.get(key), str):
+                    raise ValueError("remap grant lacks synthetic truth pins")
+            if cli.digest_file(record["truth_fasta"]) != record["truth_sha256"]:
+                raise ValueError("remap grant truth digest drift")
+            truth = (Path(record["truth_manifest"]),
+                     Path(record["truth_fasta"]), record["truth_sha256"])
+        return record["operator"].strip(), panel, expires, truth
 
     def _precheck(self, operator):
         """Fail closed BEFORE copying reads or writing per-case gate files."""
@@ -176,11 +188,11 @@ class RemapDispatch:
         if arm["tool_id"] != sched.REMAP_TOOL_ID:
             raise ValueError("remap runner received an ordinary PX arm")
         alias = arm["alias"]
-        if not alias.startswith("R"):
+        if not alias.startswith(("R", "H")):
             return {"outcome": "deferred",
-                    "blockers": ["only_physical_execute_supported"]}
+                    "blockers": ["unsupported_remap_alias"]}
         try:
-            operator, panel_path, grant_expires = self._grant(alias)
+            operator, panel_path, grant_expires, truth = self._grant(alias)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return {"outcome": "deferred", "blockers": ["grant_" + type(exc).__name__]}
         blocked = self._precheck(operator)
@@ -211,7 +223,10 @@ class RemapDispatch:
                 operator=operator, authorization_file=auth_path,
                 watchdog_checker_file=checker_path,
                 panel_path=panel_path, config=self.config,
-                probes=self.probes, clock=self.clock, execute=self.execute)
+                probes=self.probes, clock=self.clock, execute=self.execute,
+                truth_manifest=truth[0] if truth else None,
+                truth_fasta=truth[1] if truth else None,
+                expected_truth_sha256=truth[2] if truth else None)
         except (OSError, ValueError, TypeError) as exc:
             return {"outcome": "deferred",
                     "blockers": ["execute_" + type(exc).__name__]}

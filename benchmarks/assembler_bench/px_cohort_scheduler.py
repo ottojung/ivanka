@@ -613,18 +613,11 @@ def remap_candidates(root, case_hashes=None):
 
 
 def remap_pending(root, arms):
-    """Only runnable physical arms without a bound terminal receipt.
-
-    Synthetic remap cases are not executable through the merged remap CLI, so
-    they are never scheduled here; they do not suppress ordinary PX backfill.
+    """All 662 runnable remap arms (198 physical + 464 synthetic) missing a
+    bound terminal receipt. Both cohorts are scheduled continuously under the
+    coordinator's bounded grant; ordinary PX backfills whenever remap defers.
     """
-    pending = []
-    for arm in arms:
-        if not arm["alias"].startswith("R"):
-            continue
-        if verify_remap_receipt(root, arm) is None:
-            pending.append(arm)
-    return pending
+    return [arm for arm in arms if verify_remap_receipt(root, arm) is None]
 
 
 def build_plan(registry, source, root, *, provenance_root=None):

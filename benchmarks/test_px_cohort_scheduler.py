@@ -310,8 +310,9 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual([a["alias"] for a in pending[:3]],
                          ["R001", "R002", "R003"])
         self.assertEqual(pending[197]["alias"], "R198")
-        self.assertEqual(len(pending), 198 + 1324)
-        self.assertEqual(pending[198]["tool_id"], "skesa")
+        self.assertEqual(len(pending), 662 + 1324)
+        self.assertEqual(pending[661]["alias"], "H464")
+        self.assertEqual(pending[662]["tool_id"], "skesa")
 
     def test_remap_receipts_advance_only_past_completed_arms(self):
         self._remap_registry()

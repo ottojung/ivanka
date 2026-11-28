@@ -512,6 +512,56 @@ class AttemptRetentionTests(unittest.TestCase):
                 retention._leases(self.root)
         self.assert_untouched()
 
+    def test_no_benefit_entry_preserved_and_later_entries_apply(self):
+        """PR602-analogous: no-benefit plain stays; siblings still archive."""
+        tiny = self.archive / "scratch/aaa_tiny.fastq"
+        raw = os.urandom(4096)
+        tiny.write_bytes(raw)
+        result = self.run_retire(True)
+        self.assertGreater(result["reclaimed_bytes"], 0)
+        self.assertTrue(tiny.is_file())
+        self.assertEqual(tiny.read_bytes(), raw)
+        self.assertFalse(self.reads.exists())
+        self.assertTrue(self.reads.with_name(
+            self.reads.name + codec.ZST_SUFFIX).is_file())
+        restored = self.run_restore()
+        self.assertEqual(len(restored["restored"]), 3)
+        self.assertEqual(self.reads.read_bytes(), self.originals[self.reads])
+        self.assertEqual(tiny.read_bytes(), raw)
+
+    def test_allocation_rounding_never_unlinks_for_logical_only_gain(self):
+        """Allocated-net savings, not logical size, gates archival."""
+        small = self.archive / "scratch/aaa_small.fastq"
+        small.write_text("a" * 200)
+        result = self.run_retire(True)
+        self.assertGreater(result["reclaimed_bytes"], 0)
+        self.assertTrue(small.is_file())
+        self.assertEqual(small.read_text(), "a" * 200)
+        self.assertFalse(small.with_name(
+            small.name + codec.ZST_SUFFIX).exists())
+
+    def test_complete_pair_plus_plain_accounts_freed_bytes(self):
+        """Interrupted pair+plain: count freed plain bytes, not before-after pair."""
+        frame, proof = codec.prepare_scratch(self.mapping)
+        meta = self.mapping.with_name(self.mapping.name + codec.META_SUFFIX)
+        with meta.open("w", encoding="utf-8") as target:
+            json.dump(proof, target, sort_keys=True, indent=2)
+            target.write("\n")
+        os.replace(frame, self.mapping.with_name(
+            self.mapping.name + codec.ZST_SUFFIX))
+        scratch = self.archive / "scratch"
+        allocated = lambda: sum(p.stat().st_blocks * 512
+                                for p in scratch.rglob("*") if p.is_file())
+        before = allocated()
+        result = self.run_retire(True)
+        self.assertEqual(result["reclaimed_bytes"], before - allocated())
+        self.assertFalse(self.mapping.exists())
+        self.assertTrue(self.mapping.with_name(
+            self.mapping.name + codec.ZST_SUFFIX).is_file())
+        self.run_restore()
+        self.assertEqual(self.mapping.read_bytes(), self.originals[self.mapping])
+        self.assertEqual(self.reads.read_bytes(), self.originals[self.reads])
+
 
 if __name__ == "__main__":
     unittest.main()

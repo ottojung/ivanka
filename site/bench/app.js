@@ -22,7 +22,8 @@ const infinityMarkup = escaped => escaped.replaceAll("∞",
 // this map: selectors, matrix axes, plots and headings come from run.tools.
 // A cohort may publish its own labels; opaque ids fall back to a readable form.
 const DISPLAY_NAMES = {iva:"IVA",ivanka:"Ivanka",haploflow:"Haploflow",
-  megahit:"MEGAHIT",abyss:"ABySS",spades:"SPAdes",velvet:"Velvet"};
+  megahit:"MEGAHIT",abyss:"ABySS",spades:"SPAdes",velvet:"Velvet",
+  "micall-remap":"MiCall remap (reference-based)"};
 function toolLabel(tool) {
   const id=String(tool??"").toLowerCase();
   const published=state.run?.tool_labels?.[id]||state.run?.tool_names?.[id];
@@ -34,7 +35,12 @@ function toolLabel(tool) {
 // A reference-based method is displayed beside de novo tools but named as
 // such everywhere a tool name appears, including ranking and matrix headers.
 function toolMethod(tool) {
-  return state.run?.tool_modes?.[String(tool??"").toLowerCase()]||null;
+  const id=String(tool??"").toLowerCase();
+  const mode=state.run?.tool_modes?.[id];
+  if(mode)return mode;
+  if(id==="micall-remap")return {kind:"reference-based",de_novo:false,
+    description:"Ordinary frozen MiCall without --denovo; diagnostic comparator, neutral display only."};
+  return null;
 }
 function toolLabelHtml(tool) {
   const mode=toolMethod(tool);
@@ -464,7 +470,9 @@ function drawProvenance() {
     '<th>Fork source commit</th><th>Immutable image ID</th></tr></thead><tbody>'+
     r.tools.map(name=>{
       const provenance=roster.get(name)?.provenance||{};
-      const adapter=provenance.adapter_commit;
+      // The frozen reference-based arm has no adapter fork; its pinned
+      // frozen source is the honest commit shown in this column.
+      const adapter=provenance.adapter_commit||provenance.source_commit;
       const item=inventory[name]||{
         source_branch:provenance.source_branch,
         source_commit:adapter,

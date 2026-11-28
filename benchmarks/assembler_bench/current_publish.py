@@ -3,11 +3,16 @@ import argparse
 from datetime import datetime,timezone
 import hashlib
 import json
+import math
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
-from .current_inputs import PROGRESS_SCHEMA
+from .current_inputs import PANEL, PHYSICAL_MANIFEST, PROGRESS_SCHEMA
+from .current_validation_v2 import V6_COHORT_SHA
+from .remap_diagnostic import TOOL_ID
+from .remap_runner import IMAGE_ID, INVOCATION_SHA256, METHOD_KIND, SOURCE_COMMIT
 from .current_runs import current,write
 from .public_view import merge_evidence, sanitize_document
 from .site_build import validate_public_site
@@ -22,6 +27,57 @@ def frozen_date(root):
         manifest.stat().st_mtime,timezone.utc).strftime("%Y-%m-%d")
 
 
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _verified_remap_retry(prior_row, row, alias, cohort):
+    """Independently verify a failed->measured diagnostic retry at publish.
+
+    The published hash alone is not proof. Every identity must match the
+    canonical cohort/alias/read/image/source pins, the previous failure
+    receipt must be retained, and both readings must be finite.
+    """
+    evidence = (row.get("measurement_evidence") or {}).get(TOOL_ID)
+    if not isinstance(evidence, dict):
+        return False
+    receipt = evidence.get("receipt_sha256")
+    old = (prior_row.get("measurement_evidence") or {}).get(TOOL_ID)
+    prior_receipt = old.get("receipt_sha256") if isinstance(old, dict) else None
+    if not (isinstance(receipt, str) and HEX64.fullmatch(receipt)
+            and isinstance(prior_receipt, str) and HEX64.fullmatch(prior_receipt)):
+        return False
+    if evidence.get("prior_failure_receipt_sha256") != prior_receipt:
+        return False
+    manifest = {"real": PHYSICAL_MANIFEST,
+                "synthetic": V6_COHORT_SHA}.get(cohort)
+    if (manifest is None
+            or evidence.get("canonical_manifest_sha256") != manifest
+            or evidence.get("reference_panel_sha256") != PANEL
+            or evidence.get("image_sha256") != IMAGE_ID
+            or evidence.get("frozen_master_commit") != SOURCE_COMMIT
+            or evidence.get("invocation_sha256") != INVOCATION_SHA256
+            or evidence.get("method") != METHOD_KIND
+            or evidence.get("denovo") is not False):
+        return False
+    reads = evidence.get("read_sha256")
+    if (not isinstance(reads, dict) or set(reads) != {"R1", "R2"}
+            or any(not (isinstance(reads[key], str) and HEX64.fullmatch(reads[key]))
+                   for key in ("R1", "R2"))):
+        return False
+    if not (isinstance(evidence.get("paired_input_sha256"), str)
+            and HEX64.fullmatch(evidence["paired_input_sha256"])):
+        return False
+    if (evidence.get("canonical_alias") is not None
+            and evidence["canonical_alias"] != alias):
+        return False
+    score = (row.get("score") or {}).get(TOOL_ID)
+    seconds = (row.get("seconds") or {}).get(TOOL_ID)
+    if not (type(score) in (int, float) and math.isfinite(score) and score >= 0):
+        return False
+    return bool(type(seconds) in (int, float) and math.isfinite(seconds)
+                and 0 < seconds <= 2400)
+
+
 def monotone(prior,current):
     old={run["cohort"]:run for run in prior["runs"]}
     new={run["cohort"]:run for run in current["runs"]}
@@ -32,9 +88,24 @@ def monotone(prior,current):
         if (now["id"]!=before["id"] or now["images"]!=before["images"]
                 or now["expected_sample_count"]!=before["expected_sample_count"]):
             raise ValueError("current MiCall source identity changed")
+        # A live publish may never erase the diagnostic roster arm.
+        old_entry = next((item for item in before.get("roster", [])
+                          if item.get("id") == TOOL_ID), None)
+        new_entry = next((item for item in now.get("roster", [])
+                          if item.get("id") == TOOL_ID), None)
+        if (TOOL_ID in before.get("tools", [])
+                and (TOOL_ID not in now.get("tools", [])
+                     or new_entry is None)):
+            raise ValueError("live publish erased the remap roster")
+        if (old_entry is not None and new_entry is not None
+                and old_entry.get("status") == "measured"
+                and new_entry.get("status") in ("pending", "unavailable")):
+            raise ValueError("live publish reverted a measured remap arm")
         for name in now["tools"]:
-            if (now["tool_progress"][name]["finished"]<
-                    before["tool_progress"][name]["finished"]):
+            before_finished = before.get("tool_progress", {}).get(
+                name, {}).get("finished", 0)
+            if (now.get("tool_progress", {}).get(name, {}).get("finished", 0)
+                    < before_finished):
                 raise ValueError("live result count regressed")
         previous={row["alias"]:row for row in before["samples"]}
         observed={row["alias"]:row for row in now["samples"]}
@@ -43,13 +114,26 @@ def monotone(prior,current):
             if newer is None:
                 raise ValueError("verified case vanished")
             for tool in now["tools"]:
-                if (row["score"][tool] is not None and
-                        newer["score"][tool]!=row["score"][tool]):
+                old_score = row.get("score", {}).get(tool)
+                if old_score is not None and newer.get("score", {}).get(
+                        tool) != old_score:
                     raise ValueError("previously scored MiCall arm changed")
-                if (row["seconds"][tool] is not None and
-                        newer["seconds"][tool]!=row["seconds"][tool]):
+                old_seconds = row.get("seconds", {}).get(tool)
+                if old_seconds is not None and newer.get("seconds", {}).get(
+                        tool) != old_seconds:
                     raise ValueError("previously timed MiCall arm changed")
-                if tool in row["failures"] and tool not in newer["failures"]:
+                old_failures = row.get("failures", [])
+                if tool in old_failures and tool not in newer.get("failures", []):
+                    if tool == TOOL_ID:
+                        # A genuine diagnostic retry may replace a failed
+                        # observation with a measured one without the MiCall
+                        # checkpoint proof only when the generation path has
+                        # verified the receipt against canonical pins and
+                        # retained the prior failure receipt. No other arm
+                        # gets this exception.
+                        if not _verified_remap_retry(row, newer, alias, cohort):
+                            raise ValueError("unverified remap retry success")
+                        continue
                     proof=newer.get("recovery",{}).get(tool)
                     if (not isinstance(proof,dict)
                             or proof.get("timeout_seconds")!=3000

@@ -319,7 +319,25 @@ def merge_evidence(report, evidence):
         # have genuine observations. No privileged class is published.
         baseline = set(run.get("tools", []))
         tools = cohort_tools(evidence, run["cohort"])
+        # Diagnostic remap is an ordinary website comparator but never an
+        # acceptance input. Keep it visible even when no evidence rows exist,
+        # and do not let publication erase it.
+        if "micall-remap" not in tools and run.get("cohort") in (
+                "real", "synthetic", "combined"):
+            tools.append("micall-remap")
         if not baseline <= set(tools):
+            raise ValueError("declared roster lost a measured assembler")
+        # A roster must also keep every arm that already carries a genuine
+        # measured reading; otherwise a regenerated document could silently
+        # erase verified rows while looking like a smaller roster.
+        measured = set()
+        for sample in run.get("samples", []):
+            for key in ("score", "seconds"):
+                row = sample.get(key) or {}
+                for tool, value in row.items():
+                    if value is not None:
+                        measured.add(tool)
+        if not measured <= set(tools):
             raise ValueError("declared roster lost a measured assembler")
         # Tools with attested per-case evidence are the only join candidates.
         # Re-running on an already transformed report preserves genuine scores
@@ -393,6 +411,8 @@ def merge_evidence(report, evidence):
                 raise ValueError("remap image identity changed")
             run["images"][TOOL_ID] = IMAGE_ID
         run["dominance_matrix"] = public_matrix(run)
+    from .remap_diagnostic import ensure_default_roster as ensure_default_remap_roster
+    ensure_default_remap_roster(result)
     assert_clean_object(result)
     return result, joined
 

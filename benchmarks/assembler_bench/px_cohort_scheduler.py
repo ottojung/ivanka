@@ -529,25 +529,12 @@ def remap_receipt_path(root, alias):
     return Path(root) / REMAP_RECEIPT_DIR / (alias + ".json")
 
 
-def verify_remap_receipt(root, arm):
-    """Accept only a receipt bound to this exact arm and image/source pins.
-
-    The real guarded controller receipt carries ``image.id`` (64-hex digest)
-    and ``image.digest`` (``sha256:<digest>``); it does NOT carry
-    ``image.sha256``. A receipt with only a self-digest or with a wrong image,
-    source, manifest or read pair is refused.
-    """
+def verify_remap_receipt_data(receipt, arm):
+    """Validate a complete guarded receipt against an exact arm identity."""
     from . import remap_runner
-    alias = arm["alias"]
-    path = remap_receipt_path(root, alias)
-    if not path.is_file() or path.is_symlink():
-        return None
-    try:
-        receipt = json.loads(path.read_bytes())
-    except (OSError, ValueError, UnicodeError):
-        return None
     if not isinstance(receipt, dict):
         return None
+    alias = arm["alias"]
     inputs, image, source = (receipt.get("inputs"), receipt.get("image"),
                              receipt.get("source"))
     expected_cohort = ("real" if arm["cohort"] == "physical" else "synthetic")
@@ -578,6 +565,18 @@ def verify_remap_receipt(root, arm):
     if receipt.get("receipt_sha256") != remap_runner.digest(binding):
         return None
     return receipt
+
+
+def verify_remap_receipt(root, arm):
+    """Read and validate the immutable receipt published for one remap arm."""
+    path = remap_receipt_path(root, arm["alias"])
+    if not path.is_file() or path.is_symlink():
+        return None
+    try:
+        receipt = json.loads(path.read_bytes())
+    except (OSError, ValueError, UnicodeError):
+        return None
+    return verify_remap_receipt_data(receipt, arm)
 
 
 def remap_registry(root):

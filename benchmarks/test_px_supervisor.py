@@ -356,6 +356,61 @@ class SupervisorTests(unittest.TestCase):
             "remap:R001", "px:PX-R001", "remap:R002", "remap_complete:R002"])
         self.assertEqual(len([e for e in events if e.startswith("px:")]), 3)
 
+    def test_successful_remap_stays_ahead_of_ordinary(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        events = []
+
+        def diagnostics(root, arm, case, receipt):
+            sched.verify_receipt(root, arm)
+
+        def remap_runner(arm, case, *, reserve_bytes):
+            events.append(arm["alias"])
+            if len(events) == 3:
+                (self.px / sup.STOP_FILE).write_text("test\n")
+            return {"outcome": "success"}
+
+        def ordinary(arm, case, *, reserve_bytes):
+            self.fail("ordinary PX must not run before successful remap arms")
+
+        supervisor = sup.BackgroundSupervisor(
+            registry, self.baseline(), self.source(), self.px, ordinary,
+            remap_runner=remap_runner, diagnostics=diagnostics)
+        supervisor.start(armed=True)
+        self.assertEqual(events, ["R001", "R002", "R003"])
+
+    def test_newly_granted_alias_retried_on_next_start(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        calls = []
+
+        def diagnostics(root, arm, case, receipt):
+            sched.verify_receipt(root, arm)
+
+        def remap_runner(arm, case, *, reserve_bytes):
+            calls.append("remap")
+            return ({"outcome": "success"} if len(calls) > 1
+                    else {"outcome": "deferred", "blockers": ["grant_absent"]})
+
+        def ordinary(arm, case, *, reserve_bytes):
+            (self.px / sup.STOP_FILE).write_text("test\n")
+            return {"outcome": "success", "output_path": self.out,
+                    "alias": arm["alias"], "cohort": arm["cohort"],
+                    "input_sha256": arm["input_sha256"],
+                    "seconds": 1.0, "peak_rss": 1000,
+                    "runner_receipt_sha256": "c" * 64}
+
+        supervisor = sup.BackgroundSupervisor(
+            registry, self.baseline(), self.source(), self.px, ordinary,
+            remap_runner=remap_runner, diagnostics=diagnostics)
+        first = supervisor.start(armed=True)
+        self.assertNotIn("micall-remap-physical-R001", first["completed"])
+        (self.px / sup.STOP_FILE).unlink()
+        second = supervisor.start(armed=True)
+        self.assertIn("micall-remap-physical-R001", second["completed"])
+
     def test_generic_p1_stop_prevents_remap_and_ordinary(self):
         registry = self.registry()
         self.handoff_all(registry)

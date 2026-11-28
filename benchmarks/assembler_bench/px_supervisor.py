@@ -89,34 +89,42 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
         bound, pilot, "pilot", provenance_root)
 
 
-def balanced_pending(plan, pending, remap_skipped=None):
-    """Yield at most one remap arm per arm boundary, then ordinary PX.
+def balanced_pending(plan, pending, remap_state=None):
+    """Yield remap arms at highest PX priority, with ordinary fallback.
 
-    Remap priority is re-evaluated after every terminal ordinary arm, not once
-    per supervisor run. A remap alias deferred for this run is skipped so the
-    next grant-eligible alias can be tried; the full queue is reconsidered on
-    the next start. Ordinary backfill never waits on a missing grant.
+    Remap stays first while it succeeds. Ordinary arms are interleaved ONLY
+    after a remap arm defers (missing grant, STOP/lock, unsupported case); one
+    ordinary arm is yielded, then remap priority is re-evaluated. Deferred
+    aliases are rotated behind grant-eligible ones and cleared each run, so a
+    newly granted alias is never permanently skipped. Ordinary arm order and
+    fairness are unchanged.
     """
-    skipped = set() if remap_skipped is None else remap_skipped
+    state = {} if remap_state is None else remap_state
+    deferred = state.setdefault("deferred_aliases", set())
+    state.setdefault("remap_deferred", False)
     remap_queue = deque(arm for arm in pending
-                        if arm["tool_id"] == sched.REMAP_TOOL_ID
-                        and arm["alias"] not in skipped)
+                        if arm["tool_id"] == sched.REMAP_TOOL_ID)
     tools = plan["tools"]
     queues = {tool: deque() for tool in tools}
     for arm in pending:
         if arm["tool_id"] == sched.REMAP_TOOL_ID or arm["cohort"] not in sched.COHORTS:
             continue
         queues[arm["tool_id"]].append(arm)
-    tried_remap = False
     while True:
-        if not tried_remap and remap_queue:
-            tried_remap = True
-            yield remap_queue.popleft()
+        if remap_queue and not state["remap_deferred"]:
+            eligible = [a for a in remap_queue
+                        if a["alias"] not in deferred]
+            arm = eligible[0] if eligible else remap_queue[0]
+            remap_queue.remove(arm)
+            deferred.discard(arm["alias"])  # allow a newly granted retry
+            yield arm
             continue
         if not any(queues.values()):
+            # No ordinary fallback is available; retry on the next start rather
+            # than spinning on a still-deferred remap alias.
             return
         tool = max(tools, key=lambda name: len(queues[name]))
-        tried_remap = False
+        state["remap_deferred"] = False
         yield queues[tool].popleft()
 
 
@@ -157,14 +165,19 @@ class BackgroundSupervisor:
         pending = sched.resume(plan, self.root)
         completed, deferred = [], []
         stopped = False
-        remap_skipped = set()
-        for arm in balanced_pending(plan, pending, remap_skipped):
+        remap_state = {}
+        for arm in balanced_pending(plan, pending, remap_state):
             if self._stopped():
                 stopped = True
                 break
             outcome = self._run_arm(arm, plan, completed)
-            if outcome == "deferred" and arm["tool_id"] == sched.REMAP_TOOL_ID:
-                remap_skipped.add(arm["alias"])
+            if arm["tool_id"] == sched.REMAP_TOOL_ID:
+                if outcome == "deferred":
+                    remap_state["remap_deferred"] = True
+                    remap_state["deferred_aliases"].add(arm["alias"])
+                else:
+                    remap_state["remap_deferred"] = False
+                    remap_state["deferred_aliases"].discard(arm["alias"])
             if outcome == "stopped":
                 # The inner drain boundary may have observed a STOP that the
                 # owner retired before control returned here. Remember it so

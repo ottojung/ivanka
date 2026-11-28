@@ -150,13 +150,14 @@ class RemapDispatch:
         target = self.root / sched.REMAP_RECEIPT_DIR / (alias + ".json")
         if target.exists():
             raise ValueError("remap receipt already exists for " + alias)
-        receipt = json.loads(source.read_bytes())
-        expected = dict(receipt)
-        expected.pop("receipt_sha256", None)
-        if receipt.get("receipt_sha256") != remap_runner.digest(expected):
-            raise ValueError("remap receipt digest mismatch")
-        target.parent.mkdir(parents=True, exist_ok=True)
         blob = source.read_bytes()
+        receipt = json.loads(blob)
+        # Validate the COMPLETE guarded receipt against the arm before any
+        # immutable index file is created; an invalid receipt must never
+        # poison the canonical remap receipt directory.
+        if sched.verify_remap_receipt_data(receipt, arm) is None:
+            raise ValueError("remap receipt fails exact arm binding")
+        target.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as handle:
             handle.write(blob)

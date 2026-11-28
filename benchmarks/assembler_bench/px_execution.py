@@ -469,10 +469,8 @@ def main():
                         help="audit stale job temporaries at cohort end; no deletion")
     parser.add_argument("--apply-temp", action="store_true",
                         help="reclaim verified stale job temporaries (requires --armed)")
-    parser.add_argument("--remap-operator",
-                        help="owner-bound STOP token for scheduler-selected remap arms")
-    parser.add_argument("--remap-panel", type=Path,
-                        help="digest-pinned posthoc panel for guarded remap cases")
+    parser.add_argument("--remap-grant", type=Path,
+                        help="explicit bounded coordinator grant for remap arms")
     args = parser.parse_args()
     if args.audit_temp:
         if args.apply_temp and not args.armed:
@@ -523,15 +521,14 @@ def main():
     if baseline is None:
         raise ValueError("missing or changed PX storage baseline")
     runner = SupervisedRunner(args.registry, baseline, launch.operate, args.root)
-    # Persistent production wiring: when the operator supplies the STOP owner
-    # and pinned panel, scheduler-selected remap arms execute through the same
-    # guarded remap CLI with fresh case-bound gates. Without that config, remap
-    # is BLOCKED and ordinary PX backfill continues (P1 still owns first claim).
+    # Persistent production wiring: an explicit coordinator grant supplies the
+    # owner, bounded alias set and pinned panel. Without a grant, remap arms are
+    # BLOCKED and ordinary PX backfill continues (P1 still owns first claim).
+    # The adapter never creates or widens this approval.
     remap_runner = None
-    if args.remap_operator and args.remap_panel:
+    if args.remap_grant:
         remap_runner = px_remap_dispatch.RemapDispatch(
-            args.root, operator=args.remap_operator,
-            panel_path=args.remap_panel)
+            args.root, grant_path=args.remap_grant)
     result = sup.BackgroundSupervisor(args.registry, baseline, source, args.root,
                                       runner, remap_runner=remap_runner,
                                       diagnostics=posthoc_extract_and_retain

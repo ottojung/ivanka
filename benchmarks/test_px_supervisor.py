@@ -240,10 +240,8 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(result["status"], "stopped")
         self.assertEqual(calls, [])
 
-    def test_remap_arm_is_dispatched_before_ordinary_px(self):
-        registry = self.registry()
-        self.handoff_all(registry)
-        remap_registry = {
+    def _remap_registry(self):
+        value = {
             "schema": remap_diagnostic.REGISTRY_SCHEMA,
             "tool_id": remap_diagnostic.TOOL_ID,
             "label": remap_diagnostic.LABEL,
@@ -251,8 +249,7 @@ class SupervisorTests(unittest.TestCase):
             "de_novo": False,
             "invocation": "micall analyze sample /reads/R1.fastq.gz /reads/R2.fastq.gz /results --all_projects",
             "image": {"sha256": "b" * 64, "reuse": "frozen-clinical-base"},
-            "source_commit": "a" * 40,
-            "frozen_master_commit": "a" * 40,
+            "source_commit": "a" * 40, "frozen_master_commit": "a" * 40,
             "reference_panel_sha256": "c" * 64,
             "inputs": {"real": "d" * 64, "synthetic": "e" * 64},
             "guard": {"max_wall_seconds": 2400, "max_rss_bytes": 4_000_000_000,
@@ -261,7 +258,12 @@ class SupervisorTests(unittest.TestCase):
                       "minimum_free_bytes": 32 * 1024 ** 3},
             "acceptance_effect": "none", "enabled": True}
         (self.px / sup.sched.REMAP_REGISTRY_NAME).write_text(
-            json.dumps(remap_registry, sort_keys=True))
+            json.dumps(value, sort_keys=True))
+
+    def test_remap_arm_is_dispatched_before_ordinary_px(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
         calls, remap_calls = [], []
 
         def remap_runner(arm, case, *, reserve_bytes):
@@ -278,6 +280,66 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(result["status"], "stopped")
         self.assertFalse((self.px / "receipts"
                           / "micall-remap-physical-R001.json").exists())
+
+    def test_remap_deferred_then_ordinary_backfill_runs(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        calls, remap_calls = [], []
+
+        def remap_runner(arm, case, *, reserve_bytes):
+            remap_calls.append(sup.sched.receipt_id(arm))
+            return {"outcome": "deferred", "blockers": ["grant_absent"]}
+
+        def diagnostics(root, arm, case, receipt):
+            sched.verify_receipt(root, arm)
+
+        supervisor = sup.BackgroundSupervisor(
+            registry, self.baseline(), self.source(), self.px,
+            self.fake_runner(calls, stop_after=1), remap_runner=remap_runner,
+            diagnostics=diagnostics)
+        result = supervisor.start(armed=True)
+        self.assertEqual(remap_calls, ["micall-remap-physical-R001"])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("skesa-physical-PX-R001", result["completed"])
+        self.assertNotIn("micall-remap-physical-R001", result["completed"])
+
+    def test_missing_remap_runner_falls_back_to_ordinary(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        calls = []
+
+        def diagnostics(root, arm, case, receipt):
+            sched.verify_receipt(root, arm)
+
+        supervisor = sup.BackgroundSupervisor(
+            registry, self.baseline(), self.source(), self.px,
+            self.fake_runner(calls, stop_after=1), diagnostics=diagnostics)
+        result = supervisor.start(armed=True)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("skesa-physical-PX-R001", result["completed"])
+        self.assertNotIn("micall-remap-physical-R001", result["completed"])
+
+    def test_generic_p1_stop_prevents_remap_and_ordinary(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        (self.px / sup.STOP_FILE).write_text("p1-owner\n")
+        calls, remap_calls = [], []
+
+        def remap_runner(arm, case, *, reserve_bytes):
+            remap_calls.append("called")
+            return {"outcome": "success"}
+
+        supervisor = sup.BackgroundSupervisor(
+            registry, self.baseline(), self.source(), self.px,
+            self.fake_runner(calls), remap_runner=remap_runner)
+        result = supervisor.start(armed=True)
+        self.assertEqual(result["status"], "stopped")
+        self.assertEqual(calls, [])
+        self.assertEqual(remap_calls, [])
+        self.assertEqual(result["completed"], [])
 
     def test_stop_armed_during_admission_prevents_dispatch_and_resumes(self):
         """A drain inside admission must not dispatch or complete an arm."""

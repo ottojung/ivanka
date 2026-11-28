@@ -29,6 +29,7 @@ from fail_closed_guard import heartbeat
 
 AUTHORIZATION_TTL_SECONDS = 600
 WATCHDOG_CHECKER_SCHEMA = cli.WATCHDOG_CHECKER_SCHEMA
+GRANT_SCHEMA = "ivanka.px.remap-grant.v1"
 
 
 def _atomic_json(path, payload):
@@ -47,14 +48,11 @@ def _atomic_json(path, payload):
 class RemapDispatch:
     """Default ``remap_runner`` adapter for ``BackgroundSupervisor``."""
 
-    def __init__(self, root, *, operator, panel_path, config=None, probes=None,
+    def __init__(self, root, *, grant_path, config=None, probes=None,
                  execute=None, clock=None,
                  ttl_seconds=AUTHORIZATION_TTL_SECONDS):
-        if not isinstance(operator, str) or not operator.strip():
-            raise ValueError("remap stop owner is required")
         self.root = Path(root)
-        self.operator = operator.strip()
-        self.panel_path = Path(panel_path)
+        self.grant_path = Path(grant_path)
         self.config = config or cli.ReadinessConfig()
         self.probes = probes or cli.LiveProbes()
         self.execute = execute or ctl.execute_case
@@ -63,14 +61,56 @@ class RemapDispatch:
         if ttl_seconds <= 0:
             raise ValueError("remap authorization TTL must be positive")
 
-    def _gate_files(self, *, alias, run_id, token):
+    def _grant(self, alias):
+        """Load an explicit, current, bounded coordinator grant; never write it."""
+        record = json.loads(self.grant_path.read_bytes())
+        if (not isinstance(record, dict)
+                or record.get("schema") != GRANT_SCHEMA
+                or not isinstance(record.get("operator"), str)
+                or not record["operator"].strip()
+                or not isinstance(record.get("aliases"), list)
+                or alias not in record["aliases"]
+                or not isinstance(record.get("panel_path"), str)
+                or not isinstance(record.get("panel_sha256"), str)
+                or record.get("acceptance_effect") != "none"):
+            raise ValueError("remap grant is not an explicit bounded approval")
+        expires = record.get("expires_at_utc")
+        now = self.clock()
+        if (type(expires) not in (int, float) or isinstance(expires, bool)
+                or not expires > now):
+            raise ValueError("remap grant expired")
+        panel = Path(record["panel_path"])
+        if cli.digest_file(panel) != record["panel_sha256"]:
+            raise ValueError("remap grant panel digest drift")
+        return record["operator"].strip(), panel
+
+    def _precheck(self, operator):
+        """Fail closed BEFORE copying reads or writing per-case gate files."""
+        blockers = []
+        graphroot, _ = cli._storage_paths(self.config.storage_conf)
+        free = self.probes.disk_free(
+            self.config.guard_root, reserve_bytes=self.config.reserve_bytes)
+        if free is None or int(free) < self.config.reserve_bytes:
+            blockers.append("reserve")
+        if not self.probes.lock_free(self.config.lock_path):
+            blockers.append("exclusive_slot")
+        state = self.probes.stop(self.config.stop_path)
+        if not state.get("armed") or state.get("owner") != operator:
+            blockers.append("remap_stop_not_armed_by_owner")
+        watchdog = self.probes.watchdog(
+            self.config.watchdog_path, graphroot, snapshot=None)
+        if not watchdog.get("ready"):
+            blockers.append("watchdog_not_ready")
+        return blockers
+
+    def _gate_files(self, *, operator, alias, run_id, token):
         """Write and re-verify one fresh authorization and ALIVE-bound checker."""
         graphroot, _ = cli._storage_paths(self.config.storage_conf)
         now = self.clock()
         authorization = {
             "schema": cli.AUTHORIZATION_SCHEMA,
             "issue": cli.ISSUE_ID,
-            "operator": self.operator,
+            "operator": operator,
             "alias": alias,
             "run_id": run_id,
             "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
@@ -85,7 +125,7 @@ class RemapDispatch:
         auth_path = attempt_dir / "authorization.json"
         _atomic_json(auth_path, authorization)
         cli._load_authorization(
-            auth_path, operator=self.operator, alias=alias, run_id=run_id,
+            auth_path, operator=operator, alias=alias, run_id=run_id,
             token=token, graphroot=graphroot, clock=self.clock)
 
         alive = json.loads(heartbeat.alive_path(self.config.guard_root).read_bytes())
@@ -112,7 +152,17 @@ class RemapDispatch:
         if receipt.get("receipt_sha256") != remap_runner.digest(expected):
             raise ValueError("remap receipt digest mismatch")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(source.read_bytes())
+        blob = source.read_bytes()
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(blob)
+            handle.flush()
+            os.fsync(handle.fileno())
+        dir_fd = os.open(target.parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
         return receipt
 
     def __call__(self, arm, case, *, reserve_bytes=None):
@@ -120,10 +170,15 @@ class RemapDispatch:
             raise ValueError("remap runner received an ordinary PX arm")
         alias = arm["alias"]
         if not alias.startswith("R"):
-            # The merged remap CLI only executes physical cases. Defer instead
-            # of fabricating a terminal failure for an unsupported cohort.
             return {"outcome": "deferred",
                     "blockers": ["only_physical_execute_supported"]}
+        try:
+            operator, panel_path = self._grant(alias)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return {"outcome": "deferred", "blockers": ["grant_" + type(exc).__name__]}
+        blocked = self._precheck(operator)
+        if blocked:
+            return {"outcome": "deferred", "blockers": blocked}
         try:
             reads = remap_runner.isolate_reads(
                 source_dir=case.r1.parent, r1_name=case.r1.name,
@@ -138,16 +193,16 @@ class RemapDispatch:
         run_id = f"remap-real-{stamp.lower()}-{token}"
         try:
             attempt_dir, auth_path, checker_path = self._gate_files(
-                alias=alias, run_id=run_id, token=token)
+                operator=operator, alias=alias, run_id=run_id, token=token)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return {"outcome": "deferred", "blockers": ["gate_" + type(exc).__name__]}
         try:
             result = cli.execute_report(
                 alias=alias, reads_dir=reads, attempt_dir=attempt_dir,
                 cidfile=attempt_dir / "cid-exec", stamp=stamp, token=token,
-                operator=self.operator, authorization_file=auth_path,
+                operator=operator, authorization_file=auth_path,
                 watchdog_checker_file=checker_path,
-                panel_path=self.panel_path, config=self.config,
+                panel_path=panel_path, config=self.config,
                 probes=self.probes, clock=self.clock, execute=self.execute)
         except (OSError, ValueError, TypeError) as exc:
             return {"outcome": "deferred",

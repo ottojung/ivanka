@@ -286,10 +286,13 @@ class PlannerTests(unittest.TestCase):
         value.update(overrides)
         return write_json(self.px / sched.REMAP_REGISTRY_NAME, value)
 
-    def _remap_receipt(self, alias, status="failed"):
+    def _remap_receipt(self, alias, status="failed", input_sha256=None):
         receipt = {"schema": remap_runner.RECEIPT_SCHEMA, "alias": alias,
-                   "status": status, "qualification_claim": "NONE",
-                   "de_novo": False}
+                   "cohort": "real", "status": status,
+                   "qualification_claim": "NONE", "de_novo": False,
+                   "inputs": {"canonical_manifest_sha256": "d" * 64,
+                              "read_sha256": input_sha256 or {}},
+                   "image": {"sha256": "b" * 64}}
         receipt["receipt_sha256"] = remap_runner.digest(receipt)
         return write_json(self.px / sched.REMAP_RECEIPT_DIR / (alias + ".json"),
                           receipt)
@@ -305,18 +308,21 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual([a["alias"] for a in pending[:3]],
                          ["R001", "R002", "R003"])
         self.assertEqual(pending[197]["alias"], "R198")
-        self.assertEqual(pending[198]["alias"], "H001")
-        self.assertEqual(pending[661]["alias"], "H464")
-        self.assertEqual(pending[662]["tool_id"], "skesa")
+        self.assertEqual(len(pending), 198 + 1324)
+        self.assertEqual(pending[198]["tool_id"], "skesa")
 
     def test_remap_receipts_advance_only_past_completed_arms(self):
         self._remap_registry()
-        self._remap_receipt("R001", status="measured")
-        self._remap_receipt("R002", status="failed")
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
+        self._remap_receipt("R001", status="measured",
+                            input_sha256=plan["remap_arms"][0]["input_sha256"])
+        self._remap_receipt("R002", status="failed",
+                            input_sha256=plan["remap_arms"][1]["input_sha256"])
         pending = sched.resume(plan, self.px)
         self.assertEqual([a["alias"] for a in pending[:2]], ["R003", "R004"])
-        self.assertIsNotNone(sched.verify_remap_receipt(self.px, "R002"))
+        arm = {"alias": "R002", "cohort": "physical",
+               "manifest_sha256": "d" * 64, "image_sha256": "b" * 64}
+        self.assertIsNotNone(sched.verify_remap_receipt(self.px, arm))
 
     def test_blocked_or_finished_remap_falls_back_to_ordinary_px(self):
         for registry in (self._remap_registry(enabled=False), None):

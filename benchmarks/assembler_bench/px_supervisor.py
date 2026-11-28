@@ -99,19 +99,21 @@ def balanced_pending(plan, pending):
     The original plan (including its digest) is never modified.
     """
     # P1 is owned by the coordinator outside this worker. Inside ordinary PX
-    # scheduling, a runnable missing remap arm is always next, regardless of
-    # tool balance; ordinary arms only run when remap is blocked or finished.
-    remap = [arm for arm in pending
-             if arm["tool_id"] == sched.REMAP_TOOL_ID]
-    if remap:
-        yield from remap
-        return
+    # scheduling, at most ONE runnable remap arm is tried per boundary. If it
+    # defers (no grant, unsupported case, STOP/lock), the ordinary balanced
+    # queue below still runs, so remap can never starve PX backfill.
+    for arm in pending:
+        if arm["tool_id"] == sched.REMAP_TOOL_ID:
+            yield arm
+            break
     tools = plan["tools"]
     for cohort in sched.COHORTS:
         queues = {tool: deque() for tool in tools}
         for arm in pending:
-            if arm["cohort"] == cohort:
-                queues[arm["tool_id"]].append(arm)
+            if (arm["tool_id"] == sched.REMAP_TOOL_ID
+                    or arm["cohort"] != cohort):
+                continue
+            queues[arm["tool_id"]].append(arm)
         while any(queues.values()):
             # Larger remaining count means fewer finished arms. max() keeps
             # the first registry-order tool on equal counts.
@@ -285,15 +287,15 @@ class BackgroundSupervisor:
                 # The guarded remap controller owns its own immutable receipt
                 # and retention. Do not write a PX case receipt for it.
                 if self.remap_runner is None:
-                    raise ValueError("no guarded remap runner is configured")
+                    # No configured grant/runner: remap is BLOCKED, not failed.
+                    return "deferred"
                 report = self.remap_runner(arm, case,
                                            reserve_bytes=dispatch_reserve)
-                if report.get("outcome") == "deferred":
-                    # STOP/lock/gate blocked: no receipt, no completion, and
-                    # ordinary PX backfill may proceed on the next cycle.
+                if (not isinstance(report, dict)
+                        or report.get("outcome") not in ("success", "failure")):
+                    # Any blocked/malformed/unsupported outcome defers; it must
+                    # never block ordinary PX backfill or fabricate a receipt.
                     return "deferred"
-                if report.get("outcome") not in ("success", "failure"):
-                    raise ValueError("guarded remap runner returned no terminal outcome")
                 completed.append(sched.receipt_id(arm))
                 sched.write_checkpoint(self.root, plan, completed)
                 return

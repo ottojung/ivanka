@@ -21,6 +21,24 @@ OPERATOR = "px-integration-test-owner"
 GRAPH_ROOT_NOTE = "fake graphroot"
 
 
+class FakeProbes:
+    def __init__(self, *, stop_armed=True):
+        self.stop_armed = stop_armed
+
+    def disk_free(self, path, *, reserve_bytes=None):
+        return 100 * 1024 ** 3
+
+    def lock_free(self, path):
+        return True
+
+    def stop(self, path):
+        return {"armed": self.stop_armed,
+                "owner": OPERATOR if self.stop_armed else None}
+
+    def watchdog(self, path, graphroot, snapshot=None):
+        return {"ready": True}
+
+
 class RemapDispatchTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -54,6 +72,16 @@ class RemapDispatchTests(unittest.TestCase):
         self.r2.write_bytes(b"@r2\nTGCA\n+\n!!!!\n")
         self.hashes = {"R1": hashlib.sha256(self.r1.read_bytes()).hexdigest(),
                        "R2": hashlib.sha256(self.r2.read_bytes()).hexdigest()}
+        self.panel = self.root / "panel.json"
+        self.panel.write_bytes(b"fake-posthoc-panel")
+        self.grant_path = self.root / "remap-grant.json"
+        self.grant = {"schema": dispatch.GRANT_SCHEMA,
+                      "issue": cli.ISSUE_ID, "operator": OPERATOR,
+                      "aliases": ["R001"], "panel_path": str(self.panel),
+                      "panel_sha256": remap_runner.PANEL_SHA256,
+                      "expires_at_utc": time.time() + 3600,
+                      "acceptance_effect": "none"}
+        self.grant_path.write_text(json.dumps(self.grant))
         self.arm = {"tool_id": sched.REMAP_TOOL_ID, "cohort": "physical",
                     "alias": "R001", "input_sha256": dict(self.hashes)}
         self.case = SimpleNamespace(
@@ -84,6 +112,7 @@ class RemapDispatchTests(unittest.TestCase):
                            "sample_py_sha256": remap_runner.SAMPLE_PY_SHA256,
                            "projects_json_sha256": remap_runner.PROJECTS_JSON_SHA256},
                 "image": {"id": remap_runner.IMAGE_ID,
+                          "sha256": "b" * 64,
                           "digest": remap_runner.IMAGE_DIGEST,
                           "reuse": "frozen-clinical-base", "rebuilt": False},
                 "reference": {"panel_sha256": remap_runner.PANEL_SHA256,
@@ -93,7 +122,7 @@ class RemapDispatchTests(unittest.TestCase):
                               "truth_mounted": False,
                               "synthetic_truth_mounted": False,
                               "scoring_panel_mounted": False},
-                "inputs": {"canonical_manifest_sha256": "a" * 64,
+                "inputs": {"canonical_manifest_sha256": "d" * 64,
                            "paired_input_sha256": "c" * 64,
                            "read_sha256": hashes,
                            "read_basenames": [p.name for p in reads],
@@ -149,8 +178,8 @@ class RemapDispatchTests(unittest.TestCase):
         patches = self._patches(admitted=True)
         with patches[0], patches[1], patches[2]:
             dispatcher = dispatch.RemapDispatch(
-                self.root, operator=OPERATOR,
-                panel_path=self.root / "panel.json", config=self.config)
+                self.root, grant_path=self.grant_path, config=self.config,
+                probes=FakeProbes())
             # Inject the fake guarded subprocess at the controller boundary.
             dispatcher.execute = patches[3][1]
             report = dispatcher(self.arm, self.case)
@@ -158,7 +187,9 @@ class RemapDispatchTests(unittest.TestCase):
         self.assertEqual(report["outcome"], "failure")
         self.assertEqual(report["failure_reason"], "fake_subprocess_exit")
         self.assertEqual(patches[3][0], ["R001"])
-        receipt = sched.verify_remap_receipt(self.root, "R001")
+        receipt = sched.verify_remap_receipt(
+            self.root, dict(self.arm, manifest_sha256="d" * 64,
+                            image_sha256="b" * 64))
         self.assertIsNotNone(receipt)
         self.assertEqual(receipt["status"], "failed")
         self.assertFalse((self.root / "receipts" / "micall-remap-physical-R001.json").exists())
@@ -167,12 +198,12 @@ class RemapDispatchTests(unittest.TestCase):
         patches = self._patches(admitted=False)
         with patches[0], patches[1], patches[2]:
             dispatcher = dispatch.RemapDispatch(
-                self.root, operator=OPERATOR,
-                panel_path=self.root / "panel.json", config=self.config)
+                self.root, grant_path=self.grant_path, config=self.config,
+                probes=FakeProbes(stop_armed=False))
             dispatcher.execute = patches[3][1]
             report = dispatcher(self.arm, self.case)
         self.assertEqual(report["outcome"], "deferred")
-        self.assertEqual(report["blockers"], ["stop_not_armed"])
+        self.assertIn("remap_stop_not_armed_by_owner", report["blockers"])
         self.assertFalse(
             (self.root / sched.REMAP_RECEIPT_DIR / "R001.json").exists())
         self.assertEqual(patches[3][0], [])
@@ -189,8 +220,7 @@ class LiveCLIIntegrationTests(unittest.TestCase):
             panel.write_text("{}")
             argv = ["px_execution", "--registry", str(registry),
                     "--root", str(root), "--supervise", "--armed",
-                    "--remap-operator", OPERATOR,
-                    "--remap-panel", str(panel)]
+                    "--remap-grant", str(panel)]
             captured = {}
 
             class FakeSupervisor:
@@ -211,8 +241,7 @@ class LiveCLIIntegrationTests(unittest.TestCase):
                 px_execution.main()
             runner = captured.get("remap_runner")
             self.assertIsInstance(runner, dispatch.RemapDispatch)
-            self.assertEqual(runner.operator, OPERATOR)
-            self.assertEqual(runner.panel_path, panel)
+            self.assertEqual(runner.grant_path, panel)
 
 
 if __name__ == "__main__":

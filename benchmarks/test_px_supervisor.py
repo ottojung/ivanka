@@ -343,7 +343,9 @@ class SupervisorTests(unittest.TestCase):
         def remap_runner(arm, case, *, reserve_bytes):
             alias = arm["alias"]
             events.append("remap:" + alias)
-            if alias == "R001":
+            if (alias == "R001"
+                    and len([e for e in events if e.startswith("remap:")]) == 1):
+                # Grant arrives mid-run: the same alias is retried and succeeds.
                 return {"outcome": "deferred", "blockers": ["grant_absent"]}
             events.append("remap_complete:" + alias)
             return {"outcome": "success"}
@@ -363,8 +365,60 @@ class SupervisorTests(unittest.TestCase):
             remap_runner=remap_runner, diagnostics=diagnostics)
         supervisor.start(armed=True)
         self.assertEqual(events[:4], [
-            "remap:R001", "px:PX-R001", "remap:R002", "remap_complete:R002"])
+            "remap:R001", "px:PX-R001", "remap:R001", "remap_complete:R001"])
         self.assertEqual(len([e for e in events if e.startswith("px:")]), 3)
+
+    def test_balanced_no_feedback_is_finite_and_cohort_ordered(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        plan = sched.build_plan(registry, self.source(), self.px)
+        ordered = list(sup.balanced_pending(plan, sched.resume(plan, self.px)))
+        self.assertEqual(ordered[0]["tool_id"], sched.REMAP_TOOL_ID)
+        self.assertEqual(sum(a["tool_id"] == sched.REMAP_TOOL_ID
+                             for a in ordered), 198)
+        ordinary = [a for a in ordered if a["tool_id"] != sched.REMAP_TOOL_ID]
+        # Original per-cohort balance: two tools alternate on the same alias
+        # before advancing, and all 396 physical arms precede any synthetic.
+        self.assertEqual([a["alias"] for a in ordinary[:4]],
+                         ["PX-R001", "PX-R001", "PX-R002", "PX-R002"])
+        self.assertTrue(all(a["cohort"] == "physical"
+                            for a in ordinary[:396]))
+        self.assertTrue(all(a["cohort"] == "synthetic"
+                            for a in ordinary[396:]))
+        self.assertEqual(ordinary[396]["alias"], "PX-H001")
+
+    def test_deferred_remap_alias_retried_after_one_ordinary(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        plan = sched.build_plan(registry, self.source(), self.px)
+        pending = sup._Pending(sched.resume(plan, self.px))
+        pending.remap_state = {}
+        generator = sup.balanced_pending(plan, pending)
+        remap = next(generator)
+        self.assertEqual(remap["alias"], "R001")
+        pending.remap_state["feedback"] = (remap, "deferred")
+        ordinary = next(generator)
+        self.assertEqual(ordinary["tool_id"], "skesa")
+        self.assertEqual(ordinary["cohort"], "physical")
+        retry = next(generator)
+        self.assertEqual((retry["tool_id"], retry["alias"]),
+                         (sched.REMAP_TOOL_ID, "R001"))
+
+    def test_terminal_remap_alias_never_redelivered(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        self._remap_registry()
+        plan = sched.build_plan(registry, self.source(), self.px)
+        pending = sup._Pending(sched.resume(plan, self.px))
+        pending.remap_state = {}
+        generator = sup.balanced_pending(plan, pending)
+        remap = next(generator)
+        pending.remap_state["feedback"] = (remap, "success")
+        rest = list(generator)
+        self.assertFalse(any(a["tool_id"] == sched.REMAP_TOOL_ID
+                             and a["alias"] == "R001" for a in rest))
 
     def test_successful_remap_stays_ahead_of_ordinary(self):
         registry = self.registry()

@@ -96,14 +96,19 @@ class _Pending(list):
 
 
 def balanced_pending(plan, pending):
-    """Yield remap arms at highest PX priority, with ordinary fallback.
+    """Remap-first with one-ordinary fallback; ordinary order is preserved.
 
-    Remap stays first while it succeeds. Ordinary arms are interleaved ONLY
-    after a remap arm defers (missing grant, STOP/lock, unsupported case); one
-    ordinary arm is yielded, then remap priority is re-evaluated. Deferred
-    aliases are rotated behind grant-eligible ones and cleared each run, so a
-    newly granted alias is never permanently skipped. Ordinary arm order and
-    fairness are unchanged.
+    Ordinary arms keep the ORIGINAL generator: an outer cohort loop yields all
+    physical arms for every tool before any synthetic arm, with per-cohort
+    balance unchanged. A ready remap arm is yielded first and is requeued ONLY
+    when the caller reports an explicit ``deferred`` outcome. A terminal
+    remap outcome permanently removes that alias. With no outcome feedback the
+    generator is finite: it yields each remap arm once, then all ordinary arms.
+
+    After an explicit deferral exactly ONE ordinary arm is yielded, then the
+    same alias is re-evaluated (a grant may have arrived mid-run). Deferred
+    aliases are rotated behind grant-eligible ones, never permanently dropped
+    within this run.
     """
     state = getattr(pending, "remap_state", None)
     if state is None:
@@ -114,30 +119,70 @@ def balanced_pending(plan, pending):
             pass
     deferred = state.setdefault("deferred_aliases", set())
     state.setdefault("remap_deferred", False)
+    state.setdefault("ordinary_exhausted_retried", False)
     remap_queue = deque(arm for arm in pending
                         if arm["tool_id"] == sched.REMAP_TOOL_ID)
     tools = plan["tools"]
-    queues = {tool: deque() for tool in tools}
-    for arm in pending:
-        if arm["tool_id"] == sched.REMAP_TOOL_ID or arm["cohort"] not in sched.COHORTS:
-            continue
-        queues[arm["tool_id"]].append(arm)
+
+    def ordinary_arms():
+        for cohort in sched.COHORTS:
+            queues = {tool: deque() for tool in tools}
+            for arm in pending:
+                if (arm["tool_id"] == sched.REMAP_TOOL_ID
+                        or arm["cohort"] != cohort):
+                    continue
+                queues[arm["tool_id"]].append(arm)
+            while any(queues.values()):
+                tool = max(tools, key=lambda name: len(queues[name]))
+                yield queues[tool].popleft()
+
+    ordinary = ordinary_arms()
+    pending_ordinary = None
+
+    def apply_feedback():
+        outcome = state.pop("feedback", None)
+        if outcome is None:
+            return
+        arm, result = outcome
+        alias = arm["alias"]
+        if result == "deferred":
+            remap_queue.append(arm)
+            deferred.add(alias)
+            state["remap_deferred"] = True
+            state["last_deferred"] = arm
+        else:
+            deferred.discard(alias)  # terminal: never re-dispatch this run
+            state["remap_deferred"] = False
+
     while True:
+        apply_feedback()
         if remap_queue and not state["remap_deferred"]:
-            eligible = [a for a in remap_queue
-                        if a["alias"] not in deferred]
-            arm = eligible[0] if eligible else remap_queue[0]
+            last = state.pop("last_deferred", None)
+            if last is not None and last in remap_queue:
+                arm = last
+            else:
+                eligible = [a for a in remap_queue
+                            if a["alias"] not in deferred]
+                arm = eligible[0] if eligible else remap_queue[0]
+            if arm["alias"] in deferred:
+                deferred.discard(arm["alias"])  # retry after one ordinary
             remap_queue.remove(arm)
-            deferred.discard(arm["alias"])  # allow a newly granted retry
             yield arm
             continue
-        if not any(queues.values()):
-            # No ordinary fallback is available; retry on the next start rather
-            # than spinning on a still-deferred remap alias.
-            return
-        tool = max(tools, key=lambda name: len(queues[name]))
-        state["remap_deferred"] = False
-        yield queues[tool].popleft()
+        if pending_ordinary is None:
+            pending_ordinary = next(ordinary, None)
+        if pending_ordinary is not None:
+            arm = pending_ordinary
+            pending_ordinary = None
+            state["remap_deferred"] = False
+            yield arm
+            continue
+        if (remap_queue and state["remap_deferred"]
+                and not state["ordinary_exhausted_retried"]):
+            state["ordinary_exhausted_retried"] = True
+            state["remap_deferred"] = False
+            continue
+        return
 
 
 class BackgroundSupervisor:
@@ -185,12 +230,9 @@ class BackgroundSupervisor:
                 break
             outcome = self._run_arm(arm, plan, completed)
             if arm["tool_id"] == sched.REMAP_TOOL_ID:
-                if outcome == "deferred":
-                    remap_state["remap_deferred"] = True
-                    remap_state["deferred_aliases"].add(arm["alias"])
-                else:
-                    remap_state["remap_deferred"] = False
-                    remap_state["deferred_aliases"].discard(arm["alias"])
+                # Explicit outcome feedback drives requeue/removal inside the
+                # generator; without it the generator stays finite.
+                remap_state["feedback"] = (arm, outcome)
             if outcome == "stopped":
                 # The inner drain boundary may have observed a STOP that the
                 # owner retired before control returned here. Remember it so

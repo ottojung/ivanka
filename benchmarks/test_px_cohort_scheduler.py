@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from assembler_bench import exploratory_policy
 from assembler_bench import px_cohort_scheduler as sched
+from assembler_bench import remap_diagnostic, remap_runner
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "benchmarks/assembler_bench/exploratory_candidates.json"
@@ -261,6 +262,77 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue(all(a["cohort"] == "synthetic"
                             for a in plan["pending"][396:]))
         self.assertFalse(plan["qualifying"])
+
+    def _remap_registry(self, **overrides):
+        value = {
+            "schema": remap_diagnostic.REGISTRY_SCHEMA,
+            "tool_id": remap_diagnostic.TOOL_ID,
+            "label": remap_diagnostic.LABEL,
+            "method_kind": remap_diagnostic.METHOD_KIND,
+            "de_novo": False,
+            "invocation": "micall analyze sample /reads/R1.fastq.gz /reads/R2.fastq.gz /results --all_projects",
+            "image": {"sha256": "b" * 64, "reuse": "frozen-clinical-base"},
+            "source_commit": "a" * 40,
+            "frozen_master_commit": "a" * 40,
+            "reference_panel_sha256": "c" * 64,
+            "inputs": {"real": "d" * 64, "synthetic": "e" * 64},
+            "guard": {"max_wall_seconds": 2400, "max_rss_bytes": 4_000_000_000,
+                      "cpu_allocation": 2, "exclusive_execution_slot": True,
+                      "kernel_enforcement": False,
+                      "minimum_free_bytes": 32 * 1024 ** 3},
+            "acceptance_effect": "none",
+            "enabled": True,
+        }
+        value.update(overrides)
+        return write_json(self.px / sched.REMAP_REGISTRY_NAME, value)
+
+    def _remap_receipt(self, alias, status="failed"):
+        receipt = {"schema": remap_runner.RECEIPT_SCHEMA, "alias": alias,
+                   "status": status, "qualification_claim": "NONE",
+                   "de_novo": False}
+        receipt["receipt_sha256"] = remap_runner.digest(receipt)
+        return write_json(self.px / sched.REMAP_RECEIPT_DIR / (alias + ".json"),
+                          receipt)
+
+    def test_missing_remap_arms_outrank_ordinary_px(self):
+        self._remap_registry()
+        plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
+        self.assertEqual(plan["qualifying"], False)
+        self.assertNotIn(sched.REMAP_TOOL_ID, plan["tools"])
+        self.assertEqual(len(plan["remap_all_ids"]), 662)
+        self.assertEqual(plan["remap_pending"][0]["alias"], "R001")
+        pending = sched.resume(plan, self.px)
+        self.assertEqual([a["alias"] for a in pending[:3]],
+                         ["R001", "R002", "R003"])
+        self.assertEqual(pending[197]["alias"], "R198")
+        self.assertEqual(pending[198]["alias"], "H001")
+        self.assertEqual(pending[661]["alias"], "H464")
+        self.assertEqual(pending[662]["tool_id"], "skesa")
+
+    def test_remap_receipts_advance_only_past_completed_arms(self):
+        self._remap_registry()
+        self._remap_receipt("R001", status="measured")
+        self._remap_receipt("R002", status="failed")
+        plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
+        pending = sched.resume(plan, self.px)
+        self.assertEqual([a["alias"] for a in pending[:2]], ["R003", "R004"])
+        self.assertIsNotNone(sched.verify_remap_receipt(self.px, "R002"))
+
+    def test_blocked_or_finished_remap_falls_back_to_ordinary_px(self):
+        for registry in (self._remap_registry(enabled=False), None):
+            if registry is None:
+                (self.px / sched.REMAP_REGISTRY_NAME).write_text("{invalid")
+            plan = sched.build_plan(self.promoted_registry(), self.source(),
+                                    self.px)
+            self.assertEqual(plan["remap_pending"], [])
+            self.assertEqual(sched.resume(plan, self.px)[0]["tool_id"], "skesa")
+
+    def test_remap_checkpoint_completion_is_not_unknown(self):
+        self._remap_registry()
+        plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
+        sched.write_checkpoint(self.px, plan,
+                               ["micall-remap-physical-R001"])
+        self.assertEqual(sched.resume(plan, self.px)[0]["alias"], "R001")
 
     def test_each_plan_hashes_attested_inputs_once_and_revalidates(self):
         physical = cases_for("physical", self.r1, self.r2)

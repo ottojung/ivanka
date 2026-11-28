@@ -98,6 +98,14 @@ def balanced_pending(plan, pending):
     Keep canonical alias order within each tool and registry order for ties.
     The original plan (including its digest) is never modified.
     """
+    # P1 is owned by the coordinator outside this worker. Inside ordinary PX
+    # scheduling, a runnable missing remap arm is always next, regardless of
+    # tool balance; ordinary arms only run when remap is blocked or finished.
+    remap = [arm for arm in pending
+             if arm["tool_id"] == sched.REMAP_TOOL_ID]
+    if remap:
+        yield from remap
+        return
     tools = plan["tools"]
     for cohort in sched.COHORTS:
         queues = {tool: deque() for tool in tools}
@@ -117,7 +125,8 @@ class BackgroundSupervisor:
     def __init__(self, registry, baseline, source, root, runner,
                  reserve_bytes=1024**3, clock=time.monotonic, sleep=time.sleep,
                  diagnostics=None, retain=None, scorer=None, scorer_sha=None,
-                 disk_retry_extra_bytes=disk_admission.DEFAULT_EXTRA_BYTES):
+                 disk_retry_extra_bytes=disk_admission.DEFAULT_EXTRA_BYTES,
+                 remap_runner=None):
         self.registry = Path(registry)
         self.baseline = json.loads(Path(baseline).read_text())
         self.source, self.root = source, Path(root)
@@ -132,6 +141,7 @@ class BackgroundSupervisor:
         self.retain = retain
         self.scorer = scorer
         self.scorer_sha = scorer_sha
+        self.remap_runner = remap_runner
         if not sched.MIN_RESERVE <= reserve_bytes <= sched.MAX_RESERVE:
             raise ValueError("PX supervisor reservation must be 1-4 GiB")
 
@@ -239,7 +249,18 @@ class BackgroundSupervisor:
             # same reservation under the actual worker lock before spawn.
             sched.admit_arm(self.registry, self.baseline, self.root,
                             dispatch_reserve)
-            case = self.source.case(arm["cohort"], arm["alias"])
+            case_alias = ("PX-" + arm["alias"]
+                          if arm["tool_id"] == sched.REMAP_TOOL_ID
+                          else arm["alias"])
+            case = self.source.case(arm["cohort"], case_alias)
+            if arm["tool_id"] == sched.REMAP_TOOL_ID:
+                # The remap diagnostic reuses the same canonical read pair;
+                # its alias drops the PX- prefix. Delegate the hash binding to
+                # the canonical case so no input identity is reinvented.
+                from types import SimpleNamespace
+                case = SimpleNamespace(alias=arm["alias"],
+                                       cohort=arm["cohort"],
+                                       input_hashes=case.input_hashes)
             if dispatch_reserve != self.reserve_bytes:
                 # Extra disk_stop headroom must be verified under the actual
                 # worker lock before claim/spawn; fail closed before consuming
@@ -259,6 +280,16 @@ class BackgroundSupervisor:
                 # Consume the one-shot durably before any child can spawn; an
                 # interrupted dispatch must not be dispatchable again.
                 authz.claim(self.root, arm)
+            if arm["tool_id"] == sched.REMAP_TOOL_ID:
+                # The guarded remap controller owns its own immutable receipt
+                # and retention. Do not write a PX case receipt for it.
+                if self.remap_runner is None:
+                    raise ValueError("no guarded remap runner is configured")
+                report = self.remap_runner(arm, case,
+                                           reserve_bytes=dispatch_reserve)
+                completed.append(sched.receipt_id(arm))
+                sched.write_checkpoint(self.root, plan, completed)
+                return
             report = self._run_runner(arm, case, dispatch_reserve)
             receipt = self._record(arm, report)
             # Publish observed RAM for EVERY terminal arm, including failures;

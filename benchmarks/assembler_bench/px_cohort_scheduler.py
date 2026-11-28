@@ -27,6 +27,13 @@ RECEIPT_SCHEMA = "ivanka.px.case.receipt.v1"
 CHECKPOINT_SCHEMA = "ivanka.px.cohort.checkpoint.v1"
 INDEX_SCHEMA = "ivanka.px.case.receipt-index.v1"
 RESULT_SCHEMA = "ivanka.exploratory.per-sample.v1"
+# Reference-based MiCall remap is a NONQUALIFYING diagnostic arm. Founder
+# priority: P1 owns the worker first; while PX runs, a runnable missing remap
+# arm is dispatched before any ordinary PX arm. It never enters qualification.
+REMAP_TOOL_ID = "micall-remap"
+REMAP_REGISTRY_NAME = "remap-scheduling-registry.json"
+REMAP_RECEIPT_DIR = "remap/receipts"
+REMAP_TERMINAL_STATUSES = frozenset(("measured", "failed", "unavailable"))
 
 PHYSICAL_COUNT = 198
 SYNTHETIC_COUNT = 464
@@ -506,6 +513,75 @@ def record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None,
     return _write_canonical_receipt(root, arm, receipt)
 
 
+def remap_registry_path(root):
+    """Persistent, opt-in remap scheduling registry beside the PX receipts."""
+    return Path(root) / REMAP_REGISTRY_NAME
+
+
+def remap_receipt_path(root, alias):
+    """Reuse the guarded remap controller's immutable per-case receipt."""
+    return Path(root) / REMAP_RECEIPT_DIR / (alias + ".json")
+
+
+def verify_remap_receipt(root, alias):
+    """Accept only a digest-bound terminal receipt for this exact remap alias."""
+    from . import remap_runner
+    path = remap_receipt_path(root, alias)
+    if not path.is_file() or path.is_symlink():
+        return None
+    try:
+        receipt = json.loads(path.read_bytes())
+    except (OSError, ValueError, UnicodeError):
+        return None
+    if (not isinstance(receipt, dict)
+            or receipt.get("schema") != remap_runner.RECEIPT_SCHEMA
+            or receipt.get("alias") != alias
+            or receipt.get("status") not in REMAP_TERMINAL_STATUSES
+            or receipt.get("qualification_claim") != "NONE"
+            or receipt.get("de_novo") is not False):
+        return None
+    expected = dict(receipt)
+    expected.pop("receipt_sha256", None)
+    if receipt.get("receipt_sha256") != remap_runner.digest(expected):
+        return None
+    return receipt
+
+
+def remap_arms(root):
+    """All remap arm identities and the still-missing runnable ones.
+
+    A missing, disabled or unvalidated registry makes remap BLOCKED: it yields
+    no arms and ordinary PX backfill continues. A terminal receipt (including
+    an honest failure) removes an arm from the missing queue.
+    """
+    path = remap_registry_path(root)
+    if not path.is_file() or path.is_symlink():
+        return [], [], None
+    try:
+        from . import remap_diagnostic
+        registry = remap_diagnostic.validate_registry(
+            json.loads(path.read_bytes()))
+    except (OSError, ValueError, TypeError, UnicodeError):
+        return [], [], None
+    if not registry["enabled"]:
+        return [], [], sha256_file(path)
+    all_arms, pending = [], []
+    for cohort, prefix, count in (("physical", "R", PHYSICAL_COUNT),
+                                  ("synthetic", "H", SYNTHETIC_COUNT)):
+        manifest = registry["inputs"]["real" if cohort == "physical"
+                              else "synthetic"]
+        for index in range(1, count + 1):
+            alias = f"{prefix}{index:03d}"
+            arm = {"tool_id": REMAP_TOOL_ID, "cohort": cohort,
+                   "alias": alias, "manifest_sha256": manifest,
+                   "source_commit": registry["source_commit"],
+                   "image_sha256": registry["image"]["sha256"]}
+            all_arms.append(arm)
+            if verify_remap_receipt(root, alias) is None:
+                pending.append(arm)
+    return all_arms, pending, sha256_file(path)
+
+
 def build_plan(registry, source, root, *, provenance_root=None):
     """Order physical before synthetic for every eligible assembler.
 
@@ -543,6 +619,12 @@ def build_plan(registry, source, root, *, provenance_root=None):
         "arm_identities": [_arm_identity(arm) for arm in arms],
         "pending_arms": len(pending), "pending": pending,
     }
+    remap_all, remap_missing, remap_registry_sha = remap_arms(root)
+    # Additive plan fields only: _plan_digest() deliberately binds the same
+    # ordinary arm identities as before, so an existing checkpoint stays valid.
+    plan["remap_all_ids"] = [receipt_id(arm) for arm in remap_all]
+    plan["remap_pending"] = remap_missing
+    plan["remap_registry_sha256"] = remap_registry_sha
     _assert_public(plan)
     return plan
 
@@ -589,9 +671,13 @@ def resume(plan, root):
         completed = set(state.get("completed", []))
         known = set(plan.get("accepted_ids", [])) | {
             receipt_id(arm) for arm in plan["pending"]}
+        known |= set(plan.get("remap_all_ids", []))
         if not completed <= known:
             raise ValueError("PX checkpoint claims an unknown arm")
-    pending = []
+    # Founder order: a runnable missing remap arm outranks every ordinary PX
+    # arm. A blocked/disabled registry or a finished remap cohort yields none,
+    # so ordinary backfill resumes unchanged.
+    pending = list(remap_arms(root)[1])
     for arm in plan["pending"]:
         receipt = verify_receipt(root, arm)
         if (not _receipt_accepted(receipt)

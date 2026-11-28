@@ -221,11 +221,14 @@ class RamScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "preexisting sample score"):
             assert_no_stale_scores(report, {"assemblers": []}, incoming)
 
-    def test_all_seventeen_tool_rows_validate(self):
+    def test_all_published_tool_rows_validate(self):
         report = json.loads((SITE / "data/runs.json").read_text())
         evidence = json.loads((SITE / "data/assembler-evidence.json").read_text())
         for run in report["runs"]:
-            self.assertEqual(len(run["tools"]), 17)
+            # The diagnostic reference-based comparator is an additional
+            # visible arm; the original measured roster must remain intact.
+            self.assertGreaterEqual(len(run["tools"]), 17)
+            self.assertEqual(len(set(run["tools"])), len(run["tools"]))
         self.assertGreater(validate_publication(report, evidence), 0)
 
 

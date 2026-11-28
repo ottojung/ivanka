@@ -48,14 +48,17 @@ class ScoreRecoveryTests(unittest.TestCase):
             "timing_origin": "micall_in_container_monotonic_v1",
             "seconds": 12.5, "exit_code": 0}))
         (self.attempt / "execution.json").write_text(json.dumps({
-            "status": "finished", "returncode": 0, "unmount_verified": True,
+            "status": "failed", "returncode": 0,
             "final_max_present": True,
             "final_max_sha256": hashlib.sha256(
-                (self.attempt / "conseq.csv").read_bytes()).hexdigest(),
-            "resource": {"guard_receipt": {
+                (self.attempt / "conseq.csv").read_bytes()).hexdigest()}))
+        (self.attempt / "guarded-execution.json").write_text(json.dumps({
+            "status": "finished", "unmount_verified": True,
+            "bound_cid": "a" * 64,
+            "guard_receipt": {
                 "bound_cid": "a" * 64,
                 "teardown": {"cid": "a" * 64, "container_removed": True,
-                             "fresh_absence_check": True}}}}))
+                             "fresh_absence_check": True}}}))
         with patch.object(runner, "PANEL_SHA256", self.panel_pin):
             self.receipt = runner.build_receipt(
                 self.plan, status="failed",

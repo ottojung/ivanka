@@ -132,6 +132,62 @@ console.log('REMAP_DISPLAY_CONTRACT_OK');
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("REMAP_DISPLAY_CONTRACT_OK", result.stdout)
 
+    def test_default_roster_visible_without_measurements(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node unavailable")
+        code = r"""
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const read=p=>fs.readFileSync(process.argv[p],'utf8');
+const app=read(2).replace(/\bmain\(\);\s*$/,'');
+const nodes={};
+function mk(){
+  return {textContent:'',innerHTML:'',className:'',hidden:false,value:'',
+    disabled:false, options:[], dataset:{},
+    classList:{add(){},remove(){}},addEventListener(){},
+    querySelector(){return null;},querySelectorAll(){return [];},
+    scrollIntoView(){}};
+}
+const document={getElementById(id){return nodes[id]||(nodes[id]=mk());},
+  querySelectorAll(){return [];}};
+const sandbox=vm.createContext({document,console,URLSearchParams,
+  location:{search:''},history:{replaceState(){}},fetch:async()=>({ok:false}),
+  BenchOverview:{notice(){return null;},summary(){return {};},
+    coverage(){return '';}}});
+vm.runInContext(read(3),sandbox);vm.runInContext(read(4),sandbox);
+vm.runInContext(read(5),sandbox);vm.runInContext(read(6),sandbox);
+vm.runInContext(app,sandbox);
+vm.runInContext(`state.run={id:'fixture',cohort:'synthetic',tools:['iva','micall-remap'],
+  expected_sample_count:2,tool_labels:{'micall-remap':'MiCall remap (reference-based)',iva:'IVA'},
+  tool_modes:{'micall-remap':{kind:'reference-based',de_novo:false,description:'diagnostic'}},
+  samples:[
+    {alias:'H001',score:{iva:1,'micall-remap':null},seconds:{iva:1,'micall-remap':null},diagnostics:{'micall-remap':{},iva:{}},failures:[],outcome:'success'},
+    {alias:'H002',score:{iva:2,'micall-remap':null},seconds:{iva:2,'micall-remap':null},diagnostics:{'micall-remap':{},iva:{}},failures:[],outcome:'success'}
+  ]};`,sandbox);
+const label=vm.runInContext('toolLabel("micall-remap")',sandbox);
+assert.equal(label,'MiCall remap (reference-based)');
+const html=vm.runInContext('toolLabelHtml("micall-remap")',sandbox);
+assert(html.includes('reference-based'));
+assert(html.includes('not de novo'));
+const summary=vm.runInContext('BenchRanks.summary(state.run,null,"score","higher")',sandbox);
+const remap=summary.find(x=>x.tool==='micall-remap');
+assert(remap); assert.equal(remap.observed,0); assert.equal(remap.mean,null);
+vm.runInContext(`state.psiExponent='all';state.metric='score';state.run.dominance_matrix={tools:state.run.tools,metrics:{}};drawDominance();`,sandbox);
+const matrix=document.getElementById('dominanceMatrix').innerHTML;
+assert(matrix.includes('MiCall remap (reference-based)'));
+assert(matrix.includes('micall-remap') || matrix.includes('MiCall remap'));
+console.log('REMAP_DEFAULT_VISIBLE_OK');
+"""
+        result = subprocess.run(
+            [node, "-e", code, SITE.name, str(SITE / "app.js"),
+             str(SITE / "rankings.js"), str(SITE / "distribution.js"),
+             str(SITE / "compare_views.js"), str(SITE / "subjects.js")],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("REMAP_DEFAULT_VISIBLE_OK", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

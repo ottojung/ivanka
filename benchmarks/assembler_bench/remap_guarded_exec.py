@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -216,6 +217,27 @@ def _guard_receipt(result, *, plan, samples, unmount_proof) -> dict:
     }
 
 
+TIMING_ORIGIN = "micall_in_container_monotonic_v1"
+
+
+def wall_seconds_from_attempt(attempt_dir):
+    """Read the real in-container wall time from the retained timing record."""
+    path = Path(attempt_dir) / "timing.json"
+    if not path.is_file():
+        return None
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if record.get("timing_origin") != TIMING_ORIGIN or record.get("exit_code") != 0:
+        return None
+    seconds = record.get("seconds")
+    if (type(seconds) not in (int, float) or isinstance(seconds, bool)
+            or not math.isfinite(seconds) or seconds <= 0):
+        return None
+    return float(seconds)
+
+
 def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt_dir,
                      owner=None, stop_path=None, watchdog_ready=None,
                      watchdog_path=None, watchdog_graphroot=None,
@@ -371,6 +393,10 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
                 }
                 proc_handle = holder.get("proc")
                 state["returncode"] = proc_handle.poll() if proc_handle else None
+                measured = wall_seconds_from_attempt(attempt_dir)
+                if measured is None:
+                    raise ValueError("wall timing record missing or unbound")
+                state["wall_seconds"] = measured
                 if state["returncode"] == 0:
                     state["status"] = "finished"
                 else:

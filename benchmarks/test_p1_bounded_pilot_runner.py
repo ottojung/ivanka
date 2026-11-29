@@ -430,7 +430,8 @@ class RunCaseTests(unittest.TestCase):
             self._run_case()
         self.assertEqual(captured["limit"], MEMORY_BYTES)
         self.assertEqual(captured["wall_seconds"], WALL_CAP_SECONDS)
-        self.assertEqual(captured["disk_reserve_bytes"], 32 * 1024 ** 3)
+        # Founder Intent 018: no disk reserve argument reaches the guard.
+        self.assertNotIn("disk_reserve_bytes", captured)
         self.assertNotIn("heartbeat", captured)
         self.assertEqual(captured["watchdog_graphroot"], "/workspace/px/store")
 
@@ -545,8 +546,8 @@ class PrepareTests(unittest.TestCase):
                           "pcr_jackpot-s015", "equal_strains-s000",
                           "equal_strains-s007", "equal_strains-s013"])
         self.assertEqual(len(manifest["design"]["control"]), 2)
-        self.assertEqual(manifest["disk_admission"]["required_free_bytes"],
-                         33 * 1024 ** 3)
+        self.assertEqual(manifest["disk_admission"]["gate"],
+                         "removed_intent_018")
         self.assertIn("NO-GO", manifest["guard_status"])
         self.assertFalse(manifest["truth_used_at_assembly_time"])
 

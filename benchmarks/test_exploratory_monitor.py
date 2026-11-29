@@ -38,26 +38,25 @@ class TestMonitor(unittest.TestCase):
             clock=self.clock, sleep=lambda s: None)
         self.assertEqual(watched, 0)
 
-    def test_actual_reserve_breach_is_not_unknown_telemetry(self):
+    def test_capacity_probe_is_never_consulted_intent_018(self):
+        probes = []
+
         def reserve_exceeded(*args):
+            probes.append(args)
             raise ValueError("exploration would breach the workspace reserve")
 
-        with self.assertRaisesRegex(GuardExceeded, "disk_limit"):
+        # No disk_limit, no measurement_unavailable: the legacy capacity
+        # callback is not part of the execution path.
+        self.assertEqual(
             watch(Dummy(), self.params, measure=reserve_exceeded,
-                  rss=lambda pid: 0, clock=self.clock, sleep=lambda s: None)
+                  rss=lambda pid: 0, clock=self.clock, sleep=lambda s: None), 0)
+        self.assertEqual(probes, [])
 
-    def test_bad_policy_measurement_still_fails_closed(self):
-        def bad_policy(*args):
-            raise ValueError("invalid or concurrently active exploration admission")
-
-        with self.assertRaisesRegex(GuardExceeded, "measurement_unavailable"):
-            watch(Dummy(), self.params, measure=bad_policy,
-                  rss=lambda pid: 0, clock=self.clock, sleep=lambda s: None)
-
-    def test_measurement_failure_kills(self):
-        with self.assertRaisesRegex(GuardExceeded, "measurement_unavailable"):
-            watch(Dummy(), self.params, measure=lambda *a: 1/0,
-                  rss=lambda pid: 0, clock=self.clock, sleep=lambda s: None)
+    def test_rss_and_wall_still_enforced_intent_018(self):
+        with self.assertRaisesRegex(GuardExceeded, "observed_rss_limit"):
+            watch(Dummy(), self.params, measure=lambda *a: 1 / 0,
+                  rss=lambda pid: 4_000_000_001, clock=self.clock,
+                  sleep=lambda s: None)
 
     def test_requires_fast_poll(self):
         with self.assertRaises(ValueError):

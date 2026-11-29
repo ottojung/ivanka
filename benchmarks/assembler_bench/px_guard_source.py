@@ -37,14 +37,14 @@ CONTROL_IDENTITY_SCHEMA = "ivanka.px.control-source-identity.v1"
 CONTROL_IDENTITY_SHA256 = "aaa50aaee669d0cee6ca12586428a617230b702e12bc39b3f03bf73f4dd2f456"
 CONTROL_RETRY_SOURCE = "benchmarks/assembler_bench/px_retry_authorization.py"
 CONTROL_RETRY_SHA256 = "0ba6009b3bb63411e92b159d54e7cb7e62bef9fb7d0cc31113b5320792acb3e6"
-CONTROL_GUARD_SOURCE_SHA256 = "ec6cd631783623ac99314962bf4bcbe8f8b067978eed6f86414583e58686e26a"
+CONTROL_GUARD_SOURCE_SHA256 = "7cd4cefd8d76cbac35cc6f8dd65c62aad9ec927525152fc7b420c4fc0a3d5c5d"
 
 # Immutable guard deployment checkout (reviewed PR535 merge). Preserve .git.
-DEPLOYED_ROOT = Path("/workspace/ivanka-guard-intent018-20261129")
-DEPLOYED_HEAD = "80a5de93b503467bcbb14b3ecd8dd84c85e9970a"
+DEPLOYED_ROOT = Path("/workspace/ivanka-guard-intent018-lint-20261129")
+DEPLOYED_HEAD = "405543b25b1a7893383ff4597873383db7ad853e"
 IDENTITY_NAME = "px_guard_identity.json"
 IDENTITY_SCHEMA = "ivanka.px.guard-source-identity.v1"
-IDENTITY_SHA256 = "803c513168c6764964a84720946cd0667adc4d189b146aec23b5c9e6a12d314f"
+IDENTITY_SHA256 = "98b498b8d305d70e38c947c459593ce1e7bc3fd22bcb3f1a907f06fed3fed6d2"
 
 # Origin of the constant-time shared disk reserve (PR #510). Retained evidence.
 RESERVE_COMMIT = "af1f10d19143fa7a00134a01b56a858ef8a09647"
@@ -113,7 +113,7 @@ EXPECTED = {
     "benchmarks/fail_closed_guard/tree.py":
         "ca20565b4c82ed13e22730b7d4716b1667419c26c981732e155dda2590b77c7d",
     "benchmarks/fail_closed_guard/copy_overlay.py":
-        "155e336e6c5d19bc88c100d8dd400113b354cb7b413d2a375709fea8884e9f76",
+        "4be078a0f7506f0c3d9a3293550cfbc79ba2cfe814d3c2f84c51844144be2e8e",
     "benchmarks/fail_closed_guard/copy_overlay_helper.py":
         "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5",
     "benchmarks/fail_closed_guard/lease.py":

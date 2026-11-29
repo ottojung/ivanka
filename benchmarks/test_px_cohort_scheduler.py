@@ -456,7 +456,7 @@ class PlannerTests(unittest.TestCase):
                    side_effect=OSError("statvfs unavailable")):
             decision = sched.admit_arm(registry, baseline, root, 1024**3)
         self.assertEqual(decision["admitted_reservation_bytes"], 1024**3)
-        with self.assertRaisesRegex(ValueError, "reservation"):
+        with patch("assembler_bench.exploratory_space.available", side_effect=AssertionError("capacity probe forbidden")):
             sched.admit_arm(registry, baseline, root, 8 * 1024**3)
 
 

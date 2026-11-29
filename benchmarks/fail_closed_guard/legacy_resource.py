@@ -63,15 +63,43 @@ def command_hashes(log_text):
             for prefix in PREFIXES}
 
 
-def attributed_resource_stop(root, ident, log_path, *, path=None):
+def command_hashes_from_argv(argv):
+    """Derive exact hashes from the actual foreground MiCall invocation.
+
+    A normally terminated MiCall process may never log its read paths.
+    Only the exact pinned denovo argument suffix is accepted; do not guess
+    paths from an alias, output directory, or other invocation.
+    """
+    if not isinstance(argv, (list, tuple)) or len(argv) < 9:
+        return set()
+    tail = argv[-9:]
+    if (list(tail[:3]) != ["micall", "analyze", "sample"]
+            or list(tail[5:]) != ["/results", "--denovo", "--keep_scratch",
+                                  "--all_projects"]):
+        return set()
+    read_1, read_2 = tail[3:5]
+    if not all(isinstance(x, str) and re.fullmatch(
+            r"/reads/[^/\s]+\.fastq\.gz", x) for x in (read_1, read_2)):
+        return set()
+    mate = ("/reads/R2.fastq.gz" if read_1 == "/reads/R1.fastq.gz"
+            else read_1.replace("_R1_", "_R2_"))
+    if mate == read_1 or mate != read_2:
+        return set()
+    return {hashlib.sha256((prefix + read_1 + " " + read_2 + SUFFIX).encode()).hexdigest()
+            for prefix in PREFIXES}
+
+
+def attributed_resource_stop(root, ident, log_path, *, path=None, argv=None):
     """Return ``observed_rss_limit`` only on exact command/lease/timestamp proof.
 
-    The command digest must come from this arm's hash-bound log, the violation
+    The command digest must come from this arm's actual invocation (or
+    the historical hash-bound log), the violation
     time must fall inside this arm's durable lease interval, and the guard must
     have observed at least its soft-trip resident bytes. An absent, foreign or
     ambiguous match returns None and leaves the receipt reason untouched.
     """
-    hashes = command_hashes(Path(log_path).read_text(errors="replace"))
+    hashes = (command_hashes_from_argv(argv) if argv is not None
+              else command_hashes(Path(log_path).read_text(errors="replace")))
     if not hashes:
         return None
     try:
@@ -85,15 +113,18 @@ def attributed_resource_stop(root, ident, log_path, *, path=None):
     closes = [event["at_utc"] for event in mine
               if event.get("state") in lease.CLOSED
               and isinstance(event.get("at_utc"), (int, float))]
-    if not starts:
+    if not starts or (argv is not None and not closes):
         return None
     lower, upper = min(starts), max(closes) if closes else float("inf")
+    # For a known actual invocation use the exact closed lease interval.
+    if argv is None:
+        lower, upper = lower - 1, upper + 5
     for event in read_events(path):
         at, resident = event.get("observed_utc"), event.get("rss_tree_bytes")
         if (event.get("command_sha256") in hashes
                 and event.get("action") in ("SIGTERM", "SIGKILL")
                 and isinstance(at, (int, float))
                 and isinstance(resident, (int, float)) and resident >= TRIP
-                and lower - 1 <= at <= upper + 5):
+                and lower <= at <= upper):
             return "observed_rss_limit"
     return None

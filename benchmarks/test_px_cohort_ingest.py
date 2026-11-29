@@ -788,6 +788,38 @@ class PxCohortSyntheticIngestTests(unittest.TestCase):
         self.assertEqual(repeated, [])
         self.assertEqual(again, merged)
 
+    def test_synthetic_snapshot_loads_once_and_checks_every_receipt(self):
+        from assembler_bench import px_cohort_ingest as ingest_module
+        from unittest.mock import Mock
+        bindings = ingest_module._SyntheticBindings()
+        load = Mock(wraps=bindings._load)
+        bindings._load = load
+        match = ingest_module.ALIAS.fullmatch(self.ALIAS)
+        for _ in range(4):
+            self.assertEqual(bindings.bind(self.receipt, match),
+                             self.record["sha256"]["hidden-truth/haplotypes.fasta"])
+        self.assertEqual(load.call_count, 1)
+        altered = dict(self.receipt, input_sha256=dict(self.inputs, R1="0" * 64))
+        with self.assertRaisesRegex(ValueError, "input hash differs"):
+            bindings.bind(altered, match)
+        bindings.verify_unchanged()
+        self.assertEqual(load.call_count, 1)
+
+    def test_synthetic_snapshot_refuses_changed_manifest(self):
+        from assembler_bench import px_cohort_ingest as ingest_module
+        from unittest.mock import patch
+        copy = self.root / "synthetic-manifest.json"
+        copy.write_bytes(Path(sched.SYNTHETIC_COHORT).read_bytes())
+        with patch.object(sched, "SYNTHETIC_COHORT", copy):
+            bindings = ingest_module._SyntheticBindings()
+            match = ingest_module.ALIAS.fullmatch(self.ALIAS)
+            bindings.bind(self.receipt, match)
+            copy.write_bytes(copy.read_bytes() + b" ")
+            with self.assertRaisesRegex(ValueError, "manifest changed"):
+                bindings.verify_unchanged()
+            with self.assertRaisesRegex(ValueError, "manifest changed"):
+                ingest_module._SyntheticBindings().bind(self.receipt, match)
+
     def test_unknown_synthetic_alias_is_rejected(self):
         self.receipt["alias"] = "PX-H999"
         self._write_all()

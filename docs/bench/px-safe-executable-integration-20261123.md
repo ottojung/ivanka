@@ -85,3 +85,17 @@ process was started by this work; all arms remain NONQUALIFYING. The frozen
 seven MiCall images, common clinical source, 4,634 original results and P0/P1
 work are untouched. Resource policy is unchanged: 8 GiB total PX footprint,
 32 GiB shared free, 4 GB sampled RSS, 2400 s wall, one worker.
+
+## Founder correction — 2026-11-29 21:26 UTC
+
+The former global physical-before-synthetic PX **dispatch order** is
+superseded: it starved synthetic streams while physical work continued.
+Compare each admitted assembler/cohort stream by its receipt-authoritative
+completed fraction (198 physical, 464 synthetic), dispatch the least-complete
+stream, preserve canonical alias order within each stream, and retain the
+existing catch-up priority at parity. An unavailable image or unadmitted
+method must not prevent the others from progressing. Keep the physical-first
+serialized plan identity for compatibility with existing checkpoints; it is
+not execution order. P1 still has first claim when runnable; drain an active
+arm naturally, never add an available-space admission gate, and never
+rewrite completed results or fabricate an image or measurement.

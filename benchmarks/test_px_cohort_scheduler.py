@@ -517,11 +517,11 @@ class PlannerTests(unittest.TestCase):
             self.assertEqual(plan["run_id"],
                              f"{prefix}20261128t220000z-token123")
 
-    def test_r001_skip_requires_published_recovery_evidence(self):
-        # Historic evidence remains verifiable, but the founder override means
-        # R001 must be rerun under the frozen base; historic evidence does not
-        # authorize an unconditional skip.
-        self.assertTrue(sched.verified_remap_recovery("R001"))
+    def test_r001_legacy_recovery_never_suppresses_new_base_measurement(self):
+        # The published R001 row is now a genuine upstream-base measurement.
+        # Historic recovery evidence must never authorize an unconditional
+        # skip, and the canonical arm remains in the verified queue.
+        self.assertFalse(sched.verified_remap_recovery("R001"))
         self._remap_registry()
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
         self.assertIn("micall-remap-physical-R001", plan["remap_all_ids"])
@@ -529,7 +529,7 @@ class PlannerTests(unittest.TestCase):
         row = next(a for a in bad["assemblers"] if a.get("id") == "micall-remap")
         case = next(c for c in row["cases"]
                     if c.get("canonical_alias") == "R001")
-        case["recovery_record_sha256"] = "0" * 64
+        case["original_receipt_sha256"] = "0" * 64
         path = self.root / "altered-evidence.json"
         path.write_text(json.dumps(bad))
         self.assertFalse(sched.verified_remap_recovery("R001", path))

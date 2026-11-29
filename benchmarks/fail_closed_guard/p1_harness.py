@@ -403,7 +403,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         # Reject an unusable attestation seam before any lock, lease or spawn.
         raise GuardExceeded("invalid_config")
     env = dict(env or {})
-    reserve = _bounded_reserve(disk_reserve_bytes)
+    _bounded_reserve(disk_reserve_bytes)
 
     # Gate 1: STOP must already be armed for this caller.
     require_owned_stop(stop_path, owner)

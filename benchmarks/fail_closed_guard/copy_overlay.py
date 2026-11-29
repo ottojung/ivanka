@@ -8,7 +8,6 @@ and no successful receipt without real group and owner-scoped storage proof.
 import fcntl
 import hashlib
 import json
-import math
 import os
 import shutil
 import stat

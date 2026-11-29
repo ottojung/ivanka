@@ -1010,8 +1010,10 @@ class LiveCLIIntegrationTests(unittest.TestCase):
                   patch.object(px_execution, "load_cohort",
                                return_value=sentinel_source),
                   patch.object(px_execution.exploratory_policy, "checked",
-                               return_value={"storage_baseline_sha256": "a" * 64,
-                                             "policy": {}}),
+                               return_value={
+                                   "storage_baseline_sha256": "a" * 64,
+                                   "policy": {"dedicated_podman_storage_conf":
+                                              str(root / "storage.conf")}}),
                   patch.object(px_execution, "checked_baseline",
                                return_value=root / "baseline.json"),
                   patch.object(px_execution.sup, "BackgroundSupervisor",

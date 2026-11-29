@@ -60,13 +60,10 @@ for(const run of runs){
     assert(html.includes('<th scope="row">'+label),tool);
     const image=run.micall_fork_provenance.images[tool];
     const provenance=run.roster.find(row=>row.id===tool)?.provenance||{};
-    const digest=image?.image_sha256||provenance.image_sha256||run.images[tool]||
-      ids.builds[tool]?.image_sha256;
-    const commit=image?.source_commit||provenance.adapter_commit||
-      ids.builds[tool]?.adapter_commit;
+    const digest=image?.image_sha256||provenance.image_sha256||run.images[tool];
+    const commit=image?.source_commit||provenance.adapter_commit;
     if(commit)assert(html.includes(commit),tool);
-    const branch=image?.source_branch||provenance.source_branch||
-      ids.builds[tool]?.source_branch;
+    const branch=image?.source_branch||provenance.source_branch;
     assert(branch,tool+" missing branch");
     assert(html.includes("<td>"+branch+"</td>"),tool+" branch not rendered");
     const actual=digest&&ids.identities[digest]?.container_image_id;
@@ -82,23 +79,25 @@ for(const run of runs){
   sandbox.TEST_RUN={...run,tools:[run.tools.at(-1)]};
   vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
   assert.equal((result.innerHTML.match(/<tr><th scope="row">/g)||[]).length,1);
-  // Build-only SAVAGE context is shown without any measured outcome.
+  // No build marker without an authentic OCI build record: source-pinned
+  // SAVAGE is not presented as a build or as a measurement.
+  assert(!html.includes('build evidence'));
   sandbox.TEST_RUN={...run,tools:['savage-denovo'],roster:[{
     ...run.roster.find(item=>item.id==='savage-denovo'),cases:[]}]};
   vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
-  const build=result.innerHTML;
-  assert(build.includes('build evidence'));
-  assert(build.includes('no measured cases'));
-  assert(build.includes(ids.builds['savage-denovo'].adapter_commit));
-  assert(!build.includes('>score<'));
-  // Measured Unicycler is never marked as build-only evidence.
-  sandbox.TEST_RUN={...run,tools:['unicycler'],
-    roster:run.roster.filter(item=>item.id==='unicycler')};
-  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
   assert(!result.innerHTML.includes('build evidence'));
-  assert(result.innerHTML.includes(ids.identities[
-    '7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411'
-  ].container_image_id));
+  // Every assembler, including the reference-based comparator, shows its ID.
+  for(const tool of ['micall-remap','unicycler','ivanka','abyss']){
+    sandbox.TEST_RUN={...run,tools:[tool],
+      roster:run.roster.filter(item=>item.id===tool)};
+    vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+    const digest=run.images[tool]||
+      run.roster.find(item=>item.id===tool)?.provenance?.image_sha256;
+    const actual=ids.identities[digest]?.container_image_id;
+    assert(actual,tool+' has no verified actual ID');
+    assert(result.innerHTML.includes('>'+actual+'</td>'),tool+' ID not shown');
+    assert(!result.innerHTML.includes('build evidence'),tool+' build marker');
+  }
 }
 console.log('COMPLETE_SINGLE_IMAGE_TABLE_OK');
 """

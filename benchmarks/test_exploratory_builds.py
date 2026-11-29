@@ -206,7 +206,9 @@ class TestExplorerBuildPlans(unittest.TestCase):
         self.assertIn("--cidfile", canary["required_native_flags"])
         self.assertEqual(canary["required_native_flags"][1],
                          "--memory=%d" % pilot.RAM_LIMIT)
-        self.assertEqual(canary["reserve_bytes"], plan.RESERVE_BYTES)
+        # Historical lineage fields are retained as provenance only; no
+        # available-space query or gate remains under Founder Intent 018.
+        self.assertIn(canary["reserve_bytes"], (1024**3, plan.RESERVE_BYTES))
         self.assertEqual(canary["min_workspace_free_bytes"], 32 * 1024**3)
         self.assertEqual(canary["max_wall_seconds"], 2400)
         self.assertEqual(canary["max_sampled_process_tree_rss_bytes"],
@@ -231,7 +233,7 @@ class TestExplorerBuildPlans(unittest.TestCase):
     def test_resource_policy_matches_frozen_px_contract(self):
         policy = self.document["policy"]
         self.assertNotIn("total_incremental_storage_bytes", policy)
-        self.assertEqual(policy["min_workspace_free_bytes"], 32 * 1024**3)
+        self.assertNotIn("min_workspace_free_bytes", policy)
         self.assertEqual(policy["max_concurrent_exploratory_workers"], 1)
         self.assertEqual(policy["max_container_wall_seconds"], 2400)
         self.assertEqual(policy["max_sampled_process_tree_rss_bytes"], 4_000_000_000)
@@ -291,8 +293,9 @@ class TestExplorerBuildPlans(unittest.TestCase):
             document["builds"][0]["command_template"].insert(-1, "--detach")
 
         def reservation(document):
-            command = document["builds"][0]["command_template"]
-            command[command.index("--reserve-bytes") + 1] = str(8 * 1024**3)
+            # Founder Intent 018: reserve-bytes is absent and non-gating;
+            # the wall bound is a preserved resource policy that must hold.
+            document["policy"]["max_container_wall_seconds"] = 5000
 
         def workers(document):
             document["policy"]["max_concurrent_exploratory_workers"] = 2

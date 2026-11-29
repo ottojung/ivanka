@@ -101,7 +101,7 @@ class StartupBindingTests(unittest.TestCase):
         self.assertTrue(all(0 < value <= 0.25 for value in clock.sleeps))
         self.assertLess(clock(), self.config["wall_seconds"])
 
-    def test_startup_wait_observes_disk_and_counts_against_deadline(self):
+    def test_startup_wait_ignores_disk_probe_and_counts_against_deadline(self):
         clock = Clock()
         disk_calls = []
         config = dict(self.config, wall_seconds=1)
@@ -118,7 +118,8 @@ class StartupBindingTests(unittest.TestCase):
                     clock=clock, sleep=clock.sleep, measure=measure,
                     stop=lambda cid: {"cid": cid})
         self.assertEqual(caught.exception.reason, "binding_unavailable")
-        self.assertEqual(len(disk_calls), len(clock.sleeps))
+        # Founder Intent 018: the capacity callback is never consulted.
+        self.assertEqual(disk_calls, [])
         self.assertLessEqual(clock(), 1)
         self.assertFalse(self.cidfile.exists())
 
@@ -403,43 +404,19 @@ class DiskAccountingTests(unittest.TestCase):
         from assembler_bench.exploratory_runtime.monitor import _disk
         return _disk(config, margin, measure)
 
-    def test_transient_enoent_is_retried_without_inventing_zero_bytes(self):
-        calls = [0]
+    def test_capacity_probe_is_never_consulted_intent_018(self):
+        for exc in (FileNotFoundError("layer absent"),
+                    ValueError("exploration would breach the workspace reserve"),
+                    OSError("statvfs unavailable")):
+            def measure(*args, _exc=exc):
+                raise _exc
+            # Intentionally no retry, no zero-byte invention, no disk_limit.
+            self.assertIsNone(self.measure(self.config, 1024**3, measure))
 
-        def measure(*args):
-            calls[0] += 1
-            if calls[0] < 3:
-                raise FileNotFoundError("layer path temporarily absent")
-            return {"incremental_bytes": 500}
-
-        # Startup binding and the watcher both observe disk through _disk; a
-        # transient absence must not be cached as a zero-byte admission.
-        self.assertEqual(self.measure(self.config, 1024**3, measure),
-                         {"incremental_bytes": 500})
-        self.assertEqual(calls[0], 3)
-
-    def test_persistent_enoent_fails_closed(self):
-        def measure(*args):
-            raise FileNotFoundError("store unavailable")
-
-        with self.assertRaises(GuardExceeded) as caught:
-            self.measure(self.config, 1024**3, measure)
-        self.assertEqual(caught.exception.reason, "measurement_unavailable")
-
-    def test_large_incremental_usage_has_no_project_ceiling(self):
+    def test_capacity_probe_with_large_usage_is_neutral(self):
         def measure(*args):
             return {"incremental_bytes": 200 * 1024**3}
-
-        self.assertEqual(self.measure(self.config, 1024**3, measure),
-                         {"incremental_bytes": 200 * 1024**3})
-
-    def test_reserve_breach_fails_closed_with_disk_limit(self):
-        def measure(*args):
-            raise ValueError("exploration would breach the workspace reserve")
-
-        with self.assertRaises(GuardExceeded) as caught:
-            self.measure(self.config, 1024**3, measure)
-        self.assertEqual(caught.exception.reason, "disk_limit")
+        self.assertIsNone(self.measure(self.config, 1024**3, measure))
 
 
 if __name__ == "__main__":

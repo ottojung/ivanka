@@ -72,10 +72,12 @@ class PreflightTests(unittest.TestCase):
         self.assertTrue(p["no_truth_mounted"])
         self.assertTrue(p["capacity"]["capacity_admitted"])
 
-    def test_rejects_low_reserve(self):
-        p = self.ok(free_bytes=32 * 1024**3 - 1)
-        self.assertFalse(p["admitted"])
-        self.assertIn("reserve", p["reasons"])
+    def test_free_space_is_not_a_preflight_gate_intent018(self):
+        p = self.ok(free_bytes=0)
+        self.assertTrue(p["admitted"])
+        self.assertEqual(p["reasons"], [])
+        self.assertEqual(p["capacity"]["gate"], "removed_intent_018")
+        self.assertTrue(p["capacity"]["capacity_admitted"])
 
     def test_rejects_missing_exclusive_slot(self):
         p = self.ok(exclusive_slot=False)
@@ -569,7 +571,7 @@ class RealGuardedExecutionTests(unittest.TestCase):
             self.fail("process/spawn invoked below reserve")
 
         def low_usage(path):
-            return SimpleNamespace(free=32 * 1024**3 - 1)
+            raise AssertionError("available-space query forbidden")
 
         with patch.object(gexec.lease, "require_clear") as require_clear:
             state = gexec.run_guarded_case(
@@ -585,12 +587,13 @@ class RealGuardedExecutionTests(unittest.TestCase):
         self.assertNotIn("reserve", str(state.get("capacity")))
         require_clear.assert_not_called()
 
-    def test_real_guard_integration_disk_refresh_teardown_unmount(self):
+    def test_real_guard_integration_no_space_query_teardown_unmount(self):
         """Drive the REAL p1_harness/watch_bound/lease/heartbeat guard.
 
         Only low-level seams (CID inspect, /proc snapshot, podman CLI result,
-        disk usage) are injected. Lock, STOP, lease, watchdog gate, reserve
-        check, CID binding, durable heartbeat, watcher and teardown are real.
+        disk usage) are injected. Lock, STOP, lease, watchdog gate, CID binding,
+        durable heartbeat, watcher and teardown are real; available space is
+        never queried under Intent018.
         """
         root = self.root / "groot"
         root.mkdir(parents=True)
@@ -669,7 +672,8 @@ class RealGuardedExecutionTests(unittest.TestCase):
 
         self.assertEqual(state["status"], "finished", str(state))
         self.assertTrue(state["unmount_verified"])
-        self.assertGreater(disk_calls["n"], 0, "no real disk reserve check")
+        self.assertEqual(disk_calls["n"], 0,
+                         "Intent018 forbids available-space queries")
         self.assertGreaterEqual(state["resource"]["samples"], 1)
         self.assertEqual(state["resource"]["peak_rss_bytes"], 3_000_000_000)
         self.assertEqual(state["resource"][px_ram_semantics.SCOPE_KEY],

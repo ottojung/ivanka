@@ -21,7 +21,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from fail_closed_guard import disk, p1_harness
+from fail_closed_guard import p1_harness
 from fail_closed_guard import proc
 # Re-exported guard modules so integration tests can inject only low-level
 # seams (CID inspect, /proc snapshot, podman CLI result, disk usage).
@@ -387,12 +387,11 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
                             if (watchdog_ready is not None
                                 or global_stop_path is not None) else None),
             watchdog_path=watchdog_path, watchdog_graphroot=watchdog_graphroot,
-            disk_reserve_bytes=RESERVE_BYTES, disk_usage=disk_usage,
             limit=int(plan["guard"]["rss_limit_bytes"]),
             wall_seconds=int(plan["guard"]["wall_seconds"]),
             running=running,
-            measure=lambda: disk.check_reserve(str(disk_path), RESERVE_BYTES,
-                                               usage=disk_usage),
+            # Founder Intent018: no available-space query or reserve gate.
+            measure=lambda: True,
             snapshot=proc.snapshot, clock=clock, sleep=sleep,
             attestation={"method": monitor.BOUND_ATTESTATION[METHOD_KEY],
                          "version": monitor.BOUND_ATTESTATION[VERSION_KEY]},

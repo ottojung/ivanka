@@ -247,17 +247,13 @@ def plan_case(case: Case, manifest: str, *, stamp: str, token: str) -> dict:
     return plan
 
 
-def capacity_decision(free_bytes: int) -> dict:
-    """Typed capacity gate; capacity alone never authorizes a live run."""
-    if type(free_bytes) is not int or free_bytes < 0:
-        raise ValueError("free bytes must be a non-negative integer")
-    admitted = free_bytes >= RESERVE_BYTES
+def capacity_decision(free_bytes=None) -> dict:
+    """Founder Intent018: available-space capacity is not an admission gate."""
+    del free_bytes
     return {
         "schema": CAPACITY_SCHEMA,
-        "free_bytes": free_bytes,
-        "reserved_bytes": RESERVE_BYTES,
-        "deficit_bytes": 0 if admitted else RESERVE_BYTES - free_bytes,
-        "capacity_admitted": admitted,
+        "gate": "removed_intent_018",
+        "capacity_admitted": True,
         "requires_independent_review": True,
         "requires_exclusive_shared_slot": True,
         "executed": False,

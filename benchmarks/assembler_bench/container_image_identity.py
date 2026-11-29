@@ -155,6 +155,12 @@ def refresh(document, *, preflight, inventory_sha256, registry, receipts,
             or not isinstance(preflight.get("images"), dict)
             or not preflight["images"]):
         raise ValueError("read-only image inventory is not verified")
+    storage = preflight.get("storage")
+    if storage is not None and (
+            not isinstance(storage, dict)
+            or any(not isinstance(storage.get(key), str) or not storage[key]
+                   for key in ("driver", "graphroot", "runroot"))):
+        raise ValueError("invalid pinned store inventory storage")
     candidates = {item["id"]: item for item in registry.get("candidates", [])}
     branches = registry.get("adapter_branch_commits", {})
     if not isinstance(branches, dict):
@@ -176,17 +182,31 @@ def refresh(document, *, preflight, inventory_sha256, registry, receipts,
                 or candidate.get("status") not in ("image-pinned", "pilot",
                                                    "benchmarked")):
             raise ValueError("registry identity differs from source inventory: " + tool)
+        adapter = branches.get(tool)
+        declared = candidate.get("adapter_commit")
+        if adapter and declared and adapter != declared:
+            raise ValueError("conflicting registry adapter pins: " + tool)
+        adapter = adapter or declared
+        if not is_hex(adapter, HEX40):
+            raise ValueError("missing registry adapter pin: " + tool)
         evidence = candidate.get("image_evidence") or {}
-        if not verified_receipt(candidate, evidence, "image",
+        bound_candidate = dict(candidate, adapter_commit=adapter)
+        if not verified_receipt(bound_candidate, evidence, "image",
                                 provenance_root=receipts):
             raise ValueError("no verified image receipt: " + tool)
         method = LOCAL_ID if bound == local_id else REPO_DIGEST
         source_images = result["source"]["images"]
         old_source = source_images.get(tool)
-        if old_source and (old_source.get("bound") != bound
-                           or old_source.get("container_image_id") != local_id):
+        if old_source and old_source.get("bound") != bound:
+            # Keep the historical measured digest under its own key; the new
+            # verified ID is added without relabelling earlier rows.
+            source_images[tool + "@" + bound] = {
+                "bound": bound, "container_image_id": local_id}
+        elif old_source and old_source.get("container_image_id") != local_id:
             raise ValueError("source inventory drifts from preserved evidence: " + tool)
-        source_images[tool] = {"bound": bound, "container_image_id": local_id}
+        else:
+            source_images[tool] = {"bound": bound,
+                                   "container_image_id": local_id}
         previous = result["identities"].get(bound)
         if previous:
             if (previous.get("container_image_id") != local_id
@@ -197,7 +217,6 @@ def refresh(document, *, preflight, inventory_sha256, registry, receipts,
             "container_image_id": local_id, "status": VERIFIED,
             "method": method, "evidence": inventory_sha256}
         receipt = json.loads(Path(evidence["path"]).read_bytes())
-        adapter = branches.get(tool) or candidate.get("adapter_commit")
         branch = receipt.get("adapter_branch")
         if (not is_hex(adapter, HEX40) or not isinstance(branch, str)
                 or not branch.startswith("bench/")):
@@ -236,11 +255,11 @@ def main():
             parser.error("refresh needs --site --registry --receipts --output")
         current = json.loads(
             (args.site / "data/container-image-ids.json").read_text())
-        preflight = json.loads(args.preflight.read_text())
-        registry = json.loads(args.registry.read_text())
+        raw = args.preflight.read_bytes()
+        preflight = json.loads(raw)
+        registry = json.loads(args.registry.read_bytes())
         updated = refresh(current, preflight=preflight,
-                          inventory_sha256=hashlib.sha256(
-                              args.preflight.read_bytes()).hexdigest(),
+                          inventory_sha256=hashlib.sha256(raw).hexdigest(),
                           registry=registry, receipts=args.receipts,
                           measured=args.measured)
         args.output.write_text(json.dumps(updated, sort_keys=True,

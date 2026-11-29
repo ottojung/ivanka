@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -53,12 +55,16 @@ def build_evidence(root, *, tool="fresh", bound=UNKNOWN, local_id=LOCAL):
         "native_binary_sha256": "a" * 64, "pilot": False,
         "benchmark": False, "qualifying": False}))
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    # Real registries leave candidate.adapter_commit null and pin the adapter
+    # only in adapter_branch_commits.
     registry = {"schema": "ivanka.exploratory.assemblers.v1", "candidates": [{
         "id": tool, "status": "image-pinned", "image_sha256": bound,
-        "source_commit": SOURCE, "adapter_commit": ADAPTER,
+        "source_commit": SOURCE, "adapter_commit": None,
         "image_evidence": {"path": str(path), "sha256": sha}}],
         "adapter_branch_commits": {tool: ADAPTER}}
     preflight = {"schema": ident.PREFLIGHT_SCHEMA, "ok": True,
+                 "storage": {"driver": "overlay", "graphroot": "/store/root",
+                             "runroot": "/store/run"},
                  "images": {tool: {"bound": bound, "local_id": local_id}}}
     source = Path(root) / "preflight.json"
     source.write_text(json.dumps(preflight, sort_keys=True))
@@ -325,6 +331,82 @@ class ContainerImageIdentityTests(unittest.TestCase):
             self.assertEqual(measured["identities"][UNKNOWN]["container_image_id"],
                              LOCAL)
             self.assertEqual(ident.check(measured), 4)
+
+    def test_real_registry_shape_and_adapter_conflict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipts, registry, preflight, sha, _ = build_evidence(tmp)
+            self.assertIsNone(registry["candidates"][0]["adapter_commit"])
+            updated = ident.refresh(document(), preflight=preflight,
+                                    inventory_sha256=sha, registry=registry,
+                                    receipts=receipts)
+            self.assertEqual(updated["builds"]["fresh"]["adapter_commit"], ADAPTER)
+            conflicted = json.loads(json.dumps(registry))
+            conflicted["candidates"][0]["adapter_commit"] = "f" * 40
+            with self.assertRaises(ValueError):
+                ident.refresh(document(), preflight=preflight,
+                              inventory_sha256=sha, registry=conflicted,
+                              receipts=receipts)
+
+    def test_historical_digest_survives_new_verified_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipts, registry, preflight, sha, _ = build_evidence(tmp)
+            doc = document()
+            doc["source"]["images"]["fresh"] = {
+                "bound": LEGACY, "container_image_id": LEGACY}
+            doc["identities"][LEGACY] = {
+                "container_image_id": LEGACY, "status": "verified",
+                "method": ident.LOCAL_ID, "evidence": "historical-store"}
+            updated = ident.refresh(doc, preflight=preflight,
+                                    inventory_sha256=sha, registry=registry,
+                                    receipts=receipts)
+            source = updated["source"]["images"]
+            self.assertEqual(source["fresh"], {
+                "bound": LEGACY, "container_image_id": LEGACY})
+            self.assertEqual(source["fresh@" + UNKNOWN], {
+                "bound": UNKNOWN, "container_image_id": LOCAL})
+            self.assertEqual(updated["identities"][LEGACY][
+                "container_image_id"], LEGACY)
+            self.assertEqual(updated["identities"][UNKNOWN][
+                "container_image_id"], LOCAL)
+            self.assertEqual(ident.check(updated), 3)
+
+    def test_terminal_failure_without_score_counts_as_measured(self):
+        from assembler_bench.px_cohort_ingest import measured_tools
+        evidence = {"assemblers": [
+            {"id": "failed", "cases": [{"outcome": "failure",
+                                        "failure_reason": "guard",
+                                        "score": None}]},
+            {"id": "scored", "cases": [{"score": 12.5}]},
+            {"id": "unbuilt", "cases": []}]}
+        self.assertEqual(measured_tools(evidence), {"failed", "scored"})
+
+    def test_production_refresh_cli_with_real_registry_shape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipts, registry, preflight, _, _ = build_evidence(tmp)
+            registry_path = Path(tmp) / "registry.json"
+            registry_path.write_text(json.dumps(registry))
+            preflight_path = Path(tmp) / "preflight.json"
+            preflight_path.write_text(json.dumps(preflight, sort_keys=True))
+            output = Path(tmp) / "staged-asset.json"
+            command = [sys.executable, "-m",
+                       "benchmarks.assembler_bench.container_image_identity",
+                       "--site", str(SITE), "--preflight", str(preflight_path),
+                       "--registry", str(registry_path), "--receipts",
+                       str(receipts), "--output", str(output)]
+            done = subprocess.run(command, cwd=Path(__file__).resolve().parents[1],
+                                  capture_output=True, text=True, timeout=30)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("CONTAINER_IMAGE_IDS_REFRESHED", done.stdout)
+            staged = json.loads(output.read_text())
+            self.assertEqual(staged["identities"][UNKNOWN]["container_image_id"],
+                             LOCAL)
+            self.assertEqual(ident.check(staged), 32)
+            tampered = json.loads(json.dumps(preflight))
+            tampered["images"]["fresh"]["bound"] = "a" * 64
+            preflight_path.write_text(json.dumps(tampered, sort_keys=True))
+            failed = subprocess.run(command, cwd=Path(__file__).resolve().parents[1],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(failed.returncode, 0)
 
 
 if __name__ == "__main__":

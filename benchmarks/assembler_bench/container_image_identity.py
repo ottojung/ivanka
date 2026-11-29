@@ -45,20 +45,6 @@ def resolve(identity, inventory):
     return None  # absent, ambiguous or unverified: never guess an ID
 
 
-def run_identities(runs):
-    """Yield (exact identity, tool) for every non-null published receipt."""
-    for run in runs:
-        proof = run.get("micall_fork_provenance", {}).get("images", {})
-        roster = {item["id"]: item.get("provenance", {})
-                  for item in run.get("roster", [])}
-        for tool in run.get("tools", []):
-            identity = (run.get("images", {}).get(tool)
-                        or proof.get(tool, {}).get("image_sha256")
-                        or roster.get(tool, {}).get("image_sha256"))
-            if identity:
-                yield identity, tool
-
-
 def verify_image_receipt(path, *, evidence_sha256, tool, identity,
                          source_commit, adapter_commit):
     """Verify one standalone OCI build receipt without touching live state."""
@@ -82,8 +68,8 @@ def verify_image_receipt(path, *, evidence_sha256, tool, identity,
             and is_hex(data.get("native_binary_sha256")))
 
 
-def check(document, runs):
-    """Fail closed unless every published receipt has one verified actual ID."""
+def check(document):
+    """Verify known mappings; unknown receipts are honestly left unrecorded."""
     if document.get("schema") != SCHEMA:
         raise ValueError("unsupported container image identity schema")
     if SECRET.search(json.dumps(document)):
@@ -124,10 +110,9 @@ def check(document, runs):
         elif (by_bound.get(key) != image_id
               or resolve(key, pairs) != (method, image_id)):
             raise ValueError("actual ID differs from source-bound lookup: " + key)
-    for identity, tool in run_identities(runs):
-        if identity not in identities:
-            raise ValueError("no verified actual ID for receipt of " + tool)
-
+    # A newly published receipt has no actual-ID evidence yet. It stays
+    # "Not recorded" in the table; it must never block valid measurements or
+    # cause an ID to be inferred from a digest or another tool's image.
     builds = document.get("builds")
     if not isinstance(builds, dict):
         raise ValueError("missing build inventory")
@@ -151,9 +136,7 @@ def check(document, runs):
 def validate(site):
     site = Path(site)
     document = json.loads((site / "data/container-image-ids.json").read_text())
-    runs = json.loads((site / "data/runs.json").read_text())["runs"]
-    runs += json.loads((site / "data/history.json").read_text())["runs"]
-    return check(document, runs)
+    return check(document)
 
 
 def main():

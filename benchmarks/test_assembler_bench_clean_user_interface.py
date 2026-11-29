@@ -98,6 +98,27 @@ for(const run of runs){
     assert(result.innerHTML.includes('>'+actual+'</td>'),tool+' ID not shown');
     assert(!result.innerHTML.includes('build evidence'),tool+' build marker');
   }
+  // A new receipt with no ID evidence stays visibly Not recorded.
+  const unknown='9'.repeat(64);
+  sandbox.TEST_RUN={...run,tools:['future-tool'],roster:[{
+    id:'future-tool',name:'future-tool',status:'pending',cases:[],
+    provenance:{image_sha256:unknown,
+      source_branch:'bench/future',adapter_commit:'3'.repeat(40)}}]};
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  assert(result.innerHTML.includes('title="Receipt identity (SHA256): '+
+    unknown+'">Not recorded</td>'));
+  assert(!result.innerHTML.includes('>'+unknown+'</td>'));
+  // A real receipt-backed build entry shows only its verified actual ID.
+  const withBuild=JSON.parse(JSON.stringify(ids));
+  withBuild.identities[unknown]={container_image_id:'a'.repeat(64),
+    status:'verified',method:'local-id',evidence:'source-proven'};
+  withBuild.builds['future-tool']={status:'build-only',
+    evidence_sha256:'a'.repeat(64)};
+  vm.runInContext('state.imageIds='+JSON.stringify(withBuild)+';',sandbox);
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  assert(result.innerHTML.includes('>'+'a'.repeat(64)+'</td>'));
+  assert(result.innerHTML.includes('build evidence'));
+  vm.runInContext('state.imageIds='+JSON.stringify(ids)+';',sandbox);
 }
 console.log('COMPLETE_SINGLE_IMAGE_TABLE_OK');
 """

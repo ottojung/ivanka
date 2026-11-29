@@ -23,7 +23,6 @@ import hashlib
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -31,7 +30,7 @@ import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from fail_closed_guard import (disk, errors as guard_errors, heartbeat, p1_harness,
+from fail_closed_guard import (errors as guard_errors, heartbeat, p1_harness,
                                proc, stop, watchdog_contract)
 
 from . import remap_guarded_exec as gexec

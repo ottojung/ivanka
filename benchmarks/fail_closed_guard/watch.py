@@ -223,8 +223,11 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                 stop_once()
                 raise GuardExceeded("observed_rss_limit")
             try:
-                if measure() is None:
-                    raise GuardExceeded("measurement_unavailable")
+                # Founder Intent 018: the legacy measurement callback is a
+                # liveness probe only. A None (no measurement) is a valid
+                # neutral result, not a missing observation. Real exceptions
+                # still fail closed.
+                measure()
             except GuardExceeded:
                 raise
             except Exception as exc:

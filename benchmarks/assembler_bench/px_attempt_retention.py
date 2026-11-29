@@ -23,7 +23,6 @@ from benchmarks.retained_artifacts import (
     INTERMEDIATE_CSV, _load_sealed_evidence, logical_name, seal_terminal_evidence)
 
 from . import px_cohort_scheduler as sched
-from .exploratory_policy import MIN_WORKSPACE_FREE_BYTES
 from .px_retention import _observed_dead
 
 ARCHIVE = re.compile(r"([a-z0-9-]+)-(PX-[RH][0-9]{3})\.attempt-001\Z")

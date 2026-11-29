@@ -21,6 +21,7 @@ from benchmarks.milestone198 import MANIFEST_SHA256 as PHYSICAL_MANIFEST_PIN
 from . import px_cohort_scheduler as scheduler
 from . import px_timing_semantics as timing
 from . import remap_diagnostic as display
+from . import remap_guarded_exec as gexec
 from . import remap_runner as runner
 from .current_inputs import PANEL, PHYSICAL_MANIFEST
 from .current_validation_v2 import V6_COHORT_SHA
@@ -156,9 +157,42 @@ def _physical_index(real_data):
     return index
 
 def canonical_case_index(real_data=None):
-    """Independent 662-case readback pinned to canonical cohort sources."""
-    index = _synthetic_index()
-    index.update(_physical_index(real_data))
+    """662-case identity from the independently attested original manifest.
+
+    The read hashes are already verified by gexec.load_original_input_manifest
+    against the operator-side 662-case readback pin. No FASTQ bytes are rehashed
+    when a new remap receipt arrives; each returned case still carries its exact
+    read pair, paired-input digest and one-case manifest digest so receipts are
+    bound per case, not by alias name alone.
+    """
+    original = gexec.load_original_input_manifest()
+    if (original.get("physical_manifest_sha256") != PHYSICAL_MANIFEST_PIN
+            or original.get("synthetic_cohort_sha256") != V6_COHORT_SHA):
+        raise ValueError("original remap cohort pins drifted")
+    index = {}
+    for case in original["cases"]:
+        alias = case["alias"]
+        cohort = case["cohort"]
+        reads = dict(case["read_sha256"])
+        if (cohort not in ("real", "synthetic")
+                or not _alias_range(alias)
+                or ("real" if alias.startswith("R") else "synthetic") != cohort
+                or set(reads) != {"R1", "R2"}
+                or any(not isinstance(v, str) or not SHA64.fullmatch(v)
+                       for v in reads.values())
+                or case.get("source_verified") is not True):
+            raise ValueError("original remap case is not source-verified")
+        index[alias] = {
+            "cohort": cohort,
+            "read_sha256": reads,
+            "paired_input_sha256": runner.digest(reads),
+            "canonical_manifest_sha256": runner.digest(
+                sorted([(alias, reads["R1"], reads["R2"])])),
+            "source_id": "original-input-manifest:" + alias,
+            "original_manifest_sha256": original["manifest_sha256"],
+        }
+    if len(index) != PHYSICAL_COUNT + SYNTHETIC_COUNT:
+        raise ValueError("original remap manifest case count changed")
     return index
 
 
@@ -303,11 +337,18 @@ def _verify_receipt(receipt, registry, case_index):
             return False
         if reference.get("synthetic_truth_mounted") not in (None, False):
             return False
-    # Guard/source/ref/schema fields must be present and strict.
+    # Guard/source/ref/schema fields must be present and strict. Intent018:
+    # the deprecated disk-reserve field is not a benchmark admission gate.
+    # Old receipts that still carry it remain bound to its exact proven value;
+    # a new receipt may omit it without weakening non-disk guard binding.
     if not isinstance(receipt.get("guard_bounds"), dict):
         return False
     for key, value in runner.GUARD.items():
-        if receipt["guard_bounds"].get(key) != value:
+        if key == "minimum_free_bytes":
+            if (key in receipt["guard_bounds"]
+                    and receipt["guard_bounds"][key] != value):
+                return False
+        elif receipt["guard_bounds"].get(key) != value:
             return False
     if not isinstance(guard_receipt, dict) or not isinstance(resource, dict):
         return False

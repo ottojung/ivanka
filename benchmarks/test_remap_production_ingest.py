@@ -532,6 +532,43 @@ class ProductionIngestTests(unittest.TestCase):
             self.assertEqual(cases[alias]["original_receipt_sha256"], h)
             self.assertEqual(cases[alias]["outcome"], "failure")
 
+    def test_canonical_case_index_never_rehashes_fastqs(self):
+        # The 662-case identity comes from the independently attested
+        # original manifest, never by rehashing physical FASTQ bytes.
+        from unittest.mock import patch
+        manifest = ingest.gexec.load_original_input_manifest()
+        with patch.object(ingest, "_sha256_file",
+                          side_effect=AssertionError("FASTQ rehash")):
+            with patch.object(ingest.gexec, "load_original_input_manifest",
+                              return_value=manifest):
+                index = ingest.canonical_case_index(real_data=self.root / "src")
+        self.assertEqual(len(index), 662)
+        self.assertEqual(index["R001"]["read_sha256"], R001_READS)
+        self.assertEqual(index["R001"]["original_manifest_sha256"],
+                         manifest["manifest_sha256"])
+
+    def test_new_receipt_may_omit_deprecated_disk_guard(self):
+        value = receipt("R002")
+        for key in ("cid_bind_timeout_seconds", "cpu_allocation",
+                    "kernel_enforcement", "max_retry_attempts",
+                    "rss_limit_bytes", "wall_seconds"):
+            self.assertEqual(value["guard_bounds"][key], runner.GUARD[key])
+        del value["guard_bounds"]["minimum_free_bytes"]
+        value.pop("receipt_sha256", None)
+        value["receipt_sha256"] = runner.digest(value)
+        self._write(value)
+        updated, changes = self._ingest()
+        self.assertIn(("added", "R002"), changes)
+
+    def test_old_disk_guard_value_still_binds_when_present(self):
+        value = receipt("R002")
+        value["guard_bounds"]["minimum_free_bytes"] = 1
+        value.pop("receipt_sha256", None)
+        value["receipt_sha256"] = runner.digest(value)
+        self._write(value)
+        updated, changes = self._ingest()
+        self.assertIn(("deferred", "R002"), changes)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -779,5 +779,100 @@ class RealGuardedExecutionTests(unittest.TestCase):
         self.assertIsNone(receipt["score"])
 
 
+    def test_local_remap_stop_owner_reservation_is_authoritative(self):
+        """The case owner must arm the local .remap-pilot.STOP, not global STOP."""
+        root = self.root / "owner-reservation"
+        root.mkdir(parents=True)
+        stop_path = root / "STOP"
+        gexec.stop.arm(stop_path, "foreign-owner")
+        called = []
+
+        def forbidden(*args, **kwargs):
+            called.append(True)
+            raise AssertionError("spawn must not run without owner reservation")
+
+        state = gexec.run_guarded_case(
+            self.plan, self.manifest, output_dir=root / "out",
+            attempt_dir=root / "attempt", owner="remap-owner",
+            stop_path=stop_path,
+            watchdog_ready=lambda: {"ready": True, "identity_bound": True,
+                                    "pid_ns": 4242, "starttime": 111},
+            spawn=forbidden, guard_root=root, disk_path=root,
+            disk_usage=lambda p: SimpleNamespace(free=40 * 1024**3),
+            sleep=lambda seconds: None)
+        self.assertEqual(state["status"], "failed")
+        self.assertIn("stop_owner_unauthorized", str(state.get("failure_reason")))
+        self.assertEqual(called, [])
+
+    def test_p1_global_stop_during_live_remap_finishes_naturally(self):
+        """A boundary STOP armed mid-arm must not preempt the running arm."""
+        root = self.root / "global-stop-mid"
+        root.mkdir(parents=True)
+        owner = "remap-mid-owner"
+        pilot_stop = root / "STOP"
+        gexec.stop.arm(pilot_stop, owner)
+        global_stop = root / "GLOBAL_STOP"
+        cid = "b" * 64
+        proof = {"cid": cid, "container_removed": True,
+                 "fresh_absence_check": True, "kernel_enforcement": False}
+        record = {"pid": 4242, "starttime": 111, "pid_ns": 4242,
+                  "rss": 3_000_000_000, "cmdline_sha": "c" * 64}
+        controller = {"pid": 777, "starttime": 999, "pid_ns": 777,
+                      "rss": 1024, "cmdline_sha": "d" * 64}
+
+        class FakeProc:
+            def __init__(self):
+                self.polls = 0
+
+            def poll(self):
+                self.polls += 1
+                return 0 if self.polls >= 2 else None
+
+        def fake_spawn(plan, cidfile, env, stdout, stderr, groot):
+            Path(cidfile).write_text(cid + "\n")
+            return FakeProc()
+
+        def watchdog_ready():
+            # P1 boundary is reserved while the remap arm is already running.
+            global_stop.write_text("p1-boundary\n")
+            return {"ready": True, "identity_bound": True,
+                    "pid_ns": 4242, "starttime": 111}
+
+        attempt_dir = root / "attempt"
+        attempt_dir.mkdir(parents=True)
+        (attempt_dir / "timing.json").write_text(json.dumps({
+            "exit_code": 0, "timing_origin": gexec.TIMING_ORIGIN,
+            "seconds": 1.0}))
+
+        with (patch.object(gexec.binding, "inspect_pid", return_value=4242),
+              patch.object(gexec.proc, "snapshot",
+                           side_effect=lambda: {4242: record,
+                                                os.getpid(): controller}),
+              patch.object(gexec.teardown, "stop_cid", return_value=proof),
+              patch.object(gexec.natural_exit, "wait_and_attest",
+                           return_value={"cid": cid, "returncode": 0,
+                                         "method": "exact_cid_inspect",
+                                         "absence_proof": {
+                                             "observed_absent": True,
+                                             "inspected_absent_twice": True},
+                                         "kernel_enforcement": False}),
+              patch.object(gexec.pilot, "ROOT", root),
+              patch.object(gexec.pilot, "STORE", str(root / "store")),
+              patch.object(gexec.pilot, "command",
+                           side_effect=lambda argv, env: "" if argv[1] == "ps"
+                           else str(root / "store"))):
+            state = gexec.run_guarded_case(
+                self.plan, self.manifest, output_dir=root / "out",
+                attempt_dir=attempt_dir, owner=owner, stop_path=pilot_stop,
+                watchdog_ready=watchdog_ready, spawn=fake_spawn,
+                guard_root=root, disk_path=root,
+                disk_usage=lambda p: SimpleNamespace(free=40 * 1024**3),
+                global_stop_path=global_stop, sleep=lambda seconds: None)
+
+        self.assertEqual(state["status"], "finished", str(state))
+        self.assertEqual(global_stop.read_text(), "p1-boundary\n")
+        self.assertNotIn("global_stop", str(state.get("failure_reason")))
+
+
 if __name__ == "__main__":
     unittest.main()

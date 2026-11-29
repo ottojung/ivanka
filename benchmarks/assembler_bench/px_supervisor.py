@@ -351,14 +351,13 @@ class BackgroundSupervisor:
                 # and retention. Do not write a PX case receipt for it.
                 if self.remap_runner is None:
                     return "deferred"
-                lock_path = self.root / ".global-worker.lock"
-                lock_path.parent.mkdir(parents=True, exist_ok=True)
-                with lock_path.open("a+") as lock:
-                    fcntl.flock(lock, fcntl.LOCK_EX)
-                    if (self.root / STOP_FILE).is_file():
-                        return "stopped"
+                # No outer flock: the guarded controller acquires the
+                # authoritative guard lock itself and rechecks global STOP
+                # inside it immediately before lease acquisition. Holding a
+                # supervisor flock across that nested acquisition would
+                # deadlock the real guard.
                 report = self.remap_runner(
-                    arm, case, under_lock=True,
+                    arm, case,
                     global_stop_path=str(self.root / STOP_FILE))
                 if (not isinstance(report, dict)
                         or report.get("outcome") not in ("success", "failure")):

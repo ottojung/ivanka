@@ -327,28 +327,28 @@ class SupervisorTests(unittest.TestCase):
     def test_remap_type_error_after_side_effect_invokes_runner_once(self):
         calls = []
 
-        def runner(arm, case, *, global_stop_path=None, under_lock=False):
-            calls.append((global_stop_path, under_lock))
+        def runner(arm, case, *, global_stop_path=None):
+            calls.append(global_stop_path)
             raise TypeError("runner failed after side effect")
 
         with self.assertRaisesRegex(TypeError, "runner failed after side effect"):
             self._remap_supervisor(runner)._run_arm(
                 self.remap_arm(), {}, [])
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0], (str(self.px / sup.STOP_FILE), True))
+        self.assertEqual(calls[0], str(self.px / sup.STOP_FILE))
 
     def test_remap_value_error_after_side_effect_invokes_runner_once(self):
         calls = []
 
-        def runner(arm, case, *, global_stop_path=None, under_lock=False):
-            calls.append((global_stop_path, under_lock))
+        def runner(arm, case, *, global_stop_path=None):
+            calls.append(global_stop_path)
             raise ValueError("runner failed after side effect")
 
         with self.assertRaisesRegex(ValueError, "runner failed after side effect"):
             self._remap_supervisor(runner)._run_arm(
                 self.remap_arm(), {}, [])
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0], (str(self.px / sup.STOP_FILE), True))
+        self.assertEqual(calls[0], str(self.px / sup.STOP_FILE))
 
     def test_repeated_remap_deferral_is_reported_once(self):
         arm = self.remap_arm()
@@ -365,9 +365,8 @@ class SupervisorTests(unittest.TestCase):
         arm = self.remap_arm()
         calls = []
 
-        def runner(remap_arm, case, *, global_stop_path=None, under_lock=False):
+        def runner(remap_arm, case, *, global_stop_path=None):
             calls.append((sched.receipt_id(remap_arm), global_stop_path,
-                          under_lock,
                           (self.px / sup.STOP_FILE).is_file()))
             return {"outcome": "success"}
 
@@ -381,7 +380,7 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(result["status"], "advanced")
         self.assertEqual(result["completed"], [sched.receipt_id(arm)])
         self.assertEqual(calls, [(sched.receipt_id(arm),
-                                  str(self.px / sup.STOP_FILE), True, False)])
+                                  str(self.px / sup.STOP_FILE), False)])
         # Automatic remap never arms or steals the P1/global STOP.
         self.assertFalse((self.px / sup.STOP_FILE).exists())
 
@@ -405,6 +404,29 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual((self.px / sup.STOP_FILE).read_text(),
                          "foreign-p1-owner\n")
+
+
+    def test_global_stop_during_remap_prevents_next_spawn(self):
+        first = self.remap_arm()
+        second = dict(first, alias="R002")
+        calls = []
+
+        def runner(arm, case, *, global_stop_path=None):
+            calls.append(sched.receipt_id(arm))
+            # P1 boundary is armed while this remap arm is actually running.
+            (self.px / sup.STOP_FILE).write_text("p1-boundary\n")
+            return {"outcome": "success"}
+
+        supervisor = sup.BackgroundSupervisor(
+            self.registry(), self.baseline(), self.source(), self.px,
+            lambda arm, case, **kwargs: None, remap_runner=runner)
+        with (patch.object(sched, "resume", return_value=[first, second]),
+              patch.object(sup, "verify_handoff", return_value=True)):
+            result = supervisor.start(armed=True)
+        self.assertEqual(calls, [sched.receipt_id(first)])
+        self.assertEqual(result["status"], "stopped")
+        self.assertEqual(result["completed"], [sched.receipt_id(first)])
+        self.assertEqual((self.px / sup.STOP_FILE).read_text(), "p1-boundary\n")
 
 
 if __name__ == "__main__":

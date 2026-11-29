@@ -311,11 +311,10 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
         # record bound to the exact graphroot is mandatory. No ambient watchdog.
         state.update(status="failed", failure_reason="watchdog_not_bound")
         return state
-    # Intent018: no available-disk query/threshold in remap dispatch. Global
-    # STOP is checked here and again in the guarded sample callback.
-    if global_stop_path is not None and Path(global_stop_path).is_file():
-        state.update(status="failed", failure_reason="global_stop")
-        return state
+    # Intent018: no available-disk query/threshold in remap dispatch. The
+    # global STOP is NOT checked here or in active samples: arming a P1
+    # boundary during a running arm must never preempt it. It is checked once
+    # inside the authoritative guard lock before lease acquisition.
     state["capacity"] = {"admitted": True, "admission": "identity_only_intent018"}
 
     attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -354,10 +353,9 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
     counter = {"samples": 0}
 
     def checked_ready():
-        # Called by the harness on every sample alongside emitter.refresh().
+        # Active samples must never observe the global STOP: a boundary armed
+        # mid-arm only blocks the NEXT spawn. The current arm finishes naturally.
         counter["samples"] += 1
-        if global_stop_path is not None and Path(global_stop_path).is_file():
-            raise GuardExceeded("global_stop")
         if watchdog_ready is None:
             return True
         return watchdog_ready()
@@ -376,16 +374,34 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
         proc = holder.get("proc")
         return proc is not None and proc.poll() is None
 
+    class AuthoritativePilotLock:
+        """Real guard lock; recheck global STOP once before lease acquisition."""
+
+        def __enter__(self):
+            self.inner = harness.ExclusiveLock(
+                LOCK_PATH if guard_root == GUARD_ROOT
+                else guard_root / ".global-worker.lock")
+            self.inner.__enter__()
+            try:
+                if (global_stop_path is not None
+                        and Path(global_stop_path).is_file()):
+                    raise GuardExceeded("global_stop")
+            except BaseException:
+                self.inner.__exit__()
+                raise
+            return self
+
+        def __exit__(self, *exc):
+            return self.inner.__exit__(*exc)
+
     outcome = None
     try:
         outcome = harness.run_prospective(
             owner=owner, lease_root=guard_root, stop_path=stop_path,
             disk_path=disk_path, spawn=do_spawn, env=guard_env,
-            lock=harness.ExclusiveLock(LOCK_PATH if guard_root == GUARD_ROOT
-                                       else guard_root / ".global-worker.lock"),
+            lock=AuthoritativePilotLock(),
             watchdog_ready=(checked_ready
-                            if (watchdog_ready is not None
-                                or global_stop_path is not None) else None),
+                            if watchdog_ready is not None else None),
             watchdog_path=watchdog_path, watchdog_graphroot=watchdog_graphroot,
             limit=int(plan["guard"]["rss_limit_bytes"]),
             wall_seconds=int(plan["guard"]["wall_seconds"]),

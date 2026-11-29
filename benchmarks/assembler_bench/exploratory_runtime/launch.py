@@ -252,8 +252,9 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
                 # infrastructure failure merely because the runner said "error".
                 # No proof means no attribution and no change to the reason.
                 resource = legacy_resource.attributed_resource_stop(
-                    root, ident, log)
+                    root, ident, log, argv=argv) if mode == "pilot" else None
                 if resource is not None:
+                    state["status"] = "failed"
                     state["reason"] = resource
                     state["resource_evidence_reason"] = resource
                 state["recorded_utc"] = time.time()

@@ -168,7 +168,7 @@ def _require_guard_bounds(plan: dict) -> None:
         raise ValueError("kernel enforcement must remain false/unclaimed")
 
 
-def preflight(plan: dict, *, free_bytes: int, exclusive_slot: bool,
+def preflight(plan: dict, *, free_bytes=None, exclusive_slot: bool,
               image_present: bool = True, image_rebuilt: bool = False) -> dict:
     """Fail-closed preflight for one guarded remap pilot case."""
     reasons: list[str] = []
@@ -212,7 +212,7 @@ def preflight(plan: dict, *, free_bytes: int, exclusive_slot: bool,
     if image_rebuilt:
         reasons.append("image_rebuilt")
     # Founder Intent 018: free_bytes no longer gates admission.
-    capacity = remap_runner.capacity_decision(int(free_bytes))
+    capacity = remap_runner.capacity_decision(free_bytes)
     admitted = not reasons
     return {
         "schema": PREFLIGHT_SCHEMA,

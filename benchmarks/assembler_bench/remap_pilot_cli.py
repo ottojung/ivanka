@@ -356,7 +356,7 @@ def build_readiness_report(*, alias, reads_dir, attempt_dir, cidfile, stamp,
                          config.storage_conf)
     report["image"] = image
     preflight = ctl.preflight(
-        plan, free_bytes=int(free),
+        plan, free_bytes=None,  # Founder Intent 018: no free-space probe
         exclusive_slot=bool(probes.lock_free(config.lock_path)),
         image_present=bool(image.get("present")), image_rebuilt=False)
     report["preflight"] = preflight

@@ -34,6 +34,13 @@ REMAP_TOOL_ID = "micall-remap"
 REMAP_REGISTRY_NAME = "remap-scheduling-registry.json"
 REMAP_RECEIPT_DIR = "remap/receipts"
 REMAP_TERMINAL_STATUSES = frozenset(("measured", "failed", "unavailable"))
+# Founder correction 2026-11-29: remap uses the ORIGINAL frozen MiCall BASE
+# image, not a dedicated branch or a separate assembler image, and never an
+# old Ivanka-specific image. The coordinator/image owner must bind the exact
+# base identity and installed source with independent attestations; no digest
+# is hard-coded or invented here.
+REMAP_BASE_CONTRACT_SCHEMA = "ivanka.px.remap.frozen-base.v1"
+REMAP_FORBIDDEN_FIELD = "forbidden_image_ids"
 # R001's genuine guarded execution completed and its recovered observation is
 # published in main (1deb3816). The score-recovery record was independently
 # hashed on host; no re-run of this unchanged case is admissible.
@@ -54,6 +61,7 @@ EXPECTED_COUNTS = {"physical": PHYSICAL_COUNT, "synthetic": SYNTHETIC_COUNT}
 COHORTS = ("physical", "synthetic")
 ALIAS = re.compile(r"^PX-([RH])([0-9]{3})\Z")
 SHA256 = re.compile(r"[a-f0-9]{64}\Z")
+HASH40 = re.compile(r"^[a-f0-9]{40}\Z")
 PRIVATE = re.compile(r"/workspace/|/home/|\.fastq|patient[-_]?id", re.IGNORECASE)
 # Keys that could let truth or a scoring reference steer an assembler arm.
 FORBIDDEN_CASE_KEYS = re.compile(
@@ -545,9 +553,10 @@ def verify_remap_receipt_data(receipt, arm):
                              receipt.get("source"))
     expected_cohort = ("real" if arm["cohort"] == "physical" else "synthetic")
     image_digest = arm.get("image_sha256")
+    expected_digest = arm.get("image_digest") or remap_runner.IMAGE_DIGEST
     wrong_image = (not isinstance(image, dict)
                    or image.get("id") != image_digest
-                   or image.get("digest") != remap_runner.IMAGE_DIGEST
+                   or image.get("digest") != expected_digest
                    or "sha256" in image)
     wrong_source = (not isinstance(source, dict)
                     or source.get("commit") != arm.get("source_commit"))
@@ -600,13 +609,46 @@ def verify_remap_receipt(root, arm):
     return verify_remap_receipt_data(receipt, arm)
 
 
+def validate_remap_base_contract(registry):
+    """Fail closed unless exact frozen-base identity/source are attested.
+
+    Requires independently verified base image ID + OCI digest, installed
+    MiCall source pin, source attestation digest and an explicit list of
+    forbidden (old Ivanka) image IDs. No dedicated branch, special build or
+    invented digest is part of this contract.
+    """
+    image = registry.get("image") if isinstance(registry, dict) else None
+    contract = (registry.get("base_contract")
+                if isinstance(registry, dict) else None)
+    if (not isinstance(image, dict)
+            or not SHA256.fullmatch(str(image.get("sha256") or ""))
+            or not isinstance(contract, dict)
+            or contract.get("schema") != REMAP_BASE_CONTRACT_SCHEMA
+            or not SHA256.fullmatch(str(contract.get("image_digest") or ""))
+            or not SHA256.fullmatch(
+                str(contract.get("base_attestation_sha256") or ""))
+            or not SHA256.fullmatch(
+                str(contract.get("installed_source_sha256") or ""))
+            or not HASH40.fullmatch(
+                str(contract.get("installed_source_commit") or ""))
+            or not isinstance(contract.get(REMAP_FORBIDDEN_FIELD), list)
+            or any(not SHA256.fullmatch(str(value or ""))
+                   for value in contract[REMAP_FORBIDDEN_FIELD])
+            or image["sha256"] in contract[REMAP_FORBIDDEN_FIELD]):
+        return False
+    return True
+
+
 def remap_registry(root):
     path = remap_registry_path(root)
     if not path.is_file() or path.is_symlink():
         return None, None
     try:
         from . import remap_diagnostic
-        return remap_diagnostic.validate_registry(json.loads(path.read_bytes())), sha256_file(path)
+        registry = remap_diagnostic.validate_registry(json.loads(path.read_bytes()))
+        if not validate_remap_base_contract(registry):
+            return None, sha256_file(path)  # frozen-base contract absent: BLOCKED
+        return registry, sha256_file(path)
     except (OSError, ValueError, TypeError, UnicodeError):
         return None, None
 
@@ -691,8 +733,6 @@ def remap_candidates(root, case_hashes=None, source=None, site_evidence=None):
                                     else "synthetic"]
         for index in range(1, count + 1):
             alias = f"{prefix}{index:03d}"
-            if verified_remap_recovery(alias, site_evidence):
-                continue  # genuine published recovery: never re-run
             hashes = (case_hashes or {}).get(
                 ("physical" if cohort == "physical" else "synthetic",
                  "PX-" + alias))
@@ -729,6 +769,7 @@ def remap_candidates(root, case_hashes=None, source=None, site_evidence=None):
                 "cohort_manifest_sha256": cohort_manifest,
                 "source_commit": registry["source_commit"],
                 "image_sha256": registry["image"]["sha256"],
+                "image_digest": registry["base_contract"]["image_digest"],
                 "truth_manifest": str(truth_manifest) if truth_manifest else None,
                 "truth_fasta": str(truth_fasta) if truth_fasta else None,
                 "truth_sha256": truth_sha})

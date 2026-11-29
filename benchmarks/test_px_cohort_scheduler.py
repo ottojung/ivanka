@@ -281,6 +281,13 @@ class PlannerTests(unittest.TestCase):
                       "cpu_allocation": 2, "exclusive_execution_slot": True,
                       "kernel_enforcement": False,
                       "minimum_free_bytes": 32 * 1024 ** 3},
+            "base_contract": {
+                "schema": sched.REMAP_BASE_CONTRACT_SCHEMA,
+                "image_digest": "d" * 64,
+                "base_attestation_sha256": "9" * 64,
+                "installed_source_sha256": "8" * 64,
+                "installed_source_commit": "b" * 40,
+                "forbidden_image_ids": ["a" * 64]},
             "acceptance_effect": "none",
             "enabled": True,
         }
@@ -288,14 +295,15 @@ class PlannerTests(unittest.TestCase):
         return write_json(self.px / sched.REMAP_REGISTRY_NAME, value)
 
     def _remap_receipt(self, alias, status="failed", input_sha256=None,
-                       manifest_sha256=None):
+                       manifest_sha256=None, image_digest=None):
         receipt = {"schema": remap_runner.RECEIPT_SCHEMA, "alias": alias,
                    "cohort": "real", "status": status,
                    "qualification_claim": "NONE", "de_novo": False,
                    "inputs": {"canonical_manifest_sha256":
                               manifest_sha256 or "d" * 64,
                               "read_sha256": input_sha256 or {}},
-                   "image": {"id": "b" * 64, "digest": remap_runner.IMAGE_DIGEST,
+                   "image": {"id": "b" * 64,
+                             "digest": image_digest or remap_runner.IMAGE_DIGEST,
                              "reuse": "frozen-clinical-base", "rebuilt": False},
                    "source": {"commit": "a" * 40}}
         receipt["receipt_sha256"] = remap_runner.digest(receipt)
@@ -307,31 +315,31 @@ class PlannerTests(unittest.TestCase):
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
         self.assertEqual(plan["qualifying"], False)
         self.assertNotIn(sched.REMAP_TOOL_ID, plan["tools"])
-        self.assertEqual(len(plan["remap_all_ids"]), 197)
-        self.assertEqual(plan["remap_pending"][0]["alias"], "R002")
-        self.assertNotIn("R001", [a["alias"] for a in plan["remap_pending"]])
+        self.assertEqual(len(plan["remap_all_ids"]), 198)
+        self.assertEqual(plan["remap_pending"][0]["alias"], "R001")
         pending = sched.resume(plan, self.px)
         self.assertEqual([a["alias"] for a in pending[:3]],
-                         ["R002", "R003", "R004"])
-        self.assertEqual(pending[196]["alias"], "R198")
+                         ["R001", "R002", "R003"])
+        self.assertEqual(pending[197]["alias"], "R198")
         # Fake source has no per-case truth artifacts, so synthetic arms are
         # rejected rather than queued; physical hashes are all present.
-        self.assertEqual(len(pending), 197 + 1324)
+        self.assertEqual(len(pending), 198 + 1324)
         self.assertTrue(all(not a["alias"].startswith("H") for a in pending))
-        self.assertEqual(pending[197]["tool_id"], "skesa")
+        self.assertEqual(pending[198]["tool_id"], "skesa")
 
     def test_remap_receipts_advance_only_past_completed_arms(self):
         self._remap_registry()
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
-        self._remap_receipt("R002", status="measured",
-                            input_sha256=plan["remap_arms"][0]["input_sha256"],
-                            manifest_sha256=plan["remap_arms"][0]["manifest_sha256"])
-        self._remap_receipt("R003", status="failed",
-                            input_sha256=plan["remap_arms"][1]["input_sha256"],
-                            manifest_sha256=plan["remap_arms"][1]["manifest_sha256"])
+        for alias, status, index in (("R001", "measured", 0),
+                                     ("R002", "failed", 1)):
+            arm0 = plan["remap_arms"][index]
+            self._remap_receipt(alias, status=status,
+                                input_sha256=arm0["input_sha256"],
+                                manifest_sha256=arm0["manifest_sha256"],
+                                image_digest=arm0["image_digest"])
         pending = sched.resume(plan, self.px)
-        self.assertEqual([a["alias"] for a in pending[:2]], ["R004", "R005"])
-        arm = dict(plan["remap_arms"][1])
+        self.assertEqual([a["alias"] for a in pending[:2]], ["R003", "R004"])
+        arm = dict(plan["remap_arms"][0])
         self.assertIsNotNone(sched.verify_remap_receipt(self.px, arm))
 
     def test_genuine_shape_r001_receipt_binds_one_case_manifest(self):
@@ -343,7 +351,8 @@ class PlannerTests(unittest.TestCase):
                "manifest_sha256": "0458bf5e59daf575203594355fac7a5f81f27a07ef80c61e43121dd201074ca8",
                "cohort_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
                "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-               "image_sha256": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"}
+               "image_sha256": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+               "image_digest": remap_runner.IMAGE_DIGEST}
         receipt = {"schema": remap_runner.RECEIPT_SCHEMA, "alias": "R001",
                    "cohort": "real", "status": "failed",
                    "qualification_claim": "NONE", "de_novo": False,
@@ -405,7 +414,13 @@ class PlannerTests(unittest.TestCase):
                              f"{prefix}20261128t220000z-token123")
 
     def test_r001_skip_requires_published_recovery_evidence(self):
+        # Historic evidence remains verifiable, but the founder override means
+        # R001 must be rerun under the frozen base; historic evidence does not
+        # authorize an unconditional skip.
         self.assertTrue(sched.verified_remap_recovery("R001"))
+        self._remap_registry()
+        plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
+        self.assertIn("micall-remap-physical-R001", plan["remap_all_ids"])
         bad = json.loads(sched.SITE_EVIDENCE.read_bytes())
         row = next(a for a in bad["assemblers"] if a.get("id") == "micall-remap")
         case = next(c for c in row["cases"]
@@ -416,6 +431,22 @@ class PlannerTests(unittest.TestCase):
         self.assertFalse(sched.verified_remap_recovery("R001", path))
         self.assertFalse(sched.verified_remap_recovery("R002"))
 
+    def test_frozen_base_contract_blocks_old_ivanka_image_and_missing_proof(self):
+        self._remap_registry()
+        path = self.px / sched.REMAP_REGISTRY_NAME
+        registry = json.loads(path.read_text())
+        registry["base_contract"]["forbidden_image_ids"] = [
+            registry["image"]["sha256"]]
+        path.write_text(json.dumps(registry))
+        plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
+        self.assertEqual(plan["remap_arms"], [])
+
+        registry["base_contract"]["forbidden_image_ids"] = ["a" * 64]
+        registry.pop("base_contract")
+        path.write_text(json.dumps(registry))
+        plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
+        self.assertEqual(plan["remap_arms"], [])
+
     def test_wrong_image_fields_and_infra_failure_are_not_terminal(self):
         self._remap_registry()
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
@@ -423,7 +454,8 @@ class PlannerTests(unittest.TestCase):
         path = self.px / sched.REMAP_RECEIPT_DIR / "R002.json"
         receipt = json.loads(self._remap_receipt(
             "R002", input_sha256=arm["input_sha256"],
-            manifest_sha256=arm["manifest_sha256"]).read_text())
+            manifest_sha256=arm["manifest_sha256"],
+            image_digest=arm["image_digest"]).read_text())
         receipt["image"] = {"sha256": "b" * 64}
         receipt["receipt_sha256"] = remap_runner.digest(
             {k: v for k, v in receipt.items() if k != "receipt_sha256"})
@@ -432,7 +464,8 @@ class PlannerTests(unittest.TestCase):
 
         receipt = json.loads(self._remap_receipt(
             "R002", status="failed", input_sha256=arm["input_sha256"],
-            manifest_sha256=arm["manifest_sha256"]).read_text())
+            manifest_sha256=arm["manifest_sha256"],
+            image_digest=arm["image_digest"]).read_text())
         receipt["failure_reason"] = "missing_exit_status"
         receipt["receipt_sha256"] = remap_runner.digest(
             {k: v for k, v in receipt.items() if k != "receipt_sha256"})
@@ -452,8 +485,8 @@ class PlannerTests(unittest.TestCase):
         self._remap_registry()
         plan = sched.build_plan(self.promoted_registry(), self.source(), self.px)
         sched.write_checkpoint(self.px, plan,
-                               ["micall-remap-physical-R002"])
-        self.assertEqual(sched.resume(plan, self.px)[0]["alias"], "R002")
+                               ["micall-remap-physical-R001"])
+        self.assertEqual(sched.resume(plan, self.px)[0]["alias"], "R001")
 
     def test_each_plan_hashes_attested_inputs_once_and_revalidates(self):
         physical = cases_for("physical", self.r1, self.r2)

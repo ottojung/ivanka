@@ -266,6 +266,13 @@ class SupervisorTests(unittest.TestCase):
                       "cpu_allocation": 2, "exclusive_execution_slot": True,
                       "kernel_enforcement": False,
                       "minimum_free_bytes": 32 * 1024 ** 3},
+            "base_contract": {
+                "schema": sched.REMAP_BASE_CONTRACT_SCHEMA,
+                "image_digest": "d" * 64,
+                "base_attestation_sha256": "9" * 64,
+                "installed_source_sha256": "8" * 64,
+                "installed_source_commit": "b" * 40,
+                "forbidden_image_ids": ["a" * 64]},
             "acceptance_effect": "none", "enabled": True}
         (self.px / sup.sched.REMAP_REGISTRY_NAME).write_text(
             json.dumps(value, sort_keys=True))
@@ -285,7 +292,7 @@ class SupervisorTests(unittest.TestCase):
             registry, self.baseline(), self.source(), self.px,
             self.fake_runner(calls, stop_after=1), remap_runner=remap_runner)
         result = supervisor.start(armed=True)
-        self.assertEqual(remap_calls, ["micall-remap-physical-R002"])
+        self.assertEqual(remap_calls, ["micall-remap-physical-R001"])
         self.assertEqual(calls, [])
         self.assertEqual(result["status"], "stopped")
         self.assertFalse((self.px / "receipts"
@@ -309,10 +316,10 @@ class SupervisorTests(unittest.TestCase):
             self.fake_runner(calls, stop_after=1), remap_runner=remap_runner,
             diagnostics=diagnostics)
         result = supervisor.start(armed=True)
-        self.assertEqual(remap_calls, ["micall-remap-physical-R002"])
+        self.assertEqual(remap_calls, ["micall-remap-physical-R001"])
         self.assertEqual(len(calls), 1)
         self.assertIn("skesa-physical-PX-R001", result["completed"])
-        self.assertNotIn("micall-remap-physical-R002", result["completed"])
+        self.assertNotIn("micall-remap-physical-R001", result["completed"])
 
     def test_missing_remap_runner_falls_back_to_ordinary(self):
         registry = self.registry()
@@ -329,7 +336,7 @@ class SupervisorTests(unittest.TestCase):
         result = supervisor.start(armed=True)
         self.assertEqual(len(calls), 1)
         self.assertIn("skesa-physical-PX-R001", result["completed"])
-        self.assertNotIn("micall-remap-physical-R002", result["completed"])
+        self.assertNotIn("micall-remap-physical-R001", result["completed"])
 
     def test_remap_reconsidered_at_every_arm_boundary(self):
         registry = self.registry()
@@ -343,7 +350,7 @@ class SupervisorTests(unittest.TestCase):
         def remap_runner(arm, case, *, reserve_bytes):
             alias = arm["alias"]
             events.append("remap:" + alias)
-            if (alias == "R002"
+            if (alias == "R001"
                     and len([e for e in events if e.startswith("remap:")]) == 1):
                 # Grant arrives mid-run: the same alias is retried and succeeds.
                 return {"outcome": "deferred", "blockers": ["grant_absent"]}
@@ -365,7 +372,7 @@ class SupervisorTests(unittest.TestCase):
             remap_runner=remap_runner, diagnostics=diagnostics)
         supervisor.start(armed=True)
         self.assertEqual(events[:4], [
-            "remap:R002", "px:PX-R001", "remap:R002", "remap_complete:R002"])
+            "remap:R001", "px:PX-R001", "remap:R001", "remap_complete:R001"])
         self.assertEqual(len([e for e in events if e.startswith("px:")]), 3)
 
     def test_balanced_no_feedback_is_finite_and_cohort_ordered(self):
@@ -376,7 +383,7 @@ class SupervisorTests(unittest.TestCase):
         ordered = list(sup.balanced_pending(plan, sched.resume(plan, self.px)))
         self.assertEqual(ordered[0]["tool_id"], sched.REMAP_TOOL_ID)
         self.assertEqual(sum(a["tool_id"] == sched.REMAP_TOOL_ID
-                             for a in ordered), 197)
+                             for a in ordered), 198)
         ordinary = [a for a in ordered if a["tool_id"] != sched.REMAP_TOOL_ID]
         # Original per-cohort balance: two tools alternate on the same alias
         # before advancing, and all 396 physical arms precede any synthetic.
@@ -397,14 +404,14 @@ class SupervisorTests(unittest.TestCase):
         pending.remap_state = {}
         generator = sup.balanced_pending(plan, pending)
         remap = next(generator)
-        self.assertEqual(remap["alias"], "R002")
+        self.assertEqual(remap["alias"], "R001")
         pending.remap_state["feedback"] = (remap, "deferred")
         ordinary = next(generator)
         self.assertEqual(ordinary["tool_id"], "skesa")
         self.assertEqual(ordinary["cohort"], "physical")
         retry = next(generator)
         self.assertEqual((retry["tool_id"], retry["alias"]),
-                         (sched.REMAP_TOOL_ID, "R002"))
+                         (sched.REMAP_TOOL_ID, "R001"))
 
     def test_terminal_remap_alias_never_redelivered(self):
         registry = self.registry()
@@ -418,7 +425,7 @@ class SupervisorTests(unittest.TestCase):
         pending.remap_state["feedback"] = (remap, "success")
         rest = list(generator)
         self.assertFalse(any(a["tool_id"] == sched.REMAP_TOOL_ID
-                             and a["alias"] == "R002" for a in rest))
+                             and a["alias"] == "R001" for a in rest))
 
     def test_successful_remap_stays_ahead_of_ordinary(self):
         registry = self.registry()
@@ -442,7 +449,7 @@ class SupervisorTests(unittest.TestCase):
             registry, self.baseline(), self.source(), self.px, ordinary,
             remap_runner=remap_runner, diagnostics=diagnostics)
         supervisor.start(armed=True)
-        self.assertEqual(events, ["R002", "R003", "R004"])
+        self.assertEqual(events, ["R001", "R002", "R003"])
 
     def test_newly_granted_alias_retried_on_next_start(self):
         registry = self.registry()
@@ -473,7 +480,7 @@ class SupervisorTests(unittest.TestCase):
         self.assertNotIn("micall-remap-physical-R001", first["completed"])
         (self.px / sup.STOP_FILE).unlink()
         second = supervisor.start(armed=True)
-        self.assertIn("micall-remap-physical-R002", second["completed"])
+        self.assertIn("micall-remap-physical-R001", second["completed"])
 
     def test_generic_p1_stop_prevents_remap_and_ordinary(self):
         registry = self.registry()

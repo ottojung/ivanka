@@ -39,7 +39,7 @@ function na(value,digits=5) {
   return Number.isFinite(value)?fmt(value,digits):"N/A";
 }
 const state = {data:null,run:null,metric:"score",firstTool:null,tool:null,
-  sort:"id",reverse:false,rows:[],diagnostics:null,
+  sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,
   direction:"higher",psiExponent:"1",mode:"total",
   totalTool:null,distributionTool:null};
 
@@ -437,6 +437,14 @@ function drawProvenance() {
   }
   const inventory=r.micall_fork_provenance?.images||{};
   const roster=new Map((r.roster||[]).map(item=>[item.id,item]));
+  const identities=state.imageIds?.identities||{};
+  const builds=state.imageIds?.builds||{};
+  // Identity-keyed lookup: a tool can carry different identities across runs,
+  // and several tools can share one image ID. The receipt SHA stays internal.
+  const resolveId=receipt=>{
+    const record=receipt&&identities[receipt];
+    return record?.status==="verified"?record.container_image_id:null;
+  };
   const buildLinks=r.tools?.length?
     '<section class="dedicated-builds"><h3>Assembler builds</h3>'+
     '<div class="table-scroll provenance-scroll"><table class="dedicated-table"><thead><tr>'+
@@ -446,6 +454,7 @@ function drawProvenance() {
       const provenance=roster.get(name)?.provenance||{};
       // Use the recorded source identity when no adapter commit is present.
       const adapter=provenance.adapter_commit||provenance.source_commit;
+      const build=builds[name];
       const item=inventory[name]||{
         source_branch:provenance.source_branch,
         source_commit:adapter,
@@ -459,11 +468,18 @@ function drawProvenance() {
         (item.source_url?'<a target="_blank" rel="noopener noreferrer" href="'+
           esc(item.source_url)+'">'+esc(item.source_commit)+'</a>':
           esc(item.source_commit)):"—";
-      return '<tr><th scope="row">'+toolLabelHtml(name)+'</th>'+
+      const receipt=item.image_sha256;
+      const imageId=resolveId(receipt);
+      const measured=(roster.get(name)?.cases||[]).length>0;
+      const marker=build&&!measured?
+        ' <span class="build-only-note" title="Standalone build evidence; no measured cases in this cohort">build evidence</span>':"";
+      const tip=receipt?' title="Receipt identity (SHA256): '+esc(receipt)+'"':"";
+      return '<tr><th scope="row">'+toolLabelHtml(name)+marker+'</th>'+
         '<td>'+esc(branch)+'</td><td>'+commit+
-        '</td><td class="code-hash">'+(esc(item.image_sha256)||"Not recorded")+
-        '</td></tr>';
-    }).join("")+'</tbody></table></div></section>':
+        '</td><td class="code-hash"'+tip+'>'+
+        (esc(imageId)||"Not recorded")+'</td></tr>';
+    }).join("")+'</tbody></table></div>'+
+    '<p class="hint">Container image IDs are resolved by exact receipt identity from source-bound inventories or attested actual-ID evidence. Build evidence rows have no measured cases.</p></section>':
     '<p class="hint">Assembler build details unavailable.</p>';
   el("provenanceContent").innerHTML='<div class="provenance-box"><dl>'+fields.map(([k,v])=>
     '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+
@@ -852,6 +868,10 @@ async function main() {
       const diagnosticResponse=await fetch("./data/mapping-diagnostics.json");
       state.diagnostics=diagnosticResponse.ok?await diagnosticResponse.json():null;
     } catch (_) {state.diagnostics=null;}
+    try {
+      const identityResponse=await fetch("./data/container-image-ids.json");
+      state.imageIds=identityResponse.ok?await identityResponse.json():null;
+    } catch (_) {state.imageIds=null;}
     if(!Array.isArray(state.data?.runs)||!state.data.runs.length)
       throw new Error("Unsupported or missing public data");
     runOptions();

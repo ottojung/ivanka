@@ -830,7 +830,6 @@ class RealGuardedExecutionTests(unittest.TestCase):
 
 
     def test_receipt_forwards_timing_identity_and_proven_rss(self):
-        from assembler_bench import remap_runner as rr
         plan = self.plan
         run = self.realistic_run(plan, self.root / "out-r", self.root / "att-r")
         run["timing_origin"] = "micall_in_container_monotonic_v1"

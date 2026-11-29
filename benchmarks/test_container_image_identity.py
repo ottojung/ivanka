@@ -1,6 +1,5 @@
 """Generic local OCI ID / manifest digest publication evidence (no assembler special cases)."""
 import json
-import re
 import unittest
 from pathlib import Path
 
@@ -8,7 +7,7 @@ from assembler_bench.image_identity import (
     SCHEMA as CONTAINER_IMAGE_SCHEMA, container_image_identity,
     validate_container_image_identity)
 from assembler_bench.public_validation import check_evidence
-from assembler_bench.public_view import EVIDENCE_SCHEMA, merge_evidence
+from assembler_bench.public_view import merge_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "site/bench/app.js"

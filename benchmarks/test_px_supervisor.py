@@ -352,7 +352,6 @@ class SupervisorTests(unittest.TestCase):
 
     def test_repeated_remap_deferral_is_reported_once(self):
         arm = self.remap_arm()
-        plan = {"tools": [sched.REMAP_TOOL_ID], "pending": [arm]}
         supervisor = sup.BackgroundSupervisor(
             self.registry(), self.baseline(), self.source(), self.px,
             lambda arm, case, **kwargs: None)

@@ -9,7 +9,6 @@ import fcntl
 import json
 import logging
 import time
-from collections import deque
 from pathlib import Path
 
 from . import exploratory_policy

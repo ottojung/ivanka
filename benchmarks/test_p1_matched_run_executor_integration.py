@@ -198,7 +198,8 @@ class GuardedExecutorIntegrationTest(unittest.TestCase):
             self.assertEqual(len(harness.calls["bind"]), 4)
             self.assertEqual(len(harness.calls["stop"]), 4)
             self.assertGreaterEqual(len(harness.calls["watchdog"]), 8)
-            self.assertGreaterEqual(len(harness.calls["disk"]), 8)
+            # Founder Intent 018: no available-space query in the guard path.
+            self.assertEqual(len(harness.calls["disk"]), 0)
             self.assertFalse(harness.stop_path.exists())
             for record in receipt["records"]:
                 self.assertEqual(record["status"], "completed")
@@ -254,18 +255,19 @@ class GuardedExecutorIntegrationTest(unittest.TestCase):
                                     allow_unready=True, host_evidence=harness.host_evidence)
             self.assertEqual(harness.calls["spawn"], [])
 
-    def test_disk_shortfall_refuses_before_spawn(self):
+    def test_disk_shortfall_no_longer_refuses_intent_018(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp) / "out"
             harness = GuardHarness(pathlib.Path(tmp) / "harness")
-            harness.free_bytes = 1_000
+            harness.free_bytes = 0
             emitted = self._emit(out, ("ultradeep-s006",))
             with patch("fail_closed_guard.binding.inspect_pid", return_value=PID):
-                with self.assertRaises(ex.Refusal):
-                    ex.execute_plan(emitted, output_root=out,
-                                    arm_runner=harness.runner(),
-                                    allow_unready=True, host_evidence=harness.host_evidence)
-            self.assertEqual(harness.calls["spawn"], [])
+                receipt = ex.execute_plan(
+                    emitted, output_root=out, arm_runner=harness.runner(),
+                    allow_unready=True, host_evidence=harness.host_evidence)
+            self.assertEqual(receipt["execution"], "executed")
+            self.assertGreaterEqual(len(harness.calls["spawn"]), 1)
+            self.assertEqual(len(harness.calls["disk"]), 0)
 
     def test_tampered_argv_refused_before_any_arm(self):
         with tempfile.TemporaryDirectory() as tmp:

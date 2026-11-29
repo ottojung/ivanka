@@ -302,12 +302,11 @@ def _validate_build(row, candidate, data, recipe):
             or "{REGISTRY_PATH}" not in command
             or "{ADAPTER_CHECKOUT}/" + RECIPES.get(tool, RECIPE) not in command):
         raise ValueError("build must run the one-worker launcher, detached builds banned: " + tool)
-    if "--reserve-bytes" not in command:
-        raise ValueError("launcher reservation missing: " + tool)
-    position = command.index("--reserve-bytes") + 1
-    if (position >= len(command) or not command[position].isdigit()
-            or not RESERVE_BYTES <= int(command[position]) <= 4 * RESERVE_BYTES):
-        raise ValueError("launcher reservation must stay within 1-4 GiB: " + tool)
+    # Founder Intent 018: reserve-bytes is legacy/ignored; absence is allowed.
+    if "--reserve-bytes" in command:
+        position = command.index("--reserve-bytes") + 1
+        if position >= len(command) or not command[position].isdigit():
+            raise ValueError("legacy reserve-bytes arg must be numeric: " + tool)
     if tool == "unicycler":
         if adapter not in joined or "MICALL_BASE_COMMIT=" + baseline not in joined:
             raise ValueError("frozen lineage pins missing from build command: " + tool)

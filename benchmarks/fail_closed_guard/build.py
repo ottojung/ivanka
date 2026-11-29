@@ -20,7 +20,11 @@ def rss(table, binding):
     """Builds share the host PID namespace: use identity + PPID descendants."""
     pid = identity.locate(binding["fingerprint"], table,
                           bound_pid=binding.get("pid"))
-    return tree.rss_bytes(table, tree.descendants(table, pid))
+    # Build-only: a short-lived compiler child may exit between /proc reads.
+    # Drop only records whose kernel state proves it exited; a live child with
+    # an unreadable VmRSS still fails closed through tree.rss_bytes.
+    return tree.rss_bytes(table, tree.descendants(table, pid),
+                          allow_exited=True)
 
 
 def stop_group(binding, proc_handle, timeout=5):

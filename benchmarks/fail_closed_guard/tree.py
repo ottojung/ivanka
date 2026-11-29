@@ -41,9 +41,33 @@ def members(table, anchor_pid, finger=None):
     return group
 
 
-def rss_bytes(table, pids):
-    """Conservative sum: one unreadable/null RSS makes the whole sample null."""
-    values = [table[pid].get("rss") for pid in pids if pid in table]
-    if not values or any(value is None for value in values):
+# Kernel task states that prove a sampled child has already exited. Only these
+# may be dropped from a build sample; a live task with an unreadable VmRSS is
+# still a null observation and must fail closed.
+EXIT_STATES = frozenset(("Z", "X", "x"))
+
+
+def rss_bytes(table, pids, *, allow_exited=False):
+    """Conservative sum: one unreadable/null RSS makes the whole sample null.
+
+    ``allow_exited`` is for the build-only launcher-tree sampler. A child that
+    exited between the ``stat`` and ``status`` reads can leave a readable
+    structural record with a null VmRSS and an explicit kernel exit state; that
+    record contributes no resident memory and is skipped. A live process with
+    an unreadable VmRSS, an unknown state or a missing structural record still
+    raises ``measurement_unavailable``. Pilots never enable this exception.
+    """
+    values = []
+    for pid in pids:
+        record = table.get(pid)
+        if record is None:
+            continue
+        value = record.get("rss")
+        if value is None:
+            if allow_exited and record.get("state") in EXIT_STATES:
+                continue
+            raise GuardExceeded("measurement_unavailable")
+        values.append(value)
+    if not values:
         raise GuardExceeded("measurement_unavailable")
     return sum(values)

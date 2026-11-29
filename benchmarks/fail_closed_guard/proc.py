@@ -20,9 +20,11 @@ def _record(entry):
     """
     record = {"pid": int(entry.name), "ppid": None, "pgid": None,
               "starttime": None, "pid_ns": None, "cmdline_sha": None,
-              "rss": None, "cgroup": None, "structural_unavailable": False}
+              "state": None, "rss": None, "cgroup": None,
+              "structural_unavailable": False}
     try:
         after = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+        record["state"] = after[0]
         record["ppid"] = int(after[1])
         record["pgid"] = int(after[2])  # stat field 5, exact process group
         record["starttime"] = int(after[19])  # stat field 22
@@ -67,6 +69,6 @@ def snapshot(root="/proc"):
         except (OSError, ValueError, IndexError):
             table[pid] = {"pid": pid, "ppid": None, "pgid": None,
                           "starttime": None, "pid_ns": None,
-                          "cmdline_sha": None, "rss": None, "cgroup": None,
-                          "structural_unavailable": True}
+                          "cmdline_sha": None, "state": None, "rss": None,
+                          "cgroup": None, "structural_unavailable": True}
     return table

@@ -91,27 +91,24 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
 
 
 def balanced_pending(plan, pending):
-    """Prioritize lagging named PX methods; preserve receipt-authoritative plan.
+    """Catch up the least-complete admitted methods, with priority at parity.
 
-    The priority tier is exhausted before ordinary PX. Within either tier,
-    physical precedes synthetic and tools catch up by remaining count.
-    Only admitted pending arms are considered: an unavailable priority image
-    has no queue and cannot prevent ordinary PX from running. P1 STOP checks
-    remain in the supervisor and are not bypassed by either tier.
+    All methods have the same expected case count per cohort, so a longer
+    remaining queue means less completed work. Priority methods win ties,
+    but cannot monopolize the worker once they have caught up.
+    Physical precedes synthetic. P1 STOP remains outside this ordering.
+    Unavailable methods have no eligible queue and do not block others.
     """
     tools = plan["tools"]
-    for priority in (True, False):
-        tier = [tool for tool in tools if (tool in PRIORITY_PX_TOOLS) == priority]
-        for cohort in sched.COHORTS:
-            queues = {tool: deque() for tool in tier}
-            for arm in pending:
-                if arm["cohort"] == cohort and arm["tool_id"] in queues:
-                    queues[arm["tool_id"]].append(arm)
-            while any(queues.values()):
-                # Equal denominators within each cohort: more remaining
-                # arms means fewer accepted results. Registry order breaks ties.
-                tool = max(tier, key=lambda name: len(queues[name]))
-                yield queues[tool].popleft()
+    for cohort in sched.COHORTS:
+        queues = {tool: deque() for tool in tools}
+        for arm in pending:
+            if arm["cohort"] == cohort and arm["tool_id"] in queues:
+                queues[arm["tool_id"]].append(arm)
+        while any(queues.values()):
+            tool = max(tools, key=lambda name: (
+                len(queues[name]), name in PRIORITY_PX_TOOLS))
+            yield queues[tool].popleft()
 
 
 class BackgroundSupervisor:

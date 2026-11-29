@@ -2,8 +2,8 @@
 
 This is a **live status layer** over the founder-ordered
 [2026-11-21 workplan](ordered-work-20261121.md). It records the present state
-of the alpha.7/P0 transition, the running 464-case P1 candidate and the
-founder-directed removal of the PX incremental ceiling. It does **not** waive,
+of the alpha.7/P0 transition, the sealed 464-case P1 candidate readback and
+the founder-directed removal of the PX incremental ceiling. It does **not** waive,
 rewrite or delete
 any frozen policy, historical result, receipt or acceptance threshold; the
 earlier workplan sections remain on record.
@@ -31,7 +31,8 @@ earlier workplan sections remain on record.
   `7dbdbaefb1155f634a760034287cc9d480099bf9` ("Explore default Rust
   seed-novelty output without changing MiCall adapter"). A tag is a source
   marker, not a release and not a qualification claim.
-- The **live P1 candidate** is a separate, later source/OCI version:
+- The **464-case P1 candidate (sealed readback)** is a separate, later
+  source/OCI version:
   source `12d8c72f01f305b7f81db26193ec5fc213ba55bf`, candidate image
   `6fba70953664b95c3357c65d80fa56f0563962d0ff0112fa97e43ddd10a70971`.
   Alpha.7 physical evidence is kept separate and is not reused as a P1 pass.
@@ -57,10 +58,12 @@ unchanged.
 **Sealed/completed readback (dated by durable candidate artifacts, readback
 reviewed November 29, 2026; not recomputed).** The exact candidate root
 `/workspace/ivanka-p1-full464-12d8c72-20261124` has a sealed readback:
-`evaluation.json` (`ivanka.p1.synthetic-candidate-evaluation.v1`) and
-`attempt_summary.json` (`ivanka.p1.full464.candidate-controller.v1`) both
-report **464 attempts**, `status=ATTEMPTED_NOT_QUALIFIED`, `pass=false`,
-`qualified=false`, `qualification_claim=NONE`, result SHA256
+`evaluation.json` (`ivanka.p1.synthetic-candidate-evaluation.v1`) reports
+`cases=464`, `pass=false`, `qualification_claim=NONE` and
+`status=ATTEMPTED_NOT_QUALIFIED`. `attempt_summary.json`
+(`ivanka.p1.full464.candidate-controller.v1`) separately reports
+`cases_attempted=464`, `evaluation_pass=false`, `qualified=false`,
+`status=ATTEMPTED_NOT_QUALIFIED` and result SHA256
 `903ff012e4e35b0bc7b83c147c56f8ff3c5adc017d188a4679438c7e16eea10d`. The
 existing durable readback summary
 (`docs/bench/diagnostics/p1-full464-readback-summary-20261126.json`) records

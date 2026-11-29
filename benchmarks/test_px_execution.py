@@ -592,7 +592,9 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("flock -n", text)
         self.assertIn("$STOP", text)
         self.assertIn("--check-ready --check-admission", text)
-        self.assertIn('sleep 60\n        continue', text)
+        self.assertIn('sleep 2\n        continue', text)
+        self.assertIn('sleep 5\ndone', text)
+        self.assertNotIn('sleep 60', text)
         self.assertIn("--supervise --armed", text)
         self.assertNotIn("--memory", text)
         # s6 runs from the PX data root: both package roots must be

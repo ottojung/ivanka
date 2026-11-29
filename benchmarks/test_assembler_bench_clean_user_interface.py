@@ -47,7 +47,7 @@ for(const run of runs){
  const html=result.innerHTML;
  assert(html.includes('class="table-scroll provenance-scroll"'));
  assert(html.includes('<h3>Assembler builds</h3>'));
- assert(html.includes('<th>Source branch</th>'));
+ assert(html.includes('<th>Branch</th>'));
  assert(!html.includes('Dedicated fork branch'));
  const rows=(html.match(/<tr><th scope="row">/g)||[]).length;
  assert.equal(rows,run.tools.length,run.cohort);

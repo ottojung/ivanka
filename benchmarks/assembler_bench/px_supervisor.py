@@ -25,6 +25,7 @@ PRIORITY_PX_TOOLS = frozenset(
 # Deterministic founder/registry order for equal remaining counts.
 PRIORITY_ORDER = ("savage-denovo", sched.REMAP_TOOL_ID, "unicycler")
 STOP_FILE = "STOP"
+PRIORITY_PX_TOOLS = frozenset(("savage-denovo", "micall-remap", "unicycler"))
 
 
 class HandoffRequired(Exception):
@@ -109,12 +110,13 @@ def balanced_pending(plan, pending):
     breaks. An unavailable or grant-denied tier tool has no queue and cannot
     starve its peers or cause a busy loop.
 
-    Remap deferrals keep their one-ordinary-progress semantics: a deferred
-    alias is excluded from eligibility until a DIFFERENT eligible arm (a tier
-    peer first, otherwise one ordinary arm) actually runs; it is then cleared
-    and competes normally by remaining count. No deferred alias is ever
-    forced ahead of a less-completed eligible peer. Deferral rounds are
-    bounded so a still-denied grant cannot spin.
+    Remap deferrals are bounded between actual completed arms, not for the
+    supervisor process lifetime. A deferred remap alias is excluded only until
+    a different eligible arm actually completes; after that real completion the
+    per-boundary deferral set is cleared and remap is retried if eligible.
+    Denied remap with runnable SAVAGE/Unicycler never yields ordinary minia
+    before those eligible tier peers. If no work is possible, return without
+    busy looping.
     """
     state = getattr(pending, "remap_state", None)
     if state is None:
@@ -125,8 +127,8 @@ def balanced_pending(plan, pending):
             pass
     deferred = state.setdefault("deferred_aliases", set())
     requeued = state.setdefault("remap_requeued", [])
-    state.setdefault("deferral_rounds", 0)
-    state.setdefault("progress_pending", False)
+    state.setdefault("boundary_retries", 0)
+    state.setdefault("remap_boundary_blocked", False)
     counts = state.setdefault("completed_by_tool", {})
     for tool in PRIORITY_ORDER:
         counts.setdefault(tool, 0)
@@ -136,27 +138,6 @@ def balanced_pending(plan, pending):
                 if ident.startswith(tool + "-"):
                     counts[tool] += 1
         state["counts_seeded"] = True
-
-    def apply_feedback():
-        outcome = state.pop("feedback", None)
-        if outcome is None:
-            return
-        arm, result = outcome
-        alias, tool = arm["alias"], arm["tool_id"]
-        if (result == "deferred" and tool == sched.REMAP_TOOL_ID
-                and alias not in deferred):
-            deferred.add(alias)
-            requeued.append(arm)
-            tier_pool.insert(0, arm)  # retry this exact alias after progress
-            served.discard(id(arm))
-            state["progress_pending"] = True
-            state["deferral_rounds"] += 1
-        else:
-            deferred.discard(alias)
-            if result not in ("stopped",) and tool in counts:
-                counts[tool] += 1
-            if state["progress_pending"] and not deferred:
-                state["progress_pending"] = False
 
     tier_tools = [tool for tool in PRIORITY_ORDER
                   if tool in PRIORITY_PX_TOOLS]
@@ -169,7 +150,32 @@ def balanced_pending(plan, pending):
                      and id(arm) not in known_ids)
     ordinary_pool = list(pending)
 
-    def next_arm(pool, tools, served):
+    def apply_feedback():
+        outcome = state.pop("feedback", None)
+        if outcome is None:
+            return
+        arm, result = outcome
+        alias, tool = arm["alias"], arm["tool_id"]
+        if result == "deferred" and tool == sched.REMAP_TOOL_ID:
+            if alias not in deferred:
+                deferred.add(alias)
+                requeued.append(arm)
+                tier_pool.insert(0, arm)
+            served.discard(id(arm))
+            state["remap_boundary_blocked"] = True
+            state["boundary_retries"] = state.get("boundary_retries", 0) + 1
+        elif result != "stopped":
+            # A real completed arm clears boundary deferrals so remap can be
+            # retried when eligible, even if a grant arrives much later.
+            deferred.clear()
+            state["remap_boundary_blocked"] = False
+            state["boundary_retries"] = 0
+            if tool in counts:
+                counts[tool] += 1
+        else:
+            deferred.discard(alias)
+
+    def next_arm(pool, tools):
         for cohort in sched.COHORTS:
             remaining = [arm for arm in pool if arm["cohort"] == cohort
                          and id(arm) not in served]
@@ -190,44 +196,37 @@ def balanced_pending(plan, pending):
     served = set()
     while True:
         apply_feedback()
+        # Bound retries between actual runs: within one boundary, do not spin
+        # on a repeatedly deferred remap. After a real completed arm the
+        # boundary is cleared and remap becomes eligible again.
+        remap_blocked = state.get("remap_boundary_blocked", False)
         tier_candidates = [
             arm for arm in tier_pool
             if id(arm) not in served
-            and arm["alias"] not in deferred
-            and not ((state["progress_pending"]
-                      or state["deferral_rounds"] > 1)
+            and not (remap_blocked
                      and arm["tool_id"] == sched.REMAP_TOOL_ID)]
-        # A different eligible tier peer is always checked BEFORE any ordinary
-        # fallback; progress on it clears the deferral and re-admits the alias.
         if tier_candidates:
-            arm = next_arm(tier_candidates, tier_tools, served)
+            arm = next_arm(tier_candidates, tier_tools)
             if arm is not None:
                 served.add(id(arm))
-                if state["progress_pending"]:
-                    deferred.clear()
-                    state["progress_pending"] = False
                 yield arm
                 continue
-        # No eligible tier peer: one real ordinary arm is the only progress
-        # and leaves the next tier re-check to the following boundary.
-        ordinary = next_arm(ordinary_pool, ordinary_tools, served)
+        ordinary = next_arm(ordinary_pool, ordinary_tools)
         if ordinary is not None:
             served.add(id(ordinary))
-            if state["progress_pending"]:
-                deferred.clear()
-                state["progress_pending"] = False
             yield ordinary
             continue
-        if (state["progress_pending"]
-                and state["deferral_rounds"] <= 1):
-            # Bounded final re-evaluation; never spin on a denied grant.
-            state["deferral_rounds"] += 1
+        if remap_blocked and state.get("boundary_retries", 0) <= 1:
+            # One bounded recheck opportunity at boundary end; if still no
+            # other work, stop rather than busy looping.
+            state["boundary_retries"] = state.get("boundary_retries", 0) + 1
+            state["remap_boundary_blocked"] = False
             deferred.clear()
-            state["progress_pending"] = False
             continue
         for arm in requeued:
             served.add(id(arm))
         return
+
 
 
 class BackgroundSupervisor:

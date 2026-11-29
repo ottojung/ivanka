@@ -44,7 +44,7 @@ def runs():
 class ContainerImageIdentityTests(unittest.TestCase):
     def test_mixed_ids_shared_image_and_ambiguity(self):
         doc = document()
-        self.assertEqual(ident.check(doc, runs()), 2)
+        self.assertEqual(ident.check(doc), 2)
         digests = {"sha256:" + MANIFEST}
         self.assertEqual(ident.resolve(MANIFEST, [(LOCAL, digests | {
             "localhost/example@sha256:" + MANIFEST})]),
@@ -58,15 +58,35 @@ class ContainerImageIdentityTests(unittest.TestCase):
         doc = document()
         doc["identities"][MANIFEST.upper()] = doc["identities"].pop(MANIFEST)
         with self.assertRaises(ValueError):
-            ident.check(doc, runs())
+            ident.check(doc)
         doc = document()
         doc["identities"][MANIFEST]["container_image_id"] = LEGACY
         with self.assertRaises(ValueError):
-            ident.check(doc, runs())
-        altered = runs()
-        altered[0]["images"]["unmapped"] = UNKNOWN
-        with self.assertRaises(ValueError):
-            ident.check(doc, altered)
+            ident.check(doc)
+
+    def test_new_run_identity_is_not_blocking_and_not_guessed(self):
+        doc = document()
+        self.assertEqual(ident.check(doc), 2)
+        self.assertIsNone(ident.resolve(UNKNOWN,
+            [(item["container_image_id"], set())
+             for item in doc["source"]["images"].values()]))
+        self.assertNotIn(UNKNOWN, doc["identities"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "bench"
+            shutil.copytree(SITE, root)
+            report = json.loads((root / "data/runs.json").read_text())
+            fresh = json.loads(json.dumps(report["runs"][0]))
+            fresh["id"] = "new-receipt-run"
+            fresh["images"]["savage-denovo"] = UNKNOWN
+            report["runs"].append(fresh)
+            (root / "data/runs.json").write_text(json.dumps(report))
+            self.assertEqual(ident.validate(root), 31)
+            build(Path(tmp) / "_site", root)
+        # A publisher refresh on real evidence can add the known mapping.
+        doc["identities"][UNKNOWN] = {
+            "container_image_id": UNKNOWN, "status": "verified",
+            "method": ident.ATTESTED, "evidence": "source-proven-receipt"}
+        self.assertEqual(ident.check(doc), 3)
 
     def test_identity_resolution_is_per_run_not_per_tool(self):
         doc = document()
@@ -74,12 +94,9 @@ class ContainerImageIdentityTests(unittest.TestCase):
         doc["identities"][historic] = {
             "container_image_id": historic, "status": "verified",
             "method": ident.ATTESTED, "evidence": "attestation-digest"}
-        two = runs() + [{"tools": ["example"], "images": {"example": historic},
-                         "roster": [], "micall_fork_provenance": {}}]
-        self.assertEqual(ident.check(doc, two), 3)
-        two[1]["images"]["example"] = UNKNOWN
-        with self.assertRaises(ValueError):
-            ident.check(doc, two)
+        self.assertEqual(ident.check(doc), 3)
+        self.assertEqual(doc["identities"][MANIFEST]["container_image_id"], LOCAL)
+        self.assertEqual(doc["identities"][historic]["container_image_id"], historic)
 
     def test_build_record_requires_authentic_oci_receipt(self):
         doc = document()
@@ -92,7 +109,7 @@ class ContainerImageIdentityTests(unittest.TestCase):
             "source_url": ident.SOURCE + "/tree/" + ADAPTER,
             "receipt_name": RECEIPT,
             "image_sha256": MANIFEST, "container_image_id": LOCAL}
-        self.assertEqual(ident.check(doc, runs()), 2)
+        self.assertEqual(ident.check(doc), 2)
         # A source-pinned staged tool is not a build and gets no record.
         staged = json.loads(json.dumps(doc))
         staged["builds"]["source-pinned"] = {
@@ -101,11 +118,11 @@ class ContainerImageIdentityTests(unittest.TestCase):
             "source_url": ident.SOURCE + "/tree/" + ADAPTER,
             "image_sha256": None, "container_image_id": None}
         with self.assertRaises(ValueError):
-            ident.check(staged, runs())
+            ident.check(staged)
         measured = json.loads(json.dumps(doc))
         measured["builds"]["example"]["score"] = 1
         with self.assertRaises(ValueError):
-            ident.check(measured, runs())
+            ident.check(measured)
 
     def test_public_site_covers_every_assembler_without_exceptions(self):
         self.assertEqual(ident.validate(SITE), 31)
@@ -132,7 +149,6 @@ class ContainerImageIdentityTests(unittest.TestCase):
             for mutator in (
                     lambda d: d["identities"][key].update(
                         container_image_id="a" * 64),
-                    lambda d: d["identities"].pop(key),
                     lambda d: d["source"]["images"]["unicycler"].update(
                         container_image_id="a" * 64)):
                 data = json.loads(json.dumps(original))
@@ -140,6 +156,10 @@ class ContainerImageIdentityTests(unittest.TestCase):
                 path.write_text(json.dumps(data))
                 with self.assertRaises(ValueError):
                     ident.validate(root)
+            dropped = json.loads(json.dumps(original))
+            dropped["identities"].pop(key)
+            path.write_text(json.dumps(dropped))
+            self.assertEqual(ident.validate(root), len(dropped["identities"]))
 
     def test_publisher_retains_identity_asset_with_fresh_data(self):
         with tempfile.TemporaryDirectory() as tmp:

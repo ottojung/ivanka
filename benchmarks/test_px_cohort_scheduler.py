@@ -460,5 +460,65 @@ class PlannerTests(unittest.TestCase):
             sched.admit_arm(registry, baseline, root, 8 * 1024**3)
 
 
+class RemapReceiptImportTests(unittest.TestCase):
+    R001_RECEIPT = Path(
+        "/workspace/YCFluvWKhAem0xYTtXHk3v-r001-remap015ycf-attempt/receipt.json")
+
+    def r001_arm(self):
+        return {
+            "tool_id": sched.REMAP_TOOL_ID,
+            "cohort": "physical",
+            "alias": "R001",
+            "input_sha256": {
+                "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+                "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f",
+            },
+            "manifest_sha256": "0458bf5e59daf575203594355fac7a5f81f27a07ef80c61e43121dd201074ca8",
+            "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+            "image_sha256": "e48989b92e8e2bc9574f98437f567c5704575f56d9efe1d9b0211eedd9c53c0d",
+            "image_digest": "sha256:d161883f540f2aa188efac5107fb2797cd351e0268e6c5fb4144de81f1115dda",
+        }
+
+    @unittest.skipUnless(R001_RECEIPT.is_file(), "actual R001 receipt not present")
+    def test_import_genuine_r001_receipt_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            arm = self.r001_arm()
+            source_bytes = self.R001_RECEIPT.read_bytes()
+            written = sched.import_genuine_remap_receipt(root, arm, self.R001_RECEIPT)
+            self.assertEqual(written, sched.remap_receipt_path(root, "R001"))
+            self.assertEqual(written.read_bytes(), source_bytes)
+            self.assertIsNotNone(sched.verify_remap_receipt(root, arm))
+
+    @unittest.skipUnless(R001_RECEIPT.is_file(), "actual R001 receipt not present")
+    def test_import_genuine_r001_identical_accepted_different_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            arm = self.r001_arm()
+            source_bytes = self.R001_RECEIPT.read_bytes()
+            first = sched.import_genuine_remap_receipt(root, arm, self.R001_RECEIPT)
+            second = sched.import_genuine_remap_receipt(root, arm, self.R001_RECEIPT)
+            self.assertEqual(first, second)
+            self.assertEqual(first.read_bytes(), source_bytes)
+            canonical = sched.remap_receipt_path(root, "R001")
+            mutated = json.loads(source_bytes)
+            mutated["status"] = "failed"
+            bad = root / "bad.json"
+            bad.write_text(json.dumps(mutated))
+            with self.assertRaisesRegex(ValueError, "different canonical remap receipt already exists|does not verify"):
+                sched.import_genuine_remap_receipt(root, arm, bad)
+            self.assertEqual(canonical.read_bytes(), source_bytes)
+
+    def test_publish_immutable_remap_receipt_is_atomic_non_overwriting(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            blob = b"{\"ok\":true}\n"
+            target = sched.publish_immutable_remap_receipt(root, "R001", blob)
+            self.assertEqual(target.read_bytes(), blob)
+            with self.assertRaises(FileExistsError):
+                sched.publish_immutable_remap_receipt(root, "R001", b"different\n")
+            self.assertEqual(target.read_bytes(), blob)
+
+
 if __name__ == "__main__":
     unittest.main()

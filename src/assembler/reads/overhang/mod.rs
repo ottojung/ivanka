@@ -18,3 +18,6 @@ pub(super) use super::types::Hit;
 
 #[cfg(test)]
 mod test_long_read;
+
+#[cfg(test)]
+mod test_depth_prefilter;

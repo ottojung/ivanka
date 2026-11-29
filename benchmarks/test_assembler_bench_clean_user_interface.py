@@ -25,7 +25,7 @@ class CleanWebsiteTests(unittest.TestCase):
         self.assertNotIn("Only fully measured cases are checked", js)
         self.assertNotIn("different original score scales", js)
 
-    def test_js_renders_each_cohort_assembler_and_full_image_hashes_once(self):
+    def test_js_shows_four_headers_and_full_source_bound_image_ids(self):
         node = shutil.which("node")
         if not node:
             self.skipTest("Node unavailable")
@@ -35,61 +35,77 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const js=fs.readFileSync(process.argv[1],'utf8');
 const runs=JSON.parse(fs.readFileSync(process.argv[2],'utf8')).runs;
+const ids=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
 const result={innerHTML:''};
 const context={document:{getElementById:id=>{
   assert.equal(id,'provenanceContent');return result;
 }},BenchRanks:{},BenchSubjects:{},console};
 const sandbox=vm.createContext(context);
 vm.runInContext(js.replace(/\bmain\(\);\s*$/,''),sandbox);
+vm.runInContext('state.imageIds='+JSON.stringify(ids)+';',sandbox);
 for(const run of runs){
- sandbox.TEST_RUN=run;
- vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
- const html=result.innerHTML;
- assert(html.includes('class="table-scroll provenance-scroll"'));
- assert(html.includes('<h3>Assembler builds</h3>'));
- assert(html.includes('<th>Branch</th>'));
- assert(!html.includes('Dedicated fork branch'));
- const rows=(html.match(/<tr><th scope="row">/g)||[]).length;
- assert.equal(rows,run.tools.length,run.cohort);
- for(const tool of run.tools){
-  const label=vm.runInContext('toolLabel('+JSON.stringify(tool)+')',sandbox);
-  // Scope every assertion to this assembler's own row: several arms
-  // legitimately reuse the exact same frozen image digest.
-  const rows=html.split("<tr>").filter(chunk=>
-    chunk.includes('<th scope="row">'+label));
-  assert.equal(rows.length,1,tool+" provenance row count");
-  const row=rows[0];
-  assert(row.includes("</th>"),tool+" row label not closed");
-  const image=run.micall_fork_provenance.images[tool];
-  const provenance=run.roster.find(row=>row.id===tool)?.provenance||{};
-  const digest=image?.image_sha256||provenance.image_sha256||run.images[tool];
-  const commit=image?.source_commit||provenance.adapter_commit;
-  if(digest)assert.equal(row.split(digest).length-1,1,tool+" row digest count");
-  if(commit)assert(row.includes(commit),tool);
-  if(tool==="micall-remap"){
-    // The frozen reference-based invocation has no adapter fork. Its honest
-    // identity is the pinned frozen commit, shown in the source column; do
-    // not require a dedicated adapter branch cell for this arm.
-    assert.equal(provenance.source_commit,
-      '8458f9e5d34c39a6694b1fb6a40e055d7ce89553',"remap frozen source pin");
-    assert(row.includes(provenance.source_commit),"remap pin not rendered");
-    continue;
+  sandbox.TEST_RUN=run;
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  const html=result.innerHTML;
+  assert(html.includes('class="table-scroll provenance-scroll"'));
+  assert(html.includes('<h3>Assembler builds</h3>'));
+  assert(html.includes('<th>Assembler</th><th>Branch</th>'));
+  assert(html.includes('<th>Commit</th><th>Container image ID</th>'));
+  assert(!html.includes('Image SHA256 (receipt)'));
+  assert(!html.includes('= receipt'));
+  const rows=(html.match(/<tr><th scope="row">/g)||[]).length;
+  assert.equal(rows,run.tools.length,run.cohort);
+  for(const tool of run.tools){
+    const label=vm.runInContext('toolLabel('+JSON.stringify(tool)+')',sandbox);
+    assert(html.includes('<th scope="row">'+label),tool);
+    const image=run.micall_fork_provenance.images[tool];
+    const provenance=run.roster.find(row=>row.id===tool)?.provenance||{};
+    const digest=image?.image_sha256||provenance.image_sha256||run.images[tool]||
+      ids.builds[tool]?.image_sha256;
+    const commit=image?.source_commit||provenance.adapter_commit||
+      ids.builds[tool]?.adapter_commit;
+    if(commit)assert(html.includes(commit),tool);
+    const branch=image?.source_branch||provenance.source_branch||
+      ids.builds[tool]?.source_branch;
+    assert(branch,tool+" missing branch");
+    assert(html.includes("<td>"+branch+"</td>"),tool+" branch not rendered");
+    const actual=digest&&ids.identities[digest]?.container_image_id;
+    if(digest){
+      assert(html.includes('title="Receipt identity (SHA256): '+digest+'"'),
+        tool+" receipt SHA not kept in tooltip");
+      const appearances=html.split(digest).length-1;
+      assert.equal(appearances,actual===digest?2:1,tool+" digest exposure");
+    } else if(!actual) assert(html.includes('Not recorded'),tool);
+    if(actual)assert(html.includes('>'+actual+'</td>'),tool+" actual ID not shown");
   }
-  const branch=image?.source_branch||provenance.source_branch;
-  assert(branch,tool+" missing branch");
-  assert(row.includes("<td>"+branch+"</td>"),tool+" branch not rendered");
-  if(!digest)assert(row.includes('Not recorded'),tool);
- }
- // A cohort with a different roster must never show out-of-cohort builds.
- sandbox.TEST_RUN={...run,tools:[run.tools.at(-1)]};
- vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
- assert.equal((result.innerHTML.match(/<tr><th scope="row">/g)||[]).length,1);
+  // A different cohort roster must never show out-of-cohort builds.
+  sandbox.TEST_RUN={...run,tools:[run.tools.at(-1)]};
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  assert.equal((result.innerHTML.match(/<tr><th scope="row">/g)||[]).length,1);
+  // Build-only SAVAGE context is shown without any measured outcome.
+  sandbox.TEST_RUN={...run,tools:['savage-denovo'],roster:[{
+    ...run.roster.find(item=>item.id==='savage-denovo'),cases:[]}]};
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  const build=result.innerHTML;
+  assert(build.includes('build evidence'));
+  assert(build.includes('no measured cases'));
+  assert(build.includes(ids.builds['savage-denovo'].adapter_commit));
+  assert(!build.includes('>score<'));
+  // Measured Unicycler is never marked as build-only evidence.
+  sandbox.TEST_RUN={...run,tools:['unicycler'],
+    roster:run.roster.filter(item=>item.id==='unicycler')};
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  assert(!result.innerHTML.includes('build evidence'));
+  assert(result.innerHTML.includes(ids.identities[
+    '7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411'
+  ].container_image_id));
 }
 console.log('COMPLETE_SINGLE_IMAGE_TABLE_OK');
 """
         process = subprocess.run(
             [node, "-e", code, str(SITE/"app.js"),
-             str(SITE/"data/runs.json")],
+             str(SITE/"data/runs.json"),
+             str(SITE/"data/container-image-ids.json")],
             capture_output=True, text=True, timeout=15)
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertIn("COMPLETE_SINGLE_IMAGE_TABLE_OK", process.stdout)

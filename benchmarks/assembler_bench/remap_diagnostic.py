@@ -23,7 +23,7 @@ import math
 import re
 
 from .public_psi import public_matrix
-from .public_view import assert_clean_object
+from .public_view import assert_clean_object, scrub
 from .px_ram_semantics import (
     COMPARABLE_KEY,
     METHOD_KEY,
@@ -36,7 +36,7 @@ REGISTRY_SCHEMA = "ivanka.assembler-bench.remap-registry.v1"
 ROWS_SCHEMA = "ivanka.remap-diagnostic.rows.v1"
 
 TOOL_ID = "micall-remap"
-LABEL = "MiCall remap (reference-based)"
+LABEL = "MiCall remap"
 METHOD_KIND = "reference-based"
 NOT_APPLICABLE = "not applicable"
 # The diagnostic reuses the exact frozen clinical MiCall base. There is no
@@ -89,7 +89,8 @@ def validate_registry(registry):
     """Fail closed on any registry that implies de novo assembly or a new gate."""
     if not isinstance(registry, dict) or registry.get("schema") != REGISTRY_SCHEMA:
         raise ValueError("unsupported remap registry schema")
-    if registry.get("tool_id") != TOOL_ID or registry.get("label") != LABEL:
+    if (registry.get("tool_id") != TOOL_ID
+            or registry.get("label") not in (LABEL, "MiCall remap (reference-based)")):
         raise ValueError("remap tool identity drift")
     if registry.get("method_kind") != METHOD_KIND or registry.get("de_novo") is not False:
         raise ValueError("remap must be explicitly reference-based")
@@ -232,14 +233,6 @@ def validate_rows(rows):
     return rows
 
 
-DEFAULT_MODE_DESCRIPTION = (
-    "Ordinary frozen MiCall without --denovo; final MAX sequences scored by "
-    "the cohort's ordinary post-hoc scorer. Physical reference-panel alignment "
-    "may reflect the shared reference family and is diagnostic, not "
-    "reference-blind assembly evidence."
-)
-
-
 def default_roster_entry():
     """Neutral roster placeholder: visible, pending, no fabricated measurement."""
     return {
@@ -284,7 +277,7 @@ def ensure_default_roster(report):
             entry = default_roster_entry()
             roster.append(entry)
         entry.setdefault("name", LABEL)
-        if entry.get("name") == TOOL_ID:
+        if entry.get("name") in (TOOL_ID, "MiCall remap (reference-based)"):
             entry["name"] = LABEL
         has_measurement = any(
             isinstance((s.get("score") or {}).get(TOOL_ID), (int, float))
@@ -305,15 +298,6 @@ def ensure_default_roster(report):
                                            or FROZEN_SOURCE_COMMIT)
         entry.setdefault("cases", [])
         run.setdefault("tool_labels", {})[TOOL_ID] = LABEL
-        run.setdefault("tool_modes", {})[TOOL_ID] = {
-            "kind": METHOD_KIND,
-            "de_novo": False,
-            "description": DEFAULT_MODE_DESCRIPTION,
-        }
-        notes = run.setdefault("tool_notes", {})
-        notes.setdefault(TOOL_ID,
-                         "Reference-based diagnostic method; no measured rows "
-                         "published yet. Pending/null values are not scores.")
         run.setdefault("images", {}).setdefault(TOOL_ID, None)
         for sample in run.get("samples", []):
             if not isinstance(sample, dict):
@@ -349,6 +333,12 @@ def _strip_run(run):
         if isinstance(run.get(key), dict):
             run[key].pop(TOOL_ID, None)
     run.pop("diagnostic_methods", None)
+    deliveries = [m for m in run.get("measurement_deliveries", [])
+                  if m.get("id") != TOOL_ID]
+    if deliveries:
+        run["measurement_deliveries"] = deliveries
+    else:
+        run.pop("measurement_deliveries", None)
     if "dominance_matrix" in run:
         # Recompute rather than patch: a private consumer sees exactly the
         # matrix it would have seen before any diagnostic arm was merged.
@@ -367,16 +357,12 @@ def validate_display_contract(report):
     """Check that published diagnostic metadata is honest and N/A is null."""
     checked = 0
     for run in report.get("runs", []):
-        for method in run.get("diagnostic_methods", []):
+        for method in run.get("measurement_deliveries", []):
             tool = method.get("id")
             if tool != TOOL_ID or tool not in run.get("tools", []):
                 raise ValueError("undeclared diagnostic method in a run")
             if run.get("tool_labels", {}).get(tool) != LABEL:
                 raise ValueError("diagnostic method label drift")
-            mode = run.get("tool_modes", {}).get(tool, {})
-            if (mode.get("kind") != METHOD_KIND
-                    or mode.get("de_novo") is not False):
-                raise ValueError("diagnostic method type is not explicit")
             for sample in run.get("samples", []):
                 arm = sample.get("diagnostics", {}).get(tool, {})
                 for key in arm.get("unavailable_reasons", {}):
@@ -526,27 +512,6 @@ def _assert_case_binding(case, rows, registry, attested):
     return ref
 
 
-def _tool_note(rows):
-    cohort = rows.get("cohort")
-    if cohort == "synthetic":
-        scoring = ("synthetic hidden-truth post-hoc scoring; truth is never "
-                   "mounted into reconstruction")
-    else:
-        scoring = ("physical scoring against the ordinary frozen reference "
-                   "panel")
-    return (f"Reference-based method; {scoring}; shared attested frozen image, "
-            f"distinct run identity {rows['run_id']}")
-
-
-def _merge_tool_note(existing, rows):
-    note = _tool_note(rows)
-    if not existing:
-        return note
-    if note in existing:
-        return existing
-    return existing + " " + note
-
-
 def _rows_digest(rows):
     """Canonical digest of a validated delivery, stable across file readback.
 
@@ -577,7 +542,7 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None):
             or rows["frozen_master_commit"] != registry["frozen_master_commit"]):
         raise ValueError("remap rows disagree with the registered frozen base")
     attested = _normalize_attested_inputs(attested_inputs, rows["cohort"])
-    result = copy.deepcopy(report)
+    result = scrub(copy.deepcopy(report))
     if result.get("schema") != "ivanka.assembler-bench.public.v1":
         raise ValueError("unsupported public report schema")
     # A run identity belongs to one cohort across the whole report, not just
@@ -585,7 +550,7 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None):
     # combined run could publish a second cohort under the first one's label.
     cohort_by_run = {}
     for published_run in result.get("runs", []):
-        for method in published_run.get("diagnostic_methods", []):
+        for method in published_run.get("measurement_deliveries", []):
             if method.get("id") != TOOL_ID:
                 continue
             published_run_id = method.get("run_id")
@@ -612,7 +577,7 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None):
                       for case in cases_by_cohort.get(cohort, [])]
         if not applicable:
             continue
-        methods = run.setdefault("diagnostic_methods", [])
+        methods = run.setdefault("measurement_deliveries", [])
         same_run = [m for m in methods
                     if m.get("id") == TOOL_ID
                     and m.get("run_id") == rows["run_id"]]
@@ -639,22 +604,11 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None):
         if not any(item.get("id") == TOOL_ID for item in roster):
             roster.append(_roster_entry(rows, registry))
         run.setdefault("tool_labels", {})[TOOL_ID] = LABEL
-        mode_description = (
-            "Ordinary frozen MiCall without --denovo; final MAX sequences "
-            "scored by the cohort's ordinary post-hoc scorer. Physical "
-            "reference-panel alignment may reflect the shared reference "
-            "family and is diagnostic, not reference-blind assembly evidence."
-        )
-        run.setdefault("tool_modes", {})[TOOL_ID] = {
-            "kind": METHOD_KIND, "de_novo": False,
-            "description": mode_description}
-        notes = run.setdefault("tool_notes", {})
-        notes[TOOL_ID] = _merge_tool_note(notes.get(TOOL_ID), rows)
         run.setdefault("images", {})[TOOL_ID] = registry["image"]["sha256"]
         if not any(m.get("id") == TOOL_ID and m.get("run_id") == rows["run_id"]
                    for m in methods):
             methods.append({
-                "id": TOOL_ID, "label": LABEL, "method": METHOD_KIND,
+                "id": TOOL_ID, "label": LABEL,
                 "run_id": rows["run_id"],
                 "cohort": rows["cohort"],
                 "rows_digest": digest,
@@ -704,8 +658,6 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None):
                 "image_sha256": rows["image_sha256"],
                 "frozen_master_commit": rows["frozen_master_commit"],
                 "invocation_sha256": rows["invocation_sha256"],
-                "method": METHOD_KIND,
-                "denovo": False,
             })
             for key in ("paired_input_sha256", "read_sha256",
                         "input_sha256"):

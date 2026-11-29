@@ -358,9 +358,8 @@ class PublicDisplayMergeTests(unittest.TestCase):
         self.assertIn(remap.TOOL_ID, run["tools"])
         self.assertEqual([item["id"] for item in run["roster"]], run["tools"])
         self.assertEqual(run["tool_labels"][remap.TOOL_ID], remap.LABEL)
-        self.assertEqual(run["tool_modes"][remap.TOOL_ID]["kind"],
-                         remap.METHOD_KIND)
-        self.assertEqual(run["tool_modes"][remap.TOOL_ID]["de_novo"], False)
+        self.assertNotIn("tool_modes", run)
+        self.assertNotIn("tool_notes", run)
         self.assertEqual(merged["runs"][0]["psi"], report["runs"][0]["psi"])
         self.assertEqual(check_matrix(run), len(run["tools"]))
         self.assertEqual(find_tokens(json.dumps(merged)), [])
@@ -393,10 +392,10 @@ class PublicDisplayMergeTests(unittest.TestCase):
         merged, _ = remap.merge_diagnostic_report(
             make_public_report(), make_registry(), make_rows(),
             attested_inputs=make_attested_inputs(make_rows()['cases']))
-        method = merged["runs"][0]["diagnostic_methods"][0]
+        method = merged["runs"][0]["measurement_deliveries"][0]
         self.assertEqual(method["run_id"], "remap-real-diagnostic-fixture")
         self.assertNotEqual(method["run_id"], merged["runs"][0]["id"])
-        self.assertEqual(method["method"], remap.METHOD_KIND)
+        self.assertNotIn("method", method)
 
 
 class StagedReadbackTests(unittest.TestCase):
@@ -524,7 +523,7 @@ class AdversarialMergeTests(unittest.TestCase):
         self.assertEqual(joined2, 0)
         run = merged2["runs"][0]
         self.assertEqual(sum(1 for i in run["roster"] if i["id"] == remap.TOOL_ID), 1)
-        self.assertEqual(sum(1 for m in run.get("diagnostic_methods", []) if m.get("run_id") == rows["run_id"]), 1)
+        self.assertEqual(sum(1 for m in run.get("measurement_deliveries", []) if m.get("run_id") == rows["run_id"]), 1)
 
     def test_combined_cohort_real_and_synthetic_rows_do_not_duplicate_roster(self):
         report = make_public_report()
@@ -549,11 +548,9 @@ class AdversarialMergeTests(unittest.TestCase):
         self.assertEqual((j1, j2), (1, 1))
         run = merged["runs"][0]
         self.assertEqual(sum(1 for i in run["roster"] if i["id"] == remap.TOOL_ID), 1)
-        ids = [m["run_id"] for m in run.get("diagnostic_methods", []) if m["id"] == remap.TOOL_ID]
+        ids = [m["run_id"] for m in run.get("measurement_deliveries", []) if m["id"] == remap.TOOL_ID]
         self.assertEqual(sorted(ids), ["remap-real-diagnostic-fixture", "remap-synthetic-diagnostic-fixture"])
-        note = run["tool_notes"][remap.TOOL_ID]
-        self.assertIn("physical scoring against the ordinary frozen reference panel", note)
-        self.assertIn("synthetic hidden-truth post-hoc scoring", note)
+        self.assertNotIn("tool_notes", run)
 
     def test_same_run_id_cannot_flip_failed_case_to_measured(self):
         rows = make_rows([make_case(status="failed")])
@@ -631,7 +628,7 @@ class AdversarialMergeTests(unittest.TestCase):
                 attested_inputs=make_attested_inputs(syn_rows["cases"], "synthetic"))
         self.assertNotIn(remap.TOOL_ID, merged["runs"][0]["samples"][1]["score"])
         self.assertEqual([m["cohort"] for m in
-                          merged["runs"][0]["diagnostic_methods"]], ["real"])
+                          merged["runs"][0]["measurement_deliveries"]], ["real"])
 
     def test_run_id_cohort_binding_is_report_wide(self):
         report = make_public_report()

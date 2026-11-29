@@ -82,7 +82,7 @@ CONTAINERFILE = Path(__file__).with_name(
     "Containerfile.p1-pilot-950fe331-binary-only")
 
 PINS_V2 = {
-    "cases_manifest": "fda0e3105ec4a09869dbcd31fe199126ee5088495cd32a02c72b545a51c509de",
+    "cases_manifest": "629c8ec03802f7c2a29c36b863dc93ace675658e32d22bd7ccba183f9f258eea",
     "image_manifest": "1e2ac3fa6c688c3dc7bc45e04a59981d2dabbb4dddf7fb3e84c7aad0bf9dd9cb",
     "storage_conf": "fdf5ce294ebcd8a950d1ae2016032a2620e9b16cabf33c772dc43ab425ecec21",
     "physical_spec": "478c1b7b68943ac5e1ef565c257fd96ba6871184425ace80b026dd2b18cf8f87",
@@ -151,11 +151,11 @@ def load_image_manifest():
 
 
 def explicit_cases(cases_manifest):
-    """Exactly four residual + two control synthetic cases, no full464."""
+    """Exactly six residual + two control synthetic cases, no full464."""
     residual = tuple(cases_manifest["residual_cases"])
     control = tuple(cases_manifest["control_cases"])
-    if len(residual) != 4 or len(control) != 2:
-        raise ValueError("pilot case design must be 4 residual + 2 control")
+    if len(residual) != 6 or len(control) != 2:
+        raise ValueError("pilot case design must be 6 residual + 2 control")
     if set(residual) & set(control):
         raise ValueError("residual and control case sets overlap")
     return residual + control
@@ -266,12 +266,18 @@ AMBIENT_CONTAINER_SELECTORS = ("CONTAINERS_CONF", "CONTAINERS_STORAGE_CONF",
                                "CONTAINERS_STORAGE_DRIVER", "CONTAINERS_ROOTLESS")
 
 
-# Prospective pin to the reviewed, MERGED PR536 guard. Deployment is a
-# separate operator action; this source pin must never imply readiness.
-REVIEWED_GUARD_HEAD = "091f56275ae823cb3291b81dbdf016fcf16c3ea0"
+# Prospective pin to the reviewed, MERGED guard source at signed integration
+# 1e510408 (PR592 quiescence on the PR579 guard base). Deployment is a separate
+# operator action; this source pin must never imply readiness. The immediately
+# previous live guard (165a86b3) and older PR536 guard (091f5627) are retained
+# for old-root verification and provenance only; neither is an alternative
+# accepted identity and neither bypasses a source or live check.
+LEGACY_REVIEWED_GUARD_HEAD = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
+PREVIOUS_REVIEWED_GUARD_HEAD = "1e5104082c4366f30c93fd759e3f46307a142e63"
+REVIEWED_GUARD_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
 REVIEWED_GUARD_DIGESTS = {
     "natural_exit": ("fail_closed_guard/natural_exit.py",
-                     "f7f6028273a5d7775b8d4ca6139e9659ca475a0aa36a3d12b1a736e429202cd6"),
+                     "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
               "07356fc4b29e1e6bc5b11659048bc5437a70037a29dde197dd795540fd66da96"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
@@ -279,12 +285,12 @@ REVIEWED_GUARD_DIGESTS = {
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "b950ff947da8144271d8f4f0064fe72b4d6b1a492591e36610b942a553f21a27"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
-                   "c193ca79b23fc6f2190b92ae7ce70d46de582a3fd71d9c17d09c6b6704d185fb"),
+                   "dc82ed5c93e74c52bf6dbd0112cb5a68ab0575f14c419d0fd00916741efceb2f"),
 }
 
 
 def verify_guard_source_pins(bench_dir=None):
-    """Prove the SOURCE guard matches the reviewed PR536 head (no deploy claim)."""
+    """Prove the SOURCE guard matches the reviewed combined guard head (no deploy claim)."""
     base = Path(bench_dir) if bench_dir else Path(__file__).resolve().parents[1]
     got = {}
     for name, (relative, expected) in REVIEWED_GUARD_DIGESTS.items():
@@ -299,29 +305,34 @@ def verify_guard_source_pins(bench_dir=None):
             "prospective": True, "deployed": False}
 
 
-# PR535 copy-only build admission is merged into this base; bind its exact
-# source so a guarded pilot cannot silently use an ungated/altered launcher.
-# Deployment of a built image remains a separate operator action.
+# COPY_OVERLAY_ADMISSION_MERGE and COPY_OVERLAY_ADMISSION_PR_HEAD record the
+# historical PR535 lineage only; they are not the identity of the current
+# launcher bytes. The digests below are a separately reviewed amendment to
+# that lineage -- the original merge never contained these bytes -- and bind
+# a guarded pilot against an ungated or altered launcher. Deployment of a
+# built image remains a separate operator action.
 COPY_OVERLAY_ADMISSION_MERGE = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 COPY_OVERLAY_ADMISSION_PR_HEAD = "39317f021f4e5c00f5da859bcdcf755de4c6d353"
 COPY_OVERLAY_ADMISSION_DIGESTS = {
     "copy_overlay": ("fail_closed_guard/copy_overlay.py",
-                     "f59049e5c0a8dd3e042bd723ffbeb3caaba2af386b7158016bf160824300da31"),
+                     "7f4158ebf99af727aaa59528dabb5979624c5ce55ab2875c3f8a68764a25f53e"),
     "copy_overlay_helper": ("fail_closed_guard/copy_overlay_helper.py",
                             "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5"),
     "build": ("fail_closed_guard/build.py",
-              "edf6585f84f919db6d677e34a4597dc57e9dcc6d2d77ab06e81ee6c33c9c80dd"),
+              "c46aaf9f121ce9b2b72f9f59a8ce3348c8072de038f69f22993a7fcf0962ef9d"),
     "watchdog_cli": ("fail_closed_guard/watchdog_cli.py",
                      "e00b83adfbf8356f2f92ce92ecd2226854a182d21a21e24ca87d35ed205b5369"),
 }
 
 
 def verify_copy_overlay_admission_pins(bench_dir=None):
-    """Prove the merged PR535 COPY-only admission source is exact.
+    """Prove the reviewed COPY-only admission amendment is exact.
 
-    This is a source/prospective pin only: it does not build, run, import,
-    deploy or claim a ready watchdog. The pilot still needs the live
-    operator-bound watchdog proof before any arm.
+    The lineage constants above name the historical PR535 merge; these digests
+    identify the current reviewed source, which is a later amendment and not
+    bytes contained in that merge. This is a source/prospective pin only: it
+    does not build, run, import, deploy or claim a ready watchdog. The pilot
+    still needs the live operator-bound watchdog proof before any arm.
     """
     base = Path(bench_dir) if bench_dir else Path(__file__).resolve().parents[1]
     got = {}
@@ -342,7 +353,7 @@ def verify_copy_overlay_admission_pins(bench_dir=None):
 # Guix PT_INTERP that does not exist in the frozen base image; a portable
 # artifact must be retargeted and newly pinned, never silently substituted.
 PORTABLE_PLAN = Path(__file__).with_name("p1_pilot_portable_image_manifest.json")
-PORTABLE_PLAN_SHA256 = "cda9e1a836f789c257e8480651681dcefa3ea2105e609bef2e8de41d98c71cc0"
+PORTABLE_PLAN_SHA256 = "0384d9d5bb1bb7f68725e833cae081ee0317dd456df91400e941098299f19afc"
 PORTABLE_INTERP = "/lib64/ld-linux-x86-64.so.2"
 PORTABLE_NEEDED = ("libgcc_s.so.1", "libc.so.6", "ld-linux-x86-64.so.2")
 PORTABLE_MAX_GLIBC_MINOR = 34
@@ -382,8 +393,11 @@ def verify_portable_plan(plan=None):
             or not contract.get("post_build_image_identity_gate_required")):
         raise ValueError("portable plan contract weakened")
     candidates = doc.get("candidates")
-    if not isinstance(candidates, list) or len(candidates) != 2:
-        raise ValueError("portable plan must cover both exact candidates")
+    # The two original reviewed candidates remain pinned and preserved; the
+    # third row is the separately measured 87ce + native-fragment candidate.
+    # Extra rows are never accepted implicitly: each must pass every pin below.
+    if not isinstance(candidates, list) or len(candidates) not in (2, 3):
+        raise ValueError("portable plan must cover only reviewed exact candidates")
     produced = 0
     for row in candidates:
         native = row.get("native_binary_sha256")

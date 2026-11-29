@@ -364,5 +364,204 @@ class AttemptRetentionTests(unittest.TestCase):
         self.assert_untouched()
 
 
+    def _audit_bind_unavailable(self, ident, owner):
+        return {"schema": "ivanka.worker-lease.v1", "event": "bind_unavailable",
+                "at_utc": 1.0, "cidfile": str(self.root / "bind.cid"),
+                "lease_id": ident, "owner": owner}
+
+    def _audit_startup_abort(self, ident, owner):
+        return {"schema": "ivanka.worker-lease.v1", "event": "startup_abort",
+                "at_utc": 2.0, "cid": self.cid,
+                "cidfile": str(self.root / "abort.cid"), "detail": "watchdog_failed",
+                "lease_id": ident, "lease_state": "active_unreleased",
+                "owner": owner, "reason": "watchdog_failed", "teardown": {},
+                "teardown_result": {}}
+
+    def _audit_stop_retired(self, ident, owner, cid=None):
+        return {"schema": "ivanka.worker-lease.v1", "event": "stop_retired",
+                "at_utc": 3.0, "cid": cid or self.cid, "lease": ident,
+                "owner": owner, "proof": dict(self.proof)}
+
+    def test_state_less_audit_records_are_not_ownership_events(self):
+        self.rows[:] = [
+            self._audit_bind_unavailable("p1-audit", "agent-a"),
+            self.rows[0],
+            self._audit_startup_abort("p1-audit", "agent-a"),
+            self.rows[1],
+            self._audit_stop_retired("p1-audit", "agent-a"),
+        ]
+        self.write_leases()
+        leases = retention._leases(self.root)
+        self.assertEqual(list(leases), [self.lease])
+        self.assertEqual([r.get("state") for _, r in leases[self.lease]],
+                         ["active", "released"])
+        result = self.run_retire(True)
+        self.assertEqual(len(result["eligible"]), 1)
+        self.assertGreater(result["reclaimed_bytes"], 0)
+
+    def test_stop_retired_audit_after_close_cannot_become_close(self):
+        self.rows.append(self._audit_stop_retired(
+            self.lease, "foreign-owner", cid="1" * 64))
+        self.write_leases()
+        self.assertGreater(self.run_retire(True)["reclaimed_bytes"], 0)
+
+    def test_audit_record_alone_cannot_close_lease(self):
+        self.rows[:] = [self.rows[0],
+                        self._audit_stop_retired(self.lease, self.lease)]
+        self.write_leases()
+        self.assertEqual(self.run_retire(True)["reclaimed_bytes"], 0)
+        self.assert_untouched()
+
+    def test_unknown_event_fails_closed(self):
+        self.rows.append({"schema": "ivanka.worker-lease.v1",
+                          "event": "future_ownership_event", "owner": "x",
+                          "at_utc": 4.0})
+        self.write_leases()
+        with self.assertRaises(ValueError):
+            retention._leases(self.root)
+        with self.assertRaises(ValueError):
+            self.run_retire(True)
+        self.assert_untouched()
+
+    def test_malformed_ownership_or_state_fails_closed(self):
+        self.rows.append({"schema": "ivanka.worker-lease.v1",
+                          "lease": "orphan", "owner": "x"})
+        self.write_leases()
+        with self.assertRaises(ValueError):
+            retention._leases(self.root)
+        with self.assertRaises(ValueError):
+            self.run_retire(True)
+        self.assert_untouched()
+
+    def test_malformed_known_audit_shape_fails_closed(self):
+        bad = self._audit_bind_unavailable("p1-audit", "agent-a")
+        bad.pop("lease_id")
+        self.rows.append(bad)
+        self.write_leases()
+        with self.assertRaises(ValueError):
+            retention._leases(self.root)
+        with self.assertRaises(ValueError):
+            self.run_retire(True)
+        self.assert_untouched()
+
+    def test_audit_with_state_is_not_ignored(self):
+        bad = self._audit_stop_retired(self.lease, self.lease)
+        bad["state"] = "released"
+        self.rows.append(bad)
+        self.write_leases()
+        with self.assertRaises(ValueError):
+            retention._leases(self.root)
+        with self.assertRaises(ValueError):
+            self.run_retire(True)
+        self.assert_untouched()
+
+    def test_foreign_owner_close_not_accepted(self):
+        self.rows[-1]["owner"] = "foreign-owner"
+        self.write_leases()
+        self.assertEqual(self.run_retire(True)["reclaimed_bytes"], 0)
+        self.assert_untouched()
+
+    def test_foreign_cid_close_not_accepted(self):
+        self.rows[-1]["cid"] = "1" * 64
+        self.write_leases()
+        self.assertEqual(self.run_retire(True)["reclaimed_bytes"], 0)
+        self.assert_untouched()
+
+
+    def test_rebound_foreign_cid_then_historical_close_refused(self):
+        self.rows[:] = [
+            {"schema": "ivanka.worker-lease.v1", "lease": self.lease,
+             "owner": self.lease, "state": "active", "cid": self.cid},
+            {"schema": "ivanka.worker-lease.v1", "lease": self.lease,
+             "owner": "foreign-owner", "state": "active", "cid": "1" * 64},
+            {"schema": "ivanka.worker-lease.v1", "lease": self.lease,
+             "owner": self.lease, "state": "released",
+             "cid": self.cid, "proof": self.proof},
+        ]
+        self.write_leases()
+        self.assertEqual(self.run_retire(True)["reclaimed_bytes"], 0)
+        self.assert_untouched()
+
+    def test_foreign_owner_with_different_cid_close_refused(self):
+        self.rows[-1]["owner"] = "foreign-owner"
+        self.rows[-1]["cid"] = "1" * 64
+        self.write_leases()
+        self.assertEqual(self.run_retire(True)["reclaimed_bytes"], 0)
+        self.assert_untouched()
+
+    def test_exact_rebind_after_foreign_active_is_accepted(self):
+        self.rows[:] = [
+            {"schema": "ivanka.worker-lease.v1", "lease": self.lease,
+             "owner": self.lease, "state": "active", "cid": self.cid},
+            {"schema": "ivanka.worker-lease.v1", "lease": self.lease,
+             "owner": "foreign-owner", "state": "active", "cid": "1" * 64},
+            {"schema": "ivanka.worker-lease.v1", "lease": self.lease,
+             "owner": self.lease, "state": "active", "cid": self.cid},
+            self.rows[-1],
+        ]
+        self.write_leases()
+        self.assertGreater(self.run_retire(True)["reclaimed_bytes"], 0)
+
+    def test_audit_non_finite_or_bool_timestamp_refused(self):
+        for stamp in (True, float("nan")):
+            bad = self._audit_bind_unavailable("p1-audit", "agent-a")
+            bad["at_utc"] = stamp
+            self.rows[:] = [self.rows[0], bad, self.rows[1]]
+            self.write_leases()
+            with self.assertRaises(ValueError):
+                retention._leases(self.root)
+        self.assert_untouched()
+
+    def test_no_benefit_entry_preserved_and_later_entries_apply(self):
+        """PR602-analogous: no-benefit plain stays; siblings still archive."""
+        tiny = self.archive / "scratch/aaa_tiny.fastq"
+        raw = os.urandom(4096)
+        tiny.write_bytes(raw)
+        result = self.run_retire(True)
+        self.assertGreater(result["reclaimed_bytes"], 0)
+        self.assertTrue(tiny.is_file())
+        self.assertEqual(tiny.read_bytes(), raw)
+        self.assertFalse(self.reads.exists())
+        self.assertTrue(self.reads.with_name(
+            self.reads.name + codec.ZST_SUFFIX).is_file())
+        restored = self.run_restore()
+        self.assertEqual(len(restored["restored"]), 3)
+        self.assertEqual(self.reads.read_bytes(), self.originals[self.reads])
+        self.assertEqual(tiny.read_bytes(), raw)
+
+    def test_allocation_rounding_never_unlinks_for_logical_only_gain(self):
+        """Allocated-net savings, not logical size, gates archival."""
+        small = self.archive / "scratch/aaa_small.fastq"
+        small.write_text("a" * 200)
+        result = self.run_retire(True)
+        self.assertGreater(result["reclaimed_bytes"], 0)
+        self.assertTrue(small.is_file())
+        self.assertEqual(small.read_text(), "a" * 200)
+        self.assertFalse(small.with_name(
+            small.name + codec.ZST_SUFFIX).exists())
+
+    def test_complete_pair_plus_plain_accounts_freed_bytes(self):
+        """Interrupted pair+plain: count freed plain bytes, not before-after pair."""
+        frame, proof = codec.prepare_scratch(self.mapping)
+        meta = self.mapping.with_name(self.mapping.name + codec.META_SUFFIX)
+        with meta.open("w", encoding="utf-8") as target:
+            json.dump(proof, target, sort_keys=True, indent=2)
+            target.write("\n")
+        os.replace(frame, self.mapping.with_name(
+            self.mapping.name + codec.ZST_SUFFIX))
+        scratch = self.archive / "scratch"
+        allocated = lambda: sum(p.stat().st_blocks * 512
+                                for p in scratch.rglob("*") if p.is_file())
+        before = allocated()
+        result = self.run_retire(True)
+        self.assertEqual(result["reclaimed_bytes"], before - allocated())
+        self.assertFalse(self.mapping.exists())
+        self.assertTrue(self.mapping.with_name(
+            self.mapping.name + codec.ZST_SUFFIX).is_file())
+        self.run_restore()
+        self.assertEqual(self.mapping.read_bytes(), self.originals[self.mapping])
+        self.assertEqual(self.reads.read_bytes(), self.originals[self.reads])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -180,6 +180,44 @@ class PxCohortIngestTests(unittest.TestCase):
         self.assertEqual(repeated, [])
         self.assertEqual(again, merged)
 
+    def test_remap_evidence_is_not_rescoped_by_ordinary_px_ingestion(self):
+        from assembler_bench.current_inputs import PHYSICAL_MANIFEST, PANEL
+        from assembler_bench.remap_runner import IMAGE_ID, SOURCE_COMMIT
+        from assembler_bench.px_ram_semantics import classify, COMPARABLE_METHOD, COMPARABLE_METHOD_VERSION, COMPARABLE_SCOPE
+        report = self._report()
+        item = next(x for x in self.evidence["assemblers"]
+                    if x["id"] == "micall-remap")
+        proof, diagnostics = classify(104857600, {
+            "peak_ram_method": COMPARABLE_METHOD,
+            "peak_ram_method_version": COMPARABLE_METHOD_VERSION,
+            "peak_ram_scope": COMPARABLE_SCOPE})
+        case = {
+            "canonical_alias": "R003", "cohort": "real",
+            "canonical_manifest_sha256": PHYSICAL_MANIFEST,
+            "reference_panel_sha256": PANEL, "score_origin": PHYSICAL_SCORE,
+            "input_sha256": self.mates, "binding_receipts": 3,
+            "score": 120.0, "outcome": "success", "launcher_seconds": None,
+            "source_commit": SOURCE_COMMIT, "image_sha256": IMAGE_ID,
+            "runtime_seconds": 20.0, "timing_origin": timing.ORIGIN,
+            "timing_method_version": timing.METHOD_VERSION,
+            "timer_source_sha256": timing.TIMER_SOURCE_SHA256,
+            "timing_file_sha256": "e" * 64, "diagnostics": diagnostics,
+            **proof,
+        }
+        item["cases"] = [case]
+        for run in report["runs"]:
+            for sample in run["samples"]:
+                for key in ("score", "seconds", "diagnostics", "measurement_evidence"):
+                    sample.get(key, {}).pop("micall-remap", None)
+        evidence, merged, _, _ = ingest(report, self.evidence, self.root, self.real)
+        stored = next(x for x in evidence["assemblers"] if x["id"] == "micall-remap")
+        self.assertEqual(stored["cases"], [case])
+        run = next(r for r in merged["runs"] if r["cohort"] == "real")
+        sample = next(s for s in run["samples"] if s["alias"] == "R003")
+        self.assertEqual(sample["score"]["micall-remap"], 120.0)
+        self.assertEqual(sample["seconds"]["micall-remap"], 20.0)
+        self.assertEqual(sample["diagnostics"]["micall-remap"]["peak_ram_observed_mib"], 100.0)
+
     def test_unattested_receipt_keeps_runtime_null(self):
         evidence, merged, _, _ = ingest(
             self._report(), self.evidence, self.root, self.real)
@@ -463,6 +501,123 @@ class RegistryActivationTests(unittest.TestCase):
             adopted = refresh_registry_provenance(
                 evidence, registry_path, self.root / "handoff")
         self.assertEqual(adopted, ["idba-ud"])
+        self.assertEqual(evidence["assemblers"][0]["image_sha256"], "c" * 64)
+
+    @staticmethod
+    def _rewrite_pilot(registry_path, tool, physical="__keep__",
+                       synthetic="__keep__"):
+        """Change arm statuses while keeping the verified digest chain intact.
+
+        ``None`` removes an arm; the default keeps it unchanged.
+        """
+        registry = json.loads(Path(registry_path).read_text())
+        item = next(c for c in registry["candidates"] if c["id"] == tool)
+        path = Path(item["pilot_evidence"]["path"])
+        pilot = json.loads(path.read_text())
+        for name, value in (("physical", physical), ("synthetic", synthetic)):
+            if value == "__keep__":
+                continue
+            if value is None:
+                pilot.pop(name, None)
+            else:
+                pilot[name] = value
+        path.write_text(json.dumps(pilot))
+        digest = _sha(path)
+        item["pilot_evidence"]["sha256"] = digest
+        Path(registry_path).write_text(json.dumps(registry))
+        handoff_path = path.parent.parent / "handoff" / (tool + ".json")
+        handoff = json.loads(handoff_path.read_text())
+        handoff["pilot_receipt_sha256"] = digest
+        handoff_path.write_text(json.dumps(handoff))
+        return registry_path
+
+    def test_verified_terminal_pair_with_honest_failure_adopted(self):
+        """A real success plus a recorded failure publishes provenance verbatim."""
+        tool = "soapdenovo2"
+        registry_path = self._activate((tool,))
+        registry_path = self._rewrite_pilot(
+            registry_path, tool,
+            synthetic={"source_input_sha256": "f" * 64,
+                       "status": "failure",
+                       "failure_cause": "guard soft trip; no final MAX"})
+        with patch("assembler_bench.exploratory_policy.PROVENANCE_ROOT",
+                   self.root):
+            adopted = refresh_registry_provenance(
+                self.evidence, registry_path, self.root / "handoff")
+        self.assertEqual(adopted, [tool])
+        profile = next(a for a in self.evidence["assemblers"] if a["id"] == tool)
+        self.assertEqual(profile["image_sha256"], "c" * 64)
+        self.assertEqual(profile["pilot"]["outcomes"],
+                         {"physical": "success", "synthetic": "failure"})
+        self.assertNotIn("qualifying", profile["pilot"])
+        self.assertEqual(profile.get("cases"), [])
+
+    def test_partial_nonterminal_or_malformed_pair_refused(self):
+        """Only a complete terminal pair may publish; no partial pilot."""
+        tool = "skesa"
+        cases = (
+            {"synthetic": None},  # arm absent
+            {"synthetic": {"status": "partial"}},  # non-terminal
+            {"synthetic": "malformed"},  # malformed arm
+        )
+        for variant in cases:
+            with self.subTest(variant=variant):
+                self.setUp()
+                registry_path = self._activate((tool,))
+                self._rewrite_pilot(registry_path, tool, **variant)
+                with patch("assembler_bench.exploratory_policy.PROVENANCE_ROOT",
+                           self.root):
+                    try:
+                        adopted = refresh_registry_provenance(
+                            self.evidence, registry_path, self.root / "handoff")
+                    except ValueError:
+                        adopted = []  # fail closed is also refusal
+                self.assertEqual(adopted, [])
+
+    def test_unadmitted_tool_is_never_adopted(self):
+        self._activate(("skesa",))
+        handoff = json.loads((self.root / "handoff" / "skesa.json").read_text())
+        handoff["tool_id"] = "not-in-registry"
+        (self.root / "handoff" / "not-in-registry.json").write_text(
+            json.dumps(handoff))
+        registry_path = self.root / "registry.json"
+        with patch("assembler_bench.exploratory_policy.PROVENANCE_ROOT",
+                   self.root):
+            adopted = refresh_registry_provenance(
+                self.evidence, registry_path, self.root / "handoff")
+        self.assertNotIn("not-in-registry", adopted)
+
+    def test_pinned_but_non_cohort_admitted_candidate_refused(self):
+        """A verified terminal pair cannot publish an unadmitted candidate."""
+        tool = "skesa"
+        registry_path = self._activate((tool,))
+        registry = json.loads(Path(registry_path).read_text())
+        candidate = next(c for c in registry["candidates"] if c["id"] == tool)
+        self.assertIsNotNone(candidate.get("image_sha256"))
+        candidate["status"] = "source-pinned"  # pinned, not cohort-admitted
+        Path(registry_path).write_text(json.dumps(registry))
+        with patch("assembler_bench.exploratory_policy.PROVENANCE_ROOT",
+                   self.root):
+            adopted = refresh_registry_provenance(
+                self.evidence, registry_path, self.root / "handoff")
+        self.assertEqual(adopted, [])
+        profile = next(a for a in self.evidence["assemblers"]
+                       if a["id"] == tool)
+        self.assertEqual(profile.get("adapter_commit"), "2" * 40)
+        self.assertNotIn("pilot", profile)
+
+    def test_failure_pair_cannot_repoint_old_scores(self):
+        registry_path, evidence = self._unpinned_activation("f" * 64)
+        self._rewrite_pilot(
+            registry_path, "idba-ud",
+            synthetic={"source_input_sha256": "f" * 64,
+                       "status": "failure", "failure_cause": "guard trip"})
+        with patch("assembler_bench.exploratory_policy.PROVENANCE_ROOT",
+                   self.root):
+            with self.assertRaisesRegex(ValueError,
+                                        "measured case provenance"):
+                refresh_registry_provenance(
+                    evidence, registry_path, self.root / "handoff")
         self.assertEqual(evidence["assemblers"][0]["image_sha256"], "c" * 64)
 
 

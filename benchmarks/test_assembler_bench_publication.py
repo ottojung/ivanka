@@ -304,6 +304,44 @@ class PublicAssemblerBenchTests(unittest.TestCase):
                                  {"id", "name", "status", "provenance", "cases"})
         self.assertIsInstance(joined, list)
 
+    def test_publication_drops_method_classification_not_measurements(self):
+        from assembler_bench.public_view import scrub
+        dirty = {"tool_modes": {"arbitrary": {"kind": "reference-based"}},
+                 "tool_notes": {"arbitrary": "method description"},
+                 "roster": [{"id": "arbitrary",
+                             "name": "MiCall remap (reference-based)"}],
+                 "diagnostic_methods": [{"id": "arbitrary",
+                                         "method": "reference-based",
+                                         "rows_digest": "a" * 64}],
+                 "sample": {"score": 7, "seconds": 2, "de_novo": False,
+                            "method": "ordinary_alignment_score",
+                            "diagnostics": {"count": None,
+                                            "unavailable_reasons": {
+                                                "count": "Not applicable to reference-based remap"}}}}
+        cleaned = scrub(dirty)
+        self.assertEqual(cleaned["roster"][0]["name"], "MiCall remap")
+        self.assertEqual(cleaned["sample"]["score"], 7)
+        self.assertEqual(cleaned["sample"]["seconds"], 2)
+        self.assertEqual(cleaned["sample"]["method"], "ordinary_alignment_score")
+        self.assertIsNone(cleaned["sample"]["diagnostics"]["count"])
+        self.assertEqual(cleaned["measurement_deliveries"],
+                         [{"id": "arbitrary", "rows_digest": "a" * 64}])
+        self.assertNotIn("reference-based", json.dumps(cleaned))
+        self.assertNotIn("de_novo", json.dumps(cleaned))
+        self.assertEqual(cleaned, scrub(cleaned))
+
+    def test_pages_rejects_method_classification_in_public_json(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = Path(tmp) / "bench"
+            shutil.copytree(SITE, staged)
+            path = staged / "data/runs.json"
+            document = json.loads(path.read_text())
+            document["runs"][0]["tool_modes"] = {"arbitrary": {"de_novo": False}}
+            path.write_text(json.dumps(document))
+            with self.assertRaisesRegex(ValueError, "assembler method classification"):
+                validate_public_site(staged)
+
     def test_tampered_joined_measurement_or_roster_fails_validation(self):
         import shutil
         from assembler_bench.public_validation import check_public_site

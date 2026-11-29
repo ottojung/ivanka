@@ -30,31 +30,13 @@ function toolLabel(tool) {
   return DISPLAY_NAMES[id]||
     id.replace(/[_-]+/g," ").replace(/\b[a-z]/g,c=>c.toUpperCase());
 }
-// Method type is a property of the measurement, not a separate roster panel.
-// A reference-based method is displayed beside de novo tools but named as
-// such everywhere a tool name appears, including ranking and matrix headers.
-function toolMethod(tool) {
-  return state.run?.tool_modes?.[String(tool??"").toLowerCase()]||null;
-}
 function toolLabelHtml(tool) {
-  const mode=toolMethod(tool);
-  const badge=mode&&mode.kind
-    ?' <span class="method-badge" title="'+esc(mode.description||mode.kind)+
-      '">'+esc(mode.kind)+(mode.de_novo===false?' · not de novo':'')+'</span>'
-    :"";
-  return esc(toolLabel(tool))+badge;
+  return esc(toolLabel(tool));
 }
 // An unavailable measurement is shown as N/A. It is never rendered as zero
 // and never enters a mean, distribution or paired difference.
 function na(value,digits=5) {
   return Number.isFinite(value)?fmt(value,digits):"N/A";
-}
-function methodNotes() {
-  const modes=state.run?.tool_modes||{};
-  return Object.entries(modes).map(([tool,mode])=>
-    '<p class="method-note"><strong>'+toolLabelHtml(tool)+'</strong>: '+
-    esc(mode.description||"Method type recorded with this cohort.")+
-    ' Metrics that require native or unstitched contigs are N/A.</p>').join("");
 }
 const state = {data:null,run:null,metric:"score",firstTool:null,tool:null,
   sort:"id",reverse:false,rows:[],diagnostics:null,
@@ -373,8 +355,7 @@ function drawDiagnostics() {
     '<dt>Denominator / basis</dt><dd>'+esc(info.denominator)+'</dd>'+
     '<dt>Observed cases</dt><dd>'+ranking.reduce((n,r)=>
       n+Number(r.observed>0),0)+' of '+ranking.length+
-    ' methods have measurements in this run</dd></dl>'+
-    methodNotes();
+    ' assemblers have measurements in this run</dd></dl>';
 }
 
 function drawTable() {
@@ -386,9 +367,8 @@ function drawTable() {
   el("redCaseHeading").hidden=total;
   el("psiCaseHeading").hidden=total;
   el("firstColumn").classList.toggle("assembler-blue",!total);
-  el("firstColumn").innerHTML=total?(chosen?toolLabelHtml(state.totalTool):"Assembler")+' <span>↕</span>':
-    'Assembler Blue'+(chosen?' · '+toolLabelHtml(state.firstTool):'')+' <span>↕</span>';
-  el("secondColumn").innerHTML='Assembler Red'+(chosen&&!total?' · '+toolLabelHtml(state.tool):'')+' <span>↕</span>';
+  el("firstColumn").innerHTML=(chosen?toolLabelHtml(total?state.totalTool:state.firstTool):"Assembler")+' <span>↕</span>';
+  el("secondColumn").innerHTML=(chosen&&!total?toolLabelHtml(state.tool):"Assembler")+' <span>↕</span>';
   el("psiColumn").innerHTML='Ψ('+infinityMarkup(esc(exponent))+') <span>↕</span>';
   el("caseContext").innerHTML=total?
     (chosen?esc(toolLabel(state.totalTool)+" · "+info.label+" ("+info.unit+")"):
@@ -460,11 +440,12 @@ function drawProvenance() {
   const buildLinks=r.tools?.length?
     '<section class="dedicated-builds"><h3>Assembler builds</h3>'+
     '<div class="table-scroll provenance-scroll"><table class="dedicated-table"><thead><tr>'+
-    '<th>Assembler</th><th>Dedicated fork branch</th>'+
-    '<th>Fork source commit</th><th>Immutable image ID</th></tr></thead><tbody>'+
+    '<th>Assembler</th><th>Branch</th>'+
+    '<th>Commit</th><th>Container image ID</th></tr></thead><tbody>'+
     r.tools.map(name=>{
       const provenance=roster.get(name)?.provenance||{};
-      const adapter=provenance.adapter_commit;
+      // Use the recorded source identity when no adapter commit is present.
+      const adapter=provenance.adapter_commit||provenance.source_commit;
       const item=inventory[name]||{
         source_branch:provenance.source_branch,
         source_commit:adapter,

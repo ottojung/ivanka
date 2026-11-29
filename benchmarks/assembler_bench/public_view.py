@@ -24,11 +24,13 @@ from .px_ram_semantics import (COMPARABLE_KEY, LAUNCHER_DIAGNOSTIC, METHOD_KEY,
 
 EVIDENCE_SCHEMA = "ivanka.assembler-bench.assembler-evidence.v1"
 
-# Acceptance metadata that expresses project policy, not a measurement.
+# Private policy and method classification are not public measurements.
 DROP_KEYS = frozenset((
     "eligible_for_expanded", "expanded_status", "expanded_qualification",
     "qualification_effect", "cohort_eligible", "status_reason",
     "qualification_admission", "qualifying", "not_qualifying",
+    "tool_modes", "tool_notes", "method_kind", "de_novo", "denovo",
+    "reference_based", "diagnostic_only",
 ))
 
 # Exact public strings that may carry acceptance vocabulary. Unknown strings
@@ -59,11 +61,21 @@ def scrub(value):
             name = str(key)
             if name.lower() in DROP_KEYS or find_tokens(name):
                 continue
+            if name.lower() in ("method", "mode", "kind") and item == "reference-based":
+                continue
+            if name == "diagnostic_methods":
+                # Migrate legacy delivery identity without a method category.
+                name = "measurement_deliveries"
+                key = name
             result[key] = scrub(item)
         return result
     if isinstance(value, list):
         return [scrub(item) for item in value]
     if isinstance(value, str):
+        if value == "MiCall remap (reference-based)":
+            return "MiCall remap"
+        if value == "Not applicable to reference-based remap":
+            return "not applicable"
         tokens = find_tokens(value)
         if not tokens:
             return value
@@ -138,6 +150,10 @@ def _provenance(item):
             ("source_commit", item.get("source_commit")),
             ("adapter_commit", item.get("adapter_commit")),
             ("image_sha256", item.get("image_sha256")),
+            ("image_digest", item.get("image_digest")),
+            ("base_image_manifest_digest", item.get("base_image_manifest_digest")),
+            ("base_attestation_sha256", item.get("base_attestation_sha256")),
+            ("frozen_upstream_commit", item.get("frozen_upstream_commit")),
             ("source_url", item.get("source_url")),
             ("source_branch", item.get("source_branch")),
         ) if value is not None
@@ -297,9 +313,22 @@ def _join_scores(run, assemblers, joined):
                         "adapter_commit", "image_sha256", "outcome",
                         "failure_reason", "attempt", "superseded",
                         "retry_authorization_sha256", timing.RUNTIME_KEY,
+                        "measurement_origin", "recovery_record_sha256",
+                        "original_receipt_sha256", "prior_attempt_receipts",
                         timing.LAUNCHER_KEY, *timing.PROOF_KEYS):
                 if key in case:
                     evidence_row[key] = case[key]
+            # A recovered diagnostic measurement is ordinary case evidence:
+            # keep every immutable digest and recovery annotation through
+            # regeneration rather than silently dropping fields the public
+            # validator cannot see in the original case list.
+            for key, value in case.items():
+                if (key.endswith("_sha256") or key.endswith("_sha")
+                        or key in ("peak_ram_observed_mib", "recovered_score",
+                                   "recovered_seconds", "no_rerun",
+                                   "scoring_method", "best_reference",
+                                   "synthetic_abundant_truth_count")):
+                    evidence_row[key] = value
 
 
 def merge_evidence(report, evidence):
@@ -317,7 +346,25 @@ def merge_evidence(report, evidence):
         # have genuine observations. No privileged class is published.
         baseline = set(run.get("tools", []))
         tools = cohort_tools(evidence, run["cohort"])
+        # Diagnostic remap is an ordinary website comparator but never an
+        # acceptance input. Keep it visible even when no evidence rows exist,
+        # and do not let publication erase it.
+        if "micall-remap" not in tools and run.get("cohort") in (
+                "real", "synthetic", "combined"):
+            tools.append("micall-remap")
         if not baseline <= set(tools):
+            raise ValueError("declared roster lost a measured assembler")
+        # A roster must also keep every arm that already carries a genuine
+        # measured reading; otherwise a regenerated document could silently
+        # erase verified rows while looking like a smaller roster.
+        measured = set()
+        for sample in run.get("samples", []):
+            for key in ("score", "seconds"):
+                row = sample.get(key) or {}
+                for tool, value in row.items():
+                    if value is not None:
+                        measured.add(tool)
+        if not measured <= set(tools):
             raise ValueError("declared roster lost a measured assembler")
         # Tools with attested per-case evidence are the only join candidates.
         # Re-running on an already transformed report preserves genuine scores
@@ -378,7 +425,24 @@ def merge_evidence(report, evidence):
                 run["images"].pop(image)
         for tool in tools:
             run.setdefault("images", {}).setdefault(tool, None)
+        # Remap is the frozen reference-based MiCall invocation, not an
+        # adapter image. Regeneration starts from the original seven images;
+        # Preserve the verified frozen MiCall base-image identity. The remap
+        # uses the upstream base image directly; publication must not drift to
+        # an unverified or historical invocation image.
+        from .remap_diagnostic import TOOL_ID, neutral_provenance
+        prov = neutral_provenance()
+        remap = by_id.get(TOOL_ID, {})
+        if TOOL_ID in tools and remap.get("image_sha256") is not None:
+            if (remap.get("image_sha256") != prov["image_sha256"]
+                    or remap.get("source_commit") != prov["source_commit"]):
+                raise ValueError("remap image/source identity changed")
+            if run["images"].get(TOOL_ID) not in (None, prov["image_sha256"]):
+                raise ValueError("remap image identity changed")
+            run["images"][TOOL_ID] = prov["image_sha256"]
         run["dominance_matrix"] = public_matrix(run)
+    from .remap_diagnostic import ensure_default_roster as ensure_default_remap_roster
+    ensure_default_remap_roster(result)
     assert_clean_object(result)
     return result, joined
 

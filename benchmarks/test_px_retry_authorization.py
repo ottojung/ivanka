@@ -444,11 +444,31 @@ class SupervisorRetryTests(unittest.TestCase):
             self.arm["tool_id"] + "-" + self.arm["alias"] + ".attempt-002")
         archive.mkdir(parents=True)
         (archive / "conseq.csv").write_bytes(b"preserved\n")
+        (output / "partial.log").write_bytes(b"ambiguous retry evidence")
         calls = []
         with self.assertRaisesRegex(ValueError, "already preserved"):
             self.start(self.success_runner(calls))
         self.assertEqual(calls, [])
         self.assertEqual((archive / "conseq.csv").read_bytes(), b"preserved\n")
+        self.assertEqual((output / "partial.log").read_bytes(), b"ambiguous retry evidence")
+        self.assertIsNotNone(authz.verify(self.px, self.arm))
+
+    def test_interrupted_empty_output_resumes_authorized_retry(self):
+        self.exhausted()
+        authz.authorize(self.px, self.arm)
+        output = self.px / "outputs" / (self.arm["tool_id"] + "-" + self.arm["alias"])
+        output.mkdir(parents=True)
+        archive = self.px / "outputs" / "attempts" / (
+            output.name + ".attempt-002")
+        archive.mkdir(parents=True)
+        (archive / "conseq.csv").write_bytes(b"preserved\n")
+        calls, seen = [], []
+        self.start(self.success_runner(calls, seen))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(seen[0], [])
+        self.assertEqual((archive / "conseq.csv").read_bytes(), b"preserved\n")
+        self.assertEqual(sched.verify_receipt(self.px, self.arm)["attempt"], 3)
+        self.assertIsNotNone(authz.verify_spent(self.px, self.arm))
 
 
 class GuardPinAndDigestTests(unittest.TestCase):
@@ -461,7 +481,7 @@ class GuardPinAndDigestTests(unittest.TestCase):
         guard = guard_source.verify()
         self.assertEqual(record["guard_commit"], guard_source.GUARD_COMMIT)
         self.assertEqual(record["guard_commit"],
-                         "165a86b38c0bc29b4f8e0281a39ca59b909a6563")
+                         "b777f34976bb338ba3652239feffe99510326e44")
         self.assertEqual(record["guard_control_source_sha256"],
                          guard_source.CONTROL_RETRY_SHA256)
         self.assertEqual(record["guard_control_source_sha256"],
@@ -480,7 +500,7 @@ class GuardPinAndDigestTests(unittest.TestCase):
         for path in guard_source.WATCHDOG:
             self.assertIn(path, record["guard_stack_sha256"])
         self.assertEqual(len(record["guard_stack_sha256"]), 19)
-        with patch.object(guard_source, "EXPECTED",
+        with patch.object(guard_source, "DEPLOYED_EXPECTED",
                           {guard_source.RESERVE_SOURCE: "0" * 64}):
             with self.assertRaisesRegex(ValueError, "drift"):
                 authz.authorize(self.root, self.arm)
@@ -490,18 +510,18 @@ class GuardPinAndDigestTests(unittest.TestCase):
     def test_watchdog_source_drift_fails_closed(self):
         authz.authorize(self.root, self.arm)
         watchdog = "benchmarks/fail_closed_guard/watchdog.py"
-        drifted = dict(guard_source.EXPECTED)
+        drifted = dict(guard_source.DEPLOYED_EXPECTED)
         drifted[watchdog] = "0" * 64
-        with patch.object(guard_source, "EXPECTED", drifted):
+        with patch.object(guard_source, "DEPLOYED_EXPECTED", drifted):
             with self.assertRaisesRegex(ValueError, "drift"):
                 authz.verify(self.root, self.arm)
 
     def test_natural_exit_monitor_drift_fails_closed(self):
         authz.authorize(self.root, self.arm)
         for path in guard_source.NATURAL_EXIT:
-            drifted = dict(guard_source.EXPECTED)
+            drifted = dict(guard_source.DEPLOYED_EXPECTED)
             drifted[path] = "0" * 64
-            with patch.object(guard_source, "EXPECTED", drifted):
+            with patch.object(guard_source, "DEPLOYED_EXPECTED", drifted):
                 with self.assertRaisesRegex(ValueError, "drift"):
                     authz.verify(self.root, self.arm)
 
@@ -509,7 +529,7 @@ class GuardPinAndDigestTests(unittest.TestCase):
         # Source-only: the reviewed fixture carries the same manifest bytes the
         # operator will place in the immutable deployment checkout at cutover.
         guard = _REAL_GUARD_VERIFY(root=_FIXTURE_ROOT)
-        self.assertEqual(guard, dict(guard_source.EXPECTED))
+        self.assertEqual(guard, dict(guard_source.DEPLOYED_EXPECTED))
         for name, digest in guard.items():
             self.assertEqual(
                 hashlib.sha256((_FIXTURE_ROOT / name).read_bytes()).hexdigest(),

@@ -68,9 +68,9 @@ class BuildSnapshotExitRaceTest(unittest.TestCase):
                           exit_proven=True)}
         self.assertEqual(tree.rss_bytes(table, {100, 101},
                                         allow_exited=True), 1000)
-        with self.assertRaises(GuardExceeded) as caught:
-            tree.rss_bytes(table, {100, 101})
-        self.assertEqual(caught.exception.reason, "measurement_unavailable")
+        # Upstream's deployed default already counts a positively read Z as
+        # zero RSS; the build-only proof is the same-starttime exit addition.
+        self.assertEqual(tree.rss_bytes(table, {100, 101}), 1000)
 
     def test_proven_dead_state_is_ignored_only_for_build_samples(self):
         for state in ("X", "x"):
@@ -80,11 +80,9 @@ class BuildSnapshotExitRaceTest(unittest.TestCase):
             self.assertEqual(tree.rss_bytes(table, {100, 101},
                                             allow_exited=True), 500)
 
-    def test_empty_build_sample_still_fails_closed(self):
+    def test_all_proven_zombie_build_sample_is_zero_not_missing(self):
         table = {100: rec(100, rss=None, state="Z", exit_proven=True)}
-        with self.assertRaises(GuardExceeded) as caught:
-            tree.rss_bytes(table, {100}, allow_exited=True)
-        self.assertEqual(caught.exception.reason, "measurement_unavailable")
+        self.assertEqual(tree.rss_bytes(table, {100}, allow_exited=True), 0)
 
     def test_double_stat_proof_requires_same_pid_starttime(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -138,7 +136,7 @@ class BuildSnapshotExitRaceTest(unittest.TestCase):
             self.assertEqual(record["rss"], 4096)
             self.assertFalse(record["exit_proven"])
 
-    def test_build_rss_enables_exception_and_pilot_path_does_not(self):
+    def test_build_rss_enables_exception_and_default_zombie_semantics(self):
         table = {100: rec(100, rss=1000),
                  101: rec(101, ppid=100, rss=None, state="Z",
                           exit_proven=True)}
@@ -149,8 +147,9 @@ class BuildSnapshotExitRaceTest(unittest.TestCase):
                                                 "pid": 100}), 1000)
             sampled.assert_called_once_with(table, {100, 101},
                                             allow_exited=True)
-        with self.assertRaises(GuardExceeded):
-            tree.rss_bytes(table, tree.descendants(table, 100))
+        # Preserve upstream deployed semantics: a proven Z is zero RSS.
+        self.assertEqual(tree.rss_bytes(table, tree.descendants(table, 100)),
+                         1000)
 
     def test_bounded_sequential_spawn_reap_reproduces_configure_churn(self):
         parent = os.getpid()

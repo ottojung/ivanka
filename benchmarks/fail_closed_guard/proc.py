@@ -6,11 +6,15 @@ the child keeps its structural identity (ppid, starttime, pid_ns) so
 ``tree.members`` still counts it and ``tree.rss_bytes`` fails closed with
 ``measurement_unavailable`` instead of silently dropping a large-RSS member.
 
+The ``stat`` process state (field 3) is preserved as well. A member can only
+be treated as holding zero RSS when that field was actually read as ``Z``;
+an absent or unreadable state never turns a null RSS into a zero observation.
+
 For the build-only exit-race exception, ``stat`` is read a second time only
-when VmRSS was unreadable, avoiding extra work for normal pilot snapshots. A
-null VmRSS may be skipped only when both reads carry the same PID kernel
-starttime and the later state proves Z/X/x exit. A live unreadable VmRSS is
-never converted to zero.
+when VmRSS was unreadable, avoiding extra work for normal snapshots. A null
+VmRSS may be skipped only when both reads carry the same PID kernel starttime
+and the later state proves Z/X/x exit. A live unreadable VmRSS is never
+converted to zero.
 """
 import hashlib
 import os
@@ -31,16 +35,19 @@ def _record(entry):
     ``structural_unavailable`` is True only when the immutable identity facts
     themselves could not be read; a null ``rss`` with intact identity is a
     measurement gap, not an identity gap, and is handled by ``tree.rss_bytes``.
+    ``state`` is the /proc stat field 3 and is only populated when that same
+    stat record was parsed successfully; it is a diagnostic of a proven
+    zombie, never a substitute for a readable RSS sample.
     ``exit_proven`` is True only when a null VmRSS triggers a second stat read
     and both reads have the same starttime with a final Z/X/x state, so a
-    reused PID or a live unreadable child can never be mistaken for an exited
+    reused PID or a live unreadable child cannot be mistaken for an exited
     child. Readable RSS records pay no second stat read.
     """
     pid = int(entry.name)
     record = {"pid": pid, "ppid": None, "pgid": None,
               "starttime": None, "pid_ns": None, "cmdline_sha": None,
-              "state": None, "exit_proven": False, "rss": None,
-              "cgroup": None, "structural_unavailable": False}
+              "rss": None, "cgroup": None, "state": None,
+              "exit_proven": False, "structural_unavailable": False}
     first = None
     try:
         first = _stat(entry)
@@ -73,9 +80,6 @@ def _record(entry):
         record["cgroup"] = (entry / "cgroup").read_text().strip()
     except OSError:
         pass
-    # Frequent snapshots (especially pilot runs) must not pay a second stat
-    # read for every process. Only a null VmRSS needs an exit proof; a readable
-    # RSS already provides the real measurement.
     if first is not None and record["rss"] is None:
         try:
             second = _stat(entry)
@@ -101,7 +105,7 @@ def snapshot(root="/proc"):
         except (OSError, ValueError, IndexError):
             table[pid] = {"pid": pid, "ppid": None, "pgid": None,
                           "starttime": None, "pid_ns": None,
-                          "cmdline_sha": None, "state": None,
-                          "exit_proven": False, "rss": None, "cgroup": None,
+                          "cmdline_sha": None, "rss": None, "cgroup": None,
+                          "state": None, "exit_proven": False,
                           "structural_unavailable": True}
     return table

@@ -25,10 +25,10 @@ between those reads, leaving a readable structural record with a null VmRSS.
 
 | Module | SHA-256 |
 |---|---|
-| `benchmarks/fail_closed_guard/proc.py` | `4abd96725b80b6e24e990940a84cfdcbd267de131b7bb7eeac080d16f743ea07` |
-| `benchmarks/fail_closed_guard/tree.py` | `ca20565b4c82ed13e22730b7d4716b1667419c26c981732e155dda2590b77c7d` |
-| `benchmarks/fail_closed_guard/build.py` | `c7dfaeb37b2c3c3c80b642d0e1482bebef73ad014acae00db4a5c23c532557ae` |
-| `benchmarks/test_build_snapshot_exit_race.py` | `9771489c115c2ee4959b22f8c7b02becb0316b989f15a85bcb2740869e2557b1` |
+| `benchmarks/fail_closed_guard/proc.py` | `feddc40179fc5010417ab32cebe313d8767e671780637bf6824631e61faaf209` |
+| `benchmarks/fail_closed_guard/tree.py` | `3a8aaac88be410b57e0e4e792da7717a8b222835f24ede7fd49dafbbdd695673` |
+| `benchmarks/fail_closed_guard/build.py` | `c46aaf9f121ce9b2b72f9f59a8ce3348c8072de038f69f22993a7fcf0962ef9d` |
+| `benchmarks/test_build_snapshot_exit_race.py` | `7e4796d662eff6667721ba4cfede88b93da2a12416f6f641d9f46e16b1ec1451` |
 
 ## Semantics
 
@@ -38,21 +38,24 @@ between those reads, leaving a readable structural record with a null VmRSS.
   the later state is `Z`, `X` or `x`.
 - `build.rss` requires the bound launcher root to have a non-null RSS before
   summing descendants; the exited-child exception can never skip the root.
-- `tree.rss_bytes(..., allow_exited=True)` is build-only. It skips a null
-  VmRSS only for a record whose `pid` matches the table key, `starttime` is
-  present, `exit_proven` is true and state is `Z/X/x`.
-- A missing table entry, PID mismatch, missing starttime, live unreadable
-  VmRSS, empty sample and every pilot sample fail closed with
-  `measurement_unavailable`.
+- Upstream main's proven-Z zero-RSS rule is preserved in the default path: a
+  positively read `Z` contributes zero; live, unreadable or ambiguous states
+  still fail closed.
+- `tree.rss_bytes(..., allow_exited=True)` is the build-only addition. It
+  additionally requires the same-PID starttime proof (`exit_proven`) and
+  accepts final `Z/X/x`; a missing table entry or PID mismatch also fails
+  closed. No positive RSS is fabricated.
 - No RSS is ever replaced with zero. No resource threshold changes.
 
 ## Validation
 
+- Reconciled against latest main `2d811954...`: upstream proven-Z zero-RSS,
+  COPY teardown and watchdog improvements are retained; only the build-only
+  exit-race proof and pins-doc/test are added.
 - New focused suite: 13 tests OK, including root-RSS invariant tests and a
   bounded sequential spawn/reap reproduction of configure-style child churn
   (40 iterations, 10 snapshots each).
-- Full guard/watchdog/fixture suite: 560 tests OK, including
-  `test_fail_closed_watchdog`, all `fail_closed_guard_*` suites,
-  `test_watchdog_contract`, `test_p1_watchdog_readiness`,
-  `test_watchdog_integration_*` and `test_px_guard_source` CI fixture checks.
+- Full guard/watchdog/fixture suite: 736 tests OK, including all
+  `fail_closed_guard_*`, `fail_closed_watchdog`, watchdog contract/integration,
+  COPY-overlay admission and `test_px_guard_source` CI fixture checks.
 - `py_compile` and `git diff --check` clean.

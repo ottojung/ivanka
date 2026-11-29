@@ -67,8 +67,9 @@ class RemapPlanTests(unittest.TestCase):
         self.assertNotIn("--denovo", argv)
         for token in ("--keep_scratch", "--bad_cycles_csv",
                       "/results/bad_cycles.csv", "--all_projects",
-                      runner.IMAGE_DIGEST):
+                      runner.IMAGE_ID):
             self.assertIn(token, argv)
+        self.assertNotIn(runner.IMAGE_DIGEST, argv)
         self.assertEqual(argv[argv.index("--cpus=2")], "--cpus=2")
         self.assertEqual(argv[argv.index("--memory=4000000000")],
                          "--memory=4000000000")
@@ -79,7 +80,8 @@ class RemapPlanTests(unittest.TestCase):
         sources = frozenset(m.rsplit(":", 2)[0] for m in mounts)
         self.assertTrue(launcher.assert_reference_blind(
             argv, allowed_values=allowed, expected_sources=sources,
-            denovo=False, reads=(R1_NAME, R2_NAME)))
+            denovo=False, reads=(R1_NAME, R2_NAME),
+            image_id=runner.IMAGE_ID))
         self.assertEqual(self.plan["guard"]["wall_seconds"], 2400)
         self.assertEqual(self.plan["guard"]["rss_limit_bytes"], 4_000_000_000)
         self.assertIs(self.plan["guard"]["kernel_enforcement"], False)
@@ -306,6 +308,25 @@ class RemapReceiptTests(unittest.TestCase):
         bad_guard["guard_receipt"] = dict(bad_guard["guard_receipt"], bound_cid="b" * 64)
         with self.assertRaises(ValueError):
             runner.build_receipt(self.plan, resource=bad_guard, **base)
+
+    def test_structured_execution_evidence_stays_out_of_metric_rows(self):
+        plan = self.plan
+        receipt = runner.build_receipt(
+            plan, status="failed", failure_reason="missing_exit_status",
+            diagnostics={"log_observation": {"terminal": True, "reason": None},
+                         "unknown_text": "must not reach metric rows",
+                         runner.METHOD_KEY: "container_process_tree_sampled_rss"})
+        rows = runner.build_rows([receipt], run_id=plan["run_id"],
+                                 cohort="synthetic")
+        case = rows["cases"][0]
+        self.assertNotIn("log_observation", case["diagnostics"])
+        self.assertNotIn("unknown_text", case["diagnostics"])
+        self.assertEqual(case["diagnostics"][runner.METHOD_KEY],
+                         "container_process_tree_sampled_rss")
+        self.assertEqual(receipt["diagnostics"]["log_observation"],
+                         {"terminal": True, "reason": None})
+        from assembler_bench import remap_diagnostic as display
+        display.validate_rows(rows)
 
     def test_emitted_rows_satisfy_display_registry_when_present(self):
         if importlib.util.find_spec("assembler_bench.remap_diagnostic") is None:

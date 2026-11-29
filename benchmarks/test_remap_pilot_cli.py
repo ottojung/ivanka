@@ -449,6 +449,41 @@ class RemapPilotCliTests(unittest.TestCase):
         self.assertIn("stop_owner_mismatch", report["blockers"])
         self.assertEqual(calls, [])
 
+    def test_execute_materializes_pinned_timer_before_controller_call(self):
+        calls = []
+        rc, report = self.run_execute(calls)
+        self.assertEqual(rc, cli.EXIT_ADMITTED, report.get("blockers"))
+        timer = self.attempt / "timer.json"
+        self.assertTrue(timer.is_file())
+        source = (Path(cli.__file__).resolve().parents[2] / "benchmarks"
+                  / "inside_container_timing.py")
+        self.assertEqual(timer.read_bytes(), source.read_bytes())
+        self.assertEqual(len(calls), 1)
+        import subprocess
+        import sys
+        timing = self.attempt / "timing-check.json"
+        rc_timer = subprocess.call(
+            [sys.executable, str(timer), str(timing), sys.executable, "-c", "pass"])
+        self.assertEqual(rc_timer, 0)
+        payload = json.loads(timing.read_text())
+        self.assertEqual(payload["timing_origin"], "micall_in_container_monotonic_v1")
+        self.assertEqual(payload["exit_code"], 0)
+        self.assertGreaterEqual(payload["seconds"], 0)
+
+    def test_timer_materialization_refuses_symlink_and_drift(self):
+        target = self.attempt / "timer.json"
+        target.symlink_to(self.attempt / "elsewhere.py")
+        with self.assertRaisesRegex(ValueError, "timer_target_not_regular"):
+            cli._ensure_timer_script(self.attempt)
+        target.unlink()
+        target.write_bytes(b"not the pinned timer")
+        with self.assertRaisesRegex(ValueError, "timer_target_bytes_drift"):
+            cli._ensure_timer_script(self.attempt)
+        target.unlink()
+        with patch.object(cli, "TIMER_SOURCE_SHA256", "0" * 64):
+            with self.assertRaisesRegex(ValueError, "timer_source_digest_drift"):
+                cli._ensure_timer_script(self.attempt)
+
     def test_execute_rejects_unbound_watchdog_checker(self):
         for overrides in ({"identity_bound": False},
                           {"pid_ns": 1, "starttime": 1},
@@ -460,6 +495,51 @@ class RemapPilotCliTests(unittest.TestCase):
                 self.assertEqual(rc, cli.EXIT_BLOCKED)
                 self.assertFalse(report["executed"])
                 self.assertEqual(calls, [])
+
+    def test_checker_is_fresh_once_then_uses_live_alive_each_sample(self):
+        checker = cli._watchdog_checker(
+            self.checker_file, config=self.config, graphroot=self.graphroot,
+            snapshot=lambda: self.snapshot)
+        first = checker()
+        self.assertEqual((first["starttime"], first["pid_ns"]),
+                         (self.identity["fingerprint"][0],
+                          self.identity["fingerprint"][1]))
+        # A stale or removed operator file must not age out an armed case;
+        # the live watchdog record is verified independently every sample.
+        self._write_checker(at_utc=time.time() - 3600)
+        later = checker()
+        self.assertTrue(later["ready"])
+        self.assertGreaterEqual(later["at_utc"], first["at_utc"])
+        original = self.watchdog_path.read_text()
+        stale = json.loads(original)
+        stale["at_utc"] = time.time() - 3600
+        self.watchdog_path.write_text(json.dumps(stale, sort_keys=True))
+        with self.assertRaises(ValueError):
+            checker()
+        self.watchdog_path.write_text(original)
+
+    def test_checker_rejects_replacement_watchdog_identity(self):
+        checker = cli._watchdog_checker(
+            self.checker_file, config=self.config, graphroot=self.graphroot,
+            snapshot=lambda: self.snapshot)
+        self.assertTrue(checker()["ready"])
+        original = self.watchdog_path.read_text()
+        replacement_pid = self.identity["pid"] + 1 if "pid" in self.identity \
+            else os.getpid() + 1
+        fingerprint = [111, 222]
+        self.snapshot[replacement_pid] = {
+            "starttime": fingerprint[0], "pid_ns": fingerprint[1]}
+        replacement = {
+            "schema": "ivanka.watchdog-alive.v1",
+            "at_utc": time.time(),
+            "graphroot": self.graphroot,
+            "pid": replacement_pid,
+            "fingerprint": fingerprint,
+            "cmdline_sha": self.identity["cmdline_sha"]}
+        self.watchdog_path.write_text(json.dumps(replacement, sort_keys=True))
+        with self.assertRaisesRegex(ValueError, "identity_drift"):
+            checker()
+        self.watchdog_path.write_text(original)
 
     def test_execute_rejects_stale_alive_and_future_checker(self):
         original = self.watchdog_path.read_text()
@@ -583,6 +663,85 @@ class RemapPilotCliTests(unittest.TestCase):
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["failure_reason"], "operator_slot_not_armed")
         self.assertEqual(result["original_input_binding"]["alias"], "R001")
+
+
+class LiveProbeImageTests(unittest.TestCase):
+    IMAGE_ID = runner.IMAGE_ID
+    IMAGE_DIGEST = runner.IMAGE_DIGEST
+
+    def setUp(self):
+        self.probe = cli.LiveProbes()
+        self.storage_conf = Path("/tmp/fake-storage.conf")
+
+    def _run(self, stdout="", returncode=0):
+        class R:
+            pass
+        r = R()
+        r.stdout = stdout
+        r.stderr = ""
+        r.returncode = returncode
+        return r
+
+    def test_normalize_image_id_accepts_full_hex_and_sha256_prefix(self):
+        full = self.IMAGE_ID
+        self.assertEqual(self.probe._normalize_image_id(full), full)
+        self.assertEqual(self.probe._normalize_image_id("sha256:" + full), full)
+        self.assertIsNone(self.probe._normalize_image_id(full[:12]))
+        self.assertIsNone(self.probe._normalize_image_id("sha256:" + full[:12]))
+        self.assertIsNone(self.probe._normalize_image_id("not-a-digest"))
+
+    def test_image_probe_uses_no_trunc_and_requires_exact_match(self):
+        full_line = f"sha256:{self.IMAGE_ID} {self.IMAGE_DIGEST} localhost/micall:x\n"
+        with patch.object(cli, "_storage_paths", return_value=("/g", "/r")):
+            with patch.object(cli.subprocess, "run",
+                              return_value=self._run(full_line)) as run:
+                report = self.probe.image(self.IMAGE_ID, self.IMAGE_DIGEST,
+                                          self.storage_conf)
+        self.assertTrue(report["present"])
+        self.assertEqual(report["image_id"], self.IMAGE_ID)
+        cmd = run.call_args.args[0]
+        self.assertIn("--no-trunc", cmd)
+        self.assertIn("--digests", cmd)
+        self.assertEqual(cmd[-2:], ["--format", "{{.ID}} {{.Digest}}"])
+
+    def test_image_probe_rejects_truncated_id_even_with_matching_digest(self):
+        truncated = f"{self.IMAGE_ID[:12]} {self.IMAGE_DIGEST} localhost/micall:x\n"
+        with patch.object(cli, "_storage_paths", return_value=("/g", "/r")):
+            with patch.object(cli.subprocess, "run",
+                              return_value=self._run(truncated)):
+                report = self.probe.image(self.IMAGE_ID, self.IMAGE_DIGEST,
+                                          self.storage_conf)
+        self.assertFalse(report["present"])
+        self.assertEqual(report["reason"], "image_missing_or_digest_drift")
+
+    def test_image_probe_rejects_wrong_digest(self):
+        wrong_digest = "sha256:" + "0" * 64
+        line = f"sha256:{self.IMAGE_ID} {wrong_digest} localhost/micall:x\n"
+        with patch.object(cli, "_storage_paths", return_value=("/g", "/r")):
+            with patch.object(cli.subprocess, "run",
+                              return_value=self._run(line)):
+                report = self.probe.image(self.IMAGE_ID, self.IMAGE_DIGEST,
+                                          self.storage_conf)
+        self.assertFalse(report["present"])
+        self.assertEqual(report["reason"], "image_missing_or_digest_drift")
+
+    def test_image_probe_rejects_prefix_id_match(self):
+        other = "ab" + self.IMAGE_ID[2:]
+        line = f"sha256:{other} {self.IMAGE_DIGEST} localhost/micall:x\n"
+        with patch.object(cli, "_storage_paths", return_value=("/g", "/r")):
+            with patch.object(cli.subprocess, "run",
+                              return_value=self._run(line)):
+                report = self.probe.image(self.IMAGE_ID, self.IMAGE_DIGEST,
+                                          self.storage_conf)
+        self.assertFalse(report["present"])
+        self.assertEqual(report["reason"], "image_missing_or_digest_drift")
+
+    def test_image_probe_rejects_invalid_expected_identity(self):
+        with patch.object(cli, "_storage_paths", return_value=("/g", "/r")):
+            report = self.probe.image(self.IMAGE_ID[:12], self.IMAGE_DIGEST,
+                                      self.storage_conf)
+        self.assertFalse(report["present"])
+        self.assertEqual(report["reason"], "image_identity_invalid")
 
 
 if __name__ == "__main__":

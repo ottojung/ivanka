@@ -181,6 +181,21 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         if proof.get("status")=="verified":
             proof["attestation_sha256"]=attestation_digest
     evidence=json.loads((site/"data/assembler-evidence.json").read_text())
+    old_report=json.loads(target.read_text())
+    # Explicit, scoped historical identity migration. The shared-image R001
+    # observation was an Ivanka-image invocation, not a dedicated remap build;
+    # archive it privately and withhold it from the remap roster until a fresh
+    # verified measurement under the exact frozen base image is published.
+    from .remap_legacy_archive import remove_legacy
+    evidence,generated,archived=remove_legacy(evidence,generated)
+    if migrate and archived["samples"]:
+        private=site.parent/"remap-historical-archive"
+        private.mkdir(parents=True,exist_ok=True)
+        stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        (private/f"r001-{stamp}.json").write_text(
+            json.dumps(archived,sort_keys=True,indent=2)+"\n")
+        old_report,_,_=remove_legacy(old_report,{"runs":[]})
+        old=old_report
     generated,_=merge_evidence(generated,evidence)
     if include_workload:
         generated["workload"]=worker_snapshot(synth,physical,images,

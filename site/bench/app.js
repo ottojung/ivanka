@@ -441,7 +441,7 @@ function drawProvenance() {
   const buildLinks=r.tools?.length?
     '<section class="dedicated-builds"><h3>Assembler builds</h3>'+
     '<div class="table-scroll provenance-scroll"><table class="dedicated-table"><thead><tr>'+
-    '<th>Assembler</th><th>Dedicated fork branch</th>'+
+    '<th>Assembler</th><th>Source branch</th>'+
     '<th>Fork source commit</th><th>Immutable image ID</th></tr></thead><tbody>'+
     r.tools.map(name=>{
       const provenance=roster.get(name)?.provenance||{};

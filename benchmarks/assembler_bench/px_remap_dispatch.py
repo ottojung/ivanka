@@ -178,6 +178,9 @@ class RemapDispatch:
     def __call__(self, arm, case, *, reserve_bytes=None):
         if arm["tool_id"] != sched.REMAP_TOOL_ID:
             raise ValueError("remap runner received an ordinary PX arm")
+        if arm.get("image_sha256") == sched.REMAP_OLD_IMAGE_ID:
+            return {"outcome": "deferred",
+                    "blockers": ["old_ivanka_image_forbidden"]}
         alias = arm["alias"]
         if not alias.startswith(("R", "H")):
             return {"outcome": "deferred",

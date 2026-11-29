@@ -34,16 +34,19 @@ REMAP_TOOL_ID = "micall-remap"
 REMAP_REGISTRY_NAME = "remap-scheduling-registry.json"
 REMAP_RECEIPT_DIR = "remap/receipts"
 REMAP_TERMINAL_STATUSES = frozenset(("measured", "failed", "unavailable"))
-# Founder correction 2026-11-29: remap uses the ORIGINAL frozen MiCall BASE
-# image, not a dedicated branch or a separate assembler image, and never an
-# old Ivanka-specific image. The coordinator/image owner must bind the exact
-# base identity and installed source with independent attestations; no digest
-# is hard-coded or invented here.
+# Founder correction 2026-11-29: remap requires the ORIGINAL frozen upstream
+# MiCall BASE image with an INDEPENDENT attestation of its exact identity and
+# installed source. The coordinator/YCFl misidentified da795bbb as that base;
+# it is explicitly FORBIDDEN, as is any image labeled assembler=ivanka or a
+# non-baseline OCI revision. Remap stays DISABLED until a valid contract is
+# supplied; no grant, pilot or receipt is admitted for the old image.
 REMAP_BASE_CONTRACT_SCHEMA = "ivanka.px.remap.frozen-base.v1"
 REMAP_FORBIDDEN_FIELD = "forbidden_image_ids"
-# R001's genuine guarded execution completed and its recovered observation is
-# published in main (1deb3816). The score-recovery record was independently
-# hashed on host; no re-run of this unchanged case is admissible.
+REMAP_OLD_IMAGE_ID = (
+    "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad")
+# R001's private historic receipt and recovery record are preserved as
+# evidence only. Founder correction: R001 must be rerun under the independently
+# attested frozen upstream base; the old image/recovery does NOT skip it.
 REMAP_RECOVERED_RECORD_SHA = "78ff052721499af9c1129d62e14b22d6bce000f8ac7353f4a5b5b33dff64e263"
 SITE_EVIDENCE = (Path(__file__).resolve().parents[2]
                  / "site" / "bench" / "data" / "assembler-evidence.json")
@@ -555,8 +558,13 @@ def verify_remap_receipt_data(receipt, arm):
     image_digest = arm.get("image_sha256")
     expected_digest = arm.get("image_digest") or remap_runner.IMAGE_DIGEST
     wrong_image = (not isinstance(image, dict)
+                   or image.get("id") == REMAP_OLD_IMAGE_ID
+                   or image.get("assembler") == "ivanka"
                    or image.get("id") != image_digest
                    or image.get("digest") != expected_digest
+                   or (image.get("oci_revision") is not None
+                       and image.get("oci_revision")
+                       != arm.get("expected_oci_revision"))
                    or "sha256" in image)
     wrong_source = (not isinstance(source, dict)
                     or source.get("commit") != arm.get("source_commit"))
@@ -610,31 +618,43 @@ def verify_remap_receipt(root, arm):
 
 
 def validate_remap_base_contract(registry):
-    """Fail closed unless exact frozen-base identity/source are attested.
+    """Default-disabled gate for an independently attested frozen base.
 
-    Requires independently verified base image ID + OCI digest, installed
-    MiCall source pin, source attestation digest and an explicit list of
-    forbidden (old Ivanka) image IDs. No dedicated branch, special build or
-    invented digest is part of this contract.
+    Accepts ONLY a distinct exact upstream base image/OCI digest with label
+    assembler != ivanka, baseline OCI revision, installed source pins and an
+    independent attestation digest. Explicitly rejects the misidentified old
+    da795bbb image and any non-baseline/ivanka-labelled revision.
     """
     image = registry.get("image") if isinstance(registry, dict) else None
     contract = (registry.get("base_contract")
                 if isinstance(registry, dict) else None)
+    forbidden = contract.get(REMAP_FORBIDDEN_FIELD) if isinstance(contract, dict) else None
     if (not isinstance(image, dict)
             or not SHA256.fullmatch(str(image.get("sha256") or ""))
+            or image["sha256"] == REMAP_OLD_IMAGE_ID
             or not isinstance(contract, dict)
             or contract.get("schema") != REMAP_BASE_CONTRACT_SCHEMA
-            or not SHA256.fullmatch(str(contract.get("image_digest") or ""))
+            or not isinstance(forbidden, list)
+            or REMAP_OLD_IMAGE_ID not in forbidden
+            or any(not SHA256.fullmatch(str(value or "")) for value in forbidden)
+            or image["sha256"] in forbidden
+            or not SHA256.fullmatch(
+                str(contract.get("upstream_base_image_sha256") or ""))
+            or contract["upstream_base_image_sha256"] == REMAP_OLD_IMAGE_ID
+            or contract["upstream_base_image_sha256"] != image["sha256"]
+            or not SHA256.fullmatch(
+                str(contract.get("upstream_base_oci_digest") or ""))
+            or not HASH40.fullmatch(
+                str(contract.get("upstream_source_commit") or ""))
+            or contract.get("label_assembler") in (None, "ivanka")
+            or not isinstance(contract.get("label_assembler"), str)
+            or contract.get("oci_revision") != contract["upstream_source_commit"]
             or not SHA256.fullmatch(
                 str(contract.get("base_attestation_sha256") or ""))
             or not SHA256.fullmatch(
                 str(contract.get("installed_source_sha256") or ""))
             or not HASH40.fullmatch(
-                str(contract.get("installed_source_commit") or ""))
-            or not isinstance(contract.get(REMAP_FORBIDDEN_FIELD), list)
-            or any(not SHA256.fullmatch(str(value or ""))
-                   for value in contract[REMAP_FORBIDDEN_FIELD])
-            or image["sha256"] in contract[REMAP_FORBIDDEN_FIELD]):
+                str(contract.get("installed_source_commit") or ""))):
         return False
     return True
 
@@ -769,7 +789,9 @@ def remap_candidates(root, case_hashes=None, source=None, site_evidence=None):
                 "cohort_manifest_sha256": cohort_manifest,
                 "source_commit": registry["source_commit"],
                 "image_sha256": registry["image"]["sha256"],
-                "image_digest": registry["base_contract"]["image_digest"],
+                "image_digest": registry["base_contract"]["upstream_base_oci_digest"],
+                "expected_oci_revision":
+                    registry["base_contract"]["upstream_source_commit"],
                 "truth_manifest": str(truth_manifest) if truth_manifest else None,
                 "truth_fasta": str(truth_fasta) if truth_fasta else None,
                 "truth_sha256": truth_sha})

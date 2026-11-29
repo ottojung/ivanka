@@ -268,11 +268,15 @@ class SupervisorTests(unittest.TestCase):
                       "minimum_free_bytes": 32 * 1024 ** 3},
             "base_contract": {
                 "schema": sched.REMAP_BASE_CONTRACT_SCHEMA,
-                "image_digest": "d" * 64,
+                "upstream_base_image_sha256": "b" * 64,
+                "upstream_base_oci_digest": "d" * 64,
+                "upstream_source_commit": "b" * 40,
+                "label_assembler": "micall",
+                "oci_revision": "b" * 40,
                 "base_attestation_sha256": "9" * 64,
                 "installed_source_sha256": "8" * 64,
                 "installed_source_commit": "b" * 40,
-                "forbidden_image_ids": ["a" * 64]},
+                "forbidden_image_ids": [sched.REMAP_OLD_IMAGE_ID, "a" * 64]},
             "acceptance_effect": "none", "enabled": True}
         (self.px / sup.sched.REMAP_REGISTRY_NAME).write_text(
             json.dumps(value, sort_keys=True))
@@ -754,7 +758,8 @@ class RemapDispatchTests(unittest.TestCase):
         self.arm = {"tool_id": sched.REMAP_TOOL_ID, "cohort": "physical",
                     "alias": "R001", "input_sha256": dict(self.hashes),
                     "manifest_sha256": "d" * 64,
-                    "image_sha256": remap_runner.IMAGE_ID,
+                    "image_sha256": "b" * 64,
+                    "image_digest": "sha256:" + "d" * 64,
                     "source_commit": remap_runner.SOURCE_COMMIT}
         self.case = SimpleNamespace(
             alias="R001", cohort="physical", r1=self.r1, r2=self.r2,
@@ -786,8 +791,8 @@ class RemapDispatchTests(unittest.TestCase):
                            "tree": remap_runner.SOURCE_TREE,
                            "sample_py_sha256": remap_runner.SAMPLE_PY_SHA256,
                            "projects_json_sha256": remap_runner.PROJECTS_JSON_SHA256},
-                "image": {"id": remap_runner.IMAGE_ID,
-                          "digest": remap_runner.IMAGE_DIGEST,
+                "image": {"id": "b" * 64,
+                          "digest": "sha256:" + "d" * 64,
                           "reuse": "frozen-clinical-base", "rebuilt": False},
                 "reference": {"panel_sha256": remap_runner.PANEL_SHA256,
                               "panel_role": "post_hoc_scoring_panel_only_never_mounted",
@@ -910,6 +915,19 @@ class RemapDispatchTests(unittest.TestCase):
             self.assertEqual(grant_expiry, expires)
             self.assertLessEqual(auth["expires_at_utc"], expires)
             self.assertGreater(auth["expires_at_utc"], time.time())
+
+    def test_old_ivanka_image_arm_is_deferred_without_dispatch(self):
+        patches = self._patches(admitted=True)
+        with patches[0], patches[1], patches[2]:
+            dispatcher = dispatch.RemapDispatch(
+                self.root, grant_path=self.grant_path, config=self.config,
+                probes=FakeProbes())
+            dispatcher.execute = patches[3][1]
+            report = dispatcher(dict(self.arm, image_sha256=(
+                sched.REMAP_OLD_IMAGE_ID)), self.case)
+        self.assertEqual(report["outcome"], "deferred")
+        self.assertEqual(report["blockers"], ["old_ivanka_image_forbidden"])
+        self.assertEqual(patches[3][0], [])
 
     def test_expired_grant_defers_without_dispatch(self):
         patches = self._patches(admitted=True)

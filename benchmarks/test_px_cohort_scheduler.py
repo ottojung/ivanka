@@ -283,11 +283,15 @@ class PlannerTests(unittest.TestCase):
                       "minimum_free_bytes": 32 * 1024 ** 3},
             "base_contract": {
                 "schema": sched.REMAP_BASE_CONTRACT_SCHEMA,
-                "image_digest": "d" * 64,
+                "upstream_base_image_sha256": "b" * 64,
+                "upstream_base_oci_digest": "d" * 64,
+                "upstream_source_commit": "b" * 40,
+                "label_assembler": "micall",
+                "oci_revision": "b" * 40,
                 "base_attestation_sha256": "9" * 64,
                 "installed_source_sha256": "8" * 64,
                 "installed_source_commit": "b" * 40,
-                "forbidden_image_ids": ["a" * 64]},
+                "forbidden_image_ids": [sched.REMAP_OLD_IMAGE_ID, "a" * 64]},
             "acceptance_effect": "none",
             "enabled": True,
         }
@@ -373,7 +377,9 @@ class PlannerTests(unittest.TestCase):
         path = sched.remap_receipt_path(self.px, "R001")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(receipt))
-        self.assertIsNotNone(sched.verify_remap_receipt(self.px, arm))
+        # Historic receipt and the misidentified old image are NOT admitted
+        # under the new independently attested base contract.
+        self.assertIsNone(sched.verify_remap_receipt(self.px, arm))
         receipt["inputs"]["original_input_binding"]["source_verified"] = False
         receipt["receipt_sha256"] = remap_runner.digest(
             {k: v for k, v in receipt.items() if k != "receipt_sha256"})
@@ -430,6 +436,24 @@ class PlannerTests(unittest.TestCase):
         path.write_text(json.dumps(bad))
         self.assertFalse(sched.verified_remap_recovery("R001", path))
         self.assertFalse(sched.verified_remap_recovery("R002"))
+
+    def test_old_ivanka_image_and_nonbaseline_labels_are_rejected(self):
+        self._remap_registry()
+        path = self.px / sched.REMAP_REGISTRY_NAME
+        for mutation in (
+                lambda r: (r.update(image=dict(r["image"],
+                                               sha256=sched.REMAP_OLD_IMAGE_ID)),
+                           r["base_contract"].update(
+                               upstream_base_image_sha256=sched.REMAP_OLD_IMAGE_ID)),
+                lambda r: r["base_contract"].update(label_assembler="ivanka"),
+                lambda r: r["base_contract"].update(oci_revision="a" * 40)):
+            self._remap_registry()
+            registry = json.loads(path.read_text())
+            mutation(registry)
+            path.write_text(json.dumps(registry))
+            plan = sched.build_plan(self.promoted_registry(), self.source(),
+                                    self.px)
+            self.assertEqual(plan["remap_arms"], [])
 
     def test_frozen_base_contract_blocks_old_ivanka_image_and_missing_proof(self):
         self._remap_registry()

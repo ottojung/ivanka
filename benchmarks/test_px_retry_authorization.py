@@ -444,11 +444,31 @@ class SupervisorRetryTests(unittest.TestCase):
             self.arm["tool_id"] + "-" + self.arm["alias"] + ".attempt-002")
         archive.mkdir(parents=True)
         (archive / "conseq.csv").write_bytes(b"preserved\n")
+        (output / "partial.log").write_bytes(b"ambiguous retry evidence")
         calls = []
         with self.assertRaisesRegex(ValueError, "already preserved"):
             self.start(self.success_runner(calls))
         self.assertEqual(calls, [])
         self.assertEqual((archive / "conseq.csv").read_bytes(), b"preserved\n")
+        self.assertEqual((output / "partial.log").read_bytes(), b"ambiguous retry evidence")
+        self.assertIsNotNone(authz.verify(self.px, self.arm))
+
+    def test_interrupted_empty_output_resumes_authorized_retry(self):
+        self.exhausted()
+        authz.authorize(self.px, self.arm)
+        output = self.px / "outputs" / (self.arm["tool_id"] + "-" + self.arm["alias"])
+        output.mkdir(parents=True)
+        archive = self.px / "outputs" / "attempts" / (
+            output.name + ".attempt-002")
+        archive.mkdir(parents=True)
+        (archive / "conseq.csv").write_bytes(b"preserved\n")
+        calls, seen = [], []
+        self.start(self.success_runner(calls, seen))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(seen[0], [])
+        self.assertEqual((archive / "conseq.csv").read_bytes(), b"preserved\n")
+        self.assertEqual(sched.verify_receipt(self.px, self.arm)["attempt"], 3)
+        self.assertIsNotNone(authz.verify_spent(self.px, self.arm))
 
 
 class GuardPinAndDigestTests(unittest.TestCase):

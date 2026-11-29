@@ -992,14 +992,36 @@ class LiveCLIIntegrationTests(unittest.TestCase):
                 def start(self, *, armed=False):
                     return {"status": "test"}
 
+            sentinel_source = object()
+            real_is_file, real_read_bytes, real_open = (
+                Path.is_file, Path.read_bytes, Path.open)
+
+            def guarded(method, real):
+                def check(path, *args, **kwargs):
+                    if "/workspace" in str(path):
+                        raise AssertionError("host /workspace access in hermetic CLI test")
+                    return real(path, *args, **kwargs)
+                return check
+
             with (patch("sys.argv", argv),
+                  # Patch the exact module object that main() calls, not a
+                  # sibling import: load_cohort otherwise reads frozen host
+                  # cohort files under /workspace.
+                  patch.object(px_execution, "load_cohort",
+                               return_value=sentinel_source),
                   patch.object(px_execution.exploratory_policy, "checked",
                                return_value={"storage_baseline_sha256": "a" * 64,
                                              "policy": {}}),
                   patch.object(px_execution, "checked_baseline",
                                return_value=root / "baseline.json"),
                   patch.object(px_execution.sup, "BackgroundSupervisor",
-                               FakeSupervisor)):
+                               FakeSupervisor),
+                  # Tripwire: any host /workspace read during main() fails.
+                  patch.object(Path, "is_file",
+                               guarded("is_file", real_is_file)),
+                  patch.object(Path, "read_bytes",
+                               guarded("read_bytes", real_read_bytes)),
+                  patch.object(Path, "open", guarded("open", real_open))):
                 px_execution.main()
             runner = captured.get("remap_runner")
             self.assertIsInstance(runner, dispatch.RemapDispatch)

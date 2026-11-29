@@ -604,10 +604,10 @@ class RealGuardedExecutionTests(unittest.TestCase):
             return {"ready": True, "identity_bound": True,
                     "pid_ns": 4242, "starttime": 111}
 
-        record = {"starttime": 111, "pid_ns": 4242, "rss": 3_000_000_000,
-                  "cmdline_sha": "c" * 64}
-        controller = {"starttime": 999, "pid_ns": 777, "rss": 1024,
-                      "cmdline_sha": "d" * 64}
+        record = {"pid": 4242, "starttime": 111, "pid_ns": 4242,
+                  "rss": 3_000_000_000, "cmdline_sha": "c" * 64}
+        controller = {"pid": 777, "starttime": 999, "pid_ns": 777,
+                      "rss": 1024, "cmdline_sha": "d" * 64}
 
         class FakeProc:
             def __init__(self): self.polls = 0
@@ -681,10 +681,10 @@ class RealGuardedExecutionTests(unittest.TestCase):
             Path(cidfile).write_text(cid + "\n")
             return FakeProc()
 
-        record = {"starttime": 111, "pid_ns": 4242, "rss": 3_000_000_000,
-                  "cmdline_sha": "c" * 64}
-        controller = {"starttime": 999, "pid_ns": 777, "rss": 1024,
-                      "cmdline_sha": "d" * 64}
+        record = {"pid": 4242, "starttime": 111, "pid_ns": 4242,
+                  "rss": 3_000_000_000, "cmdline_sha": "c" * 64}
+        controller = {"pid": 777, "starttime": 999, "pid_ns": 777,
+                      "rss": 1024, "cmdline_sha": "d" * 64}
 
         with (patch.object(gexec.binding, "inspect_pid", return_value=4242),
               patch.object(gexec.proc, "snapshot",

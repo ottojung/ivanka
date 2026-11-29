@@ -2,11 +2,24 @@
 
 This is a **live status layer** over the founder-ordered
 [2026-11-21 workplan](ordered-work-20261121.md). It records the present state
-of the alpha.7/P0 transition, the running 464-case P1 candidate and the
-founder-directed removal of the PX incremental ceiling. It does **not** waive,
+of the alpha.7/P0 transition, the sealed 464-case P1 candidate readback and
+the founder-directed removal of the PX incremental ceiling. It does **not** waive,
 rewrite or delete
 any frozen policy, historical result, receipt or acceptance threshold; the
 earlier workplan sections remain on record.
+
+> **Intent 018 reconciliation (November 29, 2026).**
+> [Intent 018](../intents/018-no-free-space-admission.md) is binding and
+> supersedes every earlier free-space reserve, floor or threshold in this
+> status layer and in the ordered workplan — including the 32 GiB shared free
+> floor and the 34,359,738,368 B figure in the historical PR #459 registry
+> below. Those numbers remain on record as evidence for their policy versions;
+> they are not active admission gates. No benchmark case, cohort, required
+> image build, retry or watchdog may query available space. Independent
+> scratch cleanup, source/image identity, exclusive-worker ownership, CPU/RAM
+> and wall-time rules, and explicit handling of real I/O errors remain.
+> Scheduling follows **P1 first claim with PX and remap continuously
+> backfilling** ([P1 fast-loop priority](p1-fast-loop-priority-20261128.md)).
 
 ## 1. Releases and source pins
 
@@ -18,7 +31,8 @@ earlier workplan sections remain on record.
   `7dbdbaefb1155f634a760034287cc9d480099bf9` ("Explore default Rust
   seed-novelty output without changing MiCall adapter"). A tag is a source
   marker, not a release and not a qualification claim.
-- The **live P1 candidate** is a separate, later source/OCI version:
+- The **464-case P1 candidate (sealed readback)** is a separate, later
+  source/OCI version:
   source `12d8c72f01f305b7f81db26193ec5fc213ba55bf`, candidate image
   `6fba70953664b95c3357c65d80fa56f0563962d0ff0112fa97e43ddd10a70971`.
   Alpha.7 physical evidence is kept separate and is not reused as a P1 pass.
@@ -39,44 +53,76 @@ seven-image manifest SHA256
 `9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f` is
 unchanged.
 
-## 3. P1 — 464-case candidate: running, not complete
+## 3. P1 — 464-case candidate: sealed readback, not qualified
 
-- Live root: `/workspace/ivanka-p1-full464-12d8c72-20261124`, candidate source
-  and image as above, single shared worker under the operator's s6 supervisor.
-  At **18:05Z the result log held 455/464 rows** (last family `ultradeep`);
-  the cohort had **not** finished and no final readback had been run.
+**Sealed/completed readback (dated by durable candidate artifacts, readback
+reviewed November 29, 2026; not recomputed).** The exact candidate root
+`/workspace/ivanka-p1-full464-12d8c72-20261124` has a sealed readback:
+`evaluation.json` (`ivanka.p1.synthetic-candidate-evaluation.v1`) reports
+`cases=464`, `pass=false`, `qualification_claim=NONE` and
+`status=ATTEMPTED_NOT_QUALIFIED`. `attempt_summary.json`
+(`ivanka.p1.full464.candidate-controller.v1`) separately reports
+`cases_attempted=464`, `evaluation_pass=false`, `qualified=false`,
+`status=ATTEMPTED_NOT_QUALIFIED` and result SHA256
+`903ff012e4e35b0bc7b83c147c56f8ff3c5adc017d188a4679438c7e16eea10d`. The
+existing durable readback summary
+(`docs/bench/diagnostics/p1-full464-readback-summary-20261126.json`) records
+the same decision and pins candidate commit
+`12d8c72f01f305b7f81db26193ec5fc213ba55bf` / image
+`6fba70953664b95c3357c65d80fa56f0563962d0ff0112fa97e43ddd10a70971`. This is a
+completed evaluation outcome, **not qualification and not a clinical claim**.
+
+The sealed readback records floor deficits and non-positive all-r Ψ status
+against available rivals (see the durable readback summary for exact per-family
+and per-rival detail). Low depth remains a shared downstream limit, not an
+assembler-only defect: frozen MiCall `CONSENSUS_MIN_COVERAGE=100` makes a
+final MAX consensus impossible at the available per-position depth even when
+native Ivanka emits perfect contigs at 24x. The 276-file mirrored evidence
+manifest `d79e95f0a4933458e110317c1b8d5bc850697300452695e92a9abdaec04a5e53` and
+report `b2784c93…` are preserved; MiCall was not touched.
+
+Active drafts at the November 24 snapshot: **PR #455** (open DRAFT, head
+`c24fc792…`, with PR #456's F1/F2 fix and the immutable readback evaluator
+integrated) and **PR #458** (open DRAFT, head `f61d88e…`, exact-head
+Rust+Python CI green). Neither is merged or qualified. PR #456 was merged into
+the #455 branch, not main.
+
+### Historical interim snapshot (November 24, 2026, preserved)
+
+The following is preserved as a dated interim snapshot, not the current live
+status:
+
+- Live root at that time: `/workspace/ivanka-p1-full464-12d8c72-20261124`,
+  candidate source and image as above, single shared worker under the
+  operator's s6 supervisor. At **18:05Z the result log held 455/464 rows**
+  (last family `ultradeep`); the cohort had **not** finished and no final
+  readback had been run at that point.
 - Interim readback reported at 438/464 (17:21Z): 422 successes, the same
   16/16 low-depth failures, and 25 combined best-available floor misses
   (14 `pcr_jackpot`, 4 `coverage_hole`, 4 `complex_mixture`, 2
   `minority_30pct`, 1 `equal_strains`). Relative to the frozen candidate at
   that point: 65 improvements, 2 regressions, mean score +372.63 points but
-  mean runtime +6.70 s over 422 paired cases. These are **diagnostics, not a
+  mean runtime +6.70 s over 422 paired cases. These were **diagnostics, not a
   final verdict**.
-- Low depth is a shared downstream limit, not an assembler-only defect:
-  frozen MiCall `CONSENSUS_MIN_COVERAGE=100` makes a final MAX consensus
-  impossible at the available per-position depth even when native Ivanka
-  emits perfect contigs at 24x. The 276-file mirrored evidence manifest
-  `d79e95f0a4933458e110317c1b8d5bc850697300452695e92a9abdaec04a5e53` and
-  report `b2784c93…` are preserved; MiCall was not touched.
-- Active drafts: **PR #455** (open DRAFT, head `c24fc792…`, with PR #456's
-  F1/F2 fix and the immutable readback evaluator integrated) and **PR #458**
-  (open DRAFT, head `f61d88e…`, exact-head Rust+Python CI green). Neither is
-  merged or qualified. PR #456 was merged into the #455 branch, not main.
 
-**Gate (founder 17:58Z):** no final P1 evaluation, integrated pilot, merge or
-new full cohort until (a) the 464 results are sealed with receipts, (b) the
-readback evaluator is run read-only on the final root, and (c) the P1 owner
-gives the go. Then sequence independent final evaluation, a separately
-namespaced PR #458 coverage-hole pilot with control families and P0
-regression check, and byte-equivalent runtime evidence.
+**Historical gate (founder 17:58Z, November 24):** no final P1 evaluation,
+integrated pilot, merge or new full cohort until (a) the 464 results are
+sealed with receipts, (b) the readback evaluator is run read-only on the
+final root, and (c) the P1 owner gives the go. Then sequence independent
+final evaluation, a separately namespaced PR #458 coverage-hole pilot with
+control families and P0 regression check, and byte-equivalent runtime
+evidence.
 
 ## 4. PX — ten nonqualifying tools: no incremental ceiling
 
 - The founder ordered the project-specific incremental ceiling **removed** at
   23:15Z on November 24, 2026 (superseding the earlier 8 GiB then 20 GiB
-  ceilings). Real incremental usage is still measured fail-closed and reserved
-  per arm, but no project size cap is applied. The **32 GiB shared free floor,
-  one worker, 2400 s per case and 4 GB observed memory are unchanged**. Earlier
+  ceilings). Before Intent 018, real incremental usage was measured fail-closed
+  and reserved per arm, but no project size cap was applied; that reservation
+  behavior is **historical pre-Intent018 policy, not an active gate**. Under
+  Intent 018 no free-space floor or admission/reservation threshold applies at
+  all; the **one worker, 2400 s per case and 4 GB observed memory limits are
+  unchanged**. Earlier
   8 GiB and 20 GiB registries, receipts and measurements remain valid historical
   evidence for their policy versions and are never rewritten; the obsolete
   `total_incremental_storage_bytes` field is ignored when present.
@@ -84,6 +130,8 @@ regression check, and byte-equivalent runtime evidence.
   `/workspace/ivanka-px-budget20-20261124` with registry
   `private-frozen-ten-pilot-registry-20gib-20261124.json`: 21,474,836,480 B
   incremental, 34,359,738,368 B free floor, one worker, 2400 s, 4 GB.
+  These are **historical registry measurements**; under Intent 018 the free
+  floor is not applied and the registry is not rewritten.
 - Cleanup source is merged on main: PR #449 (terminal scratch retirement),
   PR #457 (PX verified terminal retention), PR #461 (per-job TMPDIR cleanup)
   and PR #462 (P1 proven-dead failure retirement). Staged SOAPdenovo2

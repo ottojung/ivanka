@@ -1196,5 +1196,101 @@ class LiveCLIIntegrationTests(unittest.TestCase):
             self.assertEqual(runner.grant_path, panel)
 
 
+class PriorityTierTests(unittest.TestCase):
+    """Founder tier: SAVAGE/remap/Unicycler equal below P1, least-completed first."""
+
+    @staticmethod
+    def _arm(tool, alias="PX-R001", cohort="physical"):
+        return {"tool_id": tool, "cohort": cohort, "alias": alias,
+                "source_commit": "a" * 40, "adapter_commit": "a" * 40,
+                "image_sha256": "b" * 64,
+                "input_sha256": {"R1": "a" * 64, "R2": "b" * 64}}
+
+    @staticmethod
+    def _plan(accepted=(), tools=("skesa", "minia")):
+        return {"tools": list(tools), "accepted_ids": list(accepted)}
+
+    def _ordered(self, plan, pending):
+        wrapped = sup._Pending(pending)
+        wrapped.remap_state = {}
+        return list(sup.balanced_pending(plan, wrapped))
+
+    def test_missing_savage_and_denied_remap_do_not_block_unicycler(self):
+        pending = [self._arm("unicycler"), self._arm("skesa")]
+        ordered = self._ordered(self._plan(), pending)
+        self.assertEqual([a["tool_id"] for a in ordered],
+                         ["unicycler", "skesa"])
+
+    def test_denied_remap_and_unicycler_runnable_serve_savage_first(self):
+        pending = [self._arm("unicycler"), self._arm("savage-denovo"),
+                   self._arm("minia")]
+        ordered = self._ordered(self._plan(), pending)
+        self.assertEqual([a["tool_id"] for a in ordered[:2]],
+                         ["savage-denovo", "unicycler"])
+        self.assertEqual(ordered[2]["tool_id"], "minia")
+
+    def test_least_completed_eligible_tool_is_served_first(self):
+        accepted = ["savage-denovo-physical-PX-R001"] * 3
+        pending = [self._arm("savage-denovo"), self._arm(sched.REMAP_TOOL_ID),
+                   self._arm("unicycler"), self._arm("skesa")]
+        ordered = self._ordered(self._plan(accepted), pending)
+        self.assertEqual([a["tool_id"] for a in ordered[:3]],
+                         [sched.REMAP_TOOL_ID, "unicycler", "savage-denovo"])
+
+    def test_tie_fairness_rotates_across_three_tier_tools(self):
+        pending = [self._arm(tool, "PX-R00%d" % i)
+                   for i, tool in enumerate(sup.PRIORITY_TIER, 1)]
+        pending.append(self._arm("skesa"))
+        ordered = self._ordered(self._plan(), pending)
+        self.assertEqual([a["tool_id"] for a in ordered[:3]],
+                         list(sup.PRIORITY_TIER))
+        self.assertEqual(ordered[3]["tool_id"], "skesa")
+
+    def test_normal_fallback_preserves_original_ordinary_order(self):
+        pending = [self._arm("skesa", "PX-R001"),
+                   self._arm("minia", "PX-R001"),
+                   self._arm("skesa", "PX-R002"),
+                   self._arm("minia", "PX-R002"),
+                   self._arm("skesa", "PX-H001", "synthetic"),
+                   self._arm("minia", "PX-H001", "synthetic")]
+        ordered = self._ordered(self._plan(), pending)
+        self.assertEqual([(a["tool_id"], a["alias"], a["cohort"])
+                          for a in ordered],
+                         [("skesa", "PX-R001", "physical"),
+                          ("minia", "PX-R001", "physical"),
+                          ("skesa", "PX-R002", "physical"),
+                          ("minia", "PX-R002", "physical"),
+                          ("skesa", "PX-H001", "synthetic"),
+                          ("minia", "PX-H001", "synthetic")])
+
+    def test_physical_before_synthetic_within_each_tier_tool(self):
+        pending = [self._arm("unicycler", "PX-H001", "synthetic"),
+                   self._arm("unicycler", "PX-R001", "physical"),
+                   self._arm("savage-denovo", "PX-H001", "synthetic"),
+                   self._arm("savage-denovo", "PX-R001", "physical")]
+        ordered = self._ordered(self._plan(), pending)
+        by_tool = {}
+        for arm in ordered:
+            by_tool.setdefault(arm["tool_id"], []).append(arm["alias"])
+        self.assertEqual(by_tool["unicycler"], ["PX-R001", "PX-H001"])
+        self.assertEqual(by_tool["savage-denovo"], ["PX-R001", "PX-H001"])
+
+    def test_denied_remap_deferral_cannot_busy_loop(self):
+        pending = [self._arm(sched.REMAP_TOOL_ID), self._arm("skesa")]
+        wrapped = sup._Pending(pending)
+        wrapped.remap_state = {}
+        generator = sup.balanced_pending(self._plan(), wrapped)
+        first = next(generator)
+        self.assertEqual(first["tool_id"], sched.REMAP_TOOL_ID)
+        wrapped.remap_state["feedback"] = (first, "deferred")
+        second = next(generator)
+        self.assertEqual(second["tool_id"], "skesa")
+        rest = list(generator)
+        self.assertEqual([a["tool_id"] for a in rest],
+                         [sched.REMAP_TOOL_ID])
+        self.assertEqual(len(rest), 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()

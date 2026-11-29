@@ -77,6 +77,31 @@ class LegacyResourceAttributionTests(unittest.TestCase):
                                    "reason": "observed_rss_limit"}),
                          "observed_rss_limit")
 
+    def test_actual_argv_attributes_silent_termination(self):
+        self.bind()
+        self.guard_event()
+        self.log.write_text("MiCall processing completed assembly; no read paths logged")
+        argv = ["podman", "run", "image", "micall", "analyze", "sample",
+                "/reads/S_L001_R1_001.fastq.gz", "/reads/S_L001_R2_001.fastq.gz",
+                "/results", "--denovo", "--keep_scratch", "--all_projects"]
+        self.assertIsNone(self.probe())
+        self.assertEqual(self.probe(argv=argv), "observed_rss_limit")
+        wrong = list(argv)
+        wrong[-5] = "/reads/OTHER_L001_R2_001.fastq.gz"
+        self.assertIsNone(self.probe(argv=wrong))
+        self.assertIsNone(self.probe(argv=argv[:-1]))
+        self.guard.write_text("")
+        self.guard_event(at=self.start - 0.5)
+        self.assertIsNone(self.probe(argv=argv))
+
+    def test_synthetic_exact_read_pair(self):
+        argv = ["micall", "analyze", "sample", "/reads/R1.fastq.gz",
+                "/reads/R2.fastq.gz", "/results", "--denovo", "--keep_scratch",
+                "--all_projects"]
+        self.assertEqual(len(legacy_resource.command_hashes_from_argv(argv)), 3)
+        self.assertFalse(legacy_resource.command_hashes_from_argv(
+            argv[:-1] + ["--other"]))
+
     def test_resource_stop_is_not_recoverable_infrastructure(self):
         self.assertNotIn("observed_rss_limit",
                          sched.INFRASTRUCTURE_FAILURE_REASONS)

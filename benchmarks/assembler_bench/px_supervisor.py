@@ -21,6 +21,7 @@ HANDOFF_SCHEMA = "ivanka.px.supervisor.handoff.v1"
 PX_BOARD = "V9roZ0y80gjXs7WrOCgNbH-moral"
 IMAGE_AGENT = "1D79tewyrbAaSBjpKyQzmY-curtis"
 STOP_FILE = "STOP"
+PRIORITY_PX_TOOLS = frozenset(("savage-denovo", "micall-remap", "unicycler"))
 
 
 class HandoffRequired(Exception):
@@ -90,25 +91,27 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
 
 
 def balanced_pending(plan, pending):
-    """Dispatch least-complete tools first, without changing plan identity.
+    """Prioritize lagging named PX methods; preserve receipt-authoritative plan.
 
-    Pending is the receipt-authoritative result of resume(). All tools in
-    a cohort share the same denominator. Count accepted terminal arms as
-    expected minus pending; a retryable infrastructure failure stays pending.
-    Keep canonical alias order within each tool and registry order for ties.
-    The original plan (including its digest) is never modified.
+    The priority tier is exhausted before ordinary PX. Within either tier,
+    physical precedes synthetic and tools catch up by remaining count.
+    Only admitted pending arms are considered: an unavailable priority image
+    has no queue and cannot prevent ordinary PX from running. P1 STOP checks
+    remain in the supervisor and are not bypassed by either tier.
     """
     tools = plan["tools"]
-    for cohort in sched.COHORTS:
-        queues = {tool: deque() for tool in tools}
-        for arm in pending:
-            if arm["cohort"] == cohort:
-                queues[arm["tool_id"]].append(arm)
-        while any(queues.values()):
-            # Larger remaining count means fewer finished arms. max() keeps
-            # the first registry-order tool on equal counts.
-            tool = max(tools, key=lambda name: len(queues[name]))
-            yield queues[tool].popleft()
+    for priority in (True, False):
+        tier = [tool for tool in tools if (tool in PRIORITY_PX_TOOLS) == priority]
+        for cohort in sched.COHORTS:
+            queues = {tool: deque() for tool in tier}
+            for arm in pending:
+                if arm["cohort"] == cohort and arm["tool_id"] in queues:
+                    queues[arm["tool_id"]].append(arm)
+            while any(queues.values()):
+                # Equal denominators within each cohort: more remaining
+                # arms means fewer accepted results. Registry order breaks ties.
+                tool = max(tier, key=lambda name: len(queues[name]))
+                yield queues[tool].popleft()
 
 
 class BackgroundSupervisor:

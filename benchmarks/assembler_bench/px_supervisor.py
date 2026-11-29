@@ -315,16 +315,24 @@ class BackgroundSupervisor:
 
     def _preserve_attempt(self, arm, attempt):
         output = self.root / "outputs" / (arm["tool_id"] + "-" + arm["alias"])
+        archive = (self.root / "outputs" / "attempts"
+                   / (arm["tool_id"] + "-" + arm["alias"]
+                      + f".attempt-{attempt:03d}"))
+        if output.is_symlink() or archive.is_symlink() or archive.parent.is_symlink():
+            raise ValueError("attempt output or archive is a symbolic link")
+        if archive.exists() and not archive.is_dir():
+            raise ValueError("preserved attempt is not a directory")
         if not output.exists():
             return
         if not output.is_dir():
             raise ValueError("canonical output is not a directory")
-        archive = (self.root / "outputs" / "attempts"
-                   / (arm["tool_id"] + "-" + arm["alias"]
-                      + f".attempt-{attempt:03d}"))
         if archive.exists():
-            # A preserved archive alongside a live output directory is an
-            # interrupted retry; moving one over the other would mix attempts.
+            # The previous dispatch may have already archived the failed
+            # attempt and then recreated an empty canonical directory before
+            # admission/spawn failed. Reuse ONLY that empty directory. Neither
+            # path is modified; any actual bytes remain an ambiguous conflict.
+            if not any(output.iterdir()):
+                return
             raise ValueError("attempt output already preserved")
         archive.parent.mkdir(parents=True, exist_ok=True)
         output.rename(archive)

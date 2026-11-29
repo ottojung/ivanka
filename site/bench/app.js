@@ -456,13 +456,11 @@ function drawProvenance() {
       const adapter=provenance.adapter_commit||provenance.source_commit;
       const build=builds[name];
       const item=inventory[name]||{
-        source_branch:provenance.source_branch||build?.source_branch,
-        source_commit:adapter||build?.adapter_commit,
-        source_url:provenance.source_url||build?.source_url||
-          (/^[a-f0-9]{40}$/.test(adapter||"")?
-            "https://github.com/ottojung/MiCall/tree/"+adapter:null),
-        image_sha256:provenance.image_sha256||r.images?.[name]||
-          build?.image_sha256
+        source_branch:provenance.source_branch,
+        source_commit:adapter,
+        source_url:provenance.source_url||(/^[a-f0-9]{40}$/.test(adapter||"")?
+          "https://github.com/ottojung/MiCall/tree/"+adapter:null),
+        image_sha256:provenance.image_sha256||r.images?.[name]
       };
       const branch=item.source_branch||(inventory[name]?
         "Common source commit (not dedicated)":"—");

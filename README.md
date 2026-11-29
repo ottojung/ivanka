@@ -27,8 +27,14 @@ to any frozen evidence or acceptance rule. The newest tag is
 `v0.1.0-alpha.7` (`7dbdbaef…`, a source marker); the only published release
 remains v0.1.0-alpha.4. The physical 198-case **original-IVA gate passed**
 (`ORIGINAL_IVA_GATE_PASS`), but expanded seven-way qualification and clinical
-validation remain **NOT PASSED**, and the live 464-case run is **not complete**
-— no final result or qualification claim is made here.
+validation remain **NOT PASSED**. The 464-case P1 candidate
+(`12d8c72f01f305b7f81db26193ec5fc213ba55bf`, image
+`6fba70953664b95c3357c65d80fa56f0563962d0ff0112fa97e43ddd10a70971`) is now a
+**sealed, completed readback** (`evaluation.json` / `attempt_summary.json`:
+464 attempts, `status=ATTEMPTED_NOT_QUALIFIED`, `pass=false`,
+`qualified=false`, `qualification_claim=NONE`; read from the existing durable
+candidate artifacts, not recomputed). This is an evaluation outcome, **not** a
+qualification or clinical claim.
 
 ## Benchmarked milestone: [v0.1.0-alpha.4](https://github.com/ottojung/ivanka/releases/tag/v0.1.0-alpha.4) (published release)
 
@@ -38,7 +44,7 @@ The complete **198 physical + 464 synthetic × seven-assembler** benchmark is te
 
 ## Current development order (November 21, 2026; status updated November 24)
 
-Follow the [founder-ordered benchmark workplan](docs/bench/ordered-work-20261121.md): **P0 physical checks**, then **P1 synthetic checks**, with **ten additional nonqualifying assemblers (PX) in parallel**; then **P2 physical diagnostic improvement**, and **P3 existing-comparator repairs last**. The ten experimental tools cannot change the frozen seven-way release gate. Physical Ivanka/IVA already passes, but the seven-way gate remains failing until all authentic original-arm failure dependencies are resolved. As recorded on November 24, the P0 original-IVA gate had passed independently and the project-specific PX incremental ceiling was removed; under [Intent 018](docs/intents/018-no-free-space-admission.md) there is no free-space floor or admission threshold at all. The exclusive single-worker rule, source identity, CPU/RAM/wall-time limits and immutable evidence remain. **P1 has first claim on the worker, with PX and reference-based remap continuously backfilling whenever P1 has no ready execution request** ([P1 fast-loop priority](docs/bench/p1-fast-loop-priority-20261128.md)). Cohorts remain the current **198 physical + 464 synthetic** cases. See [current workplan status](docs/bench/current-workplan-20261124.md) for dated pins, PR heads and ownership.
+Follow the [founder-ordered benchmark workplan](docs/bench/ordered-work-20261121.md): **P0 physical checks**, then **P1 synthetic checks**, with **ten additional nonqualifying assemblers (PX) in parallel**; then **P2 physical diagnostic improvement**, and **P3 existing-comparator repairs last**. The ten experimental tools cannot change the frozen seven-way release gate. Physical Ivanka/IVA already passes, but the seven-way gate remains failing until all authentic original-arm failure dependencies are resolved. As recorded on November 24, the P0 original-IVA gate had passed independently and the project-specific PX incremental ceiling was removed; under [Intent 018](docs/intents/018-no-free-space-admission.md) there is no free-space floor or admission threshold at all. The exclusive single-worker rule, source identity, CPU/RAM/wall-time limits and immutable evidence remain. **P1 has first claim on the worker, with PX and reference-based remap continuously backfilling whenever P1 has no ready execution request** ([P1 fast-loop priority](docs/bench/p1-fast-loop-priority-20261128.md)). The sealed 464-case P1 candidate readback is `ATTEMPTED_NOT_QUALIFIED` (no qualification/clinical claim); P1 scientific/qualification work continues through the normal gated process. Cohorts remain the current **198 physical + 464 synthetic** cases. See [current workplan status](docs/bench/current-workplan-20261124.md) for dated pins, PR heads and ownership.
 
 ## MiCall base is frozen — no clinical MiCall fixes
 

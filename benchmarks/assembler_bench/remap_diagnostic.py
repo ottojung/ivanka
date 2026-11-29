@@ -241,8 +241,8 @@ def default_roster_entry():
         "status": "pending",
         "provenance": {
             "source_commit": FROZEN_SOURCE_COMMIT,
-            "source_branch": FROZEN_SOURCE_COMMIT,
-            "source_url": ("https://github.com/ottojung/MiCall/tree/"
+            "source_branch": "master",
+            "source_url": ("https://github.com/cfe-lab/MiCall/tree/"
                            + FROZEN_SOURCE_COMMIT),
         },
         "cases": [],

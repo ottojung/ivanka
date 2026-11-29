@@ -101,22 +101,22 @@ class _Pending(list):
 
 
 def balanced_pending(plan, pending):
-    """P1 is outside PX; priority PX tier first, then ordinary PX.
+    """Fair catch-up within a cohort; priority only breaks parity ties.
 
-    Uses PR613's ``PRIORITY_PX_TOOLS`` policy: the named tier (SAVAGE denovo,
-    MiCall remap, Unicycler) is exhausted before ordinary PX, physical cases
-    precede synthetic, and the tool with the most remaining cases (least
-    completed, equal denominators) is served next with registry-order tie
-    breaks. An unavailable or grant-denied tier tool has no queue and cannot
-    starve its peers or cause a busy loop.
+    PR615 policy: choose the eligible method with the most remaining cases in
+    the cohort (equal denominators -> least completed), break parity ties in
+    favour of SAVAGE, MiCall remap and Unicycler, and keep physical before
+    synthetic. Priority never monopolises the worker after parity, so ordinary
+    methods resume and no tool is starved. P1 STOP checks stay in the
+    supervisor. An unavailable or grant-denied method has no eligible queue
+    and cannot block its peers.
 
-    Remap deferrals are bounded between actual completed arms, not for the
-    supervisor process lifetime. A deferred remap alias is excluded only until
-    a different eligible arm actually completes; after that real completion the
-    per-boundary deferral set is cleared and remap is retried if eligible.
-    Denied remap with runnable SAVAGE/Unicycler never yields ordinary minia
-    before those eligible tier peers. If no work is possible, return without
-    busy looping.
+    Remap deferrals are bounded between real completed arms, not for the
+    process lifetime. A deferred remap alias is excluded only until a different
+    eligible arm actually completes; after that progress the boundary is
+    cleared and remap is reconsidered. Denied remap with runnable
+    SAVAGE/Unicycler therefore serves an eligible tier peer at parity before
+    ordinary PX. If no work is possible, return without busy looping.
     """
     state = getattr(pending, "remap_state", None)
     if state is None:
@@ -129,98 +129,68 @@ def balanced_pending(plan, pending):
     requeued = state.setdefault("remap_requeued", [])
     state.setdefault("boundary_retries", 0)
     state.setdefault("remap_boundary_blocked", False)
-    counts = state.setdefault("completed_by_tool", {})
-    for tool in PRIORITY_ORDER:
-        counts.setdefault(tool, 0)
-    if not state.setdefault("counts_seeded", False):
-        for ident in plan.get("accepted_ids", []):
-            for tool in PRIORITY_ORDER:
-                if ident.startswith(tool + "-"):
-                    counts[tool] += 1
-        state["counts_seeded"] = True
 
-    tier_tools = [tool for tool in plan["tools"]
-                  if tool in PRIORITY_PX_TOOLS]
+    tools = list(plan["tools"])
     for tool in PRIORITY_ORDER:
-        if tool not in tier_tools:
-            tier_tools.append(tool)
-    ordinary_tools = [tool for tool in plan["tools"]
-                      if tool not in PRIORITY_PX_TOOLS]
-    tier_pool = [arm for arm in requeued]
-    known_ids = {id(arm) for arm in tier_pool}
-    tier_pool.extend(arm for arm in pending
-                     if arm["tool_id"] in PRIORITY_PX_TOOLS
-                     and id(arm) not in known_ids)
-    ordinary_pool = list(pending)
+        if tool not in tools:
+            tools.append(tool)
+    pool = list(pending)
+    known = {id(arm) for arm in pool}
+    for arm in requeued:
+        if id(arm) not in known:
+            pool.append(arm)
+    served = set()
 
     def apply_feedback():
         outcome = state.pop("feedback", None)
         if outcome is None:
             return
         arm, result = outcome
-        alias, tool = arm["alias"], arm["tool_id"]
+        tool = arm["tool_id"]
         if result == "deferred" and tool == sched.REMAP_TOOL_ID:
-            if alias not in deferred:
-                deferred.add(alias)
+            if id(arm) not in deferred:
+                deferred.add(id(arm))
                 requeued.append(arm)
-                tier_pool.insert(0, arm)
             served.discard(id(arm))
             state["remap_boundary_blocked"] = True
             state["boundary_retries"] = state.get("boundary_retries", 0) + 1
         elif result != "stopped":
-            # A real completed arm clears boundary deferrals so remap can be
-            # retried when eligible, even if a grant arrives much later.
+            # A real completed arm clears boundary deferrals so remap is
+            # reconsidered, even if the grant arrives much later.
             deferred.clear()
             state["remap_boundary_blocked"] = False
             state["boundary_retries"] = 0
-            if tool in counts:
-                counts[tool] += 1
         else:
-            deferred.discard(alias)
+            deferred.discard(id(arm))
 
-    def next_arm(pool, tools):
+    while True:
+        apply_feedback()
+        candidates = [
+            arm for arm in pool
+            if id(arm) not in served and id(arm) not in deferred
+            and not (state.get("remap_boundary_blocked")
+                     and arm["tool_id"] == sched.REMAP_TOOL_ID)]
+        picked = None
         for cohort in sched.COHORTS:
-            remaining = [arm for arm in pool if arm["cohort"] == cohort
-                         and id(arm) not in served]
-            if not remaining:
+            cohort_arms = [arm for arm in candidates if arm["cohort"] == cohort]
+            if not cohort_arms:
                 continue
-            queues = {tool: [a for a in remaining if a["tool_id"] == tool]
+            queues = {tool: [a for a in cohort_arms if a["tool_id"] == tool]
                       for tool in tools}
             active = [tool for tool in tools if queues[tool]]
             if not active:
                 continue
-            # PR613 policy: registry/plan order breaks ties; within a cohort
-            # equal denominators mean more remaining == least completed.
-            tool = max(active, key=lambda name: len(queues[name]))
-            return queues[tool][0]
-        return None
-
-    served = set()
-    while True:
-        apply_feedback()
-        # Bound retries between actual runs: within one boundary, do not spin
-        # on a repeatedly deferred remap. After a real completed arm the
-        # boundary is cleared and remap becomes eligible again.
-        remap_blocked = state.get("remap_boundary_blocked", False)
-        tier_candidates = [
-            arm for arm in tier_pool
-            if id(arm) not in served
-            and not (remap_blocked
-                     and arm["tool_id"] == sched.REMAP_TOOL_ID)]
-        if tier_candidates:
-            arm = next_arm(tier_candidates, tier_tools)
-            if arm is not None:
-                served.add(id(arm))
-                yield arm
-                continue
-        ordinary = next_arm(ordinary_pool, ordinary_tools)
-        if ordinary is not None:
-            served.add(id(ordinary))
-            yield ordinary
+            tool = max(active, key=lambda name: (
+                len(queues[name]), name in PRIORITY_PX_TOOLS))
+            picked = queues[tool][0]
+            break
+        if picked is not None:
+            served.add(id(picked))
+            yield picked
             continue
-        if remap_blocked and state.get("boundary_retries", 0) <= 1:
-            # One bounded recheck opportunity at boundary end; if still no
-            # other work, stop rather than busy looping.
+        if (state.get("remap_boundary_blocked")
+                and state.get("boundary_retries", 0) <= 1):
+            # One bounded recheck at boundary end; never spin on a denial.
             state["boundary_retries"] = state.get("boundary_retries", 0) + 1
             state["remap_boundary_blocked"] = False
             deferred.clear()

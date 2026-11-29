@@ -149,46 +149,74 @@ def _physical_alias(receipt, real_data, match, bindings=None):
     return result
 
 
-def _synthetic_alias(receipt, match):
-    """Bind a synthetic alias to the frozen v6 read and truth hashes.
+class _SyntheticBindings:
+    """Bind each claim to a single verified snapshot of the frozen manifest."""
 
-    The hash-pinned 464-case cohort is the only authority for which source
-    case a public alias names and for its read/truth digests. The truth digest
-    is never published or supplied to an assembler; the pinned posthoc scorer
-    verifies it before emitting a score, and its source identity is checked
-    against the result file during ingestion.
-    """
-    if match.group(1) != "H":
-        raise ValueError("PX synthetic alias must name a synthetic cohort case")
-    manifest = Path(sched.SYNTHETIC_COHORT)
-    if sched.sha256_file(manifest) != sched.SYNTHETIC_COHORT_SHA256:
-        raise ValueError("frozen synthetic cohort manifest changed")
-    cases = json.loads(manifest.read_bytes())["cases"]
-    if (len(cases) != sched.SYNTHETIC_COUNT
-            or len({case["id"] for case in cases}) != sched.SYNTHETIC_COUNT):
-        raise ValueError("frozen synthetic cohort is not the 464-case cohort")
-    aliases = sched.canonical_aliases((case["id"] for case in cases),
-                                      "synthetic")
-    source_id = next((item for item, alias in aliases.items()
-                      if alias == receipt.get("alias")), None)
-    if source_id is None:
-        raise ValueError("PX alias is not a canonical synthetic cohort case")
-    digests = next(case["sha256"] for case in cases
-                   if case["id"] == source_id)
-    expected = {mate: digests["reads/" + mate + ".fastq.gz"]
-                for mate in ("R1", "R2")}
-    truth = digests.get("hidden-truth/haplotypes.fasta")
-    if not SHA64.fullmatch(truth or ""):
-        raise ValueError("frozen synthetic cohort lacks a truth hash")
-    inputs = receipt.get("input_sha256")
-    if (not isinstance(inputs, dict) or set(inputs) != set(expected)
-            or any(not SHA64.fullmatch(inputs.get(mate, ""))
-                   or inputs[mate] != expected[mate] for mate in expected)):
-        raise ValueError("PX input hash differs from frozen synthetic cohort")
+    def __init__(self):
+        self.manifest = Path(sched.SYNTHETIC_COHORT)
+        self.identity = None
+        self.digests = None
+
+    def _load(self):
+        import os
+        with self.manifest.open("rb") as stream:
+            before = _file_identity(os.fstat(stream.fileno()))
+            blob = stream.read()
+            after = _file_identity(os.fstat(stream.fileno()))
+        if (before != after or before != _file_identity(self.manifest.stat())
+                or hashlib.sha256(blob).hexdigest() != sched.SYNTHETIC_COHORT_SHA256):
+            raise ValueError("frozen synthetic cohort manifest changed")
+        cases = json.loads(blob)["cases"]
+        if (len(cases) != sched.SYNTHETIC_COUNT
+                or len({case["id"] for case in cases}) != sched.SYNTHETIC_COUNT):
+            raise ValueError("frozen synthetic cohort is not the 464-case cohort")
+        aliases = sched.canonical_aliases((case["id"] for case in cases),
+                                          "synthetic")
+        self.digests = {aliases[case["id"]]: case["sha256"] for case in cases}
+        self.identity = before
+
+    def bind(self, receipt, match):
+        if match.group(1) != "H":
+            raise ValueError("PX synthetic alias must name a synthetic cohort case")
+        if self.digests is None:
+            self._load()
+        digests = self.digests.get(receipt.get("alias"))
+        if digests is None:
+            raise ValueError("PX alias is not a canonical synthetic cohort case")
+        expected = {mate: digests["reads/" + mate + ".fastq.gz"]
+                    for mate in ("R1", "R2")}
+        truth = digests.get("hidden-truth/haplotypes.fasta")
+        if not SHA64.fullmatch(truth or ""):
+            raise ValueError("frozen synthetic cohort lacks a truth hash")
+        inputs = receipt.get("input_sha256")
+        if (not isinstance(inputs, dict) or set(inputs) != set(expected)
+                or any(not SHA64.fullmatch(inputs.get(mate, ""))
+                       or inputs[mate] != expected[mate] for mate in expected)):
+            raise ValueError("PX input hash differs from frozen synthetic cohort")
+        return truth
+
+    def verify_unchanged(self):
+        if self.identity is None:
+            return
+        try:
+            same = self.identity == _file_identity(self.manifest.stat())
+        except OSError as exc:
+            raise ValueError("frozen synthetic cohort manifest changed") from exc
+        if not same:
+            raise ValueError("frozen synthetic cohort manifest changed")
+
+
+def _synthetic_alias(receipt, match, bindings=None):
+    """Verify read and truth hashes from the frozen 464-case cohort."""
+    if bindings is not None:
+        return bindings.bind(receipt, match)
+    binding = _SyntheticBindings()
+    truth = binding.bind(receipt, match)
+    binding.verify_unchanged()
     return truth
 
 
-def _canonical_alias(receipt, real_data, bindings=None):
+def _canonical_alias(receipt, real_data, bindings=None, synthetic_bindings=None):
     """Bind a public alias to the original read-pair bytes of a cohort case."""
     match = ALIAS.fullmatch(receipt.get("alias", ""))
     if not match:
@@ -197,7 +225,7 @@ def _canonical_alias(receipt, real_data, bindings=None):
     if cohort == "physical":
         return _physical_alias(receipt, real_data, match, bindings)
     if cohort == "synthetic":
-        _synthetic_alias(receipt, match)
+        _synthetic_alias(receipt, match, synthetic_bindings)
         return ("synthetic", match.group(1) + match.group(2))
     return None
 
@@ -271,7 +299,8 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
     return fields
 
 
-def _case(root, name, receipt, assembler, real_data, bindings=None):
+def _case(root, name, receipt, assembler, real_data, bindings=None,
+          synthetic_bindings=None):
     """Validate one receipt and its post-hoc result/resource/diagnostic files."""
     tool = receipt.get("tool_id")
     if tool != assembler["id"]:
@@ -284,7 +313,7 @@ def _case(root, name, receipt, assembler, real_data, bindings=None):
         raise ValueError("PX case is not a terminal receipt")
     if timing.has_proof_keys(receipt) and not timing.attested(receipt):
         raise ValueError("PX timing proof is incomplete or unpinned")
-    bound = _canonical_alias(receipt, real_data, bindings)
+    bound = _canonical_alias(receipt, real_data, bindings, synthetic_bindings)
     if bound is None:
         return None
     cohort, alias = bound
@@ -343,7 +372,8 @@ def _case(root, name, receipt, assembler, real_data, bindings=None):
             raise ValueError(
                 "PX synthetic scorer does not verify the frozen truth hash")
         truth_claim = row.get("truth_sha256") or result.get("truth_sha256")
-        truth = _synthetic_alias(receipt, ALIAS.fullmatch(receipt["alias"]))
+        truth = _synthetic_alias(receipt, ALIAS.fullmatch(receipt["alias"]),
+                                 synthetic_bindings)
         if not SHA64.fullmatch(truth_claim or "") or truth_claim != truth:
             raise ValueError(
                 "PX synthetic truth hash differs from the frozen cohort")
@@ -651,11 +681,12 @@ def ingest(report, evidence, root, real_data, registry_path=None,
     # raw receipts are never rewritten.
     bound_receipts = {}
     bindings = _PhysicalBindings(real_data)
+    synthetic_bindings = _SyntheticBindings()
     for receipt in receipts.values():
         tool = receipt.get("tool_id")
         if tool not in assemblers:
             continue
-        bound = _canonical_alias(receipt, real_data, bindings)
+        bound = _canonical_alias(receipt, real_data, bindings, synthetic_bindings)
         if bound is not None:
             cohort, alias = bound
             bound_receipts[(tool, cohort, alias)] = receipt
@@ -673,7 +704,8 @@ def ingest(report, evidence, root, real_data, registry_path=None,
         tool = receipt.get("tool_id")
         if tool not in assemblers:
             continue
-        case = _case(root, name, receipt, assemblers[tool], real_data, bindings)
+        case = _case(root, name, receipt, assemblers[tool], real_data, bindings,
+                     synthetic_bindings)
         if case is None:
             continue
         cases = assemblers[tool].setdefault("cases", [])
@@ -681,6 +713,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             continue
         added.append((tool, case["cohort"], case["canonical_alias"]))
     bindings.verify_unchanged()
+    synthetic_bindings.verify_unchanged()
     assert_clean_object(result)
     merged, joined = merge_evidence(report, result)
     return result, merged, added, joined

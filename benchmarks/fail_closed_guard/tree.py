@@ -1,5 +1,6 @@
 """Namespace-complete membership and conservative RSS summation."""
 from .errors import GuardExceeded
+from .proc import EXIT_STATES
 
 
 def descendants(table, root):
@@ -41,30 +42,28 @@ def members(table, anchor_pid, finger=None):
     return group
 
 
-# Kernel task states that prove a sampled child has already exited. Only these
-# may be dropped from a build sample; a live task with an unreadable VmRSS is
-# still a null observation and must fail closed.
-EXIT_STATES = frozenset(("Z", "X", "x"))
-
-
 def rss_bytes(table, pids, *, allow_exited=False):
     """Conservative sum: one unreadable/null RSS makes the whole sample null.
 
     ``allow_exited`` is for the build-only launcher-tree sampler. A child that
     exited between the ``stat`` and ``status`` reads can leave a readable
-    structural record with a null VmRSS and an explicit kernel exit state; that
-    record contributes no resident memory and is skipped. A live process with
-    an unreadable VmRSS, an unknown state or a missing structural record still
-    raises ``measurement_unavailable``. Pilots never enable this exception.
+    structural record with a null VmRSS. It is skipped only when two stat reads
+    proved the exact same PID starttime and a final Z/X/x state. A missing
+    table entry, PID mismatch, missing starttime, live unreadable VmRSS or any
+    pilot sample still raises ``measurement_unavailable``.
     """
     values = []
     for pid in pids:
+        # The caller derived pids from this same snapshot table. A missing
+        # entry is a lost observation, never a zero-byte process.
         record = table.get(pid)
-        if record is None:
-            continue
+        if record is None or record.get("pid") != pid:
+            raise GuardExceeded("measurement_unavailable")
         value = record.get("rss")
         if value is None:
-            if allow_exited and record.get("state") in EXIT_STATES:
+            if (allow_exited and record.get("exit_proven") is True
+                    and record.get("starttime") is not None
+                    and record.get("state") in EXIT_STATES):
                 continue
             raise GuardExceeded("measurement_unavailable")
         values.append(value)

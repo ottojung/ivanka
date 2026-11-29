@@ -21,8 +21,8 @@ def rss(table, binding):
     pid = identity.locate(binding["fingerprint"], table,
                           bound_pid=binding.get("pid"))
     # Build-only: a short-lived compiler child may exit between /proc reads.
-    # Drop only records whose kernel state proves it exited; a live child with
-    # an unreadable VmRSS still fails closed through tree.rss_bytes.
+    # Drop only same-PID records whose two stat reads prove the same starttime
+    # and a Z/X/x exit; a live child with unreadable VmRSS still fails closed.
     return tree.rss_bytes(table, tree.descendants(table, pid),
                           allow_exited=True)
 

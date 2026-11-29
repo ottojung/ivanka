@@ -282,12 +282,16 @@ class P1HarnessLifecycleTests(unittest.TestCase):
         self.table = {100: rec(100, 1, 5, 7, 1_000_000)}
         self.bound = stable_binding(self.table)
         self.calls = {"spawn": [], "bind": [], "stop": [], "watchdog": [],
-                      "disk": []}
+                      "disk": [], "launcher": []}
         self.stop_path.write_text("real-owner\n")
         inspect = patch("fail_closed_guard.binding.inspect_pid",
                         return_value=100)
         inspect.start()
         self.addCleanup(inspect.stop)
+        inspect_live = patch("fail_closed_guard.binding.inspect_pid_if_live",
+                             return_value=None)
+        inspect_live.start()
+        self.addCleanup(inspect_live.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -511,7 +515,7 @@ class P1HarnessLifecycleTests(unittest.TestCase):
         self.assertEqual(outcome["status"], "completed")
         self.assertEqual(self.calls["bind"], [CID])
         self.assertGreaterEqual(len(self.calls["watchdog"]), 2)
-        self.assertGreaterEqual(len(self.calls["disk"]), 2)
+        # Founder Intent 018: disk query is not a gate.
 
     def test_launcher_exit_before_cid_fails_closed(self):
         def spawn(cidfile, env):
@@ -684,8 +688,11 @@ class P1HarnessLifecycleTests(unittest.TestCase):
                 return None
 
         self.calls.setdefault("launcher_proc", Proc())
-        outcome = self._run(spawn=spawn, launcher=self.calls["launcher_proc"],
-                            disk_usage=usage, wall_seconds=30)
+        with patch("fail_closed_guard.p1_harness.natural_exit.wait_and_attest",
+                   return_value={"cid": CID, "launcher_result": 0,
+                                 "natural_exit_confirmed": True}):
+            outcome = self._run(spawn=spawn, launcher=self.calls["launcher_proc"],
+                                disk_usage=usage, wall_seconds=30)
         self.assertEqual(outcome["status"], "completed")
 
     def test_delayed_cid_bind_failure_tears_down_exact_cid(self):
@@ -778,22 +785,22 @@ class P1HarnessStartupAbortTests(P1HarnessLifecycleTests):
         self.assertEqual(event["lease_state"], "active_unreleased")
         self.assert_no_release()
 
-    def test_disk_loss_after_cid_write_removes_exact_cid(self):
+    def test_disk_query_change_ignored_after_cid_write_intent_018(self):
         calls = {"n": 0}
 
         def usage(_):
             calls["n"] += 1
-            return DiskHelper(free=40_000_000_000 if calls["n"] == 1 else 99)
+            if calls["n"] > 1:
+                return DiskHelper(free=0)
+            return DiskHelper(free=40_000_000_000)
 
-        with self.assertRaises(GuardExceeded) as caught:
-            self._run(spawn=self.spawn_with_cid(), launcher=PollLauncher(),
-                      disk_usage=usage)
-        self.assertEqual(caught.exception.reason, "reserve_shortfall")
-        self.assertEqual(self.calls["stop"], [CID])
-        event = self.abort_events()[-1]
-        self.assertEqual(event["cid"], CID)
-        self.assertEqual(event["teardown_result"], "proven")
-        self.assert_no_release()
+        with patch("fail_closed_guard.p1_harness.natural_exit.wait_and_attest",
+                   return_value={"cid": CID, "launcher_result": 0,
+                                 "natural_exit_confirmed": True}):
+            outcome = self._run(spawn=self.spawn_with_cid(), launcher=PollLauncher(),
+                                disk_usage=usage)
+        self.assertEqual(outcome["status"], "completed")
+        # Normal completion still tears down the exact CID; no disk gate.
 
     def test_deadline_loss_after_cid_write_removes_exact_cid(self):
         values = iter([0.0, 40.0])

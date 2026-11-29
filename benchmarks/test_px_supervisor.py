@@ -190,6 +190,50 @@ class SupervisorTests(unittest.TestCase):
             "skesa-physical-PX-R001", "minia-physical-PX-R001",
             "skesa-physical-PX-R002", "minia-physical-PX-R002"])
 
+    def test_retry_resume_reuses_only_empty_canonical_output(self):
+        registry = self.registry()
+        self.handoff_all(registry)
+        plan = sched.build_plan(registry, self.source(), self.px)
+        arm = next(iter(sup.balanced_pending(plan, sched.resume(plan, self.px))))
+        original = sched.record_outcome(
+            self.px, arm, None, "failure", failure_reason="identity_lost",
+            runner_receipt_sha256="b" * 64)
+        output = self.px / "outputs" / (arm["tool_id"] + "-" + arm["alias"])
+        archive = output.parent / "attempts" / (output.name + ".attempt-001")
+        archive.mkdir(parents=True)
+        (archive / "original.log").write_bytes(b"original failure evidence")
+        output.mkdir()
+        calls = []
+        result = self.supervisor(self.fake_runner(calls, stop_after=1),
+                                 registry).start(armed=True)
+        self.assertEqual(calls, [sched.receipt_id(arm)])
+        self.assertEqual(result["completed"], calls)
+        self.assertEqual(sched.verify_receipt(self.px, arm)["attempt"], 2)
+        self.assertEqual(json.loads(sched.attempt_path(
+            self.px, arm, 1).read_bytes()), original)
+        self.assertEqual((archive / "original.log").read_bytes(),
+                         b"original failure evidence")
+
+    def test_retry_resume_refuses_nonempty_or_symlink_conflict(self):
+        arm = {"tool_id": "skesa", "alias": "PX-R001"}
+        output = self.px / "outputs" / "skesa-PX-R001"
+        archive = output.parent / "attempts" / (output.name + ".attempt-001")
+        archive.mkdir(parents=True)
+        (archive / "original.log").write_bytes(b"original")
+        output.mkdir()
+        (output / "partial.log").write_bytes(b"partial retry")
+        supervisor = self.supervisor(self.fake_runner([]))
+        with self.assertRaisesRegex(ValueError, "already preserved"):
+            supervisor._preserve_attempt(arm, 1)
+        self.assertEqual((output / "partial.log").read_bytes(), b"partial retry")
+        self.assertEqual((archive / "original.log").read_bytes(), b"original")
+        (output / "partial.log").unlink()
+        output.rmdir()
+        output.symlink_to(archive, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symbolic link"):
+            supervisor._preserve_attempt(arm, 1)
+        self.assertEqual((archive / "original.log").read_bytes(), b"original")
+
     def test_balanced_dispatch_catches_up_and_preserves_plan_digest(self):
         registry = self.registry()
         plan = sched.build_plan(registry, self.source(), self.px)

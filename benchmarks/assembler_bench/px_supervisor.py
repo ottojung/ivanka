@@ -91,24 +91,27 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
 
 
 def balanced_pending(plan, pending):
-    """Catch up the least-complete admitted methods, with priority at parity.
+    """Advance the least-complete eligible tool/cohort stream.
 
-    All methods have the same expected case count per cohort, so a longer
-    remaining queue means less completed work. Priority methods win ties,
-    but cannot monopolize the worker once they have caught up.
-    Physical precedes synthetic. P1 STOP remains outside this ordering.
-    Unavailable methods have no eligible queue and do not block others.
+    Compare exact completion fractions across different cohort sizes.
+    Preserve canonical order within each stream and cohort/registry order
+    on ties, with catch-up tools preferred at parity. Physical-first plan
+    identity remains unchanged; dispatch order
+    no longer starves synthetic cases behind the entire physical campaign.
     """
-    tools = plan["tools"]
-    for cohort in sched.COHORTS:
-        queues = {tool: deque() for tool in tools}
-        for arm in pending:
-            if arm["cohort"] == cohort and arm["tool_id"] in queues:
-                queues[arm["tool_id"]].append(arm)
-        while any(queues.values()):
-            tool = max(tools, key=lambda name: (
-                len(queues[name]), name in PRIORITY_PX_TOOLS))
-            yield queues[tool].popleft()
+    from fractions import Fraction
+    keys = [(cohort, tool) for cohort in sched.COHORTS
+            for tool in plan["tools"]]
+    queues = {key: deque() for key in keys}
+    for arm in pending:
+        queues[(arm["cohort"], arm["tool_id"])].append(arm)
+    expected = plan.get("expected_counts", sched.EXPECTED_COUNTS)
+    while any(queues.values()):
+        key = min((key for key in keys if queues[key]),
+                  key=lambda k: (Fraction(
+                      expected[k[0]] - len(queues[k]), expected[k[0]]),
+                                 k[1] not in PRIORITY_PX_TOOLS))
+        yield queues[key].popleft()
 
 
 class BackgroundSupervisor:

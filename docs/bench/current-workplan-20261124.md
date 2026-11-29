@@ -8,6 +8,19 @@ rewrite or delete
 any frozen policy, historical result, receipt or acceptance threshold; the
 earlier workplan sections remain on record.
 
+> **Intent 018 reconciliation (November 29, 2026).**
+> [Intent 018](../intents/018-no-free-space-admission.md) is binding and
+> supersedes every earlier free-space reserve, floor or threshold in this
+> status layer and in the ordered workplan — including the 32 GiB shared free
+> floor and the 34,359,738,368 B figure in the historical PR #459 registry
+> below. Those numbers remain on record as evidence for their policy versions;
+> they are not active admission gates. No benchmark case, cohort, required
+> image build, retry or watchdog may query available space. Independent
+> scratch cleanup, source/image identity, exclusive-worker ownership, CPU/RAM
+> and wall-time rules, and explicit handling of real I/O errors remain.
+> Scheduling follows **P1 first claim with PX and remap continuously
+> backfilling** ([P1 fast-loop priority](p1-fast-loop-priority-20261128.md)).
+
 ## 1. Releases and source pins
 
 - The only **published release** remains
@@ -75,8 +88,9 @@ regression check, and byte-equivalent runtime evidence.
 - The founder ordered the project-specific incremental ceiling **removed** at
   23:15Z on November 24, 2026 (superseding the earlier 8 GiB then 20 GiB
   ceilings). Real incremental usage is still measured fail-closed and reserved
-  per arm, but no project size cap is applied. The **32 GiB shared free floor,
-  one worker, 2400 s per case and 4 GB observed memory are unchanged**. Earlier
+  per arm, but no project size cap is applied. Under Intent 018 no free-space
+  floor applies at all; the **one worker, 2400 s per case and 4 GB observed
+  memory limits are unchanged**. Earlier
   8 GiB and 20 GiB registries, receipts and measurements remain valid historical
   evidence for their policy versions and are never rewritten; the obsolete
   `total_incremental_storage_bytes` field is ignored when present.
@@ -84,6 +98,8 @@ regression check, and byte-equivalent runtime evidence.
   `/workspace/ivanka-px-budget20-20261124` with registry
   `private-frozen-ten-pilot-registry-20gib-20261124.json`: 21,474,836,480 B
   incremental, 34,359,738,368 B free floor, one worker, 2400 s, 4 GB.
+  These are **historical registry measurements**; under Intent 018 the free
+  floor is not applied and the registry is not rewritten.
 - Cleanup source is merged on main: PR #449 (terminal scratch retirement),
   PR #457 (PX verified terminal retention), PR #461 (per-job TMPDIR cleanup)
   and PR #462 (P1 proven-dead failure retirement). Staged SOAPdenovo2

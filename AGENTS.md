@@ -165,8 +165,11 @@ results; avoid retaining regenerable build and transfer intermediates.
 - Benchmark scratch retirement requires the existing worker and evidence
   guards. Preserve ambiguous or unresolved attempts; do not remove frozen
   artifacts, substitute receipts, rerun successful arms, or bypass the shared
-  worker lock. The independent workspace reserve remains binding; do not
-  introduce a project-specific PX incremental storage ceiling.
+  worker lock. Under [Intent 018](docs/intents/018-no-free-space-admission.md),
+  no available-space check or threshold gates benchmark execution or builds,
+  including the former workspace reserve; do not introduce a project-specific
+  PX incremental storage ceiling. Independent scratch cleanup and explicit
+  handling of real I/O errors remain.
 
 ## Comments and source readability
 

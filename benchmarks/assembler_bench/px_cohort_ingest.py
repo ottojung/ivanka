@@ -719,16 +719,28 @@ def ingest(report, evidence, root, real_data, registry_path=None,
     return result, merged, added, joined
 
 
+def measured_tools(evidence):
+    """Tools with a terminal case, including failures without a score."""
+    return {item["id"] for item in evidence["assemblers"]
+            if any(case.get("score") is not None
+                   or case.get("outcome") in ("success", "failure")
+                   or case.get("failure_reason") or case.get("failures")
+                   or case.get("terminal") is True
+                   for case in item.get("cases", []))}
+
+
 def stage_identity_asset(staged, *, registry_path, preflight_path, receipts_dir,
                          measured):
     """Import source-proven actual IDs into a staged site, without live access."""
     from .container_image_identity import refresh
     source = Path(preflight_path)
     current = _load(staged / "data/container-image-ids.json")
+    # One exact read: the parsed inventory and its digest must be the same
+    # bytes, otherwise a concurrent replacement could bind a different ID.
+    raw = source.read_bytes()
     updated = refresh(current,
-                      preflight=json.loads(source.read_text()),
-                      inventory_sha256=hashlib.sha256(
-                          source.read_bytes()).hexdigest(),
+                      preflight=json.loads(raw),
+                      inventory_sha256=hashlib.sha256(raw).hexdigest(),
                       registry=_load(registry_path), receipts=Path(receipts_dir),
                       measured=measured)
     (staged / "data/container-image-ids.json").write_text(
@@ -767,13 +779,10 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
         if identity_evidence:
             if not registry_path:
                 raise ValueError("identity import needs the pinned registry")
-            measured = {item["id"] for item in updated["assemblers"]
-                        if any(case.get("score") is not None
-                               for case in item.get("cases", []))}
             stage_identity_asset(staged, registry_path=registry_path,
                                  preflight_path=identity_evidence["preflight"],
                                  receipts_dir=identity_evidence["receipts"],
-                                 measured=measured)
+                                 measured=measured_tools(updated))
             assets.append("container-image-ids.json")
         validate_public_site(staged)
         for name in assets:

@@ -25,16 +25,19 @@ between those reads, leaving a readable structural record with a null VmRSS.
 
 | Module | SHA-256 |
 |---|---|
-| `benchmarks/fail_closed_guard/proc.py` | `7e2783c91133b49a805370d1937d3e45c6a715f1747acc74aabd38495b546953` |
+| `benchmarks/fail_closed_guard/proc.py` | `4abd96725b80b6e24e990940a84cfdcbd267de131b7bb7eeac080d16f743ea07` |
 | `benchmarks/fail_closed_guard/tree.py` | `ca20565b4c82ed13e22730b7d4716b1667419c26c981732e155dda2590b77c7d` |
-| `benchmarks/fail_closed_guard/build.py` | `11370719268c8807668f0ef2764637cb56cb5f00658d0e7a01c357b89e7689d6` |
-| `benchmarks/test_build_snapshot_exit_race.py` | `274f85dbbf75ca2d3bc121211c81d76c15a81591d32030b71df280c6e7f4151b` |
+| `benchmarks/fail_closed_guard/build.py` | `c7dfaeb37b2c3c3c80b642d0e1482bebef73ad014acae00db4a5c23c532557ae` |
+| `benchmarks/test_build_snapshot_exit_race.py` | `9771489c115c2ee4959b22f8c7b02becb0316b989f15a85bcb2740869e2557b1` |
 
 ## Semantics
 
-- `proc._record` reads `/proc/<pid>/stat` twice. `exit_proven` is true only
-  when both reads carry the exact same PID kernel `starttime` and the later
-  state is `Z`, `X` or `x`.
+- `proc._record` reads `/proc/<pid>/stat` a second time only when VmRSS was
+  unreadable, avoiding extra overhead for normal pilot snapshots. `exit_proven`
+  is true only when both reads carry the exact same PID kernel `starttime` and
+  the later state is `Z`, `X` or `x`.
+- `build.rss` requires the bound launcher root to have a non-null RSS before
+  summing descendants; the exited-child exception can never skip the root.
 - `tree.rss_bytes(..., allow_exited=True)` is build-only. It skips a null
   VmRSS only for a record whose `pid` matches the table key, `starttime` is
   present, `exit_proven` is true and state is `Z/X/x`.
@@ -45,9 +48,11 @@ between those reads, leaving a readable structural record with a null VmRSS.
 
 ## Validation
 
-- New focused suite: 10 tests OK, including a bounded sequential
-  spawn/reap reproduction of configure-style child churn (40 iterations,
-  10 snapshots each).
-- Existing suites `test_fail_closed_guard_lease`,
-  `test_fail_closed_guard_startup`, `test_exploratory_runner`: 45 tests OK.
-- Combined run: 55 tests OK; `py_compile` and `git diff --check` clean.
+- New focused suite: 13 tests OK, including root-RSS invariant tests and a
+  bounded sequential spawn/reap reproduction of configure-style child churn
+  (40 iterations, 10 snapshots each).
+- Full guard/watchdog/fixture suite: 560 tests OK, including
+  `test_fail_closed_watchdog`, all `fail_closed_guard_*` suites,
+  `test_watchdog_contract`, `test_p1_watchdog_readiness`,
+  `test_watchdog_integration_*` and `test_px_guard_source` CI fixture checks.
+- `py_compile` and `git diff --check` clean.

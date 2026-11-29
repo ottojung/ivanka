@@ -6,10 +6,11 @@ the child keeps its structural identity (ppid, starttime, pid_ns) so
 ``tree.members`` still counts it and ``tree.rss_bytes`` fails closed with
 ``measurement_unavailable`` instead of silently dropping a large-RSS member.
 
-For the build-only exit-race exception, ``stat`` is read a second time after
-the other /proc reads. A null VmRSS may be skipped only when both reads carry
-the same PID kernel starttime and the later state proves Z/X/x exit. A live
-unreadable VmRSS is never converted to zero.
+For the build-only exit-race exception, ``stat`` is read a second time only
+when VmRSS was unreadable, avoiding extra work for normal pilot snapshots. A
+null VmRSS may be skipped only when both reads carry the same PID kernel
+starttime and the later state proves Z/X/x exit. A live unreadable VmRSS is
+never converted to zero.
 """
 import hashlib
 import os
@@ -30,9 +31,10 @@ def _record(entry):
     ``structural_unavailable`` is True only when the immutable identity facts
     themselves could not be read; a null ``rss`` with intact identity is a
     measurement gap, not an identity gap, and is handled by ``tree.rss_bytes``.
-    ``exit_proven`` is True only after two stat reads with the same starttime
-    and a final Z/X/x state, so a reused PID or a live unreadable child can
-    never be mistaken for a harmless exited child.
+    ``exit_proven`` is True only when a null VmRSS triggers a second stat read
+    and both reads have the same starttime with a final Z/X/x state, so a
+    reused PID or a live unreadable child can never be mistaken for an exited
+    child. Readable RSS records pay no second stat read.
     """
     pid = int(entry.name)
     record = {"pid": pid, "ppid": None, "pgid": None,
@@ -71,7 +73,10 @@ def _record(entry):
         record["cgroup"] = (entry / "cgroup").read_text().strip()
     except OSError:
         pass
-    if first is not None:
+    # Frequent snapshots (especially pilot runs) must not pay a second stat
+    # read for every process. Only a null VmRSS needs an exit proof; a readable
+    # RSS already provides the real measurement.
+    if first is not None and record["rss"] is None:
         try:
             second = _stat(entry)
             record["state"] = second[0]

@@ -1,14 +1,8 @@
-"""Extra, evidence-based workspace headroom before a PX ``disk_stop`` retry.
+"""PX disk_stop retry admission after Founder Intent 018.
 
-An arm that stopped on disk must not spend its finite retry allowance merely
-because a launcher released its own temporary files: the retry needs strictly
-more verified free space than an ordinary arm reservation. A refusal is
-recorded as durable deferred state and leaves the original terminal receipt,
-its index entry, the checkpoint and the retry authorization untouched.
-
-This module only reads admission evidence and writes a deferred-state record.
-It never launches a process or edits a PX receipt, index, checkpoint or
-registry, and it never weakens the 32 GiB shared-workspace reserve.
+Available-space checks are not part of benchmark execution or admission paths.
+A disk_stop retry may proceed subject to the normal scheduler/guard contracts;
+filesystem capacity is never queried to decide admission.
 """
 import json
 from pathlib import Path
@@ -17,38 +11,24 @@ from . import px_cohort_scheduler as sched
 
 SCHEMA = "ivanka.px.disk-retry-deferred.v1"
 ADMISSION_SCHEMA = "ivanka.px.disk-retry-admission.v1"
-DEFAULT_EXTRA_BYTES = 1024**3
+DEFAULT_EXTRA_BYTES = 0
 _IDENTITY = ("tool_id", "cohort", "alias", "input_sha256", "source_commit",
              "adapter_commit", "image_sha256")
 
 
 def proposed_reservation(reserve_bytes, extra_bytes=DEFAULT_EXTRA_BYTES):
-    """Return a strictly larger reservation inside the reviewed 1-4 GiB bound.
-
-    A base already at the reviewed maximum has no larger in-bound reservation;
-    callers must treat that as a durable deferral, not a constructor failure.
-    """
+    """Compatibility helper: no space-based extra headroom is required."""
     if (isinstance(reserve_bytes, bool) or not isinstance(reserve_bytes, int)
-            or not sched.MIN_RESERVE <= reserve_bytes <= sched.MAX_RESERVE):
-        raise ValueError("PX base reservation must be 1-4 GiB")
-    if (isinstance(extra_bytes, bool) or not isinstance(extra_bytes, int)
-            or extra_bytes < 1):
-        raise ValueError("disk_stop retry needs a positive extra headroom")
-    if reserve_bytes == sched.MAX_RESERVE:
-        raise ValueError("disk_stop retry reservation exceeds reviewed bound")
-    proposed = reserve_bytes + extra_bytes
-    if proposed <= reserve_bytes or proposed > sched.MAX_RESERVE:
-        raise ValueError("disk_stop retry reservation exceeds reviewed bound")
-    return proposed
+            or reserve_bytes < 1):
+        raise ValueError("PX base reservation must be a positive integer")
+    return reserve_bytes
 
 
 def retry_reservation_or_reason(reserve_bytes, extra_bytes=DEFAULT_EXTRA_BYTES):
-    """Cap-aware extra headroom: return (reservation, None) or (None, reason)."""
+    """No free-space admission: retry reservation is the base reservation."""
     try:
         return proposed_reservation(reserve_bytes, extra_bytes), None
     except ValueError as exc:
-        if reserve_bytes == sched.MAX_RESERVE:
-            return None, "base_reservation_at_reviewed_max"
         return None, str(exc)
 
 
@@ -59,39 +39,29 @@ def deferred_path(root, arm):
 
 def evaluate(registry, baseline, root, reserve_bytes, *,
              extra_bytes=DEFAULT_EXTRA_BYTES, available=None):
-    """Admit a disk_stop retry only with strictly more verified free space.
-
-    Any admission failure — including a registry or baseline that no longer
-    verifies, or a base reservation already at the reviewed maximum — defers
-    the retry instead of consuming another attempt.
-    """
+    """Admit disk_stop retry without filesystem-capacity checks (Intent 018)."""
     proposed, reason = retry_reservation_or_reason(reserve_bytes, extra_bytes)
     decision = {
         "schema": ADMISSION_SCHEMA,
-        "action": "defer",
+        "action": "defer" if proposed is None else "retry",
         "base_reservation_bytes": reserve_bytes,
-        "extra_headroom_bytes": (
-            0 if proposed is None else proposed - reserve_bytes),
+        "extra_headroom_bytes": 0,
         "proposed_reservation_bytes": proposed,
-        "reason": reason or "extra_headroom_unverified",
+        "reason": reason or "disk_space_gate_removed",
+        "free_bytes": None,
     }
     if proposed is None:
         return decision
     if not isinstance(baseline, dict):
         baseline = json.loads(Path(baseline).read_text())
-    if available is not None:
-        free = available(baseline["workspace"])
-        if isinstance(free, bool) or not isinstance(free, int) or free < 0:
-            raise ValueError("invalid workspace free-space measurement")
-        decision["free_bytes"] = free
     try:
         admitted = sched.admit_arm(registry, baseline, root, proposed)
     except ValueError as exc:
-        decision["reason"] = str(exc)
+        decision.update(action="defer", reason=str(exc))
     else:
-        decision.update(action="retry", reason="verified_extra_headroom",
-                        free_bytes=admitted["free_bytes"],
-                        admitted_reservation_bytes=proposed)
+        decision.update(free_bytes=admitted.get("free_bytes"),
+                        admitted_reservation_bytes=admitted.get(
+                            "admitted_reservation_bytes", proposed))
     return decision
 
 

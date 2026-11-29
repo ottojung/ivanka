@@ -58,29 +58,9 @@ def rss_group_bytes(pgid):
 
 
 def _disk(config, margin, measure, retries=2):
-    """Meter disk conservatively; a transiently missing path is not zero bytes.
-
-    Overlay accounting can briefly lose a path while Podman rebuilds a layer.
-    Retry a bounded number of times, then fail closed. No missing observation
-    is ever replaced with an invented or zero-byte reading.
-    """
-    for attempt in range(retries + 1):
-        try:
-            space = measure(config["registry"], config["baseline"], config["root"],
-                            config["image_store"], config["workspace"], margin)
-            break
-        except FileNotFoundError as exc:
-            if attempt == retries:
-                raise GuardExceeded("measurement_unavailable") from exc
-        except GuardExceeded:
-            raise
-        except ValueError as exc:
-            if str(exc) == "exploration would breach the workspace reserve":
-                raise GuardExceeded("disk_limit") from exc
-            raise GuardExceeded("measurement_unavailable") from exc
-        except Exception as exc:
-            raise GuardExceeded("measurement_unavailable") from exc
-    return space
+    """Founder Intent 018: no available-space gate in execution path."""
+    del config, margin, measure, retries
+    return None
 
 
 def _bind_started(proc_handle, cidfile, env, *, start, wall_seconds, interval,

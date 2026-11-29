@@ -57,12 +57,9 @@ def _reserve_unchanged():
 
 
 def _maintenance_headroom(root, needed_bytes):
-    """Require only the bounded temporary frame above a minimal free floor."""
-    _reserve_unchanged()
-    stats = os.statvfs(root)
-    free = stats.f_bavail * stats.f_frsize
-    if free - needed_bytes < MAINTENANCE_TEMP_FLOOR_BYTES:
-        raise ValueError("maintenance temporary free floor not satisfied")
+    """Founder Intent 018: no free-space gate; I/O errors fail honestly."""
+    del root, needed_bytes
+    return None
 
 
 def _review(root, path, name):

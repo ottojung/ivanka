@@ -169,6 +169,40 @@ class FinalDecisionTests(unittest.TestCase):
                 self.assertEqual(result["signed_power_failures"], [])
                 self.assertFalse(result["gates"]["physical_full_seven_pass"])
 
+    def test_huge_integer_metrics_are_integrity_failure(self):
+        """Non-finite-convertible JSON integers must not raise a traceback.
+
+        math.isfinite(10**1000) raises OverflowError; a malformed readback with
+        such a value is inadmissible evidence, not a measured failure and not
+        an uncaught exception, including under python -O.
+        """
+        huge = 10 ** 1000
+        cases = []
+        for field in ("psi0", "psi_at_positive_infinity"):
+            report = make_report()
+            report["comparators"]["iva"]["score"]["proof"][field] = huge
+            cases.append((field, report))
+        for field, report in cases:
+            with self.subTest(field=field):
+                result = decision.decide(report)
+                self.assertEqual(result["decision"], decision.INTEGRITY_FAILURE)
+                self.assertEqual(result["signed_power_failures"], [])
+                self.assertTrue(result["integrity_reasons"])
+
+    def test_huge_integer_metric_cli_fails_closed_under_optimization(self):
+        tool = Path(decision.__file__)
+        with tempfile.TemporaryDirectory() as tmp:
+            report = make_report()
+            report["comparators"]["iva"]["score"]["proof"]["psi0"] = 10 ** 1000
+            report_path = Path(tmp) / "huge-metric.json"
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            run = subprocess.run(
+                [sys.executable, "-O", str(tool), "--report", str(report_path)],
+                capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0)
+            self.assertEqual(run.stderr, "")
+            self.assertIn("P0_FINAL_DECISION " + decision.INTEGRITY_FAILURE, run.stdout)
+
     def test_impossible_partial_counts_rejected(self):
         report = make_report(make_deltas(), attested=audit.EXPECTED_CASES - 1)
         result = decision.decide(report)

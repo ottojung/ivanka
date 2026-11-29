@@ -11,7 +11,9 @@ from test_remap_diagnostic import (make_attested_inputs, make_case,
 from assembler_bench.current_inputs import PANEL, PHYSICAL_MANIFEST
 from assembler_bench.current_validation_v2 import V6_COHORT_SHA
 from assembler_bench.remap_runner import (IMAGE_ID, INVOCATION_SHA256,
-                                          METHOD_KIND, SOURCE_COMMIT)
+                                          METHOD_KIND, SOURCE_COMMIT,
+                                          digest as runner_digest)
+from assembler_bench.px_timing_semantics import METHOD_VERSION
 
 
 def make_public_report():
@@ -143,11 +145,16 @@ class DefaultRemapRosterTests(unittest.TestCase):
             public_view.merge_evidence(merged, bad)
 
 
-def _monotone_run(remap_status, score=None, receipt=True):
+def _monotone_run(remap_status, score=None, receipt=True, alias="R001",
+                  cohort="real", reads=None):
+    reads = reads or {"R1": "d" * 64, "R2": "e" * 64}
+    pair = runner_digest(reads)
+    canonical_alias = alias[2:] if cohort == "combined" and alias.startswith(
+        ("R-", "S-")) else alias
     score_row = {"iva": 91.0, remap.TOOL_ID: score}
     seconds_row = {"iva": 12.0, remap.TOOL_ID: score}
     sample = {
-        "alias": "R001",
+        "alias": alias,
         "score": score_row,
         "seconds": seconds_row,
         "diagnostics": {"iva": {}, remap.TOOL_ID: {}},
@@ -155,9 +162,14 @@ def _monotone_run(remap_status, score=None, receipt=True):
         "outcome": "success" if remap_status == "measured" else "failure",
     }
     if remap_status == "failed":
-        # The genuine failed receipt must remain in history.
+        # The genuine failed receipt and its attested input pair stay in history.
         sample["measurement_evidence"] = {
-            remap.TOOL_ID: {"receipt_sha256": "b" * 64}}
+            remap.TOOL_ID: {
+                "receipt_sha256": "b" * 64,
+                "paired_input_sha256": pair,
+                "read_sha256": dict(reads),
+                "canonical_alias": canonical_alias,
+            }}
     if remap_status == "measured":
         sample["measurement_evidence"] = {
             remap.TOOL_ID: {
@@ -170,13 +182,13 @@ def _monotone_run(remap_status, score=None, receipt=True):
                 "invocation_sha256": INVOCATION_SHA256,
                 "method": METHOD_KIND,
                 "denovo": False,
-                "canonical_alias": "R001",
-                "paired_input_sha256": "c" * 64,
-                "read_sha256": {"R1": "d" * 64, "R2": "e" * 64},
+                "canonical_alias": canonical_alias,
+                "paired_input_sha256": pair,
+                "read_sha256": dict(reads),
             }
         } if receipt else {}
     return {
-        "id": "current-real", "cohort": "real", "images": {},
+        "id": "current-real", "cohort": cohort, "images": {},
         "expected_sample_count": 1, "tools": ["iva", "ivanka", remap.TOOL_ID],
         "tool_progress": {
             "iva": {"finished": 1, "failed": 0},
@@ -194,6 +206,50 @@ def _monotone_run(remap_status, score=None, receipt=True):
         ],
         "samples": [sample],
     }
+
+
+class RecoveryEvidenceTests(unittest.TestCase):
+    def test_regeneration_preserves_recovered_case_evidence(self):
+        """Operator's R001 recovery case must survive a publisher re-run."""
+        report = make_public_report()
+        report["runs"][0]["cohort"] = "real"
+        evidence = make_evidence()
+        case = {
+            "canonical_alias": "R001", "cohort": "real",
+            "canonical_manifest_sha256": PHYSICAL_MANIFEST,
+            "paired_input_sha256": "1" * 64,
+            "input_sha256": {"R1": "2" * 64, "R2": "3" * 64},
+            "reference_panel_sha256": PANEL,
+            "binding_receipts": 3, "launcher_seconds": None,
+            "score": 1005.0, "score_origin": "micall_final_max_reference_panel_v1",
+            "outcome": "success",
+            "runtime_seconds": 599.944011035,
+            "timing_origin": "micall_in_container_monotonic_v1",
+            "timing_method_version": METHOD_VERSION,
+            "timer_source_sha256": "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e",
+            "timing_file_sha256": "4" * 64,
+            "recovery_record_sha256": "5" * 64,
+            "original_receipt_sha256": "6" * 64,
+            "timing_json_sha256": "7" * 64,
+            "execution_json_sha256": "8" * 64,
+        }
+        evidence["assemblers"].append({
+            "id": remap.TOOL_ID, "name": remap.LABEL, "status": "measured",
+            "provenance": {}, "cases": [case]})
+        evidence["cohorts"]["real"]["assemblers"].append(remap.TOOL_ID)
+        merged, joined = public_view.merge_evidence(report, evidence)
+        sample = merged["runs"][0]["samples"][0]
+        self.assertEqual(sample["score"][remap.TOOL_ID], 1005.0)
+        self.assertEqual(sample["seconds"][remap.TOOL_ID], 599.944011035)
+        kept = sample["measurement_evidence"][remap.TOOL_ID]
+        for key in ("recovery_record_sha256", "original_receipt_sha256",
+                    "timing_json_sha256", "execution_json_sha256",
+                    "runtime_seconds", "timing_file_sha256"):
+            self.assertEqual(kept[key], case[key], key)
+        # A second regeneration must be idempotent and keep the same proof.
+        again, joined2 = public_view.merge_evidence(merged, evidence)
+        self.assertEqual(again, merged)
+        self.assertEqual(joined2, [])
 
 
 class GenerationProofTests(unittest.TestCase):
@@ -283,6 +339,20 @@ class MonotoneRetryTests(unittest.TestCase):
     def test_live_publish_cannot_revert_measured_remap_to_pending(self):
         prior = {"runs": [_monotone_run("measured", score=88.5, receipt=True)]}
         current = _monotone_run("failed")
+        with self.assertRaises(ValueError):
+            current_publish.monotone(prior, {"runs": [current]})
+
+    def test_combined_alias_retry_canonicalizes_to_real_case(self):
+        prior = {"runs": [_monotone_run("failed", alias="R-R001",
+                                        cohort="combined")]}
+        current = _monotone_run("measured", score=88.5, alias="R-R001",
+                                cohort="combined")
+        current_publish.monotone(prior, {"runs": [current]})
+
+    def test_retry_with_different_read_pair_fails_closed(self):
+        prior = {"runs": [_monotone_run("failed")]}
+        current = _monotone_run("measured", score=88.5,
+                                reads={"R1": "9" * 64, "R2": "8" * 64})
         with self.assertRaises(ValueError):
             current_publish.monotone(prior, {"runs": [current]})
 

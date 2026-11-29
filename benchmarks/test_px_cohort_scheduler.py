@@ -16,6 +16,48 @@ REGISTRY = ROOT / "benchmarks/assembler_bench/exploratory_candidates.json"
 TOOLS = ("skesa", "minia")
 
 
+def make_base_contract(root):
+    """Minimal self-consistent SLSA base attestation fixture."""
+    import hashlib
+    root = Path(root)
+    manifest = root / "base-manifest.json"
+    manifest.write_text(json.dumps({"schemaVersion": 2, "mediaType":
+        "application/vnd.oci.image.manifest.v1+json"}))
+    config = root / "base-config.json"
+    diff_ids = ["sha256:" + "a" * 64]
+    config.write_text(json.dumps({"config": {"Labels": {"maintainer": "upstream"}},
+                                  "rootfs": {"diff_ids": diff_ids}}))
+    att = root / "base-att-manifest.json"
+    manifest_digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    att.write_text(json.dumps({"subject": {"digest": "sha256:" + manifest_digest}}))
+    slsa = root / "base-slsa.json"
+    slsa.write_text(json.dumps({
+        "predicateType": "https://slsa.dev/provenance/v1",
+        "subject": [{"digest": {"sha256": manifest_digest}}],
+        "predicate": {"buildDefinition": {"externalParameters": {"request": {
+            "root": {"configSource": {"path": "Dockerfile"},
+                     "request": {"args": {
+                "vcs:revision": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+                "vcs:source": "https://github.com/cfe-lab/MiCall"}}}}}}}}))
+    def sha(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    config_digest = sha(config)
+    installed = hashlib.sha256((json.dumps(diff_ids, sort_keys=True,
+                                 separators=(",", ":")) + "\n").encode()).hexdigest()
+    return {"schema": "ivanka.px.remap.frozen-base.v1",
+            "upstream_base_image_sha256": config_digest,
+            "upstream_base_oci_digest": manifest_digest,
+            "oci_digest": manifest_digest,
+            "upstream_source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+            "slsa_sha256": sha(slsa),
+            "attestation_manifest_sha256": sha(att),
+            "installed_files_sha256": installed,
+            "forbidden_image_ids": [
+                "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"],
+            "manifest_path": str(manifest), "config_path": str(config),
+            "attestation_manifest_path": str(att), "slsa_path": str(slsa)}, config_digest
+
+
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -272,7 +314,8 @@ class PlannerTests(unittest.TestCase):
             "method_kind": remap_diagnostic.METHOD_KIND,
             "de_novo": False,
             "invocation": "micall analyze sample /reads/R1.fastq.gz /reads/R2.fastq.gz /results --all_projects",
-            "image": {"sha256": "b" * 64, "reuse": "frozen-clinical-base"},
+            "image": {"sha256": make_base_contract(self.px)[1],
+                      "reuse": "frozen-clinical-base"},
             "source_commit": "a" * 40,
             "frozen_master_commit": "a" * 40,
             "reference_panel_sha256": "c" * 64,
@@ -281,17 +324,7 @@ class PlannerTests(unittest.TestCase):
                       "cpu_allocation": 2, "exclusive_execution_slot": True,
                       "kernel_enforcement": False,
                       "minimum_free_bytes": 32 * 1024 ** 3},
-            "base_contract": {
-                "schema": sched.REMAP_BASE_CONTRACT_SCHEMA,
-                "upstream_base_image_sha256": "b" * 64,
-                "upstream_base_oci_digest": "d" * 64,
-                "upstream_source_commit": "b" * 40,
-                "label_assembler": "micall",
-                "oci_revision": "b" * 40,
-                "base_attestation_sha256": "9" * 64,
-                "installed_source_sha256": "8" * 64,
-                "installed_source_commit": "b" * 40,
-                "forbidden_image_ids": [sched.REMAP_OLD_IMAGE_ID, "a" * 64]},
+            "base_contract": make_base_contract(self.px)[0],
             "acceptance_effect": "none",
             "enabled": True,
         }
@@ -299,14 +332,14 @@ class PlannerTests(unittest.TestCase):
         return write_json(self.px / sched.REMAP_REGISTRY_NAME, value)
 
     def _remap_receipt(self, alias, status="failed", input_sha256=None,
-                       manifest_sha256=None, image_digest=None):
+                       manifest_sha256=None, image_digest=None, image_id=None):
         receipt = {"schema": remap_runner.RECEIPT_SCHEMA, "alias": alias,
                    "cohort": "real", "status": status,
                    "qualification_claim": "NONE", "de_novo": False,
                    "inputs": {"canonical_manifest_sha256":
                               manifest_sha256 or "d" * 64,
                               "read_sha256": input_sha256 or {}},
-                   "image": {"id": "b" * 64,
+                   "image": {"id": image_id or "b" * 64,
                              "digest": image_digest or remap_runner.IMAGE_DIGEST,
                              "reuse": "frozen-clinical-base", "rebuilt": False},
                    "source": {"commit": "a" * 40}}
@@ -340,7 +373,8 @@ class PlannerTests(unittest.TestCase):
             self._remap_receipt(alias, status=status,
                                 input_sha256=arm0["input_sha256"],
                                 manifest_sha256=arm0["manifest_sha256"],
-                                image_digest=arm0["image_digest"])
+                                image_digest=arm0["image_digest"],
+                                image_id=arm0["image_sha256"])
         pending = sched.resume(plan, self.px)
         self.assertEqual([a["alias"] for a in pending[:2]], ["R003", "R004"])
         arm = dict(plan["remap_arms"][0])
@@ -445,8 +479,8 @@ class PlannerTests(unittest.TestCase):
                                                sha256=sched.REMAP_OLD_IMAGE_ID)),
                            r["base_contract"].update(
                                upstream_base_image_sha256=sched.REMAP_OLD_IMAGE_ID)),
-                lambda r: r["base_contract"].update(label_assembler="ivanka"),
-                lambda r: r["base_contract"].update(oci_revision="a" * 40)):
+                lambda r: r["base_contract"].update(oci_digest="f" * 64),
+                lambda r: r["base_contract"].update(slsa_sha256="f" * 64)):
             self._remap_registry()
             registry = json.loads(path.read_text())
             mutation(registry)

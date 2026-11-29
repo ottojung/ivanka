@@ -1239,11 +1239,11 @@ class PriorityTierTests(unittest.TestCase):
 
     def test_tie_fairness_rotates_across_three_tier_tools(self):
         pending = [self._arm(tool, "PX-R00%d" % i)
-                   for i, tool in enumerate(sup.PRIORITY_TIER, 1)]
+                   for i, tool in enumerate(sup.PRIORITY_PX_TOOLS, 1)]
         pending.append(self._arm("skesa"))
         ordered = self._ordered(self._plan(), pending)
         self.assertEqual([a["tool_id"] for a in ordered[:3]],
-                         list(sup.PRIORITY_TIER))
+                         list(sup.PRIORITY_ORDER))
         self.assertEqual(ordered[3]["tool_id"], "skesa")
 
     def test_normal_fallback_preserves_original_ordinary_order(self):
@@ -1289,6 +1289,54 @@ class PriorityTierTests(unittest.TestCase):
         self.assertEqual([a["tool_id"] for a in rest],
                          [sched.REMAP_TOOL_ID])
         self.assertEqual(len(rest), 1)
+
+
+
+    def test_deferred_remap_yields_tier_peer_before_ordinary(self):
+        accepted = ["savage-denovo-physical-PX-R001",
+                    "unicycler-physical-PX-R001"]
+        pending = [self._arm(sched.REMAP_TOOL_ID, "PX-R001"),
+                   self._arm("savage-denovo", "PX-R002"),
+                   self._arm("unicycler", "PX-R002"),
+                   self._arm("minia", "PX-R001")]
+        wrapped = sup._Pending(pending)
+        wrapped.remap_state = {}
+        generator = sup.balanced_pending(self._plan(accepted), wrapped)
+        first = next(generator)
+        self.assertEqual(first["tool_id"], sched.REMAP_TOOL_ID)
+        wrapped.remap_state["feedback"] = (first, "deferred")
+        second = next(generator)
+        self.assertIn(second["tool_id"], ("savage-denovo", "unicycler"))
+        self.assertNotEqual(second["tool_id"], "minia")
+
+    def test_no_feedback_list_is_balanced_finite(self):
+        pending = [self._arm(tool, "PX-R00%d" % i)
+                   for i, tool in enumerate(sup.PRIORITY_ORDER, 1)]
+        pending += [self._arm("skesa", "PX-R001"),
+                    self._arm("minia", "PX-R001")]
+        ordered = self._ordered(self._plan(), pending)
+        self.assertEqual(len(ordered), len(pending))
+        self.assertEqual({id(a) for a in ordered}, {id(a) for a in pending})
+        self.assertEqual([a["tool_id"] for a in ordered[:3]],
+                         list(sup.PRIORITY_ORDER))
+        self.assertTrue(all(a["tool_id"] in sup.PRIORITY_PX_TOOLS
+                            for a in ordered[:3]))
+        self.assertEqual([a["tool_id"] for a in ordered[3:]],
+                         ["skesa", "minia"])
+
+    def test_repeated_deferrals_are_bounded(self):
+        pending = [self._arm(sched.REMAP_TOOL_ID, "PX-R001"),
+                   self._arm("skesa", "PX-R001"),
+                   self._arm("minia", "PX-R001")]
+        wrapped = sup._Pending(pending)
+        wrapped.remap_state = {}
+        generator = sup.balanced_pending(self._plan(), wrapped)
+        remap_yields = 0
+        for arm in generator:
+            if arm["tool_id"] == sched.REMAP_TOOL_ID:
+                remap_yields += 1
+                wrapped.remap_state["feedback"] = (arm, "deferred")
+        self.assertLessEqual(remap_yields, 2)
 
 
 

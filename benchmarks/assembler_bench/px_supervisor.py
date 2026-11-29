@@ -9,7 +9,6 @@ import fcntl
 import json
 import logging
 import time
-from collections import deque
 from pathlib import Path
 
 from . import exploratory_policy
@@ -21,7 +20,10 @@ HANDOFF_SCHEMA = "ivanka.px.supervisor.handoff.v1"
 PX_BOARD = "V9roZ0y80gjXs7WrOCgNbH-moral"
 IMAGE_AGENT = "1D79tewyrbAaSBjpKyQzmY-curtis"
 # Founder priority tier: equal below P1, ahead of all other PX arms.
-PRIORITY_TIER = ("savage-denovo", sched.REMAP_TOOL_ID, "unicycler")
+PRIORITY_PX_TOOLS = frozenset(
+    ("savage-denovo", sched.REMAP_TOOL_ID, "unicycler"))
+# Deterministic founder/registry order for equal remaining counts.
+PRIORITY_ORDER = ("savage-denovo", sched.REMAP_TOOL_ID, "unicycler")
 STOP_FILE = "STOP"
 
 
@@ -98,17 +100,21 @@ class _Pending(list):
 
 
 def balanced_pending(plan, pending):
-    """P1 is handled outside PX; inside PX, tier arms outrank ordinary arms.
+    """P1 is outside PX; priority PX tier first, then ordinary PX.
 
-    Founder priority: SAVAGE denovo, MiCall remap and Unicycler are EQUAL in
-    the priority tier, below P1 and ahead of every other PX arm. The
-    least-completed ELIGIBLE tool is served first, with round-robin tie
-    fairness. Eligible means the tool has a runnable arm in ``pending``: a
-    missing SAVAGE roster, a grant-denied remap gate or a not-yet-runnable
-    Unicycler simply has no queue and never starves or busy-loops the others.
-    Canonical case order and physical-before-synthetic order are preserved
-    within each tool. If no tier arm is runnable, ordinary PX backfills
-    immediately with its original per-cohort balance.
+    Uses PR613's ``PRIORITY_PX_TOOLS`` policy: the named tier (SAVAGE denovo,
+    MiCall remap, Unicycler) is exhausted before ordinary PX, physical cases
+    precede synthetic, and the tool with the most remaining cases (least
+    completed, equal denominators) is served next with registry-order tie
+    breaks. An unavailable or grant-denied tier tool has no queue and cannot
+    starve its peers or cause a busy loop.
+
+    Remap deferrals keep their one-ordinary-progress semantics: a deferred
+    alias is excluded from eligibility until a DIFFERENT eligible arm (a tier
+    peer first, otherwise one ordinary arm) actually runs; it is then cleared
+    and competes normally by remaining count. No deferred alias is ever
+    forced ahead of a less-completed eligible peer. Deferral rounds are
+    bounded so a still-denied grant cannot spin.
     """
     state = getattr(pending, "remap_state", None)
     if state is None:
@@ -118,115 +124,109 @@ def balanced_pending(plan, pending):
         except AttributeError:
             pass
     deferred = state.setdefault("deferred_aliases", set())
-    state.setdefault("remap_deferred", False)
-    state.setdefault("ordinary_exhausted_retried", False)
+    requeued = state.setdefault("remap_requeued", [])
+    state.setdefault("deferral_rounds", 0)
+    state.setdefault("progress_pending", False)
     counts = state.setdefault("completed_by_tool", {})
-    order = state.setdefault("priority_order", list(PRIORITY_TIER))
+    for tool in PRIORITY_ORDER:
+        counts.setdefault(tool, 0)
     if not state.setdefault("counts_seeded", False):
-        for tool in PRIORITY_TIER:
-            counts.setdefault(tool, 0)
         for ident in plan.get("accepted_ids", []):
-            for tool in PRIORITY_TIER:
+            for tool in PRIORITY_ORDER:
                 if ident.startswith(tool + "-"):
                     counts[tool] += 1
         state["counts_seeded"] = True
-
-    queues = {tool: deque() for tool in PRIORITY_TIER}
-    for arm in pending:
-        if arm["tool_id"] in queues:
-            queues[arm["tool_id"]].append(arm)
-    for tool in PRIORITY_TIER:
-        arms = list(queues[tool])
-        queues[tool] = deque(
-            [a for a in arms if a["cohort"] == sched.COHORTS[0]]
-            + [a for a in arms if a["cohort"] == sched.COHORTS[1]])
-
-    def ordinary_arms():
-        for cohort in sched.COHORTS:
-            ordinary_tools = [tool for tool in plan["tools"]
-                              if tool not in PRIORITY_TIER]
-            tool_queues = {tool: deque() for tool in ordinary_tools}
-            for arm in pending:
-                if (arm["tool_id"] in PRIORITY_TIER
-                        or arm["cohort"] != cohort):
-                    continue
-                if arm["tool_id"] in tool_queues:
-                    tool_queues[arm["tool_id"]].append(arm)
-            while any(tool_queues.values()):
-                tool = max(ordinary_tools,
-                           key=lambda name: len(tool_queues[name]))
-                yield tool_queues[tool].popleft()
-
-    ordinary = ordinary_arms()
-    pending_ordinary = None
 
     def apply_feedback():
         outcome = state.pop("feedback", None)
         if outcome is None:
             return
         arm, result = outcome
-        tool, alias = arm["tool_id"], arm["alias"]
-        if result not in ("deferred", "stopped"):
-            counts[tool] = counts.get(tool, 0) + 1
-        if tool == sched.REMAP_TOOL_ID:
-            if result == "deferred":
-                queues[tool].append(arm)
-                deferred.add(alias)
-                state["last_deferred"] = arm
-                state["remap_deferred"] = True
-            else:
-                deferred.discard(alias)  # terminal: never re-dispatch this run
-                state["remap_deferred"] = False
+        alias, tool = arm["alias"], arm["tool_id"]
+        if (result == "deferred" and tool == sched.REMAP_TOOL_ID
+                and alias not in deferred):
+            deferred.add(alias)
+            requeued.append(arm)
+            tier_pool.insert(0, arm)  # retry this exact alias after progress
+            served.discard(id(arm))
+            state["progress_pending"] = True
+            state["deferral_rounds"] += 1
+        else:
+            deferred.discard(alias)
+            if result not in ("stopped",) and tool in counts:
+                counts[tool] += 1
+            if state["progress_pending"] and not deferred:
+                state["progress_pending"] = False
 
+    tier_tools = [tool for tool in PRIORITY_ORDER
+                  if tool in PRIORITY_PX_TOOLS]
+    ordinary_tools = [tool for tool in plan["tools"]
+                      if tool not in PRIORITY_PX_TOOLS]
+    tier_pool = [arm for arm in requeued]
+    known_ids = {id(arm) for arm in tier_pool}
+    tier_pool.extend(arm for arm in pending
+                     if arm["tool_id"] in PRIORITY_PX_TOOLS
+                     and id(arm) not in known_ids)
+    ordinary_pool = list(pending)
+
+    def next_arm(pool, tools, served):
+        for cohort in sched.COHORTS:
+            remaining = [arm for arm in pool if arm["cohort"] == cohort
+                         and id(arm) not in served]
+            if not remaining:
+                continue
+            queues = {tool: [a for a in remaining if a["tool_id"] == tool]
+                      for tool in tools}
+            active = [tool for tool in tools if queues[tool]]
+            if not active:
+                continue
+            tool = min(active, key=lambda name: (
+                counts.get(name, 0), -len(queues[name]),
+                PRIORITY_ORDER.index(name)
+                if name in PRIORITY_ORDER else len(PRIORITY_ORDER)))
+            return queues[tool][0]
+        return None
+
+    served = set()
     while True:
         apply_feedback()
-        if state["remap_deferred"]:
-            if pending_ordinary is None:
-                pending_ordinary = next(ordinary, None)
-            if pending_ordinary is not None:
-                arm = pending_ordinary
-                pending_ordinary = None
-                state["remap_deferred"] = False
-                last = state.get("last_deferred")
-                if last is not None and last["alias"] in deferred:
-                    deferred.discard(last["alias"])  # retry after one ordinary
+        tier_candidates = [
+            arm for arm in tier_pool
+            if id(arm) not in served
+            and arm["alias"] not in deferred
+            and not ((state["progress_pending"]
+                      or state["deferral_rounds"] > 1)
+                     and arm["tool_id"] == sched.REMAP_TOOL_ID)]
+        # A different eligible tier peer is always checked BEFORE any ordinary
+        # fallback; progress on it clears the deferral and re-admits the alias.
+        if tier_candidates:
+            arm = next_arm(tier_candidates, tier_tools, served)
+            if arm is not None:
+                served.add(id(arm))
+                if state["progress_pending"]:
+                    deferred.clear()
+                    state["progress_pending"] = False
                 yield arm
                 continue
-        eligible = [tool for tool in order
-                    if queues[tool]
-                    and not (tool == sched.REMAP_TOOL_ID
-                             and queues[tool][0]["alias"] in deferred)]
-        if eligible:
-            last = state.pop("last_deferred", None)
-            if (last is not None
-                    and last["alias"] not in deferred
-                    and last in queues[sched.REMAP_TOOL_ID]):
-                tool = sched.REMAP_TOOL_ID
-                queues[tool].remove(last)
-                arm = last
-            else:
-                tool = min(eligible, key=lambda name: (
-                    counts.get(name, 0), order.index(name)))
-                arm = queues[tool].popleft()
-            order.remove(tool)
-            order.append(tool)  # round-robin tie fairness
-            yield arm
+        # No eligible tier peer: one real ordinary arm is the only progress
+        # and leaves the next tier re-check to the following boundary.
+        ordinary = next_arm(ordinary_pool, ordinary_tools, served)
+        if ordinary is not None:
+            served.add(id(ordinary))
+            if state["progress_pending"]:
+                deferred.clear()
+                state["progress_pending"] = False
+            yield ordinary
             continue
-        if pending_ordinary is None:
-            pending_ordinary = next(ordinary, None)
-        if pending_ordinary is not None:
-            arm = pending_ordinary
-            pending_ordinary = None
-            yield arm
-            continue
-        # Deferred tier arms get exactly one final re-evaluation after the
-        # ordinary queue drains; never spin when a grant is still denied.
-        still_deferred = [tool for tool in PRIORITY_TIER if queues[tool]]
-        if (still_deferred
-                and not state["ordinary_exhausted_retried"]):
-            state["ordinary_exhausted_retried"] = True
+        if (state["progress_pending"]
+                and state["deferral_rounds"] <= 1):
+            # Bounded final re-evaluation; never spin on a denied grant.
+            state["deferral_rounds"] += 1
             deferred.clear()
+            state["progress_pending"] = False
             continue
+        for arm in requeued:
+            served.add(id(arm))
         return
 
 

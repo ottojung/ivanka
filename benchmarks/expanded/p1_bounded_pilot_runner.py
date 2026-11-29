@@ -279,13 +279,13 @@ REVIEWED_GUARD_DIGESTS = {
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
-              "07356fc4b29e1e6bc5b11659048bc5437a70037a29dde197dd795540fd66da96"),
+              "255b4b143e2e2aa952f3f390007c1e4f920cc750d5979df0cfa38d365c8a14c7"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
-                "b0bbefa221ff092acf33021b0203f2b07a912c250fc0893e8fdd59dad642293c"),
+                "59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",
-                  "b950ff947da8144271d8f4f0064fe72b4d6b1a492591e36610b942a553f21a27"),
+                  "6b50c7f226aa55389efa91104f18b38b23d0bd0d2d0bbf6b4f4e3545c4ffbf3a"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
-                   "dc82ed5c93e74c52bf6dbd0112cb5a68ab0575f14c419d0fd00916741efceb2f"),
+                   "dc18b64e0f076e34c645a47a96fb7400a9a47cf8c4629bfdd6e720106a1125c2"),
 }
 
 
@@ -315,7 +315,7 @@ COPY_OVERLAY_ADMISSION_MERGE = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 COPY_OVERLAY_ADMISSION_PR_HEAD = "39317f021f4e5c00f5da859bcdcf755de4c6d353"
 COPY_OVERLAY_ADMISSION_DIGESTS = {
     "copy_overlay": ("fail_closed_guard/copy_overlay.py",
-                     "6548586448ceafad0bb0d6757153ec15a5c18b9e416ca57cbc0d4a0368cbf8a9"),
+                     "b283436271efd4370540a3f181be2366991c3edc210ffeeeffcaeaa9f57a355f"),
     "copy_overlay_helper": ("fail_closed_guard/copy_overlay_helper.py",
                             "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5"),
     "build": ("fail_closed_guard/build.py",

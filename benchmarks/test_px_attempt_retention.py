@@ -315,23 +315,23 @@ class AttemptRetentionTests(unittest.TestCase):
         self.assertTrue(result["skipped"])
         self.assertFalse(self.reads.exists())
 
-    def test_restore_requires_headroom(self):
+    def test_restore_ignores_capacity_probe_intent_018(self):
         self.run_retire(True)
-        with mock.patch.object(retention.os, "statvfs", return_value=SimpleNamespace(
-                f_bavail=1, f_frsize=1)):
+        with mock.patch.object(retention.os, "statvfs",
+                               side_effect=OSError("statvfs unavailable")) as probe:
             result = self.run_restore()
-        self.assertTrue(result["skipped"])
-        self.assertFalse(self.reads.exists())
+        probe.assert_not_called()
+        self.assertFalse(result["skipped"])
+        self.assertTrue(self.reads.exists())
 
-    def test_archive_preflight_refuses_tight_capacity(self):
-        with mock.patch.object(retention.os, "statvfs", return_value=SimpleNamespace(
-                f_bavail=1, f_frsize=1)):
+    def test_archive_preflight_ignores_capacity_probe_intent_018(self):
+        with mock.patch.object(retention.os, "statvfs",
+                               side_effect=OSError("statvfs unavailable")) as probe:
             result = self.run_retire(True)
-        self.assertEqual(result["reclaimed_bytes"], 0)
-        self.assertTrue(result["skipped"])
-        self.assert_untouched()
-        self.assertEqual(list(self.archive.rglob("*.tmp.*")), [])
-        self.assertEqual(list(self.archive.rglob("*.zst")), [])
+        probe.assert_not_called()
+        self.assertGreater(result["reclaimed_bytes"], 0)
+        self.assertFalse(result["skipped"])
+        self.assertTrue(list(self.archive.rglob("*.zst")))
 
     def test_delete_mode_is_idempotent(self):
         first = self.run_retire(True, mode=retention.DELETE_MODE)

@@ -395,7 +395,7 @@ class ProspectiveGuardPinTests(unittest.TestCase):
         cli = r.COPY_OVERLAY_ADMISSION_DIGESTS["watchdog_cli"][1]
         self.assertEqual(cli, w.WATCHDOG_CLI_SHA256)
         self.assertEqual(cli,
-                         "e00b83adfbf8356f2f92ce92ecd2226854a182d21a21e24ca87d35ed205b5369")
+                         "0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d")
         self.assertEqual(sources["benchmarks/fail_closed_guard/watchdog_cli.py"], cli)
 
     def test_mismatched_guard_source_refused(self):
@@ -420,7 +420,7 @@ class CopyOverlayAdmissionPinTests(unittest.TestCase):
         self.assertFalse(proof["build_executed"])
         self.assertEqual(len(proof["digests"]), 4)
         self.assertEqual(proof["digests"]["watchdog_cli"],
-                         "e00b83adfbf8356f2f92ce92ecd2226854a182d21a21e24ca87d35ed205b5369")
+                         "0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d")
 
     def test_mismatched_admission_source_refused(self):
         tmp = tempfile.TemporaryDirectory()

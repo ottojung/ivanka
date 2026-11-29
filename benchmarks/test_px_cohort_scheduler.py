@@ -452,16 +452,19 @@ class PlannerTests(unittest.TestCase):
                                return_value={"policy": scoped})
         patched.start()
         self.addCleanup(patched.stop)
+        # Founder Intent 018: capacity is never queried or gated; only the
+        # reservation argument is validated as a positive integer.
         with patch("assembler_bench.exploratory_space.available",
-                   return_value=100 * 1024**3):
+                   side_effect=AssertionError("capacity query")) as probe:
             decision = sched.admit_arm(registry, baseline, root, 1024**3)
         self.assertEqual(decision["admitted_reservation_bytes"], 1024**3)
-        with (patch("assembler_bench.exploratory_space.available",
-                    return_value=0),
-              self.assertRaisesRegex(ValueError, "disk budget|workspace reserve")):
-            sched.admit_arm(registry, baseline, root, 1024**3)
-        with self.assertRaisesRegex(ValueError, "reservation"):
-            sched.admit_arm(registry, baseline, root, 8 * 1024**3)
+        probe.assert_not_called()
+        self.assertEqual(
+            sched.admit_arm(registry, baseline, root, 8 * 1024**3)[
+                "admitted_reservation_bytes"], 8 * 1024**3)
+        for invalid in (0, -1, True, None):
+            with self.assertRaisesRegex(ValueError, "positive integer"):
+                sched.admit_arm(registry, baseline, root, invalid)
 
 
 if __name__ == "__main__":

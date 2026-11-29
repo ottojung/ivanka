@@ -647,7 +647,19 @@ class IntegrationTests(unittest.TestCase):
                     side_effect=AssertionError("space query forbidden")),
               patch("fail_closed_guard.disk.check_reserve",
                     side_effect=AssertionError("space query forbidden"))):
-            self.assertEqual(dispatch._precheck("px-operator"), [])
+            # Service path: supervisor already holds the coordinated lock and
+            # the global STOP is absent; no case owner arms that global STOP.
+            self.assertEqual(
+                dispatch._precheck(
+                    "px-operator", global_stop_path=self.px / sup.STOP_FILE,
+                    under_lock=True), [])
+            foreign = self.px / sup.STOP_FILE
+            foreign.write_text("foreign-p1-owner\n")
+            self.assertEqual(
+                dispatch._precheck(
+                    "px-operator", global_stop_path=foreign,
+                    under_lock=True), ["global_stop_armed"])
+            foreign.unlink()
 
     def test_check_ready_refuses_unproven_tools(self):
         env = dict(os.environ, PYTHONPATH=str(ROOT / "benchmarks"))

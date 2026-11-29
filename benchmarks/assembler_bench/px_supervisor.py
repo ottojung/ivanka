@@ -358,7 +358,7 @@ class BackgroundSupervisor:
                     if (self.root / STOP_FILE).is_file():
                         return "stopped"
                 report = self.remap_runner(
-                    arm, case,
+                    arm, case, under_lock=True,
                     global_stop_path=str(self.root / STOP_FILE))
                 if (not isinstance(report, dict)
                         or report.get("outcome") not in ("success", "failure")):

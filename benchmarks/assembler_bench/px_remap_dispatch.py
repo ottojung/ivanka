@@ -87,16 +87,23 @@ class RemapDispatch:
             raise ValueError("remap grant panel digest drift")
         return record["operator"].strip(), panel, expires
 
-    def _precheck(self, operator):
-        """Fail closed BEFORE copying reads or writing per-case gate files."""
+    def _precheck(self, operator, *, global_stop_path=None, under_lock=False):
+        """Fail closed BEFORE copying reads or writing per-case gate files.
+
+        Automatic remap is dispatched while the supervisor already owns the
+        coordinated worker lock and while the P1/global STOP is ABSENT. The
+        case-bound owner reservation is the signed grant verified by
+        ``_grant``; it never arms, steals or rewrites the global STOP.
+        """
         blockers = []
+        del operator  # owner is bound by _grant, not by the global STOP text
         graphroot, _ = cli._storage_paths(self.config.storage_conf)
         # Intent018: no available-disk query/threshold in remap dispatch.
-        if not self.probes.lock_free(self.config.lock_path):
+        if not under_lock and not self.probes.lock_free(self.config.lock_path):
             blockers.append("exclusive_slot")
-        state = self.probes.stop(self.config.stop_path)
-        if not state.get("armed") or state.get("owner") != operator:
-            blockers.append("remap_stop_not_armed_by_owner")
+        stop_path = Path(global_stop_path or self.config.stop_path)
+        if stop_path.is_file():
+            blockers.append("global_stop_armed")
         watchdog = self.probes.watchdog(
             self.config.watchdog_path, graphroot, snapshot=None)
         if not watchdog.get("ready"):
@@ -172,7 +179,7 @@ class RemapDispatch:
         return receipt
 
     def __call__(self, arm, case, *, reserve_bytes=None,
-                 global_stop_path=None):
+                 global_stop_path=None, under_lock=False):
         if arm["tool_id"] != sched.REMAP_TOOL_ID:
             raise ValueError("remap runner received an ordinary PX arm")
         if arm.get("image_sha256") == sched.REMAP_OLD_IMAGE_ID:
@@ -186,7 +193,8 @@ class RemapDispatch:
             operator, panel_path, grant_expires = self._grant(alias)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return {"outcome": "deferred", "blockers": ["grant_" + type(exc).__name__]}
-        blocked = self._precheck(operator)
+        blocked = self._precheck(
+            operator, global_stop_path=global_stop_path, under_lock=under_lock)
         if blocked:
             return {"outcome": "deferred", "blockers": blocked}
         try:

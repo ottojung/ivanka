@@ -327,28 +327,28 @@ class SupervisorTests(unittest.TestCase):
     def test_remap_type_error_after_side_effect_invokes_runner_once(self):
         calls = []
 
-        def runner(arm, case, *, global_stop_path=None):
-            calls.append(global_stop_path)
+        def runner(arm, case, *, global_stop_path=None, under_lock=False):
+            calls.append((global_stop_path, under_lock))
             raise TypeError("runner failed after side effect")
 
         with self.assertRaisesRegex(TypeError, "runner failed after side effect"):
             self._remap_supervisor(runner)._run_arm(
                 self.remap_arm(), {}, [])
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0], str(self.px / sup.STOP_FILE))
+        self.assertEqual(calls[0], (str(self.px / sup.STOP_FILE), True))
 
     def test_remap_value_error_after_side_effect_invokes_runner_once(self):
         calls = []
 
-        def runner(arm, case, *, global_stop_path=None):
-            calls.append(global_stop_path)
+        def runner(arm, case, *, global_stop_path=None, under_lock=False):
+            calls.append((global_stop_path, under_lock))
             raise ValueError("runner failed after side effect")
 
         with self.assertRaisesRegex(ValueError, "runner failed after side effect"):
             self._remap_supervisor(runner)._run_arm(
                 self.remap_arm(), {}, [])
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0], str(self.px / sup.STOP_FILE))
+        self.assertEqual(calls[0], (str(self.px / sup.STOP_FILE), True))
 
     def test_repeated_remap_deferral_is_reported_once(self):
         arm = self.remap_arm()
@@ -360,6 +360,51 @@ class SupervisorTests(unittest.TestCase):
             result = supervisor.start(armed=True)
         self.assertEqual(result["status"], "deferred")
         self.assertEqual(result["deferred"], [sched.receipt_id(arm)])
+
+    def test_service_remap_dispatches_without_global_stop(self):
+        arm = self.remap_arm()
+        calls = []
+
+        def runner(remap_arm, case, *, global_stop_path=None, under_lock=False):
+            calls.append((sched.receipt_id(remap_arm), global_stop_path,
+                          under_lock,
+                          (self.px / sup.STOP_FILE).is_file()))
+            return {"outcome": "success"}
+
+        supervisor = sup.BackgroundSupervisor(
+            self.registry(), self.baseline(), self.source(), self.px,
+            lambda arm, case, **kwargs: None, remap_runner=runner)
+        self.assertFalse((self.px / sup.STOP_FILE).exists())
+        with (patch.object(sched, "resume", return_value=[arm]),
+              patch.object(sup, "verify_handoff", return_value=True)):
+            result = supervisor.start(armed=True)
+        self.assertEqual(result["status"], "advanced")
+        self.assertEqual(result["completed"], [sched.receipt_id(arm)])
+        self.assertEqual(calls, [(sched.receipt_id(arm),
+                                  str(self.px / sup.STOP_FILE), True, False)])
+        # Automatic remap never arms or steals the P1/global STOP.
+        self.assertFalse((self.px / sup.STOP_FILE).exists())
+
+    def test_foreign_stop_race_prevents_remap_dispatch(self):
+        arm = self.remap_arm()
+        calls = []
+
+        def runner(remap_arm, case, **kwargs):
+            calls.append(remap_arm)
+            return {"outcome": "success"}
+
+        def admit_then_stop(*args, **kwargs):
+            (self.px / sup.STOP_FILE).write_text("foreign-p1-owner\n")
+
+        supervisor = sup.BackgroundSupervisor(
+            self.registry(), self.baseline(), self.source(), self.px,
+            lambda arm, case, **kwargs: None, remap_runner=runner)
+        with patch.object(sched, "admit_arm", side_effect=admit_then_stop):
+            outcome = supervisor._run_arm(arm, {}, [])
+        self.assertEqual(outcome, "stopped")
+        self.assertEqual(calls, [])
+        self.assertEqual((self.px / sup.STOP_FILE).read_text(),
+                         "foreign-p1-owner\n")
 
 
 if __name__ == "__main__":

@@ -23,12 +23,12 @@ policy is recorded on the durable Antonina board issue
 `13mh3jxJbwPnB2hIZ9JdZx-blush`. Operational details are in
 [docs/bench/p1-fast-loop-priority-20261128.md](docs/bench/p1-fast-loop-priority-20261128.md).
 This is scheduling/process guidance only: it does not change the intents or
-any frozen qualification or resource acceptance condition.
+any frozen qualification or resource acceptance condition, except that Intent 018 explicitly supersedes prior free-space admission rules.
 
 
 ## Required execution intents
 
-**All seventeen intent records are cumulative and binding. New requirements do
+**All eighteen intent records are cumulative and binding. New requirements do
 not supersede the reference-blindness, dominant-sequence, original 198-sample
 Ψ qualification, provenance, or source-quality requirements.** See
 [the complete intent index](docs/intents/README.md).
@@ -109,6 +109,10 @@ descriptions of what the existing qualifying image already implements:
   contigs. Remap is excluded from all private qualification gates and
   required denominators. Public Assembler Bench labels the method accurately
   and compares applicable measured metrics without acceptance terminology.
+- **[Intent 018: no free-space admission](docs/intents/018-no-free-space-admission.md).**
+  Never query available space in benchmark execution or admission paths,
+  including builds, retries and watchdogs. No minimum or reservation.
+  Independent scratch cleanup and actual I/O error handling remain.
 - **[Intent 012: comprehensive diagnostics](docs/intents/012-assembler-diagnostic-metrics.md).**
   All assemblers must have comparable final MiCall quality, mapping,
   coverage/depth, contig structure, runtime/resource and failure metrics,

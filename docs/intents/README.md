@@ -1,6 +1,6 @@
 # Ivanka's cumulative, binding intents
 
-**These requirements are conjunctive: satisfying one never waives any other.**
+**These requirements are conjunctive except where a later founder decision explicitly supersedes an earlier requirement.** Intent 018 supersedes all earlier free-space admission thresholds.
 A release or benchmark result is not a valid completion claim unless it
 meets every applicable architectural, scientific, and numerical requirement.
 The [founder-ordered work programme](../bench/ordered-work-20261121.md)
@@ -33,6 +33,8 @@ seven-way gate is not optional or deferred.
 | [015 — directed all-pairs Ψ](015-pairwise-psi-dominance.md) | Proof-backed all-r alignment/runtime/joint dominance matrix with incomplete, disproven, unresolved and self states | Public matrix available with incomplete/failure states; full seven-way proof cannot pass given genuine terminal failures |
 | [016 — dedicated assembler branches and images](016-dedicated-assembler-branches-and-containers.md) | One dedicated fork branch, tool-only image and unique digest per assembler with identical MiCall baseline and exact-commit provenance | **Seven dedicated remote branches and separately built images verified; first seven-way MiCall smoke passed; full expanded gate pending** |
 | [017 — reference-based MiCall remap](017-reference-based-remap-comparator.md) | Add ordinary reference-based reconstruction to both cohorts as a diagnostic comparison method, without any private acceptance effect | **Binding; execution and publication pending** |
+
+| [018 — no free-space admission](018-no-free-space-admission.md) | No available-space checks or thresholds may gate benchmark execution or builds; independent cleanup and actual I/O error handling remain | **Binding immediately; remove all runtime and admission checks** |
 
 ## Rules for changes and claims
 

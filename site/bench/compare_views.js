@@ -13,8 +13,7 @@ const BenchViews = (() => {
         haploflow:"Haploflow",abyss:"ABySS",spades:"SPAdes",
         velvet:"Velvet"})[id]||tool;
   };
-  // A missing measurement is not a zero and is never plotted. N/A is the
-  // display contract for de novo-only metrics of a reference-based method.
+  // Missing measurements remain N/A and are never plotted as zero.
   const value=x=>Number.isFinite(x)?x.toLocaleString("en",{
     maximumSignificantDigits:8}):"N/A";
   const keyFor=key=>key==="alignment"?"score":key==="runtime"?"seconds":key;

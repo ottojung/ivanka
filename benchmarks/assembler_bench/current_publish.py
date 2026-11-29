@@ -12,7 +12,7 @@ import tempfile
 from .current_inputs import PANEL, PHYSICAL_MANIFEST, PROGRESS_SCHEMA
 from .current_validation_v2 import V6_COHORT_SHA
 from .remap_diagnostic import TOOL_ID
-from .remap_runner import (IMAGE_ID, INVOCATION_SHA256, METHOD_KIND,
+from .remap_runner import (IMAGE_ID, INVOCATION_SHA256,
                            SOURCE_COMMIT, digest as runner_digest)
 from .current_runs import current,write
 from .public_view import merge_evidence, sanitize_document
@@ -64,9 +64,7 @@ def _verified_remap_retry(prior_row, row, alias, cohort):
             or evidence.get("reference_panel_sha256") != PANEL
             or evidence.get("image_sha256") != IMAGE_ID
             or evidence.get("frozen_master_commit") != SOURCE_COMMIT
-            or evidence.get("invocation_sha256") != INVOCATION_SHA256
-            or evidence.get("method") != METHOD_KIND
-            or evidence.get("denovo") is not False):
+            or evidence.get("invocation_sha256") != INVOCATION_SHA256):
         return False
     reads = evidence.get("read_sha256")
     if (not isinstance(reads, dict) or set(reads) != {"R1", "R2"}

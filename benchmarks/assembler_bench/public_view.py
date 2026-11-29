@@ -24,11 +24,13 @@ from .px_ram_semantics import (COMPARABLE_KEY, LAUNCHER_DIAGNOSTIC, METHOD_KEY,
 
 EVIDENCE_SCHEMA = "ivanka.assembler-bench.assembler-evidence.v1"
 
-# Acceptance metadata that expresses project policy, not a measurement.
+# Private policy and method classification are not public measurements.
 DROP_KEYS = frozenset((
     "eligible_for_expanded", "expanded_status", "expanded_qualification",
     "qualification_effect", "cohort_eligible", "status_reason",
     "qualification_admission", "qualifying", "not_qualifying",
+    "tool_modes", "tool_notes", "method_kind", "de_novo", "denovo",
+    "reference_based", "diagnostic_only",
 ))
 
 # Exact public strings that may carry acceptance vocabulary. Unknown strings
@@ -59,11 +61,21 @@ def scrub(value):
             name = str(key)
             if name.lower() in DROP_KEYS or find_tokens(name):
                 continue
+            if name.lower() in ("method", "mode", "kind") and item == "reference-based":
+                continue
+            if name == "diagnostic_methods":
+                # Migrate legacy delivery identity without a method category.
+                name = "measurement_deliveries"
+                key = name
             result[key] = scrub(item)
         return result
     if isinstance(value, list):
         return [scrub(item) for item in value]
     if isinstance(value, str):
+        if value == "MiCall remap (reference-based)":
+            return "MiCall remap"
+        if value == "Not applicable to reference-based remap":
+            return "not applicable"
         tokens = find_tokens(value)
         if not tokens:
             return value

@@ -29,7 +29,8 @@ FROZEN_LINEAGE = HERE / "frozen_unicycler_lineage.json"
 BASELINE = "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json"
 REGISTRY_ARG = "benchmarks/assembler_bench/exploratory_candidates.json"
 FROZEN_MANIFEST = "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f"
-RESERVE_BYTES = 1024**3
+# Founder Intent 018: no reserve-bytes admission gate.
+RESERVE_BYTES = 0
 
 # SAVAGE's adapter branch drops the '-denovo' registry suffix: it is the one
 # de-novo-only adapter, so the branch name is pinned explicitly rather than
@@ -48,7 +49,6 @@ ADAPTER_BRANCHES = {
 }
 
 POLICY_KEYS = (
-    "min_workspace_free_bytes",
     "max_concurrent_exploratory_workers",
     "max_container_wall_seconds",
     "max_sampled_process_tree_rss_bytes",
@@ -121,7 +121,6 @@ def _command(tool, adapter_commit, baseline, repo, source_commit, image_tag,
         "--baseline", BASELINE,
         "--tool", tool,
         "--mode", "build",
-        "--reserve-bytes", str(RESERVE_BYTES),
         "--",
         "podman", "build", "--pull=never",
         "--file", "{ADAPTER_CHECKOUT}/" + recipe_name,

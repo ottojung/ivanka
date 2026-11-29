@@ -315,13 +315,13 @@ COPY_OVERLAY_ADMISSION_MERGE = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 COPY_OVERLAY_ADMISSION_PR_HEAD = "39317f021f4e5c00f5da859bcdcf755de4c6d353"
 COPY_OVERLAY_ADMISSION_DIGESTS = {
     "copy_overlay": ("fail_closed_guard/copy_overlay.py",
-                     "7f4158ebf99af727aaa59528dabb5979624c5ce55ab2875c3f8a68764a25f53e"),
+                     "6548586448ceafad0bb0d6757153ec15a5c18b9e416ca57cbc0d4a0368cbf8a9"),
     "copy_overlay_helper": ("fail_closed_guard/copy_overlay_helper.py",
                             "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5"),
     "build": ("fail_closed_guard/build.py",
               "4d01b152b5970b14d9084b1137af5c776b5b742fe257509c69038207c3a64119"),
     "watchdog_cli": ("fail_closed_guard/watchdog_cli.py",
-                     "e00b83adfbf8356f2f92ce92ecd2226854a182d21a21e24ca87d35ed205b5369"),
+                     "0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d"),
 }
 
 
@@ -1358,8 +1358,7 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
             watchdog_ready=watchdog_ready, watchdog_path=watchdog_path,
             watchdog_graphroot=watchdog_graphroot,
             watchdog_snapshot=watchdog_snapshot,
-            disk_reserve_bytes=PILOT_RESERVE_GIB * 1024 ** 3,
-            disk_usage=disk_usage, limit=limit, wall_seconds=wall_seconds,
+            limit=limit, wall_seconds=wall_seconds,
             deadline_utc=deadline_utc, running=execution.running,
             measure=execution.measure, snapshot=snapshot, clock=clock,
             sleep=sleep, audit=audit, bind_container=bind_container,
@@ -1523,11 +1522,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         args.image, env=verified_env, inspect=image_inspect,
         graphroot=store["graphroot"], expected_sha=layer_expected_sha)
 
-    free = (disk_usage_fn or _disk_free)(args.disk_path)
-    if free < PILOT_REQUIRED_FREE_BYTES:
-        raise ValueError(
-            f"disk admission: {free} free < {PILOT_REQUIRED_FREE_BYTES} required")
-
+    # Founder Intent 018: no available-space admission gate.
     owner = args.owner or f"p1-pilot:{os.getpid()}"
     manifest = {
         "schema": SCHEMA,
@@ -1553,12 +1548,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
             "graphroot": store["graphroot"],
             "graphroot_source": "shared PX storage.conf (match by construction)",
         },
-        "disk_admission": {
-            "reserve_gib": PILOT_RESERVE_GIB,
-            "reservation_gib": PILOT_RESERVATION_GIB,
-            "required_free_bytes": PILOT_REQUIRED_FREE_BYTES,
-            "observed_free_bytes": int(free),
-        },
+        "disk_admission": {"gate": "removed_intent_018"},
         "limits": {
             "wall_seconds": WALL_CAP_SECONDS,
             "memory_bytes": MEMORY_BYTES,
@@ -1590,8 +1580,9 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
 
 
 def _disk_free(path):
-    import shutil
-    return shutil.disk_usage(str(path)).free
+    """Founder Intent 018: no filesystem-capacity query."""
+    del path
+    return None
 
 
 def verify_pins(data, frozen_path, timer):
@@ -1719,11 +1710,7 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
               row["result"]["status"], row["result"].get("error", ""), flush=True)
         if row["result"]["status"] != "success":
             break
-        # Physical canary runs last, after a fresh 32+1 GiB disk admission.
-        if physical:
-            free = (disk_usage_fn or _disk_free)(args.disk_path)
-            if free < PILOT_REQUIRED_FREE_BYTES:
-                raise ValueError("post-canary disk admission shortfall")
+        # Founder Intent 018: physical canary no longer gated on free space.
 
     summary.update(
         spawned=True,

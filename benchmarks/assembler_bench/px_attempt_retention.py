@@ -44,10 +44,9 @@ def _fsync_dir(directory):
 
 
 def _require_headroom(root, needed_bytes):
-    stats = os.statvfs(root)
-    free = stats.f_bavail * stats.f_frsize
-    if free - needed_bytes < MIN_WORKSPACE_FREE_BYTES:
-        raise ValueError("insufficient workspace headroom for scratch archival")
+    """Founder Intent 018: no free-space gate; I/O errors fail honestly."""
+    del root, needed_bytes
+    return None
 
 
 def _temp_bound(source_bytes):

@@ -20,7 +20,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from fail_closed_guard import disk, p1_harness
+from fail_closed_guard import p1_harness
 from fail_closed_guard import proc
 # Re-exported guard modules so integration tests can inject only low-level
 # seams (CID inspect, /proc snapshot, podman CLI result, disk usage).
@@ -252,7 +252,7 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
     lock, lease or spawn. ``spawn`` is the only container-seam injection;
     production uses :func:`_spawn_plan`, tests inject a low-level double.
 
-    All guard functions (lock, STOP, lease, watchdog, disk reserve, exact-CID
+    All guard functions (lock, STOP, lease, watchdog, exact-CID
     binding, heartbeat refresh, watcher, exact-CID teardown) are the real
     shared implementations from ``p1_harness``/``fail_closed_guard``.
     """
@@ -274,16 +274,9 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
         # record bound to the exact graphroot is mandatory. No ambient watchdog.
         state.update(status="failed", failure_reason="watchdog_not_bound")
         return state
-    # Independent reserve check also happens inside the harness under the
-    # lock and on every watcher sample; this early check avoids any setup.
-    try:
-        free = disk.check_reserve(str(disk_path), RESERVE_BYTES, usage=disk_usage)
-    except GuardExceeded as exc:
-        state.update(status="failed", failure_reason="reserve_shortfall")
-        state["capacity"] = {"admitted": False, "reason": exc.reason, "detail": str(exc)}
-        return state
-    state["capacity"] = {"admitted": True, "free_bytes": int(free),
-                         "reserved_bytes": RESERVE_BYTES}
+    # Founder Intent 018: no available-space gate. Capacity admission removed;
+    # lock/STOP/lease/watchdog/CID/identity gates below remain in force.
+    state["capacity"] = {"admitted": True, "gate": "removed_intent_018"}
 
     attempt_dir.mkdir(parents=True, exist_ok=True)
     launcher.setup_bad_cycles(attempt_dir)
@@ -348,12 +341,10 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
                                        else guard_root / ".global-worker.lock"),
             watchdog_ready=(checked_ready if watchdog_ready is not None else None),
             watchdog_path=watchdog_path, watchdog_graphroot=watchdog_graphroot,
-            disk_reserve_bytes=RESERVE_BYTES, disk_usage=disk_usage,
             limit=int(plan["guard"]["rss_limit_bytes"]),
             wall_seconds=int(plan["guard"]["wall_seconds"]),
             running=running,
-            measure=lambda: disk.check_reserve(str(disk_path), RESERVE_BYTES,
-                                               usage=disk_usage),
+            measure=lambda: True,
             snapshot=proc.snapshot, clock=clock, sleep=sleep,
             attestation={"method": monitor.BOUND_ATTESTATION[METHOD_KEY],
                          "version": monitor.BOUND_ATTESTATION[VERSION_KEY]},

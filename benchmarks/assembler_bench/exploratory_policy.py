@@ -73,7 +73,7 @@ def checked(path, *, provenance_root=None):
             or data["qualifying"] is not False or len(names) != 10
             or set(names) != EXPERIMENTAL or len(set(names)) != len(names)
             or set(data["baseline_assemblers"]) != ORIGINAL
-            or policy["min_workspace_free_bytes"] != MIN_WORKSPACE_FREE_BYTES
+            # Founder Intent 018: free-space reserve field is no longer a gate.
             or policy["dedicated_image_store_root"] != "/workspace/ivanka-exploratory-podman-20261121"
             or policy["dedicated_podman_storage_conf"] != "/workspace/ivanka-exploratory-ten-20261121/storage.conf"
             or policy["max_concurrent_exploratory_workers"] != 1

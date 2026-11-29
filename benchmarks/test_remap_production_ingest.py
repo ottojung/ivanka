@@ -21,6 +21,9 @@ R001_READS = {
     "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
     "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f",
 }
+# Exact hidden-truth pin of canonical H001 from the pinned v6 cohort.
+H001_TRUTH = (
+    "19e27f04d39b3a96106e3cc236e6a34ed474a885b2713295a7ba81c7b9b9f97a")
 
 
 def case_index(*aliases):
@@ -53,7 +56,7 @@ def timing_fields(seconds):
 def receipt(alias="R002", *, status="measured", score=12.5, seconds=30.0,
             reason=None, cohort="real", reads=None, proof=True,
             proof_in_diagnostics=True, timing_label=False,
-            posthoc=True, guard_ok=True):
+            posthoc=True, guard_ok=True, truth_sha=None):
     reads = dict(reads or R002_READS)
     canonical = alias.replace("PX-", "", 1)
     one_case = runner.digest(sorted([(canonical, reads["R1"], reads["R2"])]))
@@ -131,7 +134,7 @@ def receipt(alias="R002", *, status="measured", score=12.5, seconds=30.0,
             value["outputs"]["posthoc_scoring"] = {
                 "schema": "ivanka.remap-diagnostic.posthoc-score.v1",
                 "method": "micall_final_max_abundant_truths_balanced_v2",
-                "truth_sha256": "b" * 64,
+                "truth_sha256": truth_sha or "b" * 64,
                 "qualification_claim": "NONE",
             }
     if status == "measured" and proof:
@@ -394,6 +397,7 @@ class ProductionIngestTests(unittest.TestCase):
             "paired_input_sha256": runner.digest(reads),
             "canonical_manifest_sha256": runner.digest(
                 sorted([("H001", reads["R1"], reads["R2"])])),
+            "truth_sha256": H001_TRUTH,
             "source_id": "synthetic-h001"}
         value = receipt("H001", cohort="synthetic", reads=reads)
         value["outputs"]["posthoc_scoring"].pop("truth_sha256", None)
@@ -410,6 +414,7 @@ class ProductionIngestTests(unittest.TestCase):
             "paired_input_sha256": runner.digest(reads),
             "canonical_manifest_sha256": runner.digest(
                 sorted([("H001", reads["R1"], reads["R2"])])),
+            "truth_sha256": H001_TRUTH,
             "source_id": "synthetic-h001"}
         value = receipt("H001", cohort="synthetic", reads=reads)
         value["outputs"]["posthoc_scoring"]["method"] = (
@@ -428,14 +433,34 @@ class ProductionIngestTests(unittest.TestCase):
             "paired_input_sha256": runner.digest(reads),
             "canonical_manifest_sha256": runner.digest(
                 sorted([("H001", reads["R1"], reads["R2"])])),
+            "truth_sha256": H001_TRUTH,
             "source_id": "synthetic-h001"}
-        self._write(receipt("H001", cohort="synthetic", reads=reads))
+        self._write(receipt("H001", cohort="synthetic", reads=reads,
+                            truth_sha=H001_TRUTH))
         updated, changes = self._ingest()
         self.assertTrue(any(c == ("added", "H001") for c in changes))
         case = [c for c in updated["assemblers"][0]["cases"]
                 if c["canonical_alias"] == "H001"][0]
         self.assertEqual(case["cohort"], "synthetic")
         self.assertEqual(case["score"], 12.5)
+
+    def test_synthetic_truth_must_match_canonical_case(self):
+        reads = {"R1": "7" * 64, "R2": "8" * 64}
+        self.case_index["H001"] = {
+            "cohort": "synthetic", "read_sha256": dict(reads),
+            "paired_input_sha256": runner.digest(reads),
+            "canonical_manifest_sha256": runner.digest(
+                sorted([("H001", reads["R1"], reads["R2"])])),
+            "truth_sha256": H001_TRUTH,
+            "source_id": "synthetic-h001"}
+        # Well-formed 64-hex truth from another case must not be admitted.
+        value = receipt("H001", cohort="synthetic", reads=reads,
+                        truth_sha="9" * 64)
+        self._write(value)
+        updated, changes = self._ingest()
+        self.assertIn(("deferred", "H001"), changes)
+        self.assertNotIn("H001", {c["canonical_alias"]
+                                  for c in updated["assemblers"][0]["cases"]})
 
     def test_old_da795bbd_identity_never_suppresses_new_base_receipt(self):
         old = "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"
@@ -534,18 +559,50 @@ class ProductionIngestTests(unittest.TestCase):
 
     def test_canonical_case_index_never_rehashes_fastqs(self):
         # The 662-case identity comes from the independently attested
-        # original manifest, never by rehashing physical FASTQ bytes.
+        # original manifest, never by rehashing physical FASTQ bytes. The
+        # fixture is hermetic: CI has no private operator manifest.
         from unittest.mock import patch
-        manifest = ingest.gexec.load_original_input_manifest()
-        with patch.object(ingest, "_sha256_file",
-                          side_effect=AssertionError("FASTQ rehash")):
+        pinned_synthetic = ingest._synthetic_index()
+        cases = []
+        for rank in range(1, ingest.PHYSICAL_COUNT + 1):
+            alias = f"R{rank:03d}"
+            reads = dict(R001_READS if alias == "R001" else {
+                "R1": hashlib.sha256(f"{alias}-R1".encode()).hexdigest(),
+                "R2": hashlib.sha256(f"{alias}-R2".encode()).hexdigest(),
+            })
+            cases.append({"alias": alias, "cohort": "real",
+                          "read_sha256": reads, "source_verified": True})
+        for alias, entry in pinned_synthetic.items():
+            cases.append({"alias": alias, "cohort": "synthetic",
+                          "read_sha256": dict(entry["read_sha256"]),
+                          "source_verified": True})
+        fixture = {
+            "schema": "ivanka.remap.original-input-binding.v1",
+            "manifest_path": "/hermetic/original-input-manifest.json",
+            "manifest_sha256": ingest.gexec.ORIGINAL_MANIFEST_SHA256,
+            "physical_manifest_sha256": PHYSICAL_MANIFEST,
+            "synthetic_cohort_sha256": ingest.V6_COHORT_SHA,
+            "truth_opened": False,
+            "cases": cases,
+        }
+
+        def _no_fastq(path):
+            if str(path).endswith((".fastq", ".fastq.gz", ".fq", ".fq.gz")):
+                raise AssertionError("FASTQ rehash")
+            return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+        with patch.object(ingest, "_sha256_file", side_effect=_no_fastq):
             with patch.object(ingest.gexec, "load_original_input_manifest",
-                              return_value=manifest):
+                              return_value=fixture):
                 index = ingest.canonical_case_index(real_data=self.root / "src")
         self.assertEqual(len(index), 662)
         self.assertEqual(index["R001"]["read_sha256"], R001_READS)
         self.assertEqual(index["R001"]["original_manifest_sha256"],
-                         manifest["manifest_sha256"])
+                         fixture["manifest_sha256"])
+        self.assertEqual(index["H001"]["truth_sha256"], H001_TRUTH)
+        # The production loader pin is unchanged by the hermetic fixture.
+        self.assertEqual(ingest.gexec.ORIGINAL_MANIFEST_SHA256,
+                         "01c59cfad729f256c65cd49f1f0c4ef2cc0d75cbd357cbceeea35d075e2901df")
 
     def test_new_receipt_may_omit_deprecated_disk_guard(self):
         value = receipt("R002")

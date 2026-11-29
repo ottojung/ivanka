@@ -101,14 +101,19 @@ def _synthetic_index():
         if any(not isinstance(v, str) or not SHA64.fullmatch(v) for v in reads.values()):
             raise ValueError("synthetic cohort read hashes missing")
         manifest = runner.digest(sorted([(alias, reads["R1"], reads["R2"])]))
+        truth = sha.get("hidden-truth/haplotypes.fasta")
+        if not isinstance(truth, str) or not SHA64.fullmatch(truth):
+            raise ValueError("synthetic cohort truth pin missing for " + alias)
         index[alias] = {
             "cohort": "synthetic",
             "read_sha256": reads,
             "paired_input_sha256": runner.digest(reads),
             "canonical_manifest_sha256": manifest,
+            "truth_sha256": truth,
             "source_id": case["id"],
         }
     return index
+
 
 
 def _physical_index(real_data):
@@ -193,6 +198,20 @@ def canonical_case_index(real_data=None):
         }
     if len(index) != PHYSICAL_COUNT + SYNTHETIC_COUNT:
         raise ValueError("original remap manifest case count changed")
+    # Bind synthetic aliases to the exact canonical v6 case, including its
+    # hidden-truth SHA. The public pinned cohort JSON supplies the truth pin;
+    # the private original manifest supplies the source-verified read pair.
+    synthetic = _synthetic_index()
+    for alias, entry in index.items():
+        if entry["cohort"] != "synthetic":
+            continue
+        pinned = synthetic.get(alias)
+        if (pinned is None
+                or pinned["read_sha256"] != entry["read_sha256"]
+                or not isinstance(pinned.get("truth_sha256"), str)
+                or not SHA64.fullmatch(pinned["truth_sha256"])):
+            raise ValueError("synthetic truth pin drifted for " + alias)
+        entry["truth_sha256"] = pinned["truth_sha256"]
     return index
 
 
@@ -384,7 +403,11 @@ def _verify_receipt(receipt, registry, case_index):
             if posthoc.get("method") != "micall_final_max_abundant_truths_balanced_v2":
                 return False
             truth_sha = posthoc.get("truth_sha256")
-            if not isinstance(truth_sha, str) or not SHA64.fullmatch(truth_sha):
+            expected_truth = expected.get("truth_sha256")
+            if (not isinstance(truth_sha, str) or not SHA64.fullmatch(truth_sha)
+                    or not isinstance(expected_truth, str)
+                    or not SHA64.fullmatch(expected_truth)
+                    or truth_sha != expected_truth):
                 return False
     else:
         if receipt.get("score") is not None or receipt.get("seconds") is not None:
@@ -448,7 +471,11 @@ def _terminal_case(receipt, canonical, expected, *, recovery=None):
         case["reference_panel_sha256"] = None
         posthoc = (receipt.get("outputs") or {}).get("posthoc_scoring") or {}
         truth_sha = posthoc.get("truth_sha256")
-        if isinstance(truth_sha, str) and SHA64.fullmatch(truth_sha):
+        expected_truth = expected.get("truth_sha256")
+        if (isinstance(truth_sha, str) and SHA64.fullmatch(truth_sha)
+                and isinstance(expected_truth, str)
+                and SHA64.fullmatch(expected_truth)
+                and truth_sha == expected_truth):
             case["truth_sha256"] = truth_sha
     if status == "measured":
         score = receipt["score"]

@@ -205,16 +205,9 @@ class SixFirstTest(unittest.TestCase):
         self.assertEqual(set(proof["statuses"]), set(ASSEMBLERS) - {"ivanka"})
         self.assertFalse((self.case_dir / "matrix.json").exists())
 
-    def test_disk_headroom_fails_closed_without_touching_results(self):
-        with patch.object(stage.os, "statvfs") as stats:
-            stats.return_value.f_bavail = 20 * 1024**3 - 1
-            stats.return_value.f_frsize = 1
-            with self.assertRaisesRegex(OSError, "paused"):
-                stage.ensure_disk_capacity(self.root)
-        with patch.object(stage.os, "statvfs") as stats:
-            stats.return_value.f_bavail = 20 * 1024**3
-            stats.return_value.f_frsize = 1
-            self.assertEqual(stage.ensure_disk_capacity(self.root), 20*1024**3)
+    def test_disk_headroom_no_longer_gates_intent_018(self):
+        # No statvfs query and no threshold; real I/O failures still surface.
+        self.assertIsNone(stage.ensure_disk_capacity(self.root))
 
     def test_two_worker_queue_stops_scheduling_when_disk_low(self):
         data = self.root / "source_data"

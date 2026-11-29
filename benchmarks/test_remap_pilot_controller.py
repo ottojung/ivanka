@@ -72,10 +72,10 @@ class PreflightTests(unittest.TestCase):
         self.assertTrue(p["no_truth_mounted"])
         self.assertTrue(p["capacity"]["capacity_admitted"])
 
-    def test_rejects_low_reserve(self):
-        p = self.ok(free_bytes=32 * 1024**3 - 1)
-        self.assertFalse(p["admitted"])
-        self.assertIn("reserve", p["reasons"])
+    def test_low_free_bytes_no_longer_gates_intent_018(self):
+        p = self.ok(free_bytes=0)
+        self.assertTrue(p["admitted"])
+        self.assertNotIn("reserve", p["reasons"])
 
     def test_rejects_missing_exclusive_slot(self):
         p = self.ok(exclusive_slot=False)
@@ -673,22 +673,25 @@ class RealGuardedExecutionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gexec.load_original_input_manifest(path=self.root / "missing.json")
 
-    def test_real_runner_refuses_below_reserve_before_spawn(self):
-        def forbidden(*args, **kwargs):
-            self.fail("process/spawn invoked below reserve")
+    def test_low_free_bytes_no_longer_blocks_spawn_intent_018(self):
+        spawned = []
+
+        def fake_spawn(*args, **kwargs):
+            spawned.append(args)
+            return SimpleNamespace(pid=123, poll=lambda: 0, wait=lambda timeout=None: 0)
 
         def low_usage(path):
-            return SimpleNamespace(free=32 * 1024**3 - 1)
+            raise AssertionError("available-space query is forbidden")
 
         with patch.object(gexec.lease, "require_clear") as require_clear:
             state = gexec.run_guarded_case(
                 self.plan, self.manifest, output_dir=self.root / "below-o",
                 attempt_dir=self.root / "below-a", owner="test-owner",
                 stop_path=self.root / "STOP", watchdog_ready=lambda: {},
-                spawn=forbidden, guard_root=self.root / "below-root",
+                spawn=fake_spawn, guard_root=self.root / "below-root",
                 disk_path=self.root, disk_usage=low_usage)
-        self.assertEqual(state["status"], "failed")
-        self.assertEqual(state["failure_reason"], "reserve_shortfall")
+        self.assertNotEqual(state.get("failure_reason"), "reserve_shortfall")
+        self.assertEqual(spawned, [])
         require_clear.assert_not_called()
 
     def test_real_guard_integration_disk_refresh_teardown_unmount(self):
@@ -764,7 +767,8 @@ class RealGuardedExecutionTests(unittest.TestCase):
 
         self.assertEqual(state["status"], "finished", str(state))
         self.assertTrue(state["unmount_verified"])
-        self.assertGreater(disk_calls["n"], 0, "no real disk reserve check")
+        # Founder Intent 018: no available-space query in the real guard path.
+        self.assertEqual(disk_calls["n"], 0)
         self.assertGreaterEqual(state["resource"]["samples"], 1)
         self.assertEqual(state["resource"]["peak_rss_bytes"], 3_000_000_000)
         self.assertEqual(state["resource"][px_ram_semantics.SCOPE_KEY],

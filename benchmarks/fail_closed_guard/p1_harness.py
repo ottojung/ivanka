@@ -6,14 +6,15 @@ sealed evidence. The caller supplies the spawn callable and the bounded
 operation (``running`` / ``measure``); the adapter only gates and observes.
 
 Lifecycle ordering (PR505 + follow-up review): the exclusive lock is taken
-first; STOP, prior leases, watchdog readiness and the disk reserve are then
-re-checked under that lock; only then are a durable lease and a unique pinned
-cidfile recorded. A controller heartbeat is emitted before spawn, the exact
-CID is inspected/sampled/re-inspected and bound to the SAME lease, and the
-heartbeat is refreshed throughout the watch. A gate failure before lease
-acquisition leaves no spurious active pending lease; a crash between spawn
-and bind leaves the lease open and admission blocked. Caller deadlines and
-disk margins are capped by policy. There is no foreign-name acceptance path.
+first; STOP, prior leases and watchdog readiness are then re-checked under
+that lock; only then are a durable lease and a unique pinned cidfile recorded.
+A controller heartbeat is emitted before spawn, the exact CID is
+inspected/sampled/re-inspected and bound to the SAME lease, and the heartbeat
+is refreshed throughout the watch. A gate failure before lease acquisition
+leaves no spurious active pending lease; a crash between spawn and bind leaves
+the lease open and admission blocked. Caller deadlines are capped by policy.
+Founder Intent 018 removed available-space admission checks. There is no
+foreign-name acceptance path.
 
 Evidence honesty: earlier P1 peaks (~38 MB) sampled the Podman launcher process
 group and were mislabelled ``whole_container_process_tree``. They are RETAINED
@@ -29,11 +30,12 @@ import secrets
 import time
 from pathlib import Path
 
-from . import (binding, build, disk, heartbeat, lease, natural_exit, proc,
+from . import (binding, build, heartbeat, lease, natural_exit, proc,
                startup, stop, teardown, watch, watchdog, watchdog_contract)
 from .errors import GuardExceeded
 
-DEFAULT_RESERVE_BYTES = 32 * 1024 ** 3  # independent project filesystem reserve
+# Founder Intent 018: available-space admission removed. Kept for API compat.
+DEFAULT_RESERVE_BYTES = 32 * 1024 ** 3
 RSS_SCOPE = "whole_container_process_tree"
 P1_ATTESTATION = {
     "rss_sample_scope": RSS_SCOPE,
@@ -208,12 +210,17 @@ def _audit(root, event):
 
 
 def _bounded_reserve(reserve_bytes):
-    """A caller may raise the disk margin but never shrink the policy floor."""
-    if (isinstance(reserve_bytes, bool)
-            or not isinstance(reserve_bytes, (int, float))
-            or not math.isfinite(reserve_bytes) or reserve_bytes <= 0):
-        raise GuardExceeded("invalid_config")
-    return max(int(reserve_bytes), DEFAULT_RESERVE_BYTES)
+    """Compatibility: free-space reserve removed by Founder Intent 018.
+
+    Accepts legacy values but never gates on them.
+    """
+    if reserve_bytes is None:
+        return 0
+    if isinstance(reserve_bytes, bool) or not isinstance(reserve_bytes, (int, float)):
+        return 0
+    if not math.isfinite(reserve_bytes) or reserve_bytes <= 0:
+        return 0
+    return int(reserve_bytes)
 
 
 def _bounded_deadline(caller_deadline, durable_cap):
@@ -379,7 +386,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
     """Run a caller-supplied spawn under the durable pre-spawn guard.
 
     Ordering (review): acquire the exclusive lock FIRST, then re-check STOP,
-    lease clearance, watchdog readiness and disk reserve; only then acquire a
+    lease clearance and watchdog readiness; only then acquire a
     durable lease and unique cidfile, emit a controller heartbeat before
     spawn, and bind the exact inspected CID to that same lease. A failure
     before the lease exists leaves no spurious active pending lease.
@@ -396,7 +403,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         # Reject an unusable attestation seam before any lock, lease or spawn.
         raise GuardExceeded("invalid_config")
     env = dict(env or {})
-    reserve = _bounded_reserve(disk_reserve_bytes)
+    _bounded_reserve(disk_reserve_bytes)  # Intent 018: legacy, non-gating
 
     # Gate 1: STOP must already be armed for this caller.
     require_owned_stop(stop_path, owner)
@@ -407,14 +414,13 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
 
     with ctx:
         # Gate 2: re-check STOP, prior leases, watchdog readiness and the
-        # independent disk reserve while holding the lock. No lease exists
+        # No lease exists
         # yet, so a gate failure cannot leave an active pending lease.
         require_owned_stop(stop_path, owner)
         lease.require_clear(lease_root, env)
         require_watchdog_ready(checker=watchdog_ready, path=watchdog_path,
                                graphroot=watchdog_graphroot,
                                wall=watchdog_wall, snapshot=watchdog_snapshot)
-        disk.check_reserve(disk_path, reserve, usage=disk_usage)
 
         # Gate 3: durable ownership and a unique pinned cidfile BEFORE spawn.
         token = secrets.token_hex(12)
@@ -460,7 +466,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
 
         # The controller heartbeat was published before the lease existed and
         # is refreshed on every bind-wait/watch sample. Watchdog readiness and
-        # disk reserve were already required under this lock before the emit.
+        # required under this lock before the emit.
         stopper = stop_cid or (lambda c: teardown.stop_cid(env, c))
         try:
             spawned = spawn(cidfile, env)
@@ -481,7 +487,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         # within the shared finite monotonic/absolute total budget AND the
         # watchdog's reviewed startup grace from durable acquisition. Every
         # wait pass refreshes the controller heartbeat and re-verifies the
-        # live independent watchdog, STOP ownership and disk reserve. Any
+        # live independent watchdog and STOP ownership. Any
         # post-spawn failure goes through _startup_abort: a valid late CID is
         # removed by exact CID with fresh absence proof, otherwise only the
         # exact returned launcher group may be reaped, and no lease is ever
@@ -542,7 +548,6 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
                                        graphroot=watchdog_graphroot,
                                        wall=watchdog_wall,
                                        snapshot=watchdog_snapshot)
-                disk.check_reserve(disk_path, reserve, usage=disk_usage)
                 try:
                     cid = binding.read_cid(cidfile)
                     break
@@ -641,8 +646,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
                           else (snapshot if snapshot is not None
                                 else proc.snapshot())),
                 measure=measure, stop=stopper,
-                disk_path=disk_path, disk_reserve_bytes=reserve,
-                disk_usage=disk_usage, strict_proof=True,
+                strict_proof=True,
                 deadline_utc=deadline_utc, heartbeat=refresh_ready,
                 interval=interval, attestation=_attestation(attestation),
                 **kwargs)

@@ -163,13 +163,12 @@ def _require_guard_bounds(plan: dict) -> None:
         raise ValueError("plan RSS guard is not 4e9 bytes")
     if guard.get("cpu_allocation") != CPU_ALLOCATION:
         raise ValueError("plan CPU allocation drifted")
-    if guard.get("minimum_free_bytes") != RESERVE_BYTES:
-        raise ValueError("plan reserve guard is not 32GiB")
+    # Founder Intent 018: no reserve threshold gate.
     if guard.get("kernel_enforcement") is not False:
         raise ValueError("kernel enforcement must remain false/unclaimed")
 
 
-def preflight(plan: dict, *, free_bytes: int, exclusive_slot: bool,
+def preflight(plan: dict, *, free_bytes=None, exclusive_slot: bool,
               image_present: bool = True, image_rebuilt: bool = False) -> dict:
     """Fail-closed preflight for one guarded remap pilot case."""
     reasons: list[str] = []
@@ -212,9 +211,8 @@ def preflight(plan: dict, *, free_bytes: int, exclusive_slot: bool,
         reasons.append("image_missing")
     if image_rebuilt:
         reasons.append("image_rebuilt")
-    capacity = remap_runner.capacity_decision(int(free_bytes))
-    if not capacity["capacity_admitted"]:
-        reasons.append("reserve")
+    # Founder Intent 018: free_bytes no longer gates admission.
+    capacity = remap_runner.capacity_decision(free_bytes)
     admitted = not reasons
     return {
         "schema": PREFLIGHT_SCHEMA,

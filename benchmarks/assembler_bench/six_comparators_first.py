@@ -6,7 +6,6 @@ Write six-arm per-case evidence alongside the original seven-arm checkpoints.
 import argparse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import json
-import os
 from pathlib import Path
 import shutil
 
@@ -24,18 +23,12 @@ SIX = tuple(name for name in ASSEMBLERS if name != "ivanka")
 SCHEMA = "ivanka.synthetic.six-before-ivanka.v1"
 SUMMARY = "six_comparators_summary.json"
 SOURCE = Path(__file__).resolve()
-MIN_FREE_BYTES = 20 * 1024**3
 
 
 def ensure_disk_capacity(path):
-    """Fail closed before an unbounded run consumes the shared filesystem."""
-    stats = os.statvfs(path)
-    free = stats.f_bavail * stats.f_frsize
-    if free < MIN_FREE_BYTES:
-        raise OSError(
-            f"synthetic six stage paused: only {free / 1024**3:.2f} GiB "
-            f"free on {path}; requires >=20 GiB before new arms")
-    return free
+    """Compatibility no-op: Founder Intent 018 removed free-space gating."""
+    del path
+    return None
 
 
 

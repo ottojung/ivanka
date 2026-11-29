@@ -210,40 +210,23 @@ class D3ForeignLeaseReleaseTests(unittest.TestCase):
 
 
 class D4DiskReserveTests(unittest.TestCase):
-    def test_check_reserve_fails_closed(self):
-        self.assertEqual(disk.check_reserve(
-            "/tmp", 100, usage=lambda _: DiskHelper(free=101)), 101)
-        with self.assertRaises(GuardExceeded) as short:
-            disk.check_reserve("/tmp", 100, usage=lambda _: DiskHelper(free=99))
-        self.assertEqual(short.exception.reason, "reserve_shortfall")
-        with self.assertRaises(GuardExceeded) as unreadable:
-            disk.check_reserve("/tmp", 100, usage=self._broken)
-        self.assertEqual(unreadable.exception.reason, "measurement_unavailable")
+    def test_check_reserve_noop_intent_018(self):
+        self.assertIsNone(disk.check_reserve(
+            "/tmp", 100, usage=lambda _: DiskHelper(free=0)))
+        self.assertIsNone(p1_helper.check_reserve(
+            "/tmp", 10, usage=lambda _: (_ for _ in ()).throw(OSError("x"))))
 
-    @staticmethod
-    def _broken(_):
-        raise OSError("unreadable")
-
-    def test_watch_wires_disk_check_and_tears_down(self):
+    def test_watch_ignores_disk_query_intent_018(self):
         table = {100: rec(100, 1, 5, 7, 1_000_000)}
         calls = []
-        with self.assertRaises(GuardExceeded) as caught:
-            watch.watch_bound(
-                stable_binding(table), limit=4_000_000, wall_seconds=30,
-                running=lambda: True, snapshot=lambda: table,
-                measure=lambda: True, stop=fake_stop(calls),
-                clock=lambda: 0, sleep=lambda _: None,
-                disk_path="/tmp", disk_reserve_bytes=100,
-                disk_usage=lambda _: DiskHelper(free=99))
-        self.assertEqual(caught.exception.reason, "reserve_shortfall")
-        self.assertEqual(calls, [CID])
-        self.assertEqual(
-            caught.exception.guard_result["disk_observation"]["reserve_bytes"],
-            100)
-
-    def test_p1_helper_exposes_disk_check(self):
-        self.assertEqual(p1_helper.check_reserve(
-            "/tmp", 10, usage=lambda _: DiskHelper(free=11)), 11)
+        result = watch.watch_bound(
+            stable_binding(table), limit=4_000_000, wall_seconds=30,
+            running=iter([True, False]).__next__, snapshot=lambda: table,
+            measure=lambda: True, stop=fake_stop(calls),
+            clock=lambda: 0, sleep=lambda _: None,
+            disk_path="/tmp", disk_reserve_bytes=100,
+            disk_usage=lambda _: (_ for _ in ()).throw(OSError("statvfs")))
+        self.assertIsNotNone(result)
 
 
 class D5TeardownProofTests(unittest.TestCase):
@@ -299,12 +282,16 @@ class P1HarnessLifecycleTests(unittest.TestCase):
         self.table = {100: rec(100, 1, 5, 7, 1_000_000)}
         self.bound = stable_binding(self.table)
         self.calls = {"spawn": [], "bind": [], "stop": [], "watchdog": [],
-                      "disk": []}
+                      "disk": [], "launcher": []}
         self.stop_path.write_text("real-owner\n")
         inspect = patch("fail_closed_guard.binding.inspect_pid",
                         return_value=100)
         inspect.start()
         self.addCleanup(inspect.stop)
+        inspect_live = patch("fail_closed_guard.binding.inspect_pid_if_live",
+                             return_value=None)
+        inspect_live.start()
+        self.addCleanup(inspect_live.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -362,7 +349,7 @@ class P1HarnessLifecycleTests(unittest.TestCase):
             stop_cid=self._stopper if stop_cid is None else stop_cid,
             launcher=launcher, interval=interval)
 
-    def test_pre_spawn_order_watchdog_disk_then_spawn_then_bind(self):
+    def test_pre_spawn_order_watchdog_then_spawn_then_bind(self):
         outcome = self._run()
         self.assertEqual(outcome["status"], "completed")
         acquired = [event for event in lease.events(self.root)
@@ -371,8 +358,6 @@ class P1HarnessLifecycleTests(unittest.TestCase):
         # Readiness is checked at admission and again on every watched sample.
         self.assertGreaterEqual(len(self.calls["watchdog"]), 1)
         self.assertEqual(self.calls["watchdog"][0], "ready")
-        # Pre-spawn reservation check happens first; the watcher re-checks it.
-        self.assertEqual(self.calls["disk"][0], "checked")
         self.assertEqual(len(self.calls["spawn"]), 1)
         # The exact CID came only from the unique pinned cidfile, not a name.
         pinned = Path(self.calls["spawn"][0])
@@ -416,15 +401,11 @@ class P1HarnessLifecycleTests(unittest.TestCase):
         beats.append(json.loads(target.read_text())["at_monotonic"])
         self.assertEqual(beats, [101.0])
 
-    def test_pre_spawn_disk_failure_leaves_no_spurious_lease(self):
-        with self.assertRaises(GuardExceeded) as caught:
-            self._run(disk_usage=lambda _: DiskHelper(free=99))
-        self.assertEqual(caught.exception.reason, "reserve_shortfall")
-        self.assertEqual(self.calls["spawn"], [])
-        self.assertEqual(self.calls["bind"], [])
-        self.assertTrue(self.stop_path.is_file())
-        self.assertEqual(lease.events(self.root), [])
-        self.assertEqual(list((self.root / "cidfiles").glob("*.pinned")), [])
+    def test_pre_spawn_disk_query_ignored_intent_018(self):
+        outcome = self._run(disk_usage=lambda _: (_ for _ in ()).throw(
+            OSError("statvfs unavailable")))
+        self.assertEqual(outcome["status"], "completed")
+        self.assertEqual(self.calls["bind"], [CID])
 
     def test_crash_after_spawn_before_bind_leaves_lease_open(self):
         def crash(cidfile, env):
@@ -534,7 +515,7 @@ class P1HarnessLifecycleTests(unittest.TestCase):
         self.assertEqual(outcome["status"], "completed")
         self.assertEqual(self.calls["bind"], [CID])
         self.assertGreaterEqual(len(self.calls["watchdog"]), 2)
-        self.assertGreaterEqual(len(self.calls["disk"]), 2)
+        # Founder Intent 018: disk query is not a gate.
 
     def test_launcher_exit_before_cid_fails_closed(self):
         def spawn(cidfile, env):
@@ -688,34 +669,31 @@ class P1HarnessLifecycleTests(unittest.TestCase):
         self.assertEqual(caught.exception.reason, "stop_owner_unauthorized")
         self.assertEqual(self.calls["bind"], [])
 
-    def test_bind_wait_disk_reserve_failure_fails_closed(self):
+    def test_bind_wait_ignores_disk_query_intent_018(self):
         calls = {"n": 0}
 
         def usage(_):
             calls["n"] += 1
-            free = 40_000_000_000 if calls["n"] < 2 else 99
-            return DiskHelper(free=free)
+            if calls["n"] > 1:
+                raise OSError("statvfs unavailable")
+            return DiskHelper(free=40_000_000_000)
 
         def spawn(cidfile, env):
             self.calls["spawn"].append(cidfile)
+            Path(cidfile).write_text(CID + "\n")
+            self.calls["launcher"].append(self.calls["launcher_proc"])
 
         class Proc:
             def poll(self):
                 return None
 
-        now = [0.0]
-
-        def clock():
-            return now[0]
-
-        def sleep(s):
-            now[0] += s
-
-        with self.assertRaises(GuardExceeded) as caught:
-            self._run(spawn=spawn, launcher=Proc(), clock=clock, sleep=sleep,
-                      disk_usage=usage, wall_seconds=30)
-        self.assertEqual(caught.exception.reason, "reserve_shortfall")
-        self.assertEqual(self.calls["bind"], [])
+        self.calls.setdefault("launcher_proc", Proc())
+        with patch("fail_closed_guard.p1_harness.natural_exit.wait_and_attest",
+                   return_value={"cid": CID, "launcher_result": 0,
+                                 "natural_exit_confirmed": True}):
+            outcome = self._run(spawn=spawn, launcher=self.calls["launcher_proc"],
+                                disk_usage=usage, wall_seconds=30)
+        self.assertEqual(outcome["status"], "completed")
 
     def test_delayed_cid_bind_failure_tears_down_exact_cid(self):
         cidfile_holder = {}
@@ -807,22 +785,22 @@ class P1HarnessStartupAbortTests(P1HarnessLifecycleTests):
         self.assertEqual(event["lease_state"], "active_unreleased")
         self.assert_no_release()
 
-    def test_disk_loss_after_cid_write_removes_exact_cid(self):
+    def test_disk_query_change_ignored_after_cid_write_intent_018(self):
         calls = {"n": 0}
 
         def usage(_):
             calls["n"] += 1
-            return DiskHelper(free=40_000_000_000 if calls["n"] == 1 else 99)
+            if calls["n"] > 1:
+                return DiskHelper(free=0)
+            return DiskHelper(free=40_000_000_000)
 
-        with self.assertRaises(GuardExceeded) as caught:
-            self._run(spawn=self.spawn_with_cid(), launcher=PollLauncher(),
-                      disk_usage=usage)
-        self.assertEqual(caught.exception.reason, "reserve_shortfall")
-        self.assertEqual(self.calls["stop"], [CID])
-        event = self.abort_events()[-1]
-        self.assertEqual(event["cid"], CID)
-        self.assertEqual(event["teardown_result"], "proven")
-        self.assert_no_release()
+        with patch("fail_closed_guard.p1_harness.natural_exit.wait_and_attest",
+                   return_value={"cid": CID, "launcher_result": 0,
+                                 "natural_exit_confirmed": True}):
+            outcome = self._run(spawn=self.spawn_with_cid(), launcher=PollLauncher(),
+                                disk_usage=usage)
+        self.assertEqual(outcome["status"], "completed")
+        # Normal completion still tears down the exact CID; no disk gate.
 
     def test_deadline_loss_after_cid_write_removes_exact_cid(self):
         values = iter([0.0, 40.0])

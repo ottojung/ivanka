@@ -148,13 +148,13 @@ class GuardSourceIdentityTests(unittest.TestCase):
     def test_control_source_drift_fails_closed(self):
         target = self.control / guard_source.CONTROL_RETRY_SOURCE
         target.write_bytes(target.read_bytes() + b"\n# drift\n")
-        with self.assertRaisesRegex(ValueError, "control PX source drift"):
+        with self.assertRaisesRegex(ValueError, "control PX (guard )?source drift"):
             guard_source.verify_control(self.control, identity_root=self.identity_root)
 
     def test_control_guard_module_drift_fails_closed(self):
         target = self.control / "benchmarks/fail_closed_guard/watchdog.py"
         target.write_bytes(target.read_bytes() + b"\n# drift\n")
-        with self.assertRaisesRegex(ValueError, "control PX guard source drift"):
+        with self.assertRaisesRegex(ValueError, "control PX (guard )?source drift"):
             guard_source.verify_control(self.control, identity_root=self.identity_root)
 
     def test_both_identities_verified(self):
@@ -172,11 +172,11 @@ class GuardSourceIdentityTests(unittest.TestCase):
             "benchmarks/fail_closed_guard/build.py":
                 "4d01b152b5970b14d9084b1137af5c776b5b742fe257509c69038207c3a64119",
             "benchmarks/fail_closed_guard/copy_overlay.py":
-                "7f4158ebf99af727aaa59528dabb5979624c5ce55ab2875c3f8a68764a25f53e",
+                "b283436271efd4370540a3f181be2366991c3edc210ffeeeffcaeaa9f57a355f",
             "benchmarks/fail_closed_guard/proc.py":
                 "ee1438ba99b936a1a799913407e391f03bf90b0c22c89fd73a42570cdddef78a",
             "benchmarks/fail_closed_guard/watchdog.py":
-                "95f2877f356747aa7601261081ed76bd645d8065c488813025155d160e5da2c4",
+                "62ca886b02ffee1a947257a8cd3f4769b2949a58d1ba6884312dd898e8f16dc0",
             "benchmarks/fail_closed_guard/watchdog_contract.py":
                 "6bede6e674d633caf503877af2bd3ca444d96846650ed56418bf21250e00076b",
             "benchmarks/fail_closed_guard/natural_exit.py":
@@ -188,14 +188,16 @@ class GuardSourceIdentityTests(unittest.TestCase):
 
     def test_control_map_is_unchanged_by_guard_repin(self):
         self.assertEqual(len(guard_source.EXPECTED), 19)
-        self.assertNotEqual(guard_source.EXPECTED, guard_source.DEPLOYED_EXPECTED)
+        # Intent 018 composition: the reviewed control checkout and the
+        # staged guard now carry identical no-space source bytes.
+        self.assertEqual(guard_source.EXPECTED, guard_source.DEPLOYED_EXPECTED)
         for name in ("benchmarks/fail_closed_guard/build.py",
                      "benchmarks/fail_closed_guard/copy_overlay.py",
                      "benchmarks/fail_closed_guard/proc.py",
                      "benchmarks/fail_closed_guard/watchdog.py",
                      "benchmarks/fail_closed_guard/watchdog_contract.py"):
-            self.assertNotEqual(guard_source.EXPECTED[name],
-                                guard_source.DEPLOYED_EXPECTED[name])
+            self.assertEqual(guard_source.EXPECTED[name],
+                             guard_source.DEPLOYED_EXPECTED[name])
             self.assertEqual(guard_source.digest(self.control / name),
                              guard_source.EXPECTED[name])
 

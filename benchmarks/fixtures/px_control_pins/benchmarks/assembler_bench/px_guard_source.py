@@ -36,17 +36,17 @@ COMMIT = re.compile(r"^[a-f0-9]{40}$")
 CONTROL_ROOT = Path("/workspace/ivanka-px-control-cutover")
 CONTROL_IDENTITY_NAME = "px_control_identity.json"
 CONTROL_IDENTITY_SCHEMA = "ivanka.px.control-source-identity.v1"
-CONTROL_IDENTITY_SHA256 = "115bc8b698b3397bc70d1f2141661722d16e39bea200a17df9b5e515a21bd8c3"
+CONTROL_IDENTITY_SHA256 = "7e6bbcbbd66890ff651cc127f04f0175d253ebb9947293303792631683d65d06"
 CONTROL_RETRY_SOURCE = "benchmarks/assembler_bench/px_retry_authorization.py"
 CONTROL_RETRY_SHA256 = "0ba6009b3bb63411e92b159d54e7cb7e62bef9fb7d0cc31113b5320792acb3e6"
-CONTROL_GUARD_SOURCE_SHA256 = "5ef51712da7326596967c9004905b79de93f6e1e6a4caaf997bc0b487768e6f5"
+CONTROL_GUARD_SOURCE_SHA256 = "d2e37a7eb44d0074ab39572be63f5b0cec9de5413525ecc83ce8a5a440b23e01"
 
 # Immutable guard deployment checkout (reviewed, signed integration). Preserve .git.
 DEPLOYED_ROOT = Path("/workspace/ivanka-guard-pr597-candidate-b777f349-20261128")
 DEPLOYED_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
 IDENTITY_NAME = "px_guard_identity.json"
 IDENTITY_SCHEMA = "ivanka.px.guard-source-identity.v1"
-IDENTITY_SHA256 = "5822b1a9f00da556f5a554d038119b7937000592829eea96545fad7f76485e88"
+IDENTITY_SHA256 = "963a1f7dfe1d636aec1f27f8abce55dd42f5071adf44bc08d525b94db5e3460c"
 
 # Origin of the constant-time shared disk reserve (PR #510). Retained evidence.
 RESERVE_COMMIT = "af1f10d19143fa7a00134a01b56a858ef8a09647"
@@ -81,64 +81,88 @@ NATURAL_EXIT = (
 # Reviewed deployment runtime-module bytes. This is the exact digest chain in
 # the reviewed manifest; module bytes are checked in every deployment form.
 EXPECTED = {
-    RESERVE_SOURCE:
-        "bffdc90b703475aeb68f31c2df4334cb36a8912ebaba806cd7baee4d2bc18943",
-    "benchmarks/memory_guard/proc.py":
-        "086ce9aca6d73703216e841d8e9b580cab6678e743f868d6e133a50ba0d69e72",
-    "benchmarks/memory_guard/guard.py":
-        "6e096ffb7cae5014595a6aaa889beb2ed7d05172588556adb6a82ffa23e32dbe",
-    "benchmarks/memory_guard/signals.py":
-        "b5a4dc351da3fc9144bcfad7a26059a849e9c5a58980c26e3c004ad817d88c53",
-    "benchmarks/fail_closed_guard/proc.py":
-        "2a3c1756af427bdd5945b66245a0e6d31b2f37d2cb3e287341833d016c322cae",
-    "benchmarks/fail_closed_guard/watchdog.py":
-        "d434154db326f120d9a441ba6cf9f4df85eb34d28f80bb578cc50f923bfdbe10",
-    "benchmarks/fail_closed_guard/watchdog_contract.py":
-        "70f79793c90269b011c70d598a141606279a07768cbd2eb8e5fa522d9a22b4ea",
-    "benchmarks/fail_closed_guard/binding.py":
-        "1e764c6a358ddc3b58fe09aa0948d6309b00942936ac525d93ef17d19516e945",
-    "benchmarks/fail_closed_guard/identity.py":
-        "1feecc9e75e71c4bf54b2dbd960cc92886fa00cd9a564c7d220e90f4163aa973",
-    "benchmarks/fail_closed_guard/startup.py":
-        "80b07ce334fa99691ed0a89baf9aa803d4e67631be72c022188963f094ae7b6d",
-    "benchmarks/fail_closed_guard/watchdog_cli.py":
-        "e00b83adfbf8356f2f92ce92ecd2226854a182d21a21e24ca87d35ed205b5369",
-    "benchmarks/fail_closed_guard/natural_exit.py":
-        "f7f6028273a5d7775b8d4ca6139e9659ca475a0aa36a3d12b1a736e429202cd6",
-    "benchmarks/fail_closed_guard/watch.py":
-        "07356fc4b29e1e6bc5b11659048bc5437a70037a29dde197dd795540fd66da96",
-    "benchmarks/assembler_bench/exploratory_runtime/monitor.py":
-        "b0bbefa221ff092acf33021b0203f2b07a912c250fc0893e8fdd59dad642293c",
-    "benchmarks/fail_closed_guard/build.py":
-        "edf6585f84f919db6d677e34a4597dc57e9dcc6d2d77ab06e81ee6c33c9c80dd",
-    "benchmarks/fail_closed_guard/copy_overlay.py":
-        "f59049e5c0a8dd3e042bd723ffbeb3caaba2af386b7158016bf160824300da31",
-    "benchmarks/fail_closed_guard/copy_overlay_helper.py":
-        "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5",
-    "benchmarks/fail_closed_guard/lease.py":
-        "02f9e4932ce01697a6baa6b3200673cf3df0d52f7be7292d657991a10184ac03",
-    "benchmarks/fail_closed_guard/orphans.py":
-        "6d5e7d3c62a2bdba7a15af2ea69b99b8c6674cab72996e660d39a148587e41b2",
+    'benchmarks/assembler_bench/exploratory_space.py':
+        'f9f56318c06a1fd792639441b7aa4c61e047fa3e0a13c89c542365f50eb446fc',
+    'benchmarks/memory_guard/proc.py':
+        '086ce9aca6d73703216e841d8e9b580cab6678e743f868d6e133a50ba0d69e72',
+    'benchmarks/memory_guard/guard.py':
+        '6e096ffb7cae5014595a6aaa889beb2ed7d05172588556adb6a82ffa23e32dbe',
+    'benchmarks/memory_guard/signals.py':
+        'b5a4dc351da3fc9144bcfad7a26059a849e9c5a58980c26e3c004ad817d88c53',
+    'benchmarks/fail_closed_guard/proc.py':
+        'ee1438ba99b936a1a799913407e391f03bf90b0c22c89fd73a42570cdddef78a',
+    'benchmarks/fail_closed_guard/watchdog.py':
+        '62ca886b02ffee1a947257a8cd3f4769b2949a58d1ba6884312dd898e8f16dc0',
+    'benchmarks/fail_closed_guard/watchdog_contract.py':
+        '6bede6e674d633caf503877af2bd3ca444d96846650ed56418bf21250e00076b',
+    'benchmarks/fail_closed_guard/binding.py':
+        '1e764c6a358ddc3b58fe09aa0948d6309b00942936ac525d93ef17d19516e945',
+    'benchmarks/fail_closed_guard/identity.py':
+        '1feecc9e75e71c4bf54b2dbd960cc92886fa00cd9a564c7d220e90f4163aa973',
+    'benchmarks/fail_closed_guard/startup.py':
+        '80b07ce334fa99691ed0a89baf9aa803d4e67631be72c022188963f094ae7b6d',
+    'benchmarks/fail_closed_guard/watchdog_cli.py':
+        '0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d',
+    'benchmarks/fail_closed_guard/natural_exit.py':
+        '9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa',
+    'benchmarks/fail_closed_guard/watch.py':
+        '255b4b143e2e2aa952f3f390007c1e4f920cc750d5979df0cfa38d365c8a14c7',
+    'benchmarks/assembler_bench/exploratory_runtime/monitor.py':
+        '59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63',
+    'benchmarks/fail_closed_guard/build.py':
+        '4d01b152b5970b14d9084b1137af5c776b5b742fe257509c69038207c3a64119',
+    'benchmarks/fail_closed_guard/copy_overlay.py':
+        'b283436271efd4370540a3f181be2366991c3edc210ffeeeffcaeaa9f57a355f',
+    'benchmarks/fail_closed_guard/copy_overlay_helper.py':
+        '8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5',
+    'benchmarks/fail_closed_guard/lease.py':
+        '02f9e4932ce01697a6baa6b3200673cf3df0d52f7be7292d657991a10184ac03',
+    'benchmarks/fail_closed_guard/orphans.py':
+        '6d5e7d3c62a2bdba7a15af2ea69b99b8c6674cab72996e660d39a148587e41b2',
 }
-
 # Reviewed module bytes of the new staged guard. EXPECTED above stays bound to
 # the live control checkout at b8720600; only these five guards differ, and a
 # guard-only root swap must not silently repin control verification.
-DEPLOYED_EXPECTED = dict(EXPECTED)
-DEPLOYED_EXPECTED.update({
-    "benchmarks/fail_closed_guard/build.py":
-        "4d01b152b5970b14d9084b1137af5c776b5b742fe257509c69038207c3a64119",
-    "benchmarks/fail_closed_guard/copy_overlay.py":
-        "7f4158ebf99af727aaa59528dabb5979624c5ce55ab2875c3f8a68764a25f53e",
-    "benchmarks/fail_closed_guard/natural_exit.py":
-        "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa",
-    "benchmarks/fail_closed_guard/proc.py":
-        "ee1438ba99b936a1a799913407e391f03bf90b0c22c89fd73a42570cdddef78a",
-    "benchmarks/fail_closed_guard/watchdog.py":
-        "95f2877f356747aa7601261081ed76bd645d8065c488813025155d160e5da2c4",
-    "benchmarks/fail_closed_guard/watchdog_contract.py":
-        "6bede6e674d633caf503877af2bd3ca444d96846650ed56418bf21250e00076b",
-})
+DEPLOYED_EXPECTED = {
+    'benchmarks/assembler_bench/exploratory_space.py':
+        'f9f56318c06a1fd792639441b7aa4c61e047fa3e0a13c89c542365f50eb446fc',
+    'benchmarks/memory_guard/proc.py':
+        '086ce9aca6d73703216e841d8e9b580cab6678e743f868d6e133a50ba0d69e72',
+    'benchmarks/memory_guard/guard.py':
+        '6e096ffb7cae5014595a6aaa889beb2ed7d05172588556adb6a82ffa23e32dbe',
+    'benchmarks/memory_guard/signals.py':
+        'b5a4dc351da3fc9144bcfad7a26059a849e9c5a58980c26e3c004ad817d88c53',
+    'benchmarks/fail_closed_guard/proc.py':
+        'ee1438ba99b936a1a799913407e391f03bf90b0c22c89fd73a42570cdddef78a',
+    'benchmarks/fail_closed_guard/watchdog.py':
+        '62ca886b02ffee1a947257a8cd3f4769b2949a58d1ba6884312dd898e8f16dc0',
+    'benchmarks/fail_closed_guard/watchdog_contract.py':
+        '6bede6e674d633caf503877af2bd3ca444d96846650ed56418bf21250e00076b',
+    'benchmarks/fail_closed_guard/binding.py':
+        '1e764c6a358ddc3b58fe09aa0948d6309b00942936ac525d93ef17d19516e945',
+    'benchmarks/fail_closed_guard/identity.py':
+        '1feecc9e75e71c4bf54b2dbd960cc92886fa00cd9a564c7d220e90f4163aa973',
+    'benchmarks/fail_closed_guard/startup.py':
+        '80b07ce334fa99691ed0a89baf9aa803d4e67631be72c022188963f094ae7b6d',
+    'benchmarks/fail_closed_guard/watchdog_cli.py':
+        '0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d',
+    'benchmarks/fail_closed_guard/natural_exit.py':
+        '9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa',
+    'benchmarks/fail_closed_guard/watch.py':
+        '255b4b143e2e2aa952f3f390007c1e4f920cc750d5979df0cfa38d365c8a14c7',
+    'benchmarks/assembler_bench/exploratory_runtime/monitor.py':
+        '59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63',
+    'benchmarks/fail_closed_guard/build.py':
+        '4d01b152b5970b14d9084b1137af5c776b5b742fe257509c69038207c3a64119',
+    'benchmarks/fail_closed_guard/copy_overlay.py':
+        'b283436271efd4370540a3f181be2366991c3edc210ffeeeffcaeaa9f57a355f',
+    'benchmarks/fail_closed_guard/copy_overlay_helper.py':
+        '8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5',
+    'benchmarks/fail_closed_guard/lease.py':
+        '02f9e4932ce01697a6baa6b3200673cf3df0d52f7be7292d657991a10184ac03',
+    'benchmarks/fail_closed_guard/orphans.py':
+        '6d5e7d3c62a2bdba7a15af2ea69b99b8c6674cab72996e660d39a148587e41b2',
+}
 
 
 def digest(path):

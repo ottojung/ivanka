@@ -8,7 +8,6 @@ and no successful receipt without real group and owner-scoped storage proof.
 import fcntl
 import hashlib
 import json
-import math
 import os
 import shutil
 import stat
@@ -20,7 +19,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import (build, disk, heartbeat, lease, orphans, p1_harness, proc,
+from . import (build, heartbeat, lease, orphans, p1_harness, proc,
                store, watchdog, watchdog_contract)
 from .errors import GuardExceeded
 
@@ -34,7 +33,6 @@ CONTAINERFILE = "FROM {base}\nCOPY ivanka /usr/local/bin/ivanka\n"
 MAX_ARTIFACT = 256 * 1024 * 1024
 # Binding to the one shared PX root also binds to its shared worker lock.
 PX_ROOT = "/workspace/ivanka-exploratory-ten-20261121"
-MIN_FREE_BYTES = 34_359_738_368
 INTERVAL = 0.5
 
 
@@ -42,17 +40,6 @@ def require_px_root(root):
     """Only the shared PX project root may host a bounded overlay build."""
     if Path(root).resolve() != Path(PX_ROOT).resolve():
         raise GuardExceeded("wrong_project_root")
-
-
-def check_disk_floor(root, reserve_bytes, usage=None):
-    """Hard 32 GiB free floor plus the per-job reservation, in one reading."""
-    space = (usage or (lambda path: shutil.disk_usage(str(path))))(str(root))
-    free = getattr(space, "free", None)
-    if (not isinstance(free, (int, float)) or not math.isfinite(free)
-            or free - reserve_bytes < MIN_FREE_BYTES):
-        raise GuardExceeded("reserve_shortfall")
-    disk.check_reserve(root, reserve_bytes, usage=lambda _path: space)
-    return free
 
 
 def check_stop(root, owner):
@@ -132,8 +119,12 @@ def seal_context(temp, validated):
         + validated["frozen_manifest_sha256"],
         "org.ottojung.ivanka.pilot-role=" + validated["pilot_role"],
     ]
-    argv = ["podman", "build", "--network=none", "--pull=never",
-            "--iidfile", str(iidfile)]
+    argv = ["podman", "build", "--network=none", "--pull=never"]
+    # A pinned plan boolean may disable caches. The guard constructs this flag
+    # itself; a plan can never inject an arbitrary command or flag.
+    if validated.get("no_cache"):
+        argv.append("--no-cache")
+    argv.extend(["--iidfile", str(iidfile)])
     for label in labels:
         argv.extend(["--label", label])
     argv.extend(["-f", validated["containerfile"], "-t", validated["tag"],
@@ -251,8 +242,13 @@ def validate_plan(plan, *, expected_base, expected_commit, expected_graphroot,
         os.close(fd)
     if digest.hexdigest() != artifact_sha:
         raise GuardExceeded("invalid_plan")
-    argv = ["podman", "build", "--network=none", "--pull=never",
-            "-f", str(manifest), "-t", tag, str(context)]
+    no_cache = plan.get("no_cache", False)
+    if not isinstance(no_cache, bool):
+        raise GuardExceeded("invalid_plan")
+    argv = ["podman", "build", "--network=none", "--pull=never"]
+    if no_cache:
+        argv.append("--no-cache")
+    argv.extend(["-f", str(manifest), "-t", tag, str(context)])
     return {"schema": SCHEMA, "base_image": base, "source_commit": commit,
             "context": str(context), "containerfile": str(manifest),
             "source": SOURCE, "destination": DESTINATION,
@@ -263,7 +259,7 @@ def validate_plan(plan, *, expected_base, expected_commit, expected_graphroot,
             "inherited_labels": dict(plan.get("inherited_labels") or {}),
             "storage_conf": str(conf), "graphroot": str(expected_graphroot),
             "storage_conf_sha256": conf_sha,
-            "base_layers": list(layers),
+            "base_layers": list(layers), "no_cache": no_cache,
             "tag": tag, "argv": argv, "plan_sha256": plan_digest(plan)}
 
 
@@ -291,19 +287,25 @@ def _owned(bound):
         return watchdog.group_still_owned(bound, table)
 
     def absent(_pgid, table):
-        return watchdog.group_absent(bound, table)
+        return watchdog.group_absence_proven(bound, table)
 
-    return verify, absent
+    def quiesced(_pgid, table):
+        return watchdog.group_quiesced(bound, table)
+
+    return verify, absent, quiesced
 
 
 def _teardown(bound, *, pinned, graphroot, snapshot, sleep, monotonic,
               command, baseline, stop=None, cleanup=None):
-    verify, absent = watchdog.group_callbacks(bound)
+    verify, absent, quiesced = _owned(bound)
     pgid = bound["pgid"]
+    # Quiescence is an explicit COPY-only proof: stat-proven zombies may remain,
+    # but no runnable or ambiguous member is accepted and no reaping is claimed.
     terminate = stop if stop is not None else (
         lambda value: build.stop_group_by_id(value, snapshot=snapshot,
                                               sleep=sleep, clock=monotonic,
-                                              verify=verify, absent=absent))
+                                              verify=verify, absent=absent,
+                                              quiesced=quiesced))
     reclaim = cleanup if cleanup is not None else (
         lambda: orphans.reclaim_owned(
             pinned, graphroot, baseline,
@@ -395,7 +397,6 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
         lease.require_clear(root, pinned, watchdog_path=alive,
                             graphroot=graphroot, snapshot=take, wall=now,
                             command=command)
-        check_disk_floor(root, reserve_bytes, usage)
         ident = "copy-" + validated["plan_sha256"][:16]
         check_stop(root, ident)
         baseline = orphans.capture_baseline(pinned, graphroot,
@@ -466,7 +467,6 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
             while handle.poll() is None:
                 if now() >= deadline or mono() >= deadline_mono:
                     raise GuardExceeded("wall_limit")
-                check_disk_floor(root, reserve_bytes, usage)
                 emitter.refresh()
                 nap(INTERVAL)
                 table = take()
@@ -478,6 +478,11 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
                     raise GuardExceeded("observed_rss_limit")
             if now() >= deadline or mono() >= deadline_mono:
                 raise GuardExceeded("wall_limit")
+            # The direct launcher is the one child this process owns. Poll has
+            # already reaped it; a bounded wait makes the reaping explicit and
+            # never waits on a process that is still running.
+            if hasattr(handle, "wait"):
+                handle.wait(timeout=0)
             image = verify_image_receipt(validated, job_env, command)
             if now() >= deadline or mono() >= deadline_mono:
                 raise GuardExceeded("wall_limit")

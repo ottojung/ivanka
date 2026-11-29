@@ -23,7 +23,6 @@ from benchmarks.retained_artifacts import (
     INTERMEDIATE_CSV, _load_sealed_evidence, logical_name, seal_terminal_evidence)
 
 from . import px_cohort_scheduler as sched
-from .exploratory_policy import MIN_WORKSPACE_FREE_BYTES
 from .px_retention import _observed_dead
 
 ARCHIVE = re.compile(r"([a-z0-9-]+)-(PX-[RH][0-9]{3})\.attempt-001\Z")
@@ -44,10 +43,9 @@ def _fsync_dir(directory):
 
 
 def _require_headroom(root, needed_bytes):
-    stats = os.statvfs(root)
-    free = stats.f_bavail * stats.f_frsize
-    if free - needed_bytes < MIN_WORKSPACE_FREE_BYTES:
-        raise ValueError("insufficient workspace headroom for scratch archival")
+    """Founder Intent 018: no free-space gate; I/O errors fail honestly."""
+    del root, needed_bytes
+    return None
 
 
 def _temp_bound(source_bytes):

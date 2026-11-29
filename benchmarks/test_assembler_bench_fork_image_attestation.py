@@ -39,8 +39,18 @@ class ForkSourceAndImageAuditTests(unittest.TestCase):
             (root / "Dockerfile").write_text("FROM scratch")
             (root / "Dockerfile.assembler-bench").write_text("FROM scratch")
             subprocess.run(["git", "-C", str(root), "add", "."], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-qm", "test"],
-                           check=True)
+            # Hosts with commit.gpgsign=true cannot sign a throwaway temp
+            # commit; this hermetic fixture has no signing identity.
+            hermetic_env = {
+                "GIT_AUTHOR_NAME": "Otto Jung",
+                "GIT_AUTHOR_EMAIL": "otto.jung@vauplace.com",
+                "GIT_COMMITTER_NAME": "Otto Jung",
+                "GIT_COMMITTER_EMAIL": "otto.jung@vauplace.com",
+            }
+            import os
+            subprocess.run(["git", "-C", str(root), "-c",
+                            "commit.gpgsign=false", "commit", "-qm", "test"],
+                           check=True, env={**os.environ, **hermetic_env})
             data = audit.checkout_info(root)
             self.assertEqual(len(data["commit"]), 40)
             self.assertEqual(len(data["source_hashes"]), 4)

@@ -58,29 +58,9 @@ def rss_group_bytes(pgid):
 
 
 def _disk(config, margin, measure, retries=2):
-    """Meter disk conservatively; a transiently missing path is not zero bytes.
-
-    Overlay accounting can briefly lose a path while Podman rebuilds a layer.
-    Retry a bounded number of times, then fail closed. No missing observation
-    is ever replaced with an invented or zero-byte reading.
-    """
-    for attempt in range(retries + 1):
-        try:
-            space = measure(config["registry"], config["baseline"], config["root"],
-                            config["image_store"], config["workspace"], margin)
-            break
-        except FileNotFoundError as exc:
-            if attempt == retries:
-                raise GuardExceeded("measurement_unavailable") from exc
-        except GuardExceeded:
-            raise
-        except ValueError as exc:
-            if str(exc) == "exploration would breach the workspace reserve":
-                raise GuardExceeded("disk_limit") from exc
-            raise GuardExceeded("measurement_unavailable") from exc
-        except Exception as exc:
-            raise GuardExceeded("measurement_unavailable") from exc
-    return space
+    """Founder Intent 018: no available-space gate in execution path."""
+    del config, margin, measure, retries
+    return None
 
 
 def _bind_started(proc_handle, cidfile, env, *, start, wall_seconds, interval,
@@ -123,8 +103,9 @@ def watch_pilot(proc_handle, config, *, cidfile, env, interval=0.5,
                 measure=admit_reserve, stop=None, snapshot=None, on_bind=None,
                 heartbeat=None):
     """Identity-bound PX pilot guard, stopped only by exact CID."""
-    if interval <= 0 or interval > 1 or margin < 1024**3:
-        raise ValueError("unsafe polling interval or disk safety margin")
+    # Founder Intent 018: margin is legacy/ignored; no disk safety gate.
+    if interval <= 0 or interval > 1:
+        raise ValueError("unsafe polling interval")
     start = clock()
 
     def take():
@@ -173,8 +154,9 @@ def watch_build(proc_handle, config, *, interval=0.5, margin=1024**3,
                 clock=time.monotonic, sleep=time.sleep, measure=admit_reserve,
                 stop=None, snapshot=None, heartbeat=None):
     """Launcher-tree guard for builds: no CID, exact process-group teardown."""
-    if interval <= 0 or interval > 1 or margin < 1024**3:
-        raise ValueError("unsafe polling interval or disk safety margin")
+    # Founder Intent 018: margin is legacy/ignored; no disk safety gate.
+    if interval <= 0 or interval > 1:
+        raise ValueError("unsafe polling interval")
     start = clock()
     table = proc.snapshot() if snapshot is None else snapshot()
     record = table.get(proc_handle.pid)
@@ -239,14 +221,15 @@ def watch(proc_handle, config, *, interval=1, margin=1024**3,
                            clock=clock, sleep=sleep, measure=measure,
                            stop=stop, snapshot=snapshot,
                            heartbeat=config.get("heartbeat"))
-    if interval <= 0 or interval > 1 or margin < 1024**3:
-        raise ValueError("unsafe polling interval or disk safety margin")
+    # Founder Intent 018: margin is legacy/ignored; no disk safety gate.
+    if interval <= 0 or interval > 1:
+        raise ValueError("unsafe polling interval")
     start = clock()
     peak = 0
     while proc_handle.poll() is None:
         if clock() - start >= config["wall_seconds"]:
             raise GuardExceeded("wall_limit")
-        _disk(config, margin, measure)
+        _disk(config, 0, measure)
         try:
             now = rss(proc_handle.pid)
         except Exception as exc:

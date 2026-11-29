@@ -322,10 +322,19 @@ class BackgroundSupervisor:
             case = self.source.case(arm["cohort"], case_alias)
             if arm.get("tool_id") == sched.REMAP_TOOL_ID:
                 from types import SimpleNamespace
+                truth_manifest = truth_fasta = None
+                if arm["cohort"] == "synthetic":
+                    case_dir = case.r1.parent.parent
+                    if case.source_id != arm.get("source_id"):
+                        raise ValueError("remap truth source identity drift")
+                    truth_manifest = case_dir / "manifest.json"
+                    truth_fasta = case_dir / "hidden-truth" / "haplotypes.fasta"
                 case = SimpleNamespace(alias=arm["alias"],
                                        cohort=arm["cohort"],
                                        r1=case.r1, r2=case.r2,
-                                       input_hashes=case.input_hashes)
+                                       input_hashes=case.input_hashes,
+                                       truth_manifest=truth_manifest,
+                                       truth_fasta=truth_fasta)
             if dispatch_reserve != self.reserve_bytes:
                 # A changed reservation must be verified under the actual
                 # worker lock before claim/spawn; fail closed before consuming

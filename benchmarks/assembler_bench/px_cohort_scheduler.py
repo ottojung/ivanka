@@ -992,8 +992,10 @@ def remap_candidates(root, case_hashes=None, source=None, site_evidence=None):
                 "image_digest": REMAP_UPSTREAM_MANIFEST_SHA256,
                 "expected_source_commit":
                     registry["base_contract"]["upstream_source_commit"],
-                "truth_manifest": str(truth_manifest) if truth_manifest else None,
-                "truth_fasta": str(truth_fasta) if truth_fasta else None,
+                # Private truth asset paths are deliberately NOT exported in
+                # the public plan. The dispatcher resolves them from the
+                # receipt-attested source case by source_id at run time.
+                "source_id": case.source_id if cohort == "synthetic" else None,
                 "truth_sha256": truth_sha})
     return arms, registry_sha
 

@@ -1,6 +1,7 @@
 """Adversarial proofs for canonical aliases and the resumable PX planner."""
 import hashlib
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from unittest.mock import patch
 
 from assembler_bench import exploratory_policy
 from assembler_bench import px_cohort_scheduler as sched
+from assembler_bench import px_execution as exe
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "benchmarks/assembler_bench/exploratory_candidates.json"
@@ -518,6 +520,38 @@ class RemapReceiptImportTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 sched.publish_immutable_remap_receipt(root, "R001", b"different\n")
             self.assertEqual(target.read_bytes(), blob)
+
+
+class PublicRemapPlanTests(unittest.TestCase):
+    REMAP_REGISTRY = Path(
+        "/workspace/YCFluvWKhAem0xYTtXHk3v-r002-remap-registry-intent018-dc4d2507.json")
+    PX_REGISTRY = Path(
+        "/workspace/ivanka-exploratory-ten-20261121/"
+        "private-frozen-ten-pilot-registry-20gib-unicycler-canonical-20261128.json")
+
+    @unittest.skipUnless(
+        REMAP_REGISTRY.is_file() and PX_REGISTRY.is_file(),
+        "private registries not present")
+    def test_enabled_plan_exports_662_arms_without_private_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            shutil.copyfile(self.REMAP_REGISTRY,
+                            root / sched.REMAP_REGISTRY_NAME)
+            plan = sched.build_plan(self.PX_REGISTRY, exe.load_cohort(), root)
+            arms = plan["remap_arms"]
+            self.assertEqual(len(arms), 662)
+            self.assertEqual(len({sched.receipt_id(a) for a in arms}), 662)
+            self.assertEqual(sum(a["cohort"] == "physical" for a in arms), 198)
+            self.assertEqual(sum(a["cohort"] == "synthetic" for a in arms), 464)
+            blob = json.dumps(plan, sort_keys=True)
+            for token in ("/workspace", "/home/", ".fastq", "patient_id"):
+                self.assertNotIn(token, blob)
+            for arm in arms:
+                self.assertNotIn("truth_manifest", arm)
+                self.assertNotIn("truth_fasta", arm)
+                if arm["cohort"] == "synthetic":
+                    self.assertTrue(arm["source_id"])
+                    self.assertTrue(arm["truth_sha256"])
 
 
 if __name__ == "__main__":

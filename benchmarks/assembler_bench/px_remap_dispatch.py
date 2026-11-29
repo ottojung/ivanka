@@ -199,15 +199,18 @@ class RemapDispatch:
             return {"outcome": "deferred", "blockers": ["reads_" + type(exc).__name__]}
         truth = None
         if alias.startswith("H"):
-            for key in ("truth_manifest", "truth_fasta", "truth_sha256"):
-                if not arm.get(key):
-                    return {"outcome": "deferred",
-                            "blockers": ["per_case_truth_pin_missing"]}
-            if cli.digest_file(arm["truth_fasta"]) != arm["truth_sha256"]:
+            # Private truth paths are resolved from the receipt-attested source
+            # case, never exported in the public plan.
+            truth_manifest = getattr(case, "truth_manifest", None)
+            truth_fasta = getattr(case, "truth_fasta", None)
+            truth_sha = arm.get("truth_sha256")
+            if not (truth_manifest and truth_fasta and truth_sha):
+                return {"outcome": "deferred",
+                        "blockers": ["per_case_truth_pin_missing"]}
+            if cli.digest_file(truth_fasta) != truth_sha:
                 return {"outcome": "deferred",
                         "blockers": ["per_case_truth_digest_drift"]}
-            truth = (Path(arm["truth_manifest"]), Path(arm["truth_fasta"]),
-                     arm["truth_sha256"])
+            truth = (Path(truth_manifest), Path(truth_fasta), truth_sha)
         now = self.clock()
         stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         token = f"pxremap-{alias}-{uuid.uuid4().hex[:8]}"

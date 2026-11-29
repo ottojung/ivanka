@@ -3,6 +3,7 @@ mod overlap;
 mod rotate;
 mod seam;
 mod support;
+mod terminal;
 #[cfg(test)]
 mod test_junction;
 #[cfg(test)]
@@ -11,6 +12,7 @@ mod test_variable;
 mod tests;
 
 use super::{encode, Reads, K};
+pub(super) use terminal::terminal_prefix_trim;
 const MAX_OVERLAP: usize = 512;
 const MIN_OVERLAP: usize = 256;
 

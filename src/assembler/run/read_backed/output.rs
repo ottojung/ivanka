@@ -38,9 +38,28 @@ pub(super) fn component(
     if repaired.is_some() {
         eprintln!("IVANKA_READ_BACKED_REOPENED_CYCLE len={}", sequence.len());
     }
-    ranking::pieces(joined, sequence.len())
+    let trim = circle::terminal_prefix_trim(sequence, reads);
+    if trim > 0 {
+        eprintln!(
+            "IVANKA_READ_BACKED_TERMINAL_REDUNDANCY len={} trim={}",
+            sequence.len(),
+            trim
+        );
+    }
+    let (sequence, depth): (&[u8], &[u32]) = if trim > 0 && trim < sequence.len() {
+        let depth_end = sequence.len().saturating_sub(super::K - 1);
+        (&sequence[trim..], &depth[trim.min(depth.len())..depth_end.min(depth.len())])
+    } else {
+        (sequence, depth)
+    };
+    ranking::pieces(joined, sequence.len() + trim)
         .into_iter()
         .enumerate()
+        .filter_map(|(index, (from, to))| {
+            let from = from.saturating_sub(trim);
+            let to = to.saturating_sub(trim).min(sequence.len());
+            (from < to).then_some((index, (from, to)))
+        })
         .flat_map(|(index, (from, to))| {
             let name = format!("{header} len={}", to - from);
             let name = if index == 0 {

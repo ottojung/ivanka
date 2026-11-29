@@ -30,11 +30,14 @@ remains v0.1.0-alpha.4. The physical 198-case **original-IVA gate passed**
 validation remain **NOT PASSED**. The 464-case P1 candidate
 (`12d8c72f01f305b7f81db26193ec5fc213ba55bf`, image
 `6fba70953664b95c3357c65d80fa56f0563962d0ff0112fa97e43ddd10a70971`) is now a
-**sealed, completed readback** (`evaluation.json` / `attempt_summary.json`:
-464 attempts, `status=ATTEMPTED_NOT_QUALIFIED`, `pass=false`,
-`qualified=false`, `qualification_claim=NONE`; read from the existing durable
-candidate artifacts, not recomputed). This is an evaluation outcome, **not** a
-qualification or clinical claim.
+**sealed, completed readback**, read from the existing durable candidate
+artifacts, not recomputed. `evaluation.json` reports `cases=464`,
+`pass=false`, `qualification_claim=NONE` and
+`status=ATTEMPTED_NOT_QUALIFIED`; `attempt_summary.json` separately reports
+`cases_attempted=464`, `evaluation_pass=false`, `qualified=false`,
+`status=ATTEMPTED_NOT_QUALIFIED` and result SHA256
+`903ff012e4e35b0bc7b83c147c56f8ff3c5adc017d188a4679438c7e16eea10d`. This is
+an evaluation outcome, **not** a qualification or clinical claim.
 
 ## Benchmarked milestone: [v0.1.0-alpha.4](https://github.com/ottojung/ivanka/releases/tag/v0.1.0-alpha.4) (published release)
 

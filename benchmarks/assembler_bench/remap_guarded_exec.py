@@ -369,10 +369,6 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
                 }
                 proc_handle = holder.get("proc")
                 state["returncode"] = proc_handle.poll() if proc_handle else None
-                if state["returncode"] is None:
-                    ne = result.get("natural_exit") or {}
-                    if ne.get("launcher_result") is not None:
-                        state["returncode"] = ne["launcher_result"]
                 if state["returncode"] == 0:
                     state["status"] = "finished"
                 else:

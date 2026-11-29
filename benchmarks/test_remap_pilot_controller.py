@@ -16,6 +16,7 @@ from assembler_bench import remap_guarded_exec as gexec
 from assembler_bench import px_ram_semantics
 from unittest.mock import patch
 from fail_closed_guard import heartbeat as heartbeat_module
+from fail_closed_guard import natural_exit
 
 STAMP = "20261127T120000000000Z"
 TOKEN = "deadbeef"
@@ -635,7 +636,12 @@ class RealGuardedExecutionTests(unittest.TestCase):
                                                 os.getpid(): controller}),
               patch.object(gexec.teardown, "stop_cid", return_value=proof) as stopper,
               patch.object(gexec.natural_exit, "wait_and_attest",
-                           return_value={"cid": cid, "launcher_result": 0}),
+                           return_value={"cid": cid, "returncode": 0,
+                                         "method": "exact_cid_inspect",
+                                         "absence_proof": {
+                                             "observed_absent": True,
+                                             "inspected_absent_twice": True},
+                                         "kernel_enforcement": False}),
               patch.object(gexec.pilot, "ROOT", root),
               patch.object(gexec.pilot, "STORE", str(root / "store")),
               patch.object(gexec.pilot, "command",
@@ -663,6 +669,42 @@ class RealGuardedExecutionTests(unittest.TestCase):
                       if '"schema": "' + heartbeat_schema + '"' in p.read_text()]
         self.assertTrue(heartbeats, "no durable controller heartbeat")
         self.assertEqual(state["harness_outcome"], "completed")
+
+    def test_mock_launcher_result_proof_cannot_fabricate_success(self):
+        """A caller-supplied launcher_result is NOT a genuine natural_exit
+        field; success must come only from a real terminal returncode.
+
+        The genuine natural_exit.attest proof carries an integer returncode,
+        method=exact_cid_inspect and a two-step CID absence proof. A mock that
+        only asserts launcher_result=0 must never turn a launcher with no real
+        terminal result into a measured/finished case.
+        """
+        out, attempt = self.root / "fabricated-o", self.root / "fabricated-a"
+        run = self.realistic_run(self.plan, out, attempt)
+        run["status"] = "failed"
+        run["returncode"] = None
+        run["failure_reason"] = "exit_None"
+        run["natural_exit"] = {"cid": "a" * 64, "launcher_result": 0}
+        scorer_calls = []
+
+        def forbidden_scorer(*args, **kwargs):
+            scorer_calls.append(1)
+            return {"score": 1.0}
+
+        with patch.object(gexec, "run_guarded_case", return_value=run):
+            receipt = ctl.execute_case(
+                ctl.PilotCase(case=self.case), plan=self.plan,
+                preflight_result=self.pre, output_dir=out,
+                attempt_dir=attempt, original_manifest=self.manifest,
+                scorer=forbidden_scorer)
+        self.assertEqual(receipt["status"], "failed")
+        self.assertEqual(receipt["failure_reason"], "missing_exit_status")
+        self.assertEqual(scorer_calls, [])
+        # The proof carried by a genuine attestation has a typed returncode,
+        # not the mock-only launcher_result field.
+        self.assertNotIn("launcher_result",
+                         natural_exit.attest("a" * 64, {}, 0,
+                                             inspect=lambda _cid: None))
 
     def test_unmount_failure_forbids_scoring(self):
         root = self.root / "unmount-guard"
@@ -692,7 +734,12 @@ class RealGuardedExecutionTests(unittest.TestCase):
                                                 os.getpid(): controller}),
               patch.object(gexec.teardown, "stop_cid", return_value=proof),
               patch.object(gexec.natural_exit, "wait_and_attest",
-                           return_value={"cid": cid, "launcher_result": 0}),
+                           return_value={"cid": cid, "returncode": 0,
+                                         "method": "exact_cid_inspect",
+                                         "absence_proof": {
+                                             "observed_absent": True,
+                                             "inspected_absent_twice": True},
+                                         "kernel_enforcement": False}),
               patch.object(gexec.pilot, "prove_pilot_absent",
                            return_value={"fresh_absence_check": False})):
             run = gexec.run_guarded_case(

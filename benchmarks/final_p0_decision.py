@@ -62,7 +62,15 @@ def _is_int(value):
 
 
 def _is_number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    # A huge JSON integer is syntactically valid but cannot be converted to a
+    # float; math.isfinite then raises OverflowError. Inadmissible evidence must
+    # become an explicit INTEGRITY_FAILURE, never an uncaught traceback.
+    try:
+        return math.isfinite(value)
+    except (OverflowError, ValueError, TypeError):
+        return False
 
 
 def _reject(reasons, reason):

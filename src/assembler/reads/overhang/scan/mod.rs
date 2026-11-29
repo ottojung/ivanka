@@ -1,4 +1,3 @@
-pub(super) use super::Hit;
 mod hit;
 mod match_hit;
 mod rolling;
@@ -6,8 +5,9 @@ mod rolling;
 pub(super) mod test_oracle;
 #[cfg(test)]
 mod test_prefilter_edges;
-use super::{build_index, rc, Reads};
-pub(super) use super::{encode, K};
+#[cfg(test)]
+use super::{build_index, rc};
+pub(super) use super::{encode, Hit, Reads, K};
 pub(crate) use rolling::rolling_query;
 // Scan successive query 31-mers by shifting their two-bit codes rather than
 // re-encoding 31 bases on every overlapping index lookup.

@@ -139,8 +139,11 @@ def balanced_pending(plan, pending):
                     counts[tool] += 1
         state["counts_seeded"] = True
 
-    tier_tools = [tool for tool in PRIORITY_ORDER
+    tier_tools = [tool for tool in plan["tools"]
                   if tool in PRIORITY_PX_TOOLS]
+    for tool in PRIORITY_ORDER:
+        if tool not in tier_tools:
+            tier_tools.append(tool)
     ordinary_tools = [tool for tool in plan["tools"]
                       if tool not in PRIORITY_PX_TOOLS]
     tier_pool = [arm for arm in requeued]
@@ -186,10 +189,9 @@ def balanced_pending(plan, pending):
             active = [tool for tool in tools if queues[tool]]
             if not active:
                 continue
-            tool = min(active, key=lambda name: (
-                counts.get(name, 0), -len(queues[name]),
-                PRIORITY_ORDER.index(name)
-                if name in PRIORITY_ORDER else len(PRIORITY_ORDER)))
+            # PR613 policy: registry/plan order breaks ties; within a cohort
+            # equal denominators mean more remaining == least completed.
+            tool = max(active, key=lambda name: len(queues[name]))
             return queues[tool][0]
         return None
 

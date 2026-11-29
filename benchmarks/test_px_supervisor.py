@@ -589,6 +589,8 @@ class SupervisorTests(unittest.TestCase):
         ordinary = next(generator)
         self.assertEqual(ordinary["tool_id"], "skesa")
         self.assertEqual(ordinary["cohort"], "physical")
+        # Real completed arm clears boundary; remap retried if eligible.
+        pending.remap_state["feedback"] = (ordinary, "accepted")
         retry = next(generator)
         self.assertEqual((retry["tool_id"], retry["alias"]),
                          (sched.REMAP_TOOL_ID, "R001"))
@@ -1372,6 +1374,38 @@ class PriorityTierTests(unittest.TestCase):
                 remap_yields += 1
                 wrapped.remap_state["feedback"] = (arm, "deferred")
         self.assertLessEqual(remap_yields, 2)
+
+    def test_grant_arrives_after_third_ordinary_completion(self):
+        # Remap deferrals are bounded between actual runs, not process-lifetime.
+        # After each real completed arm the boundary clears and remap is retried.
+        pending = [self._arm(sched.REMAP_TOOL_ID, "PX-R001"),
+                   self._arm("skesa", "PX-R001"),
+                   self._arm("minia", "PX-R001"),
+                   self._arm("skesa", "PX-R002"),
+                   self._arm("minia", "PX-R002")]
+        wrapped = sup._Pending(pending)
+        wrapped.remap_state = {}
+        plan = self._plan()
+        generator = sup.balanced_pending(plan, wrapped)
+        seen = []
+        ordinary_completions = 0
+        for arm in generator:
+            seen.append((arm["tool_id"], arm["alias"]))
+            if arm["tool_id"] == sched.REMAP_TOOL_ID:
+                if ordinary_completions < 3:
+                    wrapped.remap_state["feedback"] = (arm, "deferred")
+                else:
+                    wrapped.remap_state["feedback"] = (arm, "remapped")
+                    break
+            else:
+                wrapped.remap_state["feedback"] = (arm, "accepted")
+                ordinary_completions += 1
+        remap_indices = [i for i, (t, _) in enumerate(seen)
+                         if t == sched.REMAP_TOOL_ID]
+        self.assertGreaterEqual(len(remap_indices), 2)
+        self.assertEqual(seen[remap_indices[-1]],
+                         (sched.REMAP_TOOL_ID, "PX-R001"))
+        self.assertEqual(ordinary_completions, 3)
 
 
 

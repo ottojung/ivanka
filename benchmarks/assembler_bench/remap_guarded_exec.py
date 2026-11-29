@@ -220,9 +220,18 @@ def _guard_receipt(result, *, plan, samples, unmount_proof) -> dict:
 TIMING_ORIGIN = "micall_in_container_monotonic_v1"
 
 
-def timing_digest_from_attempt(attempt_dir):
-    """SHA-256 of the exact timing bytes retained by the container."""
+def _timing_path(attempt_dir):
     path = Path(attempt_dir) / "timing.json"
+    if path.is_symlink() or not path.is_file():
+        return None
+    return path
+
+
+def timing_digest_from_attempt(attempt_dir):
+    """SHA-256 of the exact regular timing bytes retained by the container."""
+    path = _timing_path(attempt_dir)
+    if path is None:
+        return None
     try:
         return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
@@ -234,20 +243,27 @@ def wall_seconds_from_attempt(attempt_dir, *, wall_limit=None,
     """Read the real in-container wall time from the retained timing record.
 
     ``wall_limit`` binds the value to the plan's frozen guard; ``expected_sha256``
-    optionally binds the exact timing bytes to an external evidence record.
+    binds the parsed bytes to a previously computed digest so a file changed
+    between hashing and parsing cannot pair old seconds with a new identity.
     """
-    path = Path(attempt_dir) / "timing.json"
-    if not path.is_file():
+    path = _timing_path(attempt_dir)
+    if path is None:
         return None
     try:
         raw = path.read_bytes()
         record = json.loads(raw)
     except (OSError, ValueError):
         return None
-    if expected_sha256 is not None and \
-            hashlib.sha256(raw).hexdigest() != expected_sha256:
+    if not isinstance(record, dict):
         return None
-    if record.get("timing_origin") != TIMING_ORIGIN or record.get("exit_code") != 0:
+    digest = hashlib.sha256(raw).hexdigest()
+    if expected_sha256 is not None and digest != expected_sha256:
+        return None
+    exit_code = record.get("exit_code")
+    if (type(exit_code) is not int or isinstance(exit_code, bool)
+            or exit_code != 0):
+        return None
+    if record.get("timing_origin") != TIMING_ORIGIN:
         return None
     seconds = record.get("seconds")
     limit = wall_limit if wall_limit is not None else float("inf")
@@ -412,13 +428,17 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
                 }
                 proc_handle = holder.get("proc")
                 state["returncode"] = proc_handle.poll() if proc_handle else None
+                timing_sha = timing_digest_from_attempt(attempt_dir)
+                if timing_sha is None:
+                    raise ValueError("wall timing digest unavailable")
                 measured = wall_seconds_from_attempt(
                     attempt_dir,
-                    wall_limit=int(plan["guard"]["wall_seconds"]))
+                    wall_limit=int(plan["guard"]["wall_seconds"]),
+                    expected_sha256=timing_sha)
                 if measured is None:
                     raise ValueError("wall timing record missing or unbound")
                 state["wall_seconds"] = measured
-                state["timing_sha256"] = timing_digest_from_attempt(attempt_dir)
+                state["timing_sha256"] = timing_sha
                 state["timing_origin"] = TIMING_ORIGIN
                 if state["returncode"] == 0:
                     state["status"] = "finished"

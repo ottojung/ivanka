@@ -263,31 +263,57 @@ class SupervisorTests(unittest.TestCase):
                             for a in ordered[physical:]))
         self.assertEqual(sched._plan_digest(plan), digest)
 
-    def test_named_priority_tier_balances_before_other_px(self):
+    def test_catchup_first_priority_at_parity_and_no_starvation(self):
         tools = ["minia", "unicycler", "savage-denovo", "micall-remap", "skesa"]
-        counts = {"minia": 5, "unicycler": 2, "savage-denovo": 3,
-                  "micall-remap": 3, "skesa": 5}
+        counts = {"minia": 2, "unicycler": 5, "savage-denovo": 5,
+                  "micall-remap": 4, "skesa": 3}
         plan = {"tools": tools}
         pending = [{"tool_id": tool, "cohort": cohort, "alias": str(i)}
                    for cohort in sched.COHORTS for tool in tools
                    for i in range(counts[tool])]
         ordered = list(sup.balanced_pending(plan, pending))
-        expected = ["savage-denovo", "micall-remap", "unicycler",
-                    "savage-denovo", "micall-remap", "unicycler",
-                    "savage-denovo", "micall-remap"]
-        self.assertEqual([a["tool_id"] for a in ordered[:8]], expected)
-        self.assertTrue(all(a["tool_id"] in sup.PRIORITY_PX_TOOLS
-                            for a in ordered[:16]))
-        self.assertTrue(all(a["cohort"] == "physical" for a in ordered[:8]))
-        self.assertTrue(all(a["cohort"] == "synthetic" for a in ordered[8:16]))
-        self.assertTrue(all(a["tool_id"] not in sup.PRIORITY_PX_TOOLS
-                            for a in ordered[16:]))
         self.assertCountEqual(ordered, pending)
-        for tool in tools:
-            for cohort in sched.COHORTS:
-                self.assertEqual([a["alias"] for a in ordered
-                                  if a["tool_id"] == tool and a["cohort"] == cohort],
+        self.assertEqual([a["tool_id"] for a in ordered[:5]],
+                         ["unicycler", "savage-denovo", "unicycler",
+                          "savage-denovo", "micall-remap"])
+        self.assertTrue(all(a["cohort"] == "physical"
+                            for a in ordered[:sum(counts.values())]))
+        for cohort in sched.COHORTS:
+            remaining = counts.copy()
+            for arm in (x for x in ordered if x["cohort"] == cohort):
+                tool = arm["tool_id"]
+                self.assertEqual(remaining[tool], max(remaining.values()))
+                if any(remaining[t] == remaining[tool]
+                       for t in sup.PRIORITY_PX_TOOLS):
+                    self.assertIn(tool, sup.PRIORITY_PX_TOOLS)
+                remaining[tool] -= 1
+            self.assertTrue(all(n == 0 for n in remaining.values()))
+            for tool in tools:
+                self.assertEqual([x["alias"] for x in ordered
+                                  if x["tool_id"] == tool and x["cohort"] == cohort],
                                  [str(i) for i in range(counts[tool])])
+
+    def test_real_scale_catchup_then_fair_rounds(self):
+        tools = ["minia", "unicycler", "savage-denovo", "micall-remap", "skesa"]
+        remaining = {"minia": 94, "unicycler": 196, "savage-denovo": 198,
+                     "micall-remap": 198, "skesa": 74}
+        pending = [{"tool_id": tool, "cohort": "physical", "alias": str(i)}
+                   for tool in tools for i in range(remaining[tool])]
+        order = list(sup.balanced_pending({"tools": tools}, pending))
+        self.assertEqual(len(order), len(pending))
+        completed = {tool: 198 - n for tool, n in remaining.items()}
+        ordinary_first = None
+        for i, arm in enumerate(order):
+            tool = arm["tool_id"]
+            self.assertEqual(completed[tool], min(completed.values()))
+            if tool not in sup.PRIORITY_PX_TOOLS and ordinary_first is None:
+                ordinary_first = i
+                self.assertEqual(completed["unicycler"], 105)
+                self.assertEqual(completed["savage-denovo"], 105)
+                self.assertEqual(completed["micall-remap"], 105)
+            completed[tool] += 1
+        self.assertIsNotNone(ordinary_first)
+        self.assertEqual(set(completed.values()), {198})
 
     def test_missing_priority_arms_do_not_block_ordinary_px(self):
         plan = {"tools": ["minia", "savage-denovo", "unicycler", "micall-remap"]}

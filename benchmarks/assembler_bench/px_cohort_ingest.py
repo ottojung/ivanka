@@ -66,25 +66,87 @@ def _read_index(root):
     return index
 
 
-def _physical_alias(receipt, real_data, match):
+def _file_identity(stat):
+    return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns,
+            stat.st_ctime_ns)
+
+
+class _PhysicalBindings:
+    """One ingest snapshot: hash each original mate once, verify every receipt.
+
+    No persistent cache or trust in receipt claims. The manifest and all
+    hashed source files are rechecked for identity drift before publication.
+    """
+
+    def __init__(self, real_data):
+        self.root = Path(real_data)
+        self.manifest = self.root / "manifest.tsv"
+        self.manifest_id = None
+        self.aliases = None
+        self.files = {}
+        self.pairs = {}
+
+    def _hash(self, path):
+        import os
+        with path.open("rb") as stream:
+            before = _file_identity(os.fstat(stream.fileno()))
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            after = _file_identity(os.fstat(stream.fileno()))
+        if before != after or before != _file_identity(path.stat()):
+            raise ValueError("PX original input changed while hashing")
+        self.files[path] = before
+        return digest
+
+    def bind(self, receipt, match):
+        if match.group(1) != "R":
+            raise ValueError("PX physical alias must name a real cohort case")
+        alias = match.group(1) + match.group(2)
+        if self.aliases is None:
+            from .real_public import sample_aliases
+            self.manifest_id = _file_identity(self.manifest.stat())
+            self.aliases = {public: name for name, public in
+                            sample_aliases(self.root).items()}
+            if self.manifest_id != _file_identity(self.manifest.stat()):
+                raise ValueError("PX physical manifest changed while reading")
+        sample = self.aliases.get(alias)
+        if sample is None:
+            raise ValueError("PX alias is not a canonical cohort case")
+        if alias not in self.pairs:
+            folder = self.root / "samples" / sample
+            paths = {mate: next(folder.glob("*_" + mate + "_001.fastq.gz"), None)
+                     for mate in ("R1", "R2")}
+            if any(path is None for path in paths.values()):
+                raise ValueError("PX input hash differs from original source pair")
+            self.pairs[alias] = {mate: self._hash(path)
+                                 for mate, path in paths.items()}
+        inputs = receipt.get("input_sha256", {})
+        for mate, digest in self.pairs[alias].items():
+            if not SHA64.fullmatch(inputs.get(mate, "")) or digest != inputs[mate]:
+                raise ValueError("PX input hash differs from original source pair")
+        return ("real", alias)
+
+    def verify_unchanged(self):
+        if self.aliases is None:
+            return
+        try:
+            unchanged = self.manifest_id == _file_identity(self.manifest.stat())
+            unchanged = unchanged and all(
+                identity == _file_identity(path.stat())
+                for path, identity in self.files.items())
+        except OSError as exc:
+            raise ValueError("PX original input identity changed during ingest") from exc
+        if not unchanged:
+            raise ValueError("PX original input identity changed during ingest")
+
+
+def _physical_alias(receipt, real_data, match, bindings=None):
     """Bind a physical alias to the original read-pair bytes of a cohort case."""
-    if match.group(1) != "R":
-        raise ValueError("PX physical alias must name a real cohort case")
-    alias = match.group(1) + match.group(2)
-    from .real_public import sample_aliases
-    samples = sample_aliases(Path(real_data))
-    sample = next((name for name, public in samples.items()
-                   if public == alias), None)
-    if sample is None:
-        raise ValueError("PX alias is not a canonical cohort case")
-    folder = Path(real_data) / "samples" / sample
-    inputs = receipt.get("input_sha256", {})
-    for mate in ("R1", "R2"):
-        path = next(folder.glob("*_" + mate + "_001.fastq.gz"), None)
-        if (path is None or not SHA64.fullmatch(inputs.get(mate, ""))
-                or _digest(path) != inputs[mate]):
-            raise ValueError("PX input hash differs from original source pair")
-    return ("real", alias)
+    if bindings is not None:
+        return bindings.bind(receipt, match)
+    binding = _PhysicalBindings(real_data)
+    result = binding.bind(receipt, match)
+    binding.verify_unchanged()
+    return result
 
 
 def _synthetic_alias(receipt, match):
@@ -126,14 +188,14 @@ def _synthetic_alias(receipt, match):
     return truth
 
 
-def _canonical_alias(receipt, real_data):
+def _canonical_alias(receipt, real_data, bindings=None):
     """Bind a public alias to the original read-pair bytes of a cohort case."""
     match = ALIAS.fullmatch(receipt.get("alias", ""))
     if not match:
         return None
     cohort = receipt.get("cohort")
     if cohort == "physical":
-        return _physical_alias(receipt, real_data, match)
+        return _physical_alias(receipt, real_data, match, bindings)
     if cohort == "synthetic":
         _synthetic_alias(receipt, match)
         return ("synthetic", match.group(1) + match.group(2))
@@ -209,7 +271,7 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
     return fields
 
 
-def _case(root, name, receipt, assembler, real_data):
+def _case(root, name, receipt, assembler, real_data, bindings=None):
     """Validate one receipt and its post-hoc result/resource/diagnostic files."""
     tool = receipt.get("tool_id")
     if tool != assembler["id"]:
@@ -222,7 +284,7 @@ def _case(root, name, receipt, assembler, real_data):
         raise ValueError("PX case is not a terminal receipt")
     if timing.has_proof_keys(receipt) and not timing.attested(receipt):
         raise ValueError("PX timing proof is incomplete or unpinned")
-    bound = _canonical_alias(receipt, real_data)
+    bound = _canonical_alias(receipt, real_data, bindings)
     if bound is None:
         return None
     cohort, alias = bound
@@ -588,11 +650,12 @@ def ingest(report, evidence, root, real_data, registry_path=None,
     # as a comparable peak. Only a hash-bound receipt may re-attest a case;
     # raw receipts are never rewritten.
     bound_receipts = {}
+    bindings = _PhysicalBindings(real_data)
     for receipt in receipts.values():
         tool = receipt.get("tool_id")
         if tool not in assemblers:
             continue
-        bound = _canonical_alias(receipt, real_data)
+        bound = _canonical_alias(receipt, real_data, bindings)
         if bound is not None:
             cohort, alias = bound
             bound_receipts[(tool, cohort, alias)] = receipt
@@ -610,13 +673,14 @@ def ingest(report, evidence, root, real_data, registry_path=None,
         tool = receipt.get("tool_id")
         if tool not in assemblers:
             continue
-        case = _case(root, name, receipt, assemblers[tool], real_data)
+        case = _case(root, name, receipt, assemblers[tool], real_data, bindings)
         if case is None:
             continue
         cases = assemblers[tool].setdefault("cases", [])
         if not reconcile_case(cases, case, root, receipt):
             continue
         added.append((tool, case["cohort"], case["canonical_alias"]))
+    bindings.verify_unchanged()
     assert_clean_object(result)
     merged, joined = merge_evidence(report, result)
     return result, merged, added, joined

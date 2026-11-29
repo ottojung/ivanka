@@ -113,11 +113,25 @@ for(const run of runs){
   withBuild.identities[unknown]={container_image_id:'a'.repeat(64),
     status:'verified',method:'local-id',evidence:'source-proven'};
   withBuild.builds['future-tool']={status:'build-only',
+    image_sha256:unknown,container_image_id:'a'.repeat(64),
     evidence_sha256:'a'.repeat(64)};
   vm.runInContext('state.imageIds='+JSON.stringify(withBuild)+';',sandbox);
   vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
   assert(result.innerHTML.includes('>'+'a'.repeat(64)+'</td>'));
   assert(result.innerHTML.includes('build evidence'));
+  // Image exists before the cohort registry is admitted or any case runs.
+  sandbox.TEST_RUN={...sandbox.TEST_RUN,roster:[{
+    ...sandbox.TEST_RUN.roster[0],provenance:{
+      ...sandbox.TEST_RUN.roster[0].provenance,image_sha256:null}}]};
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  assert(result.innerHTML.includes('>'+'a'.repeat(64)+'</td>'));
+  assert(result.innerHTML.includes('build evidence'));
+  // A prior measured cohort must never be relabeled by a standalone build.
+  sandbox.TEST_RUN={...sandbox.TEST_RUN,roster:[{
+    ...sandbox.TEST_RUN.roster[0],cases:[{canonical_alias:'R001'}]}]};
+  vm.runInContext('state.run=TEST_RUN;drawProvenance();',sandbox);
+  assert(result.innerHTML.includes('Not recorded'));
+  assert(!result.innerHTML.includes('build evidence'));
   vm.runInContext('state.imageIds='+JSON.stringify(ids)+';',sandbox);
 }
 console.log('COMPLETE_SINGLE_IMAGE_TABLE_OK');

@@ -468,10 +468,15 @@ function drawProvenance() {
         (item.source_url?'<a target="_blank" rel="noopener noreferrer" href="'+
           esc(item.source_url)+'">'+esc(item.source_commit)+'</a>':
           esc(item.source_commit)):"—";
-      const receipt=item.image_sha256;
-      const imageId=resolveId(receipt);
       const measured=(roster.get(name)?.cases||[]).length>0;
-      const marker=build&&!measured?
+      // A verified standalone build may precede cohort admission. Never
+      // replace an already measured image identity with a different build.
+      const buildReceipt=!measured&&build?.status==="build-only"&&
+        resolveId(build.image_sha256)===build.container_image_id?
+        build.image_sha256:null;
+      const receipt=item.image_sha256||buildReceipt;
+      const imageId=resolveId(receipt);
+      const marker=buildReceipt&&!measured&&receipt===buildReceipt?
         ' <span class="build-only-note" title="Standalone build evidence; no measured cases in this cohort">build evidence</span>':"";
       const tip=receipt?' title="Receipt identity (SHA256): '+esc(receipt)+'"':"";
       return '<tr><th scope="row">'+toolLabelHtml(name)+marker+'</th>'+

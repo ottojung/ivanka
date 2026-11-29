@@ -570,7 +570,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
     # to make a new terminal diagnostic case visible in /bench/.
     from . import remap_production_ingest as remap_ingest
     result, remap_changes = remap_ingest.ingest_remap_receipts(
-        root=root, evidence=result)
+        root=root, evidence=result, real_data=real_data)
     added.extend(("micall-remap", "ingest", change)
                  for change in remap_changes)
     assemblers = {item["id"]: item for item in result["assemblers"]}

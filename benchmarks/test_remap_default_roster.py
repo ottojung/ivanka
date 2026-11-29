@@ -11,7 +11,7 @@ from test_remap_diagnostic import (make_attested_inputs, make_case,
 from assembler_bench.current_inputs import PANEL, PHYSICAL_MANIFEST
 from assembler_bench.current_validation_v2 import V6_COHORT_SHA
 from assembler_bench.remap_runner import (IMAGE_ID, INVOCATION_SHA256,
-                                          METHOD_KIND, SOURCE_COMMIT,
+                                          SOURCE_COMMIT,
                                           digest as runner_digest)
 from assembler_bench.px_timing_semantics import METHOD_VERSION
 
@@ -75,8 +75,8 @@ class DefaultRemapRosterTests(unittest.TestCase):
         run = report["runs"][0]
         self.assertIn(remap.TOOL_ID, run["tools"])
         self.assertEqual(run["tool_labels"][remap.TOOL_ID], remap.LABEL)
-        self.assertEqual(run["tool_modes"][remap.TOOL_ID]["kind"], "reference-based")
-        self.assertFalse(run["tool_modes"][remap.TOOL_ID]["de_novo"])
+        self.assertNotIn("tool_modes", run)
+        self.assertNotIn("tool_notes", run)
         entry = [r for r in run["roster"] if r["id"] == remap.TOOL_ID][0]
         self.assertEqual(entry["status"], "pending")
         self.assertEqual(entry["cases"], [])
@@ -112,7 +112,7 @@ class DefaultRemapRosterTests(unittest.TestCase):
         run = merged["runs"][0]
         self.assertIn(remap.TOOL_ID, run["tools"])
         self.assertEqual(run["tool_labels"][remap.TOOL_ID], remap.LABEL)
-        self.assertEqual(run["tool_modes"][remap.TOOL_ID]["kind"], "reference-based")
+        self.assertNotIn("tool_modes", run)
         entry = [r for r in run["roster"] if r["id"] == remap.TOOL_ID][0]
         self.assertEqual(entry["name"], remap.LABEL)
         self.assertEqual(entry["status"], "pending")
@@ -180,8 +180,6 @@ def _monotone_run(remap_status, score=None, receipt=True, alias="R001",
                 "image_sha256": IMAGE_ID,
                 "frozen_master_commit": SOURCE_COMMIT,
                 "invocation_sha256": INVOCATION_SHA256,
-                "method": METHOD_KIND,
-                "denovo": False,
                 "canonical_alias": canonical_alias,
                 "paired_input_sha256": pair,
                 "read_sha256": dict(reads),

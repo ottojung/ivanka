@@ -3,11 +3,15 @@
 Status: founder-approved 2026-11-28 UTC. The durable authority is Antonina
 board issue `13mh3jxJbwPnB2hIZ9JdZx-blush` (chatgpt-operator,
 2026-11-28T04:31:50Z). This note records scheduling and experiment-process
-decisions only. It adds **no** formal gate, changes none of the seventeen
-intents, and does not alter any scientific or resource acceptance condition:
-reference blindness, 15% abundance, the 90% floor, strict all-r dominance,
-40 min/4 GB, the frozen MiCall base and seven original images/results, or the
-shared reserve.
+decisions only. It adds **no** formal gate, changes none of the eighteen
+binding intents, and does not alter any scientific or resource acceptance
+condition: reference blindness, 15% abundance, the 90% floor, strict all-r
+dominance, 40 min/4 GB, the frozen MiCall base and seven original
+images/results, or exclusive-worker ownership.
+[Intent 018](../intents/018-no-free-space-admission.md) (binding, November
+29) supersedes earlier free-space admission rules: no available-space check
+or threshold may gate execution, builds or retries; independent cleanup and
+explicit real-I/O-error handling remain.
 
 ## Worker priority
 
@@ -15,7 +19,8 @@ shared reserve.
   only when no eligible P1 experiment is queued.
 - Finish the current arm naturally; never kill it to preempt. The coordinator
   grants P1 a contiguous session, not a new grant per case. The existing shared
-  lease/guard and 32 GiB reserve remain. When a P1 job is immediately ready,
+  lease/guard remains; under Intent 018 there is no free-space reserve gate.
+  When a P1 job is immediately ready,
   drain PX at the next case boundary. No idle holding when no eligible P1 job
   exists.
 - **Founder 07:59 UTC reconfirmation, clarified on the board at 08:08 UTC:**
@@ -35,9 +40,10 @@ shared reserve.
   scores are diagnostic only and are never reported as final MiCall scores. No
   truth/reference inputs to assembly. Preserve immutable attempt inputs,
   binary hash, argv, outcome, timing, output hash and distinct posthoc scoring;
-  no elaborate new attestations. The existing 40 min/4 GB cap, shared reserve,
-  one benchmark worker and no concurrent timing arms still apply; stricter
-  existing native caps are fine. No global guard bypass, no frozen edits.
+  no elaborate new attestations. The existing 40 min/4 GB cap, one benchmark
+  worker and no concurrent timing arms still apply, and no available-space
+  gate applies under Intent 018; stricter existing native caps are fine.
+  No global guard bypass, no frozen edits.
 - **FORMAL qualification:** full 464 synthetic + 198 physical cases with exact
   provenance, frozen comparator evidence, and all existing floors plus all-r
   score/runtime gates. Formal physical regression and all-r qualification stay

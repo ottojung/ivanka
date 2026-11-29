@@ -5,6 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
+from .container_image_identity import validate as check_container_image_ids
 from .public_fork_provenance import check as check_fork_provenance
 from .public_validation import check_public_site
 from .publication import SCHEMA
@@ -29,7 +30,8 @@ def validate_public_site(site=SITE):
                 "data/runs.json", "data/history.json",
                 "data/mapping-diagnostics.json",
                 "data/live-fork-attestation.json",
-                "data/assembler-evidence.json")
+                "data/assembler-evidence.json",
+                "data/container-image-ids.json")
     if any(not (source / name).is_file() for name in required):
         raise ValueError("incomplete /bench site assets")
     html = (source / "index.html").read_text()
@@ -166,6 +168,7 @@ def validate_public_site(site=SITE):
     if report.get("schema") != SCHEMA or not isinstance(report.get("runs"), list):
         raise ValueError("unsupported public result schema")
     checked = check_public_site(source)
+    check_container_image_ids(source)
     for run in report["runs"]:
         for sample in run.get("samples", []):
             for arm in sample.get("diagnostics", {}).values():

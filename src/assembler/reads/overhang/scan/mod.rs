@@ -43,16 +43,7 @@ impl Reads {
             if hits.len() > 50000 {
                 continue;
             }
-            hit::collect(
-                contig,
-                &self.seqs,
-                hits,
-                q,
-                self.max_read_len,
-                &mut used,
-                &mut ext,
-                &mut ids,
-            );
+            hit::collect(contig, self, hits, q, &mut used, &mut ext, &mut ids);
         }
         (ext, ids)
     }

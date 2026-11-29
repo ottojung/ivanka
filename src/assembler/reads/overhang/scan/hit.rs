@@ -1,5 +1,5 @@
 use super::match_hit;
-use super::Hit;
+use super::{Hit, Reads};
 
 // Collect extending reads from one anchor's posting list. A hit whose anchor
 // is too late cannot leave a suffix, so it is rejected before dedup bookkeeping
@@ -7,16 +7,15 @@ use super::Hit;
 // only pos < read.len() - (contig.len() - q), and read.len() <= max_read_len.
 pub(super) fn collect(
     contig: &[u8],
-    seqs: &[Vec<u8>],
+    reads: &Reads,
     hits: &[Hit],
     q: usize,
-    max_read_len: usize,
     used: &mut [u64],
     ext: &mut Vec<Vec<u8>>,
     ids: &mut Vec<u32>,
 ) {
     for hit in hits {
-        if hit.pos as usize >= max_read_len.saturating_sub(contig.len() - q) {
+        if hit.pos as usize >= reads.max_read_len.saturating_sub(contig.len() - q) {
             continue;
         }
         let id = (hit.read / 2) as usize;
@@ -25,7 +24,7 @@ pub(super) fn collect(
             continue;
         }
         let Some(extension) =
-            match_hit::matching_suffix(contig, &seqs[hit.read as usize], q, hit.pos as usize)
+            match_hit::matching_suffix(contig, &reads.seqs[hit.read as usize], q, hit.pos as usize)
         else {
             continue;
         };

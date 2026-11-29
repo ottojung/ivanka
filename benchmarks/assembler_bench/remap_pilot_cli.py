@@ -23,7 +23,6 @@ import hashlib
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -31,7 +30,7 @@ import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from fail_closed_guard import (disk, errors as guard_errors, heartbeat, p1_harness,
+from fail_closed_guard import (errors as guard_errors, heartbeat, p1_harness,
                                proc, stop, watchdog_contract)
 
 from . import remap_guarded_exec as gexec
@@ -130,19 +129,9 @@ class LiveProbes:
     """
 
     def disk_free(self, path, *, reserve_bytes=None) -> int | None:
-        """Free bytes via the same fail-closed guard check used at execution."""
-        try:
-            return int(disk.check_reserve(
-                path, reserve_bytes or runner.RESERVE_BYTES,
-                usage=lambda target: _Usage(shutil.disk_usage(str(target)).free)))
-        except guard_errors.GuardExceeded:
-            # Report the real (short) free bytes so the blocker is measurable.
-            try:
-                return int(shutil.disk_usage(str(path)).free)
-            except OSError:
-                return None
-        except OSError:
-            return None
+        """Founder Intent 018: no free-space query; capacity gate removed."""
+        del path, reserve_bytes
+        return None
 
     def lock_free(self, path) -> bool:
         target = Path(path)
@@ -298,18 +287,10 @@ def build_readiness_report(*, alias, reads_dir, attempt_dir, cidfile, stamp,
         "admitted": False,
     }
 
-    # 0) Capacity is reported even if inputs are unavailable, so an operator
-    #    always sees the hard no-run blocker with a measurable deficit.
-    free = probes.disk_free(config.guard_root, reserve_bytes=config.reserve_bytes)
-    if free is None or free < 0:
-        blockers.append("capacity_unreadable")
-        free = 0
-    elif int(free) < config.reserve_bytes:
-        blockers.append("reserve")
+    # 0) Founder Intent 018: available-space capacity is no longer a gate.
     report["capacity"] = {
-        "free_bytes": int(free),
-        "reserved_bytes": config.reserve_bytes,
-        "deficit_bytes": max(0, config.reserve_bytes - int(free)),
+        "gate": "removed_intent_018",
+        "capacity_admitted": True,
     }
 
     # 1) Trust root: the independently attested private manifest (SHA pinned).
@@ -374,7 +355,7 @@ def build_readiness_report(*, alias, reads_dir, attempt_dir, cidfile, stamp,
                          config.storage_conf)
     report["image"] = image
     preflight = ctl.preflight(
-        plan, free_bytes=int(free),
+        plan, free_bytes=None,  # Founder Intent 018: no free-space probe
         exclusive_slot=bool(probes.lock_free(config.lock_path)),
         image_present=bool(image.get("present")), image_rebuilt=False)
     report["preflight"] = preflight

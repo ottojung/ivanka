@@ -417,7 +417,7 @@ def build_production_arm_runner(
 
     This wires real podman spawn, CID/launcher liveness, /proc sampling via the
     shared guard, and observed container CPU quota. It does NOT bypass the guard:
-    run_prospective still enforces STOP/lease/watchdog/disk/admission. Callers
+    run_prospective still enforces STOP/lease/watchdog/admission. Callers
     must supply reviewed attestation and explicit operator authorization; absence
     of those inputs must refuse before spawn. ``host_scope_proof`` must be a
     separate, structured operator proof; a bare assertion cannot set
@@ -694,7 +694,6 @@ def guarded_podman_arm_runner(
             "watchdog_graphroot": watchdog_graphroot,
             "watchdog_snapshot": watchdog_snapshot,
             "watchdog_wall": watchdog_wall,
-            "disk_usage": disk_usage,
             "limit": int(plan.CONSTRAINTS["memory"]),
             "wall_seconds": int(plan.CONSTRAINTS["timeout"]),
             "deadline_utc": deadline,
@@ -714,8 +713,7 @@ def guarded_podman_arm_runner(
             kwargs["lock"] = lock
         elif lock_path is not None:
             kwargs["lock_path"] = lock_path
-        if disk_reserve_bytes is not None:
-            kwargs["disk_reserve_bytes"] = disk_reserve_bytes
+        # Founder Intent 018: disk_usage/disk_reserve_bytes no longer gate.
 
         try:
             outcome = p1_harness.run_prospective(**kwargs)

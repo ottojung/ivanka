@@ -166,23 +166,22 @@ class RecoverMaintenanceTests(unittest.TestCase):
             self.assertFalse(path.with_name(path.name + codec.ZST_SUFFIX).exists())
             self.assertFalse(path.with_name(path.name + codec.META_SUFFIX).exists())
 
-    def test_below_benchmark_reserve_still_applies(self):
-        # The benchmark reserve is untouched; only the separate maintenance
-        # temporary floor governs this bounded frame.
-        self.assertEqual(recover.MIN_WORKSPACE_FREE_BYTES, 32 * 1024**3)
-        with mock.patch.object(recover.os, "statvfs", return_value=SimpleNamespace(
-                f_bavail=512 * 1024**2, f_frsize=1)):
+    def test_maintenance_never_probes_available_capacity(self):
+        with mock.patch.object(recover.os, "statvfs",
+                               side_effect=AssertionError("capacity probe forbidden")) as capacity:
             result = self.run_apply(self.review())
+        capacity.assert_not_called()
         self.assertEqual(result["skipped"], [])
         self.assertGreater(result["reclaimed_bytes"], 0)
         self.assertFalse(self.reads.exists())
 
-    def test_no_headroom_fails_closed(self):
-        with mock.patch.object(recover.os, "statvfs", return_value=SimpleNamespace(
-                f_bavail=1, f_frsize=1)):
+    def test_real_enospc_preserves_original_scratch(self):
+        import errno
+        with mock.patch.object(codec, "prepare_scratch",
+                               side_effect=OSError(errno.ENOSPC, "no space left")):
             result = self.run_apply(self.review())
         self.assertTrue(result["skipped"])
-        self.assertTrue(self.reads.exists())
+        self.assertEqual({p: p.read_bytes() for p in self.files}, self.originals)
 
     def test_contention_fails_closed(self):
         lock = (self.root / ".global-worker.lock").open("r+")

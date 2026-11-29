@@ -131,13 +131,12 @@ class TestRunner(unittest.TestCase):
             with self.assertRaises(BlockingIOError):
                 self.run_job()
 
-    def test_insufficient_free_space_blocks_before_spawn(self):
-        with (
-            patch("assembler_bench.exploratory_space.available", return_value=0),
-            self.assertRaisesRegex(ValueError, "workspace reserve"),
-        ):
-            self.run_job()
-        self.assertFalse(list(self.root.glob("run-*.json")))
+    def test_free_space_query_does_not_block_spawn_intent_018(self):
+        with patch("assembler_bench.exploratory_space.available", return_value=0):
+            try:
+                self.run_job()
+            except ValueError as exc:
+                self.assertNotIn("workspace reserve", str(exc))
 
     def test_tampered_baseline_rejected(self):
         self.baseline.write_text(self.baseline.read_text() + " ")

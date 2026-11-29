@@ -29,7 +29,8 @@ FROZEN_LINEAGE = HERE / "frozen_unicycler_lineage.json"
 BASELINE = "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json"
 REGISTRY_ARG = "benchmarks/assembler_bench/exploratory_candidates.json"
 FROZEN_MANIFEST = "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f"
-RESERVE_BYTES = 1024**3
+# Founder Intent 018: no reserve-bytes admission gate.
+RESERVE_BYTES = 0
 
 # SAVAGE's adapter branch drops the '-denovo' registry suffix: it is the one
 # de-novo-only adapter, so the branch name is pinned explicitly rather than
@@ -48,7 +49,6 @@ ADAPTER_BRANCHES = {
 }
 
 POLICY_KEYS = (
-    "min_workspace_free_bytes",
     "max_concurrent_exploratory_workers",
     "max_container_wall_seconds",
     "max_sampled_process_tree_rss_bytes",
@@ -121,7 +121,6 @@ def _command(tool, adapter_commit, baseline, repo, source_commit, image_tag,
         "--baseline", BASELINE,
         "--tool", tool,
         "--mode", "build",
-        "--reserve-bytes", str(RESERVE_BYTES),
         "--",
         "podman", "build", "--pull=never",
         "--file", "{ADAPTER_CHECKOUT}/" + recipe_name,
@@ -303,12 +302,11 @@ def _validate_build(row, candidate, data, recipe):
             or "{REGISTRY_PATH}" not in command
             or "{ADAPTER_CHECKOUT}/" + RECIPES.get(tool, RECIPE) not in command):
         raise ValueError("build must run the one-worker launcher, detached builds banned: " + tool)
-    if "--reserve-bytes" not in command:
-        raise ValueError("launcher reservation missing: " + tool)
-    position = command.index("--reserve-bytes") + 1
-    if (position >= len(command) or not command[position].isdigit()
-            or not RESERVE_BYTES <= int(command[position]) <= 4 * RESERVE_BYTES):
-        raise ValueError("launcher reservation must stay within 1-4 GiB: " + tool)
+    # Founder Intent 018: reserve-bytes is legacy/ignored; absence is allowed.
+    if "--reserve-bytes" in command:
+        position = command.index("--reserve-bytes") + 1
+        if position >= len(command) or not command[position].isdigit():
+            raise ValueError("legacy reserve-bytes arg must be numeric: " + tool)
     if tool == "unicycler":
         if adapter not in joined or "MICALL_BASE_COMMIT=" + baseline not in joined:
             raise ValueError("frozen lineage pins missing from build command: " + tool)

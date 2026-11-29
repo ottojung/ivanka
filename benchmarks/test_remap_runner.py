@@ -129,18 +129,14 @@ class RemapPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             runner.plan_case(self.case, "not-a-digest", stamp=STAMP, token=TOKEN)
 
-    def test_capacity_gate_blocks_below_reserve(self):
-        decision = runner.capacity_decision(32_334_376_960)
-        self.assertFalse(decision["capacity_admitted"])
-        self.assertGreater(decision["deficit_bytes"], 0)
-        self.assertTrue(decision["requires_exclusive_shared_slot"])
-        self.assertTrue(decision["requires_independent_review"])
-        self.assertFalse(decision["executed"])
-        allowed = runner.capacity_decision(34_359_738_368)
-        self.assertTrue(allowed["capacity_admitted"])
-        self.assertFalse(allowed["executed"])
-        with self.assertRaises(ValueError):
-            runner.capacity_decision(-1)
+    def test_capacity_gate_removed_intent_018(self):
+        # Founder Intent 018: free-space capacity never gates admission.
+        for free in (0, 32_334_376_960, 34_359_738_368):
+            decision = runner.capacity_decision(free)
+            self.assertTrue(decision["capacity_admitted"])
+            self.assertFalse(decision["executed"])
+        # Negative free bytes are not a gate either; never invent capacity.
+        self.assertTrue(runner.capacity_decision(-1)["capacity_admitted"])
 
 
 class RemapReceiptTests(unittest.TestCase):

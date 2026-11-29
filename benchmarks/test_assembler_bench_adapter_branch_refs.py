@@ -24,10 +24,10 @@ class BranchProvenanceTests(unittest.TestCase):
                 self.assertEqual(provenance.get("source_commit"),
                                  FROZEN_SOURCE_COMMIT)
                 self.assertEqual(provenance.get("source_url"),
-                                 "https://github.com/ottojung/MiCall/tree/"
+                                 "https://github.com/cfe-lab/MiCall/tree/"
                                  + FROZEN_SOURCE_COMMIT)
                 self.assertIn(provenance.get("source_branch"),
-                              (None, FROZEN_SOURCE_COMMIT))
+                              ("master",))
                 continue
             expected = adapter_provenance(item["id"], item["adapter_commit"])
             self.assertEqual(item["source_branch"], expected["source_branch"])

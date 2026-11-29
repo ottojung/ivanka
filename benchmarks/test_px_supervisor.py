@@ -29,46 +29,108 @@ REGISTRY = ROOT / "benchmarks/assembler_bench/exploratory_candidates.json"
 TOOLS = ("skesa", "minia")
 
 
-def make_base_contract(root):
-    """Minimal self-consistent SLSA base attestation fixture."""
+def _fixture_pins(**hashes):
+    """Patch the pinned upstream artifact hashes for a hermetic fixture."""
+    import unittest.mock as mock
+    from assembler_bench import px_cohort_scheduler as sched
+    return {name: mock.patch.object(sched, name, value)
+            for name, value in hashes.items()}
+
+
+def install_base_pins(testcase, root):
+    """Create a hermetic attestation and pin the module to its exact bytes."""
+    contract, image_id, hashes = make_base_contract(root)
+    for patcher in _fixture_pins(**hashes).values():
+        patcher.start()
+        testcase.addCleanup(patcher.stop)
+    return contract, image_id
+
+
+def make_base_contract(root, variant=None):
+    """Self-consistent hermetic SLSA base attestation + installed-source proof.
+
+    The hashes are pinned into px_cohort_scheduler by install_base_pins, so the
+    fixture exercises the real descriptor/provenance/proof logic without
+    depending on the private attestation directory.
+    """
     import hashlib
+    from assembler_bench import remap_runner
+
     root = Path(root)
     manifest = root / "base-manifest.json"
-    manifest.write_text(json.dumps({"schemaVersion": 2, "mediaType":
-        "application/vnd.oci.image.manifest.v1+json"}))
     config = root / "base-config.json"
-    diff_ids = ["sha256:" + "a" * 64]
-    config.write_text(json.dumps({"config": {"Labels": {"maintainer": "upstream"}},
-                                  "rootfs": {"diff_ids": diff_ids}}))
     att = root / "base-att-manifest.json"
-    manifest_digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-    att.write_text(json.dumps({"subject": {"digest": "sha256:" + manifest_digest}}))
     slsa = root / "base-slsa.json"
+    proof = root / "base-installed-source-proof.json"
+    diff_ids = ["sha256:" + ("b" if variant else "a") * 64]
+    source_commit = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
+    workflow_ref = ("cfe-lab/MiCall/.github/workflows/"
+                    "build-and-test.yml@refs/heads/master")
+    config.write_text(json.dumps({
+        "config": {"Labels": {"maintainer": "hermetic upstream"}},
+        "rootfs": {"diff_ids": diff_ids}}))
+    sha = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    config_digest = sha(config)
+    manifest.write_text(json.dumps({
+        "schemaVersion": 2,
+        "config": {"mediaType": "application/vnd.oci.image.config.v1+json",
+                   "digest": "sha256:" + config_digest},
+        "mediaType": "application/vnd.oci.image.manifest.v1+json"}))
+    manifest_digest = sha(manifest)
+    definition = {
+        "externalParameters": {"request": {"root": {
+            "configSource": {"path": "Dockerfile"},
+            "request": {"args": {
+                "vcs:revision": source_commit,
+                "vcs:source": "https://github.com/cfe-lab/MiCall"}}}}},
+        "internalParameters": {
+            "github_workflow_ref": workflow_ref,
+            "github_workflow_sha": source_commit}}
     slsa.write_text(json.dumps({
         "predicateType": "https://slsa.dev/provenance/v1",
         "subject": [{"digest": {"sha256": manifest_digest}}],
-        "predicate": {"buildDefinition": {"externalParameters": {"request": {
-            "root": {"configSource": {"path": "Dockerfile"},
-                     "request": {"args": {
-                "vcs:revision": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-                "vcs:source": "https://github.com/cfe-lab/MiCall"}}}}}}}}))
-    def sha(path):
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    config_digest = sha(config)
-    installed = hashlib.sha256((json.dumps(diff_ids, sort_keys=True,
-                                 separators=(",", ":")) + "\n").encode()).hexdigest()
-    return {"schema": "ivanka.px.remap.frozen-base.v1",
-            "upstream_base_image_sha256": config_digest,
-            "upstream_base_oci_digest": manifest_digest,
-            "oci_digest": manifest_digest,
-            "upstream_source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-            "slsa_sha256": sha(slsa),
-            "attestation_manifest_sha256": sha(att),
-            "installed_files_sha256": installed,
-            "forbidden_image_ids": [
-                "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"],
-            "manifest_path": str(manifest), "config_path": str(config),
-            "attestation_manifest_path": str(att), "slsa_path": str(slsa)}, config_digest
+        "predicate": {"buildDefinition": definition}}))
+    slsa_digest = sha(slsa)
+    att.write_text(json.dumps({
+        "subject": {"digest": "sha256:" + manifest_digest},
+        "layers": [{"mediaType": "application/vnd.in-toto+json",
+                    "digest": "sha256:" + slsa_digest}]}))
+    att_digest = sha(att)
+    proof.write_text(json.dumps({
+        "schema": "ivanka.px.remap.installed-source.v1",
+        "image_id": config_digest,
+        "oci_digest": manifest_digest,
+        "source_commit": source_commit,
+        "workflow_sha": source_commit,
+        "verification_method": "in-image-source-bytes-v1",
+        "verified_in_image": True,
+        "source_files_sha256": {
+            "sample.py": remap_runner.SAMPLE_PY_SHA256,
+            "projects.json": remap_runner.PROJECTS_JSON_SHA256}}))
+    rootfs_layers = hashlib.sha256(
+        (json.dumps(diff_ids, sort_keys=True, separators=(",", ":")) + "\n")
+        .encode()).hexdigest()
+    contract = {
+        "schema": "ivanka.px.remap.frozen-base.v1",
+        "upstream_base_image_sha256": config_digest,
+        "upstream_base_oci_digest": manifest_digest,
+        "oci_digest": manifest_digest,
+        "upstream_source_commit": source_commit,
+        "slsa_sha256": slsa_digest,
+        "attestation_manifest_sha256": att_digest,
+        "rootfs_layers_sha256": rootfs_layers,
+        "installed_source_proof_sha256": sha(proof),
+        "forbidden_image_ids": [
+            "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad"],
+        "manifest_path": str(manifest), "config_path": str(config),
+        "attestation_manifest_path": str(att), "slsa_path": str(slsa),
+        "installed_source_proof_path": str(proof)}
+    return contract, config_digest, {
+        "REMAP_UPSTREAM_MANIFEST_SHA256": manifest_digest,
+        "REMAP_UPSTREAM_CONFIG_SHA256": config_digest,
+        "REMAP_UPSTREAM_ATTEST_MANIFEST_SHA256": att_digest,
+        "REMAP_UPSTREAM_SLSA_SHA256": slsa_digest,
+        "REMAP_UPSTREAM_ROOTFS_LAYERS_SHA256": rootfs_layers}
 
 
 def sha(path):
@@ -104,6 +166,8 @@ class SupervisorTests(unittest.TestCase):
         self.policy = patch.object(exploratory_policy, "PROVENANCE_ROOT", self.root)
         self.policy.start()
         self.addCleanup(self.policy.stop)
+        self.base_contract, self.base_image_id = install_base_pins(
+            self, self.px)
         # Real admission behaviour is proved in test_px_cohort_scheduler; here
         # the supervisor is exercised with a deterministic admitted decision.
         self.admission = patch("assembler_bench.exploratory_space.admit_reserve",
@@ -300,7 +364,7 @@ class SupervisorTests(unittest.TestCase):
             "method_kind": remap_diagnostic.METHOD_KIND,
             "de_novo": False,
             "invocation": "micall analyze sample /reads/R1.fastq.gz /reads/R2.fastq.gz /results --all_projects",
-            "image": {"sha256": make_base_contract(self.px)[1],
+            "image": {"sha256": self.base_image_id,
                       "reuse": "frozen-clinical-base"},
             "source_commit": "a" * 40, "frozen_master_commit": "a" * 40,
             "reference_panel_sha256": "c" * 64,
@@ -309,7 +373,7 @@ class SupervisorTests(unittest.TestCase):
                       "cpu_allocation": 2, "exclusive_execution_slot": True,
                       "kernel_enforcement": False,
                       "minimum_free_bytes": 32 * 1024 ** 3},
-            "base_contract": make_base_contract(self.px)[0],
+            "base_contract": dict(self.base_contract),
             "acceptance_effect": "none", "enabled": True}
         (self.px / sup.sched.REMAP_REGISTRY_NAME).write_text(
             json.dumps(value, sort_keys=True))

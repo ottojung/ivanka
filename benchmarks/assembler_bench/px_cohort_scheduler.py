@@ -37,15 +37,39 @@ REMAP_TERMINAL_STATUSES = frozenset(("measured", "failed", "unavailable"))
 # Founder correction 2026-11-29: remap requires the ORIGINAL frozen upstream
 # MiCall BASE image with an INDEPENDENT attestation of its exact identity and
 # installed source. The coordinator/YCFl misidentified da795bbb as that base;
-# it is explicitly FORBIDDEN, as is any image labeled assembler=ivanka or a
-# non-baseline OCI revision. Remap stays DISABLED until a valid contract is
-# supplied; no grant, pilot or receipt is admitted for the old image.
+# it is explicitly FORBIDDEN, as is any image carrying the real
+# org.ottojung.micall.assembler=ivanka label. The live config has only a
+# maintainer label; no OCI revision label is invented or required. Remap stays
+# DISABLED until a valid contract and a separate installed-source proof exist.
 REMAP_BASE_CONTRACT_SCHEMA = "ivanka.px.remap.frozen-base.v1"
 REMAP_FORBIDDEN_FIELD = "forbidden_image_ids"
 REMAP_OLD_IMAGE_ID = (
     "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad")
 # Operator-verified upstream SLSA source revision for ghcr.io/cfe-lab/micall.
 REMAP_UPSTREAM_SOURCE_COMMIT = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
+# Exact public upstream artifacts from the independent registry, found
+# 2026-11-29. These are PINNED here; a caller-supplied self-consistent digest
+# chain for different bytes is never accepted.
+REMAP_UPSTREAM_MANIFEST_SHA256 = (
+    "d161883f540f2aa188efac5107fb2797cd351e0268e6c5fb4144de81f1115dda")
+REMAP_UPSTREAM_CONFIG_SHA256 = (
+    "e48989b92e8e2bc9574f98437f567c5704575f56d9efe1d9b0211eedd9c53c0d")
+REMAP_UPSTREAM_ATTEST_MANIFEST_SHA256 = (
+    "dea411c52ee76b148ef637807107074769251d1ebc426179ca7e6d1a3aa2c686")
+REMAP_UPSTREAM_SLSA_SHA256 = (
+    "cf986fb2296e040a39d5d80e4663b04d23d37c57ca5cefaa3b284b8f0f4a2b82")
+# Rootfs diff_ids identity only -- this is NOT an installed-source proof.
+REMAP_UPSTREAM_ROOTFS_LAYERS_SHA256 = (
+    "b71f0cf015ca8186bed86356a5fd41997a8a67b7be872d1ac9c60ca173e98d09")
+REMAP_UPSTREAM_SOURCE_URL = "https://github.com/cfe-lab/MiCall"
+REMAP_UPSTREAM_WORKFLOW_REF = (
+    "cfe-lab/MiCall/.github/workflows/build-and-test.yml@refs/heads/master")
+REMAP_UPSTREAM_WORKFLOW_SHA = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
+# The live config has only a maintainer label. The real assembler namespace is
+# org.ottojung.micall.assembler; no oci_revision label is invented or required.
+REMAP_LABEL_ASSEMBLER = "org.ottojung.micall.assembler"
+REMAP_INSTALLED_PROOF_SCHEMA = "ivanka.px.remap.installed-source.v1"
+REMAP_INSTALLED_PROOF_METHOD = "in-image-source-bytes-v1"
 # R001's private historic receipt and recovery record are preserved as
 # evidence only. Founder correction: R001 must be rerun under the independently
 # attested frozen upstream base; the old image/recovery does NOT skip it.
@@ -561,12 +585,11 @@ def verify_remap_receipt_data(receipt, arm):
     expected_digest = arm.get("image_digest") or remap_runner.IMAGE_DIGEST
     wrong_image = (not isinstance(image, dict)
                    or image.get("id") == REMAP_OLD_IMAGE_ID
-                   or image.get("assembler") == "ivanka"
                    or image.get("id") != image_digest
                    or image.get("digest") != expected_digest
-                   or (image.get("oci_revision") is not None
-                       and image.get("oci_revision")
-                       != arm.get("expected_oci_revision"))
+                   or (isinstance(image.get("labels"), dict)
+                       and image["labels"].get(REMAP_LABEL_ASSEMBLER)
+                       == "ivanka")
                    or "sha256" in image)
     wrong_source = (not isinstance(source, dict)
                     or source.get("commit") != arm.get("source_commit"))
@@ -619,16 +642,52 @@ def verify_remap_receipt(root, arm):
     return verify_remap_receipt_data(receipt, arm)
 
 
-def validate_remap_base_contract(registry):
-    """Fail closed unless an independent SLSA attestation binds the base.
+def verify_installed_source_proof(path, file_sha256, contract):
+    """Require a SEPARATE genuine locally verified installed-source proof.
 
-    The registry supplies durable image-manifest, config, attestation-manifest
-    and SLSA envelope paths plus their hashes. This gate re-hashes all four,
-    proves the SLSA subject equals the manifest digest, checks the upstream
-    source revision from the operator-verified provenance, and recomputes the
-    installed rootfs layer digest. The old Ivanka image and any
-    assembler=ivanka label are forbidden. The live config has only a maintainer
-    label, so no OCI revision label is trusted.
+    Rootfs diff_ids identity is NOT installed-source proof. This durable record
+    must come from an in-image byte comparison against the exact frozen upstream
+    source; the registry row must hash it independently. A caller-supplied
+    self-consistent record for any other image, source or workflow is rejected.
+    """
+    if (not isinstance(contract, dict)
+            or contract.get("installed_source_proof_sha256") != file_sha256
+            or path.is_symlink()):
+        return False
+    try:
+        proof = json.loads(path.read_bytes())
+    except (OSError, ValueError, TypeError):
+        return False
+    if (not isinstance(proof, dict)
+            or proof.get("schema") != REMAP_INSTALLED_PROOF_SCHEMA
+            or proof.get("image_id") != REMAP_UPSTREAM_CONFIG_SHA256
+            or proof.get("oci_digest") != REMAP_UPSTREAM_MANIFEST_SHA256
+            or proof.get("source_commit") != REMAP_UPSTREAM_SOURCE_COMMIT
+            or proof.get("workflow_sha") != REMAP_UPSTREAM_WORKFLOW_SHA
+            or proof.get("verification_method") != REMAP_INSTALLED_PROOF_METHOD
+            or proof.get("verified_in_image") is not True):
+        return False
+    from . import remap_runner
+    expected_files = {
+        "sample.py": remap_runner.SAMPLE_PY_SHA256,
+        "projects.json": remap_runner.PROJECTS_JSON_SHA256,
+    }
+    observed = proof.get("source_files_sha256")
+    return (isinstance(observed, dict)
+            and all(observed.get(name) == digest
+                    for name, digest in expected_files.items()))
+
+
+def validate_remap_base_contract(registry):
+    """Fail closed unless the exact independently attested upstream base binds.
+
+    All four artifact hashes are pinned in this module, never taken from the
+    caller: a self-consistent chain for other bytes is rejected. The manifest
+    config descriptor, attestation layer and subject descriptors must point at
+    those exact bytes; SLSA provenance must name the exact source URL, workflow
+    ref and workflow SHA; config labels must be maintainer-only; and a separate
+    locally verified installed-source proof is required. The rootfs diff_ids
+    hash is only rootfs identity, explicitly not an installed-source proof.
     """
     image = registry.get("image") if isinstance(registry, dict) else None
     contract = (registry.get("base_contract")
@@ -637,70 +696,112 @@ def validate_remap_base_contract(registry):
     if (not isinstance(image, dict)
             or not SHA256.fullmatch(str(image.get("sha256") or ""))
             or image["sha256"] == REMAP_OLD_IMAGE_ID
-            or image.get("assembler") == "ivanka"
+            or (isinstance(image.get("labels"), dict)
+                and image["labels"].get(REMAP_LABEL_ASSEMBLER) == "ivanka")
             or not isinstance(contract, dict)
             or contract.get("schema") != REMAP_BASE_CONTRACT_SCHEMA
             or not isinstance(forbidden, list)
             or REMAP_OLD_IMAGE_ID not in forbidden
             or any(not SHA256.fullmatch(str(value or "")) for value in forbidden)
-            or image["sha256"] in forbidden
-            or not SHA256.fullmatch(str(contract.get("oci_digest") or ""))
+            or image["sha256"] in forbidden):
+        return False
+    # Caller-declared digests must agree with the pins; they never define them.
+    if (image["sha256"] != REMAP_UPSTREAM_CONFIG_SHA256
+            or contract.get("upstream_base_image_sha256")
+            != REMAP_UPSTREAM_CONFIG_SHA256
+            or contract.get("upstream_base_oci_digest")
+            != REMAP_UPSTREAM_MANIFEST_SHA256
+            or contract.get("oci_digest") != REMAP_UPSTREAM_MANIFEST_SHA256
+            or contract.get("slsa_sha256") != REMAP_UPSTREAM_SLSA_SHA256
+            or contract.get("attestation_manifest_sha256")
+            != REMAP_UPSTREAM_ATTEST_MANIFEST_SHA256
+            or contract.get("rootfs_layers_sha256")
+            != REMAP_UPSTREAM_ROOTFS_LAYERS_SHA256
             or contract.get("upstream_source_commit")
             != REMAP_UPSTREAM_SOURCE_COMMIT):
         return False
-    fields = ("manifest_path", "config_path", "attestation_manifest_path",
-              "slsa_path", "slsa_sha256", "attestation_manifest_sha256",
-              "installed_files_sha256", "upstream_base_image_sha256",
-              "upstream_base_oci_digest")
-    if any(not isinstance(contract.get(field), str)
-           or not contract[field] for field in fields):
+    path_fields = ("manifest_path", "config_path", "attestation_manifest_path",
+                   "slsa_path", "installed_source_proof_path")
+    if any(not isinstance(contract.get(field), str) or not contract[field]
+           for field in path_fields):
         return False
-    if (contract["upstream_base_image_sha256"] != image["sha256"]
-            or contract["upstream_base_oci_digest"] != contract["oci_digest"]):
-        return False
+    expected_hashes = {
+        "manifest": REMAP_UPSTREAM_MANIFEST_SHA256,
+        "config": REMAP_UPSTREAM_CONFIG_SHA256,
+        "attestation_manifest": REMAP_UPSTREAM_ATTEST_MANIFEST_SHA256,
+        "slsa": REMAP_UPSTREAM_SLSA_SHA256,
+    }
     try:
-        paths = {name: Path(contract[name + "_path"])
-                 for name in ("manifest", "config",
-                              "attestation_manifest", "slsa")}
-        digests = {name: sha256_file(path) for name, path in paths.items()}
-        att_manifest = json.loads(paths["attestation_manifest"].read_bytes())
-        config = json.loads(paths["config"].read_bytes())
-        slsa = json.loads(paths["slsa"].read_bytes())
-    except (OSError, ValueError, TypeError, KeyError):
-        return False
-    if (digests["manifest"] != contract["oci_digest"]
-            or digests["config"] != image["sha256"]
-            or digests["slsa"] != contract["slsa_sha256"]
-            or digests["attestation_manifest"]
-            != contract["attestation_manifest_sha256"]
-            or att_manifest.get("subject", {}).get("digest")
-            != "sha256:" + contract["oci_digest"]):
-        return False
-    labels = (config.get("config") or {}).get("Labels") or {}
-    if labels.get("assembler") == "ivanka" or labels.get("oci_revision"):
-        return False
-    try:
+        digests = {}
+        for name in path_fields:
+            path = Path(contract[name])
+            if path.is_symlink():
+                return False
+            digests[name[:-5]] = sha256_file(path)
+        if any(digests[name] != digest
+               for name, digest in expected_hashes.items()):
+            return False
+        manifest = json.loads(Path(contract["manifest_path"]).read_bytes())
+        config = json.loads(Path(contract["config_path"]).read_bytes())
+        att = json.loads(Path(contract["attestation_manifest_path"]).read_bytes())
+        slsa = json.loads(Path(contract["slsa_path"]).read_bytes())
+        descriptor = manifest.get("config") if isinstance(manifest, dict) else None
+        if (not isinstance(descriptor, dict)
+                or descriptor.get("digest")
+                != "sha256:" + REMAP_UPSTREAM_CONFIG_SHA256):
+            return False
+        subject = att.get("subject") if isinstance(att, dict) else None
+        layers = att.get("layers") if isinstance(att, dict) else None
+        if (not isinstance(subject, dict)
+                or subject.get("digest")
+                != "sha256:" + REMAP_UPSTREAM_MANIFEST_SHA256
+                or not isinstance(layers, list) or not layers):
+            return False
+        if any((not isinstance(layer, dict)
+                or layer.get("digest")
+                != "sha256:" + REMAP_UPSTREAM_SLSA_SHA256)
+               for layer in layers):
+            return False
+        labels = (config.get("config") or {}).get("Labels") \
+            if isinstance(config, dict) else None
+        if (not isinstance(labels, dict) or set(labels) != {"maintainer"}
+                or not isinstance(labels["maintainer"], str)
+                or not labels["maintainer"].strip()
+                or REMAP_LABEL_ASSEMBLER in labels
+                or labels.get("assembler") == "ivanka"):
+            return False
         diff_ids = config["rootfs"]["diff_ids"]
-        installed = hashlib.sha256(
+        rootfs_layers = hashlib.sha256(
             (json.dumps(diff_ids, sort_keys=True,
                         separators=(",", ":")) + "\n").encode()).hexdigest()
-    except (KeyError, TypeError, ValueError):
+        if rootfs_layers != REMAP_UPSTREAM_ROOTFS_LAYERS_SHA256:
+            return False
+        subjects = slsa.get("subject")
+        if (not isinstance(slsa, dict)
+                or slsa.get("predicateType") != "https://slsa.dev/provenance/v1"
+                or not isinstance(subjects, list)
+                or not any(isinstance(item, dict)
+                           and (item.get("digest") or {}).get("sha256")
+                           == REMAP_UPSTREAM_MANIFEST_SHA256
+                           for item in subjects)):
+            return False
+        definition = ((slsa.get("predicate") or {}).get("buildDefinition") or {})
+        params = definition.get("externalParameters") or {}
+        root = (params.get("request") or {}).get("root") or {}
+        vcs = (root.get("request") or {}).get("args") or {}
+        internal = definition.get("internalParameters") or {}
+        if (vcs.get("vcs:source") != REMAP_UPSTREAM_SOURCE_URL
+                or vcs.get("vcs:revision") != REMAP_UPSTREAM_SOURCE_COMMIT
+                or internal.get("github_workflow_ref")
+                != REMAP_UPSTREAM_WORKFLOW_REF
+                or internal.get("github_workflow_sha")
+                != REMAP_UPSTREAM_WORKFLOW_SHA):
+            return False
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return False
-    if installed != contract["installed_files_sha256"]:
-        return False
-    subjects = slsa.get("subject") if isinstance(slsa.get("subject"), list) else []
-    if (slsa.get("predicateType") != "https://slsa.dev/provenance/v1"
-            or not any((item.get("digest") or {}).get("sha256")
-                       == contract["oci_digest"] for item in subjects)):
-        return False
-    params = (((slsa.get("predicate") or {}).get("buildDefinition") or {})
-              .get("externalParameters") or {})
-    request = params.get("request") or {}
-    root = request.get("root") or {}
-    vcs = ((root.get("request") or {}).get("args") or {})
-    return (vcs.get("vcs:revision") == REMAP_UPSTREAM_SOURCE_COMMIT
-            and str(vcs.get("vcs:source") or "").rstrip("/").lower().endswith(
-                "cfe-lab/micall"))
+    return verify_installed_source_proof(
+        Path(contract["installed_source_proof_path"]),
+        digests["installed_source_proof"], contract)
 
 
 def remap_registry(root):
@@ -833,7 +934,7 @@ def remap_candidates(root, case_hashes=None, source=None, site_evidence=None):
                 "cohort_manifest_sha256": cohort_manifest,
                 "source_commit": registry["source_commit"],
                 "image_sha256": registry["image"]["sha256"],
-                "image_digest": registry["base_contract"]["upstream_base_oci_digest"],
+                "image_digest": REMAP_UPSTREAM_MANIFEST_SHA256,
                 "expected_source_commit":
                     registry["base_contract"]["upstream_source_commit"],
                 "truth_manifest": str(truth_manifest) if truth_manifest else None,

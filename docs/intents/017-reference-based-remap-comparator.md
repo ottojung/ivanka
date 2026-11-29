@@ -31,8 +31,8 @@ peer comparator.
   and the other methods' existing execution contracts are not relaxed.
 - Use the same guarded resource contract: 2 CPU allocation, 2400 s
   maximum wall time, 4,000,000,000 bytes observed RSS, independent
-  watchdog, exclusive shared execution slot, at least 32 GiB shared free
-  space plus per-arm reservation, no project-specific incremental ceiling.
+  watchdog, exclusive shared execution slot, and no available-space
+  admission check or reservation (Intent 018).
   Retain immutable receipts, compact final scientific outputs and
   provenance; retire only verified disposable scratch.
 

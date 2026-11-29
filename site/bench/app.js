@@ -367,9 +367,8 @@ function drawTable() {
   el("redCaseHeading").hidden=total;
   el("psiCaseHeading").hidden=total;
   el("firstColumn").classList.toggle("assembler-blue",!total);
-  el("firstColumn").innerHTML=total?(chosen?toolLabelHtml(state.totalTool):"Assembler")+' <span>↕</span>':
-    'Assembler Blue'+(chosen?' · '+toolLabelHtml(state.firstTool):'')+' <span>↕</span>';
-  el("secondColumn").innerHTML='Assembler Red'+(chosen&&!total?' · '+toolLabelHtml(state.tool):'')+' <span>↕</span>';
+  el("firstColumn").innerHTML=(chosen?toolLabelHtml(total?state.totalTool:state.firstTool):"Assembler")+' <span>↕</span>';
+  el("secondColumn").innerHTML=(chosen&&!total?toolLabelHtml(state.tool):"Assembler")+' <span>↕</span>';
   el("psiColumn").innerHTML='Ψ('+infinityMarkup(esc(exponent))+') <span>↕</span>';
   el("caseContext").innerHTML=total?
     (chosen?esc(toolLabel(state.totalTool)+" · "+info.label+" ("+info.unit+")"):
@@ -441,8 +440,8 @@ function drawProvenance() {
   const buildLinks=r.tools?.length?
     '<section class="dedicated-builds"><h3>Assembler builds</h3>'+
     '<div class="table-scroll provenance-scroll"><table class="dedicated-table"><thead><tr>'+
-    '<th>Assembler</th><th>Dedicated fork branch</th>'+
-    '<th>Fork source commit</th><th>Immutable image ID</th></tr></thead><tbody>'+
+    '<th>Assembler</th><th>Branch</th>'+
+    '<th>Commit</th><th>Container image ID</th></tr></thead><tbody>'+
     r.tools.map(name=>{
       const provenance=roster.get(name)?.provenance||{};
       // Use the recorded source identity when no adapter commit is present.

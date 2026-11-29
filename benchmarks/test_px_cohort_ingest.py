@@ -114,6 +114,44 @@ class PxCohortIngestTests(unittest.TestCase):
         (self.root / "diagnostics" / (self.name + ".json")).write_text(
             json.dumps(self.diagnostics))
 
+    def test_physical_binding_cache_rehashes_no_mates_and_checks_each_claim(self):
+        from assembler_bench import px_cohort_ingest as ingest_module
+        from unittest.mock import Mock
+        bindings = ingest_module._PhysicalBindings(self.real)
+        hash_mate = Mock(wraps=bindings._hash)
+        bindings._hash = hash_mate
+        for _ in range(3):
+            self.assertEqual(ingest_module._canonical_alias(
+                self.receipt, self.real, bindings), ("real", "R003"))
+        self.assertEqual(hash_mate.call_count, 2)
+        changed = dict(self.receipt, input_sha256={"R1": "0" * 64,
+                                                 "R2": self.mates["R2"]})
+        with self.assertRaisesRegex(ValueError, "input hash differs"):
+            ingest_module._canonical_alias(changed, self.real, bindings)
+        bindings.verify_unchanged()
+        self.assertEqual(hash_mate.call_count, 2)
+
+    def test_physical_binding_cache_refuses_source_drift(self):
+        from assembler_bench import px_cohort_ingest as ingest_module
+        bindings = ingest_module._PhysicalBindings(self.real)
+        ingest_module._canonical_alias(self.receipt, self.real, bindings)
+        mate = next((self.real / "samples" / "S003").glob("*_R1_*"))
+        mate.write_bytes(b"changed original")
+        with self.assertRaisesRegex(ValueError, "identity changed during ingest"):
+            bindings.verify_unchanged()
+        # The next ingest must rehash the source, not trust the old cache.
+        with self.assertRaisesRegex(ValueError, "input hash differs"):
+            ingest_module._canonical_alias(self.receipt, self.real)
+
+    def test_physical_binding_cache_refuses_manifest_drift(self):
+        from assembler_bench import px_cohort_ingest as ingest_module
+        bindings = ingest_module._PhysicalBindings(self.real)
+        ingest_module._canonical_alias(self.receipt, self.real, bindings)
+        manifest = self.real / "manifest.tsv"
+        manifest.write_text(manifest.read_text() + "S000\t1\n")
+        with self.assertRaisesRegex(ValueError, "identity changed during ingest"):
+            bindings.verify_unchanged()
+
     def test_genuine_receipt_joins_score_diagnostics_and_progress(self):
         report = self._report()
         evidence, merged, added, joined = ingest(

@@ -971,7 +971,6 @@ class WallTimingBindingTests(unittest.TestCase):
         raw = json.dumps({
             "timing_origin": "micall_in_container_monotonic_v1",
             "seconds": 599.944011035, "exit_code": 0}).encode()
-        digest = hashlib.sha256(raw).hexdigest()
         (self.root / "timing.json").write_bytes(raw)
         tampered = json.dumps({
             "timing_origin": "micall_in_container_monotonic_v1",

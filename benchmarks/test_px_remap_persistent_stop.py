@@ -78,6 +78,30 @@ class RemapPersistentStopTest(unittest.TestCase):
             self.assertTrue(stop_path.exists())
             self.assertEqual(stop_path.read_text().strip(), "owner-A")
 
+    def test_durable_admission_keeps_case_authorization_bounded(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            grant_path = root / "remap-grant.json"
+            record = _grant(grant_path, expires=None)
+            d = self._dispatch(root, grant_path)
+            with mock.patch.object(cli, "digest_file", return_value=remap_runner.PANEL_SHA256):
+                with self.assertRaisesRegex(ValueError, "expired"):
+                    d._grant("R001")
+                record["persistent"] = True
+                grant_path.write_text(json.dumps(record))
+                owner, panel, expires = d._grant("R001")
+                self.assertEqual(owner, "owner-A")
+                self.assertEqual(expires, d.clock() + d.ttl_seconds)
+                d.clock = lambda: 2_100_000_000.0
+                self.assertEqual(d._grant("H001")[2], d.clock() + d.ttl_seconds)
+                record["expires_at_utc"] = 1_700_000_000
+                grant_path.write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, "expired"):
+                    d._grant("R001")
+                grant_path.unlink()
+                with self.assertRaises(FileNotFoundError):
+                    d._grant("R001")
+
     def test_foreign_owner_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

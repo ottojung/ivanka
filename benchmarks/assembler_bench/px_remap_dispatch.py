@@ -71,7 +71,7 @@ class RemapDispatch:
             raise ValueError("remap authorization TTL must be positive")
 
     def _grant(self, alias):
-        """Load an explicit, current, bounded coordinator grant; never write it."""
+        """Load coordinator admission; each individual case remains time-bound."""
         record = json.loads(self.grant_path.read_bytes())
         if (not isinstance(record, dict)
                 or record.get("schema") != GRANT_SCHEMA
@@ -93,7 +93,12 @@ class RemapDispatch:
             raise ValueError("remap grant does not pin the frozen scoring panel")
         expires = record.get("expires_at_utc")
         now = self.clock()
-        if (type(expires) not in (int, float) or isinstance(expires, bool)
+        if record.get("persistent") is True and expires is None:
+            # Explicit durable cohort admission, revocable by removing the
+            # grant or disabling the registry. The per-case authorization
+            # created by _gate_files still expires after ttl_seconds.
+            expires = now + self.ttl_seconds
+        elif (type(expires) not in (int, float) or isinstance(expires, bool)
                 or not expires > now):
             raise ValueError("remap grant expired")
         panel = Path(record["panel_path"])

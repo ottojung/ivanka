@@ -31,6 +31,14 @@ BetaTests.__module__ = "beta_mod"
 GammaTests.__module__ = "gamma_mod"
 
 
+def heavy_fixture(module, class_name, method_names):
+    """Build a throwaway TestCase class with the exact placement key names."""
+    methods = {name: (lambda self: None) for name in method_names}
+    test_class = type(class_name, (unittest.TestCase,), methods)
+    test_class.__module__ = module
+    return test_class
+
+
 class CIShardTests(unittest.TestCase):
     def test_discover_uses_original_root_and_pattern(self):
         suite = unittest.TestSuite()
@@ -132,6 +140,105 @@ class CIShardTests(unittest.TestCase):
     def test_invalid_total(self):
         with self.assertRaises(ValueError):
             ci_shard.partition([AlphaTests("test_first")], 0)
+
+    def test_group_key_splits_only_declared_modules(self):
+        physical = heavy_fixture(
+            "test_px_cohort_ingest", "PxCohortIngestTests", ("test_first",)
+        )
+        self.assertEqual(
+            ci_shard.group_key(physical("test_first")),
+            "test_px_cohort_ingest.PxCohortIngestTests",
+        )
+        self.assertEqual(ci_shard.group_key(BetaTests("test_third")), "beta_mod")
+
+    def test_weighted_assignment_is_exact_and_order_independent(self):
+        expected = {
+            "test_px_cohort_ingest.PxCohortIngestTests": 0,
+            "test_assembler_bench_publication": 1,
+            "test_px_cohort_ingest.PxCohortSyntheticIngestTests": 2,
+            "test_px_ram_semantics": 3,
+            "test_assembler_bench_neutral_multi": 3,
+            "test_container_image_identity": 2,
+            "test_assembler_bench_live_progress": 3,
+            "test_assembler_bench_dedicated_publication": 2,
+            "test_remap_publisher_image_pin": 3,
+            "test_assembler_bench_hxb2_preview": 1,
+            "test_assembler_bench_current_dedicated_views": 2,
+            "test_compressed_tables": 1,
+        }
+        self.assertEqual(ci_shard.weighted_assignment(4), expected)
+        reversed_weights = dict(reversed(list(ci_shard.HEAVY_GROUP_SECONDS.items())))
+        with mock.patch.object(ci_shard, "HEAVY_GROUP_SECONDS", reversed_weights):
+            self.assertEqual(ci_shard.weighted_assignment(4), expected)
+
+    def test_simulated_estimated_heavy_balance(self):
+        assignment = ci_shard.weighted_assignment(4)
+        loads = [0] * 4
+        for key, seconds in ci_shard.HEAVY_GROUP_SECONDS.items():
+            loads[assignment[key]] += seconds
+        # Longest-first placement leaves the indivisible 845s class as the
+        # lower bound; no class-level grouping can beat that critical path.
+        self.assertEqual(loads, [845, 636, 639, 598])
+        self.assertEqual(sum(loads), sum(ci_shard.HEAVY_GROUP_SECONDS.values()))
+        self.assertEqual(max(loads), max(ci_shard.HEAVY_GROUP_SECONDS.values()))
+
+    def test_weighted_partition_preserves_counter_and_class_order(self):
+        physical = heavy_fixture(
+            "test_px_cohort_ingest", "PxCohortIngestTests", ("test_a", "test_b")
+        )
+        synthetic = heavy_fixture(
+            "test_px_cohort_ingest", "PxCohortSyntheticIngestTests", ("test_s",)
+        )
+        registry = heavy_fixture(
+            "test_px_cohort_ingest", "RegistryActivationTests", ("test_r",)
+        )
+        publication = heavy_fixture(
+            "test_assembler_bench_publication",
+            "PublicAssemblerBenchTests",
+            ("test_p",),
+        )
+        ram = heavy_fixture("test_px_ram_semantics", "RamScopeTests", ("test_ram",))
+        tests = [
+            physical("test_a"),
+            publication("test_p"),
+            synthetic("test_s"),
+            physical("test_b"),
+            physical("test_a"),  # deliberate inherited duplicate
+            registry("test_r"),
+            ram("test_ram"),
+        ]
+        shards = ci_shard.partition(tests, 4)
+        aggregate = [t for shard in shards for t in shard]
+        self.assertEqual(
+            collections.Counter(t.id() for t in aggregate),
+            collections.Counter(t.id() for t in tests),
+        )
+        ci_shard.verify(tests, shards)
+        assignment = ci_shard.weighted_assignment(4)
+        for test_class, key in (
+            (physical, "test_px_cohort_ingest.PxCohortIngestTests"),
+            (synthetic, "test_px_cohort_ingest.PxCohortSyntheticIngestTests"),
+            (publication, "test_assembler_bench_publication"),
+            (ram, "test_px_ram_semantics"),
+        ):
+            index = assignment[key]
+            self.assertEqual(
+                [t.id() for t in shards[index] if isinstance(t, test_class)],
+                [t.id() for t in tests if isinstance(t, test_class)],
+            )
+            for other, shard in enumerate(shards):
+                if other != index:
+                    self.assertFalse(any(isinstance(t, test_class) for t in shard))
+        registry_shards = [
+            index
+            for index, shard in enumerate(shards)
+            if any(isinstance(t, registry) for t in shard)
+        ]
+        self.assertEqual(len(registry_shards), 1)
+        self.assertNotEqual(
+            assignment["test_px_cohort_ingest.PxCohortIngestTests"],
+            assignment["test_px_cohort_ingest.PxCohortSyntheticIngestTests"],
+        )
 
     def test_main_runs_only_selected_shard(self):
         tests = [AlphaTests("test_first"), BetaTests("test_third")]

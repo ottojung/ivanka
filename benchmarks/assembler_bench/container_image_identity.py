@@ -209,13 +209,15 @@ def refresh(document, *, preflight, inventory_sha256, registry, receipts,
                                    "container_image_id": local_id}
         previous = result["identities"].get(bound)
         if previous:
-            if (previous.get("container_image_id") != local_id
-                    or previous.get("method") != method):
+            if previous.get("container_image_id") != local_id:
                 raise ValueError("new evidence conflicts with preserved ID: " + bound)
-            continue
-        result["identities"][bound] = {
-            "container_image_id": local_id, "status": VERIFIED,
-            "method": method, "evidence": inventory_sha256}
+            # The same actual ID may already be published with another proof
+            # method. Keep that historical evidence verbatim; only this tool's
+            # build provenance is added below.
+        else:
+            result["identities"][bound] = {
+                "container_image_id": local_id, "status": VERIFIED,
+                "method": method, "evidence": inventory_sha256}
         receipt = json.loads(Path(evidence["path"]).read_bytes())
         branch = receipt.get("adapter_branch")
         if (not is_hex(adapter, HEX40) or not isinstance(branch, str)

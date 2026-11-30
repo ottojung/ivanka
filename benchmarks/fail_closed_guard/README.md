@@ -34,6 +34,19 @@ This package replaces bare-PID sampling/signalling with:
   controller's lease stays open and admission keeps failing closed.
 - `stop.retire_stop()` — only the active lease owner may unlink a STOP sentinel,
   and only with a valid exact-CID fresh-absence proof.
+- `terminal` — one durable terminal record per unique owner-bound STOP
+  reservation (nonce + exact STOP digest + immutable outcome). Producers
+  integrate through the CLI `arm`/`finish` (or the same in-process API);
+  the one shared consumer (persistent PX supervisor at a natural boundary,
+  or the tracked s6 STOP-wait branch) inspects only the current pointer and
+  returns immediately when STOP is absent. It retires an idle STOP only after
+  re-reading the pointer, record, prior audit, exact owner bytes, STOP file
+  identity (dev/inode/ctime) and CURRENT lease journal under the existing
+  worker lock. Stale/malformed historical records never block peers; a
+  same-owner legacy STOP with no current terminal record, or a recreated
+  same-owner STOP with identical bytes but a different file instance, is not
+  auto-retired. Recovery writes a 0600 backup and one append-only audit. No
+  second scheduler, no new gate, no live mutation.
 - `disk.check_reserve()` — fail-closed independent filesystem reserve check.
 - `p1_harness.run_prospective()` — prospective P1 lifecycle: owner-bound STOP,
   durable lease + unique pinned cidfile, exclusive lock, watchdog

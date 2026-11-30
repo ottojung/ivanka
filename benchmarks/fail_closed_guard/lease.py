@@ -353,6 +353,7 @@ def reconcile(root, env, *, command=None, snapshot=None):
             append(root, {"schema": SCHEMA, "lease": item["lease"],
                           "owner": item.get("owner", item["lease"]),
                           "state": "reconciled", "reason": item["reason"],
+                          **({"cid": item["cid"]} if "cid" in item else {}),
                           "at_utc": time.time()})
     return report(blocked, closed)
 

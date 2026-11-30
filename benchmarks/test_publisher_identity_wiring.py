@@ -78,8 +78,38 @@ class PublisherIdentityWiringTests(unittest.TestCase):
                           side_effect=[ps, inspect]):
             observed = activity.running(images, storage_conf="/pinned/storage.conf",
                 cohort_roots={"synthetic": "/workspace/ivanka-synthetic-abundance15-464-20261117",
-                              "real": "/workspace/denovo-example-io-1"})
+                              "real": "/workspace/denovo-example-io-1"}, px=True)
         self.assertEqual(observed, {"real": [], "synthetic": ["penguin"]})
+
+    def test_snapshot_combines_stores_and_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            synth, real = Path(tmp) / "synth", Path(tmp) / "real"
+            for root in (synth, real):
+                root.mkdir()
+                (root / "run_manifest.json").write_text(
+                    json.dumps({"images": {"iva": LOCAL}}))
+            images, px = {"iva": LOCAL}, {"penguin": BOUND}
+            frozen = type("Run", (), {"stdout": ""})()
+            pinned = type("Run", (), {"stdout":
+                          "px-penguin-x\t" + BOUND[:12] + "\n"})()
+            mounts = type("Run", (), {"stdout": json.dumps([
+                {"Destination": "/reads", "Source": str(synth / "case")}])} )()
+            with patch.object(activity.subprocess, "run",
+                              side_effect=[frozen, pinned, mounts]):
+                record = activity.snapshot(synth, real, images,
+                    storage_conf="/pinned/conf",
+                    cohort_roots={"synthetic": synth, "real": real},
+                    px_images=px)
+            self.assertEqual(record["status"], "observed")
+            self.assertEqual(record["running"]["synthetic"], ["penguin"])
+            with patch.object(activity.subprocess, "run",
+                              side_effect=[frozen, pinned, mounts]):
+                unknown = activity.snapshot(synth, real, images,
+                    storage_conf="/pinned/conf",
+                    cohort_roots={"synthetic": synth, "real": real},
+                    px_images={})
+            self.assertEqual(unknown["status"], "unavailable")
+            self.assertEqual(unknown["running"], {"real": [], "synthetic": []})
 
     def test_service_script_syntax_and_optional_identity(self):
         script = ROOT / "scripts/neutral_bench_publish_service.sh"

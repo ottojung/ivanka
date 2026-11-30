@@ -41,7 +41,7 @@ def _px_cohort(name, env, roots):
     return None
 
 
-def running(images, storage_conf=None, cohort_roots=None):
+def running(images, storage_conf=None, cohort_roots=None, px=False):
     env=({**os.environ,"CONTAINERS_STORAGE_CONF":str(storage_conf)}
          if storage_conf else None)
     try:
@@ -55,14 +55,16 @@ def running(images, storage_conf=None, cohort_roots=None):
         if len(parts)!=2:
             raise ValueError("unrecognized running Podman container record")
         name,image=parts
-        px=name.startswith("px-")
-        if not px and not name.startswith("ivanka-bench-"):
+        if px:
+            if not name.startswith("px-"):
+                continue
+        elif not name.startswith("ivanka-bench-"):
             continue
         prefix=image.removeprefix("sha256:")
         matches=[key for key,value in images.items()
                  if value.startswith(prefix) and len(prefix)>=12]
         if len(matches)!=1:
-            raise ValueError("running benchmark image differs from frozen images")
+            raise ValueError("running benchmark image differs from source images")
         if px:
             cohort=_px_cohort(name,env,cohort_roots)
             if cohort is None:
@@ -79,19 +81,35 @@ def running(images, storage_conf=None, cohort_roots=None):
 
 
 def snapshot(synthetic,physical,images,order=COHORTS,storage_conf=None,
-             cohort_roots=None):
+             cohort_roots=None,px_images=None):
+    """Observe the frozen and pinned PX stores independently.
+
+    An unobservable store never becomes a publisher crash: the whole record
+    degrades to unavailable instead of claiming a partial running set.
+    """
     if set(order)!=set(COHORTS) or len(order)!=len(COHORTS):
         raise ValueError("unknown cohort execution priority")
-    planned=selected(synthetic)|selected(physical)
-    if planned-set(images):
+    frozen_planned=selected(synthetic)|selected(physical)
+    if frozen_planned-set(images):
         raise ValueError("running workload and frozen sources differ")
-    activity=running(images,storage_conf=storage_conf,
-                     cohort_roots=cohort_roots)
+    px_images=px_images or {}
+    empty={cohort:[] for cohort in COHORTS}
+    try:
+        frozen=running(images,cohort_roots=cohort_roots)
+        pinned=(running(px_images,storage_conf=storage_conf,
+                        cohort_roots=cohort_roots,px=True)
+                if storage_conf else empty)
+    except (ValueError,OSError,subprocess.SubprocessError):
+        frozen=pinned=None
+    activity=None
+    if frozen is not None and pinned is not None:
+        activity={cohort:sorted(set(frozen[cohort])|set(pinned[cohort]))
+                  for cohort in COHORTS}
+    planned=frozen_planned|set(px_images)
     return {"schema":SCHEMA,"status":"observed" if activity is not None
             else "unavailable","order":list(order),
-            "running":activity if activity is not None else
-                {cohort:[] for cohort in COHORTS},
-            "deferred":sorted(set(images)-planned)}
+            "running":activity if activity is not None else empty,
+            "deferred":sorted((set(images)|set(px_images))-planned)}
 
 
 def validate(record,report):

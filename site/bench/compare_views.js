@@ -35,6 +35,22 @@ const BenchViews = (() => {
     }
     return [...groups].map(([stage,rows])=>({stage,rows}));
   }
+  function resourceStopNotes(run,alias,a,b) {
+    const sample=(run.samples||[]).find(s=>s.alias===alias);
+    return [a,b].filter(Boolean).map(tool=>{
+      const stop=sample?.diagnostics?.[tool]?.resource_stop_observation;
+      if(!sample?.failures?.includes(tool)||
+         stop?.method!=="host_micall_tree_sampled_rss_v1"||
+         ![stop.rss_bytes,stop.soft_trip_bytes,stop.limit_bytes].every(Number.isFinite))
+        return "";
+      const bytes=n=>n.toLocaleString("en")+" bytes";
+      return '<p class="subtle">'+safe(label(run,tool))+
+        ': host RSS guard stopped the arm at '+bytes(stop.rss_bytes)+
+        ' (soft threshold '+bytes(stop.soft_trip_bytes)+
+        '; limit '+bytes(stop.limit_bytes)+
+        '). This is a separate stop observation, not a comparable container peak.</p>';
+    }).join("");
+  }
   function sampleTable(run,snapshot,alias,a,b) {
     const groups=sampleGroups(run,snapshot,alias,a,b);
     const known=groups.flatMap(g=>g.rows).filter(r=>r.first!==null||
@@ -42,6 +58,7 @@ const BenchViews = (() => {
     return '<p class="subtle">'+known+' of '+
       groups.reduce((n,g)=>n+g.rows.length,0)+
       ' metrics have at least one recorded value. N/A means unavailable, not zero.</p>'+
+      resourceStopNotes(run,alias,a,b)+
       groups.map(g=>'<section class="sample-metric-group"><h3>'+safe(g.stage)+
         '</h3><table class="sample-metric-table"><thead><tr>'+
         '<th>Metric and calculation</th><th'+(b?' class="assembler-blue"':'')+'>'+safe(label(run,a))+

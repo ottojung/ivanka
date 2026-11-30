@@ -28,6 +28,9 @@ receipt, checkpoint, handoff or registry was edited by the agent.
   supervisor's per-tool filtering after every restart. The supervisor also
   permits a remap-only start when no ordinary handoff is certified, and remap
   readiness honors an explicit grant for any named alias (e.g. R002-only).
+  An empty ordinary roster no longer aborts plan construction, and a transient
+  read/rename race on eligibility inputs yields a stable digest that becomes a
+  clean replan once readable, never a crash.
 - Bounded remap deferral/backfill and physical-first plan identity are
   preserved.
 
@@ -61,12 +64,14 @@ arm.
 Current main pins match all reviewed guard sources except `px_supervisor.py`.
 With this patch staged, regenerate the control identity manifest and constant:
 
+- `benchmarks/assembler_bench/px_cohort_scheduler.py`:
+  `cd151fc985e7387123d8d74839ad3ca9fe86fb9a89e57c1a10346fd88979bb82`
 - `benchmarks/assembler_bench/px_supervisor.py`:
-  `102228bd6b0668c0726aefbc590d1e64ec1c507d544e0b8601fcd5a052f87a56`
+  `984a2cdd674c8b629d2e131da614cbce0142e9e63836c3c4ef3d22c2fcc7d0e4`
 - `benchmarks/assembler_bench/px_execution.py`:
   `6f6620162ee1322d521cc1c6da1d777773da070e63e11683cc74c8f994ca45e4`
 - resulting `px_control_identity.json` SHA-256:
-  `3eaf854e646c4b1fbc5c1b3217a8ec175df85c03306cdb988326650c1b9522fc`
+  `b642cd57067f11baf3c8703cbdaa21f3feedc3217682614317311711c3564182`
 - `CONTROL_IDENTITY_SHA256` in `px_guard_source.py` must be set to that value.
 - `CONTROL_GUARD_SOURCE_SHA256` is unchanged
   (`340eefe8a457d78d664eb9d2a9cdef94dc4595945a41360b65660984311cc86c`).

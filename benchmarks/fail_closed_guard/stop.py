@@ -34,6 +34,30 @@ def arm(path, owner):
     return str(target)
 
 
+def ensure_armed(path, owner):
+    """Arm STOP for owner; fail closed if armed by a different owner.
+
+    The persistent scheduler grant is the authority for remap case dispatch:
+    the coordinator binds a grant operator and expiry, and the dispatcher may
+    re-arm the same owner-bound sentinel between cases. A foreign owner is
+    never overwritten; the caller must treat that as fail-closed.
+    """
+    target = Path(path)
+    if target.is_symlink():
+        raise GuardExceeded("stop_unavailable")
+    if target.is_file():
+        token = target.read_text().strip()
+        if token != str(owner):
+            raise GuardExceeded("stop_owner_unauthorized")
+        return str(target)
+    armed = arm(path, owner)
+    if target.is_file():
+        token = target.read_text().strip()
+        if token != str(owner):
+            raise GuardExceeded("stop_owner_unauthorized")
+    return armed
+
+
 def is_armed(path):
     target = Path(path)
     return target.is_file() and not target.is_symlink()

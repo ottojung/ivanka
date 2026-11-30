@@ -46,9 +46,15 @@ pub(super) fn component(
             trim
         );
     }
+    // The emitted len= must describe bases actually rendered, so shift the
+    // junction intervals by any read-unsupported terminal prefix trim before
+    // naming the piece. Island clipping and tiling remain the base rule.
     let (sequence, depth): (&[u8], &[u32]) = if trim > 0 && trim < sequence.len() {
         let depth_end = sequence.len().saturating_sub(super::K - 1);
-        (&sequence[trim..], &depth[trim.min(depth.len())..depth_end.min(depth.len())])
+        (
+            &sequence[trim..],
+            &depth[trim.min(depth.len())..depth_end.min(depth.len())],
+        )
     } else {
         (sequence, depth)
     };

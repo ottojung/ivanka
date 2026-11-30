@@ -1,4 +1,6 @@
-use super::{circle, from_sequences, index, island, output, ranking, scoring, tiling, trimming, Reads, K};
+use super::{
+    circle, from_sequences, index, island, output, ranking, scoring, tiling, trimming, Reads, K,
+};
 mod independent_cases;
 mod junction_cases;
 mod junction_output_cases;
@@ -6,6 +8,7 @@ mod pair_masks;
 mod private_branch_cases;
 mod private_evidence_cases;
 mod ranking_cases;
+mod test_output_header;
 mod test_terminal;
 mod tiling_cases;
 mod trimming_cases;

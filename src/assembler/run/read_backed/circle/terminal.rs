@@ -10,7 +10,10 @@ use super::{support, Reads, K};
 const MIN_PREFIX: usize = 200;
 const MIN_MIDDLE: usize = 1000;
 const MIN_TAIL: usize = 200;
-const WINDOW: usize = 101;
+// Exact-read windows are symmetric about a junction: FLANK bases on each side.
+// Missing the shorter window implies missing every longer one, so this veto
+// cannot discard a junction that a longer-window rule would preserve.
+const WINDOW: usize = 100;
 const FLANK: usize = WINDOW / 2;
 
 /// Length of a redundant terminal prefix to remove, or zero to preserve.

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Frozen MiCall supplies ordinary forward/reverse Illumina paired FASTQ.
+# SAVAGE expects forward/forward unless --revcomp is set (upstream manual).
+exec /opt/python27/bin/python2.7 /opt/savage/haploconduct.py savage --revcomp "$@"

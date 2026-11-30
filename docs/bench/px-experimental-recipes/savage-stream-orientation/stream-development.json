@@ -1,0 +1,92 @@
+{
+  "active_parent_image": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+  "binary_sha256": "6a411f7762ad6fec0079c43e053ec9da7d259b87b15618247d44b2020b325929",
+  "downstream_converter": {
+    "byte_identical": true,
+    "normal_sha256": "3280bf6b45542c036e27c371e66757637b575a2cb1375212438cec60828481d4",
+    "num_pairs": 768,
+    "num_singles": 0,
+    "output_bytes": 9894679,
+    "output_records": 291360,
+    "source_sha256": "5e8b68a7d14a2632c2201bc6bb5f3c37c490daeedc287231fa55a9fdc4318d15",
+    "stream_sha256": "3280bf6b45542c036e27c371e66757637b575a2cb1375212438cec60828481d4"
+  },
+  "heterogeneous_fixture": {
+    "backbone_length": 600,
+    "byte_identical": true,
+    "input_sha256": "532f930cefe1db31df5aa68076bdd8a695c577223d3bf741a7e690aab4ed5d67",
+    "normal_sha256": "4bffbee4786863ad6d8ae7db60298eb67ffa357a9906af8accbdf3026f80c6f3",
+    "num_pairs": 256,
+    "num_singles": 256,
+    "output_records": 6399,
+    "read_length_range": [
+      80,
+      150
+    ],
+    "reads": 768,
+    "reverse_complement_every_third": true,
+    "seed": 83191,
+    "stream_sha256": "4bffbee4786863ad6d8ae7db60298eb67ffa357a9906af8accbdf3026f80c6f3",
+    "substitutions_per_read": [
+      0,
+      2
+    ],
+    "threads": 2,
+    "unique_overlap_sha256": "1b96de4c083996d3d483b635d6bcd98f612193cdb592f78a1eb271a6fa6273fe",
+    "unique_overlaps": 47925
+  },
+  "qualification_effect": "none",
+  "results": [
+    {
+      "input_sha256": "c641a22966fec0bd98244cd6857d1fb9989d84ba64ed5c79d2bc4cbb03fc8bb6",
+      "native_rss_reduction_fraction": 0.5006410256410256,
+      "normal_peak_native_rss_kib": 56160,
+      "normal_raw_records": 292897,
+      "normal_raw_sha256": "3c5e07134ad54a733018ea75a4d4b8e683aab63006a2b47e75d14f9349459c68",
+      "reads": 768,
+      "stream_peak_native_rss_kib": 28044,
+      "stream_raw_records": 401749,
+      "stream_raw_sha256": "5493f769e6737b036685771b3eede13a9b3b8edcecb68f279696884bb199d518",
+      "unique_records": 292897,
+      "unique_sha256": "3c5e07134ad54a733018ea75a4d4b8e683aab63006a2b47e75d14f9349459c68"
+    },
+    {
+      "input_sha256": "f4082423654d586837b77c05f77a4d044f89a59f823c6d119035fec7e06d851c",
+      "native_rss_reduction_fraction": 0.6843513474425107,
+      "normal_peak_native_rss_kib": 165944,
+      "normal_raw_records": 1172545,
+      "normal_raw_sha256": "513167685ff8f2c4513cd4e5a306c5bec85a55bc2c07f22a505b6df839e596da",
+      "reads": 1536,
+      "stream_peak_native_rss_kib": 52380,
+      "stream_raw_records": 1610296,
+      "stream_raw_sha256": "fff3599a59a22f259f8377b805271a2a4d39e96ba828fe75dfddb4931606aa16",
+      "unique_records": 1172545,
+      "unique_sha256": "513167685ff8f2c4513cd4e5a306c5bec85a55bc2c07f22a505b6df839e596da"
+    }
+  ],
+  "schema": "ivanka.px.savage-native-development-diagnostic.v1",
+  "settings": {
+    "flags": [
+      "-i",
+      "-r"
+    ],
+    "length": 64,
+    "max_error_rate": 0.02,
+    "min_overlap": 45,
+    "seed": 81817,
+    "stream_flag": "-g",
+    "threads": 1
+  },
+  "two_worker_mixed_pair_converter": {
+    "byte_identical": true,
+    "input_sha256": "c641a22966fec0bd98244cd6857d1fb9989d84ba64ed5c79d2bc4cbb03fc8bb6",
+    "normal_sha256": "d9335ee9454ab22ae185dfed7e4c4f8e6a0f5d638bd8b48ecf061edebc6416d0",
+    "num_pairs": 256,
+    "num_singles": 256,
+    "output_records": 64772,
+    "stream_sha256": "d9335ee9454ab22ae185dfed7e4c4f8e6a0f5d638bd8b48ecf061edebc6416d0",
+    "threads": 2,
+    "unique_overlap_sha256": "3c5e07134ad54a733018ea75a4d4b8e683aab63006a2b47e75d14f9349459c68"
+  },
+  "whole_container_benchmark": false
+}

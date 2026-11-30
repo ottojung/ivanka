@@ -59,3 +59,36 @@ class LauncherHandleTests(unittest.TestCase):
             self.assertEqual(runner.sha256(inputs / "reads/R1.fastq.gz"),
                              hashes["reads/R1.fastq.gz"])
             self.assertTrue((inputs / "manifest.json").is_file())
+
+    def test_only_completed_positive_container_tree_is_comparable_ram(self):
+        from benchmarks.expanded.p1_physical_score import completed_ram_origin
+        record = {"status": "completed", "result": {
+            "rss_sample_scope": "whole_container_process_tree", "peak_rss": 1024}}
+        self.assertEqual(completed_ram_origin(record), "whole_container_sampled_rss_bytes")
+        for bad in (None, 0, -1, True, 1.5):
+            self.assertIsNone(completed_ram_origin({
+                **record, "result": {**record["result"], "peak_rss": bad}}))
+        self.assertIsNone(completed_ram_origin({**record, "status": "fail_closed"}))
+        self.assertIsNone(completed_ram_origin({
+            **record, "result": {**record["result"], "rss_sample_scope": "launcher"}}))
+
+    def test_physical_final_max_scored_after_panel_validation(self):
+        from benchmarks.expanded import p1_physical_score as scorer
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            projects = root / "projects.json"
+            projects.write_text("{}")
+            fasta = root / "hxb2.fasta"
+            fasta.write_text(">test\nACGT\n")
+            output = root / "conseq.csv"
+            output.write_text("consensus-percent-cutoff,sequence\nMAX,ACGT\n0.1,AAAA\n")
+            with (patch.object(scorer, "build_reference_panel", return_value=(("fixture", "ACGT"),)),
+                  patch.object(scorer, "panel_sha256", return_value=scorer.PANEL),
+                  patch.object(scorer, "best_panel_alignment", return_value={"score": 4}) as align):
+                score, digest = scorer.score_final_max(root, projects=projects, hxb2=fasta)
+                self.assertEqual(score, 4)
+                self.assertEqual(digest, runner.sha256(output))
+                align.assert_called_once_with(["ACGT"], (("fixture", "ACGT"),))
+            with (patch.object(scorer, "build_reference_panel", return_value=()),
+                  self.assertRaisesRegex(ValueError, "panel drift")):
+                scorer.score_final_max(root, projects=projects, hxb2=fasta)

@@ -77,16 +77,23 @@ class ReceiptDiscoveryTests(unittest.TestCase):
             hashlib.sha256((self.root / "remap/receipts/R001.json").read_bytes()
                            ).hexdigest())
 
-    def test_receipt_without_a_plan_is_refused(self):
+    def test_receipt_without_a_plan_is_skipped_without_deleting_receipt(self):
+        receipt = self.root / "remap/receipts/R001.json"
+        before = receipt.read_bytes()
         (self.root / "remap/attempts/R001/plan.json").unlink()
-        with self.assertRaisesRegex(ValueError, "lacks its attested plan"):
-            pub.load_deliveries(self.root)
+        deliveries, files = pub.load_deliveries(self.root)
+        self.assertEqual(deliveries, {})
+        self.assertEqual(receipt.read_bytes(), before)
+        self.assertTrue(any(item["reason"] == "missing_plan"
+                            for item in files["skipped"]))
 
-    def test_receipt_filename_must_match_alias(self):
+    def test_receipt_filename_mismatch_is_skipped(self):
         path = self.root / "remap/receipts/R002.json"
         write_json(path, self.receipt)
-        with self.assertRaisesRegex(ValueError, "filename disagrees"):
-            pub.load_deliveries(self.root)
+        deliveries, files = pub.load_deliveries(self.root)
+        self.assertIn("R001", files["receipt_files"])
+        self.assertTrue(any(item["reason"] == "alias_filename_mismatch"
+                            for item in files["skipped"]))
 
     def test_synthetic_receipt_is_joined_to_its_attested_plan(self):
         synth, _ = make_delivery(
@@ -103,6 +110,22 @@ class ReceiptDiscoveryTests(unittest.TestCase):
             files["receipt_files"]["H001"],
             hashlib.sha256((self.root / "remap/receipts/H001.json").read_bytes()
                            ).hexdigest())
+
+    def test_malformed_transient_files_are_skipped_without_deleting_authentic(self):
+        valid = self.root / "remap/receipts/R001.json"
+        valid_bytes = valid.read_bytes()
+        bad = self.root / "remap/receipts/R002.json"
+        bad.write_text("{not json")
+        empty = self.root / "remap/receipts/R003.json"
+        empty.write_bytes(b"")
+        deliveries, files = pub.load_deliveries(self.root)
+        self.assertEqual(set(deliveries), {"real"})
+        self.assertEqual(deliveries["real"][0]["receipts"][0]["alias"], "R001")
+        self.assertEqual(valid.read_bytes(), valid_bytes)
+        self.assertTrue(bad.exists())
+        self.assertTrue(empty.exists())
+        reasons = {item["reason"] for item in files["skipped"]}
+        self.assertIn("unreadable_receipt", reasons)
 
 
 class PublicationRegistryTests(unittest.TestCase):

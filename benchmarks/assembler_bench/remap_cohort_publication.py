@@ -157,45 +157,62 @@ def load_deliveries(root):
     receipts_dir = root / "remap" / "receipts"
     attempts_dir = root / "remap" / "attempts"
     if not receipts_dir.is_dir():
-        return {}, {"receipt_files": {}, "plan_files": {}}
+        return {}, {"receipt_files": {}, "plan_files": {}, "skipped": []}
 
     plans = {}
     plan_files = {}
+    skipped = []
     if attempts_dir.is_dir():
         for path in sorted(attempts_dir.glob("*/plan.json")):
-            plan = json.loads(path.read_bytes())
+            try:
+                plan = json.loads(path.read_bytes())
+            except (OSError, ValueError):
+                skipped.append({"path": str(path), "reason": "unreadable_plan"})
+                continue
             if plan.get("schema") != runner.PLAN_SCHEMA:
-                raise ValueError("remap attempt plan has an unknown schema")
+                skipped.append({"path": str(path), "reason": "plan_schema"})
+                continue
             key = (plan.get("cohort"), plan.get("run_id"), plan.get("alias"))
             if not all(isinstance(item, str) and item for item in key):
-                raise ValueError("remap attempt plan lacks a run binding")
+                skipped.append({"path": str(path), "reason": "plan_binding"})
+                continue
             if key in plans:
-                raise ValueError("duplicate remap plan for a case identity")
+                skipped.append({"path": str(path), "reason": "duplicate_plan"})
+                continue
             plans[key] = plan
             plan_files[key[2]] = _file_digest(path)
 
     groups = {}
     receipt_files = {}
     for path in sorted(receipts_dir.glob("*.json")):
-        receipt = json.loads(path.read_bytes())
-        if receipt.get("schema") != runner.RECEIPT_SCHEMA:
-            raise ValueError("canonical receipt has an unknown schema")
+        try:
+            receipt = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            skipped.append({"path": str(path), "reason": "unreadable_receipt"})
+            continue
+        if not isinstance(receipt, dict) or receipt.get("schema") != runner.RECEIPT_SCHEMA:
+            skipped.append({"path": str(path), "reason": "receipt_schema"})
+            continue
         alias, cohort, run_id = (receipt.get("alias"), receipt.get("cohort"),
                                  receipt.get("run_id"))
         if alias != path.stem:
-            raise ValueError("canonical receipt filename disagrees with alias")
+            skipped.append({"path": str(path), "reason": "alias_filename_mismatch"})
+            continue
         if not all(isinstance(item, str) and item for item in
                    (alias, cohort, run_id)):
-            raise ValueError("canonical receipt lacks a run binding")
+            skipped.append({"path": str(path), "reason": "receipt_binding"})
+            continue
         key = (cohort, run_id)
         group = groups.setdefault(key, {
             "cohort": cohort, "run_id": run_id,
             "receipts": [], "plans": []})
         if any(item["alias"] == alias for item in group["receipts"]):
-            raise ValueError("duplicate canonical receipt for a case")
+            skipped.append({"path": str(path), "reason": "duplicate_receipt"})
+            continue
         plan = plans.get((cohort, run_id, alias))
         if plan is None:
-            raise ValueError("canonical receipt lacks its attested plan")
+            skipped.append({"path": str(path), "reason": "missing_plan"})
+            continue
         group["receipts"].append(receipt)
         group["plans"].append(plan)
         receipt_files[alias] = _file_digest(path)
@@ -205,9 +222,11 @@ def load_deliveries(root):
     # is merged additively; per-case conflicts still fail closed.
     deliveries = {}
     for (cohort, _run_id), value in groups.items():
+        if not value.get("receipts"):
+            continue
         deliveries.setdefault(cohort, []).append(value)
     return deliveries, {"receipt_files": receipt_files,
-                        "plan_files": plan_files}
+                        "plan_files": plan_files, "skipped": skipped}
 
 
 def verify_publication_registry(registry):

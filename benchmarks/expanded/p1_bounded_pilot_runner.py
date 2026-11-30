@@ -1223,7 +1223,7 @@ def _prepare_case_dir(destination):
 
 def stage_physical_canary(out, case_id, spec):
     """Stage attested physical reads into the same reference-blind contract."""
-    r042 = spec["r042"]
+    r042 = spec["r042"] if case_id == "physical-canary-R042" else spec["cases"][case_id]
     # The result directory must remain absent until run_case prepares it.
     target = _prepare_case_dir(Path(out) / "physical-inputs" / case_id)
     (target / "reads").mkdir()
@@ -1242,7 +1242,7 @@ def stage_physical_canary(out, case_id, spec):
         staged["reads/" + name] = r042[key]
     manifest = {
         "schema": "ivanka.p1.physical-canary-case.v1",
-        "id": "physical-canary-R042",
+        "id": case_id,
         "family": "physical",
         "hidden_truth_file": None,
         "score_model_revision": 2,
@@ -1277,7 +1277,7 @@ def score_case(case_dir, destination, record, image):
 
 
 def _physical_result(destination, record, image):
-    """Physical canary: attest timing + output hashes, never score with truth."""
+    """Physical canary: score final MAX only after guarded teardown."""
     clock = json.loads((Path(destination) / "timing.json").read_text())
     if (clock.get("timing_origin") != TIMING_ORIGIN
             or clock.get("exit_code") != 0
@@ -1287,8 +1287,12 @@ def _physical_result(destination, record, image):
     outputs = {}
     for path in sorted(Path(destination).glob("outcome*.json")):
         outputs[path.name] = sha256(path)
+    from .p1_physical_score import score_final_max
+    score, digest = score_final_max(destination)
+    outputs["conseq.csv"] = digest
     record.update(status="success", seconds=clock["seconds"], timing=clock,
-                  output_sha256=outputs, score=None, sha256=image,
+                  output_sha256=outputs, score=score, sha256=image,
+                  score_origin="micall_final_max_reference_panel_v1",
                   truth_used_at_assembly_time=False)
     return record
 
@@ -1371,6 +1375,10 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
         guard_info = guard_result.get("result") or {}
         record["peak_sampled_rss_bytes"] = guard_info.get("peak_rss")
         record["rss_sample_scope"] = guard_info.get("rss_sample_scope")
+        from .p1_physical_score import completed_ram_origin
+        origin = completed_ram_origin(guard_result)
+        if origin is not None:
+            record["ram_origin"] = origin
         record["kernel_enforcement"] = guard_info.get("kernel_enforcement")
         record["teardown"] = guard_info.get("teardown")
         record["container_dead"] = True

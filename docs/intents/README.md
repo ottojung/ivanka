@@ -36,6 +36,9 @@ seven-way gate is not optional or deferred.
 
 | [018 — no free-space admission](018-no-free-space-admission.md) | No available-space checks or thresholds may gate benchmark execution or builds; independent cleanup and actual I/O error handling remain | **Binding immediately; remove all runtime and admission checks** |
 
+| [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; implementation and hosted timing pending** |
+| [020 — minimal canonical test suites](020-minimal-canonical-test-suites.md) | All necessary tests in their canonical repository suites, no out-of-suite tests or redundant slow work | **Binding; cleanup pending** |
+
 ## Rules for changes and claims
 
 - **Score the right output.** The biological reconstruction target is

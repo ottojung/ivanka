@@ -89,8 +89,8 @@ def command_hashes_from_argv(argv):
             for prefix in PREFIXES}
 
 
-def attributed_resource_stop(root, ident, log_path, *, path=None, argv=None):
-    """Return ``observed_rss_limit`` only on exact command/lease/timestamp proof.
+def attributed_resource_event(root, ident, log_path, *, path=None, argv=None):
+    """Return the actual guard observation only on exact command/lease proof.
 
     The command digest must come from this arm's actual invocation (or
     the historical hash-bound log), the violation
@@ -126,5 +126,27 @@ def attributed_resource_stop(root, ident, log_path, *, path=None, argv=None):
                 and isinstance(at, (int, float))
                 and isinstance(resident, (int, float)) and resident >= TRIP
                 and lower <= at <= upper):
-            return "observed_rss_limit"
+            return event
+    return None
+
+
+def resource_stop_proof(event):
+    """Export the exact source observation, not a new peak-RAM sample."""
+    if (not event or event.get("memory_max_bytes") != LIMIT
+            or event.get("soft_trip_bytes") != TRIP
+            or type(event.get("rss_tree_bytes")) is not int):
+        return None
+    # No command, paths or PID are exported; existing classification is
+    # unchanged even for legacy records without explicit limit fields.
+    return {"method": "host_micall_tree_sampled_rss_v1",
+            "rss_bytes": event["rss_tree_bytes"],
+            "limit_bytes": LIMIT, "soft_trip_bytes": TRIP,
+            "event_sha256": hashlib.sha256(json.dumps(
+                event, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
+
+
+def attributed_resource_stop(root, ident, log_path, *, path=None, argv=None):
+    """Compatibility classification for callers that need only the reason."""
+    if attributed_resource_event(root, ident, log_path, path=path, argv=argv):
+        return "observed_rss_limit"
     return None

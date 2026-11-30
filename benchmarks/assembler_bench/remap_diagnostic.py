@@ -555,29 +555,49 @@ def _rows_digest(rows):
 
 def merge_diagnostic_report(report, registry, rows, attested_inputs=None, *,
                             per_case_verified=False):
-    """Return an augmented copy of a public report for diagnostic display.
+    """Return an augmented copy, with the same checks as a batch merge."""
+    result, joined = merge_diagnostic_reports(
+        report, registry, [(rows, attested_inputs)],
+        per_case_verified=per_case_verified)
+    return result, joined[0]
 
-    Callers must opt in through the registry. ``attested_inputs`` must be an
-    independently attested alias->read-pair/manifest mapping; rows are joined
-    only when they match that mapping exactly. ``per_case_verified`` is set
-    only by a caller that has already re-derived each single-case manifest
-    from the pinned original 662-case manifest; in that mode the registry
-    input pin is a cohort identity, not a per-case digest. The frozen input
-    document, its PSI certificate and every private gate input remain
-    untouched.
+
+def merge_diagnostic_reports(report, registry, deliveries, *,
+                             per_case_verified=False):
+    """Fold independent deliveries, then compute each affected matrix once.
+
+    The source report is never mutated. Every delivery keeps its own validated
+    run identity, receipt digest, original read mapping, and conflict checks.
+    A failed delivery aborts the batch before the caller can publish it.
     """
     validate_registry(registry)
     if not registry["enabled"]:
-        return copy.deepcopy(report), 0
+        return copy.deepcopy(report), [0 for _ in deliveries]
+    result = scrub(report)
+    if result.get("schema") != "ivanka.assembler-bench.public.v1":
+        raise ValueError("unsupported public report schema")
+    original_psi = copy.deepcopy(result.get("psi", {}))
+    changed = set()
+    joined = [_merge_delivery(result, registry, rows, attested, changed,
+                              per_case_verified=per_case_verified)
+              for rows, attested in deliveries]
+    for index in sorted(changed):
+        _refresh_progress(result["runs"][index])
+    if result.get("psi", {}) != original_psi:
+        raise ValueError("diagnostic merge changed a published PSI certificate")
+    assert_clean_object(result)
+    return result, joined
+
+
+def _merge_delivery(result, registry, rows, attested_inputs, changed, *,
+                    per_case_verified):
+    """Apply one validated delivery to the private batch working copy."""
     validate_rows(rows)
     digest = _rows_digest(rows)
     if (rows["image_sha256"] != registry["image"]["sha256"]
             or rows["frozen_master_commit"] != registry["frozen_master_commit"]):
         raise ValueError("remap rows disagree with the registered frozen base")
     attested = _normalize_attested_inputs(attested_inputs, rows["cohort"])
-    result = scrub(copy.deepcopy(report))
-    if result.get("schema") != "ivanka.assembler-bench.public.v1":
-        raise ValueError("unsupported public report schema")
     # A run identity belongs to one cohort across the whole report, not just
     # within a single run's methods list. Without this report-wide binding a
     # combined run could publish a second cohort under the first one's label.
@@ -598,12 +618,11 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None, *,
     if (rows["run_id"] in cohort_by_run
             and cohort_by_run[rows["run_id"]] != rows["cohort"]):
         raise ValueError("remap run identity is bound to another cohort")
-    original_psi = copy.deepcopy(result.get("psi", {}))
     cases_by_cohort = {"real": [], "synthetic": []}
     for case in rows["cases"]:
         cases_by_cohort[rows["cohort"]].append(case)
     joined = 0
-    for run in result.get("runs", []):
+    for run_index, run in enumerate(result.get("runs", [])):
         cohorts = (("real", "synthetic") if run.get("cohort") == "combined"
                    else (run.get("cohort"),))
         applicable = [case for cohort in cohorts
@@ -723,18 +742,20 @@ def merge_diagnostic_report(report, registry, rows, attested_inputs=None, *,
                     failures.append(TOOL_ID)
                 sample["outcome"] = "failure"
             joined += 1
-        expected = run.get("expected_sample_count", run.get("sample_count", 0))
-        finished = sum(1 for s in run.get("samples", [])
-                       if isinstance((s.get("score") or {}).get(TOOL_ID),
-                                     (int, float))
-                       or TOOL_ID in (s.get("failures") or []))
-        failed = sum(1 for s in run.get("samples", [])
-                     if TOOL_ID in (s.get("failures") or []))
-        run.setdefault("tool_progress", {})[TOOL_ID] = {
-            "expected": expected, "finished": finished, "failed": failed,
-        }
-        run["dominance_matrix"] = public_matrix(run)
-    if result.get("psi", {}) != original_psi:
-        raise ValueError("diagnostic merge changed a published PSI certificate")
-    assert_clean_object(result)
-    return result, joined
+        changed.add(run_index)
+    return joined
+
+
+def _refresh_progress(run):
+    """Recompute derived metrics only after all case rows have been joined."""
+    expected = run.get("expected_sample_count", run.get("sample_count", 0))
+    finished = sum(1 for s in run.get("samples", [])
+                   if isinstance((s.get("score") or {}).get(TOOL_ID),
+                                 (int, float))
+                   or TOOL_ID in (s.get("failures") or []))
+    failed = sum(1 for s in run.get("samples", [])
+                 if TOOL_ID in (s.get("failures") or []))
+    run.setdefault("tool_progress", {})[TOOL_ID] = {
+        "expected": expected, "finished": finished, "failed": failed,
+    }
+    run["dominance_matrix"] = public_matrix(run)

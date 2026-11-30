@@ -1,0 +1,67 @@
+--- a/sfo2overlaps.py
++++ b/sfo2overlaps.py
+@@ -76,30 +76,24 @@
+
+                 is_paired_A = is_paired(idA, args.num_singles, args.num_pairs)
+                 is_paired_B = is_paired(idB, args.num_singles, args.num_pairs)
+-                if (not is_paired_A) and (not is_paired_B):
+-                    # single-single overlap
++                current_id_pair = [str(idA), str(idB)]
++                if candidates:
++                    previous = candidates[0][0:2]
++                    assert tuple(map(int, previous)) <= (idA, idB)
++                    if previous != current_id_pair:
++                        p_count += write_paired_candidates(
++                            candidates, args.num_singles, args.num_pairs, f_out)
++                        candidates = []
++                if not is_paired_A and not is_paired_B:
+                     s_s_overlap = get_s_s_overlap(sfo_line)
+-                    if len(s_s_overlap) > 0:
+-                        overlap_line = '\t'.join(s_s_overlap) + '\n'
+-                        f_out.write(overlap_line)
++                    if s_s_overlap:
++                        f_out.write('\t'.join(s_s_overlap) + '\n')
+                         s_s_count += 1
+                 else:
+-                    # paired-end read involved in overlap
+-                    current_id_pair = [str(idA), str(idB)]
+-                    if len(candidates) > 0:
+-                        candidates_ids = candidates[0][0:2]
+-                        assert idA >= int(candidates_ids[0])
+-                        if idA == int(candidates_ids[0]):
+-                            assert idB >= int(candidates_ids[1])
+-                        if candidates_ids != current_id_pair:
+-                            paired_overlaps = match_candidates(candidates, is_paired_A, is_paired_B)
+-                            for p_overlap in paired_overlaps:
+-                                if len(p_overlap) > 0:
+-                                    overlap_line = '\t'.join(p_overlap) + '\n'
+-                                    f_out.write(overlap_line)
+-                                    p_count += 1
+-                            candidates = []
+                     candidates.append(sfo_line)
++            if candidates:
++                p_count += write_paired_candidates(
++                    candidates, args.num_singles, args.num_pairs, f_out)
+     print "total overlap count: %d" % (s_s_count + p_count)
+     print "of which single-single: %d" % s_s_count
+
+@@ -109,6 +103,19 @@
+     subprocess.check_call("rm %s %s" % (tmp_file, tmp2_file), shell=True)
+
+
++def write_paired_candidates(candidates, num_singles, num_pairs, output):
++    # Classify the group being flushed, not the next pair in sorted order.
++    idA, idB = map(int, candidates[0][0:2])
++    typeA = is_paired(idA, num_singles, num_pairs)
++    typeB = is_paired(idB, num_singles, num_pairs)
++    count = 0
++    for overlap in match_candidates(candidates, typeA, typeB):
++        if overlap:
++            output.write('\t'.join(overlap) + '\n')
++            count += 1
++    return count
++
++
+ def flip_N(sfo_tup):
+     # sfo_tuple = [sfo_idA, sfo_idB, ori, OHA, OHB, OLA, OLB, K]
+     OHA = -1*int(sfo_tup[3])

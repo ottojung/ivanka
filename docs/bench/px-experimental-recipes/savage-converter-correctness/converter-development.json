@@ -1,0 +1,77 @@
+{
+  "fault_injection": {
+    "original_converter_exit": 0,
+    "original_output_records": 1,
+    "patched_converter_exit": 1,
+    "patched_final_output_exists": false,
+    "sort_partial_output_exit": 42
+  },
+  "group_correction": {
+    "last-pair": {
+      "corrected_records": [
+        "0\t1\t0\t0\t1\t+\t+\t100\t100\t64\t64\tp\tp"
+      ],
+      "expected_records": [
+        "0\t1\t0\t0\t1\t+\t+\t100\t100\t64\t64\tp\tp"
+      ],
+      "input": [
+        "0\t1\tN\t0\t0\t64\t64\t0",
+        "2\t3\tN\t0\t0\t64\t64\t0"
+      ],
+      "old_records": []
+    },
+    "mixed-types": {
+      "corrected_records": [
+        "0\t2\t0\t20\t-\t+\t+\t100\t69\t64\t44\ts\tp",
+        "2\t3\t0\t0\t1\t+\t+\t100\t100\t64\t64\tp\tp"
+      ],
+      "expected_records": [
+        "0\t2\t0\t20\t-\t+\t+\t100\t69\t64\t44\ts\tp",
+        "2\t3\t0\t0\t1\t+\t+\t100\t100\t64\t64\tp\tp"
+      ],
+      "input": [
+        "0\t2\tN\t0\t0\t64\t64\t0",
+        "0\t4\tN\t20\t20\t44\t44\t0",
+        "2\t3\tN\t0\t0\t64\t64\t0",
+        "4\t5\tN\t0\t0\t64\t64\t0"
+      ],
+      "old_records": []
+    }
+  },
+  "oracle": {
+    "cases": 40,
+    "nonempty_cases": 35,
+    "oracle": "independent complete pair grouping with unchanged native pairing helper",
+    "output_records": 290,
+    "passed": 40,
+    "seed": 39207
+  },
+  "patches": {
+    "combined_source_sha256": "20db9ea8b51239ee3d60949263af2bb82f501609b73200107700ebbef9655cc1",
+    "pair_flush": {
+      "patch_sha256": "9ef6483a23e444a0835fb295ccac76ce3f9738c145ef1efcdb454aefc3f7a431",
+      "patched_source_sha256": "3dd78b8c05453a9fdd0ea96ca49bc184527cfc432b2f6158d1698f0e91a23d58"
+    },
+    "sort_failure": {
+      "patch_sha256": "976fde934048cf67c92f1a84d1c57f75fec9e3f8159eecfcd48cfd7f5e60f271",
+      "patched_source_sha256": "50cf1eb09bc2946ca700f2abdb736a3de766234a38edcda61a5f922929c2e142"
+    }
+  },
+  "qualification_effect": "none",
+  "schema": "ivanka.px.savage-converter-development.v1",
+  "sort_equivalence": {
+    "dense": {
+      "byte_identical": true,
+      "output_records": 291360,
+      "sha256": "3280bf6b45542c036e27c371e66757637b575a2cb1375212438cec60828481d4"
+    },
+    "mixed": {
+      "byte_identical": true,
+      "output_records": 6399,
+      "sha256": "b9cb21da8caa869947b55a48ee8e9059888dd6050dd9c29440bc5830ea73d579"
+    }
+  },
+  "test_environment": "Python 3 lib2to3 translation of exact Python 2 converter, GNU sort 9.1, LC_ALL=C; not a native container pilot",
+  "upstream_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362",
+  "upstream_source_sha256": "5e8b68a7d14a2632c2201bc6bb5f3c37c490daeedc287231fa55a9fdc4318d15"
+}

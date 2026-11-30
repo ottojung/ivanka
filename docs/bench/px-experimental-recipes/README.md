@@ -23,6 +23,8 @@ The recipes fix or document the exact blockers found in guarded attempts:
 
 - [SAVAGE streaming and paired-input orientation](savage-stream-orientation/README.md):
   a versioned candidate with exact source and native development evidence.
+- [SAVAGE converter correctness](savage-converter-correctness/README.md):
+  separately staged failure propagation and paired-group repairs.
 
 Builds and pilots use the guarded `exploratory_runtime.cli`, existing
 exclusive worker, CPU/RAM/wall limits, and reference-blind inputs.

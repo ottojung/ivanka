@@ -174,7 +174,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
     report["benchmark_complete"] = all(c["complete"] for c in report["completeness"].values())
     report["observed"] = {name: len(rows) for name, rows in groups.items()}
     report["pass"] = not errors and all(
-        x["pass"] for c in report["comparisons"].values() for x in c.values()
+        x["pass"] is not False for c in report["comparisons"].values() for x in c.values()
     ) and len(report["comparisons"]) == len(expected)
     report["release_gate_pass"] = (report["pass"] and report["benchmark_complete"]
                                    and set(expected) == {"real", "synthetic"})

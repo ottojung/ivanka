@@ -94,5 +94,20 @@ class AlignmentRamGateTests(unittest.TestCase):
                          ["s:ivanka_below_70pct_best_ram_efficiency"])
         report = compare_cohort([{"id": "s", "results": {
             "ivanka": a(100, 90), "iva": {"status": "success", "score": 90}}}], ("iva",))
-        self.assertFalse(report["pass"])
+        self.assertTrue(report["pass"])
+        self.assertFalse(report["completeness"]["complete"])
+        self.assertIsNone(report["comparisons"]["iva"]["pass"])
         self.assertEqual(report["comparisons"]["iva"]["ram_pairs"], 0)
+
+    def test_missing_candidate_ram_is_deferred_but_measured_loss_blocks(self):
+        from expanded.gate_metrics import compare_cohort
+        a = self.arm
+        row = {"id": "s", "results": {"ivanka": a(100, None), "iva": a(90, 100)}}
+        report = compare_cohort([row], ("iva", "spades"))
+        self.assertTrue(report["pass"])
+        self.assertFalse(report["completeness"]["complete"])
+        self.assertIsNone(report["comparisons"]["spades"]["pass"])
+        row["results"]["ivanka"] = a(100, 200)
+        report = compare_cohort([row], ("iva", "spades"))
+        self.assertFalse(report["pass"])
+        self.assertFalse(report["comparisons"]["iva"]["pass"])

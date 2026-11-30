@@ -10,7 +10,8 @@ Use the unchanged final MiCall alignment score Q and comparable whole-container
 peak RAM R in bytes (lower is better). For every rival, using all valid paired
 observations for each metric separately, require strict signed-power dominance
 for every real r >= 0: Psi(Q_I - Q_A, r) > 0 and Psi(R_A - R_I, r) > 0.
-No paired evidence is unresolved, not a victory.
+An axis with no paired evidence is unresolved, not a victory and not a
+P0/P1/P2 blocker. A nonempty measured axis must still prove strict dominance.
 
 For each sample, over available successful original rivals with valid evidence:
 
@@ -28,8 +29,13 @@ Failed/missing rivals or RAM observations are explicitly deferred to P3;
 they do not themselves fail P0/P1/P2. Candidate failures where a rival
 succeeds fail; genuinely all-failed cases remain unresolved for P3, not
 fabricated wins. A missing candidate attempt is not an all-failed case.
-A successful Ivanka arm needs valid alignment and comparable RAM evidence.
-Numerical pass and completeness are separate; full release qualification
+Missing RAM on either side (including zero paired RAM observations for an
+entire rival) is deferred to P3; it is not a numerical failure. Do not
+prioritize recovering, rerunning or filling missing measurements in P0–P2.
+Use all existing comparable evidence and capture RAM normally in new Ivanka
+runs; focus P0–P2 on improving measured results.
+A numerical phase pass means all available checks passed, not proof of
+dominance on unobserved pairs. Numerical pass and completeness are separate; full release qualification
 requires both, plus the remaining binding intents. P2 preserves P0/P1.
 P3 fixes missing/failed comparator measurements without rewriting history.
 

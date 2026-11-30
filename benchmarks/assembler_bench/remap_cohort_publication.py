@@ -154,7 +154,7 @@ def _file_digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def load_deliveries(root):
+def load_deliveries(root, *, plan_paths=None):
     """Group immutable canonical receipts with their attested plans.
 
     Only ``<root>/remap/receipts`` and ``<root>/remap/attempts`` are read.
@@ -169,6 +169,7 @@ def load_deliveries(root):
 
     plans = {}
     plan_files = {}
+    source_paths = {}
     skipped = []
     if attempts_dir.is_dir():
         for path in sorted(attempts_dir.glob("*/plan.json")):
@@ -191,7 +192,7 @@ def load_deliveries(root):
                 skipped.append({"path": str(path), "reason": "duplicate_plan"})
                 continue
             plans[key] = plan
-            plan_files[key[2]] = _file_digest(path)
+            source_paths[key] = path
 
     groups = {}
     receipt_files = {}
@@ -226,6 +227,10 @@ def load_deliveries(root):
             continue
         group["receipts"].append(receipt)
         group["plans"].append(plan)
+        source_path = source_paths[(cohort, run_id, alias)]
+        plan_files[alias] = _file_digest(source_path)
+        if plan_paths is not None:
+            plan_paths[alias] = source_path
         receipt_files[alias] = _file_digest(path)
 
     # Incremental publication may add cases from distinct attempt IDs in the
@@ -383,14 +388,15 @@ def _commit_report(*, site, report_path, before, merged, proof, validate):
 
 
 def prepare_remap_report(*, report, root, registry, manifest_path=None,
-                         manifest_sha256=None):
+                         manifest_sha256=None, public_evidence=None):
     """Fold canonical receipts into an in-memory report before publication.
 
     Each delivery is independently checked against the original read pair.
     The caller validates the complete public transaction before any write.
     This function never writes a site or a receipt.
     """
-    deliveries, files = load_deliveries(root)
+    plan_paths = {}
+    deliveries, files = load_deliveries(root, plan_paths=plan_paths)
     proof = {
         "schema": PUBLICATION_SCHEMA,
         "status": "noop",
@@ -430,6 +436,10 @@ def prepare_remap_report(*, report, root, registry, manifest_path=None,
     if not isinstance(registry, dict):
         proof["registry_file_sha256"] = _file_digest(registry)
     proof["status"] = "prepared"
+    if public_evidence is not None:
+        from .remap_public_evidence import attach_case_evidence
+        proof["case_evidence_missing_timing"] = attach_case_evidence(
+            artifact["report"], public_evidence, accepted, manifest, files, plan_paths)
     return artifact["report"], proof
 
 

@@ -1,5 +1,7 @@
 """The host stop reading must not silently replace the container peak."""
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -54,3 +56,38 @@ class ResourceStopTests(unittest.TestCase):
             self.assertEqual(record["peak_ram_observed_mib"], 2180.128906)
             with self.assertRaisesRegex(ValueError, "invalid resource-stop"):
                 ram.stop_observation(dict(receipt, failure_reason="error"))
+
+
+    def test_case_modal_explains_stop_without_comparing_failed_peak(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node unavailable")
+        views = Path(__file__).resolve().parents[1] / "site/bench/compare_views.js"
+        script = """
+const assert=require('node:assert/strict');
+const V=require(process.argv[1]),R=require(process.argv[2]);
+const arm={resource_stop_observation:{
+ method:'host_micall_tree_sampled_rss_v1',rss_bytes:3935105024,
+ soft_trip_bytes:3700000000,limit_bytes:4000000000},
+ peak_ram_observed_mib:967.003906};
+const run={cohort:'real',tools:['ivanka','savage-denovo'],samples:[
+ {alias:'R003',failures:['savage-denovo'],
+  score:{ivanka:10,'savage-denovo':null},
+  diagnostics:{'savage-denovo':arm}},
+ {alias:'R004',failures:[],diagnostics:{'savage-denovo':arm}}]};
+const snapshot={metric_catalog:{peak_ram_observed_mib:{
+ label:'Peak RAM',unit:'MiB',stage:'Resources',description:'Container peak',
+ denominator:'Container',suggested_direction:'lower'}}};
+const html=V.sampleTable(run,snapshot,'R003','ivanka','savage-denovo');
+assert(html.includes('3,935,105,024 bytes'));
+assert(html.includes('soft threshold 3,700,000,000 bytes; limit 4,000,000,000 bytes'));
+assert(html.includes('not a comparable container peak'));
+assert(!V.sampleTable(run,snapshot,'R003','ivanka',null).includes('host RSS guard'));
+assert(!V.sampleTable(run,snapshot,'R004','savage-denovo',null).includes('host RSS guard'));
+assert.deepEqual(R.measurements(run,snapshot,'peak_ram_observed_mib',
+ 'savage-denovo').map(x=>x.id),['R004']);
+"""
+        result = subprocess.run(
+            [node, "-e", script, str(views), str(views.with_name("rankings.js"))],
+            capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)

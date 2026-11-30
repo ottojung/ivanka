@@ -64,6 +64,21 @@ def check_evidence(evidence):
         image = provenance.get("image_sha256")
         if image is not None and not SHA64.fullmatch(image):
             raise ValueError("unverified image digest in public evidence")
+        versions = item.get("previous_versions", [])
+        old_images = set()
+        for version in versions:
+            previous = version.get("image_sha256")
+            if (not SHA64.fullmatch(previous or "") or previous == image
+                    or previous in old_images
+                    or not SHA64.fullmatch(version.get("transition_sha256", ""))
+                    or not SHA64.fullmatch(version.get("archive_index_sha256", ""))
+                    or any(case.get("image_sha256") != previous
+                           or case.get("outcome") != "failure"
+                           or case.get("score") is not None
+                           or case.get("runtime_seconds") is not None
+                           for case in version.get("cases", []))):
+                raise ValueError("invalid historical failed-image evidence")
+            old_images.add(previous)
         for case in item.get("cases", []):
             mates = case.get("read_sha256") or case.get("input_sha256") or {}
             bound = (SHA64.fullmatch(case.get("paired_input_sha256", "")) or

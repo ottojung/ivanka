@@ -1761,6 +1761,12 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
               row["result"]["status"], row["result"].get("error", ""), flush=True)
         if row["result"]["status"] != "success":
             break
+        if "physical_cohort" in cases_doc:
+            from .p0_physical_retention import retain_completed
+            # The original result row has already been fsynced. Retention
+            # never changes it or deletes unverified evidence.
+            retention = retain_completed(out / case_id, row, env)
+            atomic_json(out / case_id / "retention.json", retention)
         # Founder Intent 018: physical canary no longer gated on free space.
 
     summary.update(

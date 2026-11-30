@@ -15,6 +15,7 @@ STOP is armed by the configured operator and the shared lock is free.
 """
 import hashlib
 import json
+import logging
 import os
 import time
 import uuid
@@ -323,6 +324,16 @@ class RemapDispatch:
                     "blockers": ["remap_infrastructure_"
                                  + str(receipt["failure_reason"])]}
         receipt = self._publish_receipt(arm, attempt_dir)
+        # Reclaim reproducible scratch only after immutable publication. A
+        # maintenance failure must not turn a measured arm into a retry.
+        if receipt["status"] == "measured":
+            try:
+                from .px_retention import retire_published_remap
+                if retire_published_remap(self.root, arm, attempt_dir, receipt) is None:
+                    logging.warning("PX remap scratch retirement deferred for %s", alias)
+            except Exception:
+                # Retirement is optional maintenance after durable measurement.
+                logging.exception("PX remap scratch retirement deferred for %s", alias)
         report = {"alias": alias, "cohort": arm["cohort"],
                   "input_sha256": case.input_hashes(),
                   "outcome": ("success" if receipt["status"] == "measured"

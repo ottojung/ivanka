@@ -250,6 +250,8 @@ def run_guarded(registry, baseline, arm, case, output_dir, operate,
                        (METHOD_KEY, VERSION_KEY, SCOPE_KEY)})
     if outcome != "success":
         report.update(outcome="failure", failure_reason=outcome)
+        if outcome == "observed_rss_limit" and state.get("resource_stop_observation"):
+            report["resource_stop_observation"] = state["resource_stop_observation"]
         return report
     artifact = final_max(output_dir)
     if artifact is None:

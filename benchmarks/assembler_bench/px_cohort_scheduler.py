@@ -158,6 +158,8 @@ def write_resource(root, arm, receipt):
         "peak_rss_bytes": receipt.get("peak_rss_bytes"),
     }
     record.update(peak_ram_fields(receipt))
+    from .px_ram_semantics import stop_observation
+    record.update(stop_observation(receipt))
     record.update({
         "peak_ram_observed_mib": peak_ram_observed_mib(receipt),
         "measurement_present": receipt.get("peak_rss_bytes") is not None,
@@ -424,6 +426,8 @@ def _verify_receipt_data(data, arm):
     # A partial or unpinned timing label is not a comparable runtime proof.
     if timing.has_proof_keys(data) and not timing.attested(data):
         raise ValueError("PX receipt timing proof is incomplete or unpinned")
+    from .px_ram_semantics import stop_observation
+    stop_observation(data)
     _assert_public(data)
     return data
 
@@ -528,6 +532,10 @@ def record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None,
     if clock and outcome != "success":
         raise ValueError("failed arm cannot claim runtime attestation")
     receipt.update(clock)
+    from .px_ram_semantics import stop_observation
+    if isinstance(runner_attestation, dict) and "resource_stop_observation" in runner_attestation:
+        receipt.update(stop_observation(dict(
+            receipt, resource_stop_observation=runner_attestation["resource_stop_observation"])))
     if outcome == "success" and (isinstance(seconds, bool)
                                  or not isinstance(seconds, (int, float))
                                  or not math.isfinite(seconds) or seconds <= 0):

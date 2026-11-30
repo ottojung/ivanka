@@ -96,8 +96,8 @@ def build_cohort_publication(*, report, registry, deliveries,
     before_digest = _digest(_decision_view(report))
     psi_before = copy.deepcopy(report.get("psi", {}))
 
-    merged = copy.deepcopy(report)
-    summaries = []
+    batches = []
+    metadata = []
     total = 0
     for cohort in COHORTS:
         if cohort not in deliveries:
@@ -115,11 +115,14 @@ def build_cohort_publication(*, report, registry, deliveries,
             display.validate_rows(rows)
             mapping = ctl.attested_input_mapping(delivery.get("plans", []))
             ctl.require_independent_attested_mapping(mapping, rows)
-            merged, joined = display.merge_diagnostic_report(
-                merged, registry, rows, attested_inputs=mapping,
-                per_case_verified=per_case_verified)
-            summaries.append(_cohort_summary(cohort, run_id, rows, joined))
+            batches.append((rows, mapping))
+            metadata.append((cohort, run_id, rows))
             total += len(rows["cases"])
+
+    merged, joined_counts = display.merge_diagnostic_reports(
+        report, registry, batches, per_case_verified=per_case_verified)
+    summaries = [_cohort_summary(cohort, run_id, rows, joined)
+                 for (cohort, run_id, rows), joined in zip(metadata, joined_counts)]
 
     # The public report may gain diagnostic arms; nothing else may change.
     if _digest(_decision_view(merged)) != before_digest:

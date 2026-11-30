@@ -248,23 +248,31 @@ class SupervisorTests(unittest.TestCase):
         pending = sched.resume(plan, self.px)
         ordered = list(sup.balanced_pending(plan, pending))
         self.assertEqual([sched.receipt_id(a) for a in ordered[:4]], [
-            "minia-physical-PX-R001", "skesa-synthetic-PX-H001",
-            "minia-synthetic-PX-H001", "skesa-synthetic-PX-H002"])
+            "minia-physical-PX-R001", "minia-synthetic-PX-H001",
+            "minia-synthetic-PX-H002", "minia-synthetic-PX-H003"])
         self.assertEqual(len(ordered), len(pending))
         self.assertEqual({sched.receipt_id(a) for a in ordered},
                          {sched.receipt_id(a) for a in pending})
-        # Every selection minimizes the exact completion fraction among
-        # streams with remaining work, even with unequal denominators.
+        # Every selection minimizes aggregate completion across both cohorts
+        # first, then the exact per-cohort fraction within that tool.
         from collections import Counter
         from fractions import Fraction
         counts = Counter((a["cohort"], a["tool_id"]) for a in pending)
+        total = sum(plan["expected_counts"].values())
         for arm in ordered:
             key = (arm["cohort"], arm["tool_id"])
+            tool = key[1]
+            aggregate = lambda t: Fraction(sum(
+                plan["expected_counts"][c] - counts[(c, t)]
+                for c in sched.COHORTS), total)
             fraction = lambda k: Fraction(
                 plan["expected_counts"][k[0]] - counts[k],
                 plan["expected_counts"][k[0]])
+            tools = {k[1] for k in counts if counts[k]}
+            self.assertEqual(aggregate(tool), min(aggregate(t) for t in tools))
+            cohorts = {k[0] for k in counts if counts[k] and k[1] == tool}
             self.assertEqual(fraction(key),
-                             min(fraction(k) for k in counts if counts[k]))
+                             min(fraction((c, tool)) for c in cohorts))
             counts[key] -= 1
         self.assertEqual(sched._plan_digest(plan), digest)
 
@@ -309,13 +317,13 @@ class SupervisorTests(unittest.TestCase):
                                      ("synthetic", synthetic))
                    for t in tools for i in range(counts[t])]
         order = list(sup.balanced_pending({"tools": tools}, pending))
+        # Aggregate deficit dominates: SAVAGE (0) and remap (1 terminal) lead
+        # in both cohorts, ahead of the ~107-125 complete ordinary tools.
         self.assertEqual({(a["tool_id"], a["cohort"]) for a in order[:9]},
                          {("savage-denovo", "physical"),
                           ("savage-denovo", "synthetic"),
-                          ("micall-remap", "synthetic"),
-                          ("minia", "synthetic"),
-                          ("unicycler", "synthetic"),
-                          ("skesa", "synthetic")})
+                          ("micall-remap", "physical"),
+                          ("micall-remap", "synthetic")})
         self.assertCountEqual(order, pending)
 
     def test_real_scale_catchup_then_fair_rounds(self):
@@ -348,6 +356,47 @@ class SupervisorTests(unittest.TestCase):
                          [ready, ordinary])
         self.assertEqual(list(sup.balanced_pending(plan, [ordinary])), [ordinary])
         self.assertEqual(list(sup.balanced_pending(plan, [])), [])
+
+    def test_live_deficit_ordering_unicycler_65_before_140_peers(self):
+        """The 65/662 tool leads the ~140/662 peers; remap at 1 is ahead."""
+        tools = ["minia", "skesa", "unicycler", "savage-denovo", "micall-remap"]
+        # Immutable receipt-index terminals: (physical, synthetic) per tool.
+        terminal = {"minia": (110, 34), "skesa": (106, 33),
+                    "unicycler": (31, 34), "savage-denovo": (0, 0),
+                    "micall-remap": (1, 0)}
+        pending = [{"tool_id": t, "cohort": c, "alias": f"{t}-{c}-{i}"}
+                   for t in tools for c in sched.COHORTS
+                   for i in range(terminal[t][0 if c == "physical" else 1],
+                                  sched.EXPECTED_COUNTS[c])]
+        order = sup.balanced_pending({"tools": tools}, pending)
+        self.assertIn(next(order)["tool_id"], ("savage-denovo", "micall-remap"))
+        unicycler_seen = False
+        for arm in order:
+            if arm["tool_id"] == "unicycler":
+                unicycler_seen = True
+            if arm["tool_id"] in ("minia", "skesa"):
+                self.assertTrue(
+                    unicycler_seen,
+                    "a 140-case peer must not overtake the 65-case Unicycler")
+                break
+        self.assertTrue(unicycler_seen)
+
+    def test_remap_deferral_backfills_without_starving_others(self):
+        """A deferred remap arm yields to real work, then is reconsidered once."""
+        remap = {"tool_id": "micall-remap", "cohort": "physical", "alias": "R001"}
+        ordinary = {"tool_id": "minia", "cohort": "physical", "alias": "R001"}
+        pending = sup._Pending([remap, ordinary])
+        pending.remap_state = {}
+        order = sup.balanced_pending(
+            {"tools": ["minia", "micall-remap"]}, pending)
+        self.assertEqual(next(order), remap)
+        pending.remap_state["feedback"] = (remap, "deferred")
+        self.assertEqual(next(order), ordinary)
+        pending.remap_state["feedback"] = (ordinary, "success")
+        self.assertEqual(next(order), remap)
+        pending.remap_state["feedback"] = (remap, "failed")
+        with self.assertRaises(StopIteration):
+            next(order)
 
     def test_admission_stop_prevents_any_dispatch(self):
         registry = self.registry()

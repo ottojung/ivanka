@@ -450,6 +450,37 @@ class ContainerImageIdentityTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=30)
             self.assertNotEqual(failed.returncode, 0)
 
+    def test_measured_legacy_receipt_without_branch_does_not_block(self):
+        doc = document()
+        with tempfile.TemporaryDirectory() as tmp:
+            receipts, registry, preflight, sha, path = build_evidence(
+                tmp, tool="fermi-lite")
+            receipt = json.loads(path.read_text())
+            receipt.pop("adapter_branch")  # older genuine receipts omit it
+            path.write_text(json.dumps(receipt))
+            receipt_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            registry["candidates"][0]["image_evidence"]["sha256"] = receipt_sha
+            updated = ident.refresh(doc, preflight=preflight,
+                                    inventory_sha256=sha, registry=registry,
+                                    receipts=receipts,
+                                    measured=("fermi-lite",))
+            self.assertEqual(updated["identities"][UNKNOWN][
+                "container_image_id"], LOCAL)
+            self.assertNotIn("fermi-lite", updated["builds"])
+            self.assertNotIn("build-only", json.dumps(updated["builds"]))
+
+    def test_unmeasured_candidate_with_branch_keeps_build_provenance(self):
+        doc = document()
+        with tempfile.TemporaryDirectory() as tmp:
+            receipts, registry, preflight, sha, _ = build_evidence(tmp)
+            updated = ident.refresh(doc, preflight=preflight,
+                                    inventory_sha256=sha, registry=registry,
+                                    receipts=receipts)
+            self.assertEqual(updated["builds"]["fresh"]["source_branch"],
+                             "bench/assembler-fresh")
+            self.assertEqual(updated["builds"]["fresh"]["container_image_id"],
+                             LOCAL)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ from pathlib import Path
 from . import px_ram_semantics as ram, px_timing_semantics as timing
 from .public_view import validate_case_evidence, PHYSICAL_SCORE, SYNTHETIC_SCORE
 from .remap_diagnostic import TOOL_ID
+from .px_posthoc import PHYSICAL_METHOD, SYNTHETIC_METHOD
 
 
 def timing_proof(receipt, plan, plan_path):
@@ -58,7 +59,8 @@ def _case(receipt, plan, plan_path, manifest, files, diagnostics):
         "outcome": "success" if measured else "failure",
     }
     if measured:
-        if receipt["outputs"]["posthoc_scoring"]["method"] != origin:
+        expected_method = PHYSICAL_METHOD if cohort == "real" else SYNTHETIC_METHOD
+        if receipt["outputs"]["posthoc_scoring"]["method"] != expected_method:
             raise ValueError("remap score unit disagrees with canonical cohort")
         proof = timing_proof(receipt, plan, plan_path)
         if proof is None:

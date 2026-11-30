@@ -1,5 +1,6 @@
 """Observe running MiCall images without inventing execution from missing data."""
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -18,11 +19,34 @@ def selected(root):
     return set(images)
 
 
-def running(images):
+def _command(argv, env):
+    return subprocess.run(argv,check=True,capture_output=True,text=True,
+                          timeout=20,**({"env":env} if env else {}))
+
+
+def _px_cohort(name, env, roots):
+    """Classify a PX arm by its read-only mount, never by a tool-specific name."""
     try:
-        result=subprocess.run(["podman","ps","--format",
-            "{{.Names}}\t{{.ImageID}}"],check=True,
-            capture_output=True,text=True,timeout=20)
+        mounts=json.loads(_command(["podman","inspect","--format",
+            "{{json .Mounts}}",name],env).stdout)
+    except (OSError,subprocess.SubprocessError,ValueError):
+        return None
+    source=next((item.get("Source") for item in mounts
+                 if item.get("Destination")=="/reads"),None)
+    if not source:
+        return None
+    for cohort,root in (roots or {}).items():
+        if root and source.startswith(str(root)):
+            return cohort
+    return None
+
+
+def running(images, storage_conf=None, cohort_roots=None, px=False):
+    env=({**os.environ,"CONTAINERS_STORAGE_CONF":str(storage_conf)}
+         if storage_conf else None)
+    try:
+        result=_command(["podman","ps","--format",
+            "{{.Names}}\t{{.ImageID}}"],env)
     except (OSError,subprocess.SubprocessError):
         return None
     found={cohort:set() for cohort in COHORTS}
@@ -31,14 +55,21 @@ def running(images):
         if len(parts)!=2:
             raise ValueError("unrecognized running Podman container record")
         name,image=parts
-        if not name.startswith("ivanka-bench-"):
+        if px:
+            if not name.startswith("px-"):
+                continue
+        elif not name.startswith("ivanka-bench-"):
             continue
         prefix=image.removeprefix("sha256:")
         matches=[key for key,value in images.items()
                  if value.startswith(prefix) and len(prefix)>=12]
         if len(matches)!=1:
-            raise ValueError("running benchmark image differs from frozen images")
-        if name.startswith("ivanka-bench-synth-"):
+            raise ValueError("running benchmark image differs from source images")
+        if px:
+            cohort=_px_cohort(name,env,cohort_roots)
+            if cohort is None:
+                continue  # never claim an unverified cohort for a live arm
+        elif name.startswith("ivanka-bench-synth-"):
             cohort="synthetic"
         elif (name.startswith("ivanka-bench-iva-")
                 or name.startswith("ivanka-bench-ivanka-")):
@@ -49,18 +80,36 @@ def running(images):
     return {cohort:sorted(names) for cohort,names in found.items()}
 
 
-def snapshot(synthetic,physical,images,order=COHORTS):
+def snapshot(synthetic,physical,images,order=COHORTS,storage_conf=None,
+             cohort_roots=None,px_images=None):
+    """Observe the frozen and pinned PX stores independently.
+
+    An unobservable store never becomes a publisher crash: the whole record
+    degrades to unavailable instead of claiming a partial running set.
+    """
     if set(order)!=set(COHORTS) or len(order)!=len(COHORTS):
         raise ValueError("unknown cohort execution priority")
-    planned=selected(synthetic)|selected(physical)
-    if planned-set(images):
+    frozen_planned=selected(synthetic)|selected(physical)
+    if frozen_planned-set(images):
         raise ValueError("running workload and frozen sources differ")
-    activity=running(images)
+    px_images=px_images or {}
+    empty={cohort:[] for cohort in COHORTS}
+    try:
+        frozen=running(images,cohort_roots=cohort_roots)
+        pinned=(running(px_images,storage_conf=storage_conf,
+                        cohort_roots=cohort_roots,px=True)
+                if storage_conf else empty)
+    except (ValueError,OSError,subprocess.SubprocessError):
+        frozen=pinned=None
+    activity=None
+    if frozen is not None and pinned is not None:
+        activity={cohort:sorted(set(frozen[cohort])|set(pinned[cohort]))
+                  for cohort in COHORTS}
+    planned=frozen_planned|set(px_images)
     return {"schema":SCHEMA,"status":"observed" if activity is not None
             else "unavailable","order":list(order),
-            "running":activity if activity is not None else
-                {cohort:[] for cohort in COHORTS},
-            "deferred":sorted(set(images)-planned)}
+            "running":activity if activity is not None else empty,
+            "deferred":sorted((set(images)|set(px_images))-planned)}
 
 
 def validate(record,report):

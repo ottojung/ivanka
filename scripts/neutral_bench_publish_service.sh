@@ -23,6 +23,8 @@ PX_REGISTRY="$PX_ROOT/private-frozen-ten-pilot-registry-20gib-20261124.json"
 # Coordinator-owned canonical remap publication registry. The publisher only
 # reads it; it is never installed, rewritten or defaulted by this script.
 REMAP_PUBLICATION_REGISTRY=${REMAP_PUBLICATION_REGISTRY:-}
+PX_STORAGE_CONF="$PX_ROOT/storage.conf"
+export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
 
 mkdir -p "$R/comparator-services"
@@ -75,6 +77,26 @@ while :; do
         --publish-neutral
     fi
 
+    # A fresh read-only actual-ID inventory each cycle: as soon as a new image
+    # is verified in the pinned store, its receipt and local ID are available
+    # to the neutral publisher. An unavailable inventory never blocks an
+    # ordinary publication of already verified measurements.
+    PX_IDENTITY_ARGS=""
+    PX_IDENTITY_FLAG=""
+    IDENTITY_INVENTORY="$R/comparator-services/px-identity-inventory.json"
+    if [ -f "$PX_STORAGE_CONF" ] && [ -f "$PX_REGISTRY" ] &&
+       [ -d "$PX_ROOT/receipts" ]; then
+      if PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
+           benchmarks.assembler_bench.px_identity_inventory \
+           --registry "$PX_REGISTRY" --storage-conf "$PX_STORAGE_CONF" \
+           --receipts "$PX_ROOT/receipts" --output "$IDENTITY_INVENTORY"; then
+        PX_IDENTITY_ARGS="--identity-preflight $IDENTITY_INVENTORY --identity-receipts $PX_ROOT/receipts"
+        PX_IDENTITY_FLAG="--px-identity-inventory $IDENTITY_INVENTORY"
+      else
+        echo "PX_IDENTITY_INVENTORY_UNAVAILABLE $(date -u +%FT%TZ)"
+      fi
+    fi
+
     # Ingest newly immutable PX cohort case receipts (score, diagnostics,
     # failures, peak RAM) before republishing; read-only on PX state.
     if [ -f "$PX_ROOT/receipts/index.json" ]; then
@@ -82,7 +104,7 @@ while :; do
         benchmarks.assembler_bench.px_cohort_ingest \
         --site "$WEB/site/bench" --root "$PX_ROOT" \
         --real-data "$REAL_DATA" --registry "$PX_REGISTRY" \
-        --handoff-dir "$PX_ROOT/handoff"
+        --handoff-dir "$PX_ROOT/handoff" $PX_IDENTITY_ARGS
     fi
 
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
@@ -90,7 +112,7 @@ while :; do
       --site "$WEB/site/bench" \
       --synthetic "$R/phase-synthetic464" \
       --synthetic-data /workspace/ivanka-synthetic-abundance15-464-20261117 \
-      --synthetic-runner "$SYN_SOURCE" \
+      --synthetic-runner "$SYN_SOURCE" $PX_IDENTITY_FLAG \
       --real "$R/phase-real198" --real-data /workspace/denovo-example-io-1 \
       --runner "$R/comparators-real-source" \
       --attestation "$R/minimal-images-attestation-v2.json" \
@@ -145,7 +167,8 @@ while :; do
       site/bench/data/mapping-diagnostics.json \
       site/bench/data/live-fork-attestation.json \
       site/bench/data/resource-policy.json \
-      site/bench/data/assembler-evidence.json
+      site/bench/data/assembler-evidence.json \
+      site/bench/data/container-image-ids.json
     if ! git -C "$WEB" diff --cached --quiet; then
       # The automated publisher is the actual contributor; Otto is the signer.
       git -C "$WEB" -c user.name="Otto Jung" -c user.email="otto.jung@vauplace.com" \

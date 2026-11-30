@@ -203,6 +203,49 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertEqual({v["score"] for v in remap["multitruth"]["per_truth"].values()},
                              {0.0})
 
+    def test_retry_archive_waits_for_owned_resource_to_be_absent(self):
+        from assembler_bench.px_execution import classify
+        from fail_closed_guard import lease, store
+
+        reason = "teardown_unverified"
+        self.assertEqual(classify({"status": "killed", "reason": reason}), reason)
+        self.assertEqual(classify({"status": "failed", "reason": "wall_limit"}),
+                         "wall_limit")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case = arm("minia", "physical", "PX-R001")
+            receipt = sched.record_outcome(root, case, None, "failure",
+                                           failure_reason=reason)
+            self.assertTrue(px_retention.is_infrastructure(receipt))
+            self.assertEqual(sched.resume({"pending": [case]}, root), [case])
+            worker = object.__new__(sup.BackgroundSupervisor)
+            worker.root = root
+            worker.baseline = {"image_store": str(root / "store")}
+            output = root / "outputs" / "minia-PX-R001"
+            output.mkdir(parents=True)
+            (output / "sentinel").write_text("original attempt")
+            archive = output.parent / "attempts" / "minia-PX-R001.attempt-001"
+            attempt = lambda: worker._prepare_retry(case, receipt, 1)
+            with (root / ".global-worker.lock").open("a+") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self.assertFalse(attempt())
+            lease.acquire(root, "prior", "pilot", cid="f" * 64)
+            with patch.object(store, "pin_env", return_value={}), \
+                    patch.object(store, "verify_namespace"), \
+                    patch.object(lease, "reconcile", return_value={
+                        "blocked": [{"reason": "orphan_container_alive"}]}):
+                self.assertFalse(attempt())
+            self.assertTrue(output.is_dir())
+            self.assertFalse(archive.exists())
+            lease.release(root, "prior", cid="f" * 64, proof={"cid": "f" * 64})
+            (root / "STOP").write_text("other owner")
+            self.assertFalse(attempt())
+            (root / "STOP").unlink()
+            self.assertTrue(attempt())
+            self.assertFalse(output.exists())
+            self.assertEqual((archive / "sentinel").read_text(), "original attempt")
+            self.assertEqual(sched.verify_receipt(root, case), receipt)
+
     def test_terminal_receipt_is_not_resumed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

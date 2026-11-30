@@ -9,6 +9,7 @@ import fcntl
 import hashlib
 import json
 import logging
+import os
 import time
 from collections import deque
 from pathlib import Path
@@ -398,7 +399,8 @@ class BackgroundSupervisor:
             if prior is not None:
                 # Every dispatch after a failure, including resume after STOP
                 # or a rejected admission, must archive the failed output first.
-                self._prepare_retry(arm, prior, attempt - 1)
+                if not self._prepare_retry(arm, prior, attempt - 1):
+                    return "stopped" if self._stopped() else "deferred"
             # Pre-lock admission is fail-closed; the guarded runner rechecks the
             # same reservation under the actual worker lock before spawn.
             sched.admit_arm(self.registry, self.baseline, self.root,
@@ -510,7 +512,36 @@ class BackgroundSupervisor:
             raise ValueError("exhausted PX attempt is not authorized")
         if prior.get("attempt") >= sched.AUTHORIZED_EXTRA_ATTEMPT:
             raise ValueError("no further attempts beyond the authorized retry")
-        self._preserve_attempt(arm, expected_attempt)
+        # Moving an output directory is unsafe while an earlier invocation
+        # may still write to its mounted tree. Use the existing worker lock
+        # and durable lease reconciliation before touching any attempt bytes.
+        from fail_closed_guard import lease, store
+        from fail_closed_guard.errors import GuardExceeded
+        with (self.root / ".global-worker.lock").open("a+") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return False
+            if self._stopped():
+                return False
+            try:
+                active = [e for e in lease.latest(lease.events(self.root)).values()
+                          if e.get("state") not in lease.CLOSED]
+                if active:
+                    env = store.pin_env(os.environ, storage_conf=self.root / "storage.conf")
+                    graphroot = Path(self.baseline["image_store"]) / "store"
+                    store.verify_namespace(env, graphroot)
+                    if lease.reconcile(self.root, env)["blocked"]:
+                        return False
+                    if any(e.get("state") not in lease.CLOSED
+                           for e in lease.latest(lease.events(self.root)).values()):
+                        return False
+            except (OSError, ValueError, TypeError, GuardExceeded):
+                return False
+            if self._stopped():
+                return False
+            self._preserve_attempt(arm, expected_attempt)
+            return True
 
     def _preserve_attempt(self, arm, attempt):
         output = self.root / "outputs" / (arm["tool_id"] + "-" + arm["alias"])

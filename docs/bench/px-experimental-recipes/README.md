@@ -1,9 +1,8 @@
 # Source-only PX image engineering recipes
 
-These files are **plans and fixes**, not build evidence. They carry no image
-digest, native binary hash attestation, pilot result or measured outcome.
-Only the four already-certified explorers (SKESA, patched IDBA-UD, Fermi-lite,
-Minia) have genuine images and paired physical/synthetic proofs.
+These files describe engineering recipes, not new cohort measurements or
+authority to promote an image. Current image and case evidence is maintained
+by the cohort registry and publisher.
 
 The recipes fix or document the exact blockers found in guarded attempts:
 
@@ -22,8 +21,11 @@ The recipes fix or document the exact blockers found in guarded attempts:
 - `native-requirements.json`: exact adapter/source pins, license evidence and
   native build requirements for SOAPdenovo2, Unicycler, PenguiN and SAVAGE.
 
-Every later build must still use the guarded `exploratory_runtime.cli`: one
-worker, >=32 GiB free, no project cumulative ceiling, <=4 GB container
-memory, <=2400 s, and only paired reads — never truth, a panel or a reference
-in the assembler environment. `python3 benchmarks/test_px_experimental_recipes.py`
-validates the pins, patch shape and resource bounds without running Podman.
+- [SAVAGE streaming and paired-input orientation](savage-stream-orientation/README.md):
+  a versioned candidate with exact source and native development evidence.
+
+Builds and pilots use the guarded `exploratory_runtime.cli`, existing
+exclusive worker, CPU/RAM/wall limits, and reference-blind inputs.
+[Intent 018](../../intents/018-no-free-space-admission.md) forbids any
+available-space admission, stop or retry check. Independent scratch
+maintenance and handling actual I/O failures remain.

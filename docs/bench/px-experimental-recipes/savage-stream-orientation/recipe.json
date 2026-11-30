@@ -1,0 +1,27 @@
+{
+  "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+  "base_image_digest": "sha256:c00f72c82f91f92d2ebd636bf8e38ea3a0907819f8ec687509d14f660c98f590",
+  "base_image_id": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+  "base_tag": "localhost/ivanka-exploratory-savage-denovo:0919ffa9-kallisto043-zero-20261130",
+  "built": false,
+  "candidate_tag": "localhost/ivanka-exploratory-savage-denovo:0919ffa9-stream-orientation-20261130",
+  "development_evidence": {
+    "orientation_report_sha256": "940150eab1532fb42317eb68ea292d58659af4343fd1288eafded7e52ac8f89d",
+    "stream_report_sha256": "072e467ea7b08e8fa563401133e7b2b4eb8f13e1b8ca56df006fbf0b31abdade"
+  },
+  "files": {
+    "Containerfile": "26a6675e73db34876f3fd39af176631c84ce0655afd199ac7383350354ee489f",
+    "ivanka-savage-launcher": "7380f022c041b3ec070655bcc583f95bae32ab5f9be4a22f91f8f5a1823f0929",
+    "orientation.patch": "2473a7e53856cfb25ee5a92e6c88ffe2f3fce5811e6af98367031bc6c23ec8a7",
+    "savage.py": "581ef6e25d0d36e38e654184adc691afd17a99d9368116f8a5ff376ccb1d76aa",
+    "stream-overlaps.patch": "3b2cbd1bca8eacffe4c45fe28e1efc393ff12c595587431a411e44c73c75d5e8"
+  },
+  "orientation_diagnostic_sha256": "940150eab1532fb42317eb68ea292d58659af4343fd1288eafded7e52ac8f89d",
+  "orientation_patch_commit": "d5ccc3a6bbf9629a96386780db4d8b0bf334f548",
+  "parent_launcher_sha256": "c5c1e5432c675d605e31e3b4526cd26acfea899453c3f2df9023fb4a4e41e783",
+  "piloted": false,
+  "qualifying": false,
+  "schema": "ivanka.savage.streaming-overlay.staged.v1",
+  "source_patch_commit": "53b6970eb995587ea20418b29ab7d52567801c76",
+  "upstream_source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+}

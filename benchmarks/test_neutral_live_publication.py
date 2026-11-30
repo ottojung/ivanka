@@ -136,6 +136,12 @@ class NeutralLivePublicationTests(unittest.TestCase):
         self.assertIn("resource_policy_neutral", script)
         self.assertIn("public_vocabulary", script)
         self.assertIn("publish-neutral", script)
+        self.assertIn("px_identity_inventory", script)
+        self.assertIn("--identity-preflight $IDENTITY_INVENTORY", script)
+        self.assertIn("--identity-receipts $PX_ROOT/receipts", script)
+        self.assertIn("site/bench/data/container-image-ids.json", script)
+        self.assertIn("PX_IDENTITY_INVENTORY_UNAVAILABLE", script)
+        self.assertIn("export PX_STORAGE_CONF", script)
 
 
 if __name__ == "__main__":

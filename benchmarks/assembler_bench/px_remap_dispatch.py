@@ -98,7 +98,21 @@ class RemapDispatch:
             registry, _ = sched.remap_registry(self.root)
             if registry is None or not registry.get("enabled"):
                 return False
-            for alias in ("R001", "H001"):
+            record = json.loads(self.grant_path.read_bytes())
+            if not isinstance(record, dict):
+                return False
+            candidates = [a for a in record.get("aliases", ())
+                          if isinstance(a, str)] if isinstance(
+                              record.get("aliases"), list) else []
+            cohorts = record.get("cohorts")
+            if isinstance(cohorts, list):
+                if "physical" in cohorts:
+                    candidates.append("R001")
+                if "synthetic" in cohorts:
+                    candidates.append("H001")
+            # Probe with the grant's own aliases: an explicit R002-only grant
+            # is authorized even though the canonical R001 is not named.
+            for alias in candidates:
                 try:
                     self._grant(alias)
                     return True

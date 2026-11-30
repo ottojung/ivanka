@@ -259,7 +259,10 @@ class BackgroundSupervisor:
         # changed image pin cannot keep dispatching old queued arms.
         runnable = frozenset(tool for tool in plan["tools"]
                              if verify_handoff(self.root, self.registry, tool))
-        if not runnable:
+        remap_ready = bool(self.remap_runner is not None
+                           and callable(getattr(self.remap_runner, "ready", None))
+                           and self.remap_runner.ready())
+        if not runnable and not remap_ready:
             raise HandoffRequired("no verified image-agent handoff")
         dispatchable = runnable | {sched.REMAP_TOOL_ID}
         pending = _Pending(arm for arm in sched.resume(plan, self.root)

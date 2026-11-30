@@ -55,3 +55,42 @@ class AcceptanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AlignmentRamGateTests(unittest.TestCase):
+    @staticmethod
+    def arm(score, ram):
+        return {"status": "success", "score": score,
+                "peak_sampled_rss_bytes": ram,
+                "ram_origin": "whole_container_sampled_rss_bytes"}
+
+    def test_dominance_with_missing_rival_and_no_timing(self):
+        from expanded.gate_metrics import compare_cohort
+        a = self.arm
+        rows = [{"id": "1", "results": {"ivanka": a(100, 90),
+                 "iva": a(90, 100), "spades": a(95, 110)}},
+                {"id": "2", "results": {"ivanka": a(100, 90),
+                 "iva": a(90, 100), "spades": {"status": "failed"}}}]
+        report = compare_cohort(rows, ("iva", "spades"))
+        self.assertTrue(report["pass"])
+        self.assertFalse(report["completeness"]["complete"])
+        self.assertEqual(report["comparisons"]["spades"]["ram_pairs"], 1)
+
+    def test_worst_bounds_stronger_than_ratio(self):
+        from expanded.gate_metrics import sample_bounds
+        a = self.arm
+        errors = sample_bounds("s", a(95, 105), {"iva": a(100, 100),
+                               "spades": a(99, 101)}, multi=False)
+        self.assertEqual(set(errors), {"s:ivanka_below_worst_competitor",
+                                      "s:ivanka_above_worst_competitor_ram"})
+
+    def test_ram_ratio_and_missing_evidence(self):
+        from expanded.gate_metrics import sample_bounds, compare_cohort
+        a = self.arm
+        errors = sample_bounds("s", a(100, 112), {"iva": a(90, 100),
+                               "spades": a(90, 200)}, multi=False)
+        self.assertEqual(errors, ["s:ivanka_below_90pct_best_ram_efficiency"])
+        report = compare_cohort([{"id": "s", "results": {
+            "ivanka": a(100, 90), "iva": {"status": "success", "score": 90}}}], ("iva",))
+        self.assertFalse(report["pass"])
+        self.assertEqual(report["comparisons"]["iva"]["ram_pairs"], 0)

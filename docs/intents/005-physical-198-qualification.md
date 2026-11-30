@@ -1,5 +1,7 @@
 # Intent 005: Preserve the authentic physical 198-sample qualification
 
+> **Current policy:** [Intent 021](021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+
 **Status: existing binding numerical gate; not superseded by any new intent.**
 
 A candidate must pass a full, genuine MiCall comparison against IVA on the

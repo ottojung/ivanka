@@ -1,7 +1,6 @@
 """Fail-closed 198-real + 464-synthetic, seven-assembler qualification gate.
 
-All arms use the same final MAX local-alignment score. Qualification
-requires full evidence from every assembler and both sample cohorts.
+Alignment and peak RAM on valid paired observations; completeness is separate.
 """
 import argparse
 import json
@@ -13,7 +12,9 @@ from .adapters import ASSEMBLERS
 from .synthetic import ACTIVE_FAMILIES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from psi_acceptance import summarize as psi  # noqa: E402
+from .gate_metrics import compare_cohort, valid_score  # noqa: E402
+from .gate_ram_evidence import attach_resources  # noqa: E402
+
 
 BASELINES = tuple(name for name in ASSEMBLERS if name != "ivanka")
 SCORE_FLOOR = 0.90
@@ -64,25 +65,29 @@ def finite_positive(number):
 
 
 def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
-                   families=ACTIVE_FAMILIES):
-    """Zero missing tools, zero missing samples, zero hidden score substitutions."""
-    records = list(records)
+                   families=ACTIVE_FAMILIES, resources=None, cohorts=("real", "synthetic")):
+    """Evaluate both cohorts under Intent 021, with explicit missingness."""
+    records = attach_resources(records, resources or {})
     synthetic_count = synthetic_seeds * len(families)
-    expected = {"real": real_count, "synthetic": synthetic_count}
+    expected = {key: count for key, count in (("real", real_count),
+                ("synthetic", synthetic_count)) if key in cohorts}
+    if not expected or set(expected) != set(cohorts):
+        raise ValueError("invalid qualification cohort selection")
     canonical = (real_count == 198 and synthetic_seeds == 16
                  and tuple(families) == ACTIVE_FAMILIES)
-    report = {"schema": "ivanka.expanded.seven_way.v2", "pass": False,
+    report = {"schema": "ivanka.expanded.seven_way.v3", "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
               "comparisons": {}, "worst_case_floor": SCORE_FLOOR,
               "score_origins": ({**SCORE_ORIGINS,
                                  "synthetic": MULTITRUTH_SCORE_ORIGIN}
                                 if canonical else SCORE_ORIGINS),
-              "timing_origin": TIMING_ORIGIN,
+              "ram_origin": "whole_container_sampled_rss_bytes",
+              "completeness": {},
               "synthetic_truth_schema": TRUTH_SCHEMA}
     errors = report["errors"]
     ids = set()
-    groups = {"real": [], "synthetic": []}
+    groups = {key: [] for key in expected}
     family_counts = {}
     for row in records:
         if not isinstance(row, dict):
@@ -102,7 +107,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
             family_counts[family] = family_counts.get(family, 0) + 1
     proofs = {
         json.dumps(row.get("truth_validation"), sort_keys=True)
-        for row in groups["synthetic"]
+        for row in groups.get("synthetic", [])
     }
     if len(proofs) > 1:
         errors.append("synthetic:mixed_truth_cohorts")
@@ -110,26 +115,27 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
         proof = groups["synthetic"][0].get("truth_validation")
         if isinstance(proof, dict) and proof.get("schema") in TRUTH_SCHEMAS:
             report["synthetic_truth_schema"] = proof["schema"]
-    if canonical and groups["synthetic"] and (
+    if canonical and groups.get("synthetic") and (
             groups["synthetic"][0].get("truth_validation", {}).get("schema")
             != "ivanka.mixed_viral_truth_validation.v4"):
         errors.append("synthetic:canonical_requires_multitruth_v4")
     for cohort, count in expected.items():
         if len(groups[cohort]) != count:
             errors.append(f"{cohort}:expected_{count}_observed_{len(groups[cohort])}")
-    for family in families:
-        if family_counts.get(family) != synthetic_seeds:
-            errors.append(f"synthetic_family_{family}:expected_{synthetic_seeds}")
-    if set(family_counts) != set(families):
-        errors.append("unexpected_synthetic_family")
+    if "synthetic" in groups:
+        for family in families:
+            if family_counts.get(family) != synthetic_seeds:
+                errors.append(f"synthetic_family_{family}:expected_{synthetic_seeds}")
+        if set(family_counts) != set(families):
+            errors.append("unexpected_synthetic_family")
     for cohort, rows in groups.items():
         valid = []
         fingerprints = {tool: set() for tool in ASSEMBLERS}
         for row in rows:
             name = row["id"]
             values = row.get("results")
-            if not isinstance(values, dict) or set(values) != set(ASSEMBLERS):
-                errors.append(f"{name}:incomplete_assembler_matrix")
+            if not isinstance(values, dict) or set(values) - set(ASSEMBLERS):
+                errors.append(f"{name}:invalid_assembler_matrix")
                 continue
             if not isinstance(row.get("input_sha256"), str) or len(row["input_sha256"]) < 16:
                 errors.append(f"{name}:missing_input_provenance")
@@ -137,70 +143,41 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
             if cohort == "synthetic" and not eligible_truth(row):
                 errors.append(f"{name}:missing_verified_HXB2_truth")
                 continue
-            if any(not isinstance(x, dict) or x.get("status") != "success"
-                   for x in values.values()):
-                errors.append(f"{name}:failed_or_unrun_assembler")
-                continue
             multi = (cohort == "synthetic"
                      and row.get("truth_validation", {}).get("schema")
-                         == "ivanka.mixed_viral_truth_validation.v4")
-            expected_origin = (MULTITRUTH_SCORE_ORIGIN if multi
-                               else SCORE_ORIGINS[cohort])
-            if any(x.get("score_origin") != expected_origin
-                   or x.get("timing_origin") != TIMING_ORIGIN
-                   for x in values.values()):
-                errors.append(f"{name}:not_final_MiCall_output_or_timing")
-                continue
-            if any(not isinstance(x.get("sha256"), str)
-                   or len(x["sha256"]) != 64
-                   or any(c not in "0123456789abcdef" for c in x["sha256"])
-                   for x in values.values()):
-                errors.append(f"{name}:unversioned_assembler")
-                continue
-            if any(not (finite_positive(x.get("seconds"))
-                        and x["seconds"] <= MAX_WALL
-                        and type(x.get("score")) in (int, float)
-                        and math.isfinite(x["score"]) and x["score"] >= 0)
-                   for x in values.values()):
-                errors.append(f"{name}:invalid_score_or_runtime")
-                continue
-            if multi:
-                from .gate_multitruth import check_sample
-                errors.extend(check_sample(name, values, BASELINES, SCORE_FLOOR))
-            highest = max(values[other]["score"] for other in BASELINES)
-            if values["ivanka"]["score"] < SCORE_FLOOR * highest:
-                errors.append(f"{name}:ivanka_below_90pct_best_competitor")
-            for tool in ASSEMBLERS:
-                fingerprints[tool].add(values[tool]["sha256"])
-            valid.append(row)
+                     == "ivanka.mixed_viral_truth_validation.v4")
+            expected_origin = MULTITRUTH_SCORE_ORIGIN if multi else SCORE_ORIGINS[cohort]
+            for tool, arm in values.items():
+                if not isinstance(arm, dict):
+                    errors.append(f"{name}:{tool}:invalid_arm")
+                    continue
+                if arm.get("status") != "success":
+                    continue
+                digest = arm.get("sha256")
+                if (arm.get("score_origin") != expected_origin
+                        or not valid_score(arm) or not isinstance(digest, str)
+                        or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+                    errors.append(f"{name}:{tool}:invalid_success_evidence")
+                    continue
+                fingerprints[tool].add(digest)
+            valid.append({**row, "results": {k: v for k, v in values.items()
+                          if isinstance(v, dict)}})
         for tool, digests in fingerprints.items():
             if len(digests) > 1:
                 errors.append(f"{cohort}:{tool}:executable_changed_across_samples")
-        if len(valid) != expected[cohort]:
-            errors.append(f"{cohort}:incomplete_valid_matrix")
-            continue
-        report["comparisons"][cohort] = {}
-        for other in BASELINES:
-            score_delta = [x["results"]["ivanka"]["score"] -
-                           x["results"][other]["score"] for x in valid]
-            time_delta = [x["results"][other]["seconds"] -
-                          x["results"]["ivanka"]["seconds"] for x in valid]
-            try:
-                score, runtime = psi(score_delta), psi(time_delta)
-                passes = (score["positive_all_nonnegative"]
-                          and runtime["positive_all_nonnegative"])
-            except ValueError:
-                errors.append(f"{cohort}:{other}:unresolved_psi")
-                continue
-            report["comparisons"][cohort][other] = {
-                "pass": passes, "score_psi": score, "runtime_psi": runtime,
-            }
-            if not passes:
-                errors.append(f"{cohort}:{other}:psi_not_positive_for_all_r")
+        result = compare_cohort(valid, BASELINES, multi=cohort == "synthetic" and bool(rows) and all(
+            row.get("truth_validation", {}).get("schema") == "ivanka.mixed_viral_truth_validation.v4"
+            for row in rows))
+        report["comparisons"][cohort] = result["comparisons"]
+        report["completeness"][cohort] = result["completeness"]
+        errors.extend(result["errors"])
+    report["benchmark_complete"] = all(c["complete"] for c in report["completeness"].values())
     report["observed"] = {name: len(rows) for name, rows in groups.items()}
     report["pass"] = not errors and all(
         x["pass"] for c in report["comparisons"].values() for x in c.values()
-    ) and len(report["comparisons"]) == 2
+    ) and len(report["comparisons"]) == len(expected)
+    report["release_gate_pass"] = (report["pass"] and report["benchmark_complete"]
+                                   and set(expected) == {"real", "synthetic"})
     return report
 
 
@@ -208,10 +185,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results_jsonl", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--cohort", choices=("real", "synthetic", "both"), default="both")
+    parser.add_argument("--resources", type=Path, help="Ended process-tree RSS receipts")
     args = parser.parse_args(argv)
     with args.results_jsonl.open() as stream:
         records = [json.loads(line) for line in stream if line.strip()]
-    result = summarize_gate(records)
+    from assembler_bench.resource_peak import load
+    result = summarize_gate(records, resources=load(args.resources),
+                            cohorts=("real", "synthetic") if args.cohort == "both" else (args.cohort,))
     with args.output.open("x") as out:
         json.dump(result, out, indent=2, sort_keys=True)
         out.write("\n")

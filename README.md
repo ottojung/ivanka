@@ -1,5 +1,7 @@
 # Ivanka (experimental development)
 
+> **Current policy:** [Intent 021](docs/intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+
 Ivanka is a standalone **Rust** implementation of IVA-style abundant-k-mer
 seeding and iterative bidirectional extension. It indexes single reads and
 their reverse complements, but does **not** align to a viral reference or

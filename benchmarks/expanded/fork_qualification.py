@@ -67,8 +67,8 @@ def evaluate(synthetic, real, physical_data, runner, attestation,
         row["id"] = alias[row["id"]]
     evidence = summarize_gate([*synthetic_rows, *physical_rows])
     result["gate"] = evidence
-    result["pass"] = bool(evidence["pass"])
-    result["status"] = "passed" if evidence["pass"] else "failed"
+    result["pass"] = bool(evidence["release_gate_pass"])
+    result["status"] = "passed" if result["pass"] else "failed"
     return result
 
 

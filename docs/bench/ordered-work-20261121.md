@@ -1,5 +1,7 @@
 # Ordered Ivanka qualification and exploratory benchmark programme
 
+> **Current policy:** [Intent 021](../intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+
 **Effective November 21, 2026. Founder-ordered execution policy.**
 
 > **Live status (November 24, 2026, reconciled for Intent 018 on November 29):**

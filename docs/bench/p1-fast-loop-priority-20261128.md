@@ -1,5 +1,7 @@
 # P1 fast loop and benchmark-worker priority (operational)
 
+> **Current policy:** [Intent 021](../intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+
 Status: founder-approved 2026-11-28 UTC. The durable authority is Antonina
 board issue `13mh3jxJbwPnB2hIZ9JdZx-blush` (chatgpt-operator,
 2026-11-28T04:31:50Z). This note records scheduling and experiment-process

@@ -19,7 +19,7 @@ from .p1_full464_controller import (
     PINS,
     STATUS,
     complete_per_truth,
-    evaluate,
+    evaluate_historical as evaluate,
     load_committed,
     sha256,
     valid_score,

@@ -1,5 +1,7 @@
 # Ivanka testing and improvement workflow (MiCall non-stealing baseline)
 
+> **Current policy:** [Intent 021](intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+
 **MiCall is frozen:** changing its base image or any clinical MiCall
 source to fix a bug, crash, timeout or bottleneck is forbidden.
 Investigate and document such problems but do not fix them in the

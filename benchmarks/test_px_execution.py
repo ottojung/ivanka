@@ -698,10 +698,8 @@ class IntegrationTests(unittest.TestCase):
         out = io.StringIO()
         with (patch.object(sys, "argv", argv),
               patch.object(exe, "checked_baseline", return_value=baseline),
-              patch.object(sched, "remap_registry",
-                           return_value=({"enabled": True}, "a" * 64)),
-              patch.object(exe.px_remap_dispatch.RemapDispatch, "_grant",
-                           return_value={"operator": "remap-owner"}),
+              patch.object(exe.px_remap_dispatch.RemapDispatch, "ready",
+                           return_value=True),
               redirect_stdout(out)):
             self.assertEqual(exe.main(), 0)
         self.assertEqual(json.loads(out.getvalue()),

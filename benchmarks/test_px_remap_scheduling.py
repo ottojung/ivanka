@@ -90,6 +90,19 @@ class DispatchWiringTests(unittest.TestCase):
                                                global_stop_path=stop),
                              ["global_stop_armed"])
 
+    def test_ready_detects_explicit_r002_only_grant(self):
+        self.grant["aliases"] = ["R002"]
+        service = self._dispatch()
+        enabled = patch.object(sched, "remap_registry",
+                               return_value=({"enabled": True}, "a" * 64))
+        with enabled:
+            self.assertTrue(service.ready())
+        self.grant["aliases"] = ["R001"]
+        self.grant["expires_at_utc"] = 500  # expired grant is not authorized
+        service = self._dispatch()
+        with enabled:
+            self.assertFalse(service.ready())
+
     @unittest.skipUnless(R001_RECEIPT.is_file(), "R001 receipt not present")
     def test_genuine_r001_import_is_byte_exact_and_non_overwriting(self):
         arm = {

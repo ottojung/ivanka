@@ -149,6 +149,23 @@ class SupervisorTests(unittest.TestCase):
         with self.assertRaisesRegex(sup.HandoffRequired, "proof"):
             sup.make_handoff(self.px, registry, "skesa")
 
+    def test_remap_only_start_when_no_ordinary_handoff(self):
+        registry = self.registry(tools=TOOLS)
+        calls = []
+        supervisor = self.supervisor(self.fake_runner(calls), registry)
+        plan = sched.build_plan(registry, self.source(), self.px)
+        arm = dict(plan["pending"][0], tool_id=sched.REMAP_TOOL_ID, alias="R001")
+
+        def remap_runner(arm, case, *, global_stop_path):
+            return {"outcome": "success"}
+
+        remap_runner.ready = lambda: True
+        supervisor.remap_runner = remap_runner
+        with patch.object(sched, "resume", return_value=[arm]):
+            result = supervisor.start(armed=True)
+        self.assertTrue(any(c.startswith("micall-remap-")
+                            for c in result["completed"]))
+
     def test_image_receipt_alone_cannot_assert_tests_passed(self):
         registry = self.registry()
         data = json.loads(registry.read_text())

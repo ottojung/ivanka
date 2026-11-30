@@ -7,9 +7,11 @@ heartbeat and a bounded process tree, and records immutable evidence of any
 action it takes. It never signals a PID, never chooses a container by name or
 listing order, and never writes a benchmark receipt.
 """
+import fcntl
 import json
 import math
 import os
+import stat
 import time
 from pathlib import Path
 
@@ -805,6 +807,45 @@ def watch(root, worker, **kwargs):
         nap(interval)
 
 
+def _reconcile_stale_pilots(root, stale, *, storage_conf, graphroot, env):
+    """Close only observed-stale exact pilot leases whose resources are absent.
+
+    The worker lock excludes a controller in startup, execution or teardown.
+    Recheck the journal under that lock, then reuse the store-verified absence
+    reconciliation. Never recover an unbound lease or a process-group build.
+    """
+    if not stale:
+        return
+    path = Path(root) / ".global-worker.lock"
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+        with os.fdopen(fd, "r+") as lock:
+            info = os.fstat(lock.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                return
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            current = path.stat(follow_symlinks=False)
+            if (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
+                return
+            active = {key: event for key, event in lease.latest(lease.events(root)).items()
+                      if event.get("state") not in lease.CLOSED}
+            if set(active) != set(stale):
+                return
+            for key, event in active.items():
+                cid = event.get("cid")
+                if (event.get("state") != "active" or event.get("mode") != "pilot"
+                        or not isinstance(cid, str) or not binding.CID.fullmatch(cid)
+                        or cid != stale[key]):
+                    return
+            pinned = pin_env(env, storage_conf=storage_conf)
+            verify_namespace(pinned, graphroot)
+            lease.reconcile(root, pinned)
+    except (OSError, ValueError, TypeError, GuardExceeded):
+        # No fresh proof means no recovery. Readiness stays withdrawn and the
+        # next watchdog tick repeats the ordinary fail-closed observation.
+        return
+
+
 def supervise(root, *, storage_conf, graphroot, env=None, stop_path=None,
               ticks=None, sleep=None, interval=DEFAULT_INTERVAL, **kwargs):
     """Permanent service loop: discover and observe every active lease.
@@ -821,13 +862,23 @@ def supervise(root, *, storage_conf, graphroot, env=None, stop_path=None,
     while ticks is None or count < ticks:
         workers = discover_workers(root)
         failed = False
+        stale = {}
         for worker in workers:
             try:
                 check_once(root, worker, storage_conf=storage_conf,
                            graphroot=graphroot, env=env,
                            namespace_cache=namespace_cache, **kwargs)
-            except GuardExceeded:
+            except GuardExceeded as exc:
                 failed = True
+                if exc.reason in ("heartbeat_stale", "heartbeat_missing"):
+                    cid = (getattr(exc, "watchdog_result", None) or {}).get("cid")
+                    if (isinstance(cid, str) and binding.CID.fullmatch(cid)
+                            and teardown.valid_proof(exc.teardown, cid)
+                            and exc.teardown.get("method") == "exact_cid_inspect"):
+                        stale[worker] = cid
+        if stale:
+            _reconcile_stale_pilots(root, stale, storage_conf=storage_conf,
+                                    graphroot=graphroot, env=env)
         if not workers and not failed:
             # Idle watchdogs keep advertising readiness so restart churn
             # cannot make the record stale. An observer that just failed

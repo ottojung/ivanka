@@ -22,6 +22,10 @@ receipt, checkpoint, handoff or registry was edited by the agent.
   written or tampered handoff skips just that tool; unrelated runnable tools
   keep going. A stale checkpoint from another plan is treated as a hint and
   ignored, because receipts are the resume authority.
+- `px_execution --check-ready` (used by the s6 service before `start()`) now
+  accepts any independently runnable tool, including an enabled/authorized
+  remap arm, instead of requiring every certified handoff. This matches the
+  supervisor's per-tool filtering after every restart.
 - Bounded remap deferral/backfill and physical-first plan identity are
   preserved.
 
@@ -57,8 +61,10 @@ With this patch staged, regenerate the control identity manifest and constant:
 
 - `benchmarks/assembler_bench/px_supervisor.py`:
   `8646477905b73b9b95433c7475cbeca77ebc7e4d52022bd59d755c6178c29332`
+- `benchmarks/assembler_bench/px_execution.py`:
+  `6f6620162ee1322d521cc1c6da1d777773da070e63e11683cc74c8f994ca45e4`
 - resulting `px_control_identity.json` SHA-256:
-  `fcb2f28e9f29111502d0e2cb558f2d528f9d18c7c8e45a13e2450b4bb67d5090`
+  `69bc72f2d31031d02063f6fb7b224a7ad25c6f556e16f15a1b84e1567383cd70`
 - `CONTROL_IDENTITY_SHA256` in `px_guard_source.py` must be set to that value.
 - `CONTROL_GUARD_SOURCE_SHA256` is unchanged
   (`340eefe8a457d78d664eb9d2a9cdef94dc4595945a41360b65660984311cc86c`).

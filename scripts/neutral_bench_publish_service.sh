@@ -82,6 +82,7 @@ while :; do
     # to the neutral publisher. An unavailable inventory never blocks an
     # ordinary publication of already verified measurements.
     PX_IDENTITY_ARGS=""
+    PX_IDENTITY_FLAG=""
     IDENTITY_INVENTORY="$R/comparator-services/px-identity-inventory.json"
     if [ -f "$PX_STORAGE_CONF" ] && [ -f "$PX_REGISTRY" ] &&
        [ -d "$PX_ROOT/receipts" ]; then
@@ -90,6 +91,7 @@ while :; do
            --registry "$PX_REGISTRY" --storage-conf "$PX_STORAGE_CONF" \
            --receipts "$PX_ROOT/receipts" --output "$IDENTITY_INVENTORY"; then
         PX_IDENTITY_ARGS="--identity-preflight $IDENTITY_INVENTORY --identity-receipts $PX_ROOT/receipts"
+        PX_IDENTITY_FLAG="--px-identity-inventory $IDENTITY_INVENTORY"
       else
         echo "PX_IDENTITY_INVENTORY_UNAVAILABLE $(date -u +%FT%TZ)"
       fi
@@ -110,7 +112,7 @@ while :; do
       --site "$WEB/site/bench" \
       --synthetic "$R/phase-synthetic464" \
       --synthetic-data /workspace/ivanka-synthetic-abundance15-464-20261117 \
-      --synthetic-runner "$SYN_SOURCE" \
+      --synthetic-runner "$SYN_SOURCE" $PX_IDENTITY_FLAG \
       --real "$R/phase-real198" --real-data /workspace/denovo-example-io-1 \
       --runner "$R/comparators-real-source" \
       --attestation "$R/minimal-images-attestation-v2.json" \

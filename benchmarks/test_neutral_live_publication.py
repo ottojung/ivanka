@@ -142,6 +142,7 @@ class NeutralLivePublicationTests(unittest.TestCase):
         self.assertIn("site/bench/data/container-image-ids.json", script)
         self.assertIn("PX_IDENTITY_INVENTORY_UNAVAILABLE", script)
         self.assertIn("export PX_STORAGE_CONF", script)
+        self.assertIn("--px-identity-inventory $IDENTITY_INVENTORY", script)
 
 
 if __name__ == "__main__":

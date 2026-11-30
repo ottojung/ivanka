@@ -160,7 +160,7 @@ def monotone(prior,current):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None):
     site=Path(site)
     when=frozen_date(synth)
     generated=current(synth,physical,data,runner,attestation,images,when,
@@ -195,6 +195,14 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             if legacy_measurement(sample, run.get("cohort")):
                 raise ValueError("legacy remap R001 observation is not publishable")
     generated,_=merge_evidence(generated,evidence)
+    if remap_registry is not None:
+        if remap_root is None:
+            raise ValueError("remap receipt root is required with its registry")
+        from .remap_cohort_publication import prepare_remap_report
+        generated, proof = prepare_remap_report(
+            report=generated, root=remap_root, registry=remap_registry)
+        print("REMAP_PUBLICATION_PROOF " + json.dumps(proof, sort_keys=True),
+              flush=True)
     if include_workload:
         generated["workload"]=worker_snapshot(synth,physical,images,
             order=cohort_order,
@@ -267,6 +275,8 @@ def main():
     parser.add_argument("--synthetic-data",type=Path)
     parser.add_argument("--synthetic-runner",type=Path)
     parser.add_argument("--px-identity-inventory",type=Path)
+    parser.add_argument("--remap-root", type=Path)
+    parser.add_argument("--remap-registry", type=Path)
     # Exact coverage is already carried inside verified case diagnostics.
     # These legacy flags are accepted so the long-running service CLI remains
     # compatible; they never add or replace a measurement.
@@ -285,7 +295,8 @@ def main():
            cohort_order=tuple(args.cohort_order.split(",")),
            resources=args.resources,real_retries=args.real_retries,
            synthetic_data=args.synthetic_data,
-           synthetic_runner=args.synthetic_runner,px_images=px_images)
+           synthetic_runner=args.synthetic_runner,px_images=px_images,
+           remap_root=args.remap_root,remap_registry=args.remap_registry)
 
 
 if __name__=="__main__":

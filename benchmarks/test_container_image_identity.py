@@ -46,7 +46,7 @@ def runs():
 def build_evidence(root, *, tool="fresh", bound=UNKNOWN, local_id=LOCAL):
     """Write a genuine receipt, registry candidate and read-only ID inventory."""
     receipts = Path(root) / "receipts"
-    receipts.mkdir()
+    receipts.mkdir(parents=True, exist_ok=True)
     path = receipts / ("image-" + tool + ".json")
     path.write_text(json.dumps({
         "schema": ident.RECEIPT_SCHEMA, "tool_id": tool,
@@ -331,6 +331,48 @@ class ContainerImageIdentityTests(unittest.TestCase):
             self.assertEqual(measured["identities"][UNKNOWN]["container_image_id"],
                              LOCAL)
             self.assertEqual(ident.check(measured), 4)
+
+    def test_shared_verified_digest_adds_build_entry_for_each_tool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = build_evidence(Path(tmp) / "a", tool="tool-a",
+                                   bound=MANIFEST, local_id=LOCAL)
+            second = build_evidence(Path(tmp) / "b", tool="tool-b",
+                                    bound=MANIFEST, local_id=LOCAL)
+            doc = document()  # MANIFEST is already a verified identity.
+            once = ident.refresh(doc, preflight=first[2],
+                                 inventory_sha256=first[3], registry=first[1],
+                                 receipts=first[0])
+            twice = ident.refresh(once, preflight=second[2],
+                                  inventory_sha256=second[3],
+                                  registry=second[1], receipts=second[0])
+            self.assertIn("tool-a", twice["builds"])
+            self.assertIn("tool-b", twice["builds"])
+            self.assertEqual(twice["identities"][MANIFEST],
+                             doc["identities"][MANIFEST])
+            self.assertEqual(ident.check(twice), 2)
+            measured = ident.refresh(twice, preflight=second[2],
+                                     inventory_sha256=second[3],
+                                     registry=second[1], receipts=second[0],
+                                     measured=("tool-b",))
+            self.assertIn("tool-a", measured["builds"])
+            self.assertNotIn("tool-b", measured["builds"])
+
+    def test_attested_evidence_preserved_when_local_id_is_reverified(self):
+        doc = document()
+        doc["identities"][LEGACY] = {
+            "container_image_id": LEGACY, "status": "verified",
+            "method": ident.ATTESTED, "evidence": "historical-attestation"}
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt = build_evidence(tmp, tool="fresh", bound=LEGACY,
+                                     local_id=LEGACY)
+            updated = ident.refresh(doc, preflight=receipt[2],
+                                    inventory_sha256=receipt[3],
+                                    registry=receipt[1], receipts=receipt[0])
+            self.assertEqual(updated["identities"][LEGACY],
+                             doc["identities"][LEGACY])
+            self.assertEqual(updated["builds"]["fresh"]["container_image_id"],
+                             LEGACY)
+            self.assertEqual(ident.check(updated), 2)
 
     def test_real_registry_shape_and_adapter_conflict(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1221,10 +1221,11 @@ def _prepare_case_dir(destination):
     return destination
 
 
-def stage_physical_canary(destination, spec):
+def stage_physical_canary(out, case_id, spec):
     """Stage attested physical reads into the same reference-blind contract."""
     r042 = spec["r042"]
-    target = _prepare_case_dir(destination)
+    # The result directory must remain absent until run_case prepares it.
+    target = _prepare_case_dir(Path(out) / "physical-inputs" / case_id)
     (target / "reads").mkdir()
     staged = {}
     for key, name in (("r1_sha256", "R1.fastq.gz"), ("r2_sha256", "R2.fastq.gz")):
@@ -1686,7 +1687,7 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         if physical:
             spec, _ = load_pinned_json(
                 canary["spec_path"], PINS_V2["physical_spec"], label="physical spec")
-            case_dir, hashes = stage_physical_canary(out / case_id, spec)
+            case_dir, hashes = stage_physical_canary(out, case_id, spec)
         else:
             case_dir = Path(args.data) / case_id
             hashes = case_hashes[case_id]

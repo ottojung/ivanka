@@ -15,7 +15,9 @@ class LauncherHandleTests(unittest.TestCase):
             root = Path(tmp)
             case = root / "case"
             case.mkdir()
-            hashes = {"reads/R1.fastq.gz": "a" * 64}
+            hashes = {"reads/R1.fastq.gz": "a" * 64,
+                      "reads/R2.fastq.gz": "b" * 64,
+                      "hidden-truth/haplotypes.fasta": "c" * 64}
             (case / "manifest.json").write_text(json.dumps({
                 "sha256": hashes, "score_model_revision": 2,
                 "hidden_truth_file": "hidden-truth/haplotypes.fasta"}))

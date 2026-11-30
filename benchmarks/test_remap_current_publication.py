@@ -47,5 +47,5 @@ class CurrentPublicationTests(unittest.TestCase):
                                      remap_registry=attestation)
             self.assertFalse(changed)
             fold.assert_called_once_with(report=generated, root=root,
-                                         registry=attestation)
+                                         registry=attestation, public_evidence={"assemblers": []})
             self.assertEqual(json.loads((data / "runs.json").read_text()), previous)

@@ -298,17 +298,13 @@ def _score_synthetic(output_dir, *, truth_manifest, truth_fasta,
     if expected_truth_sha256 and _require_sha256(expected_truth_sha256, "expected truth") != pinned:
         raise ValueError("synthetic expected truth hash mismatch")
     seqs = _final_max_sequences(output_dir)
-    if seqs:
-        from benchmarks.expanded.score import score_sequences
+    # The canonical scorer assigns zero to each abundant truth for empty MAX.
+    from benchmarks.expanded.score import score_sequences
 
-        scored = score_sequences(manifest, truth_path, seqs)
-        score = float(scored["score"])
-        per_truth = scored.get("per_truth") or {}
-        reference_count = int(scored.get("reference_count") or len(per_truth) or 0)
-    else:
-        score = 0.0
-        per_truth = {}
-        reference_count = 0
+    scored = score_sequences(manifest, truth_path, seqs)
+    score = float(scored["score"])
+    per_truth = scored["per_truth"]
+    reference_count = scored["reference_count"]
     return {
         "schema": SCORING_SCHEMA,
         "method": SYNTHETIC_SCORING_METHOD,

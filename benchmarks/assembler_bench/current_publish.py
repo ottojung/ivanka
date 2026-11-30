@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -159,7 +160,7 @@ def monotone(prior,current):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None):
     site=Path(site)
     when=frozen_date(synth)
     generated=current(synth,physical,data,runner,attestation,images,when,
@@ -196,7 +197,10 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     generated,_=merge_evidence(generated,evidence)
     if include_workload:
         generated["workload"]=worker_snapshot(synth,physical,images,
-                                             order=cohort_order)
+            order=cohort_order,
+            storage_conf=os.environ.get("PX_STORAGE_CONF"),
+            cohort_roots={"synthetic":synthetic_data,"real":data},
+            px_images=px_images)
     target=site/"data/runs.json"
     old=json.loads(target.read_text())
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
@@ -262,6 +266,7 @@ def main():
     parser.add_argument("--real-retries",type=Path)
     parser.add_argument("--synthetic-data",type=Path)
     parser.add_argument("--synthetic-runner",type=Path)
+    parser.add_argument("--px-identity-inventory",type=Path)
     # Exact coverage is already carried inside verified case diagnostics.
     # These legacy flags are accepted so the long-running service CLI remains
     # compatible; they never add or replace a measurement.
@@ -269,13 +274,18 @@ def main():
     parser.add_argument("--exact-synthetic",type=Path)
     args=parser.parse_args()
     images=json.loads(Path(args.images).read_text())
+    px_images=None
+    if args.px_identity_inventory:
+        inventory=json.loads(Path(args.px_identity_inventory).read_text())
+        px_images={tool:item["local_id"]
+                   for tool,item in inventory["images"].items()}
     update(args.site,args.synthetic,args.real,args.real_data,args.runner,
            args.attestation,images,args.physical_witness,args.physical_attestation,
            migrate=args.migrate,include_workload=args.with_activity,
            cohort_order=tuple(args.cohort_order.split(",")),
            resources=args.resources,real_retries=args.real_retries,
            synthetic_data=args.synthetic_data,
-           synthetic_runner=args.synthetic_runner)
+           synthetic_runner=args.synthetic_runner,px_images=px_images)
 
 
 if __name__=="__main__":

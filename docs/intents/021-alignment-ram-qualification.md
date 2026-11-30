@@ -34,10 +34,11 @@ P3 fixes missing/failed comparator measurements without rewriting history.
 Use consistently scoped, provenance-bound whole-container sampled process-tree
 RSS until a better common measure is validated. Do not mix launcher-only
 RSS or incomparable methods, do not invent missing observations, and do
-not claim sampled RSS is an exact peak or hard kernel limit. Retain historical
-timing receipts, but stop comparative runtime measurement and runtime
-optimization work for Ivanka development. Operational timeouts/liveness
-remain safety controls, not quality metrics. Do not optimize or alter MiCall.
+not claim sampled RSS is an exact peak or hard kernel limit. Retain existing timing instrumentation, collection, publication and historical
+receipts unchanged. Runtime is diagnostic only: never use it for qualification
+or optimize it as an Ivanka development objective. Do not remove timers or
+spend effort on their removal. Operational timeouts/liveness remain safety
+controls, not quality metrics. Do not optimize or alter MiCall.
 Future theoretical work will investigate asymptotic bounds, not timing gates.
 
 PX and remap remain neutral public benchmark methods, not extra private

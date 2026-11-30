@@ -758,4 +758,9 @@ def _refresh_progress(run):
     run.setdefault("tool_progress", {})[TOOL_ID] = {
         "expected": expected, "finished": finished, "failed": failed,
     }
+    for entry in run.get("roster", []):
+        if entry.get("id") == TOOL_ID:
+            entry["status"] = ("measured" if finished > failed else
+                               "failed" if failed else "pending")
+            break
     run["dominance_matrix"] = public_matrix(run)

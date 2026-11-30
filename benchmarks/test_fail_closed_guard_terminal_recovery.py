@@ -1,0 +1,185 @@
+"""Canonical regressions for safe owner-bound terminal STOP recovery.
+
+No live host mutation: every case runs in a private temporary PX root.
+"""
+import fcntl
+import hashlib
+import json
+import os
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from assembler_bench import px_supervisor, px_terminal_recovery
+from fail_closed_guard import lease, terminal
+from fail_closed_guard.errors import GuardExceeded
+
+OWNER = "agent-terminal-owner"
+CID = "a" * 64
+
+
+class TerminalRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="guard-terminal-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.stop = self.root / "STOP"
+        self.stop.write_text(OWNER + "\n")
+        self.record = terminal.arm(self.root, OWNER, slot="p1-0454")
+        self.nonce = self.record["nonce"]
+
+    def audits(self):
+        return [event for event in lease.events(self.root)
+                if event.get("event") == terminal.AUDIT_EVENT]
+
+    def finish(self, outcome="failure", reason="precreated_output"):
+        terminal.terminal(self.root, self.nonce, outcome, reason=reason)
+
+    def test_arm_binds_exact_owner_and_one_current_record(self):
+        self.assertEqual(self.stop.read_text().strip(), OWNER)
+        paths = [p for p in (self.root / "state" / "terminal").glob("*.json")
+                 if p.name != "current.json"]
+        self.assertEqual(len(paths), 1)
+        self.assertEqual(json.loads(paths[0].read_bytes())["nonce"], self.nonce)
+        self.assertEqual(terminal.current(self.root)["nonce"], self.nonce)
+        self.assertEqual(self.record["stop_sha256"], hashlib.sha256(
+            self.stop.read_bytes()).hexdigest())
+        self.assertEqual(stat.S_IMODE(paths[0].stat().st_mode), 0o600)
+        self.assertEqual(len(terminal.records(self.root)), 1)
+
+    def test_outcome_completes_same_record_only_once(self):
+        self.finish()
+        self.finish()  # identical replay is idempotent
+        self.assertEqual(len(terminal.records(self.root)), 1)
+        self.assertEqual(terminal.read(self.root, self.nonce)["outcome"],
+                         "failure")
+        with self.assertRaises(GuardExceeded):
+            terminal.terminal(self.root, self.nonce, "success")
+
+    def test_foreign_owner_stop_fails_closed(self):
+        self.stop.write_text("someone-else\n")
+        self.finish()
+        with self.assertRaises(GuardExceeded) as caught:
+            terminal.consume(self.root, self.nonce)
+        self.assertEqual(caught.exception.reason, "stop_owner_unauthorized")
+        self.assertTrue(self.stop.is_file())
+        self.assertEqual(self.audits(), [])
+
+    def test_active_lease_defers_and_preserves_stop(self):
+        lease.acquire(self.root, "live", "pilot", cid=CID, owner=OWNER)
+        self.finish()
+        with self.assertRaises(GuardExceeded) as caught:
+            terminal.consume(self.root, self.nonce)
+        self.assertEqual(caught.exception.reason, "lease_active")
+        self.assertTrue(self.stop.is_file())
+        self.assertEqual(self.audits(), [])
+
+    def test_busy_lock_defers(self):
+        self.finish()
+        lock = self.root / ".global-worker.lock"
+        with lock.open("a+") as held:
+            fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+            with self.assertRaises(GuardExceeded) as caught:
+                terminal.consume(self.root, self.nonce)
+            fcntl.flock(held.fileno(), fcntl.LOCK_UN)
+        self.assertEqual(caught.exception.reason, "reservation_lock_busy")
+        self.assertTrue(self.stop.is_file())
+
+    def test_stale_record_cannot_retire_newer_same_owner_reservation(self):
+        self.finish()
+        newer = terminal.arm(self.root, OWNER, slot="p1-retry1")
+        terminal.terminal(self.root, newer["nonce"], "failure",
+                          reason="helper_copy")
+        self.assertEqual(terminal.current(self.root)["nonce"], newer["nonce"])
+        with self.assertRaises(GuardExceeded) as caught:
+            terminal.consume(self.root, self.nonce)
+        self.assertEqual(caught.exception.reason, "record_superseded")
+        self.assertTrue(self.stop.is_file())
+        terminal.consume(self.root, newer["nonce"])
+        self.assertFalse(self.stop.exists())
+
+    def test_recovery_writes_private_backup_and_one_audit(self):
+        self.finish()
+        audit = terminal.consume(self.root, self.nonce)
+        self.assertEqual(audit["status"], "recovered")
+        self.assertEqual(audit["event"], terminal.AUDIT_EVENT)
+        backup = terminal._dir(self.root) / ("STOP." + self.nonce + ".bak")
+        self.assertEqual(backup.read_bytes(), (OWNER + "\n").encode())
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+        self.assertFalse(self.stop.exists())
+        self.assertEqual(len(self.audits()), 1)
+
+    def test_restart_after_backup_before_audit_resumes(self):
+        self.finish()
+        backup = terminal._dir(self.root) / ("STOP." + self.nonce + ".bak")
+        fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(self.stop.read_bytes())
+        self.assertEqual(terminal.consume(self.root, self.nonce)["event"],
+                         terminal.AUDIT_EVENT)
+        self.assertFalse(self.stop.exists())
+        self.assertEqual(len(self.audits()), 1)
+
+    def test_restart_after_audit_before_unlink_resumes(self):
+        self.finish()
+        backup = terminal._dir(self.root) / ("STOP." + self.nonce + ".bak")
+        fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(self.stop.read_bytes())
+        lease.append(self.root, {"schema": lease.SCHEMA,
+                                 "event": terminal.AUDIT_EVENT,
+                                 "owner": OWNER, "nonce": self.nonce,
+                                 "stop_sha256": self.record["stop_sha256"]})
+        self.assertEqual(terminal.consume(self.root, self.nonce)["status"],
+                         "resumed")
+        self.assertFalse(self.stop.exists())
+        self.assertEqual(len(self.audits()), 1)
+
+    def test_replay_after_retirement_is_noop(self):
+        self.finish()
+        terminal.consume(self.root, self.nonce)
+        self.assertEqual(terminal.consume(self.root, self.nonce)["status"],
+                         "absent")
+        self.assertEqual(len(self.audits()), 1)
+
+    def test_consume_all_defers_blocked_then_recovers(self):
+        lease.acquire(self.root, "live", "pilot", cid=CID, owner=OWNER)
+        self.finish()
+        self.assertEqual(terminal.consume_all(self.root), [
+            {"slot": "p1-0454", "status": "deferred", "reason": "lease_active"}])
+        lease.release(self.root, "live", owner=OWNER, cid=CID)
+        self.assertEqual(terminal.consume_all(self.root)[0]["status"],
+                         "recovered")
+        self.assertFalse(self.stop.exists())
+
+    def test_supervisor_reuses_the_one_shared_consumer(self):
+        with tempfile.TemporaryDirectory(prefix="px-terminal-hook-") as tmp:
+            root = Path(tmp)
+            baseline = root / "baseline.json"
+            baseline.write_text(json.dumps({}))
+            source = type("Source", (), {"case": lambda self, c, a: None})()
+            supervisor = px_supervisor.BackgroundSupervisor(
+                root / "registry.json", baseline, source, root,
+                runner=lambda *a, **k: None)
+
+            def one_arm(plan_, pending):
+                yield {"cohort": "synthetic", "tool_id": "minia",
+                       "alias": "PX-A", "input_sha256": "c" * 64}
+
+            with patch.object(px_supervisor.sched, "build_plan",
+                              return_value={"tools": ["minia"], "pending": []}), \
+                    patch.object(px_supervisor.sched, "resume", return_value=[]), \
+                    patch.object(px_supervisor, "balanced_pending", one_arm), \
+                    patch.object(px_supervisor, "verify_handoff",
+                                 return_value=True), \
+                    patch.object(px_supervisor.BackgroundSupervisor, "_run_arm",
+                                 return_value="success"), \
+                    patch.object(px_terminal_recovery, "consume_records") as hook:
+                supervisor.start(armed=True)
+            self.assertEqual(hook.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,51 @@
+{
+  "duplicate_headers_every_100": true,
+  "environment": "Python 3 lib2to3 translation of exact pinned Python 2 source; independent native container pilot required",
+  "fixture_seed": 927,
+  "inputs": {
+    "R1.fastq": "bf41adb60572d79db5331b47c73ce28aefac587d99652fc300f6bacbdfc28c49",
+    "R2.fastq": "9979c8baefff3303db829fcbb8b9d788870e8145f2bf97e1afe068d01f157b0a"
+  },
+  "missing_mate": {
+    "original_exit": 1,
+    "patched_exit": 1
+  },
+  "original_source_sha256": "d242f995f6182ea3d4330b031b5912414008311f26d1dd7cacbe49162226f030",
+  "output_equivalence": {
+    "1": {
+      "byte_identical": true,
+      "file_hash_map_sha256": "c81c2a50685b51c3f628f06485bd281e46bb3982443a760666d4ca1fe981d1b5",
+      "files": 2,
+      "total_records": 40000
+    },
+    "23": {
+      "byte_identical": true,
+      "file_hash_map_sha256": "ad41b1ae53c0dce3a2c3e8c105bbe1ff63c6165b127cfb4a8904f2d20f59890f",
+      "files": 46,
+      "total_records": 40000
+    },
+    "7": {
+      "byte_identical": true,
+      "file_hash_map_sha256": "2e32f4daedd7eac67f3a6bc6334892ea212ad98e6aff7118ddbefc5685406775",
+      "files": 14,
+      "total_records": 40000
+    },
+    "single": {
+      "byte_identical": true,
+      "file_hash_map_sha256": "a89dd412c5b06d07b9acb72b4457ce5e6311f91a504b034fc456c5cb3aa99503",
+      "files": 7,
+      "total_records": 20000
+    }
+  },
+  "patch_sha256": "d5067176f6b33f74ab368939d937851193ad704a88c94996689b170b2ebb398a",
+  "patched_source_sha256": "d7c9deb121515c1862baa30642ea95341548d6eaa7656c895cf5627ef3b7a34e",
+  "qualification_effect": "none",
+  "read_length": 125,
+  "read_pairs": 20000,
+  "rss": {
+    "original": 39000,
+    "patched": 14456
+  },
+  "schema": "ivanka.px.savage-splitter-development.v1",
+  "upstream_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+}

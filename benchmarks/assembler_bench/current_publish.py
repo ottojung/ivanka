@@ -4,6 +4,7 @@ from datetime import datetime,timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -196,7 +197,9 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     generated,_=merge_evidence(generated,evidence)
     if include_workload:
         generated["workload"]=worker_snapshot(synth,physical,images,
-                                             order=cohort_order)
+            order=cohort_order,
+            storage_conf=os.environ.get("PX_STORAGE_CONF"),
+            cohort_roots={"synthetic":synthetic_data,"real":data})
     target=site/"data/runs.json"
     old=json.loads(target.read_text())
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA

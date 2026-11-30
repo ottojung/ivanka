@@ -1,11 +1,13 @@
 """Inert proofs of the source-attested PX executable integration."""
 import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -661,6 +663,49 @@ class IntegrationTests(unittest.TestCase):
              "--registry", str(path), "--root", str(self.px), "--check-ready"],
             capture_output=True, text=True, env=env, check=False)
         self.assertEqual(result.returncode, 1)
+
+    def test_service_readiness_accepts_one_certified_tool(self):
+        """The exact s6 --check-ready --check-admission command must proceed."""
+        registry = self.promoted_registry()
+        data = json.loads(registry.read_text())
+        baseline = {"schema": "ivanka.exploratory.storage-baseline.v1",
+                    "root": str(self.px.resolve()),
+                    "image_store": data["policy"]["dedicated_image_store_root"],
+                    "workspace": "/workspace", "active_job": None,
+                    "frozen_manifest_sha256":
+                        data["policy"]["frozen_seven_manifest_sha256"]}
+        bpath = write_json(self.px / "budget-baseline.json", baseline)
+        data["storage_baseline_sha256"] = sha(bpath)
+        registry = write_json(self.root / "one-handoff-registry.json", data)
+        # Only skesa is certified; minia's partial handoff must not stop service.
+        sup.make_handoff(self.px, registry, "skesa")
+        argv = ["px_execution", "--registry", str(registry), "--root",
+                str(self.px), "--check-ready", "--check-admission"]
+        out = io.StringIO()
+        with (patch.object(sys, "argv", argv),
+              patch.object(exe.sched, "admit_arm", return_value={}) as admit,
+              redirect_stdout(out)):
+            self.assertEqual(exe.main(), 0)
+        admit.assert_called_once()
+        self.assertEqual(json.loads(out.getvalue()),
+                         {"ready": ["skesa"], "remap_ready": False})
+
+    def test_check_ready_accepts_authorized_remap_without_px_handoffs(self):
+        registry = self.promoted_registry()
+        baseline = write_json(self.px / "budget-baseline.json", {"test": True})
+        argv = ["px_execution", "--registry", str(registry), "--root",
+                str(self.px), "--check-ready"]
+        out = io.StringIO()
+        with (patch.object(sys, "argv", argv),
+              patch.object(exe, "checked_baseline", return_value=baseline),
+              patch.object(sched, "remap_registry",
+                           return_value=({"enabled": True}, "a" * 64)),
+              patch.object(exe.px_remap_dispatch.RemapDispatch, "_grant",
+                           return_value={"operator": "remap-owner"}),
+              redirect_stdout(out)):
+            self.assertEqual(exe.main(), 0)
+        self.assertEqual(json.loads(out.getvalue()),
+                         {"ready": [], "remap_ready": True})
 
     def test_check_admission_requires_disk_headroom_before_handoffs(self):
         registry = self.promoted_registry()

@@ -550,10 +550,18 @@ def main():
                 return 1
         tools = [name for name in exploratory_policy.EXPERIMENTAL
                  if exploratory_policy.eligible(data, name)]
-        if not tools or not all(sup.verify_handoff(args.root, args.registry, name)
-                                for name in tools):
+        # The s6 service calls this before start(). Require at least one
+        # independently runnable option, not every certified tool: a partial
+        # handoff or a newly enabled remap grant must not stop peers.
+        runnable = [name for name in tools
+                    if sup.verify_handoff(args.root, args.registry, name)]
+        remap_grant = args.remap_grant or (args.root / "remap-grant.json")
+        remap_ready = px_remap_dispatch.RemapDispatch(
+            args.root, grant_path=remap_grant).ready()
+        if not runnable and not remap_ready:
             return 1
-        print(json.dumps({"ready": tools}, sort_keys=True))
+        print(json.dumps({"ready": runnable, "remap_ready": remap_ready},
+                         sort_keys=True))
         return 0
     modes = sum(bool(item) for item in (args.plan, args.supervise, args.reconcile))
     if modes != 1:

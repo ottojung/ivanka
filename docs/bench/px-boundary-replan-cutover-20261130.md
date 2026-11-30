@@ -12,17 +12,24 @@ receipt, checkpoint, handoff or registry was edited by the agent.
   priority tie-break. A 65/662 Unicycler or a zero-terminal SAVAGE/remap can no
   longer be overtaken by a 140/662 peer with a smaller single-cohort fraction.
 - `eligibility_fingerprint` hashes only the small eligibility inputs (registry,
-  handoff JSON files, opt-in remap registry). It is checked after each arm; the
-  full plan is rebuilt **only when that digest changes**, never per arm.
-- `BackgroundSupervisor._boundary_replan` injects newly certified tools at the
-  next arm boundary. Only tool *additions* are adopted, so a revoked tool can
-  never invalidate checkpoint completed identities. The checkpoint is rewritten
-  under the adopted plan digest; no receipt or immutable artifact is touched.
+  handoff JSON files, opt-in remap registry). It is checked after each arm.
+- On an eligibility change the supervisor **returns `status: "replan"` before
+  dispatching another arm**. There is no in-memory queue surgery and no
+  checkpoint rewrite: the service restarts, rebuilds the plan from the current
+  registry/handoffs and resumes from verified receipts. Revoked or re-pinned
+  tools therefore cannot continue old queued arms.
+- Only tools with a currently certified handoff are dispatched. A partially
+  written or tampered handoff skips just that tool; unrelated runnable tools
+  keep going. A stale checkpoint from another plan is treated as a hint and
+  ignored, because receipts are the resume authority.
 - Bounded remap deferral/backfill and physical-first plan identity are
   preserved.
 
-Tests: `benchmarks/test_px_supervisor.py` 28 passed; cohort scheduler, retry
-authorization, disk admission, remap scheduling and guard source 71 passed.
+Tests: supervisor and cohort scheduler 48 passed; retry authorization, disk
+admission, remap scheduling and guard source 52 passed. Coverage includes a
+persisted checkpoint across a revoked-tool registry transition, a changed image
+pin skipping only that tool, and a late handoff returning `replan` after one
+arm.
 
 ## Observed deployed state (read-only)
 
@@ -49,9 +56,9 @@ Current main pins match all reviewed guard sources except `px_supervisor.py`.
 With this patch staged, regenerate the control identity manifest and constant:
 
 - `benchmarks/assembler_bench/px_supervisor.py`:
-  `cbd5fadb76361b0cfd7a10f3ab0f77dca7a83b3804b382f6f5a322569af127fc`
+  `8646477905b73b9b95433c7475cbeca77ebc7e4d52022bd59d755c6178c29332`
 - resulting `px_control_identity.json` SHA-256:
-  `9aa0f947a4287bea622095e01c6a5f8b72edb5d0b3bde72a62e9fe3c905c567f`
+  `fcb2f28e9f29111502d0e2cb558f2d528f9d18c7c8e45a13e2450b4bb67d5090`
 - `CONTROL_IDENTITY_SHA256` in `px_guard_source.py` must be set to that value.
 - `CONTROL_GUARD_SOURCE_SHA256` is unchanged
   (`340eefe8a457d78d664eb9d2a9cdef94dc4595945a41360b65660984311cc86c`).
@@ -61,7 +68,7 @@ verifies against the deployed control checkout, so updating pins before the
 checkout is staged breaks verification. Apply them only in the staged cutover
 checkout, then run `verify_control` and `verify-otto-commit`.
 
-## Cutover sequence (captain-owned)
+## Cutover sequence (captain-owned; coordinate with Aqwmg and eBjGy)
 
 1. Confirm STOP and exclusive worker lock; no arm in flight; record receipt
    index count and checkpoint digest. Do not retire STOP early.

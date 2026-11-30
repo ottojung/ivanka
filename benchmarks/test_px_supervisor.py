@@ -167,9 +167,12 @@ class SupervisorTests(unittest.TestCase):
         record = json.loads(path.read_text())
         record["agent"] = "someone-else"
         path.write_text(json.dumps(record))
-        with self.assertRaisesRegex(sup.HandoffRequired, "handoff"):
-            self.supervisor(self.fake_runner(calls), registry).start(armed=True)
-        self.assertEqual(calls, [])
+        # A tampered tool is skipped; unrelated certified tools still run.
+        result = self.supervisor(self.fake_runner(calls, stop_after=1),
+                                 registry).start(armed=True)
+        self.assertEqual(result["status"], "stopped")
+        self.assertTrue(calls)
+        self.assertTrue(all(not call.startswith("skesa-") for call in calls))
 
     def test_resume_skips_terminal_receipts_and_balances_tools(self):
         registry = self.registry()
@@ -408,58 +411,58 @@ class SupervisorTests(unittest.TestCase):
         sup.make_handoff(self.px, registry, "skesa")
         self.assertNotEqual(before, sup.eligibility_fingerprint(self.px, registry))
 
-    def test_newly_eligible_tool_joins_at_next_arm_boundary(self):
-        pending = sup._Pending([
-            {"tool_id": "minia", "cohort": "physical", "alias": "R001"}])
-        pending.remap_state = {}
-        order = sup.balanced_pending({"tools": ["minia"]}, pending)
-        first = next(order)
-        self.assertEqual(first["tool_id"], "minia")
-        pending.remap_state["feedback"] = (first, "success")
-        new = [{"tool_id": "savage-denovo", "cohort": cohort, "alias": str(i)}
-               for cohort in sched.COHORTS
-               for i in range(sched.EXPECTED_COUNTS[cohort])]
-        pending.remap_state["inject"] = new
-        self.assertEqual(next(order), new[0])
-        pending.remap_state["feedback"] = (new[0], "success")
-        second = next(order)
-        self.assertEqual((second["tool_id"], second["cohort"]),
-                         ("savage-denovo", "synthetic"))
-
-    def test_supervisor_replans_once_and_joins_new_tool_at_boundary(self):
+    def test_eligibility_change_returns_replan_before_next_arm(self):
         registry = self.registry(tools=TOOLS)
         self.handoff_all(registry)
         calls = []
-        supervisor = self.supervisor(self.fake_runner(calls, stop_after=2),
-                                     registry)
-        original_build = sched.build_plan
-        plans = []
+        inner = self.fake_runner(calls)
 
-        def build_plan(*args, **kwargs):
-            plan = original_build(*args, **kwargs)
-            plans.append(plan)
-            if len(plans) == 2:
-                plan = dict(plan)
-                plan["tools"] = list(plan["tools"]) + ["savage-denovo"]
-                extras = [dict(arm, tool_id="savage-denovo")
-                          for arm in plan["pending"]]
-                plan["pending"] = extras + plan["pending"]
-                plan["arm_identities"] = list(plan["arm_identities"]) + [
-                    dict(identity, tool_id="savage-denovo")
-                    for identity in plan["arm_identities"]]
-            return plan
+        def runner(arm, case, *, reserve_bytes):
+            report = inner(arm, case, reserve_bytes=reserve_bytes)
+            # A late handoff appears at the natural boundary after arm one.
+            write_json(self.px / "handoff" / "savage-denovo.json", {})
+            return report
 
-        fingerprints = iter(["fp0", "fp1", "fp1", "fp1"])
-        with patch.object(sched, "build_plan", side_effect=build_plan), \
-             patch.object(sup, "eligibility_fingerprint",
-                          side_effect=lambda *a: next(fingerprints)), \
-             patch.object(sup, "verify_handoff", return_value=True):
-            result = supervisor.start(armed=True)
-        # One fresh plan at the change, never a per-arm rehash.
-        self.assertEqual(len(plans), 2)
-        self.assertEqual(calls[0], "skesa-physical-PX-R001")
-        self.assertTrue(calls[1].startswith("savage-denovo-physical-PX-R"))
-        self.assertIn(calls[1], result["completed"])
+        result = self.supervisor(runner, registry).start(armed=True)
+        self.assertEqual(result["status"], "replan")
+        self.assertEqual(len(calls), 1)
+
+    def test_persisted_checkpoint_survives_registry_transition(self):
+        registry = self.registry(tools=TOOLS)
+        self.handoff_all(registry)
+        calls = []
+        self.supervisor(self.fake_runner(calls, stop_after=2),
+                        registry).start(armed=True)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(sched.checkpoint_path(self.px).is_file())
+        data = json.loads(registry.read_text())
+        item = next(c for c in data["candidates"] if c["id"] == "minia")
+        item.update(status="proposed", source_commit=None, image_sha256=None)
+        item.pop("image_evidence", None)
+        item.pop("pilot_evidence", None)
+        revoked = write_json(self.root / "revoked.json", data)
+        plan = sched.build_plan(revoked, self.source(), self.px)
+        # A stale checkpoint is ignored; receipts remain the resume authority.
+        pending = sched.resume(plan, self.px)
+        self.assertTrue(all(a["tool_id"] != "minia" for a in pending))
+        second = []
+        result = self.supervisor(self.fake_runner(second, stop_after=2),
+                                 revoked).start(armed=True)
+        self.assertEqual(result["status"], "stopped")
+        self.assertTrue(all("minia-" not in call for call in second))
+
+    def test_changed_image_handoff_skips_tool_but_keeps_peers(self):
+        registry = self.registry(tools=TOOLS)
+        self.handoff_all(registry)
+        handoff = json.loads((self.px / "handoff" / "skesa.json").read_text())
+        handoff["image_sha256"] = "f" * 64
+        write_json(self.px / "handoff" / "skesa.json", handoff)
+        calls = []
+        result = self.supervisor(self.fake_runner(calls, stop_after=2),
+                                 registry).start(armed=True)
+        self.assertEqual(result["status"], "stopped")
+        self.assertEqual(calls, ["minia-physical-PX-R001",
+                                 "minia-synthetic-PX-H001"])
 
     def test_admission_stop_prevents_any_dispatch(self):
         registry = self.registry()

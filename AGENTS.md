@@ -28,7 +28,7 @@ any frozen qualification or resource acceptance condition, except that Intent 01
 
 ## Required execution intents
 
-**All eighteen intent records are cumulative and binding. New requirements do
+**All twenty intent records are cumulative and binding. New requirements do
 not supersede the reference-blindness, dominant-sequence, original 198-sample
 Ψ qualification, provenance, or source-quality requirements.** See
 [the complete intent index](docs/intents/README.md).
@@ -113,6 +113,12 @@ descriptions of what the existing qualifying image already implements:
   Never query available space in benchmark execution or admission paths,
   including builds, retries and watchdogs. No minimum or reservation.
   Independent scratch cleanup and actual I/O error handling remain.
+- **[Intent 019: exactly two fast CI jobs](docs/intents/019-two-fast-ci-jobs.md).**
+  Only Rust and Python jobs; each strictly under 60 seconds on hosted CI,
+  including setup, lint and all tests. No shards or separate/aggregate jobs.
+- **[Intent 020: minimal canonical test suites](docs/intents/020-minimal-canonical-test-suites.md).**
+  All tests in canonical repository suites. Keep only necessary, fast
+  tests; no out-of-suite test invocations or disguised slow suites.
 - **[Intent 012: comprehensive diagnostics](docs/intents/012-assembler-diagnostic-metrics.md).**
   All assemblers must have comparable final MiCall quality, mapping,
   coverage/depth, contig structure, runtime/resource and failure metrics,

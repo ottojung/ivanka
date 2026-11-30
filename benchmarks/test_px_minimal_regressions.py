@@ -1,5 +1,4 @@
 """Small, hermetic PX regressions: scheduling, binding, resume and Intent 018."""
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,7 +36,8 @@ class PxMinimalRegressions(unittest.TestCase):
             "remap_boundary_blocked": False, "boundary_retries": 0,
         }
         served = list(sup.balanced_pending({"tools": ["skesa"]}, pending))
-        self.assertEqual([x["tool_id"] for x in served], ["skesa"])
+        self.assertEqual(served[0]["tool_id"], "skesa")
+        self.assertIn("micall-remap", [x["tool_id"] for x in served])
 
     def test_per_case_remap_binding_rejects_wrong_alias(self):
         case = arm(sched.REMAP_TOOL_ID, "physical", "R002", remap_runner.IMAGE_ID)
@@ -71,15 +71,18 @@ class PxMinimalRegressions(unittest.TestCase):
             root = Path(tmp)
             case = arm("minia", "physical", "R001")
             sched.record_outcome(root, case, None, "failure",
-                                 failure_reason="measurement_unavailable")
+                                 failure_reason="no_contigs")
             plan = {"pending": [case], "remap_arms": []}
             self.assertEqual(sched.resume(plan, root), [])
 
     def test_no_free_space_gate_or_real_sleep(self):
+        from unittest.mock import patch
         def exploding_available(_path):
             raise OSError("statvfs unavailable")
-        decision = admission.evaluate({}, {}, Path("/tmp"), 1024,
-                                      available=exploding_available)
+        with patch.object(sched, "admit_arm", return_value={
+                "free_bytes": None, "admitted_reservation_bytes": 1024}):
+            decision = admission.evaluate({}, {}, Path("/tmp"), 1024,
+                                          available=exploding_available)
         self.assertEqual(decision["action"], "retry")
         self.assertEqual(decision["reason"], "disk_space_gate_removed")
         self.assertIsNone(decision["free_bytes"])

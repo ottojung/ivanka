@@ -1,4 +1,4 @@
-use super::{circle, ranking, scoring::Statistics, tiling, Entry, Reads};
+use super::{circle, ranking, scoring::Statistics, tiling, trimming, Entry, Reads};
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 
@@ -25,49 +25,26 @@ pub(super) fn component(
 ) -> Vec<Entry> {
     let joined = ranking::junction(&statistics.depth[chosen], &statistics.spans[chosen]);
     let native = &contigs[chosen];
-    let repaired = if joined.is_some() {
-        None
-    } else {
-        circle::repair(native, &statistics.depth[chosen], reads)
-    };
-    let (sequence, depth): (&[u8], &[u32]) = match &repaired {
-        Some((seq, depths)) => (seq, depths),
-        None => (native, &statistics.depth[chosen]),
-    };
-    let header = format!(">ivanka_{}", chosen + 1);
-    if repaired.is_some() {
-        eprintln!("IVANKA_READ_BACKED_REOPENED_CYCLE len={}", sequence.len());
-    }
+    let repaired =
+        circle::repair_or_native(native, &statistics.depth[chosen], reads, joined.is_some());
+    let (sequence, depth): (&[u8], &[u32]) = repaired.as_ref().map_or(
+        (native.as_slice(), statistics.depth[chosen].as_slice()),
+        |(s, d)| (s.as_slice(), d.as_slice()),
+    );
     let trim = circle::terminal_prefix_trim(sequence, reads);
-    if trim > 0 {
-        eprintln!(
-            "IVANKA_READ_BACKED_TERMINAL_REDUNDANCY len={} trim={}",
-            sequence.len(),
-            trim
-        );
-    }
-    // The emitted len= must describe bases actually rendered, so shift the
-    // junction intervals by any read-unsupported terminal prefix trim before
-    // naming the piece. Island clipping and tiling remain the base rule.
-    let (sequence, depth): (&[u8], &[u32]) = if trim > 0 && trim < sequence.len() {
-        let depth_end = sequence.len().saturating_sub(super::K - 1);
-        (
-            &sequence[trim..],
-            &depth[trim.min(depth.len())..depth_end.min(depth.len())],
-        )
-    } else {
-        (sequence, depth)
-    };
+    let (sequence, depth) = trimming::terminal_prefix(sequence, depth, trim);
     ranking::pieces(joined, sequence.len() + trim)
         .into_iter()
         .enumerate()
-        .filter_map(|(index, (from, to))| {
-            let from = from.saturating_sub(trim);
-            let to = to.saturating_sub(trim).min(sequence.len());
-            (from < to).then_some((index, (from, to)))
-        })
         .flat_map(|(index, (from, to))| {
-            let name = format!("{header} len={}", to - from);
+            let (from, to) = (
+                from.saturating_sub(trim),
+                to.saturating_sub(trim).min(sequence.len()),
+            );
+            if from >= to {
+                return Vec::new();
+            }
+            let name = format!(">ivanka_{} len={}", chosen + 1, to - from);
             let name = if index == 0 {
                 name
             } else {

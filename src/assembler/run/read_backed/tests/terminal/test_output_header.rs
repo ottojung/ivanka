@@ -25,6 +25,7 @@ fn emitted_header_reports_the_trimmed_sequence_length() {
         pairs: vec![40],
         coverage: vec![covered],
         pair_masks: vec![1; 40],
+        spans: vec![vec![]],
     };
     let parts = output::component(&[contig], &reads, &statistics, 0);
     assert_eq!(parts.len(), 1);

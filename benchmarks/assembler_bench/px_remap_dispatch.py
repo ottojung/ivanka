@@ -25,7 +25,8 @@ from . import px_cohort_scheduler as sched
 from . import remap_pilot_cli as cli
 from . import remap_pilot_controller as ctl
 from . import remap_runner
-from fail_closed_guard import heartbeat
+from fail_closed_guard import heartbeat, stop
+from fail_closed_guard.errors import GuardExceeded
 
 AUTHORIZATION_TTL_SECONDS = 600
 WATCHDOG_CHECKER_SCHEMA = cli.WATCHDOG_CHECKER_SCHEMA
@@ -245,6 +246,19 @@ class RemapDispatch:
             operator, global_stop_path=global_stop_path)
         if blocked:
             return {"outcome": "deferred", "blockers": blocked}
+        # The persistent scheduler grant is the remap case-dispatch authority.
+        # A successful arm retires the owner-bound pilot STOP; re-arm the same
+        # grant owner before the next case so the cohort can continue without
+        # manual operator rearming. Never overwrite a foreign owner.
+        try:
+            stop.ensure_armed(self.config.stop_path, operator)
+        except GuardExceeded as exc:
+            name = exc.args[0] if exc.args else "stop_error"
+            return {"outcome": "deferred",
+                    "blockers": ["stop_" + str(name)]}
+        except (OSError, ValueError) as exc:
+            return {"outcome": "deferred",
+                    "blockers": ["stop_" + type(exc).__name__]}
         try:
             reads = remap_runner.isolate_reads(
                 source_dir=case.r1.parent, r1_name=case.r1.name,

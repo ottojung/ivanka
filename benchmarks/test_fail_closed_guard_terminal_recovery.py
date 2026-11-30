@@ -154,6 +154,25 @@ class TerminalRecoveryTests(unittest.TestCase):
                          "recovered")
         self.assertFalse(self.stop.exists())
 
+    def test_stale_history_cannot_block_current_recovery(self):
+        """consume_all uses only the current pointer; old garbage is inert."""
+        self.finish()
+        terminal_dir = self.root / "state" / "terminal"
+        # Malformed historical record that would abort an all-records scan.
+        (terminal_dir / "00000000000000000000000000000000.json").write_bytes(
+            b"not json")
+        # A structurally invalid old record.
+        (terminal_dir / "ffffffffffffffffffffffffffffffff.json").write_text(
+            json.dumps({"schema": terminal.SCHEMA, "nonce": "bad"}))
+        # STOP present: only the current pointer matters; recovery succeeds.
+        result = terminal.consume_all(self.root)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["status"], "recovered")
+        self.assertFalse(self.stop.exists())
+        # STOP absent: return immediately, even with stale garbage present.
+        self.stop.unlink(missing_ok=True)
+        self.assertEqual(terminal.consume_all(self.root), [])
+
     def test_supervisor_reuses_the_one_shared_consumer(self):
         with tempfile.TemporaryDirectory(prefix="px-terminal-hook-") as tmp:
             root = Path(tmp)

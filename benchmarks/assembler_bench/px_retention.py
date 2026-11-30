@@ -30,7 +30,6 @@ DISPOSABLE_DIRS = frozenset(("scratch", "tmp"))
 # Post-measurement MiCall scratch archives are disposable only after final MAX
 # and complete diagnostics are preserved; they are never removed before that.
 DISPOSABLE_FILES = frozenset(("scratch.tar.gz", "scratch.tgz"))
-INFRASTRUCTURE_REASONS = frozenset(("disk_stop", "measurement_unavailable"))
 DIAGNOSTICS_SCHEMA = "ivanka.px.diagnostics.v3"
 METRICS = ("final_max", "canonical_micall", "exact_coverage")
 
@@ -44,7 +43,7 @@ def is_infrastructure(receipt):
     """Distinguish infrastructure disk failures from assembler outcomes."""
     return (isinstance(receipt, dict)
             and receipt.get("outcome") == "failure"
-            and receipt.get("failure_reason") in INFRASTRUCTURE_REASONS)
+            and receipt.get("failure_reason") in sched.INFRASTRUCTURE_FAILURE_REASONS)
 
 
 def _verified_json(path):

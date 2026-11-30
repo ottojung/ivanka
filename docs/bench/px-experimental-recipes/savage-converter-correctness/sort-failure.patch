@@ -1,0 +1,27 @@
+--- a/sfo2overlaps.py
++++ b/sfo2overlaps.py
+@@ -50,8 +50,22 @@
+                 f_tmp.write(newline)
+
+     # sort the resulting overlaps file
+-    subprocess.check_call('sort -k1,1n -k2,2n -k3,3n -k4,4n %s | uniq > sorted_overlaps.txt' % tmp_file, shell=True)
+-    subprocess.check_call('mv sorted_overlaps.txt %s' % tmp_file, shell=True)
++    # Preserve full-line sort tie-breaking and exact uniq semantics. Do not
++    # use sort -u with these keys: distinct records may share the four IDs.
++    # Keep sort spill files inside the monitored job directory.
++    command = ['sort', '-S', '64M', '--parallel=1', '-T', '.',
++               '-k1,1n', '-k2,2n', '-k3,3n', '-k4,4n', tmp_file]
++    with open('sorted_overlaps.txt', 'w') as sorted_output:
++        sorter = subprocess.Popen(command, stdout=subprocess.PIPE)
++        try:
++            subprocess.check_call(['uniq'], stdin=sorter.stdout,
++                                  stdout=sorted_output)
++        finally:
++            sorter.stdout.close()
++            code = sorter.wait()
++        if code:
++            raise subprocess.CalledProcessError(code, command)
++    os.rename('sorted_overlaps.txt', tmp_file)
+
+     # read the sorted overlaps and process line by line
+     s_s_count = 0

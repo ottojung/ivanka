@@ -155,15 +155,11 @@ class PxScorer:
         runner = receipt.get("runner_receipt_sha256")
         if not sched.SHA256.fullmatch(str(runner or "")):
             raise ValueError("synthetic receipt lacks a runner receipt digest")
-        if sequences:
-            manifest = json.loads(Path(manifest_path).read_bytes())
-            from benchmarks.expanded.score import score_sequences
-            scored = score_sequences(manifest, truth_path, sequences)
-            score, count = scored["score"], scored["reference_count"]
-        else:
-            # An empty final MAX yields the same zero score as before; truth
-            # binding and receipt identity are still mandatory.
-            score, count = 0.0, 0
+        # Abundant truths are a property of the input, even with no contigs.
+        manifest = json.loads(Path(manifest_path).read_bytes())
+        from benchmarks.expanded.score import score_sequences
+        scored = score_sequences(manifest, truth_path, sequences)
+        score, count = scored["score"], scored["reference_count"]
         return {"alias": alias, "outcome": "success", "score": score,
                 "method": SYNTHETIC_METHOD, "truth_sha256": truth,
                 "output_sha256": receipt["output_sha256"],

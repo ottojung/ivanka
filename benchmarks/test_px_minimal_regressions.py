@@ -170,6 +170,39 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertEqual(sched.remap_receipt_path(root, "R002").read_bytes(), blob)
             self.assertEqual(log.read_text(), "observed execution")
 
+    def test_empty_final_max_scores_every_abundant_truth(self):
+        from assembler_bench.px_posthoc import PxScorer
+        from assembler_bench.remap_pilot_controller import _score_synthetic
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            truth = root / "haplotypes.fasta"
+            truth.write_text(">a\nACGT\n>b\nACGA\n>c\nACGG\n")
+            digest = sched.sha256_file(truth)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "hidden_truth_file": "hidden-truth/haplotypes.fasta",
+                "sha256": {"hidden-truth/haplotypes.fasta": digest},
+                "score_model_revision": 2, "nominal_fractions": [0.7, 0.2, 0.1],
+            }))
+            final = root / "conseq.csv"
+            final.write_text("consensus-percent-cutoff,sequence\n")
+            output_sha = sched.sha256_file(final)
+            scorer = PxScorer(synthetic_manifest=manifest, synthetic_truth=truth)
+            px = scorer.score(alias="PX-H001", cohort="synthetic",
+                              output_sha256=output_sha, output_dir=root,
+                              receipt={"output_sha256": output_sha,
+                                       "runner_receipt_sha256": "a" * 64})
+            remap = _score_synthetic(root, truth_manifest=manifest, truth_fasta=truth,
+                                    expected_truth_sha256=digest)
+            self.assertEqual((px["score"], remap["score"]), (0.0, 0.0))
+            self.assertEqual(px["synthetic_abundant_truth_count"], 2)
+            self.assertEqual(remap["reference_count"], 2)
+            self.assertEqual(remap["multitruth"]["truth_count"], 2)
+            self.assertTrue(remap["multitruth"]["all_abundant_truths_scored"])
+            self.assertEqual({v["score"] for v in remap["multitruth"]["per_truth"].values()},
+                             {0.0})
+
     def test_terminal_receipt_is_not_resumed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

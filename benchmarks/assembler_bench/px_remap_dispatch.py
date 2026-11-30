@@ -92,6 +92,41 @@ class RemapDispatch:
             raise ValueError("remap grant panel digest drift")
         return record["operator"].strip(), panel, expires
 
+    def ready(self):
+        """Readiness of the opt-in remap arm without touching live state.
+
+        The scheduler may run ordinary PX while remap is blocked, so service
+        readiness must accept remap as one independent runnable option, never
+        require every tool to be certified at once.
+        """
+        try:
+            registry, _ = sched.remap_registry(self.root)
+            if registry is None or not registry.get("enabled"):
+                return False
+            record = json.loads(self.grant_path.read_bytes())
+            if not isinstance(record, dict):
+                return False
+            candidates = [a for a in record.get("aliases", ())
+                          if isinstance(a, str)] if isinstance(
+                              record.get("aliases"), list) else []
+            cohorts = record.get("cohorts")
+            if isinstance(cohorts, list):
+                if "physical" in cohorts:
+                    candidates.append("R001")
+                if "synthetic" in cohorts:
+                    candidates.append("H001")
+            # Probe with the grant's own aliases: an explicit R002-only grant
+            # is authorized even though the canonical R001 is not named.
+            for alias in candidates:
+                try:
+                    self._grant(alias)
+                    return True
+                except (OSError, ValueError, TypeError):
+                    continue
+            return False
+        except (OSError, ValueError, TypeError):
+            return False
+
     def _precheck(self, operator, *, global_stop_path=None):
         """Honest fail-closed precheck BEFORE copying reads or gate files.
 

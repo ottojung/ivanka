@@ -6,6 +6,7 @@ image-agent handoff is attested and tests have passed, so importing this module
 can never start a competing benchmark worker.
 """
 import fcntl
+import hashlib
 import json
 import logging
 import time
@@ -61,9 +62,14 @@ def make_handoff(root, registry, tool):
 def verify_handoff(root, registry, tool, *, provenance_root=None):
     """Refuse to run unless board, agent, tests and image proof all agree."""
     path = handoff_path(root, tool)
-    if not path.is_file():
+    try:
+        if not path.is_file() or path.is_symlink():
+            return False
+        # A handoff being written concurrently is simply not certified yet;
+        # it must not stop unrelated runnable tools.
+        record = json.loads(path.read_bytes())
+    except (OSError, ValueError, UnicodeError):
         return False
-    record = json.loads(path.read_bytes())
     if (record.get("schema") != HANDOFF_SCHEMA
             or record.get("tool_id") != tool
             or record.get("board") != PX_BOARD
@@ -90,6 +96,34 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
         bound, pilot, "pilot", provenance_root)
 
 
+def eligibility_fingerprint(root, registry):
+    """Digest only the small inputs that can make a new tool runnable.
+
+    Rebuilding the 662-arm plan on every arm would be an unbounded rehash.
+    Handoffs, the registry and the opt-in remap registry are the only eligible
+    sources of mid-run eligibility changes; receipts are arm-level evidence and
+    are verified when a real replan happens.
+    """
+    digest = hashlib.sha256()
+    inputs = [Path(registry)]
+    handoff_dir = Path(root) / "handoff"
+    if handoff_dir.is_dir():
+        inputs.extend(sorted(handoff_dir.glob("*.json")))
+    inputs.append(sched.remap_registry_path(Path(root)))
+    for path in inputs:
+        if path.is_file() and not path.is_symlink():
+            digest.update(str(path.name).encode())
+            try:
+                payload = path.read_bytes()
+            except (OSError, ValueError):
+                # A handoff/registry being renamed is a transient boundary,
+                # not a crash: the next successful read changes the digest and
+                # triggers a clean replan from receipts.
+                payload = b"<transient>"
+            digest.update(payload)
+    return digest.hexdigest()
+
+
 class _Pending(list):
     """Pending arms plus per-run remap state, without changing call arity."""
 
@@ -97,12 +131,15 @@ class _Pending(list):
 
 
 def balanced_pending(plan, pending):
-    """Cross-cohort normalized completion with bounded remap feedback.
+    """Fair catch-up by total completion, then per-cohort deficit.
 
-    Compare exact completion fractions across both cohort sizes so a zero/one
-    synthetic stream is not starved behind physical cases. Remap participates
-    in both cohorts from the same queue; a deferred remap arm is withheld
-    until a real arm completes, then reconsidered once (no busy loop).
+    A tool's aggregate completion across both cohorts is normalized by the
+    full 662-case total and compared first, so a tool far behind overall is
+    advanced even when another tool happens to have a smaller single-cohort
+    fraction. Within the least-complete tool, the cohort with the lowest
+    completion fraction is served next. Remap participates in both cohorts
+    from the same queue; a deferred remap arm is withheld until a real arm
+    completes, then reconsidered once (no busy loop).
     """
     from fractions import Fraction
     state = getattr(pending, "remap_state", None)
@@ -130,6 +167,12 @@ def balanced_pending(plan, pending):
             queues[key].append(arm)
             queued_ids.add(id(arm))
     served = set()
+    total_expected = sum(expected.values())
+
+    def tool_completed(tool):
+        """Cases already dispatched for a tool across both cohorts."""
+        return sum(expected[cohort] - len(queues[(cohort, tool)])
+                   for cohort in sched.COHORTS)
 
     def apply_feedback():
         outcome = state.pop("feedback", None)
@@ -164,6 +207,7 @@ def balanced_pending(plan, pending):
                            and key[1] == sched.REMAP_TOOL_ID)]
         if active:
             key = min(active, key=lambda k: (
+                Fraction(tool_completed(k[1]), total_expected),
                 Fraction(expected[k[0]] - len(queues[k]), expected[k[0]]),
                 k[1] not in PRIORITY_PX_TOOLS))
             arm = queues[key].popleft()
@@ -217,14 +261,24 @@ class BackgroundSupervisor:
         if not armed:
             raise HandoffRequired("supervisor is inert until armed")
         plan = sched.build_plan(self.registry, self.source, self.root)
-        for tool in plan["tools"]:
-            if not verify_handoff(self.root, self.registry, tool):
-                raise HandoffRequired("no verified image-agent handoff for " + tool)
-        pending = _Pending(sched.resume(plan, self.root))
+        # Only tools whose handoff is currently certified may run. A partial
+        # registry/handoff update must not stop unrelated runnable tools, and a
+        # changed image pin cannot keep dispatching old queued arms.
+        runnable = frozenset(tool for tool in plan["tools"]
+                             if verify_handoff(self.root, self.registry, tool))
+        remap_ready = bool(self.remap_runner is not None
+                           and callable(getattr(self.remap_runner, "ready", None))
+                           and self.remap_runner.ready())
+        if not runnable and not remap_ready:
+            raise HandoffRequired("no verified image-agent handoff")
+        dispatchable = runnable | {sched.REMAP_TOOL_ID}
+        pending = _Pending(arm for arm in sched.resume(plan, self.root)
+                           if arm["tool_id"] in dispatchable)
         pending.remap_state = {}
         completed, deferred = [], []
-        stopped = False
+        stopped = replan = False
         remap_state = pending.remap_state
+        fingerprint = eligibility_fingerprint(self.root, self.registry)
         for arm in balanced_pending(plan, pending):
             if self._stopped():
                 stopped = True
@@ -241,8 +295,15 @@ class BackgroundSupervisor:
                 rid = sched.receipt_id(arm)
                 if rid not in deferred:
                     deferred.append(rid)
-        status = "stopped" if (stopped or self._stopped()) else (
-            "deferred" if deferred else "idle" if not pending else "advanced")
+            if eligibility_fingerprint(self.root, self.registry) != fingerprint:
+                # Natural boundary: stop dispatching the old plan. The service
+                # restarts from verified receipts with the current registry and
+                # handoffs; receipts, not this in-memory queue, are authority.
+                replan = True
+                break
+        status = ("stopped" if (stopped or self._stopped()) else
+                  "replan" if replan else
+                  "deferred" if deferred else "idle" if not pending else "advanced")
         return {"status": status, "completed": completed, "deferred": deferred,
                 "remaining": len(pending) - len(completed)}
 

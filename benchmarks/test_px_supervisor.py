@@ -149,6 +149,23 @@ class SupervisorTests(unittest.TestCase):
         with self.assertRaisesRegex(sup.HandoffRequired, "proof"):
             sup.make_handoff(self.px, registry, "skesa")
 
+    def test_remap_only_start_when_no_ordinary_handoff(self):
+        registry = self.registry(tools=TOOLS)
+        calls = []
+        supervisor = self.supervisor(self.fake_runner(calls), registry)
+        plan = sched.build_plan(registry, self.source(), self.px)
+        arm = dict(plan["pending"][0], tool_id=sched.REMAP_TOOL_ID, alias="R001")
+
+        def remap_runner(arm, case, *, global_stop_path):
+            return {"outcome": "success"}
+
+        remap_runner.ready = lambda: True
+        supervisor.remap_runner = remap_runner
+        with patch.object(sched, "resume", return_value=[arm]):
+            result = supervisor.start(armed=True)
+        self.assertTrue(any(c.startswith("micall-remap-")
+                            for c in result["completed"]))
+
     def test_image_receipt_alone_cannot_assert_tests_passed(self):
         registry = self.registry()
         data = json.loads(registry.read_text())
@@ -167,9 +184,12 @@ class SupervisorTests(unittest.TestCase):
         record = json.loads(path.read_text())
         record["agent"] = "someone-else"
         path.write_text(json.dumps(record))
-        with self.assertRaisesRegex(sup.HandoffRequired, "handoff"):
-            self.supervisor(self.fake_runner(calls), registry).start(armed=True)
-        self.assertEqual(calls, [])
+        # A tampered tool is skipped; unrelated certified tools still run.
+        result = self.supervisor(self.fake_runner(calls, stop_after=1),
+                                 registry).start(armed=True)
+        self.assertEqual(result["status"], "stopped")
+        self.assertTrue(calls)
+        self.assertTrue(all(not call.startswith("skesa-") for call in calls))
 
     def test_resume_skips_terminal_receipts_and_balances_tools(self):
         registry = self.registry()
@@ -248,23 +268,31 @@ class SupervisorTests(unittest.TestCase):
         pending = sched.resume(plan, self.px)
         ordered = list(sup.balanced_pending(plan, pending))
         self.assertEqual([sched.receipt_id(a) for a in ordered[:4]], [
-            "minia-physical-PX-R001", "skesa-synthetic-PX-H001",
-            "minia-synthetic-PX-H001", "skesa-synthetic-PX-H002"])
+            "minia-physical-PX-R001", "minia-synthetic-PX-H001",
+            "minia-synthetic-PX-H002", "minia-synthetic-PX-H003"])
         self.assertEqual(len(ordered), len(pending))
         self.assertEqual({sched.receipt_id(a) for a in ordered},
                          {sched.receipt_id(a) for a in pending})
-        # Every selection minimizes the exact completion fraction among
-        # streams with remaining work, even with unequal denominators.
+        # Every selection minimizes aggregate completion across both cohorts
+        # first, then the exact per-cohort fraction within that tool.
         from collections import Counter
         from fractions import Fraction
         counts = Counter((a["cohort"], a["tool_id"]) for a in pending)
+        total = sum(plan["expected_counts"].values())
         for arm in ordered:
             key = (arm["cohort"], arm["tool_id"])
+            tool = key[1]
+            aggregate = lambda t: Fraction(sum(
+                plan["expected_counts"][c] - counts[(c, t)]
+                for c in sched.COHORTS), total)
             fraction = lambda k: Fraction(
                 plan["expected_counts"][k[0]] - counts[k],
                 plan["expected_counts"][k[0]])
+            tools = {k[1] for k in counts if counts[k]}
+            self.assertEqual(aggregate(tool), min(aggregate(t) for t in tools))
+            cohorts = {k[0] for k in counts if counts[k] and k[1] == tool}
             self.assertEqual(fraction(key),
-                             min(fraction(k) for k in counts if counts[k]))
+                             min(fraction((c, tool)) for c in cohorts))
             counts[key] -= 1
         self.assertEqual(sched._plan_digest(plan), digest)
 
@@ -309,13 +337,13 @@ class SupervisorTests(unittest.TestCase):
                                      ("synthetic", synthetic))
                    for t in tools for i in range(counts[t])]
         order = list(sup.balanced_pending({"tools": tools}, pending))
+        # Aggregate deficit dominates: SAVAGE (0) and remap (1 terminal) lead
+        # in both cohorts, ahead of the ~107-125 complete ordinary tools.
         self.assertEqual({(a["tool_id"], a["cohort"]) for a in order[:9]},
                          {("savage-denovo", "physical"),
                           ("savage-denovo", "synthetic"),
-                          ("micall-remap", "synthetic"),
-                          ("minia", "synthetic"),
-                          ("unicycler", "synthetic"),
-                          ("skesa", "synthetic")})
+                          ("micall-remap", "physical"),
+                          ("micall-remap", "synthetic")})
         self.assertCountEqual(order, pending)
 
     def test_real_scale_catchup_then_fair_rounds(self):
@@ -348,6 +376,120 @@ class SupervisorTests(unittest.TestCase):
                          [ready, ordinary])
         self.assertEqual(list(sup.balanced_pending(plan, [ordinary])), [ordinary])
         self.assertEqual(list(sup.balanced_pending(plan, [])), [])
+
+    def test_live_deficit_ordering_unicycler_65_before_140_peers(self):
+        """The 65/662 tool leads the ~140/662 peers; remap at 1 is ahead."""
+        tools = ["minia", "skesa", "unicycler", "savage-denovo", "micall-remap"]
+        # Immutable receipt-index terminals: (physical, synthetic) per tool.
+        terminal = {"minia": (110, 34), "skesa": (106, 33),
+                    "unicycler": (31, 34), "savage-denovo": (0, 0),
+                    "micall-remap": (1, 0)}
+        pending = [{"tool_id": t, "cohort": c, "alias": f"{t}-{c}-{i}"}
+                   for t in tools for c in sched.COHORTS
+                   for i in range(terminal[t][0 if c == "physical" else 1],
+                                  sched.EXPECTED_COUNTS[c])]
+        order = sup.balanced_pending({"tools": tools}, pending)
+        self.assertIn(next(order)["tool_id"], ("savage-denovo", "micall-remap"))
+        unicycler_seen = False
+        for arm in order:
+            if arm["tool_id"] == "unicycler":
+                unicycler_seen = True
+            if arm["tool_id"] in ("minia", "skesa"):
+                self.assertTrue(
+                    unicycler_seen,
+                    "a 140-case peer must not overtake the 65-case Unicycler")
+                break
+        self.assertTrue(unicycler_seen)
+
+    def test_remap_deferral_backfills_without_starving_others(self):
+        """A deferred remap arm yields to real work, then is reconsidered once."""
+        remap = {"tool_id": "micall-remap", "cohort": "physical", "alias": "R001"}
+        ordinary = {"tool_id": "minia", "cohort": "physical", "alias": "R001"}
+        pending = sup._Pending([remap, ordinary])
+        pending.remap_state = {}
+        order = sup.balanced_pending(
+            {"tools": ["minia", "micall-remap"]}, pending)
+        self.assertEqual(next(order), remap)
+        pending.remap_state["feedback"] = (remap, "deferred")
+        self.assertEqual(next(order), ordinary)
+        pending.remap_state["feedback"] = (ordinary, "success")
+        self.assertEqual(next(order), remap)
+        pending.remap_state["feedback"] = (remap, "failed")
+        with self.assertRaises(StopIteration):
+            next(order)
+
+    def test_eligibility_fingerprint_tracks_only_eligibility_inputs(self):
+        registry = self.registry()
+        before = sup.eligibility_fingerprint(self.px, registry)
+        self.assertEqual(before, sup.eligibility_fingerprint(self.px, registry))
+        # Per-arm receipts are arm evidence, not an eligibility input.
+        write_json(self.px / "receipts" / "noise.json", {"n": 1})
+        self.assertEqual(before, sup.eligibility_fingerprint(self.px, registry))
+        sup.make_handoff(self.px, registry, "skesa")
+        self.assertNotEqual(before, sup.eligibility_fingerprint(self.px, registry))
+
+    def test_eligibility_fingerprint_survives_transient_read_race(self):
+        registry = self.registry()
+        before = sup.eligibility_fingerprint(self.px, registry)
+        sup.make_handoff(self.px, registry, "skesa")
+        with patch.object(Path, "read_bytes", side_effect=OSError("rename")):
+            during = sup.eligibility_fingerprint(self.px, registry)
+        self.assertIsInstance(during, str)
+        after = sup.eligibility_fingerprint(self.px, registry)
+        self.assertNotEqual(before, after)
+
+    def test_eligibility_change_returns_replan_before_next_arm(self):
+        registry = self.registry(tools=TOOLS)
+        self.handoff_all(registry)
+        calls = []
+        inner = self.fake_runner(calls)
+
+        def runner(arm, case, *, reserve_bytes):
+            report = inner(arm, case, reserve_bytes=reserve_bytes)
+            # A late handoff appears at the natural boundary after arm one.
+            write_json(self.px / "handoff" / "savage-denovo.json", {})
+            return report
+
+        result = self.supervisor(runner, registry).start(armed=True)
+        self.assertEqual(result["status"], "replan")
+        self.assertEqual(len(calls), 1)
+
+    def test_persisted_checkpoint_survives_registry_transition(self):
+        registry = self.registry(tools=TOOLS)
+        self.handoff_all(registry)
+        calls = []
+        self.supervisor(self.fake_runner(calls, stop_after=2),
+                        registry).start(armed=True)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(sched.checkpoint_path(self.px).is_file())
+        data = json.loads(registry.read_text())
+        item = next(c for c in data["candidates"] if c["id"] == "minia")
+        item.update(status="proposed", source_commit=None, image_sha256=None)
+        item.pop("image_evidence", None)
+        item.pop("pilot_evidence", None)
+        revoked = write_json(self.root / "revoked.json", data)
+        plan = sched.build_plan(revoked, self.source(), self.px)
+        # A stale checkpoint is ignored; receipts remain the resume authority.
+        pending = sched.resume(plan, self.px)
+        self.assertTrue(all(a["tool_id"] != "minia" for a in pending))
+        second = []
+        result = self.supervisor(self.fake_runner(second, stop_after=2),
+                                 revoked).start(armed=True)
+        self.assertEqual(result["status"], "stopped")
+        self.assertTrue(all("minia-" not in call for call in second))
+
+    def test_changed_image_handoff_skips_tool_but_keeps_peers(self):
+        registry = self.registry(tools=TOOLS)
+        self.handoff_all(registry)
+        handoff = json.loads((self.px / "handoff" / "skesa.json").read_text())
+        handoff["image_sha256"] = "f" * 64
+        write_json(self.px / "handoff" / "skesa.json", handoff)
+        calls = []
+        result = self.supervisor(self.fake_runner(calls, stop_after=2),
+                                 registry).start(armed=True)
+        self.assertEqual(result["status"], "stopped")
+        self.assertEqual(calls, ["minia-physical-PX-R001",
+                                 "minia-synthetic-PX-H001"])
 
     def test_admission_stop_prevents_any_dispatch(self):
         registry = self.registry()

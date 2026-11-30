@@ -251,12 +251,15 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
                 # stop and outranks any watchdog reason; it is not a recoverable
                 # infrastructure failure merely because the runner said "error".
                 # No proof means no attribution and no change to the reason.
-                resource = legacy_resource.attributed_resource_stop(
+                resource = legacy_resource.attributed_resource_event(
                     root, ident, log, argv=argv) if mode == "pilot" else None
                 if resource is not None:
                     state["status"] = "failed"
-                    state["reason"] = resource
-                    state["resource_evidence_reason"] = resource
+                    state["reason"] = "observed_rss_limit"
+                    state["resource_evidence_reason"] = state["reason"]
+                    proof = legacy_resource.resource_stop_proof(resource)
+                    if proof is not None:
+                        state["resource_stop_observation"] = proof
                 state["recorded_utc"] = time.time()
                 output.flush()
                 os.fsync(output.fileno())

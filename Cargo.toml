@@ -6,3 +6,7 @@ license = "AGPL-3.0-only"
 
 [dependencies]
 flate2 = "1.1"
+
+[[test]]
+name = "source_lints"
+path = "source_lints/mod.rs"

@@ -23,6 +23,8 @@ PX_REGISTRY="$PX_ROOT/private-frozen-ten-pilot-registry-20gib-20261124.json"
 # Coordinator-owned canonical remap publication registry. The publisher only
 # reads it; it is never installed, rewritten or defaulted by this script.
 REMAP_PUBLICATION_REGISTRY=${REMAP_PUBLICATION_REGISTRY:-}
+PX_STORAGE_CONF="$PX_ROOT/storage.conf"
+export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
 
 mkdir -p "$R/comparator-services"

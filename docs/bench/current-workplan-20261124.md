@@ -1,5 +1,7 @@
 # Current workplan status — November 24, 2026
 
+> **Current policy:** [Intent 021](../intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+
 This is a **live status layer** over the founder-ordered
 [2026-11-21 workplan](ordered-work-20261121.md). It records the present state
 of the alpha.7/P0 transition, the sealed 464-case P1 candidate readback and

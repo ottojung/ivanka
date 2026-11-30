@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed final physical P0 decision reconciliation.
+"""HISTORICAL pre-Intent-021 physical timing decision; not a current gate.
 
 This tool maps the read-only frozen-original audit evidence (independently
 verified exact score readback plus hash-attested checkpoint metrics) onto one

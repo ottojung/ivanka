@@ -1,5 +1,7 @@
 # Intent 006: Beat six assemblers on the authentic MiCall benchmark
 
+> **Current policy:** [Intent 021](021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+
 **Execution order:** 198 physical six-comparator attempts and selective
 retries → all 464 synthetic six-comparator cases → physical Ivanka 198 →
 synthetic Ivanka 464. Earlier valid arms are preserved and reused; Ivanka

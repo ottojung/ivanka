@@ -1,6 +1,6 @@
 # Ivanka's cumulative, binding intents
 
-**These requirements are conjunctive except where a later founder decision explicitly supersedes an earlier requirement.** Intent 018 supersedes all earlier free-space admission thresholds.
+**These requirements are conjunctive except where a later founder decision explicitly supersedes an earlier requirement.** Intent 018 supersedes all earlier free-space admission thresholds. Intent 021 supersedes comparative runtime, IVA-only P0 and P0–P2 completeness blockers.
 A release or benchmark result is not a valid completion claim unless it
 meets every applicable architectural, scientific, and numerical requirement.
 The [founder-ordered work programme](../bench/ordered-work-20261121.md)
@@ -20,8 +20,8 @@ seven-way gate is not optional or deferred.
 | [002 — unconfigured, identical invocation](002-default-invocation-parity.md) | Empty child environment, three required read/output arguments plus optional same-sample read-derived G2P `--seeds`, built-in defaults, same MiCall execution during benchmarks | Verified on native alpha.3 with original 198; expanded pending |
 | [003 — reference blindness and evidence](003-reference-blindness.md) | No known/reference-derived genomes, reference panel, or scoring feedback influence assembly or contig selection | Binding now; continue enforcing |
 | [004 — numerical benchmark objective](004-dominant-sequence.md) | Maximize source-attested MiCall benchmark scores; synthetic evaluation scores every generating truth at ≥15% abundance, without a contig-count mandate | Binding now; quantitative |
-| [005 — authentic 198-sample qualification](005-physical-198-qualification.md) | ≥90% IVA per sample, no failures/timeouts, positive alignment and runtime signed-power Ψ(r) for every real r≥0 with genuine pinned MiCall inputs | **PASS for tested native v0.1.0-alpha.4** on 198/198; expanded seven-way remains NOT PASSED |
-| [006 — expanded seven-assembler qualification](006-expanded-qualification.md) | 198 original real + 464 diverse synthetic samples; beat all six competitors with strict, separate, all-r alignment and runtime gates | **Required now for completion/release; not yet passed** |
+| [005 — authentic 198-sample qualification](005-physical-198-qualification.md) | Historical IVA gate; current P0 uses all six rivals, alignment and RAM under 021 | **PASS for tested native v0.1.0-alpha.4** on 198/198; expanded seven-way remains NOT PASSED |
+| [006 — expanded seven-assembler qualification](006-expanded-qualification.md) | 198 original real + 464 diverse synthetic samples; beat all six competitors with strict, separate, all-r alignment and RAM gates under 021 | **Required now for completion/release; not yet passed** |
 | [007 — independent Assembler Bench](007-assembler-bench.md) | General-purpose, cohort-driven assembler comparison application; no project-specific acceptance vocabulary in the website, each cohort defines its own assembler roster | Published at `/bench/`; remove legacy project-centric presentation and deploy cohort-driven rosters |
 | [008 — source-pinned viral truth](008-hxb2-synthetic-truth.md) | HXB2/recombinant HIV plus four source-pinned mutated HCV/HIV and HCV/V3 families, each with ≤5% untargeted mutations | **464-case source model implemented; expanded gate pending** |
 | [009 — assembler-neutral framework](009-neutral-metrics-and-pairwise-dominance.md) | General comparison contract for any tool in a cohort; no privileged Ivanka baseline or separate experiment class; delegates metrics to 012–015 | **Binding; current public UI still needs migration** |
@@ -38,6 +38,8 @@ seven-way gate is not optional or deferred.
 
 | [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; implemented and verified under 60 seconds on hosted CI** |
 | [020 — minimal canonical test suites](020-minimal-canonical-test-suites.md) | All necessary tests in their canonical repository suites, no out-of-suite tests or redundant slow work | **Binding; minimal canonical suites implemented and verified** |
+
+| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r alignment/RAM, best-relative and worst bounds; P3 completeness | **Binding now; historical timing gates superseded** |
 
 ## Rules for changes and claims
 

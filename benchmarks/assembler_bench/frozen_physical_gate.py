@@ -1,4 +1,4 @@
-"""Read-only physical score/runtime acceptance under original frozen MiCall."""
+"""HISTORICAL pre-Intent-021 score/runtime readback; not a current gate."""
 import argparse
 import json
 

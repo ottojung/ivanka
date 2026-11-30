@@ -477,7 +477,7 @@ def valid_score(outcome):
             and math.isfinite(score))
 
 
-def evaluate(records):
+def evaluate_historical(records):
     """Pinned 0.90 floors and strict all-r Psi on complete valid pairs only."""
     rows = list(records)
     errors = []
@@ -587,6 +587,21 @@ def evaluate(records):
         "per_case": per_case,
         "all_r_psi": psi,
     }
+
+
+def evaluate(records, resources=None):
+    """Current P1 decision; historical timing reports remain immutable."""
+    from .gate_metrics import compare_cohort
+    from .gate_ram_evidence import attach_resources
+    rows = attach_resources(records, resources or {})
+    result = compare_cohort(rows, ("iva", "abyss", "haploflow", "megahit", "spades", "velvet"),
+                            multi=True)
+    if len(rows) != 464 or len({row["id"] for row in rows}) != 464:
+        result["errors"].append("expected exactly 464 unique synthetic cases")
+        result["pass"] = False
+    return {**result, "schema": "ivanka.p1.synthetic-candidate-evaluation.v2",
+            "status": STATUS, "qualification_claim": "NONE", "cases": len(rows),
+            "all_r_psi": result["comparisons"]}
 
 
 def run(args):
@@ -753,6 +768,7 @@ def run(args):
             record.update(returncode=process.returncode, exit_code=process.returncode,
                           wall_seconds=wall,
                           peak_sampled_rss_bytes=peak,
+                          ram_origin="whole_container_sampled_rss_bytes",
                           container_dead=container_dead(name, env))
             if record["container_dead"] is not True:
                 record["error"] = "container liveness could not be established"
@@ -805,7 +821,9 @@ def run(args):
             completed.append(row)
             print("P1_CASE", case_id, record["status"],
                   record.get("error", ""), flush=True)
-    evaluation = evaluate(completed)
+    from benchmarks.assembler_bench.resource_peak import load as load_resources
+    resources = load_resources(frozen_path.parent.parent / "phase-resources")
+    evaluation = evaluate(completed, resources)
     atomic_json(output / "evaluation.json", evaluation)
     atomic_json(output / "attempt_summary.json", {
         "schema": SCHEMA, "status": STATUS, "qualified": False,

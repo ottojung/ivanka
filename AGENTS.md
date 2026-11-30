@@ -23,12 +23,12 @@ policy is recorded on the durable Antonina board issue
 `13mh3jxJbwPnB2hIZ9JdZx-blush`. Operational details are in
 [docs/bench/p1-fast-loop-priority-20261128.md](docs/bench/p1-fast-loop-priority-20261128.md).
 This is scheduling/process guidance only: it does not change the intents or
-any frozen qualification or resource acceptance condition, except that Intent 018 explicitly supersedes prior free-space admission rules.
+any frozen qualification or resource acceptance condition, except that Intent 018 supersedes free-space admission and Intent 021 supersedes comparative runtime and phase completeness requirements.
 
 
 ## Required execution intents
 
-**All twenty intent records are cumulative and binding. New requirements do
+**All twenty-one intent records are cumulative and binding. New requirements do
 not supersede the reference-blindness, dominant-sequence, original 198-sample
 Ψ qualification, provenance, or source-quality requirements.** See
 [the complete intent index](docs/intents/README.md).
@@ -57,12 +57,13 @@ descriptions of what the existing qualifying image already implements:
   the most abundant identifiable viral haplotype. Do not add standalone
   contig completeness, full-length reconstruction, or minority recall gates;
   do not fabricate phase or corrupt original-pair evidence.
-- **[Intent 005: original 198-sample qualification](docs/intents/005-physical-198-qualification.md).**
-  The unchanged ≥90% per-sample alignment floor and strict positive
-  alignment **and runtime Ψ(r) for every real r≥0** remain mandatory.
-- **[Intent 006: expanded seven-way qualification](docs/intents/006-expanded-qualification.md).**
-  **Require a passing** 464-synthetic + 198-real, seven-assembler gate
-  before any completion or release claim; never weaken 005.
+- **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
+  Supersedes earlier comparative runtime and IVA-only P0 requirements in
+  005/006. P0 and P1 require strict all-r alignment and RAM dominance against
+  each original rival, per-case best-relative 90% and not-worse-than-worst
+  bounds. P0–P2 permit missing/failed competitor arms; resolve in P3.
+  Stop runtime benchmarking/optimization, preserve historical timing and
+  safety timeouts. Never change MiCall. Investigate asymptotic bounds later.
 - **[Intent 007: independent, cohort-driven Assembler Bench](docs/intents/007-assembler-bench.md).**
   Assembler Bench is a **separate benchmark application**, currently hosted
   under `/bench/`, not an Ivanka product dashboard. Each cohort declares its

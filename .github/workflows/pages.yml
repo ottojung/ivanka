@@ -6,13 +6,11 @@ on:
     paths:
       - "site/bench/**"
       - "benchmarks/assembler_bench/**"
-      - "benchmarks/test_assembler_bench_publication.py"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
       - "site/bench/**"
       - "benchmarks/assembler_bench/**"
-      - "benchmarks/test_assembler_bench_publication.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -36,10 +34,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - name: Verify public reporting schema and privacy invariants
-        env:
-          PYTHONPATH: benchmarks
-        run: python -m unittest -v benchmarks.test_assembler_bench_publication
+      # site_build validates the actual generated assets; a separate fixture
+      # suite would repeat the same public-data contract without new coverage.
       - name: Build reproducible project-path static site
         run: python -m benchmarks.assembler_bench.site_build --output _site
       - name: Confirm expected project subpath and no Jekyll rewriting

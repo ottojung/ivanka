@@ -218,13 +218,15 @@ def refresh(document, *, preflight, inventory_sha256, registry, receipts,
             result["identities"][bound] = {
                 "container_image_id": local_id, "status": VERIFIED,
                 "method": method, "evidence": inventory_sha256}
+        if tool in measured_tools:
+            # Branch metadata is only needed for a build-only record. The
+            # verified receipt above already binds this actual ID.
+            continue
         receipt = json.loads(Path(evidence["path"]).read_bytes())
         branch = receipt.get("adapter_branch")
         if (not is_hex(adapter, HEX40) or not isinstance(branch, str)
                 or not branch.startswith("bench/")):
             raise ValueError("unverified adapter provenance: " + tool)
-        if tool in measured_tools:
-            continue
         result["builds"][tool] = {
             "status": BUILD_ONLY, "image_sha256": bound,
             "container_image_id": local_id,

@@ -1,12 +1,16 @@
 """Small, hermetic PX regressions: scheduling, binding, resume and Intent 018."""
+import fcntl
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from assembler_bench import px_cohort_scheduler as sched
 from assembler_bench import px_disk_retry_admission as admission
 from assembler_bench import px_remap_dispatch, px_supervisor as sup, remap_guarded_exec as gexec
-from assembler_bench import remap_runner
+from assembler_bench import px_ram_semantics as ram, px_retention, remap_runner
+from assembler_bench.remap_pilot_controller import RETENTION_SCHEMA
 
 
 def arm(tool, cohort, alias="R001", image="b" * 64):
@@ -77,6 +81,94 @@ class PxMinimalRegressions(unittest.TestCase):
         inputs["original_input_binding"]["alias"] = "H001"
         receipt["receipt_sha256"] = remap_runner.digest(receipt)
         self.assertIsNone(sched.verify_remap_receipt_data(receipt, case))
+
+    def test_remap_retirement_requires_bound_terminal_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case = arm(sched.REMAP_TOOL_ID, "physical", "R002", remap_runner.IMAGE_ID)
+            case["manifest_sha256"] = "e" * 64
+            run_id = "remap-real-20261130t000000z-pxremap-r002-01234567"
+            attempt = root / "remap" / "attempts" / ("R002-20261130T000000Z-" + run_id)
+            scratch = attempt / "scratch"
+            scratch.mkdir(parents=True)
+            (scratch / "temp.sam").write_text("disposable")
+            (scratch / "nuc.csv").write_text("retained table")
+            final = attempt / "conseq.csv"
+            final.write_text("consensus")
+            logs = attempt / "logs"
+            logs.mkdir()
+            log = logs / "launcher.stderr.log"
+            log.write_text("observed execution")
+            cid = "f" * 64
+            guard = {"bound_cid": cid, "observation_ended": True,
+                     "teardown": {"cid": cid, "container_removed": True,
+                                  "fresh_absence_check": True},
+                     "unmount_proof": {"pilot_container_id": cid,
+                                       "unmount_verified": True,
+                                       "fresh_absence_check": True}}
+            score_metadata = {"method": "physical", "qualification_claim": "NONE"}
+            score_path = attempt / "posthoc-score.json"
+            score_path.write_text(json.dumps(dict(score_metadata, score=10.0)))
+            receipt = {
+                "schema": remap_runner.RECEIPT_SCHEMA, "alias": "R002",
+                "run_id": run_id, "cohort": "real", "status": "measured",
+                "qualification_claim": "NONE", "de_novo": False,
+                "inputs": {"canonical_manifest_sha256": case["manifest_sha256"],
+                           "read_sha256": case["input_sha256"]},
+                "image": {"id": remap_runner.IMAGE_ID, "digest": remap_runner.IMAGE_DIGEST},
+                "source": {"commit": case["source_commit"]},
+                "guard_receipt": guard,
+                "resource": {"bound_cid": cid, "observation_ended": True,
+                             "guard_receipt": guard, "samples": 2, "peak_rss_bytes": 1024,
+                             ram.METHOD_KEY: ram.COMPARABLE_METHOD,
+                             ram.VERSION_KEY: ram.COMPARABLE_METHOD_VERSION,
+                             ram.SCOPE_KEY: ram.COMPARABLE_SCOPE},
+                "score": 10.0,
+                "outputs": {"conseq_csv_sha256": sched.sha256_file(final),
+                            "final_max_path_retained": str(final),
+                            "posthoc_scoring": score_metadata},
+            }
+            receipt["receipt_sha256"] = remap_runner.digest(receipt)
+            blob = json.dumps(receipt).encode()
+            original = attempt / "receipt.json"
+            original.write_bytes(blob)
+            sched.publish_immutable_remap_receipt(root, "R002", blob)
+            manifest = attempt / "retention.json"
+            manifest.write_text(json.dumps({
+                "schema": RETENTION_SCHEMA, "attempt_dir": str(attempt),
+                "receipt_sha256": sched.sha256_file(original),
+                "retained": True, "logs": {log.name: sched.sha256_file(log)},
+                "missing_logs": {}, "log_integrity_failure": {}}))
+            retire = lambda: px_retention.retire_published_remap(root, case, attempt, receipt)
+            with patch.object(px_retention, "_observed_dead", return_value=False):
+                self.assertIsNone(retire())
+                self.assertTrue(scratch.is_dir())
+            with patch.object(px_retention, "_observed_dead", return_value=True):
+                with (root / ".global-worker.lock").open("a+") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    self.assertIsNone(retire())
+                self.assertTrue(scratch.is_dir())
+                log.write_text("changed")
+                self.assertIsNone(retire())
+                self.assertTrue(scratch.is_dir())
+                log.write_text("observed execution")
+                score_path.write_text(json.dumps(dict(score_metadata, score=11.0)))
+                self.assertIsNone(retire())
+                self.assertTrue(scratch.is_dir())
+                score_path.write_text(json.dumps(dict(score_metadata, score=10.0)))
+                final.write_text("changed")
+                with self.assertRaisesRegex(ValueError, "evidence changed"):
+                    retire()
+                self.assertTrue(scratch.is_dir())
+                final.write_text("consensus")
+                self.assertTrue(retire()["retired"])
+                self.assertFalse(retire()["retired"])
+            self.assertFalse(scratch.exists())
+            self.assertEqual(final.read_text(), "consensus")
+            self.assertEqual((attempt / "nuc.csv").read_text(), "retained table")
+            self.assertEqual(original.read_bytes(), blob)
+            self.assertEqual(sched.remap_receipt_path(root, "R002").read_bytes(), blob)
+            self.assertEqual(log.read_text(), "observed execution")
 
     def test_terminal_receipt_is_not_resumed(self):
         with tempfile.TemporaryDirectory() as tmp:

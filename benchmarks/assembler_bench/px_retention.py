@@ -196,6 +196,108 @@ def retire_finished_arm(root, arm, receipt, report):
                                source_hashes=source)
 
 
+def retire_published_remap(root, arm, attempt, receipt):
+    """Retire scratch only from a verified, published successful remap arm."""
+    from . import remap_runner
+    root, attempt = Path(root).resolve(), Path(attempt)
+    alias, run_id = arm["alias"], receipt.get("run_id")
+    if (not remap_runner.ALIAS.fullmatch(alias)
+            or not isinstance(run_id, str)
+            or not remap_runner.RUN_ID.fullmatch(run_id)
+            or receipt.get("status") != "measured"
+            or receipt.get("failure_reason") is not None
+            or attempt.resolve() != attempt
+            or attempt.parent != root / "remap" / "attempts"
+            or not attempt.is_dir()
+            or not attempt.name.startswith(alias + "-")
+            or not attempt.name.endswith("-" + run_id)):
+        return None
+    resource = receipt.get("resource")
+    try:
+        cid = remap_runner.validate_whole_container_observation(
+            resource, guard=remap_runner.GUARD)["bound_cid"]
+    except (TypeError, ValueError):
+        return None
+    guard = resource.get("guard_receipt")
+    if not isinstance(guard, dict):
+        return None
+    teardown = guard.get("teardown")
+    unmount = guard.get("unmount_proof")
+    if (not isinstance(teardown, dict) or not isinstance(unmount, dict)
+            or receipt.get("guard_receipt") != guard
+            or guard.get("observation_ended") is not True
+            or guard.get("bound_cid") != cid or teardown.get("cid") != cid
+            or teardown.get("container_removed") is not True
+            or teardown.get("fresh_absence_check") is not True
+            or unmount.get("pilot_container_id") != cid
+            or unmount.get("unmount_verified") is not True
+            or unmount.get("fresh_absence_check") is not True):
+        return None
+    with (root / ".global-worker.lock").open("a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return None
+        if not _observed_dead(root, cid):
+            return None
+        canonical = sched.remap_receipt_path(root, arm["alias"])
+        original = attempt / "receipt.json"
+        final = attempt / "conseq.csv"
+        if (any(not p.is_file() or p.resolve() != p
+                for p in (canonical, original, final))
+                or canonical.read_bytes() != original.read_bytes()
+                or sched.verify_remap_receipt(root, arm) != receipt
+                or sched.sha256_file(final) != receipt["outputs"]["conseq_csv_sha256"]
+                or receipt["outputs"].get("final_max_path_retained") != str(final)):
+            raise ValueError("remap terminal evidence changed before retirement")
+        from .remap_pilot_controller import RETENTION_SCHEMA
+        manifest = attempt / "retention.json"
+        if not manifest.is_file() or manifest.is_symlink():
+            return None
+        record = json.loads(manifest.read_bytes())
+        receipt_sha = sched.sha256_file(original)
+        if (not isinstance(record, dict)
+                or record.get("schema") != RETENTION_SCHEMA
+                or record.get("attempt_dir") != str(attempt)
+                or record.get("receipt_sha256") != receipt_sha
+                or record.get("retained") is not True
+                or record.get("missing_logs") != {}
+                or record.get("log_integrity_failure") != {}):
+            return None
+        logs = record.get("logs")
+        if not isinstance(logs, dict) or not logs:
+            return None
+        for name, digest in logs.items():
+            path = attempt / "logs" / name
+            if (Path(name).name != name or not path.is_file()
+                    or path.resolve() != path
+                    or sched.sha256_file(path) != digest):
+                return None
+        score_path = attempt / "posthoc-score.json"
+        if not score_path.is_file() or score_path.is_symlink():
+            return None
+        score_record = json.loads(score_path.read_bytes())
+        score_metadata = receipt["outputs"].get("posthoc_scoring")
+        if (not isinstance(score_record, dict)
+                or not isinstance(score_metadata, dict) or not score_metadata
+                or score_record.get("score") != receipt.get("score")
+                or any(score_record.get(key) != value
+                       for key, value in score_metadata.items())):
+            return None
+        sources = {"receipt": receipt_sha, "container": cid,
+                   "retention": sched.sha256_file(manifest),
+                   "posthoc_score": sched.sha256_file(score_path)}
+        evidence = {"metrics": {"outputs": {
+            "conseq.csv": {"sha256": receipt["outputs"]["conseq_csv_sha256"]}}}}
+        seal = attempt / "terminal_evidence.json"
+        if not seal.exists() and not seal.is_symlink():
+            seal_terminal_evidence(attempt, evidence, sources)
+        # Remap score recovery still requires the original plain conseq.csv.
+        return terminal_retire(attempt, evidence_path=seal, source_hashes=sources,
+                               container_dead=lambda: _observed_dead(root, cid),
+                               compress_tables=False)
+
+
 def _disposable_entries(root, arm):
     output_dir = arm_output_dir(root, arm)
     entries = []

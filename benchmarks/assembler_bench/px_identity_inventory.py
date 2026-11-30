@@ -9,7 +9,6 @@ import configparser
 import json
 import os
 from pathlib import Path
-import tempfile
 
 from . import px_execution
 from .exploratory_policy import verified_receipt

@@ -347,8 +347,9 @@ def _tool_rows(registry, *, provenance_root=None):
         tools.append({"id": item["id"], "source_commit": item["source_commit"],
                       "adapter_commit": data["adapter_branch_commits"][item["id"]],
                       "image_sha256": item["image_sha256"]})
-    if not tools:
-        raise ValueError("no pilot/image-proof-certified PX assembler is eligible")
+    # An empty ordinary roster is legitimate when only the opt-in remap arm is
+    # runnable; build_plan still binds its remap arms and the supervisor admits
+    # them from verified receipts. Do not fail closed before that can happen.
     return data, tools
 
 
@@ -1093,15 +1094,17 @@ def resume(plan, root):
     path = checkpoint_path(root)
     if path.is_file():
         state = json.loads(path.read_bytes())
-        if (state.get("schema") != CHECKPOINT_SCHEMA
-                or state.get("plan_sha256") != _plan_digest(plan)):
-            raise ValueError("PX checkpoint does not match its plan")
-        completed = set(state.get("completed", []))
-        known = set(plan.get("accepted_ids", [])) | {
-            receipt_id(arm) for arm in plan["pending"]}
-        known |= set(plan.get("remap_all_ids", []))
-        if not completed <= known:
-            raise ValueError("PX checkpoint claims an unknown arm")
+        if (state.get("schema") == CHECKPOINT_SCHEMA
+                and state.get("plan_sha256") == _plan_digest(plan)):
+            completed = set(state.get("completed", []))
+            known = set(plan.get("accepted_ids", [])) | {
+                receipt_id(arm) for arm in plan["pending"]}
+            known |= set(plan.get("remap_all_ids", []))
+            if not completed <= known:
+                raise ValueError("PX checkpoint claims an unknown arm")
+        # A checkpoint from another plan is a stale hint. Receipts are the
+        # resume authority, so ignore it rather than blocking a restart after
+        # an eligibility change. Never rewrite or delete the preserved file.
     pending = remap_pending(root, plan.get("remap_arms", []))
     for arm in plan["pending"]:
         receipt = verify_receipt(root, arm)

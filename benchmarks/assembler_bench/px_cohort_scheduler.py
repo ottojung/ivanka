@@ -86,15 +86,19 @@ FORBIDDEN_CASE_KEYS = re.compile(
     r"truth|reference|hxb2|subtype|panel|ancestry|score|scorer|psi|rank",
     re.IGNORECASE)
 TERMINAL_OUTCOMES = frozenset(("success", "failure"))
-FAILURE_REASONS = frozenset((
-    "error", "timeout", "no_contigs", "no_final_max", "disk_stop",
-    "wall_limit", "observed_rss_limit", "measurement_unavailable",
-    "identity_lost", "binding_unavailable",
-))
 # Infrastructure failures preserve attempts and may be retried boundedly.
-INFRASTRUCTURE_FAILURE_REASONS = frozenset(
-    ("disk_stop", "measurement_unavailable", "identity_lost",
-     "binding_unavailable"))
+# Keep the exact guard reason; missing proof is not an assembler failure.
+INFRASTRUCTURE_FAILURE_REASONS = frozenset((
+    "disk_stop", "measurement_unavailable", "identity_lost",
+    "binding_unavailable", "inspection_unavailable", "lease_unavailable",
+    "teardown_unverified", "pilot_cleanup_unverified",
+    "natural_exit_unverified", "watchdog_fail_closed",
+    "watchdog_evidence_unreadable",
+))
+FAILURE_REASONS = INFRASTRUCTURE_FAILURE_REASONS | frozenset((
+    "error", "timeout", "no_contigs", "no_final_max",
+    "wall_limit", "observed_rss_limit",
+))
 MAX_INFRA_ATTEMPTS = 2
 # One explicit, separately authorized attempt after the fixed budget is spent.
 AUTHORIZED_EXTRA_ATTEMPT = MAX_INFRA_ATTEMPTS + 1

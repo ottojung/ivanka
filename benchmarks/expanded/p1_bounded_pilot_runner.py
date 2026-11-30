@@ -150,8 +150,28 @@ def load_image_manifest():
                             label="image")
 
 
+def physical_case_specs(cases_manifest):
+    """One historical canary or the complete pinned physical roster."""
+    cohort = cases_manifest.get("physical_cohort")
+    if cohort is None:
+        canary = cases_manifest["physical_canary"]
+        return {canary["case_id"]: canary}
+    if "physical_canary" in cases_manifest:
+        raise ValueError("physical cohort and single canary cannot be mixed")
+    ids = cohort["case_ids"]
+    expected = {f"physical-canary-R{i:03d}" for i in range(1, 199)}
+    if len(ids) != 198 or set(ids) != expected:
+        raise ValueError("physical cohort must contain exactly R001 through R198")
+    if cases_manifest["residual_cases"] or cases_manifest["control_cases"]:
+        raise ValueError("physical cohort cannot include synthetic pilot cases")
+    return {cid: {"case_id": cid, "spec_path": cohort["spec_path"],
+                  "spec_sha256": cohort["spec_sha256"]} for cid in ids}
+
+
 def explicit_cases(cases_manifest):
-    """Exactly six residual + two control synthetic cases, no full464."""
+    """Select the pinned physical roster or the historical eight synthetic cases."""
+    if "physical_cohort" in cases_manifest:
+        return tuple(physical_case_specs(cases_manifest))
     residual = tuple(cases_manifest["residual_cases"])
     control = tuple(cases_manifest["control_cases"])
     if len(residual) != 6 or len(control) != 2:
@@ -1223,7 +1243,8 @@ def _prepare_case_dir(destination):
 
 def stage_physical_canary(out, case_id, spec):
     """Stage attested physical reads into the same reference-blind contract."""
-    r042 = spec["r042"] if case_id == "physical-canary-R042" else spec["cases"][case_id]
+    r042 = (spec["r042"] if case_id == "physical-canary-R042" and "cases" not in spec
+            else spec["cases"][case_id])
     # The result directory must remain absent until run_case prepares it.
     target = _prepare_case_dir(Path(out) / "physical-inputs" / case_id)
     (target / "reads").mkdir()
@@ -1469,10 +1490,24 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     requested = tuple(args.cases.split(",")) if args.cases else selected
     if not requested or len(set(requested)) != len(requested):
         raise ValueError("invalid or duplicate explicit case list")
-    known = set(selected) | {cases_manifest["physical_canary"]["case_id"]}
+    physical_specs = physical_case_specs(cases_manifest)
+    known = set(selected) | set(physical_specs)
     unknown = [case for case in requested if case not in known]
     if unknown:
         raise ValueError(f"unknown case(s): {', '.join(unknown)}")
+
+    if "physical_cohort" in cases_manifest:
+        cohort = cases_manifest["physical_cohort"]
+        if cohort["spec_sha256"] != PINS_V2["physical_spec"]:
+            raise ValueError("physical spec manifest pin differs")
+        spec, _ = load_pinned_json(
+            cohort["spec_path"], PINS_V2["physical_spec"], label="physical spec")
+        if set(spec["cases"]) != set(physical_specs):
+            raise ValueError("physical spec roster differs from pinned physical cohort")
+        pairs = [(item["r1_sha256"], item["r2_sha256"])
+                 for item in spec["cases"].values()]
+        if len(set(pairs)) != 198:
+            raise ValueError("physical cohort must pin 198 distinct read pairs")
 
     portable_postbuild = None
     contract_manifest = image_doc or image_manifest
@@ -1575,7 +1610,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         "design": {
             "residual": list(cases_manifest["residual_cases"]),
             "control": list(cases_manifest["control_cases"]),
-            "physical_canary": cases_manifest["physical_canary"]["case_id"],
+            "physical_canary": cases_manifest.get("physical_canary", {}).get("case_id"),
+            "physical_cohort": list(physical_specs) if "physical_cohort" in cases_manifest else None,
         },
         "no_full464_rerun": True,
         "truth_used_at_assembly_time": False,
@@ -1681,8 +1717,9 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         role_by_id[cid] = "residual"
     for cid in cases_doc["control_cases"]:
         role_by_id[cid] = "control"
-    canary = cases_doc["physical_canary"]
-    role_by_id[canary["case_id"]] = "physical_canary"
+    physical_specs = physical_case_specs(cases_doc)
+    for cid in physical_specs:
+        role_by_id[cid] = "physical_canary"
 
     owner = manifest["owner"]
     results_path = out / "results.jsonl"
@@ -1691,10 +1728,15 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         # Re-check expiry AND exact target binding before EVERY arm; a slot
         # that expired or was re-targeted mid-run cannot authorize this case.
         verify_operator_slot(args.slot, wall=wall, **bindings)
-        physical = case_id == canary["case_id"]
+        physical = case_id in physical_specs
         if physical:
+            canary = physical_specs[case_id]
+            if canary["spec_sha256"] != PINS_V2["physical_spec"]:
+                raise ValueError("physical spec manifest pin differs")
             spec, _ = load_pinned_json(
                 canary["spec_path"], PINS_V2["physical_spec"], label="physical spec")
+            if "physical_cohort" in cases_doc and set(spec["cases"]) != set(physical_specs):
+                raise ValueError("physical spec roster differs from pinned physical cohort")
             case_dir, hashes = stage_physical_canary(out, case_id, spec)
         else:
             case_dir = Path(args.data) / case_id

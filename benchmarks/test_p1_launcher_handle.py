@@ -92,3 +92,34 @@ class LauncherHandleTests(unittest.TestCase):
             with (patch.object(scorer, "build_reference_panel", return_value=()),
                   self.assertRaisesRegex(ValueError, "panel drift")):
                 scorer.score_final_max(root, projects=projects, hxb2=fasta)
+
+    def test_exact_physical_cohort_roster_and_subset_eligibility(self):
+        ids = [f"physical-canary-R{i:03d}" for i in range(1, 199)]
+        manifest = {"residual_cases": [], "control_cases": [], "physical_cohort": {
+            "case_ids": ids, "spec_path": "fixture.json", "spec_sha256": "a" * 64}}
+        self.assertEqual(runner.explicit_cases(manifest), tuple(ids))
+        self.assertEqual(runner.physical_case_specs(manifest)[ids[41]]["case_id"], ids[41])
+        for roster in (ids[:-1], ids[:-1] + [ids[0]], ids[:-1] + ["other"]):
+            with self.assertRaisesRegex(ValueError, "exactly R001"):
+                runner.explicit_cases({**manifest, "physical_cohort": {
+                    **manifest["physical_cohort"], "case_ids": roster}})
+        with self.assertRaisesRegex(ValueError, "cannot be mixed"):
+            runner.explicit_cases({**manifest, "physical_canary": {"case_id": ids[0]}})
+        with self.assertRaisesRegex(ValueError, "cannot include synthetic"):
+            runner.explicit_cases({**manifest, "control_cases": ["synthetic"]})
+
+    def test_physical_cohort_r042_uses_exact_alias_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "reads"
+            source.mkdir()
+            spec = {"reads_dir": str(source), "r1": "a.gz", "r2": "b.gz"}
+            for key, name in (("r1_sha256", "a.gz"), ("r2_sha256", "b.gz")):
+                path = source / name
+                path.write_bytes(name.encode())
+                spec[key] = runner.sha256(path)
+            cid = "physical-canary-R042"
+            inputs, hashes = runner.stage_physical_canary(root / "out", cid, {
+                "cases": {cid: spec}})
+            self.assertEqual(hashes["reads/R1.fastq.gz"], spec["r1_sha256"])
+            self.assertEqual(json.loads((inputs / "manifest.json").read_text())["id"], cid)

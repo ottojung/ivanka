@@ -1,0 +1,9 @@
+FROM localhost/ivanka-exploratory-savage-denovo:0919ffa9-kallisto043-zero-20261130
+RUN echo '5e2a273b7a22838f76777be1a47db43fd28137da18ab1b4eece4d66c96de50bc  /opt/savage/savage.py' | sha256sum -c -
+COPY savage.py /tmp/ivanka-savage.py
+RUN echo '581ef6e25d0d36e38e654184adc691afd17a99d9368116f8a5ff376ccb1d76aa  /tmp/ivanka-savage.py' | sha256sum -c - && install -m 0755 /tmp/ivanka-savage.py /opt/savage/savage.py && /opt/python27/bin/python2.7 -m py_compile /opt/savage/savage.py && rm /tmp/ivanka-savage.py
+LABEL org.ottojung.exploratory.savage-stream-patch="53b6970eb995587ea20418b29ab7d52567801c76" org.ottojung.exploratory.parent-image="89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce"
+RUN echo 'c5c1e5432c675d605e31e3b4526cd26acfea899453c3f2df9023fb4a4e41e783  /usr/local/bin/savage' | sha256sum -c -
+COPY ivanka-savage-launcher /tmp/ivanka-savage-launcher
+RUN echo '7380f022c041b3ec070655bcc583f95bae32ab5f9be4a22f91f8f5a1823f0929  /tmp/ivanka-savage-launcher' | sha256sum -c - && install -m 0755 /tmp/ivanka-savage-launcher /usr/local/bin/savage && rm /tmp/ivanka-savage-launcher
+LABEL org.ottojung.exploratory.savage-orientation-patch="d5ccc3a6bbf9629a96386780db4d8b0bf334f548"

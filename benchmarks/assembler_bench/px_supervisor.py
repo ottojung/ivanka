@@ -137,7 +137,10 @@ def balanced_pending(plan, pending):
     A tool's aggregate completion across both cohorts is normalized by the
     full 662-case total and compared first, so a tool far behind overall is
     advanced even when another tool happens to have a smaller single-cohort
-    fraction. Within the least-complete tool, the cohort with the lowest
+    fraction. Every fourth dispatch serves the next-most-behind runnable
+    tool, so an admitted replacement cannot starve another laggard for hours.
+    The phase derives from existing completion counts, not a new checkpoint.
+    Within the selected tool, the cohort with the lowest
     completion fraction is served next. Remap participates in both cohorts
     from the same queue; a deferred remap arm is withheld until a real arm
     completes, then reconsidered once (no busy loop).
@@ -207,10 +210,18 @@ def balanced_pending(plan, pending):
                   and not (state.get("remap_boundary_blocked")
                            and key[1] == sched.REMAP_TOOL_ID)]
         if active:
-            key = min(active, key=lambda k: (
+            ranked = sorted(active, key=lambda k: (
                 Fraction(tool_completed(k[1]), total_expected),
                 Fraction(expected[k[0]] - len(queues[k]), expected[k[0]]),
                 k[1] not in PRIORITY_PX_TOOLS))
+            # One cohort per tool, always preferring its less-complete cohort.
+            by_tool = {}
+            for candidate in ranked:
+                by_tool.setdefault(candidate[1], candidate)
+            laggards = list(by_tool)
+            phase = sum(tool_completed(tool) for tool in tools) % 4
+            chosen = laggards[1] if len(laggards) > 1 and phase == 3 else laggards[0]
+            key = by_tool[chosen]
             arm = queues[key].popleft()
             queued_ids.discard(id(arm))
             served.add(id(arm))

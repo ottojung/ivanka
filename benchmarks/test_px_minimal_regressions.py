@@ -26,6 +26,18 @@ class PxMinimalRegressions(unittest.TestCase):
         self.assertEqual({x["tool_id"] for x in order}, {"minia", "skesa"})
         self.assertEqual(order[0]["tool_id"], "skesa")
 
+    def test_replacement_catchup_does_not_starve_next_laggard(self):
+        plan = {"tools": ["savage-denovo", "micall-remap", "skesa"],
+                "expected_counts": {"physical": 10, "synthetic": 10}}
+        pending = []
+        for tool, already in (("savage-denovo", 0), ("micall-remap", 3), ("skesa", 8)):
+            for cohort in sched.COHORTS:
+                pending.extend(arm(tool, cohort, str(i)) for i in range(already, 10))
+        first = list(sup.balanced_pending(plan, pending))[:4]
+        self.assertEqual(sum(a["tool_id"] == "savage-denovo" for a in first), 3)
+        self.assertEqual(sum(a["tool_id"] == "micall-remap" for a in first), 1)
+        self.assertNotIn("skesa", {a["tool_id"] for a in first})
+
     def test_deferred_peer_does_not_block_other_tools(self):
         pending = sup._Pending([arm("skesa", "physical", "R001"),
                                 arm("micall-remap", "physical", "R001",

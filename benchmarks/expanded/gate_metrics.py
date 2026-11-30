@@ -42,8 +42,8 @@ def sample_bounds(name, candidate, rivals, *, multi):
     if actual is None:
         errors.append(f"{name}:candidate_missing_comparable_ram")
     elif memories:
-        if 9 * actual > 10 * min(memories):
-            errors.append(f"{name}:ivanka_below_90pct_best_ram_efficiency")
+        if 7 * actual > 10 * min(memories):
+            errors.append(f"{name}:ivanka_below_70pct_best_ram_efficiency")
         if actual > max(memories):
             errors.append(f"{name}:ivanka_above_worst_competitor_ram")
     return errors

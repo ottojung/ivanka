@@ -1,0 +1,21 @@
+From d5ccc3a6bbf9629a96386780db4d8b0bf334f548 Mon Sep 17 00:00:00 2001
+From: Otto Jung <otto.jung@vauplace.com>
+Date: Mon, 30 Nov 2026 21:58:40 +0000
+Subject: [PATCH] Normalize standard Illumina paired-end orientation for SAVAGE
+
+The pinned upstream manual requires --revcomp for ordinary forward/reverse pairs. The frozen synthetic generator and clinical Illumina input use that convention; common MiCall trimming does not reverse-complement R2. Keep every assembly parameter and input file intact. The exact native development fixture reproduces Stage A and full assembly with and without the flag, and streaming + corrected orientation equals corrected nonstreaming output. Evidence: report SHA256 940150eab1532fb42317eb68ea292d58659af4343fd1288eafded7e52ac8f89d. This does not replace historical benchmark measurements.
+---
+ ivanka-savage-launcher | 4 ++++
+ 1 file changed, 4 insertions(+)
+ create mode 100755 ivanka-savage-launcher
+
+diff --git a/ivanka-savage-launcher b/ivanka-savage-launcher
+new file mode 100755
+index 0000000..2fd49a6
+--- /dev/null
++++ b/ivanka-savage-launcher
+@@ -0,0 +1,4 @@
++#!/bin/sh
++# Frozen MiCall supplies ordinary forward/reverse Illumina paired FASTQ.
++# SAVAGE expects forward/forward unless --revcomp is set (upstream manual).
++exec /opt/python27/bin/python2.7 /opt/savage/haploconduct.py savage --revcomp "$@"

@@ -398,6 +398,69 @@ class SupervisorTests(unittest.TestCase):
         with self.assertRaises(StopIteration):
             next(order)
 
+    def test_eligibility_fingerprint_tracks_only_eligibility_inputs(self):
+        registry = self.registry()
+        before = sup.eligibility_fingerprint(self.px, registry)
+        self.assertEqual(before, sup.eligibility_fingerprint(self.px, registry))
+        # Per-arm receipts are arm evidence, not an eligibility input.
+        write_json(self.px / "receipts" / "noise.json", {"n": 1})
+        self.assertEqual(before, sup.eligibility_fingerprint(self.px, registry))
+        sup.make_handoff(self.px, registry, "skesa")
+        self.assertNotEqual(before, sup.eligibility_fingerprint(self.px, registry))
+
+    def test_newly_eligible_tool_joins_at_next_arm_boundary(self):
+        pending = sup._Pending([
+            {"tool_id": "minia", "cohort": "physical", "alias": "R001"}])
+        pending.remap_state = {}
+        order = sup.balanced_pending({"tools": ["minia"]}, pending)
+        first = next(order)
+        self.assertEqual(first["tool_id"], "minia")
+        pending.remap_state["feedback"] = (first, "success")
+        new = [{"tool_id": "savage-denovo", "cohort": cohort, "alias": str(i)}
+               for cohort in sched.COHORTS
+               for i in range(sched.EXPECTED_COUNTS[cohort])]
+        pending.remap_state["inject"] = new
+        self.assertEqual(next(order), new[0])
+        pending.remap_state["feedback"] = (new[0], "success")
+        second = next(order)
+        self.assertEqual((second["tool_id"], second["cohort"]),
+                         ("savage-denovo", "synthetic"))
+
+    def test_supervisor_replans_once_and_joins_new_tool_at_boundary(self):
+        registry = self.registry(tools=TOOLS)
+        self.handoff_all(registry)
+        calls = []
+        supervisor = self.supervisor(self.fake_runner(calls, stop_after=2),
+                                     registry)
+        original_build = sched.build_plan
+        plans = []
+
+        def build_plan(*args, **kwargs):
+            plan = original_build(*args, **kwargs)
+            plans.append(plan)
+            if len(plans) == 2:
+                plan = dict(plan)
+                plan["tools"] = list(plan["tools"]) + ["savage-denovo"]
+                extras = [dict(arm, tool_id="savage-denovo")
+                          for arm in plan["pending"]]
+                plan["pending"] = extras + plan["pending"]
+                plan["arm_identities"] = list(plan["arm_identities"]) + [
+                    dict(identity, tool_id="savage-denovo")
+                    for identity in plan["arm_identities"]]
+            return plan
+
+        fingerprints = iter(["fp0", "fp1", "fp1", "fp1"])
+        with patch.object(sched, "build_plan", side_effect=build_plan), \
+             patch.object(sup, "eligibility_fingerprint",
+                          side_effect=lambda *a: next(fingerprints)), \
+             patch.object(sup, "verify_handoff", return_value=True):
+            result = supervisor.start(armed=True)
+        # One fresh plan at the change, never a per-arm rehash.
+        self.assertEqual(len(plans), 2)
+        self.assertEqual(calls[0], "skesa-physical-PX-R001")
+        self.assertTrue(calls[1].startswith("savage-denovo-physical-PX-R"))
+        self.assertIn(calls[1], result["completed"])
+
     def test_admission_stop_prevents_any_dispatch(self):
         registry = self.registry()
         self.handoff_all(registry)

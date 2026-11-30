@@ -6,6 +6,7 @@ image-agent handoff is attested and tests have passed, so importing this module
 can never start a competing benchmark worker.
 """
 import fcntl
+import hashlib
 import json
 import logging
 import time
@@ -90,6 +91,27 @@ def verify_handoff(root, registry, tool, *, provenance_root=None):
         bound, pilot, "pilot", provenance_root)
 
 
+def eligibility_fingerprint(root, registry):
+    """Digest only the small inputs that can make a new tool runnable.
+
+    Rebuilding the 662-arm plan on every arm would be an unbounded rehash.
+    Handoffs, the registry and the opt-in remap registry are the only eligible
+    sources of mid-run eligibility changes; receipts are arm-level evidence and
+    are verified when a real replan happens.
+    """
+    digest = hashlib.sha256()
+    inputs = [Path(registry)]
+    handoff_dir = Path(root) / "handoff"
+    if handoff_dir.is_dir():
+        inputs.extend(sorted(handoff_dir.glob("*.json")))
+    inputs.append(sched.remap_registry_path(Path(root)))
+    for path in inputs:
+        if path.is_file() and not path.is_symlink():
+            digest.update(str(path.name).encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
 class _Pending(list):
     """Pending arms plus per-run remap state, without changing call arity."""
 
@@ -141,6 +163,23 @@ def balanced_pending(plan, pending):
                    for cohort in sched.COHORTS)
 
     def apply_feedback():
+        # Newly certified tools join the live queues at an arm boundary. A new
+        # key is created on demand; existing queues and the plan identity stay
+        # untouched, so no arm is rehashed on an ordinary boundary.
+        for new_arm in state.pop("inject", ()):
+            tool = new_arm["tool_id"]
+            # A new tool needs both cohort queues even when only one cohort
+            # appears in this batch; completion is normalized per cohort.
+            for cohort in sched.COHORTS:
+                stream = (cohort, tool)
+                if stream not in queues:
+                    queues[stream] = deque()
+                    keys.append(stream)
+            key = (new_arm["cohort"], tool)
+            if (id(new_arm) not in queued_ids
+                    and id(new_arm) not in served):
+                queues[key].append(new_arm)
+                queued_ids.add(id(new_arm))
         outcome = state.pop("feedback", None)
         if outcome is None:
             return
@@ -235,11 +274,14 @@ class BackgroundSupervisor:
         completed, deferred = [], []
         stopped = False
         remap_state = pending.remap_state
+        known_ids = {sched.receipt_id(arm) for arm in pending}
+        fingerprint = eligibility_fingerprint(self.root, self.registry)
+        active_plan = plan
         for arm in balanced_pending(plan, pending):
             if self._stopped():
                 stopped = True
                 break
-            outcome = self._run_arm(arm, plan, completed)
+            outcome = self._run_arm(arm, active_plan, completed)
             remap_state["feedback"] = (arm, outcome)
             if outcome == "stopped":
                 # The inner drain boundary may have observed a STOP that the
@@ -251,10 +293,46 @@ class BackgroundSupervisor:
                 rid = sched.receipt_id(arm)
                 if rid not in deferred:
                     deferred.append(rid)
+            active_plan, fingerprint = self._boundary_replan(
+                active_plan, completed, known_ids, remap_state, fingerprint)
         status = "stopped" if (stopped or self._stopped()) else (
             "deferred" if deferred else "idle" if not pending else "advanced")
         return {"status": status, "completed": completed, "deferred": deferred,
                 "remaining": len(pending) - len(completed)}
+
+    def _boundary_replan(self, active_plan, completed, known_ids, remap_state,
+                         fingerprint):
+        """Adopt newly eligible tools once, at a natural arm boundary.
+
+        A cheap digest is checked after every arm; the expensive 662-arm plan
+        is rebuilt only when an eligibility input actually changed. Only tool
+        additions are adopted, so a revoked tool can never invalidate the
+        checkpoint's completed identities.
+        """
+        current = eligibility_fingerprint(self.root, self.registry)
+        if current == fingerprint:
+            return active_plan, fingerprint
+        fresh = sched.build_plan(self.registry, self.source, self.root)
+        if not set(active_plan["tools"]) <= set(fresh["tools"]):
+            logging.warning("PX eligibility revoked mid-run; keeping active plan")
+            return active_plan, current
+        if any(not verify_handoff(self.root, self.registry, tool)
+               for tool in fresh["tools"]):
+            # A newly certified tool without its handoff is not runnable yet.
+            # The next handoff change re-triggers this boundary check.
+            logging.warning("PX replan deferred until every handoff is certified")
+            return active_plan, current
+        for candidate in list(fresh["pending"]) + list(
+                fresh.get("remap_pending", [])):
+            rid = sched.receipt_id(candidate)
+            if rid in known_ids:
+                continue
+            known_ids.add(rid)
+            remap_state.setdefault("inject", []).append(candidate)
+        # Adopt the fresh plan as the checkpoint identity so the next resume
+        # validates against the same plan digest. No receipt is rewritten.
+        sched.write_checkpoint(self.root, fresh, completed)
+        return fresh, current
 
     def _dispatch_reserve(self, arm, attempt):
         """Extra headroom for disk_stop retries; base reserve otherwise.

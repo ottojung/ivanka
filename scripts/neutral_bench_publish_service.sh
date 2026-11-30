@@ -77,6 +77,24 @@ while :; do
         --publish-neutral
     fi
 
+    # A fresh read-only actual-ID inventory each cycle: as soon as a new image
+    # is verified in the pinned store, its receipt and local ID are available
+    # to the neutral publisher. An unavailable inventory never blocks an
+    # ordinary publication of already verified measurements.
+    PX_IDENTITY_ARGS=""
+    IDENTITY_INVENTORY="$R/comparator-services/px-identity-inventory.json"
+    if [ -f "$PX_STORAGE_CONF" ] && [ -f "$PX_REGISTRY" ] &&
+       [ -d "$PX_ROOT/receipts" ]; then
+      if PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
+           benchmarks.assembler_bench.px_identity_inventory \
+           --registry "$PX_REGISTRY" --storage-conf "$PX_STORAGE_CONF" \
+           --receipts "$PX_ROOT/receipts" --output "$IDENTITY_INVENTORY"; then
+        PX_IDENTITY_ARGS="--identity-preflight $IDENTITY_INVENTORY --identity-receipts $PX_ROOT/receipts"
+      else
+        echo "PX_IDENTITY_INVENTORY_UNAVAILABLE $(date -u +%FT%TZ)"
+      fi
+    fi
+
     # Ingest newly immutable PX cohort case receipts (score, diagnostics,
     # failures, peak RAM) before republishing; read-only on PX state.
     if [ -f "$PX_ROOT/receipts/index.json" ]; then
@@ -84,7 +102,7 @@ while :; do
         benchmarks.assembler_bench.px_cohort_ingest \
         --site "$WEB/site/bench" --root "$PX_ROOT" \
         --real-data "$REAL_DATA" --registry "$PX_REGISTRY" \
-        --handoff-dir "$PX_ROOT/handoff"
+        --handoff-dir "$PX_ROOT/handoff" $PX_IDENTITY_ARGS
     fi
 
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
@@ -147,7 +165,8 @@ while :; do
       site/bench/data/mapping-diagnostics.json \
       site/bench/data/live-fork-attestation.json \
       site/bench/data/resource-policy.json \
-      site/bench/data/assembler-evidence.json
+      site/bench/data/assembler-evidence.json \
+      site/bench/data/container-image-ids.json
     if ! git -C "$WEB" diff --cached --quiet; then
       # The automated publisher is the actual contributor; Otto is the signer.
       git -C "$WEB" -c user.name="Otto Jung" -c user.email="otto.jung@vauplace.com" \

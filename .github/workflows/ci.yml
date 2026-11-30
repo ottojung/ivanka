@@ -8,6 +8,9 @@ on:
       # Pages validates and deploys generated data independently.
       - "site/bench/data/runs.json"
       - "site/bench/data/assembler-evidence.json"
+      - "site/bench/data/mapping-diagnostics.json"
+      - "site/bench/data/live-fork-attestation.json"
+      - "site/bench/data/container-image-ids.json"
   pull_request:
   workflow_dispatch:
 

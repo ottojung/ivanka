@@ -211,6 +211,15 @@ class PlannerTests(unittest.TestCase):
         return sched.CohortSource(cases_for("physical", self.r1, self.r2),
                                   cases_for("synthetic", self.r1, self.r2))
 
+    def test_plan_without_eligible_ordinary_tools_stays_constructible(self):
+        registry = write_json(self.root / "no-eligible.json",
+                              json.loads(REGISTRY.read_text()))
+        data, tools = sched._tool_rows(registry)
+        self.assertEqual(tools, [])
+        plan = sched.build_plan(registry, self.source(), self.px)
+        self.assertEqual(plan["tools"], [])
+        self.assertEqual(plan["pending"], [])
+
     def promoted_registry(self, tools=TOOLS, stage="pilot"):
         data = json.loads(REGISTRY.read_text())
         promotions = {}
@@ -230,8 +239,11 @@ class PlannerTests(unittest.TestCase):
         return promotion_registry(self.root, promotions)
 
     def test_source_pinned_roster_has_no_eligible_arm(self):
-        with self.assertRaisesRegex(ValueError, "no pilot/image-proof"):
-            sched.build_plan(REGISTRY, self.source(), self.px)
+        # An empty ordinary roster stays constructible so a remap-only grant
+        # can still be admitted from verified receipts.
+        plan = sched.build_plan(REGISTRY, self.source(), self.px)
+        self.assertEqual(plan["tools"], [])
+        self.assertEqual(plan["pending"], [])
 
     def test_image_proof_is_required_for_admission(self):
         data = json.loads(REGISTRY.read_text())

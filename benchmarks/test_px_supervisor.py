@@ -428,6 +428,16 @@ class SupervisorTests(unittest.TestCase):
         sup.make_handoff(self.px, registry, "skesa")
         self.assertNotEqual(before, sup.eligibility_fingerprint(self.px, registry))
 
+    def test_eligibility_fingerprint_survives_transient_read_race(self):
+        registry = self.registry()
+        before = sup.eligibility_fingerprint(self.px, registry)
+        sup.make_handoff(self.px, registry, "skesa")
+        with patch.object(Path, "read_bytes", side_effect=OSError("rename")):
+            during = sup.eligibility_fingerprint(self.px, registry)
+        self.assertIsInstance(during, str)
+        after = sup.eligibility_fingerprint(self.px, registry)
+        self.assertNotEqual(before, after)
+
     def test_eligibility_change_returns_replan_before_next_arm(self):
         registry = self.registry(tools=TOOLS)
         self.handoff_all(registry)

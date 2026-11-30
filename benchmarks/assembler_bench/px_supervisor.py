@@ -113,7 +113,14 @@ def eligibility_fingerprint(root, registry):
     for path in inputs:
         if path.is_file() and not path.is_symlink():
             digest.update(str(path.name).encode())
-            digest.update(path.read_bytes())
+            try:
+                payload = path.read_bytes()
+            except (OSError, ValueError):
+                # A handoff/registry being renamed is a transient boundary,
+                # not a crash: the next successful read changes the digest and
+                # triggers a clean replan from receipts.
+                payload = b"<transient>"
+            digest.update(payload)
     return digest.hexdigest()
 
 

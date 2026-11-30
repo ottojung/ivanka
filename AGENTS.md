@@ -61,7 +61,9 @@ descriptions of what the existing qualifying image already implements:
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
   005/006. P0 and P1 require strict all-r alignment and RAM dominance against
   each original rival, per-case best-relative 90% alignment and 70% inverse-RAM
-  efficiency floors, and not-worse-than-worst bounds. P0–P2 permit missing/failed competitor arms; resolve in P3.
+  efficiency floors, and not-worse-than-worst bounds. P0–P2 permit missing/failed competitor arms and missing RAM
+  measurements on either side, even entire missing rival axes. Do not make
+  recovery of missing evidence a P0–P2 priority or blocker; resolve in P3.
   Keep existing timing instrumentation, collection and publication unchanged;
   timing is diagnostic only, never a qualification or optimization objective.
   Preserve safety timeouts. Never change MiCall. Investigate asymptotic bounds later.

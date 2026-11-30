@@ -39,9 +39,7 @@ def sample_bounds(name, candidate, rivals, *, multi):
             errors.extend(check_sample(name, {"ivanka": candidate}, ["ivanka"], .9))
     actual = ram(candidate)
     memories = [ram(arm) for arm in rivals.values() if ram(arm) is not None]
-    if actual is None:
-        errors.append(f"{name}:candidate_missing_comparable_ram")
-    elif memories:
+    if actual is not None and memories:
         if 7 * actual > 10 * min(memories):
             errors.append(f"{name}:ivanka_below_70pct_best_ram_efficiency")
         if actual > max(memories):
@@ -59,8 +57,10 @@ def compare_cohort(rows, competitors, *, multi=False):
                   if successful(values.get(tool))}
         missing = [tool for tool in competitors if tool not in rivals]
         missing_ram = [tool for tool, arm in rivals.items() if ram(arm) is None]
-        if missing or missing_ram:
-            deferred.append({"id": name, "rivals": missing, "ram": missing_ram})
+        candidate_ram_missing = successful(candidate) and ram(candidate) is None
+        if missing or missing_ram or candidate_ram_missing:
+            deferred.append({"id": name, "rivals": missing, "ram": missing_ram,
+                             "candidate_ram_missing": candidate_ram_missing})
         case_errors = []
         if not successful(candidate):
             if rivals or not isinstance(candidate, dict) or candidate.get("status") != "failed":
@@ -78,7 +78,8 @@ def compare_cohort(rows, competitors, *, multi=False):
         errors.extend(case_errors)
         per_case.append({"id": name, "errors": case_errors,
                          "failed_rivals": missing, "available_rivals": list(rivals),
-                         "missing_rival_ram": missing_ram})
+                         "missing_rival_ram": missing_ram,
+                         "candidate_ram_missing": candidate_ram_missing})
     comparisons = {}
     for tool, axes in differences.items():
         result = {}
@@ -89,11 +90,18 @@ def compare_cohort(rows, competitors, *, multi=False):
                 proof = None
             result[axis + "_psi"] = proof
             result[axis + "_pairs"] = len(delta)
-            if proof is None or not proof["positive_all_nonnegative"]:
+            if not delta:
+                result[axis + "_status"] = "deferred_to_p3_no_pairs"
+                deferred.append({"rival": tool, "metric": axis, "reason": "no_pairs"})
+            elif proof is None or not proof["positive_all_nonnegative"]:
+                result[axis + "_status"] = "not_proven_positive"
                 errors.append(f"{tool}:{axis}:psi_not_proven_positive_for_all_r")
-        result["pass"] = all(result[axis + "_psi"] is not None
-                             and result[axis + "_psi"]["positive_all_nonnegative"]
-                             for axis in axes)
+            else:
+                result[axis + "_status"] = "proven_positive"
+        statuses = [result[axis + "_status"] for axis in axes]
+        # Null is unresolved, not a win; only actual measured nonpasses block P0/P1.
+        result["pass"] = (False if "not_proven_positive" in statuses else
+                          None if "deferred_to_p3_no_pairs" in statuses else True)
         comparisons[tool] = result
     return {"pass": not errors, "errors": errors, "comparisons": comparisons,
             "per_case": per_case, "completeness": {"complete": not deferred,

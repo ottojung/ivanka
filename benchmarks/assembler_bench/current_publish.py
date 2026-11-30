@@ -181,7 +181,9 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         proof=run.get("micall_fork_provenance",{})
         if proof.get("status")=="verified":
             proof["attestation_sha256"]=attestation_digest
-    evidence=json.loads((site/"data/assembler-evidence.json").read_text())
+    evidence_path=site/"data/assembler-evidence.json"
+    evidence=json.loads(evidence_path.read_text())
+    prior_evidence=json.dumps(evidence,sort_keys=True)
     # Fail closed: the historical Ivanka-image R001 remap observation must
     # never be published as verified upstream base-image remap data.
     from .remap_legacy_archive import legacy_case, legacy_measurement
@@ -200,7 +202,8 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             raise ValueError("remap receipt root is required with its registry")
         from .remap_cohort_publication import prepare_remap_report
         generated, proof = prepare_remap_report(
-            report=generated, root=remap_root, registry=remap_registry)
+            report=generated, root=remap_root, registry=remap_registry,
+            public_evidence=evidence)
         print("REMAP_PUBLICATION_PROOF " + json.dumps(proof, sort_keys=True),
               flush=True)
     if include_workload:
@@ -243,7 +246,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     same=(before and payload==json.dumps(
         {k:v for k,v in old.items() if k!="published_at"},
         sort_keys=True,separators=(",",":")))
-    if same:
+    if same and json.dumps(evidence,sort_keys=True)==prior_evidence:
         print("CURRENT_RUNS_UNCHANGED",flush=True)
         return False
     generated["published_at"]=datetime.now(timezone.utc).isoformat()
@@ -251,8 +254,10 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         stage=Path(scratch)/"bench"
         shutil.copytree(site,stage)
         write(stage,generated,neutral_attestation)
+        (stage/"data/assembler-evidence.json").write_text(
+            json.dumps(evidence,sort_keys=True,separators=(",",":"))+"\n")
         validate_public_site(stage)
-        for name in ("runs.json","mapping-diagnostics.json",
+        for name in ("runs.json","assembler-evidence.json","mapping-diagnostics.json",
                      "live-fork-attestation.json"):
             source=stage/"data"/name
             destination=site/"data"/name

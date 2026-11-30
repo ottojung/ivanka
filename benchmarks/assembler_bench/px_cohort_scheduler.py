@@ -1093,15 +1093,17 @@ def resume(plan, root):
     path = checkpoint_path(root)
     if path.is_file():
         state = json.loads(path.read_bytes())
-        if (state.get("schema") != CHECKPOINT_SCHEMA
-                or state.get("plan_sha256") != _plan_digest(plan)):
-            raise ValueError("PX checkpoint does not match its plan")
-        completed = set(state.get("completed", []))
-        known = set(plan.get("accepted_ids", [])) | {
-            receipt_id(arm) for arm in plan["pending"]}
-        known |= set(plan.get("remap_all_ids", []))
-        if not completed <= known:
-            raise ValueError("PX checkpoint claims an unknown arm")
+        if (state.get("schema") == CHECKPOINT_SCHEMA
+                and state.get("plan_sha256") == _plan_digest(plan)):
+            completed = set(state.get("completed", []))
+            known = set(plan.get("accepted_ids", [])) | {
+                receipt_id(arm) for arm in plan["pending"]}
+            known |= set(plan.get("remap_all_ids", []))
+            if not completed <= known:
+                raise ValueError("PX checkpoint claims an unknown arm")
+        # A checkpoint from another plan is a stale hint. Receipts are the
+        # resume authority, so ignore it rather than blocking a restart after
+        # an eligibility change. Never rewrite or delete the preserved file.
     pending = remap_pending(root, plan.get("remap_arms", []))
     for arm in plan["pending"]:
         receipt = verify_receipt(root, arm)

@@ -97,12 +97,15 @@ class _Pending(list):
 
 
 def balanced_pending(plan, pending):
-    """Cross-cohort normalized completion with bounded remap feedback.
+    """Fair catch-up by total completion, then per-cohort deficit.
 
-    Compare exact completion fractions across both cohort sizes so a zero/one
-    synthetic stream is not starved behind physical cases. Remap participates
-    in both cohorts from the same queue; a deferred remap arm is withheld
-    until a real arm completes, then reconsidered once (no busy loop).
+    A tool's aggregate completion across both cohorts is normalized by the
+    full 662-case total and compared first, so a tool far behind overall is
+    advanced even when another tool happens to have a smaller single-cohort
+    fraction. Within the least-complete tool, the cohort with the lowest
+    completion fraction is served next. Remap participates in both cohorts
+    from the same queue; a deferred remap arm is withheld until a real arm
+    completes, then reconsidered once (no busy loop).
     """
     from fractions import Fraction
     state = getattr(pending, "remap_state", None)
@@ -130,6 +133,12 @@ def balanced_pending(plan, pending):
             queues[key].append(arm)
             queued_ids.add(id(arm))
     served = set()
+    total_expected = sum(expected.values())
+
+    def tool_completed(tool):
+        """Cases already dispatched for a tool across both cohorts."""
+        return sum(expected[cohort] - len(queues[(cohort, tool)])
+                   for cohort in sched.COHORTS)
 
     def apply_feedback():
         outcome = state.pop("feedback", None)
@@ -164,6 +173,7 @@ def balanced_pending(plan, pending):
                            and key[1] == sched.REMAP_TOOL_ID)]
         if active:
             key = min(active, key=lambda k: (
+                Fraction(tool_completed(k[1]), total_expected),
                 Fraction(expected[k[0]] - len(queues[k]), expected[k[0]]),
                 k[1] not in PRIORITY_PX_TOOLS))
             arm = queues[key].popleft()

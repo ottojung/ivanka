@@ -1333,7 +1333,7 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
         command = command_builder(cidfile)
         execution.command = command
         execution.env = dict(spawn_env)
-        execution.spawn(cidfile, spawn_env, timeout=spawn_timeout)
+        return execution.spawn(cidfile, spawn_env, timeout=spawn_timeout)
 
     # PR527 guard owns the real durable heartbeat (before_spawn / bound /
     # refresh). No caller-supplied heartbeat is passed or overridden here.

@@ -40,3 +40,22 @@ class LauncherHandleTests(unittest.TestCase):
                     lock_path=root / "lock", stop_path=root / "STOP", lease_root=root,
                     disk_path=root, watchdog_path=root / "alive", watchdog_graphroot=root)
             self.assertEqual(handles, [sentinel.launcher])
+
+    def test_physical_staging_leaves_result_destination_unused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "reads"
+            source.mkdir()
+            spec = {"reads_dir": str(source), "r1": "a.gz", "r2": "b.gz"}
+            for key, name in (("r1_sha256", "a.gz"), ("r2_sha256", "b.gz")):
+                path = source / name
+                path.write_bytes(name.encode())
+                spec[key] = runner.sha256(path)
+            out = root / "out"
+            case_id = "physical-canary-R042"
+            inputs, hashes = runner.stage_physical_canary(out, case_id, {"r042": spec})
+            self.assertFalse((out / case_id).exists())
+            self.assertEqual(runner._prepare_case_dir(out / case_id), out / case_id)
+            self.assertEqual(runner.sha256(inputs / "reads/R1.fastq.gz"),
+                             hashes["reads/R1.fastq.gz"])
+            self.assertTrue((inputs / "manifest.json").is_file())

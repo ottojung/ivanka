@@ -107,6 +107,10 @@ while :; do
         --handoff-dir "$PX_ROOT/handoff" $PX_IDENTITY_ARGS
     fi
 
+    REMAP_ARGS=""
+    if [ -n "$REMAP_PUBLICATION_REGISTRY" ]; then
+      REMAP_ARGS="--remap-root $PX_ROOT --remap-registry $REMAP_PUBLICATION_REGISTRY"
+    fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish \
       --site "$WEB/site/bench" \
@@ -123,22 +127,7 @@ while :; do
       --real-retries "$R/phase-real198-memory-retries" \
       --exact-real "$R/exact-sidecar-v6-20261120" \
       --exact-synthetic "$R/exact-sidecar-v6-20261120" \
-      --with-activity --cohort-order real,synthetic --migrate
-
-    # Fold immutable canonical remap receipts into the public report AFTER
-    # current_publish, so the ordinary publisher cannot overwrite them. The
-    # receipt root is read-only; a coordinator must supply the exact registry.
-    if [ -n "$REMAP_PUBLICATION_REGISTRY" ] &&
-       [ -d "$PX_ROOT/remap/receipts" ]; then
-      if ! PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
-           benchmarks.assembler_bench.remap_cohort_publication \
-           --site "$WEB/site/bench" --root "$PX_ROOT" \
-           --registry "$REMAP_PUBLICATION_REGISTRY"; then
-        # An optional receipt publication must not stop ordinary measured
-        # data or the image-identity import; the stderr trace remains in the log.
-        echo "REMAP_PUBLICATION_UNAVAILABLE $(date -u +%FT%TZ)"
-      fi
-    fi
+      --with-activity --cohort-order real,synthetic --migrate $REMAP_ARGS
 
     # Source-attested resource evidence, scrubbed at the publication boundary.
     if [ "$(git -C "$Q" rev-parse HEAD)" = \

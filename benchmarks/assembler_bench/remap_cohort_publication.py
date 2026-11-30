@@ -382,21 +382,14 @@ def _commit_report(*, site, report_path, before, merged, proof, validate):
     return proof
 
 
-def publish_remap_receipts_per_case(*, site, root, registry, validate=True,
-                                    manifest_path=None, manifest_sha256=None):
-    """Production publication path: bind every case to the pinned original.
+def prepare_remap_report(*, report, root, registry, manifest_path=None,
+                         manifest_sha256=None):
+    """Fold canonical receipts into an in-memory report before publication.
 
-    Each case's ``canonical_manifest_sha256`` is a single-case digest derived
-    from the independently attested read pair; the registry ``inputs`` value
-    is a cohort identity and is never compared to one case's digest. A case
-    with a mismatched alias/read pair is skipped without blocking the other
-    authentic cases. No receipt, frozen source, image, worker or live site is
-    touched; the caller owns any deployment of the staged site.
+    Each delivery is independently checked against the original read pair.
+    The caller validates the complete public transaction before any write.
+    This function never writes a site or a receipt.
     """
-    site = Path(site)
-    report_path = site / "data" / "runs.json"
-    before = report_path.read_bytes()
-    report = json.loads(before)
     deliveries, files = load_deliveries(root)
     proof = {
         "schema": PUBLICATION_SCHEMA,
@@ -407,7 +400,7 @@ def publish_remap_receipts_per_case(*, site, root, registry, validate=True,
         "skipped": list(files["skipped"]),
     }
     if not deliveries:
-        return proof
+        return report, proof
     record = (dict(registry) if isinstance(registry, dict)
               else json.loads(Path(registry).read_bytes()))
     verify_publication_registry(record)
@@ -426,7 +419,7 @@ def publish_remap_receipts_per_case(*, site, root, registry, validate=True,
         "synthetic": manifest["synthetic_cohort_sha256"],
     }
     if not accepted:
-        return proof
+        return report, proof
     artifact = build_cohort_publication(
         report=report, registry=record, deliveries=accepted,
         per_case_verified=True)
@@ -436,8 +429,23 @@ def publish_remap_receipts_per_case(*, site, root, registry, validate=True,
     proof["registry_sha256"] = _digest(record)
     if not isinstance(registry, dict):
         proof["registry_file_sha256"] = _file_digest(registry)
-    _commit_report(site=site, report_path=report_path, before=before,
-                   merged=artifact["report"], proof=proof, validate=validate)
+    proof["status"] = "prepared"
+    return artifact["report"], proof
+
+
+
+def publish_remap_receipts_per_case(*, site, root, registry, validate=True,
+                                    manifest_path=None, manifest_sha256=None):
+    """Compatibility CLI for a staged site; use the same canonical fold."""
+    site = Path(site)
+    report_path = site / "data" / "runs.json"
+    before = report_path.read_bytes()
+    merged, proof = prepare_remap_report(
+        report=json.loads(before), root=root, registry=registry,
+        manifest_path=manifest_path, manifest_sha256=manifest_sha256)
+    if proof["case_count"]:
+        _commit_report(site=site, report_path=report_path, before=before,
+                       merged=merged, proof=proof, validate=validate)
     return proof
 
 

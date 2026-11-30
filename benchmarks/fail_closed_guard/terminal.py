@@ -5,9 +5,15 @@ binds a unique nonce to the exact STOP digest. At the case/campaign boundary it
 writes the immutable outcome into that SAME record. The consumer - the existing
 persistent PX supervisor at a natural loop boundary, or the tracked s6 service
 in its STOP-wait branch - uses the existing lease journal and worker lock:
-only CURRENT leases matter, and an idle STOP whose digest still matches the
-current record for that owner is retired with a 0600 backup and one append-only
-audit. A stale record can never retire a newer reservation.
+only the CURRENT pointer matters, and an idle STOP whose digest still matches
+the current record for that owner is retired with a 0600 backup and one
+append-only audit. A stale record can never retire a newer reservation.
+
+Producer integration is currently CLI-only (`arm`/`finish`); callers that own
+the reservation boundary invoke those commands, while supervisor/s6 invoke
+`consume`. A same-owner legacy STOP with no current terminal record/pointer is
+not auto-retired: absence of a terminal outcome is fail-closed and requires the
+normal owner-bound cleanup path.
 
 There is no second scanner, no second scheduler and no new coordination
 framework: the advisory worker lock, the durable lease journal and the
@@ -153,27 +159,40 @@ def arm(root, owner, *, slot=None, stop_path=None):
 
 
 def terminal(root, nonce, outcome, *, reason=None, evidence=None):
-    """Producer at the case boundary: complete the SAME record, immutably."""
-    record = read(root, nonce)
+    """Producer at the case boundary: complete the SAME record, immutably.
+
+    Serialized under the existing worker lock so concurrent finishes cannot
+    share a temp path or race the immutable outcome check.
+    """
     if outcome not in OUTCOMES:
         raise GuardExceeded("record_invalid")
     if outcome == "failure" and not isinstance(reason, str):
         raise GuardExceeded("record_invalid")
-    if record["outcome"] is not None:
-        if record["outcome"] == outcome and record.get("reason") == reason:
+    lock = Path(root) / LOCK_NAME
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a+") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            record = read(root, nonce)
+            if record["outcome"] is not None:
+                if (record["outcome"] == outcome
+                        and record.get("reason") == reason):
+                    return record
+                raise GuardExceeded("record_conflict")
+            record.update({"outcome": outcome, "reason": reason,
+                           "evidence": evidence or {},
+                           "terminal_at": time.time()})
+            path = _path(root, nonce)
+            tmp = path.with_suffix(".tmp." + nonce + "." + secrets.token_hex(4))
+            with tmp.open("wb") as stream:
+                stream.write(_canonical(record) + b"\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp, path)
+            _fsync_dir(path.parent)
             return record
-        raise GuardExceeded("record_conflict")
-    record.update({"outcome": outcome, "reason": reason,
-                   "evidence": evidence or {}, "terminal_at": time.time()})
-    path = _path(root, nonce)
-    tmp = path.with_suffix(".tmp." + nonce)
-    with tmp.open("wb") as stream:
-        stream.write(_canonical(record) + b"\n")
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(tmp, path)
-    _fsync_dir(path.parent)
-    return record
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _active(root):
@@ -278,28 +297,50 @@ DEFERRED = frozenset((
     "record_superseded", "stop_owner_unauthorized", "stop_absent",
     "lease_active", "reservation_lock_busy",
 ))
+# Current-pointer read errors defer too: stale history must never block peers,
+# and a corrupted current record should not abort unrelated runnable arms.
+CURRENT_DEFERRED = DEFERRED | frozenset(("record_invalid", "record_unreadable"))
 
 
 def consume_all(root):
-    """The one shared consumer for the s6 STOP-wait path and the supervisor."""
-    results = []
-    for record in records(root):
-        if record["outcome"] is None:
-            continue
-        try:
-            audit = consume(root, record["nonce"])
-        except GuardExceeded as exc:
-            if exc.reason not in DEFERRED:
-                raise
-            results.append({"slot": record.get("slot"), "status": "deferred",
-                            "reason": exc.reason})
-            continue
-        results.append({"slot": record.get("slot"),
-                        "status": "absent" if audit.get("status") == "absent"
-                        else "recovered", "outcome": record["outcome"],
-                        "reason": record.get("reason"),
-                        "event": audit.get("event", audit.get("status"))})
-    return results
+    """The one shared consumer for the s6 STOP-wait path and the supervisor.
+
+    Only the current reservation pointer matters. STOP absence returns
+    immediately; malformed or stale historical records are never scanned, so
+    they cannot block peers.
+    """
+    stop_path = Path(root) / STOP_NAME
+    if stop_path.is_symlink() or not stop_path.is_file():
+        return []
+    try:
+        holder = current(root)
+    except GuardExceeded as exc:
+        if exc.reason not in CURRENT_DEFERRED:
+            raise
+        return [{"slot": None, "status": "deferred", "reason": exc.reason}]
+    if holder is None:
+        return []
+    nonce = holder.get("nonce")
+    try:
+        record = read(root, nonce)
+    except GuardExceeded as exc:
+        if exc.reason not in CURRENT_DEFERRED:
+            raise
+        return [{"slot": None, "status": "deferred", "reason": exc.reason}]
+    if record["outcome"] is None:
+        return []
+    try:
+        audit = consume(root, record["nonce"])
+    except GuardExceeded as exc:
+        if exc.reason not in CURRENT_DEFERRED:
+            raise
+        return [{"slot": record.get("slot"), "status": "deferred",
+                 "reason": exc.reason}]
+    return [{"slot": record.get("slot"),
+             "status": "absent" if audit.get("status") == "absent"
+             else "recovered", "outcome": record["outcome"],
+             "reason": record.get("reason"),
+             "event": audit.get("event", audit.get("status"))}]
 
 
 def main(argv=None):

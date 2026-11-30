@@ -25,6 +25,8 @@ The recipes fix or document the exact blockers found in guarded attempts:
   a versioned candidate with exact source and native development evidence.
 - [SAVAGE converter correctness](savage-converter-correctness/README.md):
   separately staged failure propagation and paired-group repairs.
+- [SAVAGE streaming splitter](savage-stream-splitter/README.md):
+  preserves deterministic patch output while reducing retained FASTQ memory.
 
 Builds and pilots use the guarded `exploratory_runtime.cli`, existing
 exclusive worker, CPU/RAM/wall limits, and reference-blind inputs.

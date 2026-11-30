@@ -87,9 +87,11 @@ class AlignmentRamGateTests(unittest.TestCase):
     def test_ram_ratio_and_missing_evidence(self):
         from expanded.gate_metrics import sample_bounds, compare_cohort
         a = self.arm
-        errors = sample_bounds("s", a(100, 112), {"iva": a(90, 100),
-                               "spades": a(90, 200)}, multi=False)
-        self.assertEqual(errors, ["s:ivanka_below_90pct_best_ram_efficiency"])
+        rivals = {"iva": a(90, 98), "spades": a(90, 200)}
+        self.assertEqual(sample_bounds("s", a(100, 112), rivals, multi=False), [])
+        self.assertEqual(sample_bounds("s", a(100, 140), rivals, multi=False), [])
+        self.assertEqual(sample_bounds("s", a(100, 141), rivals, multi=False),
+                         ["s:ivanka_below_70pct_best_ram_efficiency"])
         report = compare_cohort([{"id": "s", "results": {
             "ivanka": a(100, 90), "iva": {"status": "success", "score": 90}}}], ("iva",))
         self.assertFalse(report["pass"])

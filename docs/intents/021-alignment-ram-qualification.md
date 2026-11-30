@@ -15,10 +15,12 @@ No paired evidence is unresolved, not a victory.
 For each sample, over available successful original rivals with valid evidence:
 
 - Q_I >= 0.9 max(Q_A) AND Q_I >= min(Q_A).
-- R_I <= min(R_A)/0.9 AND R_I <= max(R_A).
+- R_I <= min(R_A)/0.7 AND R_I <= max(R_A).
 
-The RAM ratio is expressed as efficiency (1/R), not as 90% of the largest
-memory consumption. The worst bounds are inclusive and independent of the
+The RAM efficiency floor (relaxed to 70% by the founder on 2026-11-30)
+is expressed as efficiency (1/R), not as a percentage of the largest
+memory consumption. Equivalently, require 7 R_I <= 10 min(R_A).
+The alignment floor remains 90%. The worst bounds are inclusive and independent of the
 best-relative bounds. Preserve the individual >=15% synthetic-truth 90% floor.
 Do not pool physical and synthetic cohorts or choose only favorable pairs.
 

@@ -280,6 +280,12 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
     if raw is not None and observed_mib(raw) is None:
         raise ValueError("PX failure has invalid RAM observation")
     fields, diagnostics = classify(raw, receipt)
+    from .px_ram_semantics import stop_observation
+    stop = stop_observation(receipt)
+    if stop != stop_observation(dict(receipt, resource_stop_observation=resource.get("resource_stop_observation"))):
+        raise ValueError("PX resource stop differs from receipt")
+    fields.update(stop)
+    diagnostics.update(stop)
     manifest, origin, method, panel = _cohort_fields(cohort)
     fields.update({
         "cohort": cohort, "canonical_alias": alias,

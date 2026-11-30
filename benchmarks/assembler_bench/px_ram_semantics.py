@@ -104,6 +104,28 @@ def classify(raw_bytes, receipt=None):
     return fields, diagnostics
 
 
+def stop_observation(receipt):
+    """Validate the optional, distinct, immutable stop observation."""
+    observation = receipt.get("resource_stop_observation")
+    if observation is None:
+        return {}
+    from . import px_cohort_scheduler as sched
+    if (not isinstance(observation, dict)
+            or set(observation) != {"method", "rss_bytes", "limit_bytes",
+                                    "soft_trip_bytes", "event_sha256"}
+            or observation["method"] != "host_micall_tree_sampled_rss_v1"
+            or type(observation["rss_bytes"]) is not int
+            or observation["limit_bytes"] != 4_000_000_000
+            or observation["soft_trip_bytes"] != 3_700_000_000
+            or observation["rss_bytes"] < observation["soft_trip_bytes"]
+            or not isinstance(observation["event_sha256"], str)
+            or not sched.SHA256.fullmatch(observation["event_sha256"])
+            or receipt.get("outcome") != "failure"
+            or receipt.get("failure_reason") != "observed_rss_limit"):
+        raise ValueError("invalid resource-stop observation")
+    return {"resource_stop_observation": dict(observation)}
+
+
 def normalize_case(case, receipt=None):
     """Re-scope published evidence using only a bound receipt's attestation."""
     raw = case.get(RAW_BYTES_KEY)

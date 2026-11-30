@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from assembler_bench import px_supervisor, px_terminal_recovery
-from fail_closed_guard import lease, terminal
+from fail_closed_guard import lease, terminal, watchdog
 from fail_closed_guard.errors import GuardExceeded
 
 OWNER = "agent-terminal-owner"
@@ -187,6 +187,80 @@ class TerminalRecoveryTests(unittest.TestCase):
                                    "reason": "stop_instance_mismatch"}])
         self.assertTrue(self.stop.exists())
         self.assertEqual(self.stop.read_bytes(), before)
+
+    def test_watchdog_recovers_stale_exact_pilot_on_next_idle_tick(self):
+        lease.acquire(self.root, "interrupted", "pilot", cid=CID, owner=OWNER)
+        (self.root / ".global-worker.lock").touch()
+        conf = self.root / "storage.conf"
+        conf.write_text("[storage]\ngraphroot = \"/test/store\"\n")
+        beat = watchdog.heartbeat.path(self.root, "interrupted")
+        beat.write_text(json.dumps({
+            "schema": watchdog.heartbeat.SCHEMA, "lease": "interrupted",
+            "pid": 100, "fingerprint": [1, 2], "at_monotonic": 1, "cid": CID}))
+        proof = {"cid": CID, "container_removed": False,
+                 "fresh_absence_check": True, "method": "exact_cid_inspect",
+                 "absence_proof": {"observed_absent": True}}
+        with patch.object(watchdog, "verify_namespace", return_value="/test/store"), \
+                patch.object(lease, "_command", return_value=""), \
+                patch.object(watchdog.heartbeat, "advertise") as ready:
+            watchdog.supervise(self.root, storage_conf=conf, graphroot="/test/store",
+                               ticks=2, sleep=lambda _: None, monotonic=lambda: 100,
+                               stop=lambda cid: proof if cid == CID else None)
+        event = lease.latest(lease.events(self.root))["interrupted"]
+        self.assertEqual(event["state"], "reconciled")
+        self.assertEqual(event["owner"], OWNER)
+        self.assertEqual(event["cid"], CID)
+        self.assertEqual(event["reason"], "proven_absent")
+        self.assertEqual(json.loads(watchdog.heartbeat.alive_path(self.root).read_bytes())
+                         ["schema"], watchdog.heartbeat.WITHDRAWN_SCHEMA)
+        self.assertEqual(self.stop.read_text().strip(), OWNER)
+        self.assertEqual(ready.call_count, 1)
+
+    def test_watchdog_stale_recovery_refuses_unproven_boundaries(self):
+        lease.acquire(self.root, "interrupted", "pilot", cid=CID, owner=OWNER)
+        conf = self.root / "storage.conf"
+        conf.write_text("[storage]\ngraphroot = \"/test/store\"\n")
+        lock_path = self.root / ".global-worker.lock"
+        lock_path.touch()
+        with patch.object(watchdog, "verify_namespace", return_value="/test/store"), \
+                patch.object(lease, "_command", return_value=CID) as listed:
+            watchdog._reconcile_stale_pilots(
+                self.root, {"interrupted": CID}, storage_conf=conf,
+                graphroot="/test/store", env={})
+            self.assertEqual(listed.call_count, 1)
+            with lock_path.open("a+") as held:
+                fcntl.flock(held, fcntl.LOCK_EX)
+                watchdog._reconcile_stale_pilots(
+                    self.root, {"interrupted": CID}, storage_conf=conf,
+                    graphroot="/test/store", env={})
+            self.assertEqual(listed.call_count, 1)
+            watchdog._reconcile_stale_pilots(
+                self.root, {"interrupted": "b" * 64}, storage_conf=conf,
+                graphroot="/test/store", env={})
+            self.assertEqual(listed.call_count, 1)
+        with patch.object(watchdog, "verify_namespace",
+                          side_effect=GuardExceeded("store_namespace_mismatch")), \
+                patch.object(lease, "_command") as listed:
+            watchdog._reconcile_stale_pilots(
+                self.root, {"interrupted": CID}, storage_conf=conf,
+                graphroot="/test/store", env={})
+            listed.assert_not_called()
+        stale = GuardExceeded("heartbeat_stale")
+        stale.watchdog_result = {"cid": CID}
+        with patch.object(watchdog, "check_once", side_effect=stale), \
+                patch.object(watchdog, "_reconcile_stale_pilots") as recover:
+            watchdog.supervise(self.root, storage_conf=conf, graphroot="/test/store",
+                               ticks=1, sleep=lambda _: None)
+            recover.assert_not_called()
+        lease.acquire(self.root, "build", "build", owner=OWNER)
+        with patch.object(watchdog, "verify_namespace") as verify:
+            watchdog._reconcile_stale_pilots(
+                self.root, {"interrupted": CID}, storage_conf=conf,
+                graphroot="/test/store", env={})
+            verify.assert_not_called()
+        self.assertEqual(lease.latest(lease.events(self.root))["interrupted"]["state"],
+                         "active")
+        self.assertEqual(self.stop.read_text().strip(), OWNER)
 
     def test_supervisor_reuses_the_one_shared_consumer(self):
         with tempfile.TemporaryDirectory(prefix="px-terminal-hook-") as tmp:

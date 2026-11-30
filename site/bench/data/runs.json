@@ -1,5 +1,5 @@
 {
-  "published_at": "2026-11-30T23:50:02.549280+00:00",
+  "published_at": "2026-11-30T23:58:06.907584+00:00",
   "runs": [
     {
       "cohort": "synthetic",
@@ -59386,6 +59386,40 @@
               "score": null,
               "score_origin": "micall_final_max_abundant_truths_balanced_v2",
               "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
+            {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "binding_receipts": 3,
+              "canonical_alias": "H019",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "diagnostics": {
+                "peak_ram_method": "container_process_tree_sampled_rss",
+                "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+                "peak_ram_observed_mib": 3165.660156,
+                "peak_ram_scope": "whole_container_process_tree"
+              },
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "fe179734def6e4d4515d0ffe3e596a5d86169a9b92c51f45fcfde6e79e826199",
+                "R2": "389ddd8a877aad56a189673b1e6d56f37040bbfc21dffc6ca065ea7cc5d8027b"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3165.660156,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3319435264,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
             }
           ],
           "id": "savage-denovo",
@@ -81023,7 +81057,12 @@
               "unique_aligned_fragments": 9999,
               "unstitched_contig_count": 3
             },
-            "savage-denovo": {},
+            "savage-denovo": {
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3165.660156,
+              "peak_ram_scope": "whole_container_process_tree"
+            },
             "skesa": {
               "average_concordance": 0.8603505976266924,
               "average_read_depth": 29.071428571428573,
@@ -81256,7 +81295,9 @@
             }
           },
           "exact_profiles": {},
-          "failures": [],
+          "failures": [
+            "savage-denovo"
+          ],
           "family": "amplicon_hotspots",
           "floor_ok": true,
           "measurement_evidence": {
@@ -81464,6 +81505,31 @@
               "timing_method_version": "ivanka.px.in-container-runtime.v1",
               "timing_origin": "micall_in_container_monotonic_v1"
             },
+            "savage-denovo": {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "canonical_alias": "H019",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "fe179734def6e4d4515d0ffe3e596a5d86169a9b92c51f45fcfde6e79e826199",
+                "R2": "389ddd8a877aad56a189673b1e6d56f37040bbfc21dffc6ca065ea7cc5d8027b"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3165.660156,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3319435264,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
             "skesa": {
               "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
               "attempt": 1,
@@ -81601,7 +81667,7 @@
               "timing_origin": "micall_in_container_monotonic_v1"
             }
           },
-          "outcome": "success",
+          "outcome": "failure",
           "recovery": {},
           "score": {
             "abyss": 646.7918299979368,
@@ -301164,8 +301230,8 @@
         },
         "savage-denovo": {
           "expected": 464,
-          "failed": 2,
-          "finished": 18
+          "failed": 3,
+          "finished": 19
         },
         "skesa": {
           "expected": 464,
@@ -601547,6 +601613,40 @@
               "score": null,
               "score_origin": "micall_final_max_abundant_truths_balanced_v2",
               "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
+            {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "binding_receipts": 3,
+              "canonical_alias": "H019",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "diagnostics": {
+                "peak_ram_method": "container_process_tree_sampled_rss",
+                "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+                "peak_ram_observed_mib": 3165.660156,
+                "peak_ram_scope": "whole_container_process_tree"
+              },
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "fe179734def6e4d4515d0ffe3e596a5d86169a9b92c51f45fcfde6e79e826199",
+                "R2": "389ddd8a877aad56a189673b1e6d56f37040bbfc21dffc6ca065ea7cc5d8027b"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3165.660156,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3319435264,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
             }
           ],
           "id": "savage-denovo",
@@ -724007,7 +724107,12 @@
               "unique_aligned_fragments": 9999,
               "unstitched_contig_count": 3
             },
-            "savage-denovo": {},
+            "savage-denovo": {
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3165.660156,
+              "peak_ram_scope": "whole_container_process_tree"
+            },
             "skesa": {
               "average_concordance": 0.8603505976266924,
               "average_read_depth": 29.071428571428573,
@@ -724240,7 +724345,9 @@
             }
           },
           "exact_profiles": {},
-          "failures": [],
+          "failures": [
+            "savage-denovo"
+          ],
           "family": "amplicon_hotspots",
           "floor_ok": true,
           "measurement_evidence": {
@@ -724448,6 +724555,31 @@
               "timing_method_version": "ivanka.px.in-container-runtime.v1",
               "timing_origin": "micall_in_container_monotonic_v1"
             },
+            "savage-denovo": {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "canonical_alias": "H019",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "fe179734def6e4d4515d0ffe3e596a5d86169a9b92c51f45fcfde6e79e826199",
+                "R2": "389ddd8a877aad56a189673b1e6d56f37040bbfc21dffc6ca065ea7cc5d8027b"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3165.660156,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3319435264,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
             "skesa": {
               "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
               "attempt": 1,
@@ -724585,7 +724717,7 @@
               "timing_origin": "micall_in_container_monotonic_v1"
             }
           },
-          "outcome": "success",
+          "outcome": "failure",
           "recovery": {},
           "score": {
             "abyss": 646.7918299979368,
@@ -944152,8 +944284,8 @@
         },
         "savage-denovo": {
           "expected": 662,
-          "failed": 10,
-          "finished": 26
+          "failed": 11,
+          "finished": 27
         },
         "skesa": {
           "expected": 662,
@@ -944217,7 +944349,9 @@
       "synthetic"
     ],
     "running": {
-      "real": [],
+      "real": [
+        "savage-denovo"
+      ],
       "synthetic": []
     },
     "schema": "ivanka.assembler-bench.live-worker-activity.v1",

@@ -173,6 +173,21 @@ class TerminalRecoveryTests(unittest.TestCase):
         self.stop.unlink(missing_ok=True)
         self.assertEqual(terminal.consume_all(self.root), [])
 
+    def test_legacy_same_owner_recreate_cannot_be_unlinked_by_old_audit(self):
+        """ABA: identical bytes on a recreated STOP must not replay old audit."""
+        self.finish()
+        self.assertEqual(terminal.consume(self.root, self.nonce)["status"],
+                         "recovered")
+        self.assertFalse(self.stop.exists())
+        # Legacy same-owner STOP recreated later with identical bytes.
+        self.stop.write_text(OWNER + "\n")
+        before = self.stop.read_bytes()
+        result = terminal.consume_all(self.root)
+        self.assertEqual(result, [{"slot": "p1-0454", "status": "deferred",
+                                   "reason": "stop_instance_mismatch"}])
+        self.assertTrue(self.stop.exists())
+        self.assertEqual(self.stop.read_bytes(), before)
+
     def test_supervisor_reuses_the_one_shared_consumer(self):
         with tempfile.TemporaryDirectory(prefix="px-terminal-hook-") as tmp:
             root = Path(tmp)

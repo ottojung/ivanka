@@ -75,6 +75,29 @@ def _create(path, data):
         os.fsync(stream.fileno())
 
 
+def _stop_identity(path):
+    """Bind the exact STOP file instance, not just its bytes."""
+    st = os.stat(path)
+    return {
+        "dev": st.st_dev,
+        "ino": st.st_ino,
+        "ctime_ns": getattr(st, "st_ctime_ns", int(st.st_ctime * 1_000_000_000)),
+    }
+
+
+def _same_stop_identity(record, path):
+    identity = record.get("stop_identity")
+    if (not isinstance(identity, dict)
+            or isinstance(identity.get("dev"), bool)
+            or not isinstance(identity.get("dev"), int)
+            or isinstance(identity.get("ino"), bool)
+            or not isinstance(identity.get("ino"), int)
+            or isinstance(identity.get("ctime_ns"), bool)
+            or not isinstance(identity.get("ctime_ns"), int)):
+        raise GuardExceeded("record_invalid")
+    return identity == _stop_identity(path)
+
+
 def read(root, nonce):
     path = _path(root, nonce)
     if path.is_symlink() or not path.is_file():
@@ -91,6 +114,15 @@ def read(root, nonce):
             or record.get("outcome") not in (None,) + OUTCOMES
             or isinstance(record.get("armed_at"), bool)
             or not isinstance(record.get("armed_at"), (int, float))):
+        raise GuardExceeded("record_invalid")
+    identity = record.get("stop_identity")
+    if (not isinstance(identity, dict)
+            or isinstance(identity.get("dev"), bool)
+            or not isinstance(identity.get("dev"), int)
+            or isinstance(identity.get("ino"), bool)
+            or not isinstance(identity.get("ino"), int)
+            or isinstance(identity.get("ctime_ns"), bool)
+            or not isinstance(identity.get("ctime_ns"), int)):
         raise GuardExceeded("record_invalid")
     if record["outcome"] == "failure" and not record.get("reason"):
         raise GuardExceeded("record_invalid")
@@ -141,9 +173,11 @@ def arm(root, owner, *, slot=None, stop_path=None):
                     or path.read_text().strip() != owner:
                 raise GuardExceeded("stop_owner_unauthorized")
             nonce = secrets.token_hex(16)
+            stop_bytes = path.read_bytes()
             record = {"schema": SCHEMA, "nonce": nonce, "owner": owner,
-                      "slot": slot, "stop_sha256": hashlib.sha256(
-                          path.read_bytes()).hexdigest(),
+                      "slot": slot,
+                      "stop_sha256": hashlib.sha256(stop_bytes).hexdigest(),
+                      "stop_identity": _stop_identity(path),
                       "outcome": None, "reason": None, "armed_at": time.time()}
             target = _path(root, nonce)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -184,10 +218,7 @@ def terminal(root, nonce, outcome, *, reason=None, evidence=None):
                            "terminal_at": time.time()})
             path = _path(root, nonce)
             tmp = path.with_suffix(".tmp." + nonce + "." + secrets.token_hex(4))
-            with tmp.open("wb") as stream:
-                stream.write(_canonical(record) + b"\n")
-                stream.flush()
-                os.fsync(stream.fileno())
+            _create(tmp, _canonical(record) + b"\n")
             os.replace(tmp, path)
             _fsync_dir(path.parent)
             return record
@@ -236,6 +267,8 @@ def _recheck_under_lock(root, nonce, owner, stop_path):
     stop_sha = hashlib.sha256(stop_bytes).hexdigest()
     if stop_sha != record["stop_sha256"]:
         raise GuardExceeded("record_mismatch")
+    if not _same_stop_identity(record, stop_path):
+        raise GuardExceeded("stop_instance_mismatch")
     prior = _prior_audit(root, nonce, stop_sha)
     if _active(root):
         # A live lease owns this STOP; a completed one-shot may not preempt it.
@@ -295,7 +328,7 @@ def consume(root, nonce, *, lock_path=None):
 DEFERRED = frozenset((
     "record_unavailable", "record_mismatch", "record_ambiguous",
     "record_superseded", "stop_owner_unauthorized", "stop_absent",
-    "lease_active", "reservation_lock_busy",
+    "stop_instance_mismatch", "lease_active", "reservation_lock_busy",
 ))
 # Current-pointer read errors defer too: stale history must never block peers,
 # and a corrupted current record should not abort unrelated runnable arms.

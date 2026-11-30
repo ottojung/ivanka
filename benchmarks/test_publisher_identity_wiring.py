@@ -111,6 +111,15 @@ class PublisherIdentityWiringTests(unittest.TestCase):
             self.assertEqual(unknown["status"], "unavailable")
             self.assertEqual(unknown["running"], {"real": [], "synthetic": []})
 
+    def test_service_preserves_remap_hook_after_identity_wiring(self):
+        text = (ROOT / "scripts/neutral_bench_publish_service.sh").read_text()
+        self.assertIn("REMAP_PUBLICATION_REGISTRY", text)
+        self.assertIn("remap_cohort_publication", text)
+        self.assertIn("px_identity_inventory", text)
+        self.assertIn("site/bench/data/container-image-ids.json", text)
+        self.assertLess(text.index("current_publish"),
+                        text.index("remap_cohort_publication"))
+
     def test_service_script_syntax_and_optional_identity(self):
         script = ROOT / "scripts/neutral_bench_publish_service.sh"
         done = subprocess.run(["sh", "-n", str(script)], capture_output=True,

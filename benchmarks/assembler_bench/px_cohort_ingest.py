@@ -530,7 +530,8 @@ def assert_no_stale_scores(report, evidence, incoming=None):
                     raise ValueError("preexisting sample score disagrees with evidence")
 
 
-def refresh_registry_provenance(evidence, registry_path, handoff_dir):
+def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
+                                version_root=None, report=None):
     """Adopt every verified supervisor handoff in a registry activation.
 
     All activated tools are treated equally: a handoff is accepted only when
@@ -629,6 +630,13 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir):
                     or (bound_image
                         and bound_image != handoff["image_sha256"])):
                 raise ValueError("handoff would rewrite measured case provenance")
+        old_image = target.get("image_sha256")
+        if (old_image and old_image != handoff["image_sha256"]
+                and target.get("cases")):
+            if version_root is None or report is None:
+                raise ValueError("replacement of measured failures needs version archive")
+            from .px_public_versions import archive_failed_cases
+            archive_failed_cases(version_root, report, target, handoff["image_sha256"])
         profile = dict(target)
         profile["adapter_commit"] = adapter
         profile["image_sha256"] = item["image_sha256"]
@@ -673,8 +681,11 @@ def ingest(report, evidence, root, real_data, registry_path=None,
                 "canonical_alias": (receipt.get("alias") or "").replace(
                     "PX-", "", 1), "score": row.get("score")}]})
         assert_no_stale_scores(report, evidence, incoming)
+        # The report is locally owned by ingest; version retirement must not
+        # mutate the caller's input or erase old scientific measurements.
+        report = json.loads(json.dumps(report))
         for tool in refresh_registry_provenance(
-                result, registry_path, handoff_dir):
+                result, registry_path, handoff_dir, version_root=root, report=report):
             added.append(("registry", tool, "activation"))
     # Re-scope older evidence rows whose launcher-group reading was published
     # as a comparable peak. Only a hash-bound receipt may re-attest a case;

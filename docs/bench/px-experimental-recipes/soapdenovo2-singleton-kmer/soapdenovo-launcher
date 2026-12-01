@@ -1,0 +1,24 @@
+#!/opt/venv/bin/python
+"""Experimental SOAPdenovo2 native singleton-k-mer cutoff; no MiCall edits."""
+import os
+import sys
+
+NATIVE = "/usr/local/bin/SOAPdenovo-63mer.original"
+
+
+def command(args):
+    """Apply only to the exact frozen adapter's all invocation."""
+    args = list(args)
+    if not args or args[0] != "all":
+        return [NATIVE, *args]
+    if (len(args) != 8 or args[1] != "-s"
+            or args[3:7] != ["-K", "63", "-R", "-o"]
+            or not args[2] or not args[7]):
+        raise ValueError("unexpected frozen SOAPdenovo2 invocation")
+    # Native graph-construction parameter; neither references, truth,
+    # nor sample identity are inspected, and no posthoc FASTA is filtered.
+    return [NATIVE, *args, "-d", "1"]
+
+
+if __name__ == "__main__":
+    os.execv(NATIVE, command(sys.argv[1:]))

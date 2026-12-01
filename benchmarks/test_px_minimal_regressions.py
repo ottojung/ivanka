@@ -1,6 +1,7 @@
 """Small, hermetic PX regressions: scheduling, binding, resume and Intent 018."""
 import fcntl
 import json
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +21,21 @@ def arm(tool, cohort, alias="R001", image="b" * 64):
 
 
 class PxMinimalRegressions(unittest.TestCase):
+    def test_soap_singleton_recipe_is_exact_native_invocation_only(self):
+        launcher = (Path(__file__).resolve().parent.parent / "docs" / "bench"
+                    / "px-experimental-recipes" / "soapdenovo2-singleton-kmer"
+                    / "soapdenovo-launcher")
+        recipe = runpy.run_path(str(launcher))
+        command, native = recipe["command"], recipe["NATIVE"]
+        original = ["all", "-s", "config path", "-K", "63", "-R", "-o", "graph"]
+        self.assertEqual(command(original), [native, *original, "-d", "1"])
+        self.assertEqual(original[-1], "graph")
+        self.assertEqual(command(["--help"]), [native, "--help"])
+        with self.assertRaisesRegex(ValueError, "unexpected frozen"):
+            command([*original, "-d", "2"])
+        with self.assertRaisesRegex(ValueError, "unexpected frozen"):
+            command(["all", "-s", "config", "-K", "31", "-R", "-o", "graph"])
+
     def test_ingest_preserves_unchanged_published_json_bytes(self):
         from assembler_bench.px_cohort_ingest import _replace_changed_json
         with tempfile.TemporaryDirectory() as tmp:

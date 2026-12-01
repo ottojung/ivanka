@@ -636,10 +636,12 @@ def run_arm(row, arm, image, reference, timeout, invocation, all_projects=False)
             command[command.index("--timeout") + 1] = str(max(1, int(remaining) - 2))
             stderr.flush()
             attempt_stderr_offset = (folder / "podman.stderr.log").stat().st_size
+            from benchmarks.kernel_accounting import Attempt
+            accounting = Attempt(command)
             try:
-                p = (run_detached(command, stdout, stderr, remaining)
+                p = (run_detached(accounting.argv, stdout, stderr, remaining)
                      if os.environ.get("IVANKA_PODMAN_LIFECYCLE") == "detached"
-                     else subprocess.run(command, stdout=stdout, stderr=stderr,
+                     else subprocess.run(accounting.argv, stdout=stdout, stderr=stderr,
                                         timeout=remaining, check=False))
                 exitcode = p.returncode
                 if os.environ.get("IVANKA_PODMAN_LIFECYCLE") == "detached":
@@ -674,9 +676,12 @@ def run_arm(row, arm, image, reference, timeout, invocation, all_projects=False)
                             container_dead = True
                     except (subprocess.TimeoutExpired, OSError) as exc:
                         cleanup_error = f"{type(exc).__name__}: {exc}"
+            finally:
+                kernel_accounting = accounting.finish()
             stderr.flush()
             podman_attempts.append({
                 "raw_exit_code": exitcode,
+                "kernel_accounting": kernel_accounting,
                 "_start": attempt_stderr_offset,
                 "_end": (folder / "podman.stderr.log").stat().st_size,
             })
@@ -727,6 +732,8 @@ def run_arm(row, arm, image, reference, timeout, invocation, all_projects=False)
         "image_id": recorded_image_id(image), "image": image,
         "artifact_dir": str(folder.resolve()),
     }
+    if podman_attempts:
+        result["kernel_accounting"] = podman_attempts[-1]["kernel_accounting"]
     # A nonzero container exit is never scientifically qualified, even if
     # partial MiCall outputs happen to exist. Attempting to score them can
     # raise a secondary "Missing contigs" error and erase Podman's real

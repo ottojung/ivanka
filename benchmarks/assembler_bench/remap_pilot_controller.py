@@ -573,6 +573,8 @@ def execute_case(pilot_case: PilotCase, *, plan: dict, preflight_result: dict,
             bound_cid=run.get("bound_cid"),
             guard_receipt=run.get("guard_receipt"),
         )
+    if run.get("kernel_accounting") is not None:
+        resource["kernel_accounting"] = run["kernel_accounting"]
     diagnostics = {}
     # Forward the audited in-container timing identity into the receipt so a
     # measured arm records provenance, not just an unbound wall number.

@@ -1206,7 +1206,8 @@ class CaseExecution:
     def spawn(self, cidfile, env, timeout=60):
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log_handle = self.log_path.open("wb")
-        self.process = subprocess.Popen(
+        from benchmarks.kernel_accounting import measured_spawn
+        self.process = measured_spawn(
             self.command, env=self.env, stdout=self.log_handle,
             stderr=subprocess.STDOUT)
         self.started = time.monotonic()
@@ -1425,6 +1426,10 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
                         "result": None}
     finally:
         execution.close()
+        from benchmarks.kernel_accounting import finish_spawn
+        measurement = finish_spawn(execution.process)
+        if measurement is not None:
+            record["kernel_accounting"] = measurement
 
     if record.get("status") == "success":
         try:

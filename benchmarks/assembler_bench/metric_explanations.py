@@ -4,6 +4,7 @@ Preference describes a *conventional* direction, not biological certainty.
 Users must choose a direction when constructing diagnostic dominance tests.
 """
 from .metric_catalog_exact import explanations as exact_explanations
+from .metric_catalog_kernel import explanations as kernel_explanations
 from .metric_catalog_micall import explanations as micall_explanations
 from .metric_catalog_micall import stage
 from .metric_catalog_micall_rules import RULES
@@ -152,3 +153,5 @@ INFO[LAUNCHER_DIAGNOSTIC] = (
     "Maximum sampled launcher-process-group RSS bytes / 1,048,576; "
     "the whole-container peak stays unavailable for those arms.",
     "Legacy launcher process-group observer", "lower")
+
+INFO.update(kernel_explanations())

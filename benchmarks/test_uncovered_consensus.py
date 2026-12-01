@@ -64,3 +64,21 @@ class UncoveredConsensusTests(unittest.TestCase):
         (self.root / "scratch/conseq_all.csv").write_text(U)
         with self.assertRaises(ValueError):
             pair(self.root)
+
+    def test_exact_single_sample_collation_accepts_only_matching_rows(self):
+        self.write("s,a,,15,MAX,0,,AAA\n"
+                   "s,a,RT,15,0.100,0,0,CCC\n", "s,a,15,MAX,0,AAA\n")
+        scratch = self.root / "scratch"
+        scratch.mkdir()
+        for name in ("conseq_all.csv", "conseq.csv"):
+            data = (self.root / name).read_text()
+            (scratch / name).write_text("".join(
+                line.split(",", 1)[1] + "\n" for line in data.splitlines()))
+        u, c, _ = pair(self.root)
+        self.assertEqual(u["source_output"], "conseq_all.csv")
+        self.assertEqual(c["source_output"], "conseq.csv")
+        self.assertEqual(u["sequences"], ["AAA"])
+        path = scratch / "conseq_all.csv"
+        path.write_text(path.read_text().replace("CCC", "GGG"))
+        with self.assertRaisesRegex(ValueError, "conflicting final"):
+            pair(self.root)

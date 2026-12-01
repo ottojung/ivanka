@@ -21,6 +21,29 @@ BASES = frozenset("ACGT")
 ALPHABET = frozenset("ACGTRYSWKMBDHVNX-")
 
 
+def _single_sample_collation(root, scratch):
+    """Recognize only an exact single-sample MiCall CSV collation.
+
+    The driver adds a sample column to the complete scratch table. Compare
+    every row and field (including regional and non-MAX reports), never just
+    the scoring subset. Root is still the recorded final artifact; a genuine
+    disagreement or multi-sample table remains an error.
+    """
+    a, b = (csv.DictReader(io.StringIO(x.decode("utf-8"), newline=""))
+            for x in (root, scratch))
+    fields = b.fieldnames or []
+    if (a.fieldnames != ["sample", *fields] or not fields or "sample" in fields
+            or len(fields) != len(set(fields))):
+        return False
+    rows_a, rows_b = list(a), list(b)
+    if any(None in row or any(v is None for v in row.values())
+           for row in rows_a + rows_b):
+        return False
+    samples = {row["sample"] for row in rows_a}
+    return (len(samples) <= 1 and "" not in samples
+            and [{k: row[k] for k in fields} for row in rows_a] == rows_b)
+
+
 def _table(directory, name):
     root = Path(directory)
     files = [p for p in (root / name, root / "scratch" / name) if p.is_file()]
@@ -29,7 +52,8 @@ def _table(directory, name):
     if any(p.is_symlink() for p in files):
         raise ValueError(f"symlinked final {name}")
     data = files[0].read_bytes()
-    if any(p.read_bytes() != data for p in files[1:]):
+    if any(p.read_bytes() != data and not _single_sample_collation(data, p.read_bytes())
+           for p in files[1:]):
         raise ValueError(f"conflicting final {name} copies")
     return data, hashlib.sha256(data).hexdigest(), str(files[0].relative_to(root))
 

@@ -319,7 +319,8 @@ REVIEWED_GUARD_DIGESTS = {
 # or scorer. Bind the resource admission and kernel profile alongside it.
 PARALLEL_GUARD_HEAD = "143452039530ed0e4058397899146cec9c54ee30"
 PARALLEL_GUARD_DIGESTS = {
-    'fail_closed_guard/p1_harness.py': 'e981a826f5432cfb72adbd8ccd9976a79cc81af65cfcff95c793ab1ea026de86',
+    'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
+    'fail_closed_guard/p1_harness.py': '9a5ea71d0c3ae4945b6191ba12ffab9b1f6722487e4a56cae1abc3f49c0a231c',
     'fail_closed_guard/resource_pool.py': '504ccec68c983d37c34280c82a68713759d908ad9319905a81c06ab8cbc39ac4',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
     'kernel_accounting/profile.py': 'f2299332feaa3682e8144c8d7351471f66e6a5a5d8d2a98b383c43ffe6356fd4',

@@ -12,17 +12,22 @@ SCHEMA = "ivanka.kernel-accounting.v1"
 
 
 class Attempt:
-    def __init__(self, argv):
+    def __init__(self, argv, *, profile=None):
         self.argv = list(argv)
         self.group = None
         self.entries, self.errors = [], []
         self.error = self.pmu_error = None
         self.result = None
+        self.profile, self.profile_attestation = profile, None
         try:
             self.prepare()
         except (OSError, ValueError, RuntimeError) as exc:
             self.error = type(exc).__name__
             self.close()
+            # Metrics may be unavailable in the legacy path. Resource
+            # promises are different: never spawn an unbounded substitute.
+            if self.profile is not None:
+                raise RuntimeError("benchmark resource profile unavailable") from exc
 
     def prepare(self):
         if self.argv[:2] != ["podman", "run"]:
@@ -33,7 +38,14 @@ class Attempt:
         if (os.geteuid() == 0 or ROOT.stat().st_uid != os.geteuid()
                 or not (ROOT / "ordinary").is_dir()):
             raise OSError("private cgroup delegation unavailable")
+        if self.profile is not None:
+            from .profile import ResourceProfile
+            if not isinstance(self.profile, ResourceProfile):
+                raise ValueError("invalid resource profile type")
+            self.profile.validate_argv(self.argv)
         self.group = Path(tempfile.mkdtemp(prefix="ivanka-account-", dir=ROOT))
+        if self.profile is not None:
+            self.profile_attestation = self.profile.apply(self.group)
         offset = 3 if self.argv[2:3] == ["--rm"] else 2
         self.argv[offset:offset] = ["--cgroups=no-conmon",
                                    "--cgroup-parent=/" + self.group.name]
@@ -66,8 +78,8 @@ class Attempt:
                 pass
 
 
-def measured_spawn(argv, **kwargs):
-    attempt = Attempt(argv)
+def measured_spawn(argv, *, resource_profile=None, **kwargs):
+    attempt = Attempt(argv, profile=resource_profile)
     try:
         child = subprocess.Popen(attempt.argv, **kwargs)
     except BaseException:

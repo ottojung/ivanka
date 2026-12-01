@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 from assembler_bench import px_cohort_scheduler as sched
 from assembler_bench import public_case_metrics
-from benchmarks.kernel_accounting import Attempt
+from benchmarks.kernel_accounting import Attempt, measured_spawn
+from benchmarks.kernel_accounting.profile import ResourceProfile
 from benchmarks.kernel_accounting.events import EVENTS
 from benchmarks.kernel_accounting.public import values
 from benchmarks.kernel_accounting.summary import totals
@@ -71,6 +72,33 @@ class KernelAccountingTests(unittest.TestCase):
                 self.assertEqual(a.argv[-3:], argv[-3:])
                 a.close()
                 self.assertFalse(a.group.exists())
+
+    def test_resource_profile_is_explicit_and_identity_neutral(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "cgroup.events").write_text("populated 0\n")
+            p = ResourceProfile(10, 5 * 1024**3, background=True)
+            x = p.apply(root)
+            self.assertEqual(x["controls"]["cpu.idle"], "1")
+            self.assertEqual((root / "cpu.max").read_text(), "1000000 100000")
+            self.assertEqual((root / "memory.max").read_text(), str(5 * 1024**3))
+            p.validate_argv(["podman", "run", "--cpus=10", "image"])
+            with self.assertRaises(ValueError):
+                p.validate_argv(["podman", "run", "--cpus=2", "image"])
+            (root / "cgroup.events").write_text("populated 1\n")
+            with self.assertRaises(ValueError):
+                p.apply(root)
+            with self.assertRaises(ValueError):
+                ResourceProfile(True, 123)
+
+    def test_profile_failure_never_spawns_fallback(self):
+        p = ResourceProfile(10, 5 * 1024**3, background=True)
+        with patch("benchmarks.kernel_accounting.attempt.ROOT", Path("/nonexistent-ivanka-cgroup")), \
+             patch("benchmarks.kernel_accounting.attempt.subprocess.Popen") as spawn:
+            with self.assertRaisesRegex(RuntimeError, "profile unavailable"):
+                measured_spawn(["podman", "run", "--cpus=10", "image"],
+                               resource_profile=p)
+            spawn.assert_not_called()
 
     def test_immutable_px_and_historical_arms(self):
         with tempfile.TemporaryDirectory() as tmp:

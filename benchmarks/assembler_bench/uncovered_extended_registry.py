@@ -20,7 +20,7 @@ class ExtendedRegistry:
         self.root = Path(root).resolve()
         self.verified = {}
 
-    def lookup(self, cohort, alias, tool, row):
+    def lookup(self, cohort, alias, tool, row, legacy_item=None):
         from .uncovered_extended import token
         key = token(cohort, alias, tool)
         entry = self.entries.get(key)
@@ -29,14 +29,74 @@ class ExtendedRegistry:
         source, rescore = entry["source"], entry["rescore"]
         proof = row.get("measurement_evidence", {}).get(tool, {})
         reads = proof.get("input_sha256") or proof.get("read_sha256")
-        if (source["image_sha256"] != proof.get("image_sha256")
-                or source["reads"] != reads
-                or source["covered_sha256"] != proof.get("output_sha256")):
-            # Superseded or legacy public evidence is not a substitute for
-            # the exact receipt which was rescored.
-            return None
         require(source["cohort"] == cohort and source["alias"] == alias
                 and source["tool"] == tool, "extended entry identity differs")
+        output = proof.get("output_sha256")
+        # The first base-image remap observation predates the output hash
+        # field in the public projection. Its declared receipt digest is
+        # still present; rebind the exact immutable terminal receipt.
+        if tool == "micall-remap" and cohort == "real" and alias == "R001" and output is None:
+            from .remap_runner import digest
+            receipt = self.root / "remap/receipts/R001.json"
+            require(sha(receipt) == source["receipt_file_sha256"],
+                    "legacy remap receipt file drift")
+            raw = json.loads(receipt.read_text())
+            body = dict(raw)
+            declared = body.pop("receipt_sha256", None)
+            require(declared == digest(body) == proof.get("receipt_sha256")
+                    and declared == proof.get("original_receipt_sha256")
+                    and raw["alias"] == alias and raw["cohort"] == cohort
+                    and raw["status"] == "measured"
+                    and raw["score"] == rescore["covered"]["score"] == proof.get("score")
+                    and raw["image"]["id"] == source["image_sha256"] == proof.get("image_sha256")
+                    and raw["inputs"]["read_sha256"] == source["reads"] == reads
+                    and raw["inputs"]["paired_input_sha256"] == proof.get("paired_input_sha256")
+                    and raw["outputs"]["conseq_csv_sha256"] == source["covered_sha256"],
+                    "legacy remap public receipt binding differs")
+            output = source["covered_sha256"]
+        if (source["image_sha256"] != proof.get("image_sha256")
+                or source["reads"] != reads
+                or source["covered_sha256"] != output
+                or "legacy_pilot" in source):
+            # A pre-index public case can omit per-case image/output fields.
+            # Rebind its exact pilot/launcher/image receipts and source row,
+            # never fill a missing binding just because its score matches.
+            from . import uncovered_legacy_pilots as legacy
+            spec = legacy.PILOTS.get((tool, alias))
+            if (spec is None or legacy_item is None
+                    or legacy_item.get("pilot", {}).get("pilot_receipt_sha256") != spec[0]):
+                return None
+            cases = [c for c in legacy_item["cases"] if c["canonical_alias"] == alias]
+            require(len(cases) == 1, "legacy public case is not unique")
+            archived, folder, receipt, _ = legacy.inspect(self.root, legacy_item, cases[0])
+            require(all(source[k] == archived[k] for k in ("image_sha256", "covered_sha256"))
+                    and proof.get("paired_input_sha256") == archived["legacy_pilot"]["paired_input_sha256"]
+                    and proof.get("canonical_manifest_sha256") == archived["legacy_pilot"]["canonical_manifest_sha256"]
+                    and read_final(folder, uncovered=False)["sha256"] == source["covered_sha256"]
+                    and read_final(folder)["sha256"] == rescore["uncovered"]["output_sha256"],
+                    "legacy pilot public binding differs")
+            if "legacy_pilot" in source:
+                require({k:v for k,v in source.items() if k != "reads"} == archived,
+                        "legacy registry source changed")
+                correction = rescore.get("legacy_covered_truth_correction")
+                if correction:
+                    require(legacy.check_correction(cohort, alias, tool, correction,
+                                                    rescore["covered"]["score"]) == cases[0]["score"]
+                            and source["reads"] == correction["canonical_input_sha256"]
+                            and all(sha(folder / "scratch" / f"trimmed{i}.fastq") == correction["trimmed_sha256"][m]
+                                    for i,m in enumerate(("R1","R2"),1)),
+                            "legacy correction source drift")
+                else:
+                    require(rescore["covered"]["score"] == cases[0]["score"]
+                            and (reads is None or source["reads"] == reads),
+                            "legacy source score or reads drift")
+                self.verified[key] = rescore
+                return self.verified[key]
+            # Indexed adopted pilot: both source forms must agree and the
+            # canonical indexed receipt is still independently checked.
+            require(cases[0]["score"] == rescore["covered"]["score"]
+                    and (reads is None or source["reads"] == reads),
+                    "indexed pilot public value differs")
         if key not in self.verified:
             if tool == "micall-remap":
                 receipt = self.root / "remap/receipts" / (alias + ".json")

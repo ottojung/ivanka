@@ -76,8 +76,9 @@ class Registry:
         if self.coverage is not None:
             self.coverage.finish()
 
-    def migrate(self, document):
+    def migrate(self, document, evidence=None):
         from .public_psi import public_matrix
+        legacy_items = {a["id"]: a for a in (evidence or {}).get("assemblers", [])}
         for run in document["runs"]:
             cohort = run["cohort"]
             run["alignment_revision"] = REVISION
@@ -102,13 +103,30 @@ class Registry:
                         row.setdefault("covered_truth_recovery", {})[tool] = row["truth_recovery"].pop(tool)
                     r = self.attached.get((source_cohort, alias, tool))
                     if r is None and extended is not None:
-                        r = extended.lookup(source_cohort, alias, tool, row)
+                        r = extended.lookup(source_cohort, alias, tool, row, legacy_items.get(tool))
                     if r is None:
                         # PX/remap covered evidence remains available in the
                         # secondary metric, not in the uncovered ranking.
                         row["score"][tool] = None
                         continue
-                    require(r["covered"]["score"] == old, "public covered score drift")
+                    correction = r.get("legacy_covered_truth_correction")
+                    if correction is not None:
+                        from .uncovered_legacy_pilots import check_correction
+                        require(check_correction(source_cohort, alias, tool, correction,
+                                                 r["covered"]["score"]) == old,
+                                "historical wrong truth value differs")
+                        diag["covered_alignment_score"] = r["covered"]["score"]
+                        proof = row["measurement_evidence"][tool]
+                        require(proof["input_sha256"] == correction["historical_input_sha256"]
+                                and proof["truth_sha256"] == correction["historical_truth_sha256"]
+                                and proof["output_sha256"] == correction["historical_scratch_output_sha256"],
+                                "historical correction input provenance differs")
+                        proof["legacy_covered_truth_correction"] = correction
+                        proof["input_sha256"] = correction["canonical_input_sha256"]
+                        proof["truth_sha256"] = correction["canonical_truth_sha256"]
+                        proof["output_sha256"] = correction["covered_output_sha256"]
+                    else:
+                        require(r["covered"]["score"] == old, "public covered score drift")
                     require(r["uncovered"]["score_origin"] == ORIGINS[source_cohort],
                             "uncovered score unit drift")
                     score = r["uncovered"]["score"]

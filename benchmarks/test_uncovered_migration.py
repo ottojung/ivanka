@@ -80,3 +80,75 @@ class PhysicalAlignmentParityTests(unittest.TestCase):
         self.assertEqual(physical_alignment([], (("r", "A"),))["score"], 0)
         with self.assertRaises(ValueError):
             physical_alignment(["A"], (("r", "R"),))
+
+
+class LegacyCorrectionTests(unittest.TestCase):
+    def setUp(self):
+        from copy import deepcopy
+        from benchmarks.assembler_bench.uncovered_legacy_pilots import CORRECTION
+        self.proof = deepcopy(CORRECTION)
+        p = self.proof
+        self.case = {
+            "cohort": "synthetic", "canonical_alias": "H192",
+            "score": p["historical_covered_score"],
+            "input_sha256": p["historical_input_sha256"],
+            "truth_sha256": p["historical_truth_sha256"],
+            "output_sha256": p["historical_scratch_output_sha256"],
+        }
+        self.evidence = {"assemblers": [{"id": "unicycler", "cases": [self.case]}]}
+        self.run = {"cohort": "synthetic", "id": "test",
+                    "images": {"unicycler": "a"}, "tools": ["unicycler"],
+                    "expected_sample_count": 1, "sample_count": 1,
+                    "samples": [{"alias": "H192", "score": {"unicycler": self.case["score"]},
+                                 "seconds": {}, "failures": [],
+                                 "measurement_evidence": {"unicycler": deepcopy(self.case)}}]}
+        self.registry = Registry.__new__(Registry)
+        self.registry.digest = "a"*64
+        from benchmarks.uncovered_consensus import SYNTHETIC_ORIGIN
+        self.registry.attached = {("synthetic", "H192", "unicycler"): {
+            "covered": {"score": p["corrected_covered_score"]},
+            "uncovered": {"score": 9943.998294904695, "score_origin": SYNTHETIC_ORIGIN},
+            "low_coverage": {},
+            "legacy_covered_truth_correction": self.proof,
+        }}
+
+    def test_exact_correction_preserved_across_refresh(self):
+        from copy import deepcopy
+        from benchmarks.assembler_bench.px_cohort_ingest import assert_no_stale_scores
+        from benchmarks.assembler_bench.public_validation import check_joined_measurements
+        old = {"runs": [deepcopy(self.run)]}
+        new = self.registry.migrate({"runs": [deepcopy(self.run)]})
+        run = new["runs"][0]
+        row = run["samples"][0]
+        self.assertEqual(row["diagnostics"]["unicycler"]["covered_alignment_score"],
+                         self.proof["corrected_covered_score"])
+        self.assertEqual(row["measurement_evidence"]["unicycler"]["input_sha256"],
+                         self.proof["canonical_input_sha256"])
+        self.assertEqual(check_joined_measurements(run, self.evidence), {"unicycler": {"H192"}})
+        assert_no_stale_scores(new, self.evidence)
+        monotone(old, new, migrate_alignment=True)
+        monotone(new, deepcopy(new))
+        # Existing migrated-but-unavailable arm can acquire the exact proof.
+        missing = deepcopy(new)
+        missing_row = missing["runs"][0]["samples"][0]
+        missing_row["score"]["unicycler"] = None
+        missing_row["diagnostics"]["unicycler"]["covered_alignment_score"] = self.case["score"]
+        missing_row["measurement_evidence"]["unicycler"] = deepcopy(self.case)
+        monotone(missing, new)
+        bad = deepcopy(new)
+        bad["runs"][0]["samples"][0]["measurement_evidence"]["unicycler"].pop("legacy_covered_truth_correction")
+        with self.assertRaises(ValueError):
+            monotone(new, bad)
+
+    def test_wrong_alias_and_evidence_are_rejected(self):
+        from copy import deepcopy
+        from benchmarks.assembler_bench.uncovered_legacy_pilots import check_correction
+        from benchmarks.assembler_bench.public_validation import check_joined_measurements
+        with self.assertRaises(ValueError):
+            check_correction("synthetic", "H193", "unicycler", self.proof,
+                             self.proof["corrected_covered_score"])
+        new = self.registry.migrate({"runs": [deepcopy(self.run)]})
+        row = new["runs"][0]["samples"][0]
+        row["measurement_evidence"]["unicycler"]["truth_sha256"] = "f"*64
+        with self.assertRaises(ValueError):
+            check_joined_measurements(new["runs"][0], self.evidence)

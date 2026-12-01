@@ -629,6 +629,17 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
         if any(status not in sched.TERMINAL_OUTCOMES
                for status in outcomes.values()):
             continue
+        old_image = target.get("image_sha256")
+        if old_image and old_image != handoff["image_sha256"]:
+            from .px_version_archive import archive_path
+            transitioned = (version_root is not None and
+                            (archive_path(version_root, tool, old_image) /
+                             "transition.json").is_file())
+            if transitioned or target.get("cases"):
+                if version_root is None or report is None:
+                    raise ValueError("replacement of measured cases needs version archive")
+                from .px_public_versions import archive_failed_cases
+                archive_failed_cases(version_root, report, target, handoff["image_sha256"])
         for case in target.get("cases", []):
             if case.get("score") is None:
                 continue
@@ -642,13 +653,6 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
                     or (bound_image
                         and bound_image != handoff["image_sha256"])):
                 raise ValueError("handoff would rewrite measured case provenance")
-        old_image = target.get("image_sha256")
-        if (old_image and old_image != handoff["image_sha256"]
-                and target.get("cases")):
-            if version_root is None or report is None:
-                raise ValueError("replacement of measured failures needs version archive")
-            from .px_public_versions import archive_failed_cases
-            archive_failed_cases(version_root, report, target, handoff["image_sha256"])
         profile = dict(target)
         profile["adapter_commit"] = adapter
         profile["image_sha256"] = item["image_sha256"]
@@ -692,13 +696,15 @@ def ingest(report, evidence, root, real_data, registry_path=None,
                 else receipt.get("cohort"),
                 "canonical_alias": (receipt.get("alias") or "").replace(
                     "PX-", "", 1), "score": row.get("score")}]})
-        assert_no_stale_scores(report, evidence, incoming)
-        # The report is locally owned by ingest; version retirement must not
-        # mutate the caller's input or erase old scientific measurements.
+        assert_no_stale_scores(report, evidence)
+        # Validate and archive a measured predecessor BEFORE testing new
+        # scores against the active comparison. Never compare two images
+        # as if they were the same observation of an alias.
         report = json.loads(json.dumps(report))
         for tool in refresh_registry_provenance(
                 result, registry_path, handoff_dir, version_root=root, report=report):
             added.append(("registry", tool, "activation"))
+        assert_no_stale_scores(report, result, incoming)
     # Re-scope older evidence rows whose launcher-group reading was published
     # as a comparable peak. Only a hash-bound receipt may re-attest a case;
     # raw receipts are never rewritten.

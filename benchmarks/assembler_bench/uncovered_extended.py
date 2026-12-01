@@ -21,6 +21,7 @@ from . import remap_cohort_publication as remap
 from . import remap_runner
 from . import remap_diagnostic
 from . import remap_pilot_controller as ctl
+from . import uncovered_legacy_pilots as legacy
 
 SCHEMA = "ivanka.extended-uncovered-alignment-readback.v1"
 
@@ -86,10 +87,13 @@ def score_job(job):
         result = (evaluate(folder, panel=panel) if manifest is None else
                   evaluate(folder, manifest=manifest, truth_path=truth))
         require(sha(receipt) == source["receipt_file_sha256"]
-                and result["covered"]["output_sha256"] == source["covered_sha256"]
-                and result["covered"]["score"] == expected,
-                "extended covered score or receipt drift")
-        pin = seal_digest(folder, source)
+                and result["covered"]["output_sha256"] == source["covered_sha256"],
+                "extended covered output or receipt drift")
+        if result["covered"]["score"] != expected:
+            require("legacy_pilot" in source, "extended covered score drift")
+            result["legacy_covered_truth_correction"] = legacy.verify_wrong_truth(
+                source, folder, manifest, truth, result)
+        pin = None if "legacy_pilot" in source else seal_digest(folder, source)
         if source["tool"] == "micall-remap":
             receipt_pin = json.loads(receipt.read_bytes())["outputs"].get("conseq_all_csv_sha256")
             if receipt_pin is not None:
@@ -131,6 +135,7 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel):
     index = ingest._read_index(root)
     physical = ingest._PhysicalBindings(real_data)
     synthetic_binding = ingest._SyntheticBindings()
+    indexed = {}
     for name, digest in index["entries"].items():
         receipt_path = root / "receipts" / (name + ".json")
         receipt = json.loads(receipt_path.read_bytes())
@@ -149,8 +154,12 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel):
         folder = root / "outputs" / (tool + "-" + receipt["alias"])
         require(folder.resolve() == folder and folder.is_dir(), "PX output path drift")
         manifest, truth = truth_inputs(cohort, alias)
-        yield (token(cohort, alias, tool), source, folder, receipt_path,
+        job = (token(cohort, alias, tool), source, folder, receipt_path,
                case["score"], manifest, truth, panel)
+        indexed[job[0]] = job
+        yield job
+    yield from legacy.jobs(root, assemblers, real_data, synthetic_data, synthetic,
+                           physical, truth_inputs, panel, indexed)
     physical.verify_unchanged()
     synthetic_binding.verify_unchanged()
 
@@ -176,10 +185,10 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel):
                 # R001 was adopted from its original external attempt; only
                 # this exact historical receipt/plan pair may use that path.
                 if alias == "R001" and folder.name == "remap015ycf":
-                    legacy = Path("/workspace/YCFluvWKhAem0xYTtXHk3v-r001-remap015ycf-attempt")
-                    require((legacy / "plan.json").read_bytes() == paths[alias].read_bytes(),
+                    legacy_folder = Path("/workspace/YCFluvWKhAem0xYTtXHk3v-r001-remap015ycf-attempt")
+                    require((legacy_folder / "plan.json").read_bytes() == paths[alias].read_bytes(),
                             "adopted remap plan differs")
-                    folder = legacy
+                    folder = legacy_folder
                 else:
                     require(folder.parent == root / "remap/attempts",
                             "remap attempt outside canonical root")
@@ -230,7 +239,9 @@ def run(args):
             try:
                 require(read_final(j[2], uncovered=False)["sha256"] == j[1]["covered_sha256"]
                         and read_final(j[2])["sha256"] == entry["rescore"]["uncovered"]["output_sha256"]
-                        and entry["rescore"]["covered"]["score"] == j[4],
+                        and (entry["rescore"]["covered"]["score"] == j[4]
+                             or entry["rescore"].get("legacy_covered_truth_correction") == legacy.CORRECTION
+                             and j[4] == legacy.CORRECTION["historical_covered_score"]),
                         "prior extended output drift")
             except (OSError, ValueError):
                 continue

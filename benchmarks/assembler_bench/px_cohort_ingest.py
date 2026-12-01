@@ -537,6 +537,10 @@ def assert_no_stale_scores(report, evidence, incoming=None):
                 if run.get("alignment_revision") == "uncovered_whole_seed_max_v1":
                     score = sample.get("diagnostics", {}).get(tool, {}).get(
                         "covered_alignment_score")
+                    correction = sample.get("measurement_evidence", {}).get(tool, {}).get("legacy_covered_truth_correction")
+                    if correction is not None:
+                        from .uncovered_legacy_pilots import check_correction
+                        score = check_correction(source, alias, tool, correction, score)
                 if score is not None:
                     for name in sources:
                         published[(tool, name, alias)] = score

@@ -142,9 +142,22 @@ def monotone(prior,current, *, migrate_alignment=False):
                 old_score = row.get("score", {}).get(tool)
                 prior_covered = row.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
                 new_covered = newer.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
-                if prior_covered is not None and prior_covered != new_covered:
+                old_correction = row.get("measurement_evidence", {}).get(tool, {}).get("legacy_covered_truth_correction")
+                new_correction = newer.get("measurement_evidence", {}).get(tool, {}).get("legacy_covered_truth_correction")
+                if old_correction is not None and new_correction != old_correction:
+                    raise ValueError("legacy correction disappeared or changed")
+                historical = new_covered
+                if new_correction is not None:
+                    from .uncovered_legacy_pilots import check_correction
+                    source_cohort = cohort if cohort != "combined" else ("real" if alias.startswith("R-") else "synthetic")
+                    source_alias = alias if cohort != "combined" else alias[2:]
+                    historical = check_correction(source_cohort, source_alias, tool, new_correction, new_covered)
+                    if old_correction is not None and prior_covered != new_covered:
+                        raise ValueError("corrected covered score changed")
+                expected_prior = new_covered if old_correction else historical
+                if prior_covered is not None and prior_covered != expected_prior:
                     raise ValueError("previously preserved covered score changed")
-                new_score = new_covered if alignment_rollover else newer.get("score", {}).get(tool)
+                new_score = historical if alignment_rollover else newer.get("score", {}).get(tool)
                 if old_score is not None and new_score != old_score:
                     raise ValueError("previously scored MiCall arm changed")
                 # Verified sidecar diagnostics belong to immutable scored arms.
@@ -240,7 +253,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             cohort_roots={"synthetic":synthetic_data,"real":data},
             px_images=px_images)
     if uncovered is not None:
-        generated = uncovered.migrate(generated)
+        generated = uncovered.migrate(generated, evidence=evidence)
     target=site/"data/runs.json"
     old=json.loads(target.read_text())
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA

@@ -91,7 +91,13 @@ def prelaunch_refusal(root, row, source, image, data, hashes):
     guard = row.get("guard") or {}
     reason = result.get("error")
     if (guard.get("status") != "fail_closed"
-            or reason not in ("watchdog_failed", "stop_owner_unauthorized")):
+            or reason not in ("watchdog_failed", "stop_owner_unauthorized",
+                              "lock_unavailable", "global_stop",
+                              "parallel_capacity_unavailable",
+                              "parallel_peer_identity_lost",
+                              "parallel_unknown_active_lease",
+                              "parallel_duplicate_lease",
+                              "watchdog_unavailable", "watchdog_unbound")):
         return None
     folder, _, _, result, source_hashes = verify_identity(
         root, row, source, image, data, hashes)

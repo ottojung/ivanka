@@ -172,7 +172,7 @@ def verify_row(root, row, source, image, data, hashes):
     return {**result, **({"ram_origin": RAM_ORIGIN} if comparable else {})}
 
 
-def sample_progress(records, resources=None):
+def sample_progress(records, resources=None, *, regret=True):
     """Describe the measured subset, never certify the incomplete cohort."""
     counters = {"pass_available_bounds": 0, "fail_available_bounds": 0,
                 "unresolved_all_failed": 0, "unresolved_no_rivals": 0,
@@ -182,6 +182,9 @@ def sample_progress(records, resources=None):
     ram_complete = 0
     for row in attach_resources(records, resources or {}):
         name, arms = row["id"], row["results"]
+        if regret:
+            from benchmarks.reconstruction_regret import covered_arm
+            arms = {t: covered_arm(a, "synthetic") for t, a in arms.items()}
         candidate = arms.get("ivanka")
         rivals = {tool: arms[tool] for tool in BASELINES
                   if successful(arms.get(tool))}
@@ -193,8 +196,10 @@ def sample_progress(records, resources=None):
             for tool in ram_rivals:
                 pairs[tool]["ram"] += 1
         if successful(candidate):
-            errors = sample_bounds(name, candidate, rivals, multi=True,
-                                   competitors=BASELINES, ram_rivals=ram_rivals)
+            from .gate_metrics import regret_bounds
+            bounds = regret_bounds if regret else sample_bounds
+            errors = bounds(name, candidate, rivals, multi=True,
+                            competitors=BASELINES, ram_rivals=ram_rivals)
             for tool in rivals:
                 pairs[tool]["alignment"] += 1
             status = ("fail_available_bounds" if errors else
@@ -223,7 +228,7 @@ def sample_progress(records, resources=None):
 
 
 def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
-            resources=None, evaluate=True):
+            resources=None, evaluate=True, historical_covered=False):
     """Return one same-image observed matrix and its missing cases."""
     if (not re.fullmatch(r"[0-9a-f]{40}", source)
             or not re.fullmatch(r"[0-9a-f]{64}", image)
@@ -261,7 +266,8 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
     records = [matrix[n] for n in sorted(matrix)]
     summary = {
         "schema": "ivanka.p1.guarded-synthetic-readback.v1",
-        "alignment_revision": "historical_covered",
+        "alignment_revision": "historical_covered" if historical_covered else
+                              "covered_alignment_power5_regret_v1",
         "candidate_source_commit": source, "candidate_image": image,
         "cohort_sha256": PINS["cohort.json"], "frozen_results_sha256": frozen_hash,
         "attempted": len(records), "successful": sum(
@@ -269,26 +275,27 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
         "remaining": remaining, "all_attempted": not remaining,
         "release_qualified": False,
         "prelaunch_refusals": refusals,
-        "sample_progress": sample_progress(records, resources),
+        "sample_progress": sample_progress(records, resources, regret=not historical_covered),
     }
     if not remaining and evaluate:
         if resources is None:
             from assembler_bench.resource_peak import load
             resources = load(Path(DEFAULT_RESOURCES))
         summary["synthetic_gate"] = summarize_gate(
-            records, resources=resources, cohorts=("synthetic",), historical_covered=True)
+            records, resources=resources, cohorts=("synthetic",), historical_covered=historical_covered)
     return records, summary
 
 
 def main(argv=None):
-    # The established command now uses the current metric unless the caller
-    # explicitly asks for archived covered-score verification.
     import sys
     argv = list(sys.argv[1:] if argv is None else argv)
-    if "--historical-covered" not in argv:
+    if "--uncovered" in argv:
         from .p1_uncovered_readback import main as uncovered_main
+        argv.remove("--uncovered")
         return uncovered_main(argv)
-    argv.remove("--historical-covered")
+    historical_covered = "--historical-covered" in argv
+    if historical_covered:
+        argv.remove("--historical-covered")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
     parser.add_argument("--image", required=True)
@@ -303,7 +310,8 @@ def main(argv=None):
         from assembler_bench.resource_peak import load
         resources = load(Path(args.resources))
     records, summary = collect(args.batch, args.source, args.image,
-                               data=args.data, frozen=args.frozen, resources=resources)
+                               data=args.data, frozen=args.frozen, resources=resources,
+                               historical_covered=historical_covered)
     args.out.mkdir(parents=True, exist_ok=False)
     with (args.out / "matrix.jsonl").open("x") as handle:
         for row in records:

@@ -27,10 +27,11 @@ current development priority.** P1 resumes only after P0 passes the current
 physical alignment and complete-row RAM gates; P2 then P3 follow. PX remains
 ordinary background work using spare shared-pool capacity. Allow already
 running arms to finish naturally; do not launch new P1/P2 campaigns while P0
-is outstanding. Investigate fragility of the uncovered alignment metric as
-part of P0, using exact retained outputs and independent support diagnostics.
-Do not change the metric or numerical gates without explicit founder approval.
-Historical covered scores are not qualification evidence for the current metric.
+is outstanding. The latest founder correction uses covered reconstruction
+regret; uncovered alignment remains a separate diagnostic. Use verified
+retained scores; no mixed origins, no fabricated values.
+Synthetic calibration infrastructure and witnessed redesign are authorized,
+not a new P1 optimization campaign.
 Incomplete RAM rows remain P3 work, not a P0 numerical failure.
 A scheduling decision is not a fabricated formal release proof.
 
@@ -45,26 +46,15 @@ scientific evidence rules.
 
 ## Founder metric correction — December 1, 2026 UTC
 
-The main/default **Final MiCall alignment** metric now targets the final
-coverage-unfiltered MAX consensus in `conseq_all.csv` (MiCall already
-writes this with minimum coverage 1). Do not apply the clinical 100-fold
-reporting threshold to assembler reconstruction quality. Preserve
-`conseq.csv` scores as explicitly coverage-filtered diagnostics. Track
-low-coverage counts/fractions separately; they are diagnostic, not a
-qualification gate. MiCall, image definitions, existing execution receipts,
-the reference-blindness contract, alignment math, abundance threshold,
-RAM rules are unchanged; the later founder override above reopens P0.
-
-Implementation migration is tracked by Antonina issue
-`Sjzr8cwpuaMbbqRWwivgwN-safer`. Until the canonical versioned migration
-is deployed, old covered scores are historical and cannot establish a
-new qualification or champion promotion under this metric. Rescore
-retained exact-source artifacts with independently verified provenance,
-equally across all tools; no mixed score origins, imputed values, or
-unnecessary reruns. An old covered report is not an uncovered report.
-Allow ongoing benchmark executions to finish naturally and preserve
-their evidence. Prioritize completing the migration before interpreting
-new alignment progress. P0 takes precedence; PX remains in parallel.
+Publish **covered** and **uncovered** final MiCall alignment separately.
+Useful reconstruction regret based on covered alignment is the active
+alignment qualification metric (see Intent 021 for formula and initial cap).
+Every synthetic case requires a witnessed covered score >=9000 from at least
+one roster assembler including Ivanka. Preserve parent data and results;
+new calibration candidates require new guarded execution evidence.
+MiCall, RAM rules, provenance, abundance and reference blindness stay frozen.
+Track implementation and calibration in Antonina issue
+`uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the development priority.
 
 ## Main is the current best established assembler
 
@@ -137,12 +127,11 @@ descriptions of what the existing qualifying image already implements:
   do not fabricate phase or corrupt original-pair evidence.
 - **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
-  005/006. P0 and P1 require strict all-r alignment and RAM dominance against
-  each original rival, per-case best-relative 90% alignment and 70% inverse-RAM
-  efficiency floors, and not-worse-than-worst bounds. P0–P2 permit missing/failed competitor arms and missing RAM
-  measurements on either side, even entire missing rival axes. Both RAM floors and
-  RAM dominance use only samples with comparable RAM for all seven assemblers.
-  Founder reopens P0 under the uncovered metric; P0 first, then P1, P2, P3.
+  005/006. P0 and P1 require strict all-r covered-utility and RAM dominance
+  against each original rival, current regret cap, and 70% inverse-RAM
+  efficiency and worst-RAM bounds. Synthetic admission requires a witnessed
+  >=9000 covered score from any original roster member. RAM and missingness
+  remain as specified in Intent 021. P0 first, then P1, P2, P3.
   Do not make
   recovery of missing evidence a P0–P2 priority or blocker; resolve in P3.
   Keep existing timing instrumentation, collection and publication unchanged;
@@ -320,14 +309,10 @@ truth out of every candidate container/mount/CLI/environment. Clustered
 **read errors** may be studied, but **truth mutations** must be uniformly
 sampled at ≤5%, not intentionally clustered.
 
-**Benchmark-integrity contract.** The current canonical cohort is 198 physical + 464 synthetic (662 total), and the per-arm current resource policy is 2,400 seconds / 4,000,000,000 bytes sampled RSS; the historical 400-case and 3,000-second/5-GiB policies are superseded, not retroactive. Sampled RSS does not prove kernel-enforced memory isolation. See [ordered work](docs/bench/ordered-work-20261121.md). Both independently mandatory gates must
-pass: the original authentic physical-198 IVA comparison (≥90% alignment
-per sample, no timeouts, positive alignment and runtime Ψ(r) for every real
-r≥0), and the expanded 198-real + 464-synthetic comparison against all six
-other assemblers (≥90% of the best rival per sample, both strict all-r Ψ
-gates separately per competitor and cohort). Partial, missing, failed or
-unrun comparisons never qualify. Do not silently change acceptance criteria
-or turn separate exploratory diagnostics into additional requirements.
+**Benchmark-integrity contract.** The current canonical cohort is 198 physical + 464 synthetic (662 total), and the per-arm current resource policy is 2,400 seconds / 4,000,000,000 bytes sampled RSS; the historical 400-case and 3,000-second/5-GiB policies are superseded, not retroactive. Sampled RSS does not prove kernel-enforced memory isolation. See [ordered work](docs/bench/ordered-work-20261121.md). Current qualification is governed by Intent 021 (covered reconstruction
+regret and complete-row RAM); historical IVA/runtime and alignment-floor
+proofs are not current release certificates. Preserve every observation and
+do not silently change acceptance criteria or introduce extra requirements.
 **Storage discipline:** reuse existing immutable image layers instead of
 creating duplicate full OCI stores and transfer archives. For prospective
 namespaces, see [read-only image reuse](docs/bench/readonly-image-reuse.md);
@@ -382,7 +367,6 @@ random-genome tests.
   defensible. Optimize end-to-end behavior, not standalone contig-to-truth
   alignment, length, or apparently complete haplotype assembly.
 - Follow [docs/testing-improvement-procedure.md](docs/testing-improvement-procedure.md)
-  for the unchanged physical-198, reference-panel, 90%-floor, runtime
-  and all-real-exponent Psi qualification. Do not relax those gates.
+  for historical procedures; Intent 021 governs the current numerical gates.
 - Never modify frozen originals or import controls from a different
   MiCall image. Report failures and negative findings explicitly.

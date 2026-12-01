@@ -13,6 +13,8 @@ SHA = re.compile(r"^[a-f0-9]{64}$")
 def check_matrices(report):
     """Recompute all-r proofs from public measurements, tool-neutrally."""
     for run in report["runs"]:
+        from .public_validation import check_regret
+        check_regret(run)
         rebuilt = public_matrix(run)
         if run.get("dominance_matrix") != rebuilt:
             raise ValueError("pairwise PSI matrix differs from independent proof")
@@ -33,11 +35,16 @@ def check_mapping_snapshot(site, report):
     # Historical snapshots predate the additive kernel catalogue. Accept only
     # the exact old catalogue or the full new one, never partial old metrics.
     catalog_keys = set(snapshot.get("metric_catalog", {}))
-    from .uncovered_publication import DIAGNOSTICS, REVISION
-    previous_keys = set(CATALOG) - set(DIAGNOSTICS)
+    from .uncovered_publication import DIAGNOSTICS, REGRET_DIAGNOSTICS, REVISION
+    uncovered_keys = set(CATALOG) - set(REGRET_DIAGNOSTICS)
+    previous_keys = uncovered_keys - set(DIAGNOSTICS)
     legacy_keys = previous_keys - set(kernel_catalog())
-    allowed_catalogs = (set(CATALOG),) if run and run.get("alignment_revision") == REVISION else (
-        legacy_keys, previous_keys, set(CATALOG))
+    if run and run.get("reconstruction_regret_revision"):
+        allowed_catalogs = (set(CATALOG),)
+    elif run and run.get("alignment_revision") == REVISION:
+        allowed_catalogs = (uncovered_keys, set(CATALOG))
+    else:
+        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, set(CATALOG))
     if (snapshot.get("schema") != DIAGNOSTIC_SCHEMA
             or run is None
             or run.get("hxb2_truth_verified") is not True

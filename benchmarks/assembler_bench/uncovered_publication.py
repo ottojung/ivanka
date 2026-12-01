@@ -20,6 +20,7 @@ DIAGNOSTICS = {
     "low_coverage_acgt_bases": ("Called bases suppressed by 100× cutoff", "bases"),
     "low_coverage_acgt_fraction": ("Fraction of called bases suppressed by 100× cutoff", "fraction"),
 }
+REGRET_DIAGNOSTICS = {"useful_reconstruction_regret": ("Useful reconstruction regret", "utility gap")}
 
 
 class Registry:
@@ -79,9 +80,12 @@ class Registry:
     def migrate(self, document, evidence=None):
         from .public_psi import public_matrix
         legacy_items = {a["id"]: a for a in (evidence or {}).get("assemblers", [])}
+        from benchmarks.reconstruction_regret import METHOD, regrets
         for run in document["runs"]:
             cohort = run["cohort"]
             run["alignment_revision"] = REVISION
+            run["reconstruction_regret_revision"] = METHOD
+            run["reconstruction_regret_roster"] = list(run["tools"])
             run["score_origin"] = ORIGINS[cohort]
             run["uncovered_registry_sha256"] = self.digest
             extended = getattr(self, "extended", None)
@@ -137,6 +141,13 @@ class Registry:
                     if "per_truth" in r["uncovered"]:
                         row.setdefault("truth_recovery", {})[tool] = {
                             k: round(v["fraction"], 10) for k, v in r["uncovered"]["per_truth"].items()}
+                # All public methods share one observed ceiling. The private
+                # qualification roster remains unchanged, so public rankings
+                # are descriptive, not a release certificate.
+                covered = {t: row.get("diagnostics", {}).get(t, {}).get("covered_alignment_score")
+                           for t in run["tools"] if t not in row["failures"]}
+                for tool, regret in regrets(covered, roster=run["tools"]).items():
+                    row["diagnostics"][tool]["useful_reconstruction_regret"] = regret
                 # Do not carry old private threshold state into the new view.
                 row.pop("floor_ok", None)
             run["alignment_progress"] = {

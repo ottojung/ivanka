@@ -13,7 +13,7 @@ from .adapter_branch_refs import adapter_provenance
 from . import px_timing_semantics as timing
 from .public_psi import public_matrix
 from .public_case_metrics import validate_exact_profiles
-from .uncovered_publication import REVISION, ORIGINS, DIAGNOSTICS
+from .uncovered_publication import REVISION, ORIGINS, DIAGNOSTICS, REGRET_DIAGNOSTICS
 from .public_view import EVIDENCE_SCHEMA, assert_clean_object
 from .public_vocabulary import assert_clean
 
@@ -169,7 +169,7 @@ def check_joined_measurements(run, evidence):
                 raise ValueError("joined failed-attempt kernel observation differs")
             if ("diagnostics" in case and case["diagnostics"] and
                     {k: v for k, v in sample.get("diagnostics", {}).get(tool, {}).items()
-                     if not migrated or k not in DIAGNOSTICS} != case["diagnostics"]):
+                     if not migrated or k not in DIAGNOSTICS and k not in REGRET_DIAGNOSTICS} != case["diagnostics"]):
                 raise ValueError("joined diagnostic metrics differ")
             if ("peak_ram_observed_mib" in case and
                     item.get("peak_ram_observed_mib") !=
@@ -179,8 +179,28 @@ def check_joined_measurements(run, evidence):
     return proof
 
 
+def check_regret(run):
+    """Independently reconstruct the derived public metric from covered scores."""
+    from benchmarks.reconstruction_regret import METHOD, regrets
+    revision = run.get("reconstruction_regret_revision")
+    if revision is not None:
+        if revision != METHOD or run.get("reconstruction_regret_roster") != run["tools"]:
+            raise ValueError("regret revision or roster differs")
+    for row in run["samples"]:
+        covered = {t: row.get("diagnostics", {}).get(t, {}).get("covered_alignment_score")
+                   for t in run["tools"] if t not in row["failures"]}
+        expected = regrets(covered, roster=run["tools"]) if revision is not None else {}
+        actual = {t: d["useful_reconstruction_regret"]
+                  for t, d in row.get("diagnostics", {}).items()
+                  if "useful_reconstruction_regret" in d}
+        if (expected != actual or any(type(v) not in (int, float) or v < 0
+                                     or not math.isfinite(v) for v in actual.values())):
+            raise ValueError("public reconstruction regret differs")
+
+
 def check_matrix(run):
     """Recompute the full roster's Ψ from public values; no private flags."""
+    check_regret(run)
     expected = public_matrix(run)
     if run.get("dominance_matrix") != expected:
         raise ValueError("public pairwise Ψ differs from independent recompute")

@@ -216,6 +216,34 @@ class PilotEvidenceTests(unittest.TestCase):
         self.assertEqual(sched.sha256_file(updated["pilot_evidence"]["path"]),
                          updated["pilot_evidence"]["sha256"])
 
+    def test_independent_pilot_stages_keep_original_execution_paths(self):
+        before = {"candidates": [{"id": TOOL, "image_sha256": OLD}],
+                  "adapter_branch_commits": {TOOL: ADAPTER}}
+        active = self.root / "active.json"
+        staged = self.stage / "image-pinned-registry.json"
+        sched._atomic_json(active, before)
+        original = active.read_bytes()
+        (self.root / "STOP").write_text("owner")
+        item = dict(self.tool, status="image-pinned")
+        other = self.root / "independent-synthetic-stage"
+        other_source = self.root / "later-reviewed-launch-source"
+        with patch.object(admission, "candidate", return_value=(copy.deepcopy(before), item)), \
+             patch.object(admission.policy, "checked", side_effect=proof.read), \
+             patch.object(pilots, "verify", side_effect=[
+                 {"status": "success", "canonical_alias": "PX-R004"},
+                 {"status": "success", "canonical_alias": "PX-H002"}]) as verify:
+            out = admission.prepare(self.root, active, staged, TOOL, SOURCE_ROOT,
+                                    self.events, owner="owner",
+                                    pilot_stages={"synthetic": other},
+                                    launch_sources={"synthetic": other_source})
+        physical, synthetic = verify.call_args_list
+        self.assertEqual(physical.args, (self.root, self.stage, item,
+                                        "physical", SOURCE_ROOT))
+        self.assertEqual(synthetic.args, (self.root, other, item,
+                                         "synthetic", other_source))
+        self.assertEqual(active.read_bytes(), original)
+        self.assertEqual(out.parent, self.stage)
+
     def test_event_recovery_not_image_tag_authority(self):
         self.assertEqual(proof.name_from_events(self.events, CID, TOOL), NAME)
         self.events.write_text(json.dumps({"ID": CID, "Type": "container",

@@ -23,15 +23,20 @@ def candidate(active, staged, tool):
     return before, item
 
 
-def prepare(root, active, staged, tool, launch_source, events_log, *, owner, names=None):
+def prepare(root, active, staged, tool, launch_source, events_log, *, owner,
+            names=None, pilot_stages=None, launch_sources=None):
     before, item = candidate(active, staged, tool)
     stop = root / "STOP"
     proof.require(owner and stop.is_file() and not stop.is_symlink()
                   and stop.read_text().strip() == owner,
                   "replacement preparation requires exact coordinator STOP")
-    results = {cohort: pilots.verify(root, staged.parent, item, cohort,
-                                    launch_source, events_log=events_log,
-                                    name=(names or {}).get(cohort))
+    # Preserve previously completed pilots in their original immutable paths.
+    # Each override is still verified against the same candidate image and
+    # exact guarded argv, including the original output mount and timer.
+    results = {cohort: pilots.verify(
+        root, (pilot_stages or {}).get(cohort) or staged.parent, item, cohort,
+        (launch_sources or {}).get(cohort) or launch_source,
+        events_log=events_log, name=(names or {}).get(cohort))
                for cohort in ("physical", "synthetic")}
     proof.require(stop.read_text().strip() == owner
                   and policy.checked(active) == before, "active boundary changed")
@@ -60,18 +65,27 @@ def main():
     parser.add_argument("--container-name")
     parser.add_argument("--physical-name")
     parser.add_argument("--synthetic-name")
+    for cohort in ("physical", "synthetic"):
+        parser.add_argument(f"--{cohort}-stage", type=Path)
+        parser.add_argument(f"--{cohort}-launch-source", type=Path)
     args = parser.parse_args()
+    stages = {cohort: getattr(args, cohort + "_stage")
+              for cohort in ("physical", "synthetic")}
+    sources = {cohort: getattr(args, cohort + "_launch_source")
+               for cohort in ("physical", "synthetic")}
     _, item = candidate(args.active, args.staged, args.tool)
     if args.verify_only:
-        result = pilots.verify(args.root, args.staged.parent, item, args.verify_only,
-                               args.launch_source, events_log=args.events_log,
-                               name=args.container_name)
+        cohort = args.verify_only
+        result = pilots.verify(args.root, stages[cohort] or args.staged.parent,
+                               item, cohort, sources[cohort] or args.launch_source,
+                               events_log=args.events_log, name=args.container_name)
         print("VERIFIED", args.verify_only, result["canonical_alias"],
               result["image_sha256"], result["argv_sha256"])
     else:
         print(prepare(args.root, args.active, args.staged, args.tool,
                       args.launch_source, args.events_log, owner=os.getenv("PX_STOP_OWNER"),
-                      names={"physical": args.physical_name, "synthetic": args.synthetic_name}))
+                      names={"physical": args.physical_name, "synthetic": args.synthetic_name},
+                      pilot_stages=stages, launch_sources=sources))
 
 
 if __name__ == "__main__":

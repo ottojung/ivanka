@@ -1,5 +1,5 @@
 {
-  "published_at": "2026-12-01T03:44:16.304555+00:00",
+  "published_at": "2026-12-01T04:23:10.294475+00:00",
   "runs": [
     {
       "cohort": "synthetic",
@@ -59628,6 +59628,72 @@
               "score": null,
               "score_origin": "micall_final_max_abundant_truths_balanced_v2",
               "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
+            {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "binding_receipts": 3,
+              "canonical_alias": "H024",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "diagnostics": {
+                "peak_ram_method": "container_process_tree_sampled_rss",
+                "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+                "peak_ram_observed_mib": 3162.34375,
+                "peak_ram_scope": "whole_container_process_tree"
+              },
+              "failed_attempt_kernel": {
+                "accounting_sha256": "d039635b8e172167d8e8487b2a3f48315cf10be30a89978a339b871d730106b3",
+                "schema": "ivanka.px.failed-attempt-kernel.v1",
+                "values": {
+                  "kernel_branch_misses": 3241195161,
+                  "kernel_cache_misses": 9923410402,
+                  "kernel_cpu_pressure_full_seconds": 3.087813,
+                  "kernel_cpu_pressure_some_seconds": 3.088273,
+                  "kernel_cpu_seconds": 4787.116907,
+                  "kernel_cycles": 22383934191388,
+                  "kernel_instructions_kernel": 65511141148,
+                  "kernel_instructions_total": 128079412374294,
+                  "kernel_instructions_user": 128013901233146,
+                  "kernel_io_pressure_full_seconds": 0.019799,
+                  "kernel_io_pressure_some_seconds": 0.019845,
+                  "kernel_io_top_rbytes": 11059200,
+                  "kernel_io_top_rios": 348,
+                  "kernel_io_top_wbytes": 78000128,
+                  "kernel_io_top_wios": 1380,
+                  "kernel_memory_pressure_full_seconds": 1.9e-05,
+                  "kernel_memory_pressure_some_seconds": 1.9e-05,
+                  "kernel_oom": 0,
+                  "kernel_oom_kill": 0,
+                  "kernel_peak_memory_mib": 3102.66015625,
+                  "kernel_peak_swap_mib": 0.0,
+                  "kernel_peak_tasks": 11,
+                  "kernel_pgfault": 842150,
+                  "kernel_pgmajfault": 1,
+                  "kernel_system_cpu_seconds": 3.084474,
+                  "kernel_user_cpu_seconds": 4784.032432
+                }
+              },
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "b92bb632959544fdb9d1e0b95048aad9e7f3dcd6cd23960dca2119fc9b9898a4",
+                "R2": "cced07a9a0c142617a37759cab7aa94386f7ab7da118ae52318bd31f2a4b280a"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3162.34375,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3315957760,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
             }
           ],
           "id": "savage-denovo",
@@ -86946,7 +87012,12 @@
               "unique_aligned_fragments": 10000,
               "unstitched_contig_count": 3
             },
-            "savage-denovo": {},
+            "savage-denovo": {
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3162.34375,
+              "peak_ram_scope": "whole_container_process_tree"
+            },
             "skesa": {
               "average_concordance": 0.9013340082732009,
               "average_read_depth": 37.23529411764706,
@@ -87180,7 +87251,9 @@
             }
           },
           "exact_profiles": {},
-          "failures": [],
+          "failures": [
+            "savage-denovo"
+          ],
           "family": "amplicon_hotspots",
           "floor_ok": true,
           "measurement_evidence": {
@@ -87388,6 +87461,63 @@
               "timing_method_version": "ivanka.px.in-container-runtime.v1",
               "timing_origin": "micall_in_container_monotonic_v1"
             },
+            "savage-denovo": {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "canonical_alias": "H024",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "failed_attempt_kernel": {
+                "accounting_sha256": "d039635b8e172167d8e8487b2a3f48315cf10be30a89978a339b871d730106b3",
+                "schema": "ivanka.px.failed-attempt-kernel.v1",
+                "values": {
+                  "kernel_branch_misses": 3241195161,
+                  "kernel_cache_misses": 9923410402,
+                  "kernel_cpu_pressure_full_seconds": 3.087813,
+                  "kernel_cpu_pressure_some_seconds": 3.088273,
+                  "kernel_cpu_seconds": 4787.116907,
+                  "kernel_cycles": 22383934191388,
+                  "kernel_instructions_kernel": 65511141148,
+                  "kernel_instructions_total": 128079412374294,
+                  "kernel_instructions_user": 128013901233146,
+                  "kernel_io_pressure_full_seconds": 0.019799,
+                  "kernel_io_pressure_some_seconds": 0.019845,
+                  "kernel_io_top_rbytes": 11059200,
+                  "kernel_io_top_rios": 348,
+                  "kernel_io_top_wbytes": 78000128,
+                  "kernel_io_top_wios": 1380,
+                  "kernel_memory_pressure_full_seconds": 1.9e-05,
+                  "kernel_memory_pressure_some_seconds": 1.9e-05,
+                  "kernel_oom": 0,
+                  "kernel_oom_kill": 0,
+                  "kernel_peak_memory_mib": 3102.66015625,
+                  "kernel_peak_swap_mib": 0.0,
+                  "kernel_peak_tasks": 11,
+                  "kernel_pgfault": 842150,
+                  "kernel_pgmajfault": 1,
+                  "kernel_system_cpu_seconds": 3.084474,
+                  "kernel_user_cpu_seconds": 4784.032432
+                }
+              },
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "b92bb632959544fdb9d1e0b95048aad9e7f3dcd6cd23960dca2119fc9b9898a4",
+                "R2": "cced07a9a0c142617a37759cab7aa94386f7ab7da118ae52318bd31f2a4b280a"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3162.34375,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3315957760,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
             "skesa": {
               "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
               "attempt": 1,
@@ -87525,7 +87655,7 @@
               "timing_origin": "micall_in_container_monotonic_v1"
             }
           },
-          "outcome": "success",
+          "outcome": "failure",
           "recovery": {},
           "score": {
             "abyss": 672.0513617065341,
@@ -301741,8 +301871,8 @@
         },
         "savage-denovo": {
           "expected": 464,
-          "failed": 7,
-          "finished": 23
+          "failed": 8,
+          "finished": 24
         },
         "skesa": {
           "expected": 464,
@@ -602856,6 +602986,72 @@
               "score": null,
               "score_origin": "micall_final_max_abundant_truths_balanced_v2",
               "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
+            {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "binding_receipts": 3,
+              "canonical_alias": "H024",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "diagnostics": {
+                "peak_ram_method": "container_process_tree_sampled_rss",
+                "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+                "peak_ram_observed_mib": 3162.34375,
+                "peak_ram_scope": "whole_container_process_tree"
+              },
+              "failed_attempt_kernel": {
+                "accounting_sha256": "d039635b8e172167d8e8487b2a3f48315cf10be30a89978a339b871d730106b3",
+                "schema": "ivanka.px.failed-attempt-kernel.v1",
+                "values": {
+                  "kernel_branch_misses": 3241195161,
+                  "kernel_cache_misses": 9923410402,
+                  "kernel_cpu_pressure_full_seconds": 3.087813,
+                  "kernel_cpu_pressure_some_seconds": 3.088273,
+                  "kernel_cpu_seconds": 4787.116907,
+                  "kernel_cycles": 22383934191388,
+                  "kernel_instructions_kernel": 65511141148,
+                  "kernel_instructions_total": 128079412374294,
+                  "kernel_instructions_user": 128013901233146,
+                  "kernel_io_pressure_full_seconds": 0.019799,
+                  "kernel_io_pressure_some_seconds": 0.019845,
+                  "kernel_io_top_rbytes": 11059200,
+                  "kernel_io_top_rios": 348,
+                  "kernel_io_top_wbytes": 78000128,
+                  "kernel_io_top_wios": 1380,
+                  "kernel_memory_pressure_full_seconds": 1.9e-05,
+                  "kernel_memory_pressure_some_seconds": 1.9e-05,
+                  "kernel_oom": 0,
+                  "kernel_oom_kill": 0,
+                  "kernel_peak_memory_mib": 3102.66015625,
+                  "kernel_peak_swap_mib": 0.0,
+                  "kernel_peak_tasks": 11,
+                  "kernel_pgfault": 842150,
+                  "kernel_pgmajfault": 1,
+                  "kernel_system_cpu_seconds": 3.084474,
+                  "kernel_user_cpu_seconds": 4784.032432
+                }
+              },
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "b92bb632959544fdb9d1e0b95048aad9e7f3dcd6cd23960dca2119fc9b9898a4",
+                "R2": "cced07a9a0c142617a37759cab7aa94386f7ab7da118ae52318bd31f2a4b280a"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3162.34375,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3315957760,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
             }
           ],
           "id": "savage-denovo",
@@ -731215,7 +731411,12 @@
               "unique_aligned_fragments": 10000,
               "unstitched_contig_count": 3
             },
-            "savage-denovo": {},
+            "savage-denovo": {
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3162.34375,
+              "peak_ram_scope": "whole_container_process_tree"
+            },
             "skesa": {
               "average_concordance": 0.9013340082732009,
               "average_read_depth": 37.23529411764706,
@@ -731449,7 +731650,9 @@
             }
           },
           "exact_profiles": {},
-          "failures": [],
+          "failures": [
+            "savage-denovo"
+          ],
           "family": "amplicon_hotspots",
           "floor_ok": true,
           "measurement_evidence": {
@@ -731657,6 +731860,63 @@
               "timing_method_version": "ivanka.px.in-container-runtime.v1",
               "timing_origin": "micall_in_container_monotonic_v1"
             },
+            "savage-denovo": {
+              "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+              "attempt": 1,
+              "canonical_alias": "H024",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "failed_attempt_kernel": {
+                "accounting_sha256": "d039635b8e172167d8e8487b2a3f48315cf10be30a89978a339b871d730106b3",
+                "schema": "ivanka.px.failed-attempt-kernel.v1",
+                "values": {
+                  "kernel_branch_misses": 3241195161,
+                  "kernel_cache_misses": 9923410402,
+                  "kernel_cpu_pressure_full_seconds": 3.087813,
+                  "kernel_cpu_pressure_some_seconds": 3.088273,
+                  "kernel_cpu_seconds": 4787.116907,
+                  "kernel_cycles": 22383934191388,
+                  "kernel_instructions_kernel": 65511141148,
+                  "kernel_instructions_total": 128079412374294,
+                  "kernel_instructions_user": 128013901233146,
+                  "kernel_io_pressure_full_seconds": 0.019799,
+                  "kernel_io_pressure_some_seconds": 0.019845,
+                  "kernel_io_top_rbytes": 11059200,
+                  "kernel_io_top_rios": 348,
+                  "kernel_io_top_wbytes": 78000128,
+                  "kernel_io_top_wios": 1380,
+                  "kernel_memory_pressure_full_seconds": 1.9e-05,
+                  "kernel_memory_pressure_some_seconds": 1.9e-05,
+                  "kernel_oom": 0,
+                  "kernel_oom_kill": 0,
+                  "kernel_peak_memory_mib": 3102.66015625,
+                  "kernel_peak_swap_mib": 0.0,
+                  "kernel_peak_tasks": 11,
+                  "kernel_pgfault": 842150,
+                  "kernel_pgmajfault": 1,
+                  "kernel_system_cpu_seconds": 3.084474,
+                  "kernel_user_cpu_seconds": 4784.032432
+                }
+              },
+              "failure_reason": "wall_limit",
+              "image_sha256": "89f0f62c892b72038b5571dca6d9c0f5be3a93e61de2012d4f040b4a55cfd5ce",
+              "input_sha256": {
+                "R1": "b92bb632959544fdb9d1e0b95048aad9e7f3dcd6cd23960dca2119fc9b9898a4",
+                "R2": "cced07a9a0c142617a37759cab7aa94386f7ab7da118ae52318bd31f2a4b280a"
+              },
+              "launcher_seconds": null,
+              "method": "micall_final_max_abundant_truths_balanced_v2",
+              "outcome": "failure",
+              "output_sha256": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 3162.34375,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 3315957760,
+              "reference_panel_sha256": null,
+              "runtime_seconds": null,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362"
+            },
             "skesa": {
               "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
               "attempt": 1,
@@ -731794,7 +732054,7 @@
               "timing_origin": "micall_in_container_monotonic_v1"
             }
           },
-          "outcome": "success",
+          "outcome": "failure",
           "recovery": {},
           "score": {
             "abyss": 672.0513617065341,
@@ -946014,8 +946274,8 @@
         },
         "savage-denovo": {
           "expected": 662,
-          "failed": 17,
-          "finished": 33
+          "failed": 18,
+          "finished": 34
         },
         "skesa": {
           "expected": 662,
@@ -946080,11 +946340,9 @@
     ],
     "running": {
       "real": [],
-      "synthetic": [
-        "savage-denovo"
-      ]
+      "synthetic": []
     },
     "schema": "ivanka.assembler-bench.live-worker-activity.v1",
-    "status": "observed"
+    "status": "unavailable"
   }
 }

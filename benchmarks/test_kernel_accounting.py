@@ -128,10 +128,9 @@ class KernelAccountingTests(unittest.TestCase):
             Budget(30, 14 * GIB, 5 * GIB, 2, 10, 5 * GIB)
 
     def test_parallel_claims_preserve_foreground_capacity_and_exclude_legacy(self):
-        import os
         import fcntl
         from contextlib import ExitStack
-        from fail_closed_guard import heartbeat, lease, resource_pool as pool
+        from fail_closed_guard import lease, resource_pool as pool
         from fail_closed_guard.errors import GuardExceeded
         from fail_closed_guard.resource_budget import Budget, Request, GIB
         with tempfile.TemporaryDirectory() as tmp:

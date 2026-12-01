@@ -133,6 +133,17 @@ def monotone(prior,current):
                 if old_score is not None and newer.get("score", {}).get(
                         tool) != old_score:
                     raise ValueError("previously scored MiCall arm changed")
+                # Verified sidecar diagnostics belong to immutable scored arms.
+                # A publication without the pinned registry may not erase them.
+                old_profile = row.get("exact_profiles", {}).get(tool)
+                if old_score is not None and old_profile is not None and tool in before["images"]:
+                    if newer.get("exact_profiles", {}).get(tool) != old_profile:
+                        raise ValueError("previously verified exact coverage profile changed")
+                    original = row.get("diagnostics", {}).get(tool, {})
+                    published = newer.get("diagnostics", {}).get(tool, {})
+                    for key, value in original.items():
+                        if key.startswith("exact_coverage_") and published.get(key) != value:
+                            raise ValueError("previously verified exact coverage metric changed")
                 old_seconds = row.get("seconds", {}).get(tool)
                 if old_seconds is not None and newer.get("seconds", {}).get(
                         tool) != old_seconds:
@@ -160,12 +171,12 @@ def monotone(prior,current):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None):
     site=Path(site)
     when=frozen_date(synth)
     generated=current(synth,physical,data,runner,attestation,images,when,
                       physical_witness,physical_attestation,resources,real_retries,
-                      synthetic_data=synthetic_data,synthetic_runner=synthetic_runner)
+                      synthetic_data=synthetic_data,synthetic_runner=synthetic_runner,coverage=coverage)
     # Private canonical-seven validation happens on the source artifact,
     # before the neutral public transform. Nothing below this point carries
     # project acceptance into /bench/.
@@ -292,7 +303,15 @@ def main():
     # compatible; they never add or replace a measurement.
     parser.add_argument("--exact-real",type=Path)
     parser.add_argument("--exact-synthetic",type=Path)
+    parser.add_argument("--verified-exact-registry", type=Path)
+    parser.add_argument("--verified-exact-sha256")
     args=parser.parse_args()
+    if bool(args.verified_exact_registry) != bool(args.verified_exact_sha256):
+        parser.error("provide both verified exact coverage registry and digest")
+    coverage = None
+    if args.verified_exact_registry:
+        from .current_exact import Registry
+        coverage = Registry(args.verified_exact_registry, args.verified_exact_sha256)
     images=json.loads(Path(args.images).read_text())
     px_images=None
     if args.px_identity_inventory:
@@ -306,7 +325,7 @@ def main():
            resources=args.resources,real_retries=args.real_retries,
            synthetic_data=args.synthetic_data,
            synthetic_runner=args.synthetic_runner,px_images=px_images,
-           remap_root=args.remap_root,remap_registry=args.remap_registry)
+           remap_root=args.remap_root,remap_registry=args.remap_registry,coverage=coverage)
 
 
 if __name__=="__main__":

@@ -23,6 +23,15 @@ PX_REGISTRY="$PX_ROOT/private-frozen-ten-pilot-registry-20gib-20261124.json"
 # Coordinator-owned canonical remap publication registry. The publisher only
 # reads it; it is never installed, rewritten or defaulted by this script.
 REMAP_PUBLICATION_REGISTRY=${REMAP_PUBLICATION_REGISTRY:-}
+# Optional coordinator-owned verified readback. The private registry's exact
+# digest must be explicitly configured; never use unverified legacy sidecars.
+VERIFIED_EXACT_REGISTRY=${VERIFIED_EXACT_REGISTRY:-}
+VERIFIED_EXACT_SHA256=${VERIFIED_EXACT_SHA256:-}
+if { [ -n "$VERIFIED_EXACT_REGISTRY" ] && [ -z "$VERIFIED_EXACT_SHA256" ]; } ||
+   { [ -z "$VERIFIED_EXACT_REGISTRY" ] && [ -n "$VERIFIED_EXACT_SHA256" ]; }; then
+    echo "Incomplete verified exact coverage registry configuration" >&2
+    exit 3
+fi
 PX_STORAGE_CONF="$PX_ROOT/storage.conf"
 export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
@@ -111,8 +120,12 @@ while :; do
     if [ -n "$REMAP_PUBLICATION_REGISTRY" ]; then
       REMAP_ARGS="--remap-root $PX_ROOT --remap-registry $REMAP_PUBLICATION_REGISTRY"
     fi
+    set --
+    if [ -n "$VERIFIED_EXACT_REGISTRY" ]; then
+      set -- --verified-exact-registry "$VERIFIED_EXACT_REGISTRY" --verified-exact-sha256 "$VERIFIED_EXACT_SHA256"
+    fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
-      benchmarks.assembler_bench.current_publish \
+      benchmarks.assembler_bench.current_publish "$@" \
       --site "$WEB/site/bench" \
       --synthetic "$R/phase-synthetic464" \
       --synthetic-data /workspace/ivanka-synthetic-abundance15-464-20261117 \

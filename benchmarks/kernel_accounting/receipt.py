@@ -18,6 +18,8 @@ def result(attempt):
             if line.startswith("model name"))
     except (OSError, StopIteration):
         record["cpu_model"] = None
+    if attempt.profile_attestation is not None:
+        record["resource_profile"] = attempt.profile_attestation
     stats = usage.snapshot(attempt.group)
     record["cgroup"] = stats
     from .block_io import summary

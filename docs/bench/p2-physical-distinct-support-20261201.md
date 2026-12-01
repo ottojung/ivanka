@@ -119,3 +119,39 @@ Private evidence and executable audit:
 - /workspace/p2-full-distinct-support-20261201T1853Z/audit.py
 
 These measurements describe alpha.7, not the current champion.
+
+## Rival-only key stage attribution, 20:34 UTC
+
+For each of the 48 archived alpha.7 cases with fewer distinct supported
+31-mer keys than at least one original rival, choose the rival with the
+largest negative key-count delta (deterministic tie-break). Subtract the
+alpha.7 final supported-key set from that rival's set. Test membership
+of these rival-only keys in the union of read-supported keys across
+alpha.7's retained unstitched contigs and, independently, its stitched
+contigs. Stage files are bound by SHA256 to their archived case evidence.
+This is read-only diagnosis of historical alpha.7, not a measurement of
+the current champion.
+
+Across cases there are 7,348 rival-only keys absent from the final set.
+Both raw-stage unions contain 3,054 (41.6%); 4,294 (58.4%) are absent
+from both measured stages. In 28 cases at least one such key is present;
+in four (R031, R063, R066, R081) all are present. These counts sum
+case-local distinct sets, not globally unique sequence identities.
+
+| Case | Rival-only keys | Present in unstitched union | Absent |
+| --- | ---: | ---: | ---: |
+| R173 | 1319 | 84 | 1235 |
+| R110 | 658 | 246 | 412 |
+| R128 | 481 | 148 | 333 |
+
+Large raw supported-length counts can therefore coexist with substantial
+missing distinct sequence. The two categories suggest different lines
+of diagnosis: evidence already retained but absent in final output,
+versus sequence not retained at either measured stage. Neither implies
+that the rival's sequence is true, that the keys form a contiguous or
+phased path, or that concatenating fragments is legitimate. Preserve
+all primary alignment gates; do not change frozen MiCall or use rival
+sequences as assembly input. No physical reruns or P0 reopening.
+
+Private evidence: /workspace/p2-distinct-deficit-stage-union-20261201T2033Z/audit.json
+SHA256 e172e53574b0111c36a0c6efea9942775a2a70a7357dd50f7cb748f26350289f.

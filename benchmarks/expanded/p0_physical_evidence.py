@@ -122,7 +122,8 @@ def evaluate(rows):
         rivals = {t: arms[t] for t in BASELINES if successful(arms.get(t))}
         candidate = arms["ivanka"]
         if successful(candidate):
-            errors.extend(sample_bounds(row["id"], candidate, rivals, multi=False))
+            errors.extend(sample_bounds(row["id"], candidate, rivals, multi=False,
+                                        competitors=BASELINES))
         elif rivals:
             errors.append(row["id"] + ":candidate_not_success")
     missing = sorted(ROSTER - {row["id"] for row in rows})

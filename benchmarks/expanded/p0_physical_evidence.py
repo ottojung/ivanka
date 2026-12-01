@@ -116,9 +116,13 @@ def join(baseline, expected_sha, batches, image, commit, *, scorer=score_final_m
 
 def evaluate(rows):
     """Partial cohorts show sample failures, never a dominance pass."""
+    from benchmarks.uncovered_consensus import PHYSICAL_ORIGIN
     errors = []
     for row in rows:
         arms = row["results"]
+        if any(successful(a) and a.get("score_origin") != PHYSICAL_ORIGIN for a in arms.values()):
+            errors.append(row["id"] + ":historical_or_mixed_alignment_revision")
+            continue
         rivals = {t: arms[t] for t in BASELINES if successful(arms.get(t))}
         candidate = arms["ivanka"]
         if successful(candidate):
@@ -131,7 +135,7 @@ def evaluate(rows):
               "p0_pass": False, "gate": None}
     if not missing and len(rows) == 198:
         result["gate"] = summarize_gate(rows, cohorts=("real",))
-        result["p0_pass"] = result["gate"]["pass"]
+        result["p0_pass"] = not errors and result["gate"]["pass"]
     return result
 
 def main():

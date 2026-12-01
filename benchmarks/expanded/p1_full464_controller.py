@@ -591,11 +591,10 @@ def evaluate_historical(records):
 
 def evaluate(records, resources=None):
     """Current P1 decision; historical timing reports remain immutable."""
-    from .gate_metrics import compare_cohort
-    from .gate_ram_evidence import attach_resources
-    rows = attach_resources(records, resources or {})
-    result = compare_cohort(rows, ("iva", "abyss", "haploflow", "megahit", "spades", "velvet"),
-                            multi=True)
+    from .gate import summarize_gate
+    rows = list(records)
+    gate = summarize_gate(rows, resources=resources, cohorts=("synthetic",))
+    result = {**gate, "comparisons": gate["comparisons"]["synthetic"]}
     if len(rows) != 464 or len({row["id"] for row in rows}) != 464:
         result["errors"].append("expected exactly 464 unique synthetic cases")
         result["pass"] = False

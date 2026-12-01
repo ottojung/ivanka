@@ -184,8 +184,11 @@ function drawOverview() {
   el("runDate").textContent=run.date||"—";
   const rosterNote=el("rosterNote");
   if(rosterNote)rosterNote.textContent=run.tools.length+" assemblers in this cohort.";
-  el("runDescription").textContent=run.description||descriptions[run.cohort]||
-    "Alignment and independently timed execution measurements for the selected cohort.";
+  el("runDescription").textContent=(run.description||descriptions[run.cohort]||
+    "Alignment and independently timed execution measurements for the selected cohort.")+
+    (run.alignment_revision==="uncovered_whole_seed_max_v1"
+      ?" Alignment uses unfiltered final MAX consensus (minimum depth 1); coverage-filtered alignment is a separate diagnostic."
+      :" Historical covered alignment; not directly comparable to unfiltered alignment.");
   const note=BenchOverview.notice(state.data,run);
   const notice=el("globalNotice");
   notice.hidden=!note;

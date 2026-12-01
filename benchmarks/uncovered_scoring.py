@@ -9,6 +9,22 @@ from benchmarks.uncovered_consensus import (
 from benchmarks.expanded.score import score_sequences
 
 
+def physical_alignment(seqs, panel):
+    """Equivalent physical score with literal ambiguity mismatches.
+
+    The pinned panel contains only ACGTN. All other consensus symbols
+    necessarily mismatch every reference character (also after reverse
+    complementation). Map them to X to keep the same SIMD scorer path;
+    leave the original pinned scoring sources unchanged.
+    """
+    from benchmarks.reference_panel import best_panel_alignment
+    if any(set(ref) - set("ACGTN") for _, ref in panel):
+        raise ValueError("unsupported physical reference alphabet")
+    normalized = ["".join(c if c in "ACGTN" else "X" for c in seq.upper()) for seq in seqs]
+    return (best_panel_alignment(normalized, panel) if normalized else
+            {"score": 0.0, "contig_count": 0})
+
+
 def evaluate(directory, *, manifest=None, truth_path=None, panel=None):
     """Exactly the old alignment math on the two independent final views."""
     uncovered, covered, low = pair(directory)
@@ -16,10 +32,8 @@ def evaluate(directory, *, manifest=None, truth_path=None, panel=None):
     if physical:
         if manifest is not None or truth_path is not None:
             raise ValueError("ambiguous scoring cohort")
-        from benchmarks.reference_panel import best_panel_alignment
         def score(seqs):
-            return (best_panel_alignment(seqs, panel) if seqs else
-                    {"score": 0.0, "contig_count": 0})
+            return physical_alignment(seqs, panel)
         primary, historical = PHYSICAL_ORIGIN, COVERED_PHYSICAL_ORIGIN
     else:
         if manifest is None or truth_path is None or manifest.get("score_model_revision") != 2:

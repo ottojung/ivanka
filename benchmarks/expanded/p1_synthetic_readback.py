@@ -281,6 +281,14 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
 
 
 def main(argv=None):
+    # The established command now uses the current metric unless the caller
+    # explicitly asks for archived covered-score verification.
+    import sys
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--historical-covered" not in argv:
+        from .p1_uncovered_readback import main as uncovered_main
+        return uncovered_main(argv)
+    argv.remove("--historical-covered")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
     parser.add_argument("--image", required=True)

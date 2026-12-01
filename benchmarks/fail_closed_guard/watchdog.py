@@ -611,6 +611,17 @@ def blocked_evidence(root, worker, reason, detail=None):
     return event
 
 
+def _valid_closed_pilot_proof(proof, cid):
+    if teardown.valid_proof(proof, cid):
+        return True
+    # Ordinary PX releases carry pilot_container_id rather than cid.
+    # A new authoritative exact-CID absence check is still mandatory.
+    return (isinstance(proof, dict) and proof.get("pilot_container_id") == cid
+            and proof.get("fresh_absence_check") is True
+            and type(proof.get("container_removed")) is bool
+            and proof.get("kernel_enforcement") is False)
+
+
 def released_pilot_proof(root, worker, cid, env):
     """Resolve a discovery/observation race only with a proven closed pilot.
 
@@ -627,7 +638,7 @@ def released_pilot_proof(root, worker, cid, env):
     closed = lease.latest(table).get(ident)
     if (not closed or closed.get("state") not in lease.CLOSED
             or closed.get("cid") != cid
-            or not teardown.valid_proof(closed.get("proof"), cid)):
+            or not _valid_closed_pilot_proof(closed.get("proof"), cid)):
         return False
     active = next((e for e in reversed(table)
                    if e.get("lease") == ident and e.get("state") == "active"), None)

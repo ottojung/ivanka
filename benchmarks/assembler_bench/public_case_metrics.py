@@ -2,6 +2,7 @@
 import math
 
 from .public_metrics import CATALOG
+from benchmarks.kernel_accounting.public import values as kernel_values
 
 
 def numeric(values):
@@ -20,6 +21,8 @@ def synthetic(arm):
     values.update(csv)
     if "soft_clips_count" in csv:
         values["nuc_soft_clips_count"] = csv["soft_clips_count"]
+    if arm.get("status") == "success":
+        values.update(kernel_values(arm.get("kernel_accounting")))
     return numeric(values)
 
 
@@ -29,6 +32,8 @@ def physical(arm):
     result = dict(data)
     if "soft_clips_count" in data:
         result["nuc_soft_clips_count"] = data["soft_clips_count"]
+    if arm.get("exit_code") == 0:
+        result.update(kernel_values(arm.get("kernel_accounting")))
     return numeric(result)
 
 

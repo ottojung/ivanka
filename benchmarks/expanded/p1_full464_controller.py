@@ -742,7 +742,8 @@ def run(args):
             peak = 0
             log_path = destination / "podman.log"
             with log_path.open("wb") as log:
-                process = subprocess.Popen(command, env=env, stdout=log,
+                from benchmarks.kernel_accounting import measured_spawn
+                process = measured_spawn(command, env=env, stdout=log,
                                            stderr=subprocess.STDOUT)
                 while process.poll() is None:
                     if not process_pid:
@@ -764,6 +765,8 @@ def run(args):
                         process.wait(timeout=30)
                         break
                     time.sleep(0.5)
+            from benchmarks.kernel_accounting import finish_spawn
+            record["kernel_accounting"] = finish_spawn(process)
             wall = round(time.monotonic() - started, 6)
             record.update(returncode=process.returncode, exit_code=process.returncode,
                           wall_seconds=wall,

@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 
+from benchmarks.kernel_accounting import measured_spawn, finish_spawn
 from fail_closed_guard import heartbeat, identity, lease, teardown, watchdog_contract
 from fail_closed_guard import legacy_resource
 from fail_closed_guard import proc as process_snapshot
@@ -68,7 +69,8 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
         env = {**os.environ, "CONTAINERS_STORAGE_CONF": str(root / "storage.conf"),
                "TMPDIR": str(temp), "TMP": str(temp), "TEMP": str(temp)}
         with log.open("xb") as output:
-            proc = subprocess.Popen(argv, cwd=root, env=env,
+            spawn = measured_spawn if mode == "pilot" else subprocess.Popen
+            proc = spawn(argv, cwd=root, env=env,
                                     stdin=subprocess.DEVNULL, stdout=output,
                                     stderr=subprocess.STDOUT, start_new_session=True)
             state = {"tool": tool, "mode": mode, "status": "unknown",
@@ -205,6 +207,8 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
                     except (OSError, ValueError, RuntimeError,
                             subprocess.SubprocessError) as exc:
                         state["orphan_cleanup_error"] = str(exc)[:320]
+                if mode == "pilot":
+                    state["kernel_accounting"] = finish_spawn(proc)
                 # Reclaim ONLY this job's temp directory after the monitored
                 # group is reaped and every pilot/build teardown check passed.
                 # A stopped infrastructure attempt is safe once its container

@@ -30,9 +30,16 @@ class Attempt:
                 raise RuntimeError("benchmark resource profile unavailable") from exc
 
     def prepare(self):
-        if self.argv[:2] != ["podman", "run"]:
+        if self.argv[:2] == ["podman", "run"]:
+            start = 2
+        elif (len(self.argv) >= 6 and self.argv[0] == "podman"
+              and self.argv[1] == "--root" and self.argv[3] == "--runroot"
+              and self.argv[5] == "run"
+              and all(Path(self.argv[i]).is_absolute() for i in (2, 4))):
+            start = 6
+        else:
             raise ValueError("expected foreground Podman run")
-        if any(a == key or a.startswith(key + "=") for a in self.argv[2:]
+        if any(a == key or a.startswith(key + "=") for a in self.argv[start:]
                for key in ("--cgroup-parent", "--cgroups")):
             raise ValueError("existing cgroup configuration")
         if (os.geteuid() == 0 or ROOT.stat().st_uid != os.geteuid()
@@ -46,7 +53,7 @@ class Attempt:
         self.group = Path(tempfile.mkdtemp(prefix="ivanka-account-", dir=ROOT))
         if self.profile is not None:
             self.profile_attestation = self.profile.apply(self.group)
-        offset = 3 if self.argv[2:3] == ["--rm"] else 2
+        offset = start + int(self.argv[start:start+1] == ["--rm"])
         self.argv[offset:offset] = ["--cgroups=no-conmon",
                                    "--cgroup-parent=/" + self.group.name]
         # PMU support is independent of the kernel memory and I/O controllers.

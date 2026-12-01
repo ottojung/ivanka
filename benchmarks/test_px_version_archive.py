@@ -118,6 +118,28 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(row["score"]["skesa"], 10)
         self.assertNotIn(TOOL, row["measurement_evidence"])
 
+    def test_prior_attempt_output_moves_with_its_image(self):
+        old_attempt = self.root / "outputs/attempts" / (TOOL + "-PX-R001.attempt-001")
+        other_attempt = self.root / "outputs/attempts/skesa-PX-R001.attempt-001"
+        old_attempt.mkdir(parents=True)
+        other_attempt.mkdir()
+        (old_attempt / "assembler.log").write_bytes(b"old version attempt")
+        (other_attempt / "assembler.log").write_bytes(b"peer")
+        marker = self.replace()
+        archived = self.archive / old_attempt.relative_to(self.root)
+        self.assertEqual((archived / "assembler.log").read_bytes(), b"old version attempt")
+        self.assertFalse(old_attempt.exists())
+        self.assertEqual((other_attempt / "assembler.log").read_bytes(), b"peer")
+        # A retry of the new image must be able to use the same logical name.
+        old_attempt.mkdir()
+        (old_attempt / "assembler.log").write_bytes(b"new version attempt")
+        self.assertEqual(self.replace(), marker)
+        self.assertEqual((old_attempt / "assembler.log").read_bytes(), b"new version attempt")
+        self.assertEqual((archived / "assembler.log").read_bytes(), b"old version attempt")
+        write(self.archive / "transition.json", dict(marker, archive_index_sha256="0"*64))
+        with self.assertRaisesRegex(ValueError, "completed version transition evidence changed"):
+            self.replace()
+
     def test_successful_old_receipt_blocks_reset_before_mutation(self):
         receipt = dict(self.receipt, outcome="success", output_sha256="8" * 64)
         receipt.pop("failure_reason")

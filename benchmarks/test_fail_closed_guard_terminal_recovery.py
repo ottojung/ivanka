@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from assembler_bench import px_supervisor, px_terminal_recovery
+from assembler_bench import px_attempt_retention, px_supervisor, px_terminal_recovery
 from fail_closed_guard import lease, terminal, watchdog
 from fail_closed_guard.errors import GuardExceeded
 
@@ -110,6 +110,31 @@ class TerminalRecoveryTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
         self.assertFalse(self.stop.exists())
         self.assertEqual(len(self.audits()), 1)
+
+    def test_retention_accepts_terminal_audit_without_changing_ownership(self):
+        lease.acquire(self.root, "prior", "pilot", cid=CID, owner=OWNER)
+        lease.release(self.root, "prior", owner=OWNER, cid=CID)
+        self.finish()
+        terminal.consume(self.root, self.nonce)
+        lease.acquire(self.root, "next", "pilot", cid=CID, owner=OWNER)
+        records = px_attempt_retention._leases(self.root)
+        self.assertEqual(set(records), {"prior", "next"})
+        self.assertIsNone(px_attempt_retention._latest_active(records["prior"]))
+        self.assertEqual(px_attempt_retention._latest_active(records["next"])["cid"], CID)
+
+    def test_retention_refuses_malformed_terminal_audit(self):
+        self.finish()
+        terminal.consume(self.root, self.nonce)
+        audit = self.audits()[0]
+        for changes in ({"nonce": "bad"}, {"stop_sha256": "bad"},
+                        {"backup": "/foreign/path"}, {"outcome": "unknown"},
+                        {"reason": None}, {"state": "released"},
+                        {"extra": True}):
+            with self.subTest(changes=changes):
+                path = self.root / ".worker-lease.jsonl"
+                path.write_text(json.dumps(dict(audit, **changes)) + "\n")
+                with self.assertRaisesRegex(ValueError, "unknown worker lease schema"):
+                    px_attempt_retention._leases(self.root)
 
     def test_restart_after_backup_before_audit_resumes(self):
         self.finish()

@@ -100,7 +100,7 @@ def verified_arm(arm_dir, tool, image, truth):
     return record
 
 
-def synthetic(root, data, images, attestation, runner, resources=None):
+def synthetic(root, data, images, attestation, runner, resources=None, *, coverage=None):
     manifest = Path(root) / "run_manifest.json"
     if not manifest.exists():
         return {}, None
@@ -120,6 +120,16 @@ def synthetic(root, data, images, attestation, runner, resources=None):
             if record is None:
                 continue
             metrics = synthetic_metrics(record)
+            if coverage is not None and record["status"] == "success":
+                final = record["final_dominant"]
+                hashes = entry["sha256"]
+                exact, profile = coverage.attach(
+                    "synthetic", entry["id"], tool, images[tool],
+                    [hashes["reads/R1.fastq.gz"], hashes["reads/R2.fastq.gz"]],
+                    case / tool / final["source_output"], final["conseq_csv_sha256"])
+                metrics.update(exact)
+                if profile is not None:
+                    row["exact_profiles"][tool] = profile
             memory = peak_mib(resources or {}, synthetic_name(record))
             if memory is not None:
                 metrics["peak_ram_observed_mib"] = memory

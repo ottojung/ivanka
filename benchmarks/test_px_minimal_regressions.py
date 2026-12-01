@@ -20,6 +20,22 @@ def arm(tool, cohort, alias="R001", image="b" * 64):
 
 
 class PxMinimalRegressions(unittest.TestCase):
+    def test_ingest_preserves_unchanged_published_json_bytes(self):
+        from assembler_bench.px_cohort_ingest import _replace_changed_json
+        with tempfile.TemporaryDirectory() as tmp:
+            source, dest = Path(tmp) / "stage.json", Path(tmp) / "runs.json"
+            prior = b'{\n  "runs": [{"score": 1}], "published_at": "old"\n}\n'
+            dest.write_bytes(prior)
+            source.write_text('{"published_at":"old","runs":[{"score":1}]}')
+            inode = dest.stat().st_ino
+            self.assertFalse(_replace_changed_json(source, dest))
+            self.assertEqual(dest.read_bytes(), prior)
+            self.assertEqual(dest.stat().st_ino, inode)
+            source.write_text('{"published_at":"old","runs":[{"score":true}]}')
+            self.assertTrue(_replace_changed_json(source, dest))
+            self.assertEqual(dest.read_bytes(), source.read_bytes())
+            self.assertFalse(dest.with_suffix(".json.pending").exists())
+
     def test_aggregate_catchup_serves_laggard_first(self):
         plan = {"tools": ["minia", "skesa"],
                 "expected_counts": {"physical": 2, "synthetic": 2}}

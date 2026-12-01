@@ -159,6 +159,9 @@ def validate_publication(report, evidence):
                          if item.get("canonical_alias") == alias]
                 if not cases:
                     continue
+                migrated = run.get("alignment_revision") == "uncovered_whole_seed_max_v1"
+                if migrated:
+                    value = (sample.get("diagnostics") or {}).get(tool, {}).get("covered_alignment_score")
                 if value != cases[0].get("score") and value is not None:
                     raise ValueError("published score differs from case evidence")
                 checked += 1
@@ -178,6 +181,9 @@ def validate_publication(report, evidence):
                     expected = observed_mib(case.get(RAW_BYTES_KEY))
                     if diag[LAUNCHER_DIAGNOSTIC] != expected:
                         raise ValueError("launcher diagnostic differs from raw bytes")
+                if migrated:
+                    from .uncovered_publication import DIAGNOSTICS
+                    arm = {k: v for k, v in arm.items() if k not in DIAGNOSTICS}
                 if diag and arm != diag:
                     raise ValueError("published diagnostics differ from case evidence")
     return checked

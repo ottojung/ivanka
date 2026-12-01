@@ -247,12 +247,18 @@ def _join_scores(run, assemblers, joined):
             # Re-running the publisher must refresh verified evidence fields
             # even when a genuine score is already present. The score itself
             # is only written when this case supplies the original reading.
-            existing = sample.get("score", {}).get(tool)
+            migrated = run.get("alignment_revision") == "uncovered_whole_seed_max_v1"
+            existing = (sample.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
+                        if migrated else sample.get("score", {}).get(tool))
             if case.get("outcome") == "failure":
                 if existing is not None:
                     raise ValueError("failure would overwrite a genuine score")
             elif existing is None:
-                sample.setdefault("score", {})[tool] = float(case["score"])
+                if migrated:
+                    sample.setdefault("diagnostics", {}).setdefault(tool, {})[
+                        "covered_alignment_score"] = float(case["score"])
+                else:
+                    sample.setdefault("score", {})[tool] = float(case["score"])
                 joined.append((run["id"], tool, alias))
             runtime = timing.comparable_seconds(case)
             if runtime is not None:
@@ -289,7 +295,10 @@ def _join_scores(run, assemblers, joined):
                     failures.remove(tool)
                 if not failures and any(
                         value is not None
-                        for value in sample.get("score", {}).values()):
+                        for value in sample.get("score", {}).values()) or (
+                        not failures and migrated and any(
+                            d.get("covered_alignment_score") is not None
+                            for d in sample.get("diagnostics", {}).values())):
                     sample["outcome"] = "success"
             if case.get("outcome") == "success":
                 evidence_row.pop("failed_attempt_kernel", None)
@@ -418,6 +427,7 @@ def merge_evidence(report, evidence):
                 "expected": expected,
                 "finished": sum(
                     sample.get("score", {}).get(tool) is not None
+                    or sample.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score") is not None
                     or tool in sample.get("failures", [])
                     for sample in run.get("samples", [])),
                 "failed": sum(tool in sample.get("failures", [])
@@ -443,6 +453,10 @@ def merge_evidence(report, evidence):
             if run["images"].get(TOOL_ID) not in (None, prov["image_sha256"]):
                 raise ValueError("remap image identity changed")
             run["images"][TOOL_ID] = prov["image_sha256"]
+        if run.get("alignment_revision") == "uncovered_whole_seed_max_v1":
+            run["alignment_progress"] = {
+                t: sum(s["score"].get(t) is not None for s in run["samples"])
+                for t in tools}
         run["dominance_matrix"] = public_matrix(run)
     from .remap_diagnostic import ensure_default_roster as ensure_default_remap_roster
     ensure_default_remap_roster(result)

@@ -69,3 +69,26 @@ the sample. Historical missing or incomplete kernel observations
 remain absent. An authorized successful retry preserves its failed
 predecessor as prior evidence rather than labeling incomplete work
 as a successful measurement.
+
+## Preparing a repaired PX image for a measured version transition
+
+A guarded diagnostic pilot is not itself a cohort result. Once both
+physical and synthetic pilot executions succeeded, the operator can
+prepare a replacement registry with
+`python -m assembler_bench.px_candidate_admission` (see its help).
+The command verifies the original frozen read pair, exact final MAX and
+timer hashes, raw runner receipt and log, kernel accounting, exact CID
+teardown and released lease. It reconstructs the original guarded argv
+using the Podman creation event's random container name (or the
+explicitly supplied name), the original launcher source's pinned timer,
+and the recorded input/output/image identity. The runner's immutable
+argv digest must match; a mutable image tag is never evidence.
+
+Use `--verify-only synthetic` or `--verify-only physical` to validate a
+single pilot without writing anything. The actual two-pilot preparation
+requires the coordinator's existing STOP owner and writes only a new
+pilot receipt and a staged replacement registry. It preserves all
+unrelated current candidate rows. Activation remains a separate
+`px_version_archive --archive-measured-version` operation with its
+existing exclusive lock, teardown checks and historical preservation.
+No pilot or cohort sample is executed by the verifier.

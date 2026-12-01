@@ -315,11 +315,28 @@ REVIEWED_GUARD_DIGESTS = {
 }
 
 
-def verify_guard_source_pins(bench_dir=None):
+# The merged concurrent guard changes the harness, not the frozen assembly
+# or scorer. Bind the resource admission and kernel profile alongside it.
+PARALLEL_GUARD_HEAD = "143452039530ed0e4058397899146cec9c54ee30"
+PARALLEL_GUARD_DIGESTS = {
+    'fail_closed_guard/p1_harness.py': 'e981a826f5432cfb72adbd8ccd9976a79cc81af65cfcff95c793ab1ea026de86',
+    'fail_closed_guard/resource_pool.py': '504ccec68c983d37c34280c82a68713759d908ad9319905a81c06ab8cbc39ac4',
+    'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
+    'kernel_accounting/profile.py': 'f2299332feaa3682e8144c8d7351471f66e6a5a5d8d2a98b383c43ffe6356fd4',
+    'kernel_accounting/attempt.py': '04c782b5b54feda5e2e71e729500354b83320e152f8ada660520f322ffd350ba',
+}
+
+
+def verify_guard_source_pins(bench_dir=None, *, parallel=False):
     """Prove the SOURCE guard matches the reviewed combined guard head (no deploy claim)."""
     base = Path(bench_dir) if bench_dir else Path(__file__).resolve().parents[1]
     got = {}
-    for name, (relative, expected) in REVIEWED_GUARD_DIGESTS.items():
+    pins = dict(REVIEWED_GUARD_DIGESTS)
+    if parallel:
+        pins.update({relative: (relative, digest)
+                     for relative, digest in PARALLEL_GUARD_DIGESTS.items()})
+        pins.pop("p1_harness")
+    for name, (relative, expected) in pins.items():
         path = base / relative
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"reviewed guard module missing: {name}")
@@ -327,7 +344,7 @@ def verify_guard_source_pins(bench_dir=None):
         if actual != expected:
             raise ValueError(f"reviewed guard pin mismatch: {name}")
         got[name] = actual
-    return {"head": REVIEWED_GUARD_HEAD, "digests": got,
+    return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
             "prospective": True, "deployed": False}
 
 
@@ -1058,16 +1075,21 @@ def verify_operator_slot(slot, *, path=SLOT_AUTH_PATH, wall=None, **bindings):
             raise ValueError(f"slot binding {key} was not supplied by caller")
         if record.get(key) != expected:
             raise ValueError(f"slot binding {key} differs from granted slot")
+    if record.get("parallel_contract") != bindings.get("parallel_contract"):
+        raise ValueError("operator slot parallel resource contract differs")
     return record
 
 
 def slot_bindings(manifest, explicit_cases_sha):
     """Exact target identity a slot must be bound to for this pilot run."""
-    return {"source_commit": manifest["candidate_source_commit"],
+    result = {"source_commit": manifest["candidate_source_commit"],
             "image": manifest["candidate_image"],
             "cases_sha256": explicit_cases_sha,
             "owner": manifest["owner"],
             "evidence_root": str(Path(manifest["paths"]["evidence_root"]).resolve())}
+    if "parallel_contract" in manifest:
+        result["parallel_contract"] = manifest["parallel_contract"]
+    return result
 
 
 def claim_slot(out, slot, *, owner, cases_sha256, wall=None,
@@ -1497,6 +1519,33 @@ def _public_diagnostics(dest):
     return public_diagnostics(dest)
 
 
+def parallel_contract(args):
+    priority = getattr(args, "parallel_priority", None)
+    if priority is None:
+        return None
+    from dataclasses import asdict
+    from benchmarks.fail_closed_guard import resource_pool
+    from benchmarks.fail_closed_guard.resource_budget import CORE
+    from benchmarks.kernel_accounting.profile import ResourceProfile
+    if type(priority) is not int or priority not in CORE:
+        raise ValueError("parallel core priority must be P0, P1 or P2")
+    budget, digest = resource_pool.read_budget(args.lease_root)
+    profile = ResourceProfile(budget.threads, budget.arm_memory_bytes)
+    return {"priority": priority, "budget_sha256": digest, "profile": asdict(profile)}
+
+
+def core_request(contract, manifest, case_id):
+    from benchmarks.fail_closed_guard.resource_budget import Request
+    from benchmarks.kernel_accounting.profile import ResourceProfile
+    # Candidate image and case, not the campaign owner or output directory.
+    # The same scientific arm cannot occupy two concurrent core slots.
+    identity = json.dumps([manifest["candidate_source_commit"],
+                           manifest["candidate_image"], case_id],
+                          separators=(",", ":"))
+    return Request("core:" + hashlib.sha256(identity.encode()).hexdigest(),
+                   contract["priority"], ResourceProfile(**contract["profile"]))
+
+
 def prepare(args, *, image_inspect=None, image_manifest=None,
             store_conf=None, disk_usage_fn=None, wall=None,
             postbuild_receipt_sha256=None, copy_overlay_root=None):
@@ -1568,7 +1617,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     verify_pins(Path(args.data), Path(args.frozen_results), Path(args.timer))
     p1_synthetic_cohort.verify_full_roster(
         cases_manifest, Path(args.data) / "cohort.json", PINS["cohort.json"])
-    guard_pins = verify_guard_source_pins()
+    parallel = parallel_contract(args)
+    guard_pins = verify_guard_source_pins(parallel=parallel is not None)
     admission_pins = verify_copy_overlay_admission_pins()
     store = verify_px_store_binding(
         store_conf or args.storage_conf, expected_sha=PINS_V2["storage_conf"])
@@ -1637,6 +1687,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         "heartbeat": "shared guard real durable heartbeat (not caller injected)",
         "spawned": False,
     }
+    if parallel is not None:
+        manifest["parallel_contract"] = parallel
     if "synthetic_cohort" in cases_manifest:
         manifest["design"]["synthetic_cohort"] = list(selected)
     out = Path(args.out)
@@ -1669,6 +1721,24 @@ def load_case_hashes(data, frozen_path):
     frozen, frozen_hash = load_frozen(
         Path(frozen_path), PINS["phase-synthetic464/results.jsonl"], case_hashes)
     return case_hashes, frozen, frozen_hash
+
+
+PARALLEL_PRELAUNCH_REASONS = frozenset((
+    "lock_unavailable", "global_stop", "parallel_capacity_unavailable",
+    "parallel_peer_identity_lost", "parallel_unknown_active_lease",
+    "parallel_duplicate_lease", "watchdog_unavailable", "watchdog_unbound",
+))
+
+
+def is_parallel_prelaunch_refusal(row):
+    result, guard = row.get("result", {}), row.get("guard", {})
+    return (guard.get("status") == "fail_closed"
+            and result.get("error") in PARALLEL_PRELAUNCH_REASONS
+            and result.get("argv") == []
+            and result.get("exit_code") is None
+            and result.get("guard_result") is None
+            and result.get("guard_teardown_error") is None
+            and guard.get("teardown") is None)
 
 
 def run(args, *, env=None, image_inspect=None, image_manifest=None,
@@ -1748,12 +1818,15 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         role_by_id[cid] = "physical_canary"
 
     owner = manifest["owner"]
+    parallel = manifest.get("parallel_contract")
     results_path = out / "results.jsonl"
     completed = []
     for case_id in manifest["explicit_case_list"]:
         # Re-check expiry AND exact target binding before EVERY arm; a slot
         # that expired or was re-targeted mid-run cannot authorize this case.
         verify_operator_slot(args.slot, wall=wall, **bindings)
+        if parallel is not None and parallel_contract(args) != parallel:
+            raise ValueError("parallel resource budget changed during core campaign")
         physical = case_id in physical_specs
         if physical:
             canary = physical_specs[case_id]
@@ -1780,8 +1853,15 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
             watchdog_snapshot=watchdog_snapshot, disk_usage=disk_usage,
             snapshot=snapshot, clock=clock, sleep=sleep, audit=audit,
             bind_container=bind_container, stop_cid_fn=stop_cid_fn,
-            physical=physical)
+            physical=physical,
+            parallel_request=(core_request(parallel, manifest, case_id)
+                              if parallel is not None else None))
         atomic_append(results_path, row)
+        if parallel is not None and is_parallel_prelaunch_refusal(row):
+            # Exact refusal preserved. Do not run retention or report a
+            # completed batch; the readback accepts only the verified prefix.
+            print("CORE_ADMISSION_DEFERRED", case_id, row["result"]["error"], flush=True)
+            raise ValueError("parallel core admission deferred; resume unmeasured suffix")
         completed.append(row)
         print("P1_PILOT_CASE", case_id, role_by_id[case_id],
               row["result"]["status"], row["result"].get("error", ""), flush=True)
@@ -1842,6 +1922,8 @@ def main(argv=None):
     parser.add_argument("--cases", help="comma-separated explicit case IDs")
     parser.add_argument("--check", action="store_true",
                         help="read-only preparation; no STOP, lease or spawn")
+    parser.add_argument("--parallel-priority", type=int, choices=(0, 1, 2),
+                        help="use the shared budget for a bound P0/P1/P2 core request")
     parser.add_argument("--armed", action="store_true",
                         help="required together with an exact operator slot")
     parser.add_argument("--slot", default=PENDING_SLOT,

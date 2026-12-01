@@ -485,13 +485,14 @@ class SupervisedRunner:
         self.root, self.reserve_bytes = Path(root), reserve_bytes
         self.image_resolver = image_resolver
 
-    def __call__(self, arm, case, reserve_bytes=None):
+    def __call__(self, arm, case, reserve_bytes=None, *, parallel_request=None):
         output = self.root / "outputs" / (arm["tool_id"] + "-" + arm["alias"])
         output.mkdir(parents=True, exist_ok=True)
         reserve = self.reserve_bytes if reserve_bytes is None else reserve_bytes
         return run_guarded(self.registry, self.baseline, arm, case, output,
                            self.operate, reserve,
-                           image_resolver=self.image_resolver)
+                           image_resolver=self.image_resolver,
+                           parallel_request=parallel_request)
 
 
 def checked_baseline(root, registry):
@@ -525,6 +526,8 @@ def main():
     parser.add_argument("--alias", action="append", dest="aliases",
                         help="limit reconciliation to these public aliases")
     parser.add_argument("--armed", action="store_true")
+    parser.add_argument("--parallel", action="store_true",
+                        help="explicitly opt into provisioned shared resource budget")
     parser.add_argument("--check-ready", action="store_true",
                         help="exit 0 only when certified tools and handoffs exist")
     parser.add_argument("--check-admission", action="store_true",
@@ -603,10 +606,14 @@ def main():
     remap_grant = args.remap_grant or (args.root / "remap-grant.json")
     remap_runner = px_remap_dispatch.RemapDispatch(
         args.root, grant_path=remap_grant)
-    result = sup.BackgroundSupervisor(args.registry, baseline, source, args.root,
-                                      runner, remap_runner=remap_runner,
-                                      diagnostics=posthoc_extract_and_retain
-                                      ).start(armed=True)
+    supervisor = sup.BackgroundSupervisor(args.registry, baseline, source, args.root,
+                                          runner, remap_runner=remap_runner,
+                                          diagnostics=posthoc_extract_and_retain)
+    if args.parallel:
+        from .px_parallel_supervisor import start_parallel
+        result = start_parallel(supervisor)
+    else:
+        result = supervisor.start(armed=True)
     print(json.dumps(result, sort_keys=True))
 
 

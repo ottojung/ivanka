@@ -127,3 +127,59 @@ class ExactMonotoneTest(unittest.TestCase):
         now["runs"][0]["samples"][0]["exact_profiles"].clear()
         with self.assertRaisesRegex(ValueError, "profile changed"):
             monotone(prior, now)
+
+
+class PublicExactProfileTest(unittest.TestCase):
+    def fixture(self):
+        # A short final bin tests weighted, not unweighted, mean validation.
+        from assembler_bench.metric_catalog_exact import values
+        full = summarize([3] * 64 + [0])
+        inner = summarize([1] * 64 + [0])
+        return {
+            "score": {"iva": 1},
+            "diagnostics": {"iva": values({"tracks": {
+                "exact_coverage": full,
+                "exact_coverage_overlapped": inner}})},
+            "exact_profiles": {"iva": {
+                "selected_length": 65,
+                "implementation_sha256": SOURCE_SHA256,
+                "selected_sequence_sha256": "1" * 64,
+                "coverage_csv_sha256": "2" * 64,
+                "full_span": full["depth_profile"],
+                "inner_70": inner["depth_profile"]}},
+        }
+
+    def test_profile_consistent(self):
+        from assembler_bench.public_case_metrics import validate_exact_profiles
+        sample = self.fixture()
+        validate_exact_profiles(sample, ["iva"])
+        # The same report can carry unrelated neutral diagnostic metadata.
+        sample["diagnostics"]["iva"]["runtime_note"] = "fixture"
+        validate_exact_profiles(sample, ["iva"])
+
+    def test_profile_inconsistent(self):
+        from assembler_bench.public_case_metrics import validate_exact_profiles
+        for name, mutate in (
+            ("mean", lambda s: s["diagnostics"]["iva"].update(
+                exact_coverage_mean=1)),
+            ("zero_count", lambda s: s["diagnostics"]["iva"].update(
+                exact_coverage_zero_count=66)),
+            ("breadth", lambda s: s["diagnostics"]["iva"].update(
+                exact_coverage_breadth_ge_100=1)),
+            ("bins", lambda s: s["exact_profiles"]["iva"]["full_span"].pop()),
+            ("interior", lambda s: s["exact_profiles"]["iva"]["inner_70"].__setitem__(0, 4)),
+            ("failure", lambda s: s.update(failures=["iva"])),
+            ("missing", lambda s: s["score"].clear()),
+        ):
+            with self.subTest(name=name):
+                sample = self.fixture()
+                mutate(sample)
+                with self.assertRaises(ValueError):
+                    validate_exact_profiles(sample, ["iva"])
+
+    def test_rounding_is_not_a_breadth_error(self):
+        from assembler_bench.public_case_metrics import validate_exact_profiles
+        sample = self.fixture()
+        m = sample["diagnostics"]["iva"]
+        m["exact_coverage_breadth_ge_3"] = m["exact_coverage_breadth_ge_1"] + 1e-16
+        validate_exact_profiles(sample, ["iva"])

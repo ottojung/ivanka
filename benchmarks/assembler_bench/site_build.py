@@ -26,7 +26,7 @@ def validate_public_site(site=SITE):
     source = Path(site)
     required = ("index.html", "style.css", "subjects.js",
                 "rankings.js", "distribution.js", "compare_views.js",
-                "overview.js", "app.js",
+                "overview.js", "app.js", "version_history.js",
                 "data/runs.json", "data/history.json",
                 "data/mapping-diagnostics.json",
                 "data/live-fork-attestation.json",
@@ -38,6 +38,7 @@ def validate_public_site(site=SITE):
     js = (source / "app.js").read_text()
     for link in ('href="./style.css"', 'src="./subjects.js"',
                  'src="./app.js"', 'src="./compare_views.js"',
+                 'src="./version_history.js"',
                  'id="runSelect"', 'id="resultRows"',
                  'id="comparisonChart"', 'id="distributionPanel"',
                  'id="distributionChart"', 'id="distributionClose"',

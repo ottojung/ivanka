@@ -72,14 +72,14 @@ def check_evidence(evidence):
                     or previous in old_images
                     or not SHA64.fullmatch(version.get("transition_sha256", ""))
                     or not SHA64.fullmatch(version.get("archive_index_sha256", ""))
-                    or any(case.get("image_sha256") != previous
-                           or case.get("outcome") != "failure"
-                           or case.get("score") is not None
-                           or case.get("runtime_seconds") is not None
-                           for case in version.get("cases", []))):
-                raise ValueError("invalid historical failed-image evidence")
+                    or not isinstance(version.get("cases"), list)):
+                raise ValueError("invalid historical image evidence")
+            from .px_history_validation import check_version
+            check_version(version)
             old_images.add(previous)
         for case in item.get("cases", []):
+            if versions and case.get("image_sha256") != image:
+                raise ValueError("active case image differs from current version")
             mates = case.get("read_sha256") or case.get("input_sha256") or {}
             bound = (SHA64.fullmatch(case.get("paired_input_sha256", "")) or
                      (set(mates) == {"R1", "R2"} and
@@ -126,6 +126,8 @@ def check_joined_measurements(run, evidence):
                 raise ValueError("joined score differs from attested case value")
             seconds = sample.get("seconds", {}).get(tool)
             item = sample.get("measurement_evidence", {}).get(tool, {})
+            if case.get("image_sha256") and item.get("image_sha256") != case["image_sha256"]:
+                raise ValueError("joined image identity differs from attested case")
             if seconds is not None:
                 runtime = timing.comparable_seconds(case)
                 if runtime is None or not timing.attested(item):

@@ -1,4 +1,4 @@
-"""Replace a failed PX image without relabeling or deleting its observations.
+"""Replace a PX image without relabeling or deleting its observations.
 
 Existing STOP and exclusive worker lock provide the boundary. The scheduler
 already treats checkpoints of other plans as stale, so only the active
@@ -15,6 +15,7 @@ from . import exploratory_policy as policy, px_cohort_scheduler as sched
 from . import px_supervisor as supervisor
 
 SCHEMA = "ivanka.px.failed-image-transition.v1"
+MEASURED_SCHEMA = "ivanka.px.measured-image-transition.v1"
 
 
 def archive_path(root, tool, image):
@@ -76,7 +77,7 @@ def _paths(root, tool):
                   for p in (root / directory).glob(pattern))
 
 
-def _old_receipt(root, identifier, old, adapter):
+def _old_receipt(root, identifier, old, adapter, *, measured=False):
     arm = sched.arm_from_receipt(root, identifier)
     if (arm is None or sched.receipt_id(arm) != identifier
             or arm["tool_id"] != old["id"]
@@ -85,22 +86,33 @@ def _old_receipt(root, identifier, old, adapter):
             or arm["image_sha256"] != old["image_sha256"]):
         raise ValueError("old receipt is not bound to the archived image")
     receipt = sched.verify_receipt(root, arm)
-    if receipt["outcome"] != "failure":
+    if receipt["outcome"] != "failure" and not measured:
         raise ValueError("cannot reset an image with a successful cohort case")
     return receipt
 
 
-def _prepare(root, archive, active, replacement, tool, old_image):
+def _prepare(root, archive, active, replacement, tool, old_image, *, measured=False, real_data=None):
     before = policy.checked(active)
     after = policy.checked(replacement)
     new = _check_replacement(before, after, tool, old_image)
+    if measured:
+        pilot = _read(new["pilot_evidence"]["path"])
+        if any(pilot[c]["status"] != "success" for c in ("physical", "synthetic")):
+            raise ValueError("measured version replacement requires both successful pilots")
     entries = sched._load_index(root)
     subset = {k: v for k, v in entries.items() if k.startswith(tool + "-")}
     if not subset:
         raise ValueError("no old cohort receipts to archive")
     for identifier in subset:
         _old_receipt(root, identifier, _candidate(before, tool),
-                     before["adapter_branch_commits"][tool])
+                     before["adapter_branch_commits"][tool], measured=measured)
+    if measured:
+        if real_data is None:
+            raise ValueError("measured replacement requires the original physical data root")
+        from .px_measured_history import cases
+        snapshot = cases(root, tool, _candidate(before, tool),
+                         before["adapter_branch_commits"][tool], subset, real_data)
+        _save(archive / "measured-cases.json", sched._json_bytes(snapshot))
     _save(archive / "registry-before.json", active.read_bytes())
     _save(archive / "registry-after.json", replacement.read_bytes())
     _save(archive / "index-before.json", sched.index_path(root).read_bytes())
@@ -113,7 +125,7 @@ def _prepare(root, archive, active, replacement, tool, old_image):
         _save(archive / "checkpoint-before.json", checkpoint.read_bytes())
     # Reuse existing verified image/pilot handoff generation, in isolation.
     supervisor.make_handoff(archive, replacement, tool)
-    plan = {"schema": SCHEMA, "tool_id": tool,
+    plan = {"schema": MEASURED_SCHEMA if measured else SCHEMA, "tool_id": tool,
             "previous_image_sha256": old_image, "next_image_sha256": new["image_sha256"],
             "archive_index_sha256": sched.sha256_file(archive / "receipts/index.json"),
             "previous_registry_sha256": sched.sha256_file(archive / "registry-before.json"),
@@ -121,6 +133,8 @@ def _prepare(root, archive, active, replacement, tool, old_image):
             "original_index_sha256": sched.sha256_file(archive / "index-before.json"),
             "next_handoff_sha256": sched.sha256_file(supervisor.handoff_path(archive, tool)),
             "files": _paths(root, tool)}
+    if measured:
+        plan["measured_cases_sha256"] = sched.sha256_file(archive / "measured-cases.json")
     sched._atomic_json(archive / "plan.json", plan)
     return plan
 
@@ -161,6 +175,10 @@ def _finish(root, archive, active, replacement, plan):
     before = policy.checked(archive / "registry-before.json")
     after = policy.checked(replacement)
     new = _check_replacement(before, after, tool, old_image)
+    if plan["schema"] == MEASURED_SCHEMA:
+        pilot = _read(new["pilot_evidence"]["path"])
+        if any(pilot[c]["status"] != "success" for c in ("physical", "synthetic")):
+            raise ValueError("measured version replacement requires both successful pilots")
     if plan["next_image_sha256"] != new["image_sha256"]:
         raise ValueError("replacement image changed")
     if sched.sha256_file(active) not in (plan["previous_registry_sha256"],
@@ -175,10 +193,14 @@ def _finish(root, archive, active, replacement, plan):
         raise ValueError("active index advanced outside transition")
     if set(plan["files"]) != set(_paths(root, tool)) | set(_paths(archive, tool)):
         raise ValueError("archived case path set changed")
+    if plan["schema"] == MEASURED_SCHEMA:
+        from .px_measured_history import check_snapshot
+        check_snapshot(archive, plan)
     _move(root, archive, plan["files"])
     for identifier in subset:
         _old_receipt(archive, identifier, _candidate(before, tool),
-                     before["adapter_branch_commits"][tool])
+                     before["adapter_branch_commits"][tool],
+                     measured=plan["schema"] == MEASURED_SCHEMA)
     next_handoff = supervisor.handoff_path(archive, tool)
     if sched.sha256_file(next_handoff) != plan["next_handoff_sha256"]:
         raise ValueError("replacement handoff changed")
@@ -192,7 +214,7 @@ def _finish(root, archive, active, replacement, plan):
     return marker
 
 
-def replace(root, active, replacement, tool, old_image, owner):
+def replace(root, active, replacement, tool, old_image, owner, *, measured=False, real_data=None):
     root = Path(root).resolve()
     active, replacement = Path(active).resolve(), Path(replacement).resolve()
     archive = archive_path(root, tool, old_image)
@@ -209,8 +231,10 @@ def replace(root, active, replacement, tool, old_image, owner):
         if plan_path.is_file():
             plan = _read(plan_path)
         else:
-            plan = _prepare(root, archive, active, replacement, tool, old_image)
-        if (plan.get("schema") != SCHEMA or plan.get("tool_id") != tool
+            plan = _prepare(root, archive, active, replacement, tool, old_image, measured=measured,
+                            real_data=real_data)
+        if (plan.get("schema") != (MEASURED_SCHEMA if measured else SCHEMA)
+                or plan.get("tool_id") != tool
                 or plan.get("previous_image_sha256") != old_image):
             raise ValueError("transition plan identity mismatch")
         marker = archive / "transition.json"
@@ -224,9 +248,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("root", "active", "replacement", "tool", "old-image", "owner"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--archive-measured-version", action="store_true")
+    parser.add_argument("--real-data", type=Path)
     args = parser.parse_args()
     print(json.dumps(replace(args.root, args.active, args.replacement,
-                             args.tool, args.old_image, args.owner), sort_keys=True))
+                             args.tool, args.old_image, args.owner,
+                             measured=args.archive_measured_version, real_data=args.real_data), sort_keys=True))
 
 
 if __name__ == "__main__":

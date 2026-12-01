@@ -1,5 +1,7 @@
 # Frozen MiCall: founder policy restoration (November 23, 2026)
 
+> **Binding current work order (December 1, 2026 UTC):** P0 is passed for development scheduling. P1 first, then P2, then P3; PX parallel. [Intent 021](../intents/021-alignment-ram-qualification.md) requires complete seven-assembler RAM rows for both RAM floors and RAM Ψ. Incomplete RAM is P3 work, never a numerical failure. Do not reopen P0 or optimize R098. All conflicting dated instructions below are historical; the MiCall freeze and scientific evidence requirements remain binding.
+
 **Binding correction to the Ivanka benchmark plan.** The user explicitly instructed (November 16 and reaffirmed November 18) that shared MiCall source, the clinical remapping/stitching/preprocessing pipeline, and **all seven pinned assembler containers and original results are frozen**. Bugs, crashes, timing failures, and downstream assembly problems in frozen MiCall may be documented, **not fixed by changing MiCall**. Changes needed for Ivanka qualification belong in **standalone Rust Ivanka** or narrowly scoped assembler-specific integration that leaves the common MiCall source and original benchmark implementation byte-identical.
 
 ## What went wrong

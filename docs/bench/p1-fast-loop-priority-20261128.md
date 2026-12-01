@@ -1,5 +1,7 @@
 # P1 fast loop and benchmark-worker priority (operational)
 
+> **Binding current work order (December 1, 2026 UTC):** P0 is passed for development scheduling. P1 first, then P2, then P3; PX parallel. [Intent 021](../intents/021-alignment-ram-qualification.md) requires complete seven-assembler RAM rows for both RAM floors and RAM Ψ. Incomplete RAM is P3 work, never a numerical failure. Do not reopen P0 or optimize R098. All conflicting dated instructions below are historical; the MiCall freeze and scientific evidence requirements remain binding.
+
 > **Current policy:** [Intent 021](../intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
 
 Status: founder-approved 2026-11-28 UTC. The durable authority is Antonina

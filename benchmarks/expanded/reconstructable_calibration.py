@@ -18,7 +18,7 @@ from .synthetic import (READ_LENGTH, ACTIVE_FAMILIES, choose_fragment, fingerpri
                         rc, read_errors, _write_gzip)
 from benchmarks.reconstruction_regret import ROSTER, SYNTHETIC_ADMISSION
 
-VERSION = "ivanka.synthetic.calibration.v1"
+VERSION = "ivanka.synthetic.calibration.v2"
 PARENT = "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4"
 REGISTRY = "08e8a033962a8c5638a8bfae8aabf30ad7e9d4077edb83e0b40dc7aec2843c25"
 ORIGIN = "micall_final_max_abundant_truths_balanced_v2"
@@ -91,6 +91,19 @@ def addition_counts(genomes, fractions, target):
     return counts
 
 
+def neutral_records(fragments, case):
+    """Never expose truth index or within-haplotype order to an assembler."""
+    rng = random.Random(int.from_bytes(hashlib.sha256(
+        (VERSION + ":shuffle:" + case).encode()).digest(), "big"))
+    rng.shuffle(fragments)
+    first, second = [], []
+    for i, (a, qa, b, qb) in enumerate(fragments):
+        name = f"synthetic:calibration-v2:{case}:{i:08d}"
+        first.append(f"@{name} 1:N:0:1\n{a}\n+\n{qa}\n")
+        second.append(f"@{name} 2:N:0:1\n{b}\n+\n{qb}\n")
+    return first, second
+
+
 def generate(parent, dest, row, target):
     if target not in DEPTHS or row["status"] != "calibrate":
         raise ValueError("not a predeclared calibration proposal")
@@ -104,13 +117,13 @@ def generate(parent, dest, row, target):
         raise ValueError("unknown family")
     genomes = fasta(src / original["hidden_truth_file"])
     counts = addition_counts(genomes, original["nominal_fractions"], target)
-    # Each level is reproducible; high levels extend the per-haplotype
-    # streams rather than choosing a new favorable seed.
+    # Each level is reproducible and extends the underlying fragment streams.
+    # The emitted neutral names and pair ordering are independently shuffled.
     dst.mkdir(parents=True, exist_ok=False)
     (dst / "reads").mkdir()
     (dst / "hidden-truth").mkdir()
     shutil.copyfile(src / original["hidden_truth_file"], dst / original["hidden_truth_file"])
-    first, second = [], []
+    fragments = []
     coordinates = set()
     for j, (genome, n) in enumerate(zip(genomes, counts, strict=True)):
         seed = hashlib.sha256((VERSION + ":" + row["id"] + ":" + str(j)).encode()).digest()
@@ -124,9 +137,8 @@ def generate(parent, dest, row, target):
                 a, b = b, a
             a, qa = read_errors(a, "iid_errors", rng, mate=1, start=start)
             b, qb = read_errors(b, "iid_errors", rng, mate=2, start=start+insert-READ_LENGTH)
-            name = f"synthetic:calibration-v1:{row['id']}:{j}:{i:08d}"
-            first.append(f"@{name} 1:N:0:1\n{a}\n+\n{qa}\n")
-            second.append(f"@{name} 2:N:0:1\n{b}\n+\n{qb}\n")
+            fragments.append((a, qa, b, qb))
+    first, second = neutral_records(fragments, row["id"])
     for mate, added in zip(MATES, (first, second), strict=True):
         # Write one gzip member; preserve original uncompressed records.
         with gzip.open(src / mate, "rt", encoding="ascii") as old:

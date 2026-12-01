@@ -58,7 +58,7 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                 if sched.verify_receipt(root, arm) != prior:
                     raise Deferred("canonical receipt changed")
                 if sched.receipt_id(arm) in plan.get("remap_all_ids", []):
-                    if sched.verify_remap_receipt(root, arm) is not None:
+                    if not sched.remap_pending(root, [arm]):
                         return "already"
                 completed = []
                 outcome = supervisor._run_arm(
@@ -85,6 +85,9 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
     """
     root = supervisor.root
     budget, _digest = resource_pool.read_budget(root)
+    from .exploratory_runtime.pilot import RAM_LIMIT
+    if budget.arm_memory_bytes != RAM_LIMIT:
+        raise ValueError("parallel budget differs from fixed PX container memory")
     if not budget.background_slots:
         raise ValueError("parallel budget has no background slots")
     coordinator = root / ".px-parallel-coordinator.lock"

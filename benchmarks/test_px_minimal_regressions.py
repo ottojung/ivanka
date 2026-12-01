@@ -3,6 +3,7 @@ import fcntl
 import json
 import runpy
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -124,6 +125,38 @@ class PxMinimalRegressions(unittest.TestCase):
             a = next(stream)
             pending.dispatch_state["feedback"] = (a, "deferred")
         self.assertEqual(list(stream), [])
+
+    def test_concurrent_receipt_index_updates_and_duplicate_rejection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            arms = [arm("skesa", "physical", f"PX-R{i:03d}")
+                    for i in range(1, 25)]
+            def record(a):
+                return sched.record_outcome(
+                    root, a, None, "failure", failure_reason="no_contigs")
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                outcomes = list(pool.map(record, arms))
+            self.assertEqual(len(outcomes), 24)
+            self.assertEqual(len(sched._load_index(root)), 24)
+            for a in arms:
+                self.assertEqual(sched.verify_receipt(root, a)["outcome"], "failure")
+            def duplicate(a):
+                try:
+                    record(a)
+                    return True
+                except ValueError:
+                    return False
+            new = arm("skesa", "physical", "PX-R025")
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(duplicate, [new] * 4))
+            self.assertEqual(results.count(True), 1)
+            self.assertEqual(len(sched._load_index(root)), 25)
+
+    def test_legacy_receipt_reads_do_not_create_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(sched.verify_receipt(root, arm("skesa", "physical")))
+            self.assertFalse((root / ".receipt-index.lock").exists())
 
     def test_per_case_remap_binding_rejects_wrong_alias(self):
         case = arm(sched.REMAP_TOOL_ID, "physical", "R002", remap_runner.IMAGE_ID)

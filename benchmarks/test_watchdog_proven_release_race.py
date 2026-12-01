@@ -1,0 +1,96 @@
+"""A closed exact-CID pilot is not a failed observation of an active lease."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fail_closed_guard import lease, watchdog
+from fail_closed_guard.errors import GuardExceeded
+
+CID = "a" * 64
+OWNER = "operator-p1"
+WORKER = "p1-exact-case"
+
+
+class ProvenReleaseRaceTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.proof = {"cid": CID, "container_removed": True,
+                      "fresh_absence_check": True}
+        lease.acquire(self.root, WORKER, "pilot", owner=OWNER, cid=CID)
+        self.assertEqual(watchdog.discover_workers(self.root), [WORKER])
+        self.patches = [
+            patch.object(watchdog, "pin_env", return_value={}),
+            patch.object(watchdog, "verify_namespace", return_value=True),
+            patch.object(watchdog.heartbeat, "advertise"),
+            patch.object(watchdog.heartbeat, "withdraw"),
+            patch.object(watchdog.teardown, "_inspected", return_value=False),
+        ]
+        self.pin, self.namespace, self.advertise, self.withdraw, self.inspect = [
+            p.start() for p in self.patches]
+        for p in self.patches:
+            self.addCleanup(p.stop)
+
+    def release(self, proof=None):
+        lease.release(self.root, WORKER, owner=OWNER, cid=CID, proof=proof)
+
+    def observe(self):
+        return watchdog.check_once(self.root, WORKER, storage_conf="fixture",
+                                   graphroot="fixture")
+
+    def test_proven_release_is_neutral_and_preserves_readiness(self):
+        self.release(self.proof)
+        result = self.observe()
+        self.assertEqual(result["result"], "released")
+        self.assertEqual(result["reason"], "lease_released_before_observation")
+        self.inspect.assert_called_once_with({}, CID)
+        self.withdraw.assert_not_called()
+        self.advertise.assert_not_called()
+        e = watchdog.read_evidence(self.root)[-1]
+        self.assertEqual(e["result"], "released")
+        self.assertEqual(e["action"], "none")
+
+    def test_no_proof_remains_fail_closed(self):
+        self.release()
+        with self.assertRaises(GuardExceeded) as ctx:
+            self.observe()
+        self.assertEqual(ctx.exception.reason, "invalid_lease")
+        self.withdraw.assert_called_once()
+
+    def test_surviving_container_remains_fail_closed(self):
+        self.release(self.proof)
+        self.inspect.return_value = True
+        with self.assertRaises(GuardExceeded):
+            self.observe()
+        self.withdraw.assert_called_once()
+
+    def test_reactivated_identity_is_not_silently_skipped(self):
+        self.release(self.proof)
+        def reactivated(*_):
+            lease.acquire(self.root, WORKER, "pilot", owner=OWNER, cid=CID)
+            return False
+        self.inspect.side_effect = reactivated
+        with self.assertRaises(GuardExceeded):
+            self.observe()
+        self.withdraw.assert_called_once()
+
+    def test_supervisor_discovery_release_race_does_not_withdraw(self):
+        self.release(self.proof)
+        # Discovery's first result was captured immediately before release.
+        with patch.object(watchdog, "discover_workers",
+                          side_effect=[[WORKER], []]):
+            result = watchdog.supervise(
+                self.root, storage_conf="fixture", graphroot="fixture",
+                ticks=2, sleep=lambda _: None)
+        self.assertEqual(result["ticks"], 2)
+        self.withdraw.assert_not_called()
+        self.advertise.assert_called_once()
+
+    def test_foreign_proof_remains_fail_closed(self):
+        self.release(dict(self.proof, cid="b" * 64))
+        with self.assertRaises(GuardExceeded):
+            self.observe()
+        self.inspect.assert_not_called()
+        self.withdraw.assert_called_once()

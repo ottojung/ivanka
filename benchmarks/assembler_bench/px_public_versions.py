@@ -48,7 +48,7 @@ def archive_failed_cases(root, report, item, new_image):
     measured = marker["schema"] == MEASURED_SCHEMA
     if measured:
         from .px_measured_public import measured_cases
-        history = measured_cases(archive, marker, item, report)
+        history, pilot_only = measured_cases(archive, marker, item, report)
     else:
         for case in item.get("cases", []):
             _archived_failure(archive, tool, case, old_image, entries)
@@ -61,7 +61,11 @@ def archive_failed_cases(root, report, item, new_image):
         "image_sha256", "pilot", "status", "cases") if k in item}
     snapshot["cases"] = copy.deepcopy(history)
     if measured:
+        if pilot_only:
+            snapshot["pilot_only_cases"] = copy.deepcopy(pilot_only)
         snapshot["measured_cases_sha256"] = marker["measured_cases_sha256"]
+        if marker.get("previous_pilot_sha256"):
+            snapshot["previous_pilot_sha256"] = marker["previous_pilot_sha256"]
     snapshot["transition_sha256"] = sched.sha256_file(marker_path)
     snapshot["archive_index_sha256"] = marker["archive_index_sha256"]
     item.setdefault("previous_versions", []).append(snapshot)

@@ -16,18 +16,28 @@ def row_key(run, row):
     return cohort, alias
 
 
-def check_case(old, expected):
-    # No field may disappear or drift in a version change. Complex legacy
-    # retry evidence that cannot be reconstructed exactly remains blocked.
-    # Allow only the newly attested additive failure field, if a publisher
-    # has not yet seen it. Preserve all prior fields byte-for-byte.
-    if old != expected:
-        from .px_failed_accounting import extend
-        old_copy = dict(old)
-        if not extend(old_copy, expected):
-            raise ValueError("historical case differs from verified archive")
-        return old_copy
-    return old
+def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
+    if old == expected:
+        return old
+    from .px_failed_accounting import KEY
+    if KEY in expected and KEY not in old and old == {
+            k: v for k, v in expected.items() if k != KEY}:
+        return expected
+    from .px_legacy_history import preserve
+    return preserve(old, expected, pilot, tool, pilot_sha)
+
+
+def pilot_snapshot(archive, marker, item):
+    sha = marker.get("previous_pilot_sha256")
+    if sha is None:
+        return None
+    from .px_version_archive import _read, _candidate
+    old = _read(archive / "registry-before.json")
+    if (sched.sha256_file(archive / "registry-before.json") != marker["previous_registry_sha256"]
+            or _candidate(old, item["id"])["pilot_evidence"]["sha256"] != sha
+            or sched.sha256_file(archive / "pilot-before.json") != sha):
+        raise ValueError("old pilot snapshot changed")
+    return _read(archive / "pilot-before.json")
 
 
 def measured_cases(archive, marker, item, report):
@@ -49,11 +59,20 @@ def measured_cases(archive, marker, item, report):
     indexed = {case_key(c): c for c in rows}
     if len(indexed) != len(rows) or len(rows) != len(entries):
         raise ValueError("historical case snapshot incomplete or duplicated")
-    for old in item.get("cases", []):
+    prior = {case_key(c): c for c in item.get("cases", [])}
+    if len(prior) != len(item.get("cases", [])):
+        raise ValueError("duplicate historical public case")
+    pilot = pilot_snapshot(archive, marker, item)
+    pilot_only = {}
+    for old in prior.values():
         expected = indexed.get(case_key(old))
         if expected is None:
-            raise ValueError("historical case missing from verified archive")
-        checked = check_case(old, expected)
+            from .px_legacy_history import pilot_only as preserve_pilot
+            pilot_only[case_key(old)] = preserve_pilot(
+                old, item, pilot, marker.get("previous_pilot_sha256"))
+            continue
+        checked = check_case(old, expected, pilot=pilot, tool=item["id"],
+                             pilot_sha=marker.get("previous_pilot_sha256"))
         # Existing public readings survive verbatim, not reserialized with
         # new diagnostics. Unpublished terminal observations are added.
         indexed[case_key(old)] = checked
@@ -65,14 +84,25 @@ def measured_cases(archive, marker, item, report):
             failed = tool in row.get("failures", [])
             if score is None and seconds is None and not failed:
                 continue
-            case = indexed.get(row_key(run, row))
+            key = row_key(run, row)
+            case = prior.get(key, indexed.get(key))
             if (case is None or score != case["score"]
                     or seconds != timing.comparable_seconds(case)
-                    or failed != (case["outcome"] == "failure")):
+                    or failed != (case.get("outcome") == "failure")):
                 raise ValueError("historical report cell differs from archived case")
             proof = row.get("measurement_evidence", {}).get(tool, {})
             if proof.get("image_sha256") != item["image_sha256"]:
-                raise ValueError("historical report image differs from archived case")
+                # Legacy pilot rows had assembler-level identity only.
+                previous = indexed.get(key, {}).get("previous_publication") or {}
+                roster = next((r.get("provenance", {}) for r in run.get("roster", [])
+                               if r["id"] == tool), {})
+                if (key not in pilot_only and previous.get("kind") != "legacy_pilot"
+                        or proof.get("image_sha256") is not None
+                        or roster.get("image_sha256") != item["image_sha256"]
+                        or proof.get("read_sha256") != case["read_sha256"]
+                        or proof.get("paired_input_sha256") != case["paired_input_sha256"]):
+                    raise ValueError("historical report image differs from archived case")
             if case.get("diagnostics") and row.get("diagnostics", {}).get(tool) != case["diagnostics"]:
                 raise ValueError("historical report diagnostics differ from archived case")
-    return [indexed[key] for key in sorted(indexed)]
+    return ([indexed[key] for key in sorted(indexed)],
+            [pilot_only[key] for key in sorted(pilot_only)])

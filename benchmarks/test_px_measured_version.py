@@ -1,5 +1,6 @@
 """Explicit version transition: never erase or relabel a scientific observation."""
 import copy
+import json
 import unittest
 from unittest.mock import patch
 
@@ -21,6 +22,10 @@ class MeasuredArchiveTests(unittest.TestCase):
         pilot = self.root / "pilot.json"
         write(pilot, {"physical": {"status": "success"},
                       "synthetic": {"status": "success"}})
+        for path in (self.active, self.replacement):
+            registry = json.loads(path.read_bytes())
+            registry["candidates"][0]["pilot_evidence"]["sha256"] = sched.sha256_file(pilot)
+            write(path, registry)
         self.receipt = dict(self.receipt, outcome="success", output_sha256="8"*64)
         self.receipt.pop("failure_reason")
         write(self.old_path, self.receipt)
@@ -97,6 +102,13 @@ class MeasuredArchiveTests(unittest.TestCase):
         self.assertEqual(marker["schema"], versions.MEASURED_SCHEMA)
         self.assertEqual(sched.receipt_path(self.archive, self.arm).read_bytes(),
                          self.old_bytes)
+
+    def test_tampered_pilot_snapshot_rejected(self):
+        self.setup_measured()
+        self.measured_replace()
+        (self.archive / "pilot-before.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "old pilot snapshot changed"):
+            self.measured_replace()
 
     def test_tampered_archive_rejected(self):
         self.setup_measured()

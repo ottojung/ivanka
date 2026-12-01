@@ -86,7 +86,16 @@ def verify(root, staging, item, cohort, launch_source, *, events_log=None, name=
                   "pilot is not a successful execution of the replacement image")
     case = bind_case(root, item, cohort, record)
     run, state = verify_guard(root, item, record)
-    name = name or proof.name_from_events(events_log, record["bound_cid"], item["id"])
+    if "container_name" in state:
+        recorded_name = state["container_name"]
+        proof.require(isinstance(recorded_name, str), "invalid pilot name")
+        proof.require(name is None or name == recorded_name,
+                      "explicit name differs from guarded receipt")
+        name = recorded_name
+    else:
+        # Legacy receipts did not persist the token. Explicit names or the
+        # historical event are accepted only if the exact argv digest matches.
+        name = name or proof.name_from_events(events_log, record["bound_cid"], item["id"])
     output = staging / "pilot-outputs" / image / cohort
     argv_sha = proof.verify_command(root, item["id"], image, case, output,
                                     launch_source, name, run, state)

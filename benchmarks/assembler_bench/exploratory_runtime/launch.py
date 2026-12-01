@@ -76,6 +76,13 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
             state = {"tool": tool, "mode": mode, "status": "unknown",
                      "peak_rss": None, "argv_sha256":
                      hashlib.sha256(repr(argv).encode()).hexdigest()}
+            # Preserve the command-name token in the immutable guarded receipt.
+            # It is independently checked against argv_sha256 during pilot
+            # admission; Podman event retention must not expire that proof.
+            if mode == "pilot" and argv.count("--name") == 1:
+                name_index = argv.index("--name") + 1
+                if name_index < len(argv):
+                    state["container_name"] = argv[name_index]
             if mode == "build":
                 # Bind the launcher after spawn; a very short build may exit
                 # before its snapshot is readable, in which case bare-PID

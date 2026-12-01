@@ -31,6 +31,15 @@ P3 work, never a RAM failure. IVA currently has no comparable physical RAM.
 Alignment gates and prospective measurement collection remain unchanged.
 A scheduling decision is not a fabricated formal release proof.
 
+Founder decision, December 1: **defer SAVAGE-specific engineering until P3.**
+Keep the currently verified adaptive SAVAGE image in ordinary PX scheduling;
+preserve successful and failed observations, including timeouts and resource
+limits. No dedicated optimization, repair builds/pilots, special scheduling
+tie-break, or SAVAGE-specific staffing before P3. Generic recovery required
+for honest ordinary benchmarking remains allowed. Do not interrupt existing
+arms. This supersedes older SAVAGE-specific urgency, not the PX roster or
+scientific evidence rules.
+
 ## Main is the current best established assembler
 
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka

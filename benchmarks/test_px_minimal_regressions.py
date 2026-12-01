@@ -74,6 +74,16 @@ class PxMinimalRegressions(unittest.TestCase):
         self.assertEqual(sum(a["tool_id"] == "micall-remap" for a in first), 1)
         self.assertNotIn("skesa", {a["tool_id"] for a in first})
 
+    def test_savage_has_no_special_tie_preference_before_p3(self):
+        plan = {"tools": ["skesa", "savage-denovo"],
+                "expected_counts": {"physical": 2, "synthetic": 2}}
+        pending = [arm(tool, cohort, str(i))
+                   for tool in plan["tools"] for cohort in sched.COHORTS
+                   for i in range(2)]
+        order = list(sup.balanced_pending(plan, pending))
+        self.assertEqual(order[0]["tool_id"], "skesa")
+        self.assertEqual(sum(a["tool_id"] == "savage-denovo" for a in order), 4)
+
     def test_deferred_peer_does_not_block_other_tools(self):
         pending = sup._Pending([arm("skesa", "physical", "R001"),
                                 arm("micall-remap", "physical", "R001",

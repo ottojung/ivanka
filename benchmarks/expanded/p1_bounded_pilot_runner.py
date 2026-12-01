@@ -586,6 +586,15 @@ def verify_portable_binary(path, source_commit=None, *, plan=None):
 PORTABLE_POSTBUILD_SCHEMA = "ivanka.p1.portable-postbuild-receipt.v1"
 
 
+# The deployed guarded COPY path proves exact natural group absence or
+# zombie-only quiescence without signalling. The existing independent
+# journal, group identity and orphan cleanup checks remain mandatory.
+COPY_OVERLAY_TEARDOWN_METHODS = frozenset({
+    "verified_exact_group", "natural_exit_absence_proven",
+    "natural_exit_quiesced",
+})
+
+
 def normalize_digest(value):
     if isinstance(value, str):
         bare = value.strip().removeprefix("sha256:").lower()
@@ -705,7 +714,7 @@ def verify_copy_overlay_lease(root, ident, *, plan_sha, base_layers,
     cleanup = teardown.get("orphan_cleanup")
     if (teardown.get("process_group") != pid
             or teardown.get("stopped") is not True
-            or teardown.get("method") != "verified_exact_group"
+            or teardown.get("method") not in COPY_OVERLAY_TEARDOWN_METHODS
             or teardown.get("kernel_enforcement") is not False
             or not isinstance(cleanup, dict)
             or cleanup.get("method") != "exact_full_id_base_proof"

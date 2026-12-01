@@ -9,8 +9,9 @@ import json
 from pathlib import Path
 import re
 
-from .gate import summarize_gate
-from .gate_metrics import RAM_ORIGIN
+from .gate import BASELINES, summarize_gate
+from .gate_metrics import RAM_ORIGIN, complete_ram, sample_bounds, successful
+from .gate_ram_evidence import attach_resources
 from .micall_dominant import MULTITRUTH_SCORE_ORIGIN, evaluate_final_alignment
 from .p1_full464_controller import (
     DEFAULT_DATA, DEFAULT_FROZEN, ORIGINAL_IVANKA_IMAGE, PINS,
@@ -121,6 +122,49 @@ def verify_row(root, row, source, image, data, hashes):
     return {**result, **({"ram_origin": RAM_ORIGIN} if comparable else {})}
 
 
+def sample_progress(records, resources=None):
+    """Describe the measured subset, never certify the incomplete cohort."""
+    counters = {"pass_available_bounds": 0, "fail_available_bounds": 0,
+                "unresolved_all_failed": 0, "unresolved_no_rivals": 0}
+    pairs = {tool: {"alignment": 0, "ram": 0} for tool in BASELINES}
+    per_case, families = [], {}
+    ram_complete = 0
+    for row in attach_resources(records, resources or {}):
+        name, arms = row["id"], row["results"]
+        candidate = arms.get("ivanka")
+        rivals = {tool: arms[tool] for tool in BASELINES
+                  if successful(arms.get(tool))}
+        errors = []
+        measured_ram = False
+        if successful(candidate):
+            errors = sample_bounds(name, candidate, rivals, multi=True,
+                                   competitors=BASELINES)
+            measured_ram = complete_ram(candidate, rivals, BASELINES)
+            for tool in rivals:
+                pairs[tool]["alignment"] += 1
+                pairs[tool]["ram"] += int(measured_ram)
+            status = ("fail_available_bounds" if errors else
+                      "pass_available_bounds" if rivals else "unresolved_no_rivals")
+        elif rivals or not isinstance(candidate, dict) or candidate.get("status") != "failed":
+            errors = [name + ":candidate_not_success"]
+            status = "fail_available_bounds"
+        else:
+            status = "unresolved_all_failed"
+        counters[status] += 1
+        ram_complete += int(measured_ram)
+        family = families.setdefault(row["family"], dict.fromkeys(counters, 0))
+        family[status] += 1
+        per_case.append({"id": name, "family": row["family"],
+                         "status": status, "errors": errors,
+                         "available_rivals": list(rivals),
+                         "complete_ram": measured_ram})
+    return {"scope": "measured_per_sample_bounds_only",
+            "counts": counters, "complete_ram_rows": ram_complete,
+            "paired_observation_counts": pairs, "families": families,
+            "cases": per_case,
+            "note": "Partial measurements do not establish cohort-wide dominance or qualification."}
+
+
 def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
             resources=None, evaluate=True):
     """Return one same-image observed matrix and its missing cases."""
@@ -158,6 +202,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
             r["results"]["ivanka"]["status"] == "success" for r in records),
         "remaining": remaining, "all_attempted": not remaining,
         "release_qualified": False,
+        "sample_progress": sample_progress(records, resources),
     }
     if not remaining and evaluate:
         if resources is None:

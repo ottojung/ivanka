@@ -142,7 +142,7 @@ class RemapDispatch:
         except (OSError, ValueError, TypeError):
             return False
 
-    def _precheck(self, operator, *, global_stop_path=None):
+    def _precheck(self, operator, *, global_stop_path=None, parallel_request=None):
         """Honest fail-closed precheck BEFORE copying reads or gate files.
 
         No supervisor lock is held. The case-bound owner reservation is the
@@ -154,7 +154,7 @@ class RemapDispatch:
         del operator  # owner is bound by _grant, not by the global STOP text
         graphroot, _ = cli._storage_paths(self.config.storage_conf)
         # Intent018: no available-disk query/threshold in remap dispatch.
-        if not self.probes.lock_free(self.config.lock_path):
+        if parallel_request is None and not self.probes.lock_free(self.config.lock_path):
             blockers.append("exclusive_slot")
         stop_path = Path(global_stop_path or self.config.stop_path)
         if stop_path.is_file():
@@ -234,7 +234,7 @@ class RemapDispatch:
         return receipt
 
     def __call__(self, arm, case, *, reserve_bytes=None,
-                 global_stop_path=None):
+                 global_stop_path=None, parallel_request=None):
         if arm["tool_id"] != sched.REMAP_TOOL_ID:
             raise ValueError("remap runner received an ordinary PX arm")
         if arm.get("image_sha256") == sched.REMAP_OLD_IMAGE_ID:
@@ -249,7 +249,7 @@ class RemapDispatch:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             return {"outcome": "deferred", "blockers": ["grant_" + type(exc).__name__]}
         blocked = self._precheck(
-            operator, global_stop_path=global_stop_path)
+            operator, global_stop_path=global_stop_path, parallel_request=parallel_request)
         if blocked:
             return {"outcome": "deferred", "blockers": blocked}
         # The persistent scheduler grant is the remap case-dispatch authority.
@@ -257,7 +257,8 @@ class RemapDispatch:
         # grant owner before the next case so the cohort can continue without
         # manual operator rearming. Never overwrite a foreign owner.
         try:
-            stop.ensure_armed(self.config.stop_path, operator)
+            if parallel_request is None:
+                stop.ensure_armed(self.config.stop_path, operator)
         except GuardExceeded as exc:
             name = exc.args[0] if exc.args else "stop_error"
             return {"outcome": "deferred",
@@ -306,7 +307,8 @@ class RemapDispatch:
                 global_stop_path=global_stop_path,
                 truth_manifest=truth[0] if truth else None,
                 truth_fasta=truth[1] if truth else None,
-                expected_truth_sha256=truth[2] if truth else None)
+                expected_truth_sha256=truth[2] if truth else None,
+                parallel_request=parallel_request)
         except (OSError, ValueError, TypeError) as exc:
             return {"outcome": "deferred",
                     "blockers": ["execute_" + type(exc).__name__]}

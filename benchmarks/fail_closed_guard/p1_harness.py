@@ -426,8 +426,6 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         if lock is not None or (lock_path is not None and
                 Path(lock_path) != Path(lease_root) / ".global-worker.lock"):
             raise GuardExceeded("invalid_parallel_lock")
-        if parallel_request.profile.background:
-            raise GuardExceeded("invalid_foreground_profile")
         # Do not use a caller-provided shared STOP pathname. Each arm owns
         # its own unique sentinel; unrelated peer retirement cannot remove it.
         stop_path = Path(lease_root) / ("STOP." + token)

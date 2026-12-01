@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from p2_physical_pareto import (METHOD, MODULE_SHA, TRACKS, compare, metrics,
+from p2_physical_pareto import (METHOD, MODULE_COMMIT, MODULE_SHA, TRACKS, compare, metrics,
+                                observation, read_fingerprint,
                                 read_tracks, sha, verify_sidecar)
 
 
@@ -44,13 +45,15 @@ class PhysicalParetoTests(unittest.TestCase):
             consensus.write_text("region,consensus-percent-cutoff,sequence\ns,MAX,AC\n")
             table = root / "exact_coverage.csv"
             table.write_text("contig,position,exact_coverage,exact_coverage_overlapped\ns,1,3,1\ns,2,0,0\n")
+            witness = [{"sha256": "1" * 64}, {"sha256": "2" * 64}]
             record = {"image_id": "image", "measurement": {"score": 2},
+                      "input_sha256": read_fingerprint(witness),
                       "arm": {"image_id": "image", "artifact_dir": str(root),
                               "metrics": {"outputs": {"conseq.csv": {"sha256": sha(consensus)}}}}}
-            witness = [{"sha256": "read1"}, {"sha256": "read2"}]
             doc = {"source_image_sha256": "image", "source_conseq_sha256": sha(consensus),
-                   "source_fastq_sha256": ["read1", "read2"], "method": METHOD,
+                   "source_fastq_sha256": ["1" * 64, "2" * 64], "method": METHOD,
                    "overlap_size": 70, "micall_exact_coverage_module_sha256": MODULE_SHA,
+                   "micall_fork_source_commit": MODULE_COMMIT,
                    "contig": "s", "bases": 2,
                    "selected_sequence_sha256": hashlib.sha256(b"AC").hexdigest(),
                    "exact_coverage_sha256": sha(table), "uncovered": 1,
@@ -67,3 +70,21 @@ class PhysicalParetoTests(unittest.TestCase):
             path.write_text(json.dumps(doc))
             with self.assertRaisesRegex(ValueError, "track summary"):
                 verify_sidecar(record, witness, path)
+
+    def test_missing_sidecar_distinguishes_no_target_from_missing_data(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            consensus = root / "conseq.csv"
+            consensus.write_text("region,consensus-percent-cutoff,sequence\n")
+            witness = [{"sha256": "1" * 64}, {"sha256": "2" * 64}]
+            row = {"sample": "private", "status": "finished", "failed": False,
+                   "image_id": "image", "input_sha256": read_fingerprint(witness),
+                   "arm": {"image_id": "image", "artifact_dir": str(root),
+                           "metrics": {"outputs": {"conseq.csv": {"sha256": sha(consensus)}}}}}
+            self.assertEqual(observation(row, witness, root, "ivanka")["status"], "no_final_MAX")
+            consensus.write_text("region,consensus-percent-cutoff,sequence\ns,MAX,AC\n")
+            self.assertEqual(observation(row, witness, root, "ivanka")["status"], "unverified_bound_source")
+            row["arm"]["metrics"]["outputs"]["conseq.csv"]["sha256"] = sha(consensus)
+            self.assertEqual(observation(row, witness, root, "ivanka")["status"], "missing_sidecar")
+            row["input_sha256"] = "bad"
+            self.assertEqual(observation(row, witness, root, "ivanka")["status"], "unverified_bound_source")

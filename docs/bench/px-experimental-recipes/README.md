@@ -21,6 +21,8 @@ The recipes fix or document the exact blockers found in guarded attempts:
 - `native-requirements.json`: exact adapter/source pins, license evidence and
   native build requirements for SOAPdenovo2, Unicycler, PenguiN and SAVAGE.
 
+- [SOAPdenovo2 singleton-k-mer experiment](soapdenovo2-singleton-kmer/README.md): a
+  source-only native parameter candidate motivated by retained failure-stage evidence.
 - [SAVAGE streaming and paired-input orientation](savage-stream-orientation/README.md):
   a versioned candidate with exact source and native development evidence.
 - [SAVAGE converter correctness](savage-converter-correctness/README.md):

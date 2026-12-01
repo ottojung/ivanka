@@ -6,6 +6,8 @@ MiCall process. Execution belongs to the PR411 guarded single-worker launcher
 and is wired in by ``px_supervisor`` only after image-agent handoff.
 """
 import csv
+import fcntl
+from contextlib import contextmanager
 import hashlib
 import json
 import math
@@ -27,9 +29,8 @@ RECEIPT_SCHEMA = "ivanka.px.case.receipt.v1"
 CHECKPOINT_SCHEMA = "ivanka.px.cohort.checkpoint.v1"
 INDEX_SCHEMA = "ivanka.px.case.receipt-index.v1"
 RESULT_SCHEMA = "ivanka.exploratory.per-sample.v1"
-# Reference-based MiCall remap is a NONQUALIFYING diagnostic arm. Founder
-# priority: P1 owns the worker first; while PX runs, a runnable missing remap
-# arm is dispatched before any ordinary PX arm. It never enters qualification.
+# MiCall remap is a NONQUALIFYING diagnostic arm. It participates in the
+# same neutral catch-up policy as every other PX method. It never enters qualification.
 REMAP_TOOL_ID = "micall-remap"
 REMAP_REGISTRY_NAME = "remap-scheduling-registry.json"
 REMAP_RECEIPT_DIR = "remap/receipts"
@@ -378,8 +379,39 @@ def index_path(root):
     return Path(root) / "receipts" / "index.json"
 
 
+@contextmanager
+def receipt_transaction(root, *, write=False):
+    """Serialize canonical receipt/index transactions, not computation.
+
+    The lock inode is stable and never renamed. Legacy immutable archives
+    have no lock and need no mutation when read. A first writer creates the
+    lock before publishing any bytes; a racing legacy read still fails
+    closed on a digest mismatch. Deployments create the lock before enabling
+    concurrent dispatch. Archive transitions retain their exclusive worker
+    boundary and must not race live writers.
+    """
+    target = Path(root) / ".receipt-index.lock"
+    if target.is_symlink():
+        raise ValueError("receipt transaction lock is a symbolic link")
+    if not write and not target.exists():
+        yield
+        return
+    flags = os.O_RDWR | os.O_CREAT if write else os.O_RDONLY
+    fd = os.open(target, flags | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
+        yield
+    finally:
+        os.close(fd)
+
+
 def arm_from_receipt(root, identifier):
     """Recover canonical arm identity from an indexed terminal receipt."""
+    with receipt_transaction(root):
+        return _arm_from_receipt(root, identifier)
+
+
+def _arm_from_receipt(root, identifier):
     entries = _load_index(root)
     if identifier not in entries:
         return None
@@ -440,6 +472,11 @@ def _verify_receipt_data(data, arm):
 
 def verify_receipt(root, arm):
     """Only a content-hashed, terminal, pin-bound receipt can end an arm."""
+    with receipt_transaction(root):
+        return _verify_receipt(root, arm)
+
+
+def _verify_receipt(root, arm):
     path = receipt_path(root, arm)
     if not path.is_file():
         return None
@@ -484,12 +521,23 @@ def _write_canonical_receipt(root, arm, receipt):
 def record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None,
                    failure_reason=None, runner_receipt_sha256=None,
                    runner_attestation=None):
+    """Serialize duplicate prevention, retry history, receipt and index update."""
+    Path(root).mkdir(parents=True, exist_ok=True)
+    with receipt_transaction(root, write=True):
+        return _record_outcome(root, arm, output_path, outcome, seconds, peak_rss,
+                               failure_reason, runner_receipt_sha256,
+                               runner_attestation)
+
+
+def _record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None,
+                    failure_reason=None, runner_receipt_sha256=None,
+                    runner_attestation=None):
     """Write an immutable terminal receipt; preserve original infra failures.
 
     Sampler and timer attestations are read only from the runner's bound
     evidence, never from dispatch metadata or post-hoc side files.
     """
-    existing = verify_receipt(root, arm)
+    existing = _verify_receipt(root, arm)
     attempt = 1
     if existing is not None:
         previous = existing.get("attempt", 1)

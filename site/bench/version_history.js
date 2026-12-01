@@ -13,7 +13,13 @@ const BenchVersionHistory = (() => {
       for (const version of item.previous_versions || []) {
         const cases = (version.cases || []).filter(c => run.cohort === "combined" ||
           c.cohort === run.cohort);
-        if (!cases.length) continue;
+        const pilotCases = [
+          ...cases.filter(c => c.previous_publication?.kind === "legacy_pilot")
+            .map(c => c.previous_publication.case),
+          ...(version.pilot_only_cases || []).map(p => p.case)
+            .filter(c => run.cohort === "combined" || c.cohort === run.cohort)
+        ];
+        if (!cases.length && !pilotCases.length) continue;
         const image = identities?.[version.image_sha256];
         const actual = image?.status === "verified" ? image.container_image_id : "Not recorded";
         const passed = cases.filter(c => c.outcome === "success").length;
@@ -29,7 +35,15 @@ const BenchVersionHistory = (() => {
             '<tr><th scope="row">' + esc(c.canonical_alias) + '</th><td>' +
             esc(c.outcome) + '</td><td>' + number(c.score) + '</td><td>' +
             number(c.runtime_seconds) + '</td><td>' + esc(c.failure_reason || "—") +
-            '</td></tr>').join("") + '</tbody></table></div></details>');
+            '</td></tr>').join("") + '</tbody></table></div>' +
+          (pilotCases.length ? '<h4>Previously published pilot observations</h4>' +
+            '<p class="hint">Distinct pilot executions; launcher wall time includes setup and cleanup, ' +
+            'not comparable in-container runtime.</p><div class="table-scroll">' +
+            '<table class="dedicated-table"><thead><tr><th>Sample / family</th>' +
+            '<th>Alignment</th><th>Launcher wall time (s)</th></tr></thead><tbody>' +
+            pilotCases.map(c => '<tr><th scope="row">' + esc(c.canonical_alias) +
+              '</th><td>' + number(c.score) + '</td><td>' + number(c.launcher_seconds) +
+              '</td></tr>').join("") + '</tbody></table></div>' : "") + '</details>');
       }
     }
     return sections.length ? '<section><h3>Previous image versions</h3>' +

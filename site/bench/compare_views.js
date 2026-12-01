@@ -24,7 +24,7 @@ const BenchViews = (() => {
     const catalog=snapshot?.metric_catalog||{};
     const groups=new Map();
     for(const key of ["score","seconds",...Object.keys(catalog).sort()]) {
-      const info=ranks.definition(key,catalog);
+      const info=ranks.definition(key,catalog,run);
       if(!info)continue;
       const first=measured(run,snapshot,key,a).find(x=>x.id===alias);
       const second=b?measured(run,snapshot,key,b).find(x=>x.id===alias):null;
@@ -80,7 +80,7 @@ const BenchViews = (() => {
          record?.schema!=="ivanka.px.failed-attempt-kernel.v1")return "";
       const rows=Object.entries(record.values||{}).filter(([k,v])=>
         k.startsWith("kernel_")&&Number.isFinite(v)).map(([key,v])=>{
-        const info=ranks.definition(key,snapshot?.metric_catalog);
+        const info=ranks.definition(key,snapshot?.metric_catalog,run);
         return info?'<tr><th scope="row">'+safe(info.label)+'</th><td class="number">'+
           value(v)+' '+safe(info.unit)+'</td></tr>':"";
       }).join("");
@@ -110,7 +110,7 @@ const BenchViews = (() => {
   }
   function plotMetric(run,snapshot,subject,a,b) {
     const key=keyFor(subject.key);
-    const info=ranks.definition(key,snapshot?.metric_catalog);
+    const info=ranks.definition(key,snapshot?.metric_catalog,run);
     if(!info)return '<p>Metric definition unavailable: '+safe(subject.key)+'</p>';
     const first=measured(run,snapshot,key,a),second=measured(run,snapshot,key,b);
     const expand=rows=>rows.flatMap(row=>Array.from({length:Math.min(

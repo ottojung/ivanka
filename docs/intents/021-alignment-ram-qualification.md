@@ -9,39 +9,32 @@ compare Ivanka with each of IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet.
 Use the final MiCall alignment score Q and comparable whole-container
 peak RAM R in bytes (lower is better).
 
-**Founder metric correction, 2026-12-01:** Q is computed from the final
-coverage-unfiltered MAX consensus (`conseq_all.csv`), not the clinical
-100-fold-filtered `conseq.csv`. Keep the scoring/reference/truth math
-unchanged. MiCall already emits coverage-unfiltered consensus with minimum
-coverage 1; do not change MiCall, or substitute native/unstitched outputs.
-The previous covered score is an optional diagnostic, alongside distinct
-low-coverage diagnostics, not an acceptance gate. No numeric gate may mix
-old and new score origins. Preserve all previous immutable receipts and
-derive versioned, digest-bound offline rescores when available. Missing
-verified uncovered output is unavailable, not a zero score or assembler
-failure. Verified empty uncovered output may score zero under the same
-scoring rules. The later founder override below reopens P0 for work ordering;
-the per-case, individual-truth, dominance, RAM and reference-blindness
-requirements remain unchanged. See Antonina issue `Sjzr8cwpuaMbbqRWwivgwN-safer` for
-implementation and migration status. For every rival, using all valid paired alignment observations and RAM observations only from
-samples with comparable RAM measurements for all seven roster members, require strict signed-power dominance
-for every real r >= 0: Psi(Q_I - Q_A, r) > 0 and Psi(R_A - R_I, r) > 0.
-An axis with no paired evidence is unresolved, not a victory and not a
-P0/P1/P2 blocker. A nonempty measured axis must still prove strict dominance.
+**Latest founder correction, 2026-12-01 23:25 UTC:** preserve both final
+covered (`conseq.csv`) and uncovered (`conseq_all.csv`) alignment scores.
+Use useful reconstruction regret from **covered** scores for qualification.
+For each sample define U(Q)=(Q/10000)^5 and D_A=max_B U(Q_B)-U(Q_A), where
+B ranges over observed successful arms of the fixed seven-assembler roster,
+including Ivanka. Missing evidence is unavailable, not zero. The physical
+scale is a fixed reference-panel point scale, not known-truth identity.
+The initial implementation sets the per-case regret cap to 0.10; this is an
+implementation parameter for founder review, not a separately specified
+founder threshold. Old relative/worst alignment and individual truth floors
+are replaced by this regret cap; preserve per-truth provenance and scoring
+arithmetic. For each rival compare signed differences U(Q_I)-U(Q_A)
+(equivalently D_A-D_I) with strict all-r signed-power dominance.
+The RAM rules are unchanged: R_I <= min(R_A)/0.7 AND R_I <= max(R_A),
+and strict Psi(R_A-R_I,r)>0 for all real r>=0, on complete comparable
+seven-tool RAM rows only. No paired evidence is unresolved, not a victory.
+Do not pool physical and synthetic cohorts.
 
-For each sample, use available successful original rivals with valid evidence
-for alignment. Evaluate RAM only if Ivanka and all six qualifying rivals have
-comparable RAM measurements for that sample (including RAM dominance inputs):
-
-- Q_I >= 0.9 max(Q_A) AND Q_I >= min(Q_A).
-- R_I <= min(R_A)/0.7 AND R_I <= max(R_A).
-
-The RAM efficiency floor (relaxed to 70% by the founder on 2026-11-30)
-is expressed as efficiency (1/R), not as a percentage of the largest
-memory consumption. Equivalently, require 7 R_I <= 10 min(R_A).
-The alignment floor remains 90%. The worst bounds are inclusive and independent of the
-best-relative bounds. Preserve the individual >=15% synthetic-truth 90% floor.
-Do not pool physical and synthetic cohorts or choose only favorable pairs.
+Each synthetic sample must have a real, source-attested integrated covered
+alignment score >=9000 from at least one roster member, including Ivanka.
+This is normalized balanced alignment, not literal base identity.
+The original cohort and all measurements remain immutable. New calibration
+candidates preserve their parent and recipe digests; coverage estimates alone
+do not qualify them. Until witnessed, candidates are not replacement rows.
+Track redesign and website implementation under Antonina issue
+`uXqQqZcuAoj6zJhrFuRPO8-resident`.
 
 Failed/missing rivals or RAM observations are explicitly deferred to P3;
 they do not themselves fail P0/P1/P2. Candidate failures where a rival
@@ -54,8 +47,7 @@ Incomplete RAM rows cannot numerically fail either RAM floor or RAM dominance.
 Use all complete RAM rows and all existing comparable alignment evidence;
 capture RAM normally in new Ivanka runs. Do not optimize R098 or other
 incomplete RAM rows in P0–P2. **Founder override, 2026-12-01 23:01 UTC:** P0 is reopened and is the
-current target, because the new uncovered metric may invalidate the earlier
-scheduling pass. Diagnose physical failures and the fragility of the metric
+current target, pending a demonstrated physical pass under the latest covered-regret metric. Diagnose physical failures
 before launching new P1/P2 work. Preserve ongoing executions and existing
 measurements. Do not silently alter Q, dominance, floors or the RAM rules:
 propose alternative metrics with comparative evidence for explicit founder

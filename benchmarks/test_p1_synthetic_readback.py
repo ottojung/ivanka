@@ -176,6 +176,7 @@ class ReadbackTests(unittest.TestCase):
 class ProgressTests(unittest.TestCase):
     def arm(self, score=9000, peak=100):
         arm = {"status": "success", "score": score,
+               "score_origin": "micall_final_max_abundant_truths_balanced_v2",
                "per_truth": {"truth_0": {
                    "score": score/100, "length": 100,
                    "fraction": score/10000, "truth_sha256": "f"*64,

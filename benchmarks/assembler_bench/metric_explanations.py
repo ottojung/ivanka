@@ -158,6 +158,7 @@ INFO.update(kernel_explanations())
 
 
 INFO.update({
+    "useful_reconstruction_regret": ("Best observed covered utility minus this method's covered utility, where U=(covered alignment points/10000)^5. The ceiling is shared across observed public methods including Ivanka. A low ceiling yields a small deficit; missing scores remain missing. Physical scores use reference-panel points, not known-truth identity.", "Fixed 10000-point scale; dimensionless utility gap. Ceiling uses the public roster for each sample.", "Final MiCall (coverage-filtered)", "lower"),
     "covered_alignment_score": ("Historical final MAX alignment after MiCall's 100× clinical masking; secondary diagnostic.", "Same alignment units as the underlying cohort.", "Final MiCall (coverage-filtered)", "higher"),
     "uncovered_final_acgt_bases": ("Count of unambiguous A/C/G/T calls in whole-seed final MAX with minimum depth one.", "Sum across whole-seed rows; not distinct genomic positions.", "Final MiCall coverage", "higher"),
     "covered_final_acgt_bases": ("Count of unambiguous calls surviving the 100× cutoff.", "Sum across matched whole-seed MAX rows.", "Final MiCall coverage", "higher"),

@@ -33,6 +33,27 @@ const BenchViews = (() => {
       groups.get(stage).push({key,info,first:first?.value??null,
         second:second?.value??null});
     }
+    // Derive this display-only count from the same authenticated per-case
+    // coverage measurements. The stored measurements and comparison criteria remain unchanged.
+    for(const [track,label] of [["exact_coverage","Exact read"],
+      ["exact_coverage_overlapped","Exact interior read"]]) {
+      const length=track+"_length",zeros=track+"_zero_count";
+      if(!catalog[length]||!catalog[zeros])continue;
+      const stage=catalog[length].stage;
+      if(!groups.has(stage))continue;
+      const rows=groups.get(stage);
+      const supported=side=>{
+        const n=rows.find(r=>r.key===length)?.[side];
+        const z=rows.find(r=>r.key===zeros)?.[side];
+        return Number.isSafeInteger(n)&&Number.isSafeInteger(z)&&
+          n>0&&z>=0&&z<=n?n-z:null;
+      };
+      rows.push({key:track+"_supported_bases",info:{
+        label:label+" supported bases (derived)",unit:"bases",
+        description:"Consensus positions with positive exact read coverage. Repeated sequence positions count separately; this is not distinct sequence or genome completeness.",
+        denominator:"Length minus zero-depth bases for this same coverage track. Missing or inconsistent counts stay unavailable."},
+        first:supported("first"),second:supported("second")});
+    }
     return [...groups].map(([stage,rows])=>({stage,rows}));
   }
   function resourceStopNotes(run,alias,a,b) {

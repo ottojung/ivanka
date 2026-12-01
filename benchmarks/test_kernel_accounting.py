@@ -164,6 +164,30 @@ class KernelAccountingTests(unittest.TestCase):
                 with slot(7, 1):
                     self.fail("unknown legacy lease admitted")
 
+    def test_parallel_known_live_lease_and_duplicate_id(self):
+        from fail_closed_guard import heartbeat, lease, resource_pool as pool
+        from fail_closed_guard.errors import GuardExceeded
+        from fail_closed_guard.resource_budget import Budget, Request, GIB
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 5*GIB))
+            def slot(key, ident, priority):
+                q = Request(key, priority, ResourceProfile(10, 5*GIB, priority == 3))
+                return pool.Slot(root, q, ident, "owner",
+                    readiness=lambda: {"ready": True, "identity_bound": True})
+            with slot("px", "exact", 3):
+                with self.assertRaisesRegex(GuardExceeded, "duplicate_lease"):
+                    with slot("other", "exact", 1):
+                        self.fail("duplicate pending lease")
+                beat = heartbeat.Emitter(root, "exact")
+                beat.before_spawn()
+                lease.acquire(root, "exact", "pilot", owner="owner", cid="a"*64)
+                beat.bound("a"*64)
+                with slot("foreground", "core", 1):
+                    _, digest = pool.read_budget(root)
+                    self.assertEqual(len(pool.active_claims(root, digest)), 2)
+                lease.release(root, "exact", owner="owner", cid="a"*64)
+
     def test_parallel_claim_survives_unproven_lease_teardown(self):
         from fail_closed_guard import lease, resource_pool as pool
         from fail_closed_guard.resource_budget import Budget, Request, GIB

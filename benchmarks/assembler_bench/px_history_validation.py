@@ -30,6 +30,9 @@ def check_version(version):
         if case.get("outcome") not in ("success", "failure"):
             raise ValueError("historical case is not terminal")
         validate_case_evidence(case, key[0], case.get("score_origin"))
+        if "failed_attempt_kernel" in case:
+            from .px_failed_accounting import validate
+            validate(case["failed_attempt_kernel"], case["outcome"])
         score = case.get("score")
         if score is not None and not math.isfinite(score):
             raise ValueError("invalid historical score")

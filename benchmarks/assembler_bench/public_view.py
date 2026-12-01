@@ -291,6 +291,8 @@ def _join_scores(run, assemblers, joined):
                         value is not None
                         for value in sample.get("score", {}).values()):
                     sample["outcome"] = "success"
+            if case.get("outcome") == "success":
+                evidence_row.pop("failed_attempt_kernel", None)
             arm = sample.setdefault("diagnostics", {}).setdefault(tool, {})
             if isinstance(case.get("diagnostics"), dict) and case["diagnostics"]:
                 arm.update(case["diagnostics"])
@@ -312,6 +314,7 @@ def _join_scores(run, assemblers, joined):
                         "method", "scorer_source_sha256", "source_commit",
                         "adapter_commit", "image_sha256", "outcome",
                         "failure_reason", "attempt", "superseded",
+                        "failed_attempt_kernel",
                         "retry_authorization_sha256", timing.RUNTIME_KEY,
                         "measurement_origin", "recovery_record_sha256",
                         "original_receipt_sha256", "prior_attempt_receipts",

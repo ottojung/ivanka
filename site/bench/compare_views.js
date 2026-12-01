@@ -51,6 +51,23 @@ const BenchViews = (() => {
         '). This is a separate stop observation, not a comparable container peak.</p>';
     }).join("");
   }
+  function failedAttemptNotes(run,snapshot,alias,a,b) {
+    const sample=(run.samples||[]).find(s=>s.alias===alias);
+    return [a,b].filter(Boolean).map(tool=>{
+      const record=sample?.measurement_evidence?.[tool]?.failed_attempt_kernel;
+      if(!sample?.failures?.includes(tool)||
+         record?.schema!=="ivanka.px.failed-attempt-kernel.v1")return "";
+      const rows=Object.entries(record.values||{}).filter(([k,v])=>
+        k.startsWith("kernel_")&&Number.isFinite(v)).map(([key,v])=>{
+        const info=ranks.definition(key,snapshot?.metric_catalog);
+        return info?'<tr><th scope="row">'+safe(info.label)+'</th><td class="number">'+
+          value(v)+' '+safe(info.unit)+'</td></tr>':"";
+      }).join("");
+      return rows?'<section class="sample-metric-group"><h3>'+safe(label(run,tool))+
+        ': resources consumed by failed attempt</h3><p class="subtle">These kernel measurements describe incomplete work and are excluded from comparisons and rankings.</p>'+
+        '<table class="sample-metric-table"><tbody>'+rows+'</tbody></table></section>':"";
+    }).join("");
+  }
   function sampleTable(run,snapshot,alias,a,b) {
     const groups=sampleGroups(run,snapshot,alias,a,b);
     const known=groups.flatMap(g=>g.rows).filter(r=>r.first!==null||
@@ -58,7 +75,7 @@ const BenchViews = (() => {
     return '<p class="subtle">'+known+' of '+
       groups.reduce((n,g)=>n+g.rows.length,0)+
       ' metrics have at least one recorded value. N/A means unavailable, not zero.</p>'+
-      resourceStopNotes(run,alias,a,b)+
+      resourceStopNotes(run,alias,a,b)+failedAttemptNotes(run,snapshot,alias,a,b)+
       groups.map(g=>'<section class="sample-metric-group"><h3>'+safe(g.stage)+
         '</h3><table class="sample-metric-table"><thead><tr>'+
         '<th>Metric and calculation</th><th'+(b?' class="assembler-blue"':'')+'>'+safe(label(run,a))+

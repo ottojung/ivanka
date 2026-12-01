@@ -304,6 +304,10 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
         "attempt": receipt.get("attempt", 1),
         "binding_receipts": 3,
     })
+    from . import px_failed_accounting as failed
+    observation = failed.observation(receipt)
+    if observation is not None:
+        fields[failed.KEY] = observation
     return fields
 
 
@@ -498,7 +502,8 @@ def reconcile_case(cases, case, root, receipt):
                 or existing.get("canonical_alias") != case["canonical_alias"]):
             continue
         if not _authorized_supersession(root, receipt, existing, case):
-            return False
+            from . import px_failed_accounting as failed
+            return failed.extend(existing, case)
         superseding = dict(case)
         superseding["superseded"] = [json.loads(json.dumps(existing))]
         cases[index] = superseding

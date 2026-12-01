@@ -74,7 +74,12 @@ def retain_terminal(folder, row, env, *, inspect=_inspected):
         if guard.get("status") != "completed" or result.get("container_dead") is not True:
             raise RetentionGateError("successful synthetic guard not completed")
         digest = result["final_dominant"]["conseq_csv_sha256"]
-        evidence = {"metrics": {"outputs": {"conseq.csv": {"sha256": digest}}}}
+        outputs = {"conseq.csv": {"sha256": digest}}
+        rescore = result.get("uncovered_alignment")
+        if rescore is not None:
+            final = rescore["uncovered"]
+            outputs[final["source_output"]] = {"sha256": final["output_sha256"]}
+        evidence = {"metrics": {"outputs": outputs}}
     elif result.get("status") == "failed":
         evidence = {"failure": {"error": result.get("error"),
                                 "exit_code": result.get("exit_code")}}

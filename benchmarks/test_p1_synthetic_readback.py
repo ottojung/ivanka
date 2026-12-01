@@ -203,7 +203,7 @@ class ProgressTests(unittest.TestCase):
         out = r.sample_progress(rows)
         self.assertEqual(out["counts"], {
             "pass_available_bounds":2, "fail_available_bounds":2,
-            "unresolved_all_failed":1, "unresolved_no_rivals":1})
+            "unresolved_all_failed":1, "unresolved_no_rivals":1, "unresolved_alignment_unavailable":0})
         self.assertEqual(out["complete_ram_rows"], 2)
         self.assertEqual(out["paired_observation_counts"]["iva"],
                          {"alignment":3, "ram":2})

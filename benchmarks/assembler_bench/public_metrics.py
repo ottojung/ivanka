@@ -51,6 +51,8 @@ CATALOG.update({key: value for key, value in micall_catalog().items()
                 if key not in CATALOG})
 CATALOG.update(exact_catalog())
 CATALOG.update(kernel_catalog())
+from .uncovered_publication import DIAGNOSTICS  # noqa: E402
+CATALOG.update(DIAGNOSTICS)
 
 
 def checked_snapshot(source, public):

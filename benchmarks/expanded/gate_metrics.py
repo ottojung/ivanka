@@ -23,13 +23,19 @@ def successful(arm):
     return isinstance(arm, dict) and arm.get("status") == "success" and valid_score(arm)
 
 
+def execution_successful(arm):
+    return successful(arm) or (
+        isinstance(arm, dict) and arm.get("status") == "alignment_unavailable"
+        and arm.get("execution_status") == "success" and arm.get("score") is None)
+
+
 def complete_ram(candidate, rivals, competitors):
     """RAM gates require one comparable measurement for every roster member."""
     return (ram(candidate) is not None and set(rivals) == set(competitors)
             and all(ram(arm) is not None for arm in rivals.values()))
 
 
-def sample_bounds(name, candidate, rivals, *, multi, competitors):
+def sample_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=None):
     errors = []
     scores = [arm["score"] for arm in rivals.values()]
     if scores:
@@ -43,6 +49,12 @@ def sample_bounds(name, candidate, rivals, *, multi, competitors):
             errors.extend(check_sample(name, {"ivanka": candidate, **rivals}, rivals, .9))
         else:
             errors.extend(check_sample(name, {"ivanka": candidate}, ["ivanka"], .9))
+    errors.extend(ram_bounds(name, candidate, rivals if ram_rivals is None else ram_rivals, competitors))
+    return errors
+
+
+def ram_bounds(name, candidate, rivals, competitors):
+    errors = []
     actual = ram(candidate)
     memories = [ram(arm) for arm in rivals.values() if ram(arm) is not None]
     if complete_ram(candidate, rivals, competitors) and memories:
@@ -61,27 +73,32 @@ def compare_cohort(rows, competitors, *, multi=False):
         candidate = values.get("ivanka")
         rivals = {tool: values[tool] for tool in competitors
                   if successful(values.get(tool))}
+        ram_rivals = {tool: values[tool] for tool in competitors
+                      if execution_successful(values.get(tool))}
         missing = [tool for tool in competitors if tool not in rivals]
-        missing_ram = [tool for tool, arm in rivals.items() if ram(arm) is None]
-        candidate_ram_missing = successful(candidate) and ram(candidate) is None
+        missing_ram = [tool for tool, arm in ram_rivals.items() if ram(arm) is None]
+        candidate_ram_missing = execution_successful(candidate) and ram(candidate) is None
         if missing or missing_ram or candidate_ram_missing:
             deferred.append({"id": name, "rivals": missing, "ram": missing_ram,
                              "candidate_ram_missing": candidate_ram_missing})
         case_errors = []
         if not successful(candidate):
-            if rivals or not isinstance(candidate, dict) or candidate.get("status") != "failed":
+            if execution_successful(candidate):
+                case_errors.append(f"{name}:candidate_alignment_unavailable")
+                case_errors.extend(ram_bounds(name, candidate, ram_rivals, competitors))
+            elif rivals or not isinstance(candidate, dict) or candidate.get("status") != "failed":
                 case_errors.append(f"{name}:candidate_not_success")
             else:
                 deferred.append({"id": name, "all_failed_or_missing": True})
         else:
-            case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi, competitors=competitors))
+            case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi, competitors=competitors, ram_rivals=ram_rivals))
             if not rivals:
                 deferred.append({"id": name, "no_comparable_rivals": True})
-            ram_ready = complete_ram(candidate, rivals, competitors)
             for tool, arm in rivals.items():
                 differences[tool]["score"].append(candidate["score"] - arm["score"])
-                if ram_ready:
-                    differences[tool]["ram"].append(ram(arm) - ram(candidate))
+        if execution_successful(candidate) and complete_ram(candidate, ram_rivals, competitors):
+            for tool, arm in ram_rivals.items():
+                differences[tool]["ram"].append(ram(arm) - ram(candidate))
         errors.extend(case_errors)
         per_case.append({"id": name, "errors": case_errors,
                          "failed_rivals": missing, "available_rivals": list(rivals),

@@ -1,0 +1,120 @@
+"""Explicit score revision boundary: never mix covered and uncovered scores."""
+import csv
+import json
+import math
+from pathlib import Path
+
+from benchmarks.uncovered_consensus import (
+    METHOD, LOW_COVERAGE_METHOD, PHYSICAL_ORIGIN, SYNTHETIC_ORIGIN, read_final,
+)
+from .current_exact import binding, key, require, sha
+
+REVISION = "uncovered_whole_seed_max_v1"
+SCHEMA = "ivanka.current-uncovered-alignment-readback.v1"
+ORIGINS = {"real": PHYSICAL_ORIGIN, "synthetic": SYNTHETIC_ORIGIN,
+           "combined": "mixed_uncovered_alignment_score_units_diagnostic_v1"}
+DIAGNOSTICS = {
+    "covered_alignment_score": ("Coverage-filtered MiCall alignment", "alignment points"),
+    "uncovered_final_acgt_bases": ("Unfiltered final called bases", "bases"),
+    "covered_final_acgt_bases": ("100×-filtered final called bases", "bases"),
+    "low_coverage_acgt_bases": ("Called bases suppressed by 100× cutoff", "bases"),
+    "low_coverage_acgt_fraction": ("Fraction of called bases suppressed by 100× cutoff", "fraction"),
+}
+
+
+class Registry:
+    """Approved immutable rescore snapshot, re-bound to each archived source."""
+
+    def __init__(self, path, expected, physical_data, synthetic_data, coverage=None):
+        require(sha(path) == expected, "uncovered registry digest differs")
+        report = json.loads(Path(path).read_text())
+        require(report["schema"] == SCHEMA and report["method"] == METHOD
+                and report["low_coverage_method"] == LOW_COVERAGE_METHOD,
+                "uncovered registry method differs")
+        self.digest = expected
+        self.entries = report["entries"]
+        self.unavailable = report["unavailable"]
+        self.seen = set()
+        self.attached = {}
+        self.coverage = coverage
+        with (Path(physical_data) / "manifest.tsv").open() as f:
+            real = sorted(r["sample"] for r in csv.DictReader(f, delimiter="\t"))
+        synth = sorted(r["id"] for r in json.loads(
+            (Path(synthetic_data) / "cohort.json").read_text())["cases"])
+        self.aliases = {
+            "real": {x: f"R{i:03d}" for i, x in enumerate(real, 1)},
+            "synthetic": {x: f"H{i:03d}" for i, x in enumerate(synth, 1)},
+        }
+
+    def attach(self, cohort, case, tool, image, reads, final, expected):
+        token = key(cohort, case, tool)
+        require(token not in self.seen, "duplicate uncovered source")
+        self.seen.add(token)
+        entry = self.entries.get(token)
+        if entry:
+            folder = Path(final).parent
+            if folder.name == "scratch":
+                folder = folder.parent
+            r = entry["rescore"]
+            require(entry["source"] == binding(image, reads, expected)
+                    and sha(final) == expected
+                    and r["covered"]["output_sha256"] == expected
+                    and r["uncovered"]["score_origin"] == ORIGINS[cohort]
+                    and read_final(folder)["sha256"] == r["uncovered"]["output_sha256"],
+                    "uncovered rescore source drift")
+            self.attached[cohort, self.aliases[cohort][case], tool] = r
+        elif token not in self.unavailable:
+            raise ValueError("unaccounted successful uncovered source")
+        if self.coverage is not None:
+            return self.coverage.attach(cohort, case, tool, image, reads, final, expected)
+        return {}, None
+
+    def finish(self):
+        require(self.seen == set(self.entries) | set(self.unavailable),
+                "unmatched uncovered rescore evidence")
+        if self.coverage is not None:
+            self.coverage.finish()
+
+    def migrate(self, document):
+        from .public_psi import public_matrix
+        for run in document["runs"]:
+            cohort = run["cohort"]
+            run["alignment_revision"] = REVISION
+            run["score_origin"] = ORIGINS[cohort]
+            run["uncovered_registry_sha256"] = self.digest
+            for row in run["samples"]:
+                alias = row["alias"]
+                source_cohort = cohort
+                if cohort == "combined":
+                    source_cohort = "real" if alias.startswith("R-") else "synthetic"
+                    alias = alias[2:]
+                for tool in run["tools"]:
+                    old = row["score"].get(tool)
+                    if old is None or tool in row["failures"]:
+                        continue
+                    diag = row.setdefault("diagnostics", {}).setdefault(tool, {})
+                    diag["covered_alignment_score"] = old
+                    if tool in row.get("truth_recovery", {}):
+                        row.setdefault("covered_truth_recovery", {})[tool] = row["truth_recovery"].pop(tool)
+                    r = self.attached.get((source_cohort, alias, tool))
+                    if r is None:
+                        # PX/remap covered evidence remains available in the
+                        # secondary metric, not in the uncovered ranking.
+                        row["score"][tool] = None
+                        continue
+                    require(r["covered"]["score"] == old, "public covered score drift")
+                    score = r["uncovered"]["score"]
+                    require(type(score) in (int, float) and math.isfinite(score) and score >= 0,
+                            "invalid uncovered score")
+                    row["score"][tool] = score
+                    diag.update({k: v for k, v in r["low_coverage"].items() if v is not None})
+                    if "per_truth" in r["uncovered"]:
+                        row.setdefault("truth_recovery", {})[tool] = {
+                            k: round(v["fraction"], 10) for k, v in r["uncovered"]["per_truth"].items()}
+                # Do not carry old private threshold state into the new view.
+                row.pop("floor_ok", None)
+            run["alignment_progress"] = {
+                t: sum(s["score"].get(t) is not None for s in run["samples"])
+                for t in run["tools"]}
+            run["dominance_matrix"] = public_matrix(run)
+        return document

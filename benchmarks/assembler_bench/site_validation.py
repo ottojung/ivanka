@@ -29,6 +29,11 @@ def check_mapping_snapshot(site, report):
     snapshot = json.loads(source.read_text())
     run = next((r for r in report["runs"]
                 if r["id"] == snapshot.get("run_id")), None)
+    from .metric_catalog_kernel import catalog as kernel_catalog
+    # Historical snapshots predate the additive kernel catalogue. Accept only
+    # the exact old catalogue or the full new one, never partial old metrics.
+    catalog_keys = set(snapshot.get("metric_catalog", {}))
+    legacy_keys = set(CATALOG) - set(kernel_catalog())
     if (snapshot.get("schema") != DIAGNOSTIC_SCHEMA
             or run is None
             or run.get("hxb2_truth_verified") is not True
@@ -42,9 +47,10 @@ def check_mapping_snapshot(site, report):
                 and snapshot.get("sample_alias") is not None)
             or not set(snapshot.get("tools", {}))
             or not set(snapshot.get("tools", {})) <= set(run["tools"])
-            or set(snapshot.get("metric_catalog", {})) != set(CATALOG)):
+            or catalog_keys not in (legacy_keys, set(CATALOG))):
         raise ValueError("unverified or incomplete diagnostic snapshot")
-    for metric, (label, unit) in CATALOG.items():
+    for metric in catalog_keys:
+        label, unit = CATALOG[metric]
         if snapshot["metric_catalog"][metric] != {
                 "label": label, "unit": unit, "description": INFO[metric][0],
                 "denominator": INFO[metric][1], "stage": INFO[metric][2],
@@ -55,8 +61,11 @@ def check_mapping_snapshot(site, report):
                      source.read_text(), re.IGNORECASE):
             raise ValueError("private identifiers leaked into mapping data")
         from .current_mapping import missing_arm
+        expected = missing_arm()
+        expected["values"] = {k: v for k, v in expected["values"].items() if k in catalog_keys}
+        expected["unavailable"] = [k for k in expected["unavailable"] if k in catalog_keys]
         for name, arm in snapshot["tools"].items():
-            if arm != missing_arm():
+            if arm != expected:
                 raise ValueError(f"{name}: missing mapping case must be null")
         return
     for name, arm in snapshot["tools"].items():
@@ -71,7 +80,7 @@ def check_mapping_snapshot(site, report):
                 or type(bases) is not int or bases < 1):
             raise ValueError(f"{name}: unverified mapping source/denominator")
         for key, val in data.items():
-            if key not in CATALOG or (val is not None and (
+            if key not in catalog_keys or (val is not None and (
                     type(val) not in (int, float)
                     or not math.isfinite(val) or val < 0)):
                 raise ValueError(f"{name}: invalid public diagnostic value")

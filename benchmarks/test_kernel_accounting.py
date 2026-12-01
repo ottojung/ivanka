@@ -100,6 +100,33 @@ class KernelAccountingTests(unittest.TestCase):
                                resource_profile=p)
             spawn.assert_not_called()
 
+    def test_work_conserving_budget_guarantees_core_slots(self):
+        from fail_closed_guard.resource_budget import Budget, Request, GIB
+        b = Budget(30, 30 * GIB, 5 * GIB, 2, 10, 5 * GIB)
+        def r(key, priority):
+            return Request(key, priority, ResourceProfile(
+                10, 5 * GIB, priority == 3))
+        px = [r(f"opaque-{i}", 3) for i in range(6)]
+        active = b.decide([], px)
+        self.assertEqual(active, px[:3])
+        self.assertEqual(b.background_slots, 3)
+        # Even fully occupied PX capacity cannot delay either core slot.
+        core = [r("core-p2", 2), r("core-p0", 0), r("core-p1", 1)]
+        self.assertEqual(b.decide(active, core + px), [core[1], core[2]])
+        self.assertEqual(b.decide(active + [core[1], core[2]], core + px), [])
+        self.assertEqual(b.decide(active[1:], px), px[:1])
+        with self.assertRaises(ValueError):
+            b.decide(active + [active[0]], [])
+        with self.assertRaises(ValueError):
+            b.decide([], [Request("wrong", 3, ResourceProfile(2, 5 * GIB, True))])
+
+    def test_budget_protects_memory_not_just_cpu(self):
+        from fail_closed_guard.resource_budget import Budget, GIB
+        self.assertEqual(Budget(30, 20 * GIB, 5 * GIB, 2, 10,
+                                5 * GIB).background_slots, 1)
+        with self.assertRaises(ValueError):
+            Budget(30, 14 * GIB, 5 * GIB, 2, 10, 5 * GIB)
+
     def test_immutable_px_and_historical_arms(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -31,9 +31,32 @@ class ExtendedRegistry:
         reads = proof.get("input_sha256") or proof.get("read_sha256")
         require(source["cohort"] == cohort and source["alias"] == alias
                 and source["tool"] == tool, "extended entry identity differs")
+        output = proof.get("output_sha256")
+        # The first base-image remap observation predates the output hash
+        # field in the public projection. Its declared receipt digest is
+        # still present; rebind the exact immutable terminal receipt.
+        if tool == "micall-remap" and cohort == "real" and alias == "R001" and output is None:
+            from .remap_runner import digest
+            receipt = self.root / "remap/receipts/R001.json"
+            require(sha(receipt) == source["receipt_file_sha256"],
+                    "legacy remap receipt file drift")
+            raw = json.loads(receipt.read_text())
+            body = dict(raw)
+            declared = body.pop("receipt_sha256", None)
+            require(declared == digest(body) == proof.get("receipt_sha256")
+                    and declared == proof.get("original_receipt_sha256")
+                    and raw["alias"] == alias and raw["cohort"] == cohort
+                    and raw["status"] == "measured"
+                    and raw["score"] == rescore["covered"]["score"] == proof.get("score")
+                    and raw["image"]["id"] == source["image_sha256"] == proof.get("image_sha256")
+                    and raw["inputs"]["read_sha256"] == source["reads"] == reads
+                    and raw["inputs"]["paired_input_sha256"] == proof.get("paired_input_sha256")
+                    and raw["outputs"]["conseq_csv_sha256"] == source["covered_sha256"],
+                    "legacy remap public receipt binding differs")
+            output = source["covered_sha256"]
         if (source["image_sha256"] != proof.get("image_sha256")
                 or source["reads"] != reads
-                or source["covered_sha256"] != proof.get("output_sha256")
+                or source["covered_sha256"] != output
                 or "legacy_pilot" in source):
             # A pre-index public case can omit per-case image/output fields.
             # Rebind its exact pilot/launcher/image receipts and source row,

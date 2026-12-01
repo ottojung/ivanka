@@ -64,6 +64,34 @@ class CoreParallelEntrypointTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "symlink"):
                 runner.parallel_slot_path("slot-a", auth_root=root)
 
+    def test_same_owner_parallel_stop_retires_only_exact_bound_lease(self):
+        from benchmarks.fail_closed_guard import lease, stop
+        from benchmarks.fail_closed_guard.errors import GuardExceeded
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            owner, cid = "same-owner", "a"*64
+            lease.acquire(root, "one", "pilot", owner=owner, cid=cid)
+            lease.acquire(root, "two", "pilot", owner=owner, cidfile=root/"two.cid")
+            one = root/"STOP.one"
+            two = root/"STOP.two"
+            stop.ensure_armed(one, owner)
+            stop.ensure_armed(two, owner)
+            proof = {"cid": cid, "container_removed": True,
+                     "fresh_absence_check": True}
+            with self.assertRaisesRegex(GuardExceeded, "stop_owner_ambiguous"):
+                stop.retire_stop(one, proof, owner=owner, lease_root=root, cid=cid)
+            with self.assertRaisesRegex(GuardExceeded, "stop_owner_unauthorized"):
+                stop.retire_stop(one, proof, owner=owner, lease_root=root, cid=cid,
+                                 lease_id="two")
+            self.assertTrue(one.exists())
+            stop.retire_stop(one, proof, owner=owner, lease_root=root, cid=cid,
+                             lease_id="one")
+            state = lease.latest(lease.events(root))
+            self.assertEqual(state["one"]["state"], "released")
+            self.assertEqual(state["two"]["state"], "active")
+            self.assertFalse(one.exists())
+            self.assertTrue(two.exists())
+
     def test_prelaunch_refusal_not_a_started_attempt(self):
         row = {"guard": {"status": "fail_closed"},
                "result": {"argv": [], "error": "parallel_capacity_unavailable"}}

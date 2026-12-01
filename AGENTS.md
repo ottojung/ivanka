@@ -16,6 +16,21 @@ benchmark fix. See [binding frozen-base policy](docs/bench/frozen-micall-base.md
 and [docs/assembly-objective.md](docs/assembly-objective.md).**
 
 
+## Current work order (binding, December 1, 2026 UTC)
+
+Before accepting an assignment or launching a run, fetch the current default
+branch and read its latest AGENTS.md and Intent 021. Do not use a stale
+worktree or historical board comment as policy authority.
+
+**P0 is passed for development scheduling. P1 is the active priority; P2
+then P3 follow, with PX in parallel.** Do not reopen P0, optimize R098, or
+launch a further physical qualification campaign to close P0. Both RAM
+floors and RAM Ψ may use only complete rows with comparable measurements
+for all seven original qualifying assemblers. An incomplete RAM row is
+P3 work, never a RAM failure. IVA currently has no comparable physical RAM.
+Alignment gates and prospective measurement collection remain unchanged.
+A scheduling decision is not a fabricated formal release proof.
+
 ## Durable priority and scheduling board
 
 The founder-approved P1 scientific fast-loop and benchmark-worker priority

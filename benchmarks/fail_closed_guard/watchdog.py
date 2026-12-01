@@ -611,6 +611,35 @@ def blocked_evidence(root, worker, reason, detail=None):
     return event
 
 
+def released_pilot_proof(root, worker, cid, env):
+    """Resolve a discovery/observation race only with a proven closed pilot.
+
+    A worker discovered as active can complete its exact-CID teardown and
+    release before bound_from_lease reads the journal. Do not treat that
+    legitimate close as an invalid lease. Missing proof, a live container,
+    an owner/CID mismatch or a reactivated identity remains fail-closed.
+    No new lease or benchmark result is created here.
+    """
+    if not isinstance(cid, str) or not binding.CID.fullmatch(cid):
+        return False
+    ident = str(worker)
+    table = lease.events(root)
+    closed = lease.latest(table).get(ident)
+    if (not closed or closed.get("state") not in lease.CLOSED
+            or closed.get("cid") != cid
+            or not teardown.valid_proof(closed.get("proof"), cid)):
+        return False
+    active = next((e for e in reversed(table)
+                   if e.get("lease") == ident and e.get("state") == "active"), None)
+    if (not active or active.get("mode") != "pilot"
+            or lease._owner_of(active) != lease._owner_of(closed)
+            or active.get("cid") != cid):
+        return False
+    if teardown._inspected(env, cid) is not False:
+        return False
+    return lease.latest(lease.events(root)).get(ident) == closed
+
+
 def check_once(root, worker, *, storage_conf, graphroot, env=None,
                min_free=None, reserve=None,
                rss_limit=RSS_LIMIT, wall_seconds=DEFAULT_WALL_SECONDS,
@@ -661,6 +690,21 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
         bound = bound_from_lease(root, worker, pinned)
         if bound["state"] == "unsupported":
             raise GuardExceeded("unsupported_lease")
+        if (namespace_ok and bound["state"] == "released"
+                and released_pilot_proof(root, worker, bound.get("cid"), pinned)):
+            reason = "lease_released_before_observation"
+            # Record a neutral observation, not a successful assembly and
+            # not a readiness grant. The next ordinary supervisor tick
+            # observes any active workers or advertises clean idle readiness.
+            append_evidence(root, _evidence(
+                root, worker, reason=reason, result="released", bound=bound,
+                observations={"fresh_exact_cid_absence": True},
+                action=action, rss_limit=rss_limit))
+            return {"schema": SCHEMA, "result": "released", "reason": reason,
+                    "worker": str(worker), "cid": bound["cid"],
+                    "lease_state": "released", "enforcement": "userspace_observed",
+                    "kernel_enforcement": False}
+
         start = bound.get("durable_start")
         if start is None:
             raise GuardExceeded("invalid_lease")

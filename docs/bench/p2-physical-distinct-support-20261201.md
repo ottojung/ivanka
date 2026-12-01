@@ -79,3 +79,79 @@ operator evidence locators, not published sequence data.
 
 Next: preserve the exact-source P1 continuation and use these stage
 categories for later physical diagnosis. No P0 reopening or P3 work.
+
+## Full-cohort extension, 18:54 UTC
+
+The same distinct-support diagnostic was extended from the adverse
+20-case panel to all 198 archived alpha.7 physical cases and every
+available original paired observation. For each original arm, the
+readback reverified the sidecar, selected final MAX, source image,
+read witness, depth table and previously reported metrics. The
+archived alpha.7 source binding was verified independently. Exact
+identical finals reused original verified depth; changed finals
+were recomputed using the pinned module and checked against the
+earlier scalar results. No assembly was executed.
+
+| Original comparison | Comparable | More distinct supported keys | Equal | Fewer | Sum of distinct-key differences |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ivanka | 197 | 13 | 184 | 0 | +2867 |
+| IVA | 197 | 50 | 132 | 15 | +2787 |
+| ABySS | 105 | 18 | 82 | 5 | +10264 |
+| Haploflow | 171 | 56 | 105 | 10 | +8111 |
+| MEGAHIT | 187 | 46 | 123 | 18 | +14026 |
+| SPAdes | 129 | 35 | 74 | 20 | +9010 |
+| Velvet | 157 | 39 | 111 | 7 | +29197 |
+
+In 149 of 197 cases, alpha.7 had at least as many distinct
+supported 31-mer keys as every available rival. Forty-eight cases
+had a deficit against at least one rival. Across the paired
+comparisons, eight negative supported-base deltas became
+nonnegative distinct-key deltas. The largest adverse key deltas
+were R173 (-1250), R110 (-408), R128 (-316), R043 (-279)
+and R123 (-261). This does not establish identity, long-range
+phase or biological completeness; the primary alignment gates
+remain unchanged. R176 is still unavailable for this analysis,
+not a zero measurement. Do not reopen P0 or optimize R098.
+
+Private evidence and executable audit:
+- /workspace/p2-full-distinct-support-20261201T1853Z/audit.json
+  SHA256 f97378d4036b0410243a46ad9f2131b8722a56655dcd64cde8578f96db046e26
+- /workspace/p2-full-distinct-support-20261201T1853Z/audit.py
+
+These measurements describe alpha.7, not the current champion.
+
+## Rival-only key stage attribution, 20:34 UTC
+
+For each of the 48 archived alpha.7 cases with fewer distinct supported
+31-mer keys than at least one original rival, choose the rival with the
+largest negative key-count delta (deterministic tie-break). Subtract the
+alpha.7 final supported-key set from that rival's set. Test membership
+of these rival-only keys in the union of read-supported keys across
+alpha.7's retained unstitched contigs and, independently, its stitched
+contigs. Stage files are bound by SHA256 to their archived case evidence.
+This is read-only diagnosis of historical alpha.7, not a measurement of
+the current champion.
+
+Across cases there are 7,348 rival-only keys absent from the final set.
+Both raw-stage unions contain 3,054 (41.6%); 4,294 (58.4%) are absent
+from both measured stages. In 28 cases at least one such key is present;
+in four (R031, R063, R066, R081) all are present. These counts sum
+case-local distinct sets, not globally unique sequence identities.
+
+| Case | Rival-only keys | Present in unstitched union | Absent |
+| --- | ---: | ---: | ---: |
+| R173 | 1319 | 84 | 1235 |
+| R110 | 658 | 246 | 412 |
+| R128 | 481 | 148 | 333 |
+
+Large raw supported-length counts can therefore coexist with substantial
+missing distinct sequence. The two categories suggest different lines
+of diagnosis: evidence already retained but absent in final output,
+versus sequence not retained at either measured stage. Neither implies
+that the rival's sequence is true, that the keys form a contiguous or
+phased path, or that concatenating fragments is legitimate. Preserve
+all primary alignment gates; do not change frozen MiCall or use rival
+sequences as assembly input. No physical reruns or P0 reopening.
+
+Private evidence: /workspace/p2-distinct-deficit-stage-union-20261201T2033Z/audit.json
+SHA256 e172e53574b0111c36a0c6efea9942775a2a70a7357dd50f7cb748f26350289f.

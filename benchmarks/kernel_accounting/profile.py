@@ -5,6 +5,7 @@ must reserve memory for it in the global balancer before launching. It is
 intentionally independent of assembler identity.
 """
 from dataclasses import dataclass
+import os
 
 
 @dataclass(frozen=True)
@@ -23,9 +24,16 @@ class ResourceProfile:
         """Set and verify controls before ANY container enters the group."""
         if (group / "cgroup.events").read_text().splitlines().count("populated 0") != 1:
             raise ValueError("resource profile requires an empty cgroup")
+        # The memory controller stores whole kernel pages. Reserve the
+        # requested byte budget but program the exact lower page-aligned
+        # ceiling, so the effective limit cannot exceed the promise.
+        page = os.sysconf("SC_PAGE_SIZE")
+        memory_max = self.memory_bytes // page * page
+        if memory_max < page:
+            raise ValueError("resource memory ceiling is smaller than one page")
         controls = {
             "cpu.max": f"{self.threads * 100000} 100000",
-            "memory.max": str(self.memory_bytes),
+            "memory.max": str(memory_max),
             "cpu.idle": str(int(self.background)),
             "io.weight": "default 10" if self.background else "default 100",
         }

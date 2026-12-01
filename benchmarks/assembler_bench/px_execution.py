@@ -549,6 +549,18 @@ def main():
     if args.check_admission and not args.check_ready:
         parser.error("--check-admission requires --check-ready")
     if args.check_ready:
+        if args.parallel:
+            from fail_closed_guard import resource_pool
+            from fail_closed_guard.errors import GuardExceeded
+            try:
+                budget, _ = resource_pool.read_budget(args.root)
+                if not budget.background_slots:
+                    return 1
+                from .exploratory_runtime.pilot import RAM_LIMIT
+                if budget.arm_memory_bytes != RAM_LIMIT:
+                    return 1
+            except (OSError, ValueError, GuardExceeded):
+                return 1
         data = exploratory_policy.checked(args.registry)
         baseline = checked_baseline(args.root, data)
         if baseline is None:

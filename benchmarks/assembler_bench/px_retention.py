@@ -141,7 +141,7 @@ def _observed_dead(root, cid):
         return False
 
 
-def retire_finished_arm(root, arm, receipt, report):
+def retire_finished_arm(root, arm, receipt, report, *, parallel=False):
     """Use common terminal retirement only with current guarded-launcher proof."""
     root = Path(root).resolve()
     cid = report.get("retention_container_id")
@@ -157,7 +157,7 @@ def retire_finished_arm(root, arm, receipt, report):
         return None
     with (root / ".global-worker.lock").open("a+") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, (fcntl.LOCK_SH if parallel else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         except BlockingIOError:
             return None
         if not _observed_dead(root, cid):
@@ -195,7 +195,7 @@ def retire_finished_arm(root, arm, receipt, report):
                                source_hashes=source)
 
 
-def retire_published_remap(root, arm, attempt, receipt):
+def retire_published_remap(root, arm, attempt, receipt, *, parallel=False):
     """Retire scratch only from a verified, published successful remap arm."""
     from . import remap_runner
     root, attempt = Path(root).resolve(), Path(attempt)
@@ -234,7 +234,7 @@ def retire_published_remap(root, arm, attempt, receipt):
         return None
     with (root / ".global-worker.lock").open("a+") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, (fcntl.LOCK_SH if parallel else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         except BlockingIOError:
             return None
         if not _observed_dead(root, cid):

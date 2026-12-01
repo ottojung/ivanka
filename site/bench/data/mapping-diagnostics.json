@@ -35,6 +35,22 @@
       "suggested_direction": "lower",
       "unit": "fraction"
     },
+    "covered_alignment_score": {
+      "denominator": "Same alignment units as the underlying cohort.",
+      "description": "Historical final MAX alignment after MiCall's 100\u00d7 clinical masking; secondary diagnostic.",
+      "label": "Coverage-filtered MiCall alignment",
+      "stage": "Final MiCall (coverage-filtered)",
+      "suggested_direction": "higher",
+      "unit": "alignment points"
+    },
+    "covered_final_acgt_bases": {
+      "denominator": "Sum across matched whole-seed MAX rows.",
+      "description": "Count of unambiguous calls surviving the 100\u00d7 cutoff.",
+      "label": "100\u00d7-filtered final called bases",
+      "stage": "Final MiCall coverage",
+      "suggested_direction": "higher",
+      "unit": "bases"
+    },
     "deleted_reference_bases": {
       "denominator": "Count of CIGAR D reference bases.",
       "description": "Reference-consuming deletions in primary alignments, from CIGAR D. A deletion is not automatically a sequencing or assembler error.",
@@ -619,6 +635,22 @@
       "suggested_direction": "lower",
       "unit": "nt"
     },
+    "low_coverage_acgt_bases": {
+      "denominator": "Paired whole-seed MAX reports; not an independent read-depth measurement.",
+      "description": "Unfiltered A/C/G/T count minus 100\u00d7-filtered A/C/G/T count. Includes masked or trimmed calls, not ambiguous symbols or X.",
+      "label": "Called bases suppressed by 100\u00d7 cutoff",
+      "stage": "Final MiCall coverage",
+      "suggested_direction": "lower",
+      "unit": "bases"
+    },
+    "low_coverage_acgt_fraction": {
+      "denominator": "Suppressed calls / unfiltered A/C/G/T calls; unavailable for zero denominator.",
+      "description": "Fraction of unambiguous unfiltered calls suppressed by the 100\u00d7 cutoff.",
+      "label": "Fraction of called bases suppressed by 100\u00d7 cutoff",
+      "stage": "Final MiCall coverage",
+      "suggested_direction": "lower",
+      "unit": "fraction"
+    },
     "mapped_fragments": {
       "denominator": "The single remap-fragments entry; missing summary is unavailable.",
       "description": "Count from the remap-fragments row of remap_counts.csv. This counts mapped original QNAME pairs, not mapped SAM records.",
@@ -923,6 +955,14 @@
       "suggested_direction": "higher",
       "unit": "read-depth sum"
     },
+    "uncovered_final_acgt_bases": {
+      "denominator": "Sum across whole-seed rows; not distinct genomic positions.",
+      "description": "Count of unambiguous A/C/G/T calls in whole-seed final MAX with minimum depth one.",
+      "label": "Unfiltered final called bases",
+      "stage": "Final MiCall coverage",
+      "suggested_direction": "higher",
+      "unit": "bases"
+    },
     "unique_aligned_fragments": {
       "denominator": "One validated summary row; counts distinct original fragments, not placements.",
       "description": "The unique_aligned_fragments field from the single summary row in unique_aligned_fragments.csv: original pairs with accepted Q15 placement.",
@@ -1068,13 +1108,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -1148,6 +1195,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -1186,6 +1235,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -1312,13 +1362,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -1392,6 +1449,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -1430,6 +1489,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -1556,13 +1616,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -1636,6 +1703,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -1674,6 +1743,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -1800,13 +1870,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -1880,6 +1957,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -1918,6 +1997,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -2044,13 +2124,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -2124,6 +2211,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -2162,6 +2251,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -2288,13 +2378,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -2368,6 +2465,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -2406,6 +2505,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -2532,13 +2632,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -2612,6 +2719,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -2650,6 +2759,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -2776,13 +2886,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -2856,6 +2973,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -2894,6 +3013,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -3020,13 +3140,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -3100,6 +3227,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -3138,6 +3267,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -3264,13 +3394,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -3344,6 +3481,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -3382,6 +3521,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -3508,13 +3648,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -3588,6 +3735,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -3626,6 +3775,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -3752,13 +3902,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -3832,6 +3989,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -3870,6 +4029,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -3996,13 +4156,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -4076,6 +4243,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -4114,6 +4283,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -4240,13 +4410,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -4320,6 +4497,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -4358,6 +4537,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -4484,13 +4664,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -4564,6 +4751,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -4602,6 +4791,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -4728,13 +4918,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -4808,6 +5005,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -4846,6 +5045,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -4972,13 +5172,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -5052,6 +5259,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -5090,6 +5299,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }
@@ -5216,13 +5426,20 @@
         "kernel_memory_pressure_some_seconds",
         "kernel_memory_pressure_full_seconds",
         "kernel_io_pressure_some_seconds",
-        "kernel_io_pressure_full_seconds"
+        "kernel_io_pressure_full_seconds",
+        "covered_alignment_score",
+        "uncovered_final_acgt_bases",
+        "covered_final_acgt_bases",
+        "low_coverage_acgt_bases",
+        "low_coverage_acgt_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
         "average_concordance": null,
         "average_read_depth": null,
         "clipped_read_fraction": null,
+        "covered_alignment_score": null,
+        "covered_final_acgt_bases": null,
         "deleted_reference_bases": null,
         "duplicates": null,
         "exact_coverage_breadth_ge_1": null,
@@ -5296,6 +5513,8 @@
         "kernel_user_cpu_seconds": null,
         "left_clip_events": null,
         "left_clipped_bases": null,
+        "low_coverage_acgt_bases": null,
+        "low_coverage_acgt_fraction": null,
         "mapped_fragments": null,
         "mapq_unknown": null,
         "mapq_zero": null,
@@ -5334,6 +5553,7 @@
         "stitched_contig_count": null,
         "supplementary": null,
         "total_read_depth": null,
+        "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
         "unstitched_contig_count": null
       }

@@ -1,0 +1,199 @@
+"""Join same-image guarded synthetic attempts to immutable original rivals.
+
+A partial campaign is resumable from its explicitly missing case IDs. Never
+choose among duplicate measurements or mix experimental source/image versions.
+No container, source or original-result mutation occurs in this readback.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+
+from .gate import summarize_gate
+from .gate_metrics import RAM_ORIGIN
+from .micall_dominant import MULTITRUTH_SCORE_ORIGIN, evaluate_final_alignment
+from .p1_full464_controller import (
+    DEFAULT_DATA, DEFAULT_FROZEN, ORIGINAL_IVANKA_IMAGE, PINS,
+    assemble_row, assert_reference_blind, input_fingerprint,
+    load_frozen, sha256, verify_case_hashes,
+)
+from .p1_synthetic_cohort import terminal_cid
+
+DEFAULT_RESOURCES = "/workspace/micall-frozen-seven-20261117/phase-resources"
+
+
+def read(path):
+    return json.loads(Path(path).read_text())
+
+
+def validate_batch(root, source, image, known, frozen_hash):
+    """Read only the explicit manifest and append-only terminal result rows."""
+    root = Path(root)
+    prepared = root / "prepared_manifest.json"
+    manifest = read(prepared)
+    selected = manifest["explicit_case_list"]
+    if (manifest["candidate_source_commit"] != source
+            or manifest["candidate_image"] != image
+            or manifest["candidate_image_contract"]["image_digest"] != image
+            or manifest["truth_used_at_assembly_time"] is not False
+            or not manifest["shared_px_boundary"]["shared"]
+            or not selected or len(set(selected)) != len(selected)
+            or not set(selected) <= set(known)):
+        raise ValueError("batch manifest source/image/roster differs")
+    rows = [json.loads(line) for line in (root / "results.jsonl").read_text().splitlines()
+            if line.strip()]
+    observed = [row["case_id"] for row in rows]
+    if len(set(observed)) != len(observed) or observed != selected[:len(observed)]:
+        raise ValueError("batch rows differ from planned prefix")
+    summary_path = root / "summary.json"
+    if summary_path.is_file():
+        summary = read(summary_path)
+        if (summary["prepared_manifest_sha256"] != sha256(prepared)
+                or summary["frozen_results_sha256"] != frozen_hash
+                or summary["cases_completed"] != observed):
+            raise ValueError("batch summary differs from receipt rows")
+    return rows
+
+
+def verify_row(root, row, source, image, data, hashes):
+    """Independently prove the case identity, teardown, and actual score."""
+    name = row["case_id"]
+    folder = Path(root) / name
+    case_dir = Path(data) / name
+    result = row["result"]
+    if (read(folder / "case.json") != row
+            or row["candidate_source_commit"] != source
+            or row["candidate_image"] != image or result["sha256"] != image
+            or result["truth_used_at_assembly_time"] is not False
+            or row["case_hashes"] != hashes
+            or row["input_sha256"] != input_fingerprint(hashes)):
+        raise ValueError(f"{name}: case receipt source or input differs")
+    terminal_cid(row)
+    manifest = read(case_dir / "manifest.json")
+    if manifest["sha256"] != hashes:
+        raise ValueError(f"{name}: case manifest differs")
+    verify_case_hashes(case_dir, hashes)
+    source_hashes = result["source_hashes"]
+    if (source_hashes["image_id"] != image
+            or any(source_hashes.get(k) != v for k, v in hashes.items())):
+        raise ValueError(f"{name}: source binding differs")
+    if not {"argv.json", "podman.log"} <= set(source_hashes):
+        raise ValueError(f"{name}: missing command/log evidence")
+    for key in ("argv.json", "podman.log", "timing.json", "bad_cycles.csv"):
+        if key in source_hashes and sha256(folder / key) != source_hashes[key]:
+            raise ValueError(f"{name}: {key} hash differs")
+    if result["argv"] != read(folder / "argv.json"):
+        raise ValueError(f"{name}: assembly argv differs")
+    assert_reference_blind(result["argv"])
+    if image not in result["argv"]:
+        raise ValueError(f"{name}: assembly argv image differs")
+    sealed = folder / "terminal_evidence.json"
+    if sealed.exists():
+        receipt = read(sealed)
+        if ((folder / "terminal_evidence.json.sha256").read_text().strip() != sha256(sealed)
+                or receipt["candidate"] != result or receipt["guard"] != row["guard"]
+                or receipt["case_sha256"] != sha256(folder / "case.json")):
+            raise ValueError(f"{name}: sealed evidence differs")
+    if result["status"] == "success":
+        if (row["guard"]["status"] != "completed"
+                or result["container_dead"] is not True
+                or result["score_origin"] != MULTITRUTH_SCORE_ORIGIN):
+            raise ValueError(f"{name}: invalid successful terminal")
+        measured = evaluate_final_alignment(
+            manifest, case_dir / manifest["hidden_truth_file"], folder)
+        if (measured["score"] != result["score"]
+                or measured["source"]["per_truth"] != result["per_truth"]
+                or measured["source"]["conseq_csv_sha256"]
+                != result["final_dominant"]["conseq_csv_sha256"]):
+            raise ValueError(f"{name}: final MAX score differs")
+    elif result["status"] != "failed" or result["score"] is not None or not result.get("error"):
+        raise ValueError(f"{name}: invalid failure receipt")
+    # Older guarded pilot receipts recorded both matching samples without
+    # the newer explicit origin. Derive it only from the exact same scope.
+    guard = row["guard"]
+    peak = guard.get("peak_rss")
+    comparable = (guard["status"] == "completed" and type(peak) is int and peak > 0
+                  and result.get("peak_sampled_rss_bytes") == peak
+                  and result.get("rss_sample_scope") == guard.get("rss_sample_scope")
+                  == "whole_container_process_tree")
+    if result.get("ram_origin") == RAM_ORIGIN and not comparable:
+        raise ValueError(f"{name}: claimed RAM origin differs from guard")
+    return {**result, **({"ram_origin": RAM_ORIGIN} if comparable else {})}
+
+
+def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
+            resources=None, evaluate=True):
+    """Return one same-image observed matrix and its missing cases."""
+    if (not re.fullmatch(r"[0-9a-f]{40}", source)
+            or not re.fullmatch(r"[0-9a-f]{64}", image)
+            or image == ORIGINAL_IVANKA_IMAGE):
+        raise ValueError("exact non-frozen candidate source/image required")
+    data = Path(data)
+    cohort_path = data / "cohort.json"
+    if sha256(cohort_path) != PINS["cohort.json"]:
+        raise ValueError("cohort hash differs")
+    cohort = read(cohort_path)
+    known = {row["id"]: row["sha256"] for row in cohort["cases"]}
+    if len(known) != 464:
+        raise ValueError("464 canonical cases required")
+    original, frozen_hash = load_frozen(frozen, PINS["phase-synthetic464/results.jsonl"], known)
+    matrix = {}
+    for root in batches:
+        for row in validate_batch(root, source, image, known, frozen_hash):
+            name = row["case_id"]
+            if name in matrix:
+                raise ValueError(f"{name}: duplicate same-image measurement")
+            candidate = verify_row(root, row, source, image, data, known[name])
+            control = original[name]
+            matrix[name] = assemble_row(
+                name, candidate, control, frozen_hash, known[name],
+                control["truth_validation"], control["family"], source, image)
+    remaining = sorted(set(known) - set(matrix))
+    records = [matrix[n] for n in sorted(matrix)]
+    summary = {
+        "schema": "ivanka.p1.guarded-synthetic-readback.v1",
+        "candidate_source_commit": source, "candidate_image": image,
+        "cohort_sha256": PINS["cohort.json"], "frozen_results_sha256": frozen_hash,
+        "attempted": len(records), "successful": sum(
+            r["results"]["ivanka"]["status"] == "success" for r in records),
+        "remaining": remaining, "all_attempted": not remaining,
+        "release_qualified": False,
+    }
+    if not remaining and evaluate:
+        if resources is None:
+            from assembler_bench.resource_peak import load
+            resources = load(Path(DEFAULT_RESOURCES))
+        summary["synthetic_gate"] = summarize_gate(
+            records, resources=resources, cohorts=("synthetic",))
+    return records, summary
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", required=True)
+    parser.add_argument("--image", required=True)
+    parser.add_argument("--batch", action="append", default=[])
+    parser.add_argument("--data", default=DEFAULT_DATA)
+    parser.add_argument("--frozen", default=DEFAULT_FROZEN)
+    parser.add_argument("--resources", default=DEFAULT_RESOURCES)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    resources = None
+    if args.resources:
+        from assembler_bench.resource_peak import load
+        resources = load(Path(args.resources))
+    records, summary = collect(args.batch, args.source, args.image,
+                               data=args.data, frozen=args.frozen, resources=resources)
+    args.out.mkdir(parents=True, exist_ok=False)
+    with (args.out / "matrix.jsonl").open("x") as handle:
+        for row in records:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+    with (args.out / "summary.json").open("x") as handle:
+        json.dump(summary, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    print("P1 same-image attempts", summary["attempted"], "remaining", len(summary["remaining"]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

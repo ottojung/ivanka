@@ -14,7 +14,7 @@ release, tool admission or product status.
 
 For a comparable pair of assemblers A and B, and sample i:
 
-- **Final MiCall alignment:** `p_i = alignment(A,i) − alignment(B,i)`.
+- **Final MiCall alignment:** `p_i = alignment(A,i) − alignment(B,i)`. As of the founder decision of 2026-12-01, alignment uses coverage-unfiltered final MAX consensus, with coverage-filtered alignment retained as a separate diagnostic. Do not mix definitions in a paired comparison.
 - **MiCall runtime:** `p_i = runtime(B,i) − runtime(A,i)`; smaller is
   explicitly preferred.
 - **Any diagnostic:** `p_i = metric(A,i) − metric(B,i)` for a chosen

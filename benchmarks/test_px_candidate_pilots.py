@@ -105,6 +105,26 @@ class PilotEvidenceTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), original)
         self.assertEqual(self.verify(name=NAME), result)
 
+    def test_durable_name_survives_event_rotation(self):
+        self.state["container_name"] = NAME
+        sched._atomic_json(self.run, self.state)
+        self.record["run_receipt_sha256"] = sched.sha256_file(self.run)
+        sched._atomic_json(self.path, self.record)
+        self.events.unlink()
+        result = self.verify()
+        self.assertEqual(result["container_name"], NAME)
+        self.assertEqual(result["argv_sha256"], self.state["argv_sha256"])
+        with self.assertRaisesRegex(ValueError, "explicit name differs"):
+            self.verify(name="px-savage-denovo-" + "0"*16)
+
+    def test_durable_name_still_requires_exact_command_digest(self):
+        self.state["container_name"] = "px-savage-denovo-" + "0"*16
+        sched._atomic_json(self.run, self.state)
+        self.record["run_receipt_sha256"] = sched.sha256_file(self.run)
+        sched._atomic_json(self.path, self.record)
+        with self.assertRaisesRegex(ValueError, "guarded argv"):
+            self.verify()
+
     def test_wrong_command_or_input_or_output_refused(self):
         with self.assertRaisesRegex(ValueError, "guarded argv"):
             self.verify(name="px-savage-denovo-"+"0"*16)

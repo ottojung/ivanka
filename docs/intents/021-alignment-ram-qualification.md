@@ -20,9 +20,9 @@ old and new score origins. Preserve all previous immutable receipts and
 derive versioned, digest-bound offline rescores when available. Missing
 verified uncovered output is unavailable, not a zero score or assembler
 failure. Verified empty uncovered output may score zero under the same
-scoring rules. This change does not reopen P0 for work ordering or relax
-the per-case, individual-truth, dominance, RAM or reference-blindness
-requirements. See Antonina issue `Sjzr8cwpuaMbbqRWwivgwN-safer` for
+scoring rules. The later founder override below reopens P0 for work ordering;
+the per-case, individual-truth, dominance, RAM and reference-blindness
+requirements remain unchanged. See Antonina issue `Sjzr8cwpuaMbbqRWwivgwN-safer` for
 implementation and migration status. For every rival, using all valid paired alignment observations and RAM observations only from
 samples with comparable RAM measurements for all seven roster members, require strict signed-power dominance
 for every real r >= 0: Psi(Q_I - Q_A, r) > 0 and Psi(R_A - R_I, r) > 0.
@@ -53,9 +53,14 @@ prioritize recovering, rerunning or filling missing measurements in P0–P2.
 Incomplete RAM rows cannot numerically fail either RAM floor or RAM dominance.
 Use all complete RAM rows and all existing comparable alignment evidence;
 capture RAM normally in new Ivanka runs. Do not optimize R098 or other
-incomplete RAM rows in P0–P2. Founder directs P0 treated as passed for
-work-order purposes and P1 next; this is not a fabricated same-image
-198-case release proof. P2 follows P1, then P3; PX backfills in parallel.
+incomplete RAM rows in P0–P2. **Founder override, 2026-12-01 23:01 UTC:** P0 is reopened and is the
+current target, because the new uncovered metric may invalidate the earlier
+scheduling pass. Diagnose physical failures and the fragility of the metric
+before launching new P1/P2 work. Preserve ongoing executions and existing
+measurements. Do not silently alter Q, dominance, floors or the RAM rules:
+propose alternative metrics with comparative evidence for explicit founder
+approval. P1 follows a demonstrated P0 pass, then P2 and P3; PX backfills
+in parallel from spare capacity.
 A numerical phase pass means all available checks passed, not proof of
 dominance on unobserved pairs. Numerical pass and completeness are separate; full release qualification
 requires both, plus the remaining binding intents. P2 preserves P0/P1.

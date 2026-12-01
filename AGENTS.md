@@ -85,6 +85,12 @@ descriptions of what the existing qualifying image already implements:
   Keep existing timing instrumentation, collection and publication unchanged;
   timing is diagnostic only, never a qualification or optimization objective.
   Preserve safety timeouts. Never change MiCall. Investigate asymptotic bounds later.
+  Collect the new [prospective kernel resource metrics](docs/bench/kernel-accounting.md)
+  for every newly executed sample and every assembler. Never rerun an already
+  analyzed sample solely to fill these metrics; absent historical fields stay
+  absent. The new metrics are additional diagnostics, not new acceptance inputs.
+  Use the shared collector before workload execution in every new benchmark
+  launcher, including source-pinned ports; do not modify frozen MiCall.
 - **[Intent 007: independent, cohort-driven Assembler Bench](docs/intents/007-assembler-bench.md).**
   Assembler Bench is a **separate benchmark application**, currently hosted
   under `/bench/`, not an Ivanka product dashboard. Each cohort declares its

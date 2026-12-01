@@ -493,6 +493,12 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
             deadline = time.time() + 30
             while proc_handle.poll() is None and time.time() < deadline:
                 time.sleep(0.05)
+    from benchmarks.kernel_accounting import finish_spawn
+    kernel_accounting = finish_spawn(proc_handle)
+    if kernel_accounting is not None:
+        state["kernel_accounting"] = kernel_accounting
+        if isinstance(state.get("resource"), dict):
+            state["resource"]["kernel_accounting"] = kernel_accounting
     state["launcher_exited"] = (proc_handle is None
                                 or proc_handle.poll() is not None)
     if not state["launcher_exited"]:
@@ -517,6 +523,7 @@ def _spawn_plan(plan, cidfile, env, stdout, stderr, guard_root):
     """Real Podman spawn of the exact frozen non-de-novo argv."""
     argv = pinned_plan_argv(plan, cidfile)
     with stdout.open("xb") as out, stderr.open("xb") as err:
-        return subprocess.Popen(argv, cwd=str(Path(guard_root).resolve()),
+        from benchmarks.kernel_accounting import measured_spawn
+        return measured_spawn(argv, cwd=str(Path(guard_root).resolve()),
                                 env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=err, start_new_session=True)

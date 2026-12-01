@@ -49,9 +49,12 @@ def attempt(case_dir, output_dir, name, image, manifest, timeout=1800):
               "score_origin": "assembler_fasta_diagnostic_v1",
               "timing_origin": "standalone_container_wall_v1",
               "seconds": None, "argv": argv, "output": str(fasta)}
+    from benchmarks.kernel_accounting import Attempt
+    accounting = Attempt(argv)
     try:
-        result = subprocess.run(argv, capture_output=True, text=True,
+        result = subprocess.run(accounting.argv, capture_output=True, text=True,
                                 timeout=timeout, check=False)
+        record["kernel_accounting"] = accounting.finish()
         # Hidden-truth evaluation is a benchmark operation and must never
         # be charged as assembler runtime or depend on the reported tool.
         record["seconds"] = round(time.monotonic() - start, 6)
@@ -70,6 +73,8 @@ def attempt(case_dir, output_dir, name, image, manifest, timeout=1800):
                                else "successful exit without FASTA")
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         record["error"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        record["kernel_accounting"] = accounting.finish()
     if record["seconds"] is None:
         record["seconds"] = round(time.monotonic() - start, 6)
     record["total_wall_seconds"] = round(time.monotonic() - start, 6)

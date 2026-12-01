@@ -6,6 +6,7 @@ from pathlib import Path
 from .sam_metrics import public_diagnostics
 from .metric_explanations import INFO
 from .metric_catalog_exact import catalog as exact_catalog
+from .metric_catalog_kernel import catalog as kernel_catalog
 from .metric_catalog_micall import catalog as micall_catalog
 from .px_ram_semantics import LAUNCHER_DIAGNOSTIC
 
@@ -49,6 +50,7 @@ CATALOG[LAUNCHER_DIAGNOSTIC] = (
 CATALOG.update({key: value for key, value in micall_catalog().items()
                 if key not in CATALOG})
 CATALOG.update(exact_catalog())
+CATALOG.update(kernel_catalog())
 
 
 def checked_snapshot(source, public):

@@ -242,6 +242,8 @@ def run_guarded(registry, baseline, arm, case, output_dir, operate,
             and sched.SHA256.fullmatch(cleanup.get("pilot_container_id") or "")):
         report["retention_container_id"] = cleanup["pilot_container_id"]
     report["peak_rss"] = state.get("peak_rss")
+    if state.get("kernel_accounting") is not None:
+        report["kernel_accounting"] = state["kernel_accounting"]
     # Only a complete, bound whole-container attestation may travel into the
     # immutable receipt. Legacy or partial labels stay unattested and keep the
     # established publication semantics for older arms.

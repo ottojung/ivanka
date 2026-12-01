@@ -319,7 +319,8 @@ REVIEWED_GUARD_DIGESTS = {
 # or scorer. Bind the resource admission and kernel profile alongside it.
 PARALLEL_GUARD_HEAD = "143452039530ed0e4058397899146cec9c54ee30"
 PARALLEL_GUARD_DIGESTS = {
-    'fail_closed_guard/p1_harness.py': 'e981a826f5432cfb72adbd8ccd9976a79cc81af65cfcff95c793ab1ea026de86',
+    'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
+    'fail_closed_guard/p1_harness.py': '9a5ea71d0c3ae4945b6191ba12ffab9b1f6722487e4a56cae1abc3f49c0a231c',
     'fail_closed_guard/resource_pool.py': '504ccec68c983d37c34280c82a68713759d908ad9319905a81c06ab8cbc39ac4',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
     'kernel_accounting/profile.py': 'f2299332feaa3682e8144c8d7351471f66e6a5a5d8d2a98b383c43ffe6356fd4',
@@ -1047,6 +1048,21 @@ SLOT_BINDING_KEYS = ("source_commit", "image", "cases_sha256", "owner",
                      "evidence_root")
 
 
+def parallel_slot_path(slot, *, auth_root=None):
+    """Each parallel campaign has its own immutable operator grant.
+
+    The consumption ledger remains global; this does not permit replay by
+    changing the grant filename or the campaign evidence directory.
+    """
+    if not isinstance(slot, str) or not slot or slot == PENDING_SLOT:
+        raise ValueError("parallel campaign needs an explicit slot identity")
+    root = Path(auth_root or SLOT_AUTH_ROOT)
+    directory = root / "parallel-grants"
+    if root.is_symlink() or directory.is_symlink():
+        raise ValueError("parallel operator grant root is a symlink")
+    return directory / (hashlib.sha256(slot.encode()).hexdigest() + ".json")
+
+
 def verify_operator_slot(slot, *, path=SLOT_AUTH_PATH, wall=None, **bindings):
     """Require an exact, currently-valid slot bound to this specific arm.
 
@@ -1530,6 +1546,8 @@ def parallel_contract(args):
     if type(priority) is not int or priority not in CORE:
         raise ValueError("parallel core priority must be P0, P1 or P2")
     budget, digest = resource_pool.read_budget(args.lease_root)
+    if budget.arm_memory_bytes != MEMORY_BYTES:
+        raise ValueError("parallel budget differs from fixed core container memory")
     profile = ResourceProfile(budget.threads, budget.arm_memory_bytes)
     return {"priority": priority, "budget_sha256": digest, "profile": asdict(profile)}
 
@@ -1618,6 +1636,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     p1_synthetic_cohort.verify_full_roster(
         cases_manifest, Path(args.data) / "cohort.json", PINS["cohort.json"])
     parallel = parallel_contract(args)
+    grant_path = (SLOT_AUTH_PATH if parallel is None
+                  else parallel_slot_path(args.slot))
     guard_pins = verify_guard_source_pins(parallel=parallel is not None)
     admission_pins = verify_copy_overlay_admission_pins()
     store = verify_px_store_binding(
@@ -1672,7 +1692,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         "paths": {
             "lock": str(args.lock), "stop": str(args.stop),
             "lease_root": str(args.lease_root), "disk_path": str(args.disk_path),
-            "evidence_root": str(args.out), "slot_auth": str(SLOT_AUTH_PATH),
+            "evidence_root": str(args.out), "slot_auth": str(grant_path),
         },
         "owner": owner,
         "explicit_case_list": list(requested),
@@ -1787,7 +1807,8 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
     # actually observed, never to a placeholder or an invented digest.
     bindings["image"] = manifest["candidate_image_contract"].get(
         "image_digest", manifest["candidate_image"])
-    slot = verify_operator_slot(args.slot, wall=wall, **bindings)
+    grant_path = Path(manifest["paths"]["slot_auth"])
+    slot = verify_operator_slot(args.slot, path=grant_path, wall=wall, **bindings)
     if not args.armed:
         raise ValueError("--armed required to spawn; source-only until slot granted")
     if not manifest.get("shared_px_boundary", {}).get("shared"):
@@ -1824,7 +1845,7 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
     for case_id in manifest["explicit_case_list"]:
         # Re-check expiry AND exact target binding before EVERY arm; a slot
         # that expired or was re-targeted mid-run cannot authorize this case.
-        verify_operator_slot(args.slot, wall=wall, **bindings)
+        verify_operator_slot(args.slot, path=grant_path, wall=wall, **bindings)
         if parallel is not None and parallel_contract(args) != parallel:
             raise ValueError("parallel resource budget changed during core campaign")
         physical = case_id in physical_specs

@@ -687,7 +687,8 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
             raise GuardExceeded("teardown_unverified")
 
         stop.retire_stop(stop_path, proof, owner=owner, lease_root=lease_root,
-                         cid=cid)
+                         cid=cid, **({} if parallel_request is None else
+                                    {"lease_id": ident}))
         outcome["stop_retired_by"] = str(owner)
         outcome["lease"] = ident
         outcome["deadline_utc"] = deadline_utc

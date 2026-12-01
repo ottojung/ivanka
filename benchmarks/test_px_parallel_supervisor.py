@@ -16,7 +16,7 @@ class SupervisorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "state").mkdir()
-            budget = Budget(30, 30*GIB, 5*GIB, 2, 10, 5*GIB)
+            budget = Budget(30, 30*GIB, 5*GIB, 2, 10, 4_000_000_000)
             resource_pool.initialize(root, budget)
             arms = [{"tool_id": "opaque", "alias": f"PX-R{i:03d}",
                      "cohort": "physical"} for i in range(1, 6)]
@@ -61,7 +61,7 @@ class SupervisorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "state").mkdir()
-            resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 5*GIB))
+            resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4_000_000_000))
             arm = {"tool_id": "opaque", "alias": "PX-R001", "cohort": "physical"}
             supervisor = MagicMock()
             supervisor.root = root

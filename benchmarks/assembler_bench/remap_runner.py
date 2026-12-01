@@ -191,7 +191,7 @@ def isolate_reads(*, source_dir, r1_name, r2_name, r1_sha256, r2_sha256,
     return mount
 
 
-def plan_case(case: Case, manifest: str, *, stamp: str, token: str) -> dict:
+def plan_case(case: Case, manifest: str, *, stamp: str, token: str, threads=2) -> dict:
     """Build and validate the exact reference-based command; never launch it."""
     if not SHA64.fullmatch(manifest):
         raise ValueError("remap plan lacks the read-only cohort manifest")
@@ -213,7 +213,7 @@ def plan_case(case: Case, manifest: str, *, stamp: str, token: str) -> dict:
         storage_root=Path(case.storage_root),
         runroot=Path(case.runroot),
         name=case.name,
-        cpus=GUARD["cpu_allocation"],
+        cpus=threads,
         memory_bytes=GUARD["rss_limit_bytes"],
         timeout=GUARD["wall_seconds"] - 2,
         denovo=False,
@@ -234,7 +234,7 @@ def plan_case(case: Case, manifest: str, *, stamp: str, token: str) -> dict:
         "attempt_id": f"remap-{case.alias}-{stamp}-{token}",
         "argv": argv,
         "argv_sha256": launcher.sha256_bytes(json.dumps(argv, sort_keys=True).encode()),
-        "guard": dict(GUARD),
+        "guard": dict(GUARD, cpu_allocation=threads),
         "source": {
             "commit": SOURCE_COMMIT, "tree": SOURCE_TREE,
             "sample_py_sha256": SAMPLE_PY_SHA256,
@@ -353,6 +353,10 @@ def build_receipt(plan: dict, *, status: str, diagnostics: dict | None = None,
         raise ValueError("unknown remap attempt status")
     if plan.get("executed") is not False or plan.get("de_novo") is not False:
         raise ValueError("remap receipt requires a source-only reference-based plan")
+    bounds = dict(plan["guard"])
+    threads = bounds.get("cpu_allocation")
+    if type(threads) is not int or not 1 <= threads <= 32 or bounds != dict(GUARD, cpu_allocation=threads):
+        raise ValueError("remap guard bounds drift")
     values = dict(diagnostics or {})
     unavailable = sorted(set(NA_METRICS) | set(unavailable or ()))
     for key in NA_METRICS:
@@ -387,7 +391,7 @@ def build_receipt(plan: dict, *, status: str, diagnostics: dict | None = None,
         expected_guard = {
             "rss_limit_bytes": GUARD["rss_limit_bytes"],
             "wall_seconds": GUARD["wall_seconds"],
-            "cpu_allocation": GUARD["cpu_allocation"],
+            "cpu_allocation": threads,
         }
         for key, value in expected_guard.items():
             if guard_receipt.get(key) != value:
@@ -414,7 +418,7 @@ def build_receipt(plan: dict, *, status: str, diagnostics: dict | None = None,
         "de_novo": False,
         "invocation": INVOCATION,
         "argv_sha256": plan["argv_sha256"],
-        "guard_bounds": dict(GUARD),
+        "guard_bounds": bounds,
         "guard_receipt": dict(resource_record.get("guard_receipt") or {}),
         "source": dict(plan["source"]),
         "image": dict(plan["image"]),

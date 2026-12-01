@@ -280,7 +280,7 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
                      watchdog_path=None, watchdog_graphroot=None,
                      spawn=None, env=None, guard_root=GUARD_ROOT,
                      disk_path=WORKSPACE, clock=None,
-                     sleep=None, disk_usage=None, harness=None):
+                     sleep=None, disk_usage=None, harness=None, parallel_request=None):
     """Execute ONE case via the proven shared prospective guard.
 
     ``owner`` is the operator slot identity and ``stop_path`` the owner-bound
@@ -360,9 +360,10 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
             return True
         return watchdog_ready()
 
-    def do_spawn(cidfile, spawn_env):
+    def do_spawn(cidfile, spawn_env, *, resource_profile=None):
         actual = spawn or _spawn_plan
-        proc = actual(plan, Path(cidfile), spawn_env, stdout, stderr, guard_root)
+        extra = {} if resource_profile is None else {"resource_profile": resource_profile}
+        proc = actual(plan, Path(cidfile), spawn_env, stdout, stderr, guard_root, **extra)
         holder["proc"] = proc
         return proc
 
@@ -399,7 +400,8 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
         outcome = harness.run_prospective(
             owner=owner, lease_root=guard_root, stop_path=stop_path,
             disk_path=disk_path, spawn=do_spawn, env=guard_env,
-            lock=AuthoritativePilotLock(),
+            lock=AuthoritativePilotLock() if parallel_request is None else None,
+            parallel_request=parallel_request,
             watchdog_ready=(checked_ready
                             if watchdog_ready is not None else None),
             watchdog_path=watchdog_path, watchdog_graphroot=watchdog_graphroot,
@@ -519,11 +521,11 @@ def run_guarded_case(plan: dict, original_manifest: dict, *, output_dir, attempt
     return state
 
 
-def _spawn_plan(plan, cidfile, env, stdout, stderr, guard_root):
+def _spawn_plan(plan, cidfile, env, stdout, stderr, guard_root, *, resource_profile=None):
     """Real Podman spawn of the exact frozen non-de-novo argv."""
     argv = pinned_plan_argv(plan, cidfile)
     with stdout.open("xb") as out, stderr.open("xb") as err:
         from benchmarks.kernel_accounting import measured_spawn
-        return measured_spawn(argv, cwd=str(Path(guard_root).resolve()),
+        return measured_spawn(argv, resource_profile=resource_profile, cwd=str(Path(guard_root).resolve()),
                                 env=env, stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=err, start_new_session=True)

@@ -141,7 +141,7 @@ def resolve_image_id(image, *, inventory=None, storage_conf=None):
 
 
 def micall_argv(tool, image, case, output_dir, *, timeout=2400,
-                image_resolver=None):
+                image_resolver=None, threads=2):
     """Build the exact foreground Podman+MiCall argv for one case."""
     if tool not in exploratory_policy.EXPERIMENTAL:
         raise ValueError("unregistered PX explorer cannot be executed")
@@ -150,8 +150,10 @@ def micall_argv(tool, image, case, output_dir, *, timeout=2400,
     local_image = image_resolver(image) if image_resolver else image
     if not sched.SHA256.fullmatch(local_image or ""):
         raise ValueError("resolved image identity is not a 64-hex local ID")
+    if type(threads) is not int or threads <= 0:
+        raise ValueError("invalid resource profile CPU count")
     argv = [
-        "podman", "run", "--rm", "--pull=never", "--userns=host", "--cpus=2",
+        "podman", "run", "--rm", "--pull=never", "--userns=host", f"--cpus={threads}",
         "--name", "px-" + tool + "-" + secrets.token_hex(8),
         "--timeout", str(timeout),
         "-v", f"{_reads_mount(case)}:/reads:ro",
@@ -222,15 +224,17 @@ def _verify_case_binding(arm, case):
 
 
 def run_guarded(registry, baseline, arm, case, output_dir, operate,
-                reserve_bytes=RESERVE_BYTES, image_resolver=None):
+                reserve_bytes=RESERVE_BYTES, image_resolver=None, parallel_request=None):
     """Delegate ONE case to the locked launcher; never loop over a cohort."""
     _verify_case_binding(arm, case)
     report = {"alias": arm["alias"], "cohort": arm["cohort"],
               "input_sha256": arm["input_sha256"]}
     argv = micall_argv(arm["tool_id"], arm["image_sha256"], case,
-                       output_dir, image_resolver=image_resolver)
+                       output_dir, image_resolver=image_resolver,
+                       threads=2 if parallel_request is None else parallel_request.profile.threads)
+    extra = {} if parallel_request is None else {"parallel_request": parallel_request}
     state = operate(registry, baseline, arm["tool_id"], "pilot", argv,
-                    reserve_bytes)
+                    reserve_bytes, **extra)
     # A changed input invalidates attribution even if the container reported
     # success. Preserve its raw artifacts; do not create a terminal science
     # receipt or silently retry a different source.

@@ -114,6 +114,12 @@ def _prepare(root, archive, active, replacement, tool, old_image, *, measured=Fa
         snapshot = cases(root, tool, _candidate(before, tool),
                          before["adapter_branch_commits"][tool], subset, real_data)
         _save(archive / "measured-cases.json", sched._json_bytes(snapshot))
+        pilot_before = _candidate(before, tool)["pilot_evidence"]
+        pilot_bytes = Path(pilot_before["path"]).read_bytes()
+        import hashlib
+        if hashlib.sha256(pilot_bytes).hexdigest() != pilot_before["sha256"]:
+            raise ValueError("old pilot receipt changed")
+        _save(archive / "pilot-before.json", pilot_bytes)
     _save(archive / "registry-before.json", active.read_bytes())
     _save(archive / "registry-after.json", replacement.read_bytes())
     _save(archive / "index-before.json", sched.index_path(root).read_bytes())
@@ -136,6 +142,7 @@ def _prepare(root, archive, active, replacement, tool, old_image, *, measured=Fa
             "files": _paths(root, tool)}
     if measured:
         plan["measured_cases_sha256"] = sched.sha256_file(archive / "measured-cases.json")
+        plan["previous_pilot_sha256"] = sched.sha256_file(archive / "pilot-before.json")
     sched._atomic_json(archive / "plan.json", plan)
     return plan
 
@@ -161,6 +168,16 @@ def _move(root, archive, names):
             os.fsync(fd)
         finally:
             os.close(fd)
+
+
+def _check_pilot_snapshot(archive, plan, before):
+    """The old pilot bytes are a separate historical observation."""
+    expected = plan.get("previous_pilot_sha256")
+    if expected is None:
+        return  # prior measured transition plans had no pilot snapshot
+    if (sched.sha256_file(archive / "pilot-before.json") != expected
+            or _candidate(before, plan["tool_id"])["pilot_evidence"]["sha256"] != expected):
+        raise ValueError("old pilot snapshot changed")
 
 
 def _finish(root, archive, active, replacement, plan):
@@ -197,6 +214,7 @@ def _finish(root, archive, active, replacement, plan):
     if plan["schema"] == MEASURED_SCHEMA:
         from .px_measured_history import check_snapshot
         check_snapshot(archive, plan)
+        _check_pilot_snapshot(archive, plan, before)
     _move(root, archive, plan["files"])
     for identifier in subset:
         _old_receipt(archive, identifier, _candidate(before, tool),
@@ -250,6 +268,7 @@ def replace(root, active, replacement, tool, old_image, owner, *, measured=False
             if measured:
                 from .px_measured_history import check_snapshot
                 check_snapshot(archive, plan)
+                _check_pilot_snapshot(archive, plan, _read(archive / "registry-before.json"))
             return expected
         return _finish(root, archive, active, replacement, plan)
 

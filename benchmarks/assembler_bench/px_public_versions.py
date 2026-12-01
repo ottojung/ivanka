@@ -1,9 +1,9 @@
-"""Keep superseded all-failed assembler versions separate from active results."""
+"""Keep superseded assembler versions separate from active results."""
 import copy
 import json
 
 from . import px_cohort_scheduler as sched
-from .px_version_archive import SCHEMA, archive_path
+from .px_version_archive import SCHEMA, MEASURED_SCHEMA, archive_path
 
 
 def _archived_failure(root, tool, case, old_image, entries):
@@ -28,31 +28,40 @@ def _archived_failure(root, tool, case, old_image, entries):
 
 
 def archive_failed_cases(root, report, item, new_image):
-    """Retire only the old, receipt-proven failed version of a tool.
+    """Retire the old, receipt-proven version of a tool.
 
     The original public evidence survives verbatim under previous_versions.
-    No old score may disappear; the new image starts with an empty case list.
+    A measured predecessor requires the explicit measured transition marker.
+    The new image starts with an empty active case list.
     """
     tool, old_image = item["id"], item["image_sha256"]
     archive = archive_path(root, tool, old_image)
     marker_path = archive / "transition.json"
     marker = json.loads(marker_path.read_bytes())
-    if (marker.get("schema") != SCHEMA or marker.get("tool_id") != tool
+    if (marker.get("schema") not in (SCHEMA, MEASURED_SCHEMA) or marker.get("tool_id") != tool
             or marker.get("previous_image_sha256") != old_image
             or marker.get("next_image_sha256") != new_image
             or marker.get("archive_index_sha256") != sched.sha256_file(sched.index_path(archive))):
-        raise ValueError("new image lacks its bound failed-version transition")
+        raise ValueError("new image lacks its bound version transition")
     entries = sched._load_index(archive)
-    for case in item.get("cases", []):
-        _archived_failure(archive, tool, case, old_image, entries)
-    # First validate every report cell; never erase a successful measurement.
     rows = [sample for run in report.get("runs", []) for sample in run["samples"]]
-    if any(row.get("score", {}).get(tool) is not None
-           or row.get("seconds", {}).get(tool) is not None for row in rows):
-        raise ValueError("cannot reset a previously measured image")
+    measured = marker["schema"] == MEASURED_SCHEMA
+    if measured:
+        from .px_measured_public import measured_cases
+        history = measured_cases(archive, marker, item, report)
+    else:
+        for case in item.get("cases", []):
+            _archived_failure(archive, tool, case, old_image, entries)
+        if any(row.get("score", {}).get(tool) is not None
+               or row.get("seconds", {}).get(tool) is not None for row in rows):
+            raise ValueError("cannot reset a previously measured image")
+        history = item.get("cases", [])
     snapshot = {k: copy.deepcopy(item[k]) for k in (
         "source_commit", "adapter_commit", "source_branch", "source_url",
         "image_sha256", "pilot", "status", "cases") if k in item}
+    snapshot["cases"] = copy.deepcopy(history)
+    if measured:
+        snapshot["measured_cases_sha256"] = marker["measured_cases_sha256"]
     snapshot["transition_sha256"] = sched.sha256_file(marker_path)
     snapshot["archive_index_sha256"] = marker["archive_index_sha256"]
     item.setdefault("previous_versions", []).append(snapshot)
@@ -60,11 +69,15 @@ def archive_failed_cases(root, report, item, new_image):
     item["status"] = "pending"
     for row in rows:
         failures = row.get("failures", [])
+        if measured:
+            for key in ("score", "seconds"):
+                if tool in row.get(key, {}):
+                    row[key][tool] = None
         row.get("measurement_evidence", {}).pop(tool, None)
         row.get("diagnostics", {}).pop(tool, None)
-        if tool not in failures:
-            continue
-        failures.remove(tool)
-        if not failures:
+        was_failed = tool in failures
+        if was_failed:
+            failures.remove(tool)
+        if (measured or was_failed) and not failures:
             row["outcome"] = "success" if any(
                 v is not None for v in row.get("score", {}).values()) else "pending"

@@ -39,7 +39,7 @@ function na(value,digits=5) {
   return Number.isFinite(value)?fmt(value,digits):"N/A";
 }
 const state = {data:null,run:null,metric:"score",firstTool:null,tool:null,
-  sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,
+  sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,assemblerEvidence:null,
   direction:"higher",psiExponent:"1",mode:"total",
   totalTool:null,distributionTool:null};
 
@@ -488,7 +488,7 @@ function drawProvenance() {
     '<p class="hint">Assembler build details unavailable.</p>';
   el("provenanceContent").innerHTML='<div class="provenance-box"><dl>'+fields.map(([k,v])=>
     '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+
-    '</dl></div>'+buildLinks;
+    '</dl></div>'+buildLinks+BenchVersionHistory.render(state.assemblerEvidence,r,identities);
 }
 
 function drawSubjectControls() {
@@ -877,6 +877,10 @@ async function main() {
       const identityResponse=await fetch("./data/container-image-ids.json");
       state.imageIds=identityResponse.ok?await identityResponse.json():null;
     } catch (_) {state.imageIds=null;}
+    try {
+      const evidenceResponse=await fetch("./data/assembler-evidence.json");
+      state.assemblerEvidence=evidenceResponse.ok?await evidenceResponse.json():null;
+    } catch (_) {state.assemblerEvidence=null;}
     if(!Array.isArray(state.data?.runs)||!state.data.runs.length)
       throw new Error("Unsupported or missing public data");
     runOptions();

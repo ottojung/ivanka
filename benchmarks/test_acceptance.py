@@ -80,7 +80,7 @@ class AlignmentRamGateTests(unittest.TestCase):
         from expanded.gate_metrics import sample_bounds
         a = self.arm
         errors = sample_bounds("s", a(95, 105), {"iva": a(100, 100),
-                               "spades": a(99, 101)}, multi=False)
+                               "spades": a(99, 101)}, multi=False, competitors=("iva", "spades"))
         self.assertEqual(set(errors), {"s:ivanka_below_worst_competitor",
                                       "s:ivanka_above_worst_competitor_ram"})
 
@@ -88,9 +88,9 @@ class AlignmentRamGateTests(unittest.TestCase):
         from expanded.gate_metrics import sample_bounds, compare_cohort
         a = self.arm
         rivals = {"iva": a(90, 98), "spades": a(90, 200)}
-        self.assertEqual(sample_bounds("s", a(100, 112), rivals, multi=False), [])
-        self.assertEqual(sample_bounds("s", a(100, 140), rivals, multi=False), [])
-        self.assertEqual(sample_bounds("s", a(100, 141), rivals, multi=False),
+        self.assertEqual(sample_bounds("s", a(100, 112), rivals, multi=False, competitors=("iva", "spades")), [])
+        self.assertEqual(sample_bounds("s", a(100, 140), rivals, multi=False, competitors=("iva", "spades")), [])
+        self.assertEqual(sample_bounds("s", a(100, 141), rivals, multi=False, competitors=("iva", "spades")),
                          ["s:ivanka_below_70pct_best_ram_efficiency"])
         report = compare_cohort([{"id": "s", "results": {
             "ivanka": a(100, 90), "iva": {"status": "success", "score": 90}}}], ("iva",))
@@ -99,7 +99,7 @@ class AlignmentRamGateTests(unittest.TestCase):
         self.assertIsNone(report["comparisons"]["iva"]["pass"])
         self.assertEqual(report["comparisons"]["iva"]["ram_pairs"], 0)
 
-    def test_missing_candidate_ram_is_deferred_but_measured_loss_blocks(self):
+    def test_incomplete_ram_row_cannot_fail_but_complete_loss_blocks(self):
         from expanded.gate_metrics import compare_cohort
         a = self.arm
         row = {"id": "s", "results": {"ivanka": a(100, None), "iva": a(90, 100)}}
@@ -108,6 +108,15 @@ class AlignmentRamGateTests(unittest.TestCase):
         self.assertFalse(report["completeness"]["complete"])
         self.assertIsNone(report["comparisons"]["spades"]["pass"])
         row["results"]["ivanka"] = a(100, 200)
+        report = compare_cohort([row], ("iva", "spades"))
+        self.assertTrue(report["pass"])
+        self.assertEqual(report["comparisons"]["iva"]["ram_pairs"], 0)
+        self.assertIsNone(report["comparisons"]["iva"]["pass"])
+        row["results"]["spades"] = a(95, None)
+        report = compare_cohort([row], ("iva", "spades"))
+        self.assertTrue(report["pass"])
+        self.assertEqual(report["comparisons"]["iva"]["ram_pairs"], 0)
+        row["results"]["spades"] = a(95, 110)
         report = compare_cohort([row], ("iva", "spades"))
         self.assertFalse(report["pass"])
         self.assertFalse(report["comparisons"]["iva"]["pass"])

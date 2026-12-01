@@ -254,7 +254,7 @@ class LiveProbes:
 
 
 def build_readiness_report(*, alias, reads_dir, attempt_dir, cidfile, stamp,
-                           token, config=None, probes=None, snapshot=None) -> dict:
+                           token, config=None, probes=None, snapshot=None, parallel_request=None) -> dict:
     """Derive a typed, fail-closed readiness report. NEVER executes a case."""
     config = config or ReadinessConfig()
     probes = probes or LiveProbes()
@@ -323,7 +323,8 @@ def build_readiness_report(*, alias, reads_dir, attempt_dir, cidfile, stamp,
             name=f"podman-name-remap-{alias}-{token}", stamp=stamp, token=token,
             r1_name=r1_name, r2_name=r2_name)
         manifest_digest = runner.input_manifest([case])
-        plan = runner.plan_case(case, manifest_digest, stamp=stamp, token=token)
+        plan = runner.plan_case(case, manifest_digest, stamp=stamp, token=token,
+                                threads=2 if parallel_request is None else parallel_request.profile.threads)
         binding = gexec.bind_plan_to_original_manifest(plan, manifest)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         blockers.append("input_or_plan_rejected:" + type(exc).__name__)
@@ -350,7 +351,8 @@ def build_readiness_report(*, alias, reads_dir, attempt_dir, cidfile, stamp,
     preflight = ctl.preflight(
         plan, free_bytes=None,  # Intent018: no available-space probe
         exclusive_slot=bool(probes.lock_free(config.lock_path)),
-        image_present=bool(image.get("present")), image_rebuilt=False)
+        image_present=bool(image.get("present")), image_rebuilt=False,
+        parallel_request=parallel_request)
     report["preflight"] = preflight
     blockers.extend(preflight.get("reasons", []))
 
@@ -358,12 +360,12 @@ def build_readiness_report(*, alias, reads_dir, attempt_dir, cidfile, stamp,
     lock_free = bool(probes.lock_free(config.lock_path))
     lock_state = {"free": lock_free}
     report["shared_guard"] = {"lock": lock_state}
-    if not lock_free:
+    if not lock_free and parallel_request is None:
         blockers.append("exclusive_slot")  # de-duplicated below
 
     stop_state = probes.stop(config.stop_path)
     report["shared_guard"]["stop"] = stop_state
-    if not stop_state.get("armed"):
+    if not stop_state.get("armed") and parallel_request is None:
         blockers.append("stop_not_armed")
 
     watchdog_state = probes.watchdog(
@@ -551,13 +553,13 @@ def execute_report(*, alias, reads_dir, attempt_dir, cidfile, stamp, token,
                    panel_path, config=None, probes=None, snapshot=None,
                    clock=None, execute=None, truth_manifest=None,
                    truth_fasta=None, expected_truth_sha256=None,
-                   global_stop_path=None) -> dict:
+                   global_stop_path=None, parallel_request=None) -> dict:
     """Authorized single-case execution via the unchanged merged controller."""
     config = config or ReadinessConfig()
     readiness = build_readiness_report(
         alias=alias, reads_dir=reads_dir, attempt_dir=attempt_dir,
         cidfile=cidfile, stamp=stamp, token=token, config=config,
-        probes=probes, snapshot=snapshot)
+        probes=probes, snapshot=snapshot, parallel_request=parallel_request)
     blockers = list(readiness.get("blockers", []))
     out = {
         "schema": EXECUTION_SCHEMA,
@@ -580,7 +582,8 @@ def execute_report(*, alias, reads_dir, attempt_dir, cidfile, stamp, token,
         blockers.append("synthetic_truth_pins_required")
     if digest_file(panel_path) != runner.PANEL_SHA256:
         blockers.append("panel_digest_drift")
-    if readiness["shared_guard"].get("stop", {}).get("owner") != str(operator):
+    if (parallel_request is None and
+            readiness["shared_guard"].get("stop", {}).get("owner") != str(operator)):
         blockers.append("stop_owner_mismatch")
     try:
         authorization = _load_authorization(
@@ -625,7 +628,8 @@ def execute_report(*, alias, reads_dir, attempt_dir, cidfile, stamp, token,
         output_dir=Path(attempt_dir), attempt_dir=Path(attempt_dir),
         operator_owner=str(operator), stop_path=config.stop_path,
         global_stop_path=global_stop_path,
-        watchdog_ready=checker, guard_root=config.guard_root)
+        watchdog_ready=checker, guard_root=config.guard_root,
+        **({} if parallel_request is None else {"parallel_request": parallel_request}))
     out["executed"] = True
     out["execution_authorized"] = True
     out["authorization"] = {"id": authorization["id"],

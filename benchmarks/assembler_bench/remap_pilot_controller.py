@@ -155,13 +155,13 @@ def _require_attested_reads(plan: dict) -> None:
         raise ValueError("plan paired_input_sha256 is not bound to attested reads")
 
 
-def _require_guard_bounds(plan: dict) -> None:
+def _require_guard_bounds(plan: dict, *, threads=CPU_ALLOCATION) -> None:
     guard = plan.get("guard") or {}
     if guard.get("wall_seconds") != WALL_SECONDS:
         raise ValueError("plan wall guard is not 40m/2400s")
     if guard.get("rss_limit_bytes") != RSS_LIMIT_BYTES:
         raise ValueError("plan RSS guard is not 4e9 bytes")
-    if guard.get("cpu_allocation") != CPU_ALLOCATION:
+    if guard.get("cpu_allocation") != threads:
         raise ValueError("plan CPU allocation drifted")
     # Founder Intent018: no available-space reserve threshold gate.
     if guard.get("kernel_enforcement") is not False:
@@ -169,7 +169,8 @@ def _require_guard_bounds(plan: dict) -> None:
 
 
 def preflight(plan: dict, *, free_bytes=None, exclusive_slot: bool,
-              image_present: bool = True, image_rebuilt: bool = False) -> dict:
+              image_present: bool = True, image_rebuilt: bool = False,
+              parallel_request=None) -> dict:
     """Fail-closed preflight for one guarded remap pilot case."""
     reasons: list[str] = []
     if plan.get("schema") != remap_runner.PLAN_SCHEMA:
@@ -187,7 +188,7 @@ def preflight(plan: dict, *, free_bytes=None, exclusive_slot: bool,
     except ValueError:
         reasons.append("attested_reads")
     try:
-        _require_guard_bounds(plan)
+        _require_guard_bounds(plan, threads=(CPU_ALLOCATION if parallel_request is None else parallel_request.profile.threads))
     except ValueError:
         reasons.append("guard_bounds")
     argv = plan.get("argv")
@@ -205,7 +206,7 @@ def preflight(plan: dict, *, free_bytes=None, exclusive_slot: bool,
         reasons.append("reference_synthetic_truth_mounted")
     if reference.get("scoring_panel_mounted") is not False:
         reasons.append("reference_panel_mounted")
-    if not exclusive_slot:
+    if not exclusive_slot and parallel_request is None:
         reasons.append("exclusive_slot")
     if not image_present:
         reasons.append("image_missing")
@@ -220,6 +221,7 @@ def preflight(plan: dict, *, free_bytes=None, exclusive_slot: bool,
         "reasons": reasons,
         "capacity": capacity,
         "exclusive_slot": bool(exclusive_slot),
+        "parallel_admission_required": parallel_request is not None,
         "image_present": bool(image_present),
         "image_rebuilt": bool(image_rebuilt),
         "no_truth_mounted": "truth_mounted" not in reasons
@@ -500,7 +502,7 @@ def execute_case(pilot_case: PilotCase, *, plan: dict, preflight_result: dict,
                  operator_owner=None, stop_path=None, global_stop_path=None,
                  watchdog_ready=None,
                  watchdog_path=None, watchdog_graphroot=None,
-                 guard_root=None, disk_path=None, spawn=None) -> dict:
+                 guard_root=None, disk_path=None, spawn=None, parallel_request=None) -> dict:
     """Execute one guarded remap pilot case.
 
     By default this calls the REAL guarded execution path
@@ -531,7 +533,8 @@ def execute_case(pilot_case: PilotCase, *, plan: dict, preflight_result: dict,
                           global_stop_path=global_stop_path,
                           watchdog_ready=watchdog_ready,
                           watchdog_path=watchdog_path,
-                          watchdog_graphroot=watchdog_graphroot, spawn=spawn)
+                          watchdog_graphroot=watchdog_graphroot, spawn=spawn,
+                          parallel_request=parallel_request)
         if guard_root is not None:
             run_kwargs["guard_root"] = guard_root
         if disk_path is not None:
@@ -601,7 +604,7 @@ def execute_case(pilot_case: PilotCase, *, plan: dict, preflight_result: dict,
                     or (guard_receipt.get("bound_cid") or guard_receipt.get("cid")) != bound_cid
                     or guard_receipt.get("rss_limit_bytes") != remap_runner.GUARD["rss_limit_bytes"]
                     or guard_receipt.get("wall_seconds") != remap_runner.GUARD["wall_seconds"]
-                    or guard_receipt.get("cpu_allocation") != remap_runner.GUARD["cpu_allocation"]
+                    or guard_receipt.get("cpu_allocation") != plan["guard"]["cpu_allocation"]
                     or guard_receipt.get("kernel_enforcement") is not False):
                 raise ValueError("no exact guard receipt bound to observed CID")
             score_fn = scorer or (lambda p, c, o: posthoc_score(p, c, o))

@@ -84,7 +84,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
               "schema": "ivanka.expanded.seven_way.v3", "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
-              "comparisons": {},
+              "comparisons": {}, "per_case": {},
               **({"worst_case_floor": SCORE_FLOOR} if historical_covered else
                  {"regret_limit": REGRET_LIMIT, "synthetic_admission_min_covered": SYNTHETIC_ADMISSION}),
               "score_origins": origins,
@@ -197,6 +197,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
             row.get("truth_validation", {}).get("schema") == "ivanka.mixed_viral_truth_validation.v4"
             for row in rows), regret=not historical_covered)
         report["comparisons"][cohort] = result["comparisons"]
+        report["per_case"][cohort] = result["per_case"]
         report["completeness"][cohort] = result["completeness"]
         errors.extend(result["errors"])
     report["benchmark_complete"] = all(c["complete"] for c in report["completeness"].values())

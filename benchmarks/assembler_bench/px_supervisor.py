@@ -24,7 +24,7 @@ HANDOFF_SCHEMA = "ivanka.px.supervisor.handoff.v1"
 PX_BOARD = "V9roZ0y80gjXs7WrOCgNbH-moral"
 IMAGE_AGENT = "1D79tewyrbAaSBjpKyQzmY-curtis"
 STOP_FILE = "STOP"
-PRIORITY_PX_TOOLS = frozenset(("savage-denovo", "micall-remap", "unicycler"))
+PRIORITY_PX_TOOLS = frozenset(("micall-remap", "unicycler"))
 
 
 class HandoffRequired(Exception):

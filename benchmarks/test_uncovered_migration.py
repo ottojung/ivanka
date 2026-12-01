@@ -22,7 +22,7 @@ class MigrationTests(unittest.TestCase):
         r = Registry.__new__(Registry)
         r.digest = "a"*64
         r.attached = {("real", "R001", "ivanka"): {
-            "covered": {"score": 10}, "uncovered": {"score": 100},
+            "covered": {"score": 10}, "uncovered": {"score": 100, "score_origin": PHYSICAL_ORIGIN},
             "low_coverage": {"uncovered_final_acgt_bases": 100,
                              "covered_final_acgt_bases": 10,
                              "low_coverage_acgt_bases": 90,
@@ -42,3 +42,24 @@ class MigrationTests(unittest.TestCase):
         monotone(old, new, migrate_alignment=True)
         with self.assertRaises(ValueError):
             monotone(new, old)
+
+
+class PhysicalAlignmentParityTests(unittest.TestCase):
+    def test_literal_ambiguity_mismatch_preserves_exact_alignment(self):
+        import random
+        from benchmarks.reference_panel import best_panel_alignment
+        from benchmarks.uncovered_scoring import physical_alignment
+        rng = random.Random(721)
+        for i in range(40):
+            ref = "".join(rng.choices("ACGTN", k=100 + i))
+            seq = list(ref)
+            for n in rng.sample(range(len(seq)), 12):
+                seq[n] = rng.choice("RYSWKMBDHVX-")
+            seq = "".join(seq)
+            sequences = [seq, seq[10:70], ref[::-1]]
+            panel = (("r", ref), ("other", ref[::-1]))
+            self.assertEqual(best_panel_alignment(sequences, panel),
+                             physical_alignment(sequences, panel))
+        self.assertEqual(physical_alignment([], (("r", "A"),))["score"], 0)
+        with self.assertRaises(ValueError):
+            physical_alignment(["A"], (("r", "R"),))

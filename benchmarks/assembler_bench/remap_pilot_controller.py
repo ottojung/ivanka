@@ -646,6 +646,9 @@ def execute_case(pilot_case: PilotCase, *, plan: dict, preflight_result: dict,
     if final_max is not None:
         outputs["conseq_csv_sha256"] = sha256_file(final_max)
         outputs["final_max_path_retained"] = str(final_max)
+        uncovered = final_max.with_name("conseq_all.csv")
+        if uncovered.is_file() and not uncovered.is_symlink():
+            outputs["conseq_all_csv_sha256"] = sha256_file(uncovered)
     if scoring_payload is not None:
         # Posthoc metadata must be inside the digested receipt bytes; adding
         # it after build_receipt would break receipt_sha256 verification.

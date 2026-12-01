@@ -39,6 +39,13 @@ if { [ -n "$VERIFIED_UNCOVERED_REGISTRY" ] && [ -z "$VERIFIED_UNCOVERED_SHA256" 
     echo "Incomplete verified uncovered alignment registry configuration" >&2
     exit 3
 fi
+VERIFIED_EXTENDED_UNCOVERED_REGISTRY=${VERIFIED_EXTENDED_UNCOVERED_REGISTRY:-}
+VERIFIED_EXTENDED_UNCOVERED_SHA256=${VERIFIED_EXTENDED_UNCOVERED_SHA256:-}
+if { [ -n "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" ] && [ -z "$VERIFIED_EXTENDED_UNCOVERED_SHA256" ]; } ||
+   { [ -z "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" ] && [ -n "$VERIFIED_EXTENDED_UNCOVERED_SHA256" ]; }; then
+    echo "Incomplete extended uncovered alignment registry configuration" >&2
+    exit 3
+fi
 PX_STORAGE_CONF="$PX_ROOT/storage.conf"
 export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
@@ -131,6 +138,45 @@ while :; do
     if [ -n "$VERIFIED_EXACT_REGISTRY" ]; then
       set -- --verified-exact-registry "$VERIFIED_EXACT_REGISTRY" --verified-exact-sha256 "$VERIFIED_EXACT_SHA256"
     fi
+    if [ -n "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" ]; then
+      # The initial registry is pinned by the coordinator. Later snapshots
+      # are generated from the same source-attested reader, with verified
+      # previous entries reused. The pointer advances only after a successful
+      # complete publication; no archived registry is rewritten.
+      if [ -n "${EXTENDED_UNCOVERED_REFRESH_DIR:-}" ]; then
+        mkdir -p "$EXTENDED_UNCOVERED_REFRESH_DIR"
+        pointer="$EXTENDED_UNCOVERED_REFRESH_DIR/latest"
+        if [ -f "$pointer" ]; then
+          read -r VERIFIED_EXTENDED_UNCOVERED_SHA256 VERIFIED_EXTENDED_UNCOVERED_REGISTRY < "$pointer"
+          case "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" in
+            "$EXTENDED_UNCOVERED_REFRESH_DIR"/registry-*.json) ;;
+            *) echo "EXTENDED_UNCOVERED_POINTER_ESCAPED"; exit 3 ;;
+          esac
+        fi
+        pending_registry="$EXTENDED_UNCOVERED_REFRESH_DIR/pending-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
+        PYTHONPATH="$REPO:$REPO/benchmarks" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+          nice -n 15 "$PY" -m benchmarks.assembler_bench.uncovered_extended \
+          --root "$PX_ROOT" --site "$WEB/site/bench" --real-data "$REAL_DATA" \
+          --synthetic-data /workspace/ivanka-synthetic-abundance15-464-20261117 \
+          --remap-registry "$REMAP_PUBLICATION_REGISTRY" \
+          --projects "$R/ivanka/micall/projects.json" \
+          --hxb2 "$REPO/benchmarks/expanded/references/K03455.1.fasta" \
+          --prior "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" \
+          --prior-sha256 "$VERIFIED_EXTENDED_UNCOVERED_SHA256" \
+          --out "$pending_registry" --workers 3
+        VERIFIED_EXTENDED_UNCOVERED_SHA256=$(sha256sum "$pending_registry" | cut -d' ' -f1)
+        new_registry="$EXTENDED_UNCOVERED_REFRESH_DIR/registry-$VERIFIED_EXTENDED_UNCOVERED_SHA256.json"
+        if [ -e "$new_registry" ]; then
+          cmp "$pending_registry" "$new_registry"
+          rm "$pending_registry"
+        else
+          mv "$pending_registry" "$new_registry"
+        fi
+        rm -f "$pending_registry.jsonl"
+        VERIFIED_EXTENDED_UNCOVERED_REGISTRY="$new_registry"
+      fi
+      set -- "$@" --verified-extended-uncovered-registry "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" --verified-extended-uncovered-sha256 "$VERIFIED_EXTENDED_UNCOVERED_SHA256" --extended-uncovered-root "$PX_ROOT"
+    fi
     if [ -n "$VERIFIED_UNCOVERED_REGISTRY" ]; then
       set -- "$@" --verified-uncovered-registry "$VERIFIED_UNCOVERED_REGISTRY" --verified-uncovered-sha256 "$VERIFIED_UNCOVERED_SHA256"
     fi
@@ -203,6 +249,10 @@ while :; do
       echo "NEUTRAL_SITE_PUSHED $(date -u +%FT%TZ)"
     else
       echo "NEUTRAL_SITE_UNCHANGED $(date -u +%FT%TZ)"
+    fi
+    if [ -n "${new_registry:-}" ]; then
+      printf '%s %s\n' "$VERIFIED_EXTENDED_UNCOVERED_SHA256" "$new_registry" > "$pointer.pending"
+      mv "$pointer.pending" "$pointer"
     fi
   ) 9>"$R/comparator-services/neutral-publisher.lock" >>"$LOG" 2>&1
   rc=$?

@@ -5,8 +5,8 @@ const BenchRanks = (() => {
   const CORE = {
     score:{label:"Final MiCall alignment",unit:"alignment points",direction:"higher",
       stage:"Final MiCall dominant consensus",
-      description:"For current unfiltered runs, score each whole-seed final MiCall MAX consensus (conseq_all.csv; minimum depth 1, no 100× clinical cutoff). Historical runs retain covered MAX scores. Score each consensus against the fixed independent viral reference panel using local alignment (match +1, mismatch −1, gap open −2, gap extension −1); report the largest score. These are alignment points, not percent identity or a measure of the assembler's raw FASTA.",
-      denominator:"Maximum local alignment over final MAX sequences and references, separately for each successful case; no length normalization."},
+      description:"For current unfiltered runs, score each whole-seed final MiCall MAX consensus (conseq_all.csv; minimum depth 1, no 100× clinical cutoff). Historical runs retain covered MAX scores. Physical cases use the maximum local alignment to the fixed independent viral reference panel (match +1, mismatch −1, gap open −2, gap extension −1). Synthetic cases use length-balanced recovery of all eligible generating truths, at least 15% abundance. These are alignment points, not percent identity or a measure of the assembler's raw FASTA.",
+      denominator:"Physical: maximum alignment points; synthetic: length-balanced truth recovery. Combined views retain these distinct per-case units."},
     seconds:{label:"MiCall runtime",unit:"seconds",direction:"lower",
       stage:"In-container MiCall monotonic timer",
       description:"Elapsed monotonic wall-clock seconds measured inside each MiCall execution, including assembly and downstream pipeline work. Failed or missing timings are not treated as fast successful results. Lower is faster.",

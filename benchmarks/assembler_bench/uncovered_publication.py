@@ -25,7 +25,7 @@ DIAGNOSTICS = {
 class Registry:
     """Approved immutable rescore snapshot, re-bound to each archived source."""
 
-    def __init__(self, path, expected, physical_data, synthetic_data, coverage=None):
+    def __init__(self, path, expected, physical_data, synthetic_data, coverage=None, extended=None):
         require(sha(path) == expected, "uncovered registry digest differs")
         report = json.loads(Path(path).read_text())
         require(report["schema"] == SCHEMA and report["method"] == METHOD
@@ -37,6 +37,7 @@ class Registry:
         self.seen = set()
         self.attached = {}
         self.coverage = coverage
+        self.extended = extended
         with (Path(physical_data) / "manifest.tsv").open() as f:
             real = sorted(r["sample"] for r in csv.DictReader(f, delimiter="\t"))
         synth = sorted(r["id"] for r in json.loads(
@@ -82,6 +83,9 @@ class Registry:
             run["alignment_revision"] = REVISION
             run["score_origin"] = ORIGINS[cohort]
             run["uncovered_registry_sha256"] = self.digest
+            extended = getattr(self, "extended", None)
+            if extended is not None:
+                run["uncovered_extended_registry_sha256"] = extended.digest
             for row in run["samples"]:
                 alias = row["alias"]
                 source_cohort = cohort
@@ -97,12 +101,16 @@ class Registry:
                     if tool in row.get("truth_recovery", {}):
                         row.setdefault("covered_truth_recovery", {})[tool] = row["truth_recovery"].pop(tool)
                     r = self.attached.get((source_cohort, alias, tool))
+                    if r is None and extended is not None:
+                        r = extended.lookup(source_cohort, alias, tool, row)
                     if r is None:
                         # PX/remap covered evidence remains available in the
                         # secondary metric, not in the uncovered ranking.
                         row["score"][tool] = None
                         continue
                     require(r["covered"]["score"] == old, "public covered score drift")
+                    require(r["uncovered"]["score_origin"] == ORIGINS[source_cohort],
+                            "uncovered score unit drift")
                     score = r["uncovered"]["score"]
                     require(type(score) in (int, float) and math.isfinite(score) and score >= 0,
                             "invalid uncovered score")

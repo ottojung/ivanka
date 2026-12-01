@@ -1,0 +1,236 @@
+"""Durable shared-worker admission, independent of assembler identity.
+
+All participants must use this protocol before enabling concurrent execution.
+The former global worker lock remains a shared barrier throughout ordinary
+arms, and exclusive for legacy workers, builds, and registry mutations.
+The resource lock only serializes claim transactions. No available-space
+threshold, assembler preference, or orphan auto-deletion exists here.
+"""
+from contextlib import contextmanager
+from dataclasses import asdict
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+
+from . import heartbeat, lease, proc, watchdog
+from .errors import GuardExceeded
+from .resource_budget import Budget, Request
+from benchmarks.kernel_accounting.profile import ResourceProfile
+
+SCHEMA = "ivanka.benchmark.parallel-claim.v1"
+BUDGET_SCHEMA = "ivanka.benchmark.parallel-budget.v1"
+
+
+def canonical(row):
+    return (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def budget_path(root):
+    return Path(root) / "state" / "parallel-budget.json"
+
+
+def _directory(root):
+    return Path(root) / "state" / "parallel-claims"
+
+
+def _path(root, key):
+    return _directory(root) / (hashlib.sha256(key.encode()).hexdigest() + ".json")
+
+
+@contextmanager
+def locked(path, shared=False, blocking=True):
+    path = Path(path)
+    if path.is_symlink():
+        raise GuardExceeded("lock_unavailable")
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        kind = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+        try:
+            fcntl.flock(fd, kind | (0 if blocking else fcntl.LOCK_NB))
+        except BlockingIOError as exc:
+            raise GuardExceeded("lock_unavailable") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def _sync(directory):
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _create(path, row):
+    path = Path(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                 getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "wb") as out:
+        out.write(canonical(row))
+        out.flush()
+        os.fsync(out.fileno())
+    _sync(path.parent)
+
+
+def initialize(root, budget):
+    """One explicit provisioning step; refuse live claims or prior config."""
+    root = Path(root)
+    if not isinstance(budget, Budget):
+        raise ValueError("invalid budget")
+    with locked(root / ".global-worker.lock", blocking=False):
+        if any(r.get("state") not in lease.CLOSED
+               for r in lease.latest(lease.events(root)).values()):
+            raise GuardExceeded("lease_unavailable")
+        path = budget_path(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        claims = _directory(root)
+        if claims.is_symlink():
+            raise GuardExceeded("invalid_config")
+        claims.mkdir(exist_ok=True)
+        if any(claims.iterdir()):
+            raise GuardExceeded("lease_unavailable")
+        _create(path, {"schema": BUDGET_SCHEMA, "budget": asdict(budget)})
+    return path
+
+
+def read_budget(root):
+    path = budget_path(root)
+    if path.is_symlink() or not path.is_file():
+        raise GuardExceeded("parallel_budget_unavailable")
+    raw = path.read_bytes()
+    row = json.loads(raw)
+    if row.get("schema") != BUDGET_SCHEMA:
+        raise GuardExceeded("invalid_config")
+    return Budget(**row["budget"]), hashlib.sha256(raw).hexdigest()
+
+
+def _parse(path, digest):
+    if path.is_symlink() or not path.is_file():
+        raise GuardExceeded("parallel_claim_unreadable")
+    row = json.loads(path.read_bytes())
+    if row.get("schema") != SCHEMA or row.get("budget_sha256") != digest:
+        raise GuardExceeded("parallel_claim_unreadable")
+    q = row["request"]
+    request = Request(q["key"], q["priority"], ResourceProfile(**q["profile"]))
+    if path.name != hashlib.sha256(request.key.encode()).hexdigest() + ".json":
+        raise GuardExceeded("parallel_claim_unreadable")
+    if not isinstance(row.get("lease_id"), str) or not row["lease_id"]:
+        raise GuardExceeded("parallel_claim_unreadable")
+    return row, request
+
+
+def active_claims(root, digest, *, snapshot=None):
+    """Validate every peer before treating it as an admitted live resource."""
+    directory = _directory(root)
+    if directory.is_symlink() or not directory.is_dir():
+        raise GuardExceeded("parallel_claim_unreadable")
+    table = (snapshot or proc.snapshot)()
+    current = lease.latest(lease.events(root))
+    claims = []
+    known = set()
+    for path in sorted(directory.iterdir()):
+        row, request = _parse(path, digest)
+        ident = row["lease_id"]
+        if ident in known:
+            raise GuardExceeded("parallel_duplicate_lease")
+        known.add(ident)
+        # A claim is never inferred dead from PID alone. A dead controller
+        # leaves its claim in place until an exact recovery transaction.
+        owner = row["controller"]
+        if heartbeat.identity(owner["pid"], table) != owner:
+            raise GuardExceeded("parallel_peer_identity_lost")
+        event = current.get(ident)
+        if event is not None and event.get("state") not in lease.CLOSED:
+            if (lease._owner_of(event) != row["lease_owner"]
+                    or event.get("mode") != "pilot"):
+                raise GuardExceeded("parallel_peer_identity_lost")
+            beat = watchdog.read_heartbeat(
+                heartbeat.path(root, ident), worker=ident)
+            if (beat.get("pid") != owner["pid"]
+                    or beat.get("fingerprint") != owner["fingerprint"]
+                    or (event.get("cid") is not None
+                        and beat.get("cid") not in (None, event["cid"]))):
+                raise GuardExceeded("parallel_peer_identity_lost")
+        claims.append(request)
+    # Unknown old-style or orphan leases can never be ignored simply
+    # because the shared lock was obtainable.
+    if any(ident not in known and event.get("state") not in lease.CLOSED
+           for ident, event in current.items()):
+        raise GuardExceeded("parallel_unknown_active_lease")
+    return claims
+
+
+class Slot:
+    """One exact arm's reservation, held until its exact lease closes.
+
+    The caller MUST publish its controller heartbeat before acquisition,
+    then acquire/bind the SAME lease and spawn with request.profile. A slot
+    is not an alternative watchdog or permission to start an unguarded job.
+    """
+
+    def __init__(self, root, request, ident, owner, *, readiness, snapshot=None):
+        self.root = Path(root)
+        self.request, self.ident, self.owner = request, ident, owner
+        if not callable(readiness) or not isinstance(request, Request):
+            raise ValueError("explicit guarded readiness and request required")
+        if not isinstance(ident, str) or not ident or not isinstance(owner, str) or not owner:
+            raise ValueError("exact lease identity required")
+        self.readiness, self.snapshot = readiness, snapshot or proc.snapshot
+        self.target = _path(root, request.key)
+        self.token = secrets.token_hex(16)
+        self.record = None
+        self.barrier = None
+
+    def __enter__(self):
+        self.barrier = locked(self.root / ".global-worker.lock",
+                              shared=True, blocking=False)
+        self.barrier.__enter__()
+        try:
+            with locked(self.root / ".resource-pool.lock"):
+                if (self.root / "STOP").exists() or (self.root / "P1_BOUNDARY_CLAIM").exists():
+                    raise GuardExceeded("global_stop")
+                # Exact independent-watchdog readiness supplied by the
+                # production guard, not a heuristic process-count check.
+                ready = self.readiness()
+                if not isinstance(ready, dict) or ready.get("ready") is not True or ready.get("identity_bound") is not True:
+                    raise GuardExceeded("watchdog_unavailable")
+                budget, digest = read_budget(self.root)
+                peers = active_claims(self.root, digest, snapshot=self.snapshot)
+                if self.ident in lease.latest(lease.events(self.root)):
+                    raise GuardExceeded("parallel_duplicate_lease")
+                if budget.decide(peers, [self.request]) != [self.request]:
+                    raise GuardExceeded("parallel_capacity_unavailable")
+                controller = heartbeat.identity(os.getpid(), self.snapshot())
+                self.record = {"schema": SCHEMA, "budget_sha256": digest,
+                               "request": asdict(self.request), "token": self.token,
+                               "lease_id": self.ident, "lease_owner": self.owner,
+                               "controller": controller}
+                _create(self.target, self.record)
+            return self
+        except BaseException:
+            self.barrier.__exit__(None, None, None)
+            raise
+
+    def __exit__(self, *_exc):
+        try:
+            with locked(self.root / ".resource-pool.lock"):
+                if self.target.is_symlink() or json.loads(self.target.read_bytes()) != self.record:
+                    raise GuardExceeded("parallel_claim_identity_lost")
+                event = lease.latest(lease.events(self.root)).get(self.ident)
+                if event is not None:
+                    if (event.get("state") not in lease.CLOSED
+                            or lease._owner_of(event) != self.owner):
+                        # Keep durable capacity reserved on ambiguous teardown.
+                        return False
+                # A lease which was never acquired cannot have spawned under
+                # the required guard contract. Otherwise only exact closure
+                # permits retirement of its own resource claim.
+                self.target.unlink()
+                _sync(self.target.parent)
+        finally:
+            self.barrier.__exit__(None, None, None)
+        return False

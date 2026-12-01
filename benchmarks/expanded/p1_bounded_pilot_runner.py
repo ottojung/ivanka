@@ -1348,6 +1348,10 @@ def score_case(case_dir, destination, record, image):
         final_dominant=metrics["source"], per_truth=metrics["source"]["per_truth"],
         sha256=image,
     )
+    from benchmarks.uncovered_scoring import evaluate
+    record["uncovered_alignment"] = evaluate(
+        destination, manifest=manifest_data,
+        truth_path=Path(case_dir) / "hidden-truth/haplotypes.fasta")
     return record
 
 
@@ -1369,6 +1373,11 @@ def _physical_result(destination, record, image):
                   output_sha256=outputs, score=score, sha256=image,
                   score_origin="micall_final_max_reference_panel_v1",
                   truth_used_at_assembly_time=False)
+    from benchmarks.uncovered_scoring import evaluate, physical_panel
+    from .p1_physical_score import PANEL, PROJECTS, HXB2
+    record["uncovered_alignment"] = evaluate(
+        destination, panel=physical_panel(PROJECTS, HXB2, PANEL))
+    outputs["conseq_all.csv"] = record["uncovered_alignment"]["uncovered"]["output_sha256"]
     return record
 
 

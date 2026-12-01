@@ -33,7 +33,11 @@ def check_mapping_snapshot(site, report):
     # Historical snapshots predate the additive kernel catalogue. Accept only
     # the exact old catalogue or the full new one, never partial old metrics.
     catalog_keys = set(snapshot.get("metric_catalog", {}))
-    legacy_keys = set(CATALOG) - set(kernel_catalog())
+    from .uncovered_publication import DIAGNOSTICS, REVISION
+    previous_keys = set(CATALOG) - set(DIAGNOSTICS)
+    legacy_keys = previous_keys - set(kernel_catalog())
+    allowed_catalogs = (set(CATALOG),) if run and run.get("alignment_revision") == REVISION else (
+        legacy_keys, previous_keys, set(CATALOG))
     if (snapshot.get("schema") != DIAGNOSTIC_SCHEMA
             or run is None
             or run.get("hxb2_truth_verified") is not True
@@ -47,7 +51,7 @@ def check_mapping_snapshot(site, report):
                 and snapshot.get("sample_alias") is not None)
             or not set(snapshot.get("tools", {}))
             or not set(snapshot.get("tools", {})) <= set(run["tools"])
-            or catalog_keys not in (legacy_keys, set(CATALOG))):
+            or catalog_keys not in allowed_catalogs):
         raise ValueError("unverified or incomplete diagnostic snapshot")
     for metric in catalog_keys:
         label, unit = CATALOG[metric]

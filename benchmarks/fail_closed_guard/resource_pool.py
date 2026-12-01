@@ -123,7 +123,7 @@ def _parse(path, digest):
     return row, request
 
 
-def active_claims(root, digest, *, snapshot=None):
+def active_claims(root, digest, *, snapshot=None, new_ident=None):
     """Validate every peer before treating it as an admitted live resource."""
     directory = _directory(root)
     if directory.is_symlink() or not directory.is_dir():
@@ -135,7 +135,7 @@ def active_claims(root, digest, *, snapshot=None):
     for path in sorted(directory.iterdir()):
         row, request = _parse(path, digest)
         ident = row["lease_id"]
-        if ident in known:
+        if ident in known or ident == new_ident:
             raise GuardExceeded("parallel_duplicate_lease")
         known.add(ident)
         # A claim is never inferred dead from PID alone. A dead controller
@@ -151,7 +151,8 @@ def active_claims(root, digest, *, snapshot=None):
             beat = watchdog.read_heartbeat(
                 heartbeat.path(root, ident), worker=ident)
             if (beat.get("pid") != owner["pid"]
-                    or beat.get("fingerprint") != owner["fingerprint"]
+                    or beat.get("fingerprint") != tuple(owner["fingerprint"])
+                    or beat.get("cmdline_sha") != owner["cmdline_sha"]
                     or (event.get("cid") is not None
                         and beat.get("cid") not in (None, event["cid"]))):
                 raise GuardExceeded("parallel_peer_identity_lost")
@@ -199,7 +200,8 @@ class Slot:
                 if not isinstance(ready, dict) or ready.get("ready") is not True or ready.get("identity_bound") is not True:
                     raise GuardExceeded("watchdog_unavailable")
                 budget, digest = read_budget(self.root)
-                peers = active_claims(self.root, digest, snapshot=self.snapshot)
+                peers = active_claims(self.root, digest, snapshot=self.snapshot,
+                                      new_ident=self.ident)
                 if self.ident in lease.latest(lease.events(self.root)):
                     raise GuardExceeded("parallel_duplicate_lease")
                 if budget.decide(peers, [self.request]) != [self.request]:

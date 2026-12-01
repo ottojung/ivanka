@@ -84,18 +84,46 @@ class PxMinimalRegressions(unittest.TestCase):
         self.assertEqual(order[0]["tool_id"], "skesa")
         self.assertEqual(sum(a["tool_id"] == "savage-denovo" for a in order), 4)
 
+    def test_tie_order_is_invariant_under_assembler_renaming(self):
+        for names in (("ordinary", "micall-remap", "unicycler"),
+                      ("unicycler", "ordinary", "micall-remap"),
+                      ("micall-remap", "unicycler", "ordinary")):
+            plan = {"tools": list(names),
+                    "expected_counts": {"physical": 2, "synthetic": 2}}
+            pending = [arm(t, c, str(i)) for t in names
+                       for c in sched.COHORTS for i in range(2)]
+            order = [names.index(a["tool_id"])
+                     for a in sup.balanced_pending(plan, pending)]
+            if names[0] == "ordinary":
+                expected = order
+            else:
+                self.assertEqual(order, expected)
+
     def test_deferred_peer_does_not_block_other_tools(self):
-        pending = sup._Pending([arm("skesa", "physical", "R001"),
-                                arm("micall-remap", "physical", "R001",
-                                    sched.REMAP_TOOL_ID)])
-        pending.remap_state = {
-            "feedback": (pending[1], "deferred"),
-            "deferred_aliases": set(), "remap_requeued": [],
-            "remap_boundary_blocked": False, "boundary_retries": 0,
-        }
-        served = list(sup.balanced_pending({"tools": ["skesa"]}, pending))
-        self.assertEqual(served[0]["tool_id"], "skesa")
-        self.assertIn("micall-remap", [x["tool_id"] for x in served])
+        for deferred_tool, peer in (("micall-remap", "skesa"),
+                                    ("skesa", "micall-remap")):
+            deferred = arm(deferred_tool, "physical")
+            runnable = arm(peer, "physical")
+            pending = sup._Pending([deferred, runnable])
+            pending.dispatch_state = {"feedback": (deferred, "deferred")}
+            stream = sup.balanced_pending(
+                {"tools": [deferred_tool, peer]}, pending)
+            self.assertIs(next(stream), runnable)
+            pending.dispatch_state["feedback"] = (runnable, None)
+            self.assertIs(next(stream), deferred)
+            pending.dispatch_state["feedback"] = (deferred, "deferred")
+            self.assertEqual(list(stream), [])
+
+    def test_all_deferred_returns_without_busy_loop(self):
+        pending = sup._Pending([arm("skesa", "physical"),
+                                arm("micall-remap", "physical")])
+        pending.dispatch_state = {}
+        stream = sup.balanced_pending({"tools": ["skesa", "micall-remap"]},
+                                      pending)
+        for _ in range(2):
+            a = next(stream)
+            pending.dispatch_state["feedback"] = (a, "deferred")
+        self.assertEqual(list(stream), [])
 
     def test_per_case_remap_binding_rejects_wrong_alias(self):
         case = arm(sched.REMAP_TOOL_ID, "physical", "R002", remap_runner.IMAGE_ID)

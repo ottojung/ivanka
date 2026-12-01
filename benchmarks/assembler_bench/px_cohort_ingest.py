@@ -771,6 +771,20 @@ def stage_identity_asset(staged, *, registry_path, preflight_path, receipts_dir,
     return len(updated["identities"])
 
 
+def _replace_changed_json(source, destination):
+    """Do not dirty the publisher checkout merely to reformat verified data."""
+    # Compare canonical serialized JSON, not Python equality (True == 1).
+    def canonical(path):
+        return json.dumps(_load(path), sort_keys=True, separators=(",", ":"))
+
+    if destination.is_file() and canonical(source) == canonical(destination):
+        return False
+    pending = destination.with_suffix(".json.pending")
+    pending.write_bytes(source.read_bytes())
+    pending.replace(destination)
+    return True
+
+
 def publish(site, root, real_data, registry_path=None, handoff_dir=None,
             identity_evidence=None):
     """Atomically update evidence and runs.json after full-site validation."""
@@ -809,9 +823,7 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
             assets.append("container-image-ids.json")
         validate_public_site(staged)
         for name in assets:
-            pending = site / "data" / (name + ".pending")
-            pending.write_bytes((staged / "data" / name).read_bytes())
-            pending.replace(site / "data" / name)
+            _replace_changed_json(staged / "data" / name, site / "data" / name)
     return updated, merged, added
 
 

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from assembler_bench import current_publish as pub
+from assembler_bench.current_mapping import catalog
 from assembler_bench import remap_cohort_publication as remap
 
 
@@ -34,6 +35,8 @@ class CurrentPublicationTests(unittest.TestCase):
             data.mkdir()
             (data / "runs.json").write_text(json.dumps(previous))
             (data / "assembler-evidence.json").write_text('{"assemblers": []}')
+            (data / "mapping-diagnostics.json").write_text(
+                json.dumps({"metric_catalog": catalog()}))
             (root / "run_manifest.json").write_text('{}')
             attestation = root / "attestation.json"
             attestation.write_text('{}')

@@ -46,6 +46,7 @@ from benchmarks.fail_closed_guard import p1_harness
 from benchmarks.fail_closed_guard.errors import GuardExceeded
 
 from .micall_dominant import MULTITRUTH_SCORE_ORIGIN, evaluate_final_alignment
+from . import p1_synthetic_cohort
 from .micall_synthetic_constants import TIMING_ORIGIN
 from .p1_full464_controller import (
     ADMISSION_GIB,
@@ -152,6 +153,8 @@ def load_image_manifest():
 
 def physical_case_specs(cases_manifest):
     """One historical canary or the complete pinned physical roster."""
+    if p1_synthetic_cohort.full_cases(cases_manifest) is not None:
+        return {}
     cohort = cases_manifest.get("physical_cohort")
     if cohort is None:
         canary = cases_manifest["physical_canary"]
@@ -169,7 +172,10 @@ def physical_case_specs(cases_manifest):
 
 
 def explicit_cases(cases_manifest):
-    """Select the pinned physical roster or the historical eight synthetic cases."""
+    """Select the pinned full roster or the historical eight-case pilot."""
+    synthetic = p1_synthetic_cohort.full_cases(cases_manifest)
+    if synthetic is not None:
+        return synthetic
     if "physical_cohort" in cases_manifest:
         return tuple(physical_case_specs(cases_manifest))
     residual = tuple(cases_manifest["residual_cases"])
@@ -1422,8 +1428,11 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
     except Exception as exc:
         record["error"] = f"{type(exc).__name__}: {exc}"
         record["argv"] = execution.command
-        guard_result = {"status": "error", "reason": record["error"],
-                        "result": None}
+        # A post-teardown score/input error must not erase the real guard
+        # receipt. The failed result remains failed, with exact absence proof.
+        if guard_result is None:
+            guard_result = {"status": "error", "reason": record["error"],
+                            "result": None}
     finally:
         execution.close()
         from benchmarks.kernel_accounting import finish_spawn
@@ -1554,6 +1563,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         raise ValueError("portable postbuild receipt required for produced portable candidate")
 
     verify_pins(Path(args.data), Path(args.frozen_results), Path(args.timer))
+    p1_synthetic_cohort.verify_full_roster(
+        cases_manifest, Path(args.data) / "cohort.json", PINS["cohort.json"])
     guard_pins = verify_guard_source_pins()
     admission_pins = verify_copy_overlay_admission_pins()
     store = verify_px_store_binding(
@@ -1618,12 +1629,16 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
             "physical_canary": cases_manifest.get("physical_canary", {}).get("case_id"),
             "physical_cohort": list(physical_specs) if "physical_cohort" in cases_manifest else None,
         },
-        "no_full464_rerun": True,
+        "no_full464_rerun": "synthetic_cohort" not in cases_manifest,
         "truth_used_at_assembly_time": False,
         "heartbeat": "shared guard real durable heartbeat (not caller injected)",
         "spawned": False,
     }
+    if "synthetic_cohort" in cases_manifest:
+        manifest["design"]["synthetic_cohort"] = list(selected)
     out = Path(args.out)
+    if "synthetic_cohort" in cases_manifest and (out.exists() or out.is_symlink()):
+        raise ValueError("full synthetic segment requires a fresh evidence root")
     out.mkdir(parents=True, exist_ok=True)
     atomic_json(out / "prepared_manifest.json", manifest)
     return manifest
@@ -1722,6 +1737,9 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         role_by_id[cid] = "residual"
     for cid in cases_doc["control_cases"]:
         role_by_id[cid] = "control"
+    synthetic_full = p1_synthetic_cohort.full_cases(cases_doc)
+    if synthetic_full is not None:
+        role_by_id.update({cid: "synthetic" for cid in synthetic_full})
     physical_specs = physical_case_specs(cases_doc)
     for cid in physical_specs:
         role_by_id[cid] = "physical_canary"
@@ -1764,7 +1782,12 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         completed.append(row)
         print("P1_PILOT_CASE", case_id, role_by_id[case_id],
               row["result"]["status"], row["result"].get("error", ""), flush=True)
-        if row["result"]["status"] != "success":
+        if synthetic_full is not None:
+            # The row is durable before retirement. Unsafe or unverifiable
+            # terminal states raise and stop; genuine failed arms stay failed.
+            retention = p1_synthetic_cohort.retain_terminal(out / case_id, row, env)
+            atomic_json(out / case_id / "retention.json", retention)
+        elif row["result"]["status"] != "success":
             break
         if "physical_cohort" in cases_doc:
             from .p0_physical_retention import retain_completed
@@ -1785,6 +1808,9 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         and len(completed) == len(manifest["explicit_case_list"]),
         frozen_results_sha256=frozen_hash,
     )
+    if synthetic_full is not None:
+        summary["all_attempted"] = len(completed) == len(manifest["explicit_case_list"])
+        summary["full_synthetic_roster"] = list(synthetic_full)
     atomic_json(out / "summary.json", summary)
     print("P1_BOUNDED_PILOT", STATUS, "cases", len(completed),
           "all_succeeded", summary["all_succeeded"], flush=True)
@@ -1825,7 +1851,7 @@ def main(argv=None):
                       postbuild_receipt_sha256=args.portable_postbuild_receipt_sha256)
     except ValueError as exc:
         parser.error(f"gate failed closed: {exc}")
-    return 0 if (args.check or summary["all_succeeded"]) else 1
+    return 0 if (args.check or summary.get("all_attempted", summary["all_succeeded"])) else 1
 
 
 if __name__ == "__main__":

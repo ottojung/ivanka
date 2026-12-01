@@ -390,7 +390,8 @@ def production_podman_spawn(argv: list[str], cidfile: str, env: dict[str, str],
     log_path = arm_dir / "podman.log"
     log_handle = log_path.open("ab")
     try:
-        proc = subprocess.Popen(cmd, env=env, stdout=log_handle, stderr=subprocess.STDOUT,
+        from benchmarks.kernel_accounting import measured_spawn
+        proc = measured_spawn(cmd, env=env, stdout=log_handle, stderr=subprocess.STDOUT,
                                 text=False)
     except Exception:
         log_handle.close()
@@ -511,7 +512,13 @@ def build_production_arm_runner(
             snapshot=_monitored_snapshot,
             bind_container=_bind,
         )
-        result = local_runner(step, argv, arm_dir, deadline=deadline)
+        from benchmarks.kernel_accounting import finish_spawn
+        try:
+            result = local_runner(step, argv, arm_dir, deadline=deadline)
+        finally:
+            measurement = finish_spawn(inner_holder.get("proc"))
+        if measurement is not None:
+            result["kernel_accounting"] = measurement
         observed = inner_holder.get("observed_cpu_quota")
         drift = list(inner_holder.get("quota_drift") or [])
         bound = inner_holder.get("bound") or {}

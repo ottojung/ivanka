@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from .current_inputs import PANEL, PHYSICAL_MANIFEST
 from .current_validation_v2 import V6_COHORT_SHA
 from .public_metrics import CATALOG
+from benchmarks.kernel_accounting.public import values as kernel_values
 from . import px_cohort_scheduler as sched
 from . import px_timing_semantics as timing
 from .public_view import (EVIDENCE_SCHEMA, PHYSICAL_SCORE, SYNTHETIC_SCORE,
@@ -275,7 +276,8 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
             or resource.get("cohort") != receipt["cohort"]
             or resource.get("outcome") != "failure"
             or resource.get("attempt", 1) != receipt.get("attempt", 1)
-            or resource.get(RAW_BYTES_KEY) != raw):
+            or resource.get(RAW_BYTES_KEY) != raw
+            or resource.get("kernel_accounting") != receipt.get("kernel_accounting")):
         raise ValueError("PX failure resource evidence differs from receipt")
     if raw is not None and observed_mib(raw) is None:
         raise ValueError("PX failure has invalid RAM observation")
@@ -408,6 +410,10 @@ def _case(root, name, receipt, assembler, real_data, bindings=None,
     coverage = diagnostics["metrics"].get("exact_coverage", {})
     metrics = _metrics(diagnostics)
     metrics.update(ram_diagnostics)
+    if resource.get("kernel_accounting") != receipt.get("kernel_accounting"):
+        raise ValueError("PX kernel accounting differs from immutable receipt")
+    if receipt["outcome"] == "success":
+        metrics.update(kernel_values(receipt.get("kernel_accounting")))
     # A comparable runtime exists only when the index-bound receipt carries
     # the complete, pinned timer proof. Legacy seconds stay unlabeled and are
     # never published as a measured runtime.

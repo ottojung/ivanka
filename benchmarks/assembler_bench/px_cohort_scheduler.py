@@ -161,6 +161,8 @@ def write_resource(root, arm, receipt):
         "outcome": receipt["outcome"], "attempt": receipt.get("attempt", 1),
         "peak_rss_bytes": receipt.get("peak_rss_bytes"),
     }
+    if receipt.get("kernel_accounting") is not None:
+        record["kernel_accounting"] = receipt["kernel_accounting"]
     record.update(peak_ram_fields(receipt))
     from .px_ram_semantics import stop_observation
     record.update(stop_observation(receipt))
@@ -529,6 +531,8 @@ def record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None,
     # Only a complete whole-container attestation from the runner may mark an
     # immutable receipt; a partial or legacy label stays absent so comparable
     # publication is never implied by an unverified method.
+    if isinstance(runner_attestation, dict) and runner_attestation.get("kernel_accounting") is not None:
+        receipt["kernel_accounting"] = runner_attestation["kernel_accounting"]
     fields = peak_ram_fields(runner_attestation)
     if attested(fields):
         receipt.update(fields)

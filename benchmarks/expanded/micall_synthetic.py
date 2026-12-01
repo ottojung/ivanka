@@ -69,11 +69,14 @@ def attempt(case, destination, name, image, timeout):
                                else SCORE_ORIGIN),
               "timing_origin": TIMING_ORIGIN, "sha256": image,
               "seconds": None, "argv": argv}
+    from benchmarks.kernel_accounting import Attempt
+    accounting = Attempt(argv)
     started = time.monotonic()
     try:
         with (destination / "stdout.log").open("w") as stdout, (
                 destination / "stderr.log").open("w") as stderr:
-            process = run_detached(argv, stdout, stderr, remaining=timeout)
+            process = run_detached(accounting.argv, stdout, stderr, remaining=timeout)
+        record["kernel_accounting"] = accounting.finish()
         record["exit_code"] = process.returncode
         record["podman_stage"] = process.stage
         record["container_wall_seconds"] = round(time.monotonic() - started, 6)
@@ -100,6 +103,8 @@ def attempt(case, destination, name, image, timeout):
     except (OSError, ValueError, KeyError, TypeError,
             subprocess.TimeoutExpired) as exc:
         record["error"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        record["kernel_accounting"] = accounting.finish()
     record["total_wall_seconds"] = round(time.monotonic() - started, 6)
     # All outcomes retain available downstream diagnostics. Partial/failed
     # artifacts do not turn into successful comparisons.

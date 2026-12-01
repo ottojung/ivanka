@@ -362,6 +362,9 @@ def build_receipt(plan: dict, *, status: str, diagnostics: dict | None = None,
             raise ValueError("unavailable remap metric carries a fabricated value")
     if resource is not None:
         values.update(attested_ram(resource))
+        if status == "measured":
+            from benchmarks.kernel_accounting.public import values as kernel_values
+            values.update(kernel_values(resource.get("kernel_accounting")))
     resource_record = dict(resource or {})
     guard_receipt = resource_record.get("guard_receipt") or {}
     if status == "measured":

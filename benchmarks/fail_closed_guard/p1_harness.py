@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 
 from . import (binding, build, heartbeat, lease, natural_exit, proc,
-               startup, stop, teardown, watch, watchdog, watchdog_contract)
+               startup, stop, teardown, watch, watchdog, watchdog_contract, resource_pool)
 from .errors import GuardExceeded
 
 # Founder Intent 018: available-space admission removed. Kept for API compat.
@@ -382,7 +382,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
                     running=None, measure=None, snapshot=None, clock=None,
                     sleep=None, audit=None, attestation=None,
                     bind_container=None, stop_cid=None, launcher=None,
-                    interval=0.5):
+                    interval=0.5, parallel_request=None):
     """Run a caller-supplied spawn under the durable pre-spawn guard.
 
     Ordering (review): acquire the exclusive lock FIRST, then re-check STOP,
@@ -405,26 +405,45 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
     env = dict(env or {})
     _bounded_reserve(disk_reserve_bytes)  # Intent 018: legacy, non-gating
 
-    # Gate 1: STOP must already be armed for this caller.
-    require_owned_stop(stop_path, owner)
-    ctx = lock if lock is not None else (
-        ExclusiveLock(lock_path) if lock_path is not None else None)
-    if ctx is None:
-        raise GuardExceeded("lock_unavailable")
+    # Parallel callers reserve a unique durable claim before touching the
+    # per-arm STOP. Global STOP remains an exclusive maintenance barrier.
+    token = secrets.token_hex(12)
+    ident = "p1-%s-%s" % (str(owner), token)
+
+    def ready():
+        return require_watchdog_ready(
+            checker=watchdog_ready, path=watchdog_path,
+            graphroot=watchdog_graphroot, wall=watchdog_wall,
+            snapshot=watchdog_snapshot)
+
+    if parallel_request is None:
+        require_owned_stop(stop_path, owner)
+        ctx = lock if lock is not None else (
+            ExclusiveLock(lock_path) if lock_path is not None else None)
+        if ctx is None:
+            raise GuardExceeded("lock_unavailable")
+    else:
+        if lock is not None or (lock_path is not None and
+                Path(lock_path) != Path(lease_root) / ".global-worker.lock"):
+            raise GuardExceeded("invalid_parallel_lock")
+        if parallel_request.profile.background:
+            raise GuardExceeded("invalid_foreground_profile")
+        # Do not use a caller-provided shared STOP pathname. Each arm owns
+        # its own unique sentinel; unrelated peer retirement cannot remove it.
+        stop_path = Path(lease_root) / ("STOP." + token)
+        ctx = resource_pool.Slot(
+            lease_root, parallel_request, ident, str(owner), readiness=ready)
 
     with ctx:
-        # Gate 2: re-check STOP, prior leases, watchdog readiness and the
-        # No lease exists
-        # yet, so a gate failure cannot leave an active pending lease.
-        require_owned_stop(stop_path, owner)
-        lease.require_clear(lease_root, env)
-        require_watchdog_ready(checker=watchdog_ready, path=watchdog_path,
-                               graphroot=watchdog_graphroot,
-                               wall=watchdog_wall, snapshot=watchdog_snapshot)
+        if parallel_request is None:
+            require_owned_stop(stop_path, owner)
+            lease.require_clear(lease_root, env)
+        else:
+            stop.ensure_armed(stop_path, owner)
+            require_owned_stop(stop_path, owner)
+        ready()
 
         # Gate 3: durable ownership and a unique pinned cidfile BEFORE spawn.
-        token = secrets.token_hex(12)
-        ident = "p1-%s-%s" % (str(owner), token)
         cidfile = pin_cidfile(lease_root, ident)
         # Ordering correction: publish the real controller heartbeat BEFORE
         # the lease is visible to the watchdog. The watchdog discovers work
@@ -469,7 +488,9 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         # required under this lock before the emit.
         stopper = stop_cid or (lambda c: teardown.stop_cid(env, c))
         try:
-            spawned = spawn(cidfile, env)
+            extra = ({} if parallel_request is None else
+                     {"resource_profile": parallel_request.profile})
+            spawned = spawn(cidfile, env, **extra)
         except Exception as exc:
             failure = GuardExceeded("spawn_failed")
             _audit(lease_root, {"event": "spawn_failed", "lease_id": ident,

@@ -1,4 +1,5 @@
 """Exclusive, monitored nonqualifying build or pilot runner."""
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from benchmarks.kernel_accounting import measured_spawn, finish_spawn
 from fail_closed_guard import heartbeat, identity, lease, teardown, watchdog_contract
-from fail_closed_guard import legacy_resource
+from fail_closed_guard import legacy_resource, resource_pool
 from fail_closed_guard import proc as process_snapshot
 from fail_closed_guard.errors import GuardExceeded
 
@@ -22,11 +23,33 @@ from .setup import prepare
 from .terminate import group
 
 
-def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
-    root, base, reg, cfg = prepare(registry_path, baseline_path, tool,
-                                   mode, argv, reserve_bytes)
+@contextmanager
+def _exclusive(root):
     with (root / ".global-worker.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
+            *, parallel_request=None):
+    root, base, reg, cfg = prepare(registry_path, baseline_path, tool,
+                                   mode, argv, reserve_bytes)
+    ident = tool + "-" + str(time.time_ns())
+    if parallel_request is None:
+        slot = _exclusive(root)
+    else:
+        if mode != "pilot" or os.environ.get("WATCHDOG_ARMED") != "1":
+            raise GuardExceeded("parallel_guard_unarmed")
+        if not parallel_request.profile.background:
+            raise GuardExceeded("invalid_background_profile")
+        parallel_request.profile.validate_argv(argv)
+        def ready():
+            return watchdog_contract.require_watchdog_readiness(
+                heartbeat.alive_path(root),
+                graphroot=str(Path(base["image_store"]).resolve() / "store"),
+                snapshot=process_snapshot.snapshot, wall=time.time)
+        slot = resource_pool.Slot(root, parallel_request, ident, ident, readiness=ready)
+    with slot:
         # The advisory lock dies with a crashed launcher; the durable lease
         # journal does not. Never admit a new job while a prior owned resource
         # is alive or its liveness cannot be proven.
@@ -39,7 +62,9 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
         # legacy watchdog-path liveness check only.
         graphroot = str(Path(base["image_store"]).resolve() / "store")
         alive = heartbeat.alive_path(root)
-        if os.environ.get("WATCHDOG_ARMED") == "1":
+        if parallel_request is not None:
+            watchdog_contract.require_supported_mode(mode)
+        elif os.environ.get("WATCHDOG_ARMED") == "1":
             lease.require_clear(root, guard_env,
                                 watchdog_path=alive, graphroot=graphroot,
                                 snapshot=process_snapshot.snapshot,
@@ -50,11 +75,9 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
                                 watchdog_path=heartbeat.alive_path(root))
         # Founder Intent 018: no available-space admission gate.
         del reserve_bytes
-        ident = tool + "-" + str(time.time_ns())
         argv, cidfile = bind_pilot(root, mode, argv, ident)
         # Ownership is durably recorded before a process/container exists, so
         # a crash between spawn and teardown still blocks the next admission.
-        lease.acquire(root, ident, mode, cidfile=cidfile)
         record = root / ("run-" + ident + ".json")
         log = root / ("run-" + ident + ".log")
         # Podman/import/build temporaries must stay inside the metered project
@@ -66,11 +89,14 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes):
         # exist and refreshes it throughout the bounded watch below.
         emitter = heartbeat.Emitter(root, ident)
         emitter.before_spawn()
+        lease.acquire(root, ident, mode, cidfile=cidfile)
         env = {**os.environ, "CONTAINERS_STORAGE_CONF": str(root / "storage.conf"),
                "TMPDIR": str(temp), "TMP": str(temp), "TEMP": str(temp)}
         with log.open("xb") as output:
             spawn = measured_spawn if mode == "pilot" else subprocess.Popen
-            proc = spawn(argv, cwd=root, env=env,
+            extra = ({"resource_profile": parallel_request.profile}
+                     if parallel_request is not None else {})
+            proc = spawn(argv, **extra, cwd=root, env=env,
                                     stdin=subprocess.DEVNULL, stdout=output,
                                     stderr=subprocess.STDOUT, start_new_session=True)
             state = {"tool": tool, "mode": mode, "status": "unknown",

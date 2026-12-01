@@ -12,6 +12,7 @@ Ownership is enforced, not merely recorded: older journals without an explicit
 foreign release (wrong owner or wrong CID) never closes a lease. This is what
 keeps a dead controller's lease open so admission still fails closed.
 """
+import fcntl
 import json
 import os
 import time
@@ -37,9 +38,15 @@ def path(root):
 
 def append(root, event):
     """Append one fsynced event; history is never rewritten or truncated."""
-    fd = os.open(path(root), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    fd = os.open(path(root), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
-        os.write(fd, (json.dumps(event, sort_keys=True, default=str) + "\n").encode())
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        payload = memoryview((json.dumps(event, sort_keys=True, default=str) + "\n").encode())
+        while payload:
+            written = os.write(fd, payload)
+            if written <= 0:
+                raise OSError("short lease journal write")
+            payload = payload[written:]
         os.fsync(fd)
     finally:
         os.close(fd)
@@ -53,7 +60,11 @@ def events(root):
     if journal.is_symlink() or not journal.is_file():
         raise GuardExceeded("journal_unavailable")
     table = []
-    for line in journal.read_text().splitlines():
+    fd = os.open(journal, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r") as stream:
+        fcntl.flock(stream, fcntl.LOCK_SH)
+        lines = stream.read().splitlines()
+    for line in lines:
         if not line.strip():
             continue
         event = json.loads(line)
@@ -89,7 +100,7 @@ def latest(table):
     result = {}
     for event in table:
         lease = event.get("lease")
-        if lease is None:
+        if lease is None or event.get("state") not in ("active", *CLOSED):
             continue
         if event.get("state") in CLOSED:
             active = result.get(lease)

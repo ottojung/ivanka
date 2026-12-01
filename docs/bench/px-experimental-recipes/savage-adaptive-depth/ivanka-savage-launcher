@@ -1,0 +1,3 @@
+#!/bin/sh
+# Reference-free read-derived patch count; preserve the corrected orientation.
+exec /opt/venv/bin/python /opt/savage/ivanka-adaptive/adaptive.py "$@"

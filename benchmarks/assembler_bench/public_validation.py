@@ -12,6 +12,7 @@ import re
 from .adapter_branch_refs import adapter_provenance
 from . import px_timing_semantics as timing
 from .public_psi import public_matrix
+from .public_case_metrics import validate_exact_profiles
 from .public_view import EVIDENCE_SCHEMA, assert_clean_object
 from .public_vocabulary import assert_clean
 
@@ -266,6 +267,7 @@ def check_public_site(site):
                     if actual.get(key) != expected.get(key):
                         raise ValueError("cohort roster lost adapter branch evidence")
         for sample in run.get("samples", []):
+            validate_exact_profiles(sample, run["tools"])
             failed = set(sample.get("failures", []))
             if not failed <= set(run["tools"]):
                 raise ValueError("unknown failed assembler in public case")

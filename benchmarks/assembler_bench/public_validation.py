@@ -130,10 +130,21 @@ def check_joined_measurements(run, evidence):
             migrated = run.get("alignment_revision") == REVISION
             score = (sample.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
                      if migrated else sample["score"][tool])
-            if score != case["score"]:
+            item = sample.get("measurement_evidence", {}).get(tool, {})
+            correction = item.get("legacy_covered_truth_correction")
+            if correction is not None:
+                from .uncovered_legacy_pilots import check_correction
+                if (not migrated or check_correction(case["cohort"], source_alias, tool, correction, score) != case["score"]
+                        or case.get("input_sha256") != correction["historical_input_sha256"]
+                        or case.get("truth_sha256") != correction["historical_truth_sha256"]
+                        or case.get("output_sha256") != correction["historical_scratch_output_sha256"]
+                        or item.get("input_sha256") != correction["canonical_input_sha256"]
+                        or item.get("truth_sha256") != correction["canonical_truth_sha256"]
+                        or item.get("output_sha256") != correction["covered_output_sha256"]):
+                    raise ValueError("legacy correction does not bind original and canonical evidence")
+            elif score != case["score"]:
                 raise ValueError("joined score differs from attested case value")
             seconds = sample.get("seconds", {}).get(tool)
-            item = sample.get("measurement_evidence", {}).get(tool, {})
             if case.get("image_sha256") and item.get("image_sha256") != case["image_sha256"]:
                 raise ValueError("joined image identity differs from attested case")
             if seconds is not None:
@@ -151,7 +162,7 @@ def check_joined_measurements(run, evidence):
                     item.get("paired_input_sha256") != case[
                         "paired_input_sha256"]):
                 raise ValueError("joined case input hash mismatch")
-            if ("input_sha256" in case and
+            if (correction is None and "input_sha256" in case and
                     item.get("input_sha256") != case["input_sha256"]):
                 raise ValueError("joined source pair hash mismatch")
             if item.get("failed_attempt_kernel") != case.get("failed_attempt_kernel"):

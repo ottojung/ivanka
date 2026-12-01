@@ -23,6 +23,21 @@ DIAGNOSTICS = {
 REGRET_DIAGNOSTICS = {"useful_reconstruction_regret": ("Useful reconstruction regret", "utility gap")}
 
 
+def refresh_regret(run):
+    """Recompute the observed public ceiling after any verified roster join."""
+    from benchmarks.reconstruction_regret import METHOD, regrets
+    run["reconstruction_regret_revision"] = METHOD
+    run["reconstruction_regret_roster"] = list(run["tools"])
+    for row in run["samples"]:
+        diagnostics = row.setdefault("diagnostics", {})
+        for diag in diagnostics.values():
+            diag.pop("useful_reconstruction_regret", None)
+        covered = {t: diagnostics.get(t, {}).get("covered_alignment_score")
+                   for t in run["tools"] if t not in row.get("failures", [])}
+        for tool, regret in regrets(covered, roster=run["tools"]).items():
+            diagnostics[tool]["useful_reconstruction_regret"] = regret
+
+
 class Registry:
     """Approved immutable rescore snapshot, re-bound to each archived source."""
 
@@ -80,12 +95,9 @@ class Registry:
     def migrate(self, document, evidence=None):
         from .public_psi import public_matrix
         legacy_items = {a["id"]: a for a in (evidence or {}).get("assemblers", [])}
-        from benchmarks.reconstruction_regret import METHOD, regrets
         for run in document["runs"]:
             cohort = run["cohort"]
             run["alignment_revision"] = REVISION
-            run["reconstruction_regret_revision"] = METHOD
-            run["reconstruction_regret_roster"] = list(run["tools"])
             run["score_origin"] = ORIGINS[cohort]
             run["uncovered_registry_sha256"] = self.digest
             extended = getattr(self, "extended", None)
@@ -141,17 +153,11 @@ class Registry:
                     if "per_truth" in r["uncovered"]:
                         row.setdefault("truth_recovery", {})[tool] = {
                             k: round(v["fraction"], 10) for k, v in r["uncovered"]["per_truth"].items()}
-                # All public methods share one observed ceiling. The private
-                # qualification roster remains unchanged, so public rankings
-                # are descriptive, not a release certificate.
-                covered = {t: row.get("diagnostics", {}).get(t, {}).get("covered_alignment_score")
-                           for t in run["tools"] if t not in row["failures"]}
-                for tool, regret in regrets(covered, roster=run["tools"]).items():
-                    row["diagnostics"][tool]["useful_reconstruction_regret"] = regret
                 # Do not carry old private threshold state into the new view.
                 row.pop("floor_ok", None)
             run["alignment_progress"] = {
                 t: sum(s["score"].get(t) is not None for s in run["samples"])
                 for t in run["tools"]}
+            refresh_regret(run)
             run["dominance_matrix"] = public_matrix(run)
         return document

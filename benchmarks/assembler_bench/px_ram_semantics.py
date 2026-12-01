@@ -162,6 +162,13 @@ def validate_publication(report, evidence):
                 migrated = run.get("alignment_revision") == "uncovered_whole_seed_max_v1"
                 if migrated:
                     value = (sample.get("diagnostics") or {}).get(tool, {}).get("covered_alignment_score")
+                proof = (sample.get("measurement_evidence") or {}).get(tool, {})
+                correction = proof.get("legacy_covered_truth_correction")
+                if correction is not None:
+                    from .uncovered_legacy_pilots import check_correction
+                    if not migrated:
+                        raise ValueError("legacy correction requires migrated score")
+                    value = check_correction(cases[0]["cohort"], alias, tool, correction, value)
                 if value != cases[0].get("score") and value is not None:
                     raise ValueError("published score differs from case evidence")
                 checked += 1
@@ -182,8 +189,8 @@ def validate_publication(report, evidence):
                     if diag[LAUNCHER_DIAGNOSTIC] != expected:
                         raise ValueError("launcher diagnostic differs from raw bytes")
                 if migrated:
-                    from .uncovered_publication import DIAGNOSTICS
-                    arm = {k: v for k, v in arm.items() if k not in DIAGNOSTICS}
+                    from .uncovered_publication import DIAGNOSTICS, REGRET_DIAGNOSTICS
+                    arm = {k: v for k, v in arm.items() if k not in DIAGNOSTICS and k not in REGRET_DIAGNOSTICS}
                 if diag and arm != diag:
                     raise ValueError("published diagnostics differ from case evidence")
     return checked

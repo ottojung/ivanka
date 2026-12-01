@@ -20,7 +20,7 @@ class CoreParallelEntrypointTests(unittest.TestCase):
     def test_exact_profile_and_slot_authorization(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 5*GIB))
+            resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4_000_000_000))
             args = argparse.Namespace(lease_root=root, parallel_priority=1)
             contract = runner.parallel_contract(args)
             self.assertEqual(contract["profile"]["threads"], 10)
@@ -50,6 +50,47 @@ class CoreParallelEntrypointTests(unittest.TestCase):
             self.assertIsNone(runner.parallel_contract(argparse.Namespace(lease_root=root)))
             with self.assertRaises(ValueError):
                 runner.parallel_contract(argparse.Namespace(lease_root=root, parallel_priority=3))
+
+    def test_parallel_operator_grants_are_independent_and_path_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = runner.parallel_slot_path("slot-a", auth_root=root)
+            b = runner.parallel_slot_path("slot-b", auth_root=root)
+            self.assertNotEqual(a, b)
+            self.assertEqual(a.parent, b.parent)
+            self.assertEqual(runner.parallel_slot_path("../outside", auth_root=root).parent,
+                             root/"parallel-grants")
+            (root/"parallel-grants").symlink_to(root/"missing")
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                runner.parallel_slot_path("slot-a", auth_root=root)
+
+    def test_same_owner_parallel_stop_retires_only_exact_bound_lease(self):
+        from benchmarks.fail_closed_guard import lease, stop
+        from benchmarks.fail_closed_guard.errors import GuardExceeded
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            owner, cid = "same-owner", "a"*64
+            lease.acquire(root, "one", "pilot", owner=owner, cid=cid)
+            lease.acquire(root, "two", "pilot", owner=owner, cidfile=root/"two.cid")
+            one = root/"STOP.one"
+            two = root/"STOP.two"
+            stop.ensure_armed(one, owner)
+            stop.ensure_armed(two, owner)
+            proof = {"cid": cid, "container_removed": True,
+                     "fresh_absence_check": True}
+            with self.assertRaisesRegex(GuardExceeded, "stop_owner_ambiguous"):
+                stop.retire_stop(one, proof, owner=owner, lease_root=root, cid=cid)
+            with self.assertRaisesRegex(GuardExceeded, "stop_owner_unauthorized"):
+                stop.retire_stop(one, proof, owner=owner, lease_root=root, cid=cid,
+                                 lease_id="two")
+            self.assertTrue(one.exists())
+            stop.retire_stop(one, proof, owner=owner, lease_root=root, cid=cid,
+                             lease_id="one")
+            state = lease.latest(lease.events(root))
+            self.assertEqual(state["one"]["state"], "released")
+            self.assertEqual(state["two"]["state"], "active")
+            self.assertFalse(one.exists())
+            self.assertTrue(two.exists())
 
     def test_prelaunch_refusal_not_a_started_attempt(self):
         row = {"guard": {"status": "fail_closed"},

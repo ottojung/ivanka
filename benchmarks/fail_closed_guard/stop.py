@@ -63,7 +63,7 @@ def is_armed(path):
     return target.is_file() and not target.is_symlink()
 
 
-def retire_stop(path, proof, *, owner, lease_root, cid=None):
+def retire_stop(path, proof, *, owner, lease_root, cid=None, lease_id=None):
     """Retire STOP only for the active lease owner after a valid proof.
 
     Returns an append-only audit record. The caller must already have proven
@@ -88,9 +88,11 @@ def retire_stop(path, proof, *, owner, lease_root, cid=None):
                   if event.get("state") not in lease.CLOSED}
     except (OSError, ValueError, TypeError, GuardExceeded) as exc:
         raise GuardExceeded("journal_unreadable") from exc
-    candidates = [event for event in active.values()
-                  if lease._owner_of(event) == str(owner)
-                  and (bound_cid is None or event.get("cid") in (None, bound_cid))]
+    candidates = [event for key, event in active.items()
+                  if (lease_id is None or key == lease_id)
+                  and lease._owner_of(event) == str(owner)
+                  and (bound_cid is None or event.get("cid") in
+                       ((bound_cid,) if lease_id is not None else (None, bound_cid)))]
     if not candidates:
         raise GuardExceeded("stop_owner_unauthorized")
     if len(candidates) != 1:

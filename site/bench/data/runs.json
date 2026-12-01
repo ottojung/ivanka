@@ -1,5 +1,5 @@
 {
-  "published_at": "2026-12-01T17:00:37.794337+00:00",
+  "published_at": "2026-12-01T17:08:45.776425+00:00",
   "runs": [
     {
       "cohort": "synthetic",
@@ -178,21 +178,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 40,
-                  "losses": 22,
-                  "mean_delta": -305.959923358514,
+                  "losses": 23,
+                  "mean_delta": -313.725958824309,
                   "ties": 4
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 40,
-                    "losses": 22,
+                    "losses": 23,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.2727272727272727,
-                    "psi1": -305.9599233585141,
-                    "psi2": -2457576.200465425,
+                    "psi0": 0.2537313432835821,
+                    "psi1": -313.72595882430863,
+                    "psi2": -2431086.1936481874,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 4,
                     "zeros_nonnegative": null
@@ -1079,21 +1079,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 42,
-                  "losses": 12,
-                  "mean_delta": -131.493878718562,
+                  "losses": 13,
+                  "mean_delta": -140.278532730881,
                   "ties": 10
                 },
-                "paired": 64,
+                "paired": 65,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 42,
-                    "losses": 12,
+                    "losses": 13,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.46875,
-                    "psi1": -131.493878718562,
-                    "psi2": -2070014.253782009,
+                    "psi0": 0.4461538461538462,
+                    "psi1": -140.2785327308809,
+                    "psi2": -2045760.2064513264,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 10,
                     "zeros_nonnegative": null
@@ -1978,22 +1978,22 @@
               "micall-remap": {
                 "expected": 464,
                 "observed": {
-                  "gains": 24,
+                  "gains": 25,
                   "losses": 22,
-                  "mean_delta": -195.160359432937,
+                  "mean_delta": -168.942637283511,
                   "ties": 4
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 24,
+                    "gains": 25,
                     "losses": 22,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.04,
-                    "psi1": -195.16035943293662,
-                    "psi2": -1063788.7420767532,
+                    "psi0": 0.058823529411764705,
+                    "psi1": -168.9426372835115,
+                    "psi2": -1017360.8277398673,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 4,
                     "zeros_nonnegative": null
@@ -2430,22 +2430,22 @@
               "micall-remap": {
                 "expected": 464,
                 "observed": {
-                  "gains": 47,
+                  "gains": 48,
                   "losses": 12,
-                  "mean_delta": 309.206507075154,
+                  "mean_delta": 321.635416972357,
                   "ties": 7
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 47,
+                    "gains": 48,
                     "losses": 12,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.5303030303030303,
-                    "psi1": 309.2065070751538,
-                    "psi2": -125579.54548828819,
+                    "psi0": 0.5373134328358209,
+                    "psi1": 321.63541697235667,
+                    "psi2": -104242.01661377,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 7,
                     "zeros_nonnegative": null
@@ -2881,22 +2881,22 @@
               "micall-remap": {
                 "expected": 464,
                 "observed": {
-                  "gains": 44,
+                  "gains": 45,
                   "losses": 12,
-                  "mean_delta": 10.052774082152,
+                  "mean_delta": 26.946665068802,
                   "ties": 10
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 44,
+                    "gains": 45,
                     "losses": 12,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.48484848484848486,
-                    "psi1": 10.052774082151835,
-                    "psi2": -980906.8812344923,
+                    "psi0": 0.4925373134328358,
+                    "psi1": 26.946665068802485,
+                    "psi2": -946803.2727219712,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 10,
                     "zeros_nonnegative": null
@@ -3169,22 +3169,22 @@
               "abyss": {
                 "expected": 464,
                 "observed": {
-                  "gains": 22,
+                  "gains": 23,
                   "losses": 40,
-                  "mean_delta": 305.959923358514,
+                  "mean_delta": 313.725958824309,
                   "ties": 4
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 22,
+                    "gains": 23,
                     "losses": 40,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.2727272727272727,
-                    "psi1": 305.9599233585141,
-                    "psi2": 2457576.200465425,
+                    "psi0": -0.2537313432835821,
+                    "psi1": 313.72595882430863,
+                    "psi2": 2431086.1936481874,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 4,
                     "zeros_nonnegative": null
@@ -3221,22 +3221,22 @@
               "haploflow": {
                 "expected": 464,
                 "observed": {
-                  "gains": 12,
+                  "gains": 13,
                   "losses": 42,
-                  "mean_delta": 131.493878718562,
+                  "mean_delta": 140.278532730881,
                   "ties": 10
                 },
-                "paired": 64,
+                "paired": 65,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 12,
+                    "gains": 13,
                     "losses": 42,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.46875,
-                    "psi1": 131.493878718562,
-                    "psi2": 2070014.253782009,
+                    "psi0": -0.4461538461538462,
+                    "psi1": 140.2785327308809,
+                    "psi2": 2045760.2064513264,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 10,
                     "zeros_nonnegative": null
@@ -3274,21 +3274,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 22,
-                  "losses": 24,
-                  "mean_delta": 195.160359432937,
+                  "losses": 25,
+                  "mean_delta": 168.942637283511,
                   "ties": 4
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 22,
-                    "losses": 24,
+                    "losses": 25,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.04,
-                    "psi1": 195.16035943293662,
-                    "psi2": 1063788.7420767532,
+                    "psi0": -0.058823529411764705,
+                    "psi1": 168.9426372835115,
+                    "psi2": 1017360.8277398673,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 4,
                     "zeros_nonnegative": null
@@ -3300,21 +3300,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 12,
-                  "losses": 47,
-                  "mean_delta": -309.206507075154,
+                  "losses": 48,
+                  "mean_delta": -321.635416972357,
                   "ties": 7
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 12,
-                    "losses": 47,
+                    "losses": 48,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.5303030303030303,
-                    "psi1": -309.2065070751538,
-                    "psi2": 125579.54548828819,
+                    "psi0": -0.5373134328358209,
+                    "psi1": -321.63541697235667,
+                    "psi2": 104242.01661377,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 7,
                     "zeros_nonnegative": null
@@ -3326,21 +3326,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 12,
-                  "losses": 44,
-                  "mean_delta": -10.052774082152,
+                  "losses": 45,
+                  "mean_delta": -26.946665068802,
                   "ties": 10
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 12,
-                    "losses": 44,
+                    "losses": 45,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.48484848484848486,
-                    "psi1": -10.052774082151835,
-                    "psi2": 980906.8812344923,
+                    "psi0": -0.4925373134328358,
+                    "psi1": -26.946665068802485,
+                    "psi2": 946803.2727219712,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 10,
                     "zeros_nonnegative": null
@@ -3436,21 +3436,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 20,
-                  "losses": 30,
-                  "mean_delta": 2502.194489929261,
+                  "losses": 31,
+                  "mean_delta": 2430.74080443677,
                   "ties": 0
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 20,
-                    "losses": 30,
+                    "losses": 31,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.2,
-                    "psi1": 2502.1944899292607,
-                    "psi2": 24932793.247541543,
+                    "psi0": -0.21568627450980393,
+                    "psi1": 2430.7408044367703,
+                    "psi2": 24418345.63701907,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -3513,22 +3513,22 @@
               "spades": {
                 "expected": 464,
                 "observed": {
-                  "gains": 14,
+                  "gains": 15,
                   "losses": 42,
-                  "mean_delta": 312.017108508418,
+                  "mean_delta": 320.816683180117,
                   "ties": 10
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 14,
+                    "gains": 15,
                     "losses": 42,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.42424242424242425,
-                    "psi1": 312.01710850841766,
-                    "psi2": 3101738.309228428,
+                    "psi0": -0.40298507462686567,
+                    "psi1": 320.8166831801171,
+                    "psi2": 3067575.9766191775,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 10,
                     "zeros_nonnegative": null
@@ -3566,21 +3566,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 19,
-                  "losses": 42,
-                  "mean_delta": -55.399854240862,
+                  "losses": 43,
+                  "mean_delta": -72.377098240032,
                   "ties": 2
                 },
-                "paired": 63,
+                "paired": 64,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 19,
-                    "losses": 42,
+                    "losses": 43,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.36507936507936506,
-                    "psi1": -55.39985424086242,
-                    "psi2": 1248069.1767195766,
+                    "psi0": -0.375,
+                    "psi1": -72.37709824003247,
+                    "psi2": 1208192.5506910763,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 2,
                     "zeros_nonnegative": null
@@ -3592,21 +3592,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 29,
-                  "losses": 35,
-                  "mean_delta": 353.039053681862,
+                  "losses": 36,
+                  "mean_delta": 331.326345426576,
                   "ties": 2
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 29,
-                    "losses": 35,
+                    "losses": 36,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.09090909090909091,
-                    "psi1": 353.03905368186247,
-                    "psi2": 2526611.928798939,
+                    "psi0": -0.1044776119402985,
+                    "psi1": 331.32634542657615,
+                    "psi2": 2470785.329696852,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 2,
                     "zeros_nonnegative": null
@@ -5151,22 +5151,22 @@
               "micall-remap": {
                 "expected": 464,
                 "observed": {
-                  "gains": 30,
+                  "gains": 31,
                   "losses": 20,
-                  "mean_delta": -2502.194489929261,
+                  "mean_delta": -2430.74080443677,
                   "ties": 0
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 30,
+                    "gains": 31,
                     "losses": 20,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.2,
-                    "psi1": -2502.1944899292607,
-                    "psi2": -24932793.247541543,
+                    "psi0": 0.21568627450980393,
+                    "psi1": -2430.7408044367703,
+                    "psi2": -24418345.63701907,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -6504,21 +6504,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 42,
-                  "losses": 14,
-                  "mean_delta": -312.017108508418,
+                  "losses": 15,
+                  "mean_delta": -320.816683180117,
                   "ties": 10
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 42,
-                    "losses": 14,
+                    "losses": 15,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.42424242424242425,
-                    "psi1": -312.01710850841766,
-                    "psi2": -3101738.309228428,
+                    "psi0": 0.40298507462686567,
+                    "psi1": -320.8166831801171,
+                    "psi2": -3067575.9766191775,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 10,
                     "zeros_nonnegative": null
@@ -7403,22 +7403,22 @@
               "micall-remap": {
                 "expected": 464,
                 "observed": {
-                  "gains": 42,
+                  "gains": 43,
                   "losses": 19,
-                  "mean_delta": 55.399854240862,
+                  "mean_delta": 72.377098240032,
                   "ties": 2
                 },
-                "paired": 63,
+                "paired": 64,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 42,
+                    "gains": 43,
                     "losses": 19,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.36507936507936506,
-                    "psi1": 55.39985424086242,
-                    "psi2": -1248069.1767195766,
+                    "psi0": 0.375,
+                    "psi1": 72.37709824003247,
+                    "psi2": -1208192.5506910763,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 2,
                     "zeros_nonnegative": null
@@ -7853,22 +7853,22 @@
               "micall-remap": {
                 "expected": 464,
                 "observed": {
-                  "gains": 35,
+                  "gains": 36,
                   "losses": 29,
-                  "mean_delta": -353.039053681862,
+                  "mean_delta": -331.326345426576,
                   "ties": 2
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 35,
+                    "gains": 36,
                     "losses": 29,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.09090909090909091,
-                    "psi1": -353.03905368186247,
-                    "psi2": -2526611.928798939,
+                    "psi0": 0.1044776119402985,
+                    "psi1": -331.32634542657615,
+                    "psi2": -2470785.329696852,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 2,
                     "zeros_nonnegative": null
@@ -8449,18 +8449,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 40,
-                    "losses": 22,
-                    "mean_delta": -305.959923358514,
+                    "losses": 23,
+                    "mean_delta": -313.725958824309,
                     "ties": 4
                   },
                   "runtime": {
                     "gains": 1,
-                    "losses": 65,
-                    "mean_delta": -23.359364727288,
+                    "losses": 66,
+                    "mean_delta": -23.237395166507,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -8470,11 +8470,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 40,
-                      "losses": 22,
+                      "losses": 23,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.2727272727272727,
-                      "psi1": -305.9599233585141,
-                      "psi2": -2457576.200465425,
+                      "psi0": 0.2537313432835821,
+                      "psi1": -313.72595882430863,
+                      "psi2": -2431086.1936481874,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 4,
                       "zeros_nonnegative": null
@@ -8484,11 +8484,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 1,
-                      "losses": 65,
+                      "losses": 66,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.9696969696969697,
-                      "psi1": -23.35936472728788,
-                      "psi2": -1163.207624259484,
+                      "psi0": -0.9701492537313433,
+                      "psi1": -23.23739516650746,
+                      "psi2": -1149.2889618819888,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -10268,18 +10268,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 42,
-                    "losses": 12,
-                    "mean_delta": -131.493878718562,
+                    "losses": 13,
+                    "mean_delta": -140.278532730881,
                     "ties": 10
                   },
                   "runtime": {
                     "gains": 17,
-                    "losses": 47,
-                    "mean_delta": -16.485292830375,
+                    "losses": 48,
+                    "mean_delta": -16.615704256277,
                     "ties": 0
                   }
                 },
-                "paired": 64,
+                "paired": 65,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -10289,11 +10289,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 42,
-                      "losses": 12,
+                      "losses": 13,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.46875,
-                      "psi1": -131.493878718562,
-                      "psi2": -2070014.253782009,
+                      "psi0": 0.4461538461538462,
+                      "psi1": -140.2785327308809,
+                      "psi2": -2045760.2064513264,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 10,
                       "zeros_nonnegative": null
@@ -10303,11 +10303,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 17,
-                      "losses": 47,
+                      "losses": 48,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.46875,
-                      "psi1": -16.485292830375,
-                      "psi2": -955.4707989496393,
+                      "psi0": -0.47692307692307695,
+                      "psi1": -16.615704256276924,
+                      "psi2": -950.3574515350632,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -12086,19 +12086,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 24,
+                    "gains": 25,
                     "losses": 22,
-                    "mean_delta": -195.160359432937,
+                    "mean_delta": -168.942637283511,
                     "ties": 4
                   },
                   "runtime": {
                     "gains": 16,
-                    "losses": 34,
-                    "mean_delta": -20.00078329244,
+                    "losses": 35,
+                    "mean_delta": -19.972005023059,
                     "ties": 0
                   }
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -12107,12 +12107,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 24,
+                      "gains": 25,
                       "losses": 22,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.04,
-                      "psi1": -195.16035943293662,
-                      "psi2": -1063788.7420767532,
+                      "psi0": 0.058823529411764705,
+                      "psi1": -168.9426372835115,
+                      "psi2": -1017360.8277398673,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 4,
                       "zeros_nonnegative": null
@@ -12122,11 +12122,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 16,
-                      "losses": 34,
+                      "losses": 35,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.36,
-                      "psi1": -20.000783292439998,
-                      "psi2": -1550.5972030992452,
+                      "psi0": -0.37254901960784315,
+                      "psi1": -19.972005023058824,
+                      "psi2": -1526.9281497551217,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -12997,19 +12997,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 47,
+                    "gains": 48,
                     "losses": 12,
-                    "mean_delta": 309.206507075154,
+                    "mean_delta": 321.635416972357,
                     "ties": 7
                   },
                   "runtime": {
                     "gains": 18,
-                    "losses": 48,
-                    "mean_delta": -9.460510274455,
+                    "losses": 49,
+                    "mean_delta": -9.444551659851,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -13018,12 +13018,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 47,
+                      "gains": 48,
                       "losses": 12,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.5303030303030303,
-                      "psi1": 309.2065070751538,
-                      "psi2": -125579.54548828819,
+                      "psi0": 0.5373134328358209,
+                      "psi1": 321.63541697235667,
+                      "psi2": -104242.01661377,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 7,
                       "zeros_nonnegative": null
@@ -13033,11 +13033,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 18,
-                      "losses": 48,
+                      "losses": 49,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.45454545454545453,
-                      "psi1": -9.460510274454546,
-                      "psi2": -812.1690929841191,
+                      "psi0": -0.4626865671641791,
+                      "psi1": -9.444551659850745,
+                      "psi2": -801.0981159544638,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -13907,19 +13907,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 44,
+                    "gains": 45,
                     "losses": 12,
-                    "mean_delta": 10.052774082152,
+                    "mean_delta": 26.946665068802,
                     "ties": 10
                   },
                   "runtime": {
                     "gains": 17,
-                    "losses": 49,
-                    "mean_delta": -17.169069814364,
+                    "losses": 50,
+                    "mean_delta": -17.083885503657,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -13928,12 +13928,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 44,
+                      "gains": 45,
                       "losses": 12,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.48484848484848486,
-                      "psi1": 10.052774082151835,
-                      "psi2": -980906.8812344923,
+                      "psi0": 0.4925373134328358,
+                      "psi1": 26.946665068802485,
+                      "psi2": -946803.2727219712,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 10,
                       "zeros_nonnegative": null
@@ -13943,11 +13943,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 17,
-                      "losses": 49,
+                      "losses": 50,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.48484848484848486,
-                      "psi1": -17.169069814363635,
-                      "psi2": -1293.1488543687356,
+                      "psi0": -0.4925373134328358,
+                      "psi1": -17.083885503656717,
+                      "psi2": -1275.8088871126808,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -14492,19 +14492,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 22,
+                    "gains": 23,
                     "losses": 40,
-                    "mean_delta": 305.959923358514,
+                    "mean_delta": 313.725958824309,
                     "ties": 4
                   },
                   "runtime": {
-                    "gains": 65,
+                    "gains": 66,
                     "losses": 1,
-                    "mean_delta": 23.359364727288,
+                    "mean_delta": 23.237395166507,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -14513,12 +14513,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 22,
+                      "gains": 23,
                       "losses": 40,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.2727272727272727,
-                      "psi1": 305.9599233585141,
-                      "psi2": 2457576.200465425,
+                      "psi0": -0.2537313432835821,
+                      "psi1": 313.72595882430863,
+                      "psi2": 2431086.1936481874,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 4,
                       "zeros_nonnegative": null
@@ -14527,12 +14527,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 65,
+                      "gains": 66,
                       "losses": 1,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.9696969696969697,
-                      "psi1": 23.35936472728788,
-                      "psi2": 1163.207624259484,
+                      "psi0": 0.9701492537313433,
+                      "psi1": 23.23739516650746,
+                      "psi2": 1149.2889618819888,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -14598,19 +14598,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 12,
+                    "gains": 13,
                     "losses": 42,
-                    "mean_delta": 131.493878718562,
+                    "mean_delta": 140.278532730881,
                     "ties": 10
                   },
                   "runtime": {
-                    "gains": 47,
+                    "gains": 48,
                     "losses": 17,
-                    "mean_delta": 16.485292830375,
+                    "mean_delta": 16.615704256277,
                     "ties": 0
                   }
                 },
-                "paired": 64,
+                "paired": 65,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -14619,12 +14619,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 12,
+                      "gains": 13,
                       "losses": 42,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.46875,
-                      "psi1": 131.493878718562,
-                      "psi2": 2070014.253782009,
+                      "psi0": -0.4461538461538462,
+                      "psi1": 140.2785327308809,
+                      "psi2": 2045760.2064513264,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 10,
                       "zeros_nonnegative": null
@@ -14633,12 +14633,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 47,
+                      "gains": 48,
                       "losses": 17,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.46875,
-                      "psi1": 16.485292830375,
-                      "psi2": 955.4707989496393,
+                      "psi0": 0.47692307692307695,
+                      "psi1": 16.615704256276924,
+                      "psi2": 950.3574515350632,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -14705,18 +14705,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 22,
-                    "losses": 24,
-                    "mean_delta": 195.160359432937,
+                    "losses": 25,
+                    "mean_delta": 168.942637283511,
                     "ties": 4
                   },
                   "runtime": {
-                    "gains": 34,
+                    "gains": 35,
                     "losses": 16,
-                    "mean_delta": 20.00078329244,
+                    "mean_delta": 19.972005023059,
                     "ties": 0
                   }
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -14726,11 +14726,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 22,
-                      "losses": 24,
+                      "losses": 25,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.04,
-                      "psi1": 195.16035943293662,
-                      "psi2": 1063788.7420767532,
+                      "psi0": -0.058823529411764705,
+                      "psi1": 168.9426372835115,
+                      "psi2": 1017360.8277398673,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 4,
                       "zeros_nonnegative": null
@@ -14739,12 +14739,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 34,
+                      "gains": 35,
                       "losses": 16,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.36,
-                      "psi1": 20.000783292439998,
-                      "psi2": 1550.5972030992452,
+                      "psi0": 0.37254901960784315,
+                      "psi1": 19.972005023058824,
+                      "psi2": 1526.9281497551217,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -14758,18 +14758,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 12,
-                    "losses": 47,
-                    "mean_delta": -309.206507075154,
+                    "losses": 48,
+                    "mean_delta": -321.635416972357,
                     "ties": 7
                   },
                   "runtime": {
-                    "gains": 48,
+                    "gains": 49,
                     "losses": 18,
-                    "mean_delta": 9.460510274455,
+                    "mean_delta": 9.444551659851,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -14779,11 +14779,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 12,
-                      "losses": 47,
+                      "losses": 48,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.5303030303030303,
-                      "psi1": -309.2065070751538,
-                      "psi2": 125579.54548828819,
+                      "psi0": -0.5373134328358209,
+                      "psi1": -321.63541697235667,
+                      "psi2": 104242.01661377,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 7,
                       "zeros_nonnegative": null
@@ -14792,13 +14792,13 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 48,
+                      "gains": 49,
                       "losses": 18,
                       "positive_all_nonnegative": false,
                       "proof_incomplete": true,
-                      "psi0": 0.45454545454545453,
-                      "psi1": 9.460510274454546,
-                      "psi2": 812.1690929841191,
+                      "psi0": 0.4626865671641791,
+                      "psi1": 9.444551659850745,
+                      "psi2": 801.0981159544638,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -14812,18 +14812,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 12,
-                    "losses": 44,
-                    "mean_delta": -10.052774082152,
+                    "losses": 45,
+                    "mean_delta": -26.946665068802,
                     "ties": 10
                   },
                   "runtime": {
-                    "gains": 49,
+                    "gains": 50,
                     "losses": 17,
-                    "mean_delta": 17.169069814364,
+                    "mean_delta": 17.083885503657,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -14833,11 +14833,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 12,
-                      "losses": 44,
+                      "losses": 45,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.48484848484848486,
-                      "psi1": -10.052774082151835,
-                      "psi2": 980906.8812344923,
+                      "psi0": -0.4925373134328358,
+                      "psi1": -26.946665068802485,
+                      "psi2": 946803.2727219712,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 10,
                       "zeros_nonnegative": null
@@ -14846,12 +14846,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 49,
+                      "gains": 50,
                       "losses": 17,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.48484848484848486,
-                      "psi1": 17.169069814363635,
-                      "psi2": 1293.1488543687356,
+                      "psi0": 0.4925373134328358,
+                      "psi1": 17.083885503656717,
+                      "psi2": 1275.8088871126808,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -15030,18 +15030,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 20,
-                    "losses": 30,
-                    "mean_delta": 2502.194489929261,
+                    "losses": 31,
+                    "mean_delta": 2430.74080443677,
                     "ties": 0
                   },
                   "runtime": {
-                    "gains": 50,
+                    "gains": 51,
                     "losses": 0,
-                    "mean_delta": 251.52549343462,
+                    "mean_delta": 253.663569070647,
                     "ties": 0
                   }
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -15051,11 +15051,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 20,
-                      "losses": 30,
+                      "losses": 31,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.2,
-                      "psi1": 2502.1944899292607,
-                      "psi2": 24932793.247541543,
+                      "psi0": -0.21568627450980393,
+                      "psi1": 2430.7408044367703,
+                      "psi2": 24418345.63701907,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -15064,12 +15064,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 50,
+                      "gains": 51,
                       "losses": 0,
                       "positive_all_nonnegative": true,
                       "psi0": 1.0,
-                      "psi1": 251.52549343462,
-                      "psi2": 75071.65515164872,
+                      "psi1": 253.66356907064707,
+                      "psi2": 76148.85435484878,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -15188,19 +15188,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 14,
+                    "gains": 15,
                     "losses": 42,
-                    "mean_delta": 312.017108508418,
+                    "mean_delta": 320.816683180117,
                     "ties": 10
                   },
                   "runtime": {
-                    "gains": 51,
+                    "gains": 52,
                     "losses": 15,
-                    "mean_delta": 22.253377086318,
+                    "mean_delta": 22.116668086179,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -15209,12 +15209,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 14,
+                      "gains": 15,
                       "losses": 42,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.42424242424242425,
-                      "psi1": 312.01710850841766,
-                      "psi2": 3101738.309228428,
+                      "psi0": -0.40298507462686567,
+                      "psi1": 320.8166831801171,
+                      "psi2": 3067575.9766191775,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 10,
                       "zeros_nonnegative": null
@@ -15223,12 +15223,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 51,
+                      "gains": 52,
                       "losses": 15,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.5454545454545454,
-                      "psi1": 22.25337708631818,
-                      "psi2": 1633.5243175295252,
+                      "psi0": 0.5522388059701493,
+                      "psi1": 22.116668086179104,
+                      "psi2": 1611.7023058998955,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -15295,18 +15295,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 19,
-                    "losses": 42,
-                    "mean_delta": -55.399854240862,
+                    "losses": 43,
+                    "mean_delta": -72.377098240032,
                     "ties": 2
                   },
                   "runtime": {
-                    "gains": 49,
+                    "gains": 50,
                     "losses": 14,
-                    "mean_delta": 16.009336055635,
+                    "mean_delta": 16.038708667734,
                     "ties": 0
                   }
                 },
-                "paired": 63,
+                "paired": 64,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -15316,11 +15316,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 19,
-                      "losses": 42,
+                      "losses": 43,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.36507936507936506,
-                      "psi1": -55.39985424086242,
-                      "psi2": 1248069.1767195766,
+                      "psi0": -0.375,
+                      "psi1": -72.37709824003247,
+                      "psi2": 1208192.5506910763,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 2,
                       "zeros_nonnegative": null
@@ -15329,12 +15329,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 49,
+                      "gains": 50,
                       "losses": 14,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.5555555555555556,
-                      "psi1": 16.009336055634922,
-                      "psi2": 488.11948031906525,
+                      "psi0": 0.5625,
+                      "psi1": 16.038708667734376,
+                      "psi2": 485.49297088652537,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -15348,18 +15348,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 29,
-                    "losses": 35,
-                    "mean_delta": 353.039053681862,
+                    "losses": 36,
+                    "mean_delta": 331.326345426576,
                     "ties": 2
                   },
                   "runtime": {
-                    "gains": 64,
+                    "gains": 65,
                     "losses": 2,
-                    "mean_delta": 21.520318251227,
+                    "mean_delta": 21.33094613594,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -15369,11 +15369,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 29,
-                      "losses": 35,
+                      "losses": 36,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.09090909090909091,
-                      "psi1": 353.03905368186247,
-                      "psi2": 2526611.928798939,
+                      "psi0": -0.1044776119402985,
+                      "psi1": 331.32634542657615,
+                      "psi2": 2470785.329696852,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 2,
                       "zeros_nonnegative": null
@@ -15382,12 +15382,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 64,
+                      "gains": 65,
                       "losses": 2,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.9393939393939394,
-                      "psi1": 21.520318251227273,
-                      "psi2": 1263.209694527536,
+                      "psi0": 0.9402985074626866,
+                      "psi1": 21.330946135940298,
+                      "psi2": 1245.5201625459656,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -18500,19 +18500,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 30,
+                    "gains": 31,
                     "losses": 20,
-                    "mean_delta": -2502.194489929261,
+                    "mean_delta": -2430.74080443677,
                     "ties": 0
                   },
                   "runtime": {
                     "gains": 0,
-                    "losses": 50,
-                    "mean_delta": -251.52549343462,
+                    "losses": 51,
+                    "mean_delta": -253.663569070647,
                     "ties": 0
                   }
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -18521,12 +18521,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 30,
+                      "gains": 31,
                       "losses": 20,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.2,
-                      "psi1": -2502.1944899292607,
-                      "psi2": -24932793.247541543,
+                      "psi0": 0.21568627450980393,
+                      "psi1": -2430.7408044367703,
+                      "psi2": -24418345.63701907,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -18536,11 +18536,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 0,
-                      "losses": 50,
+                      "losses": 51,
                       "positive_all_nonnegative": false,
                       "psi0": -1.0,
-                      "psi1": -251.52549343462,
-                      "psi2": -75071.65515164872,
+                      "psi1": -253.66356907064707,
+                      "psi2": -76148.85435484878,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -21230,18 +21230,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 42,
-                    "losses": 14,
-                    "mean_delta": -312.017108508418,
+                    "losses": 15,
+                    "mean_delta": -320.816683180117,
                     "ties": 10
                   },
                   "runtime": {
                     "gains": 15,
-                    "losses": 51,
-                    "mean_delta": -22.253377086318,
+                    "losses": 52,
+                    "mean_delta": -22.116668086179,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -21251,11 +21251,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 42,
-                      "losses": 14,
+                      "losses": 15,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.42424242424242425,
-                      "psi1": -312.01710850841766,
-                      "psi2": -3101738.309228428,
+                      "psi0": 0.40298507462686567,
+                      "psi1": -320.8166831801171,
+                      "psi2": -3067575.9766191775,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 10,
                       "zeros_nonnegative": null
@@ -21265,11 +21265,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 15,
-                      "losses": 51,
+                      "losses": 52,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.5454545454545454,
-                      "psi1": -22.25337708631818,
-                      "psi2": -1633.5243175295252,
+                      "psi0": -0.5522388059701493,
+                      "psi1": -22.116668086179104,
+                      "psi2": -1611.7023058998955,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -23047,19 +23047,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 42,
+                    "gains": 43,
                     "losses": 19,
-                    "mean_delta": 55.399854240862,
+                    "mean_delta": 72.377098240032,
                     "ties": 2
                   },
                   "runtime": {
                     "gains": 14,
-                    "losses": 49,
-                    "mean_delta": -16.009336055635,
+                    "losses": 50,
+                    "mean_delta": -16.038708667734,
                     "ties": 0
                   }
                 },
-                "paired": 63,
+                "paired": 64,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -23068,12 +23068,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 42,
+                      "gains": 43,
                       "losses": 19,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.36507936507936506,
-                      "psi1": 55.39985424086242,
-                      "psi2": -1248069.1767195766,
+                      "psi0": 0.375,
+                      "psi1": 72.37709824003247,
+                      "psi2": -1208192.5506910763,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 2,
                       "zeros_nonnegative": null
@@ -23083,11 +23083,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 14,
-                      "losses": 49,
+                      "losses": 50,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.5555555555555556,
-                      "psi1": -16.009336055634922,
-                      "psi2": -488.11948031906525,
+                      "psi0": -0.5625,
+                      "psi1": -16.038708667734376,
+                      "psi2": -485.49297088652537,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -23956,19 +23956,19 @@
                 "expected": 464,
                 "observed": {
                   "alignment": {
-                    "gains": 35,
+                    "gains": 36,
                     "losses": 29,
-                    "mean_delta": -353.039053681862,
+                    "mean_delta": -331.326345426576,
                     "ties": 2
                   },
                   "runtime": {
                     "gains": 2,
-                    "losses": 64,
-                    "mean_delta": -21.520318251227,
+                    "losses": 65,
+                    "mean_delta": -21.33094613594,
                     "ties": 0
                   }
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -23977,12 +23977,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 35,
+                      "gains": 36,
                       "losses": 29,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.09090909090909091,
-                      "psi1": -353.03905368186247,
-                      "psi2": -2526611.928798939,
+                      "psi0": 0.1044776119402985,
+                      "psi1": -331.32634542657615,
+                      "psi2": -2470785.329696852,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 2,
                       "zeros_nonnegative": null
@@ -23992,11 +23992,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 2,
-                      "losses": 64,
+                      "losses": 65,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.9393939393939394,
-                      "psi1": -21.520318251227273,
-                      "psi2": -1263.209694527536,
+                      "psi0": -0.9402985074626866,
+                      "psi1": -21.330946135940298,
+                      "psi2": -1245.5201625459656,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -24658,21 +24658,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 1,
-                  "losses": 65,
-                  "mean_delta": -23.359364727288,
+                  "losses": 66,
+                  "mean_delta": -23.237395166507,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 1,
-                    "losses": 65,
+                    "losses": 66,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.9696969696969697,
-                    "psi1": -23.35936472728788,
-                    "psi2": -1163.207624259484,
+                    "psi0": -0.9701492537313433,
+                    "psi1": -23.23739516650746,
+                    "psi2": -1149.2889618819888,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -25558,21 +25558,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 17,
-                  "losses": 47,
-                  "mean_delta": -16.485292830375,
+                  "losses": 48,
+                  "mean_delta": -16.615704256277,
                   "ties": 0
                 },
-                "paired": 64,
+                "paired": 65,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 17,
-                    "losses": 47,
+                    "losses": 48,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.46875,
-                    "psi1": -16.485292830375,
-                    "psi2": -955.4707989496393,
+                    "psi0": -0.47692307692307695,
+                    "psi1": -16.615704256276924,
+                    "psi2": -950.3574515350632,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -26459,21 +26459,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 16,
-                  "losses": 34,
-                  "mean_delta": -20.00078329244,
+                  "losses": 35,
+                  "mean_delta": -19.972005023059,
                   "ties": 0
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 16,
-                    "losses": 34,
+                    "losses": 35,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.36,
-                    "psi1": -20.000783292439998,
-                    "psi2": -1550.5972030992452,
+                    "psi0": -0.37254901960784315,
+                    "psi1": -19.972005023058824,
+                    "psi2": -1526.9281497551217,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -26909,21 +26909,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 18,
-                  "losses": 48,
-                  "mean_delta": -9.460510274455,
+                  "losses": 49,
+                  "mean_delta": -9.444551659851,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 18,
-                    "losses": 48,
+                    "losses": 49,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.45454545454545453,
-                    "psi1": -9.460510274454546,
-                    "psi2": -812.1690929841191,
+                    "psi0": -0.4626865671641791,
+                    "psi1": -9.444551659850745,
+                    "psi2": -801.0981159544638,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -27359,21 +27359,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 17,
-                  "losses": 49,
-                  "mean_delta": -17.169069814364,
+                  "losses": 50,
+                  "mean_delta": -17.083885503657,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 17,
-                    "losses": 49,
+                    "losses": 50,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.48484848484848486,
-                    "psi1": -17.169069814363635,
-                    "psi2": -1293.1488543687356,
+                    "psi0": -0.4925373134328358,
+                    "psi1": -17.083885503656717,
+                    "psi2": -1275.8088871126808,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -27646,22 +27646,22 @@
               "abyss": {
                 "expected": 464,
                 "observed": {
-                  "gains": 65,
+                  "gains": 66,
                   "losses": 1,
-                  "mean_delta": 23.359364727288,
+                  "mean_delta": 23.237395166507,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 65,
+                    "gains": 66,
                     "losses": 1,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.9696969696969697,
-                    "psi1": 23.35936472728788,
-                    "psi2": 1163.207624259484,
+                    "psi0": 0.9701492537313433,
+                    "psi1": 23.23739516650746,
+                    "psi2": 1149.2889618819888,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -27698,22 +27698,22 @@
               "haploflow": {
                 "expected": 464,
                 "observed": {
-                  "gains": 47,
+                  "gains": 48,
                   "losses": 17,
-                  "mean_delta": 16.485292830375,
+                  "mean_delta": 16.615704256277,
                   "ties": 0
                 },
-                "paired": 64,
+                "paired": 65,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 47,
+                    "gains": 48,
                     "losses": 17,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.46875,
-                    "psi1": 16.485292830375,
-                    "psi2": 955.4707989496393,
+                    "psi0": 0.47692307692307695,
+                    "psi1": 16.615704256276924,
+                    "psi2": 950.3574515350632,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -27750,22 +27750,22 @@
               "iva": {
                 "expected": 464,
                 "observed": {
-                  "gains": 34,
+                  "gains": 35,
                   "losses": 16,
-                  "mean_delta": 20.00078329244,
+                  "mean_delta": 19.972005023059,
                   "ties": 0
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 34,
+                    "gains": 35,
                     "losses": 16,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.36,
-                    "psi1": 20.000783292439998,
-                    "psi2": 1550.5972030992452,
+                    "psi0": 0.37254901960784315,
+                    "psi1": 19.972005023058824,
+                    "psi2": 1526.9281497551217,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -27776,23 +27776,23 @@
               "ivanka": {
                 "expected": 464,
                 "observed": {
-                  "gains": 48,
+                  "gains": 49,
                   "losses": 18,
-                  "mean_delta": 9.460510274455,
+                  "mean_delta": 9.444551659851,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 48,
+                    "gains": 49,
                     "losses": 18,
                     "positive_all_nonnegative": false,
                     "proof_incomplete": true,
-                    "psi0": 0.45454545454545453,
-                    "psi1": 9.460510274454546,
-                    "psi2": 812.1690929841191,
+                    "psi0": 0.4626865671641791,
+                    "psi1": 9.444551659850745,
+                    "psi2": 801.0981159544638,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -27803,22 +27803,22 @@
               "megahit": {
                 "expected": 464,
                 "observed": {
-                  "gains": 49,
+                  "gains": 50,
                   "losses": 17,
-                  "mean_delta": 17.169069814364,
+                  "mean_delta": 17.083885503657,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 49,
+                    "gains": 50,
                     "losses": 17,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.48484848484848486,
-                    "psi1": 17.169069814363635,
-                    "psi2": 1293.1488543687356,
+                    "psi0": 0.4925373134328358,
+                    "psi1": 17.083885503656717,
+                    "psi2": 1275.8088871126808,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -27913,22 +27913,22 @@
               "savage-denovo": {
                 "expected": 464,
                 "observed": {
-                  "gains": 50,
+                  "gains": 51,
                   "losses": 0,
-                  "mean_delta": 251.52549343462,
+                  "mean_delta": 253.663569070647,
                   "ties": 0
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 50,
+                    "gains": 51,
                     "losses": 0,
                     "positive_all_nonnegative": true,
                     "psi0": 1.0,
-                    "psi1": 251.52549343462,
-                    "psi2": 75071.65515164872,
+                    "psi1": 253.66356907064707,
+                    "psi2": 76148.85435484878,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -27991,22 +27991,22 @@
               "spades": {
                 "expected": 464,
                 "observed": {
-                  "gains": 51,
+                  "gains": 52,
                   "losses": 15,
-                  "mean_delta": 22.253377086318,
+                  "mean_delta": 22.116668086179,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 51,
+                    "gains": 52,
                     "losses": 15,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.5454545454545454,
-                    "psi1": 22.25337708631818,
-                    "psi2": 1633.5243175295252,
+                    "psi0": 0.5522388059701493,
+                    "psi1": 22.116668086179104,
+                    "psi2": 1611.7023058998955,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -28043,22 +28043,22 @@
               "unicycler": {
                 "expected": 464,
                 "observed": {
-                  "gains": 49,
+                  "gains": 50,
                   "losses": 14,
-                  "mean_delta": 16.009336055635,
+                  "mean_delta": 16.038708667734,
                   "ties": 0
                 },
-                "paired": 63,
+                "paired": 64,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 49,
+                    "gains": 50,
                     "losses": 14,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.5555555555555556,
-                    "psi1": 16.009336055634922,
-                    "psi2": 488.11948031906525,
+                    "psi0": 0.5625,
+                    "psi1": 16.038708667734376,
+                    "psi2": 485.49297088652537,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -28069,22 +28069,22 @@
               "velvet": {
                 "expected": 464,
                 "observed": {
-                  "gains": 64,
+                  "gains": 65,
                   "losses": 2,
-                  "mean_delta": 21.520318251227,
+                  "mean_delta": 21.33094613594,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 64,
+                    "gains": 65,
                     "losses": 2,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.9393939393939394,
-                    "psi1": 21.520318251227273,
-                    "psi2": 1263.209694527536,
+                    "psi0": 0.9402985074626866,
+                    "psi1": 21.330946135940298,
+                    "psi2": 1245.5201625459656,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -29630,21 +29630,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 0,
-                  "losses": 50,
-                  "mean_delta": -251.52549343462,
+                  "losses": 51,
+                  "mean_delta": -253.663569070647,
                   "ties": 0
                 },
-                "paired": 50,
+                "paired": 51,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 0,
-                    "losses": 50,
+                    "losses": 51,
                     "positive_all_nonnegative": false,
                     "psi0": -1.0,
-                    "psi1": -251.52549343462,
-                    "psi2": -75071.65515164872,
+                    "psi1": -253.66356907064707,
+                    "psi2": -76148.85435484878,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -30980,21 +30980,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 15,
-                  "losses": 51,
-                  "mean_delta": -22.253377086318,
+                  "losses": 52,
+                  "mean_delta": -22.116668086179,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 15,
-                    "losses": 51,
+                    "losses": 52,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.5454545454545454,
-                    "psi1": -22.25337708631818,
-                    "psi2": -1633.5243175295252,
+                    "psi0": -0.5522388059701493,
+                    "psi1": -22.116668086179104,
+                    "psi2": -1611.7023058998955,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -31880,21 +31880,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 14,
-                  "losses": 49,
-                  "mean_delta": -16.009336055635,
+                  "losses": 50,
+                  "mean_delta": -16.038708667734,
                   "ties": 0
                 },
-                "paired": 63,
+                "paired": 64,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 14,
-                    "losses": 49,
+                    "losses": 50,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.5555555555555556,
-                    "psi1": -16.009336055634922,
-                    "psi2": -488.11948031906525,
+                    "psi0": -0.5625,
+                    "psi1": -16.038708667734376,
+                    "psi2": -485.49297088652537,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -32330,21 +32330,21 @@
                 "expected": 464,
                 "observed": {
                   "gains": 2,
-                  "losses": 64,
-                  "mean_delta": -21.520318251227,
+                  "losses": 65,
+                  "mean_delta": -21.33094613594,
                   "ties": 0
                 },
-                "paired": 66,
+                "paired": 67,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 2,
-                    "losses": 64,
+                    "losses": 65,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.9393939393939394,
-                    "psi1": -21.520318251227273,
-                    "psi2": -1263.209694527536,
+                    "psi0": -0.9402985074626866,
+                    "psi1": -21.330946135940298,
+                    "psi2": -1245.5201625459656,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -33169,6 +33169,14 @@
           "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
           "rows_digest": "8ebf7c1242645e2739731a1bf7baa7e9e0e08aeec21e3e65922bd6f7a382c9dd",
           "run_id": "remap-synthetic-20261201t162543z-pxremap-h066-c794ceaa"
+        },
+        {
+          "cohort": "synthetic",
+          "id": "micall-remap",
+          "label": "MiCall remap",
+          "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+          "rows_digest": "7e9aff39b94655ebd8afcba5b5a8ee6d92d269dd5467c42f8979415147f4d22e",
+          "run_id": "remap-synthetic-20261201t170043z-pxremap-h067-231b665e"
         }
       ],
       "micall_fork_provenance": {
@@ -67688,6 +67696,63 @@
               "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
               "timer_source_sha256": "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e",
               "timing_file_sha256": "ec76bb3d52a593f39783db1c07599e7cff0606af4cae59790179fa4c76012d1c",
+              "timing_method_version": "ivanka.px.in-container-runtime.v1",
+              "timing_origin": "micall_in_container_monotonic_v1"
+            },
+            {
+              "binding_receipts": 3,
+              "canonical_alias": "H067",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "diagnostics": {
+                "final_contig_31mer_redundancy_fraction": null,
+                "final_contig_count": null,
+                "final_contig_exact_duplicates": null,
+                "final_contig_total_bases": null,
+                "final_contig_unknown_count": null,
+                "peak_ram_method": "container_process_tree_sampled_rss",
+                "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+                "peak_ram_observed_mib": 295.625,
+                "peak_ram_scope": "whole_container_process_tree",
+                "stitched_contig_count": null,
+                "synthetic_abundant_truth_count": 1,
+                "unavailable_reasons": {
+                  "final_contig_31mer_redundancy_fraction": "not applicable",
+                  "final_contig_count": "not applicable",
+                  "final_contig_exact_duplicates": "not applicable",
+                  "final_contig_total_bases": "not applicable",
+                  "final_contig_unknown_count": "not applicable",
+                  "stitched_contig_count": "not applicable",
+                  "unstitched_contig_count": "not applicable"
+                },
+                "unstitched_contig_count": null
+              },
+              "image_sha256": "e48989b92e8e2bc9574f98437f567c5704575f56d9efe1d9b0211eedd9c53c0d",
+              "launcher_seconds": null,
+              "original_input_manifest_sha256": "01c59cfad729f256c65cd49f1f0c4ef2cc0d75cbd357cbceeea35d075e2901df",
+              "original_receipt_sha256": "9113a4c10733e8e532412173831412253254e5b2ad36f09a981a1b574cda7013",
+              "outcome": "success",
+              "output_sha256": "3ea1d1fd6938aebd0943b88cc4133910e6a15f5ce05467d7a09d4f9bfb782339",
+              "paired_input_sha256": "335f17f2d07f27fe0354c3224c239478ceb42688038048068c1e249916799f73",
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 295.625,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 309985280,
+              "per_case_manifest_sha256": "9047308281396e0d3f87fd3de9e1dfb47d585bcb08618f26e2133436a19c654c",
+              "plan_file_sha256": "6fd16a026d6437644c0223550a66ae250d3508021bb664dcc570f359d611eedc",
+              "read_sha256": {
+                "R1": "78f166da8871258ff13a3103a57fc592db3a92bd4a313a7428966ca580092261",
+                "R2": "e35df9b34bfc81a6adad6b13569f8538954c1e06ffd778f8e47e3d6b1e9e996c"
+              },
+              "receipt_sha256": "859ce0de53df7d30ed44916dc556c9e3affbcbb8585f8fd542d8eac4fcb34678",
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": 63.511878602,
+              "score": 8657.932741902208,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+              "timer_source_sha256": "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e",
+              "timing_file_sha256": "1702971995cb7ea9fada23354c3f9aba6df6465299abeb056968cba400bb36af",
               "timing_method_version": "ivanka.px.in-container-runtime.v1",
               "timing_origin": "micall_in_container_monotonic_v1"
             }
@@ -128687,7 +128752,29 @@
               "unique_aligned_fragments": 9963,
               "unstitched_contig_count": 2
             },
-            "micall-remap": {},
+            "micall-remap": {
+              "final_contig_31mer_redundancy_fraction": null,
+              "final_contig_count": null,
+              "final_contig_exact_duplicates": null,
+              "final_contig_total_bases": null,
+              "final_contig_unknown_count": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 295.625,
+              "peak_ram_scope": "whole_container_process_tree",
+              "stitched_contig_count": null,
+              "synthetic_abundant_truth_count": 1,
+              "unavailable_reasons": {
+                "final_contig_31mer_redundancy_fraction": "not applicable",
+                "final_contig_count": "not applicable",
+                "final_contig_exact_duplicates": "not applicable",
+                "final_contig_total_bases": "not applicable",
+                "final_contig_unknown_count": "not applicable",
+                "stitched_contig_count": "not applicable",
+                "unstitched_contig_count": "not applicable"
+              },
+              "unstitched_contig_count": null
+            },
             "minia": {},
             "penguin": {},
             "ray": {},
@@ -128896,7 +128983,42 @@
           "family": "contaminated",
           "floor_ok": true,
           "measurement_evidence": {
-            "micall-remap": {},
+            "micall-remap": {
+              "binding_receipts": 3,
+              "canonical_alias": "H067",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "frozen_master_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+              "image_sha256": "e48989b92e8e2bc9574f98437f567c5704575f56d9efe1d9b0211eedd9c53c0d",
+              "invocation_sha256": "3d6a29a00f858641b84521e0cecc9e89326e86b2c0eb6fe9174c5c36f1279f82",
+              "launcher_seconds": null,
+              "original_input_manifest_sha256": "01c59cfad729f256c65cd49f1f0c4ef2cc0d75cbd357cbceeea35d075e2901df",
+              "original_receipt_sha256": "9113a4c10733e8e532412173831412253254e5b2ad36f09a981a1b574cda7013",
+              "outcome": "success",
+              "output_sha256": "3ea1d1fd6938aebd0943b88cc4133910e6a15f5ce05467d7a09d4f9bfb782339",
+              "paired_input_sha256": "335f17f2d07f27fe0354c3224c239478ceb42688038048068c1e249916799f73",
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 295.625,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 309985280,
+              "per_case_manifest_sha256": "9047308281396e0d3f87fd3de9e1dfb47d585bcb08618f26e2133436a19c654c",
+              "plan_file_sha256": "6fd16a026d6437644c0223550a66ae250d3508021bb664dcc570f359d611eedc",
+              "read_sha256": {
+                "R1": "78f166da8871258ff13a3103a57fc592db3a92bd4a313a7428966ca580092261",
+                "R2": "e35df9b34bfc81a6adad6b13569f8538954c1e06ffd778f8e47e3d6b1e9e996c"
+              },
+              "receipt_sha256": "859ce0de53df7d30ed44916dc556c9e3affbcbb8585f8fd542d8eac4fcb34678",
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": 63.511878602,
+              "score": 8657.932741902208,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+              "timer_source_sha256": "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e",
+              "timing_file_sha256": "1702971995cb7ea9fada23354c3f9aba6df6465299abeb056968cba400bb36af",
+              "timing_method_version": "ivanka.px.in-container-runtime.v1",
+              "timing_origin": "micall_in_container_monotonic_v1"
+            },
             "savage-denovo": {
               "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
               "attempt": 1,
@@ -128976,7 +129098,7 @@
             "iva": 9799.876212089954,
             "ivanka": 9799.876212089954,
             "megahit": 9799.876212089954,
-            "micall-remap": null,
+            "micall-remap": 8657.932741902208,
             "minia": null,
             "penguin": null,
             "ray": null,
@@ -128996,7 +129118,7 @@
             "iva": 82.044970156,
             "ivanka": 71.903161698,
             "megahit": 74.973599599,
-            "micall-remap": null,
+            "micall-remap": 63.511878602,
             "minia": null,
             "penguin": null,
             "ray": null,
@@ -314213,7 +314335,7 @@
         "micall-remap": {
           "expected": 464,
           "failed": 0,
-          "finished": 66
+          "finished": 67
         },
         "minia": {
           "expected": 464,
@@ -506934,21 +507056,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 54,
-                  "losses": 25,
-                  "mean_delta": -215.1420108237,
+                  "losses": 26,
+                  "mean_delta": -222.086809559417,
                   "ties": 8
                 },
-                "paired": 87,
+                "paired": 88,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 54,
-                    "losses": 25,
+                    "losses": 26,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.3333333333333333,
-                    "psi1": -215.1420108237004,
-                    "psi2": -1862578.312996759,
+                    "psi0": 0.3181818181818182,
+                    "psi1": -222.0868095594168,
+                    "psi2": -1849171.1247094152,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 8,
                     "zeros_nonnegative": null
@@ -507836,21 +507958,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 58,
-                  "losses": 19,
-                  "mean_delta": -73.698991626241,
+                  "losses": 20,
+                  "mean_delta": -80.533745951166,
                   "ties": 14
                 },
-                "paired": 91,
+                "paired": 92,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 58,
-                    "losses": 19,
+                    "losses": 20,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.42857142857142855,
-                    "psi1": -73.69899162624141,
-                    "psi2": -1453469.6839785557,
+                    "psi0": 0.41304347826086957,
+                    "psi1": -80.53374595116586,
+                    "psi2": -1443035.2436884372,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 14,
                     "zeros_nonnegative": null
@@ -508738,22 +508860,22 @@
               "micall-remap": {
                 "expected": 662,
                 "observed": {
-                  "gains": 39,
+                  "gains": 40,
                   "losses": 29,
-                  "mean_delta": -102.164784451226,
+                  "mean_delta": -86.613431268239,
                   "ties": 11
                 },
-                "paired": 79,
+                "paired": 80,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 39,
+                    "gains": 40,
                     "losses": 29,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.12658227848101267,
-                    "psi1": -102.16478445122571,
-                    "psi2": -670678.9633397172,
+                    "psi0": 0.1375,
+                    "psi1": -86.61343126823857,
+                    "psi2": -645995.0401841654,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 11,
                     "zeros_nonnegative": null
@@ -509191,22 +509313,22 @@
               "micall-remap": {
                 "expected": 662,
                 "observed": {
-                  "gains": 63,
+                  "gains": 64,
                   "losses": 18,
-                  "mean_delta": 233.480310178528,
+                  "mean_delta": 242.943468095291,
                   "ties": 14
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 63,
+                    "gains": 64,
                     "losses": 18,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.47368421052631576,
-                    "psi1": 233.48031017852793,
-                    "psi2": -84910.38949712653,
+                    "psi0": 0.4791666666666667,
+                    "psi1": 242.9434680952906,
+                    "psi2": -70442.20951169365,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 14,
                     "zeros_nonnegative": null
@@ -509645,22 +509767,22 @@
               "micall-remap": {
                 "expected": 662,
                 "observed": {
-                  "gains": 59,
+                  "gains": 60,
                   "losses": 20,
-                  "mean_delta": 24.278769362337,
+                  "mean_delta": 35.921109995935,
                   "ties": 16
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 59,
+                    "gains": 60,
                     "losses": 20,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.4105263157894737,
-                    "psi1": 24.278769362337066,
-                    "psi2": -679263.2543313315,
+                    "psi0": 0.4166666666666667,
+                    "psi1": 35.92110999593507,
+                    "psi2": -658603.8986705423,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 16,
                     "zeros_nonnegative": null
@@ -509933,22 +510055,22 @@
               "abyss": {
                 "expected": 662,
                 "observed": {
-                  "gains": 25,
+                  "gains": 26,
                   "losses": 54,
-                  "mean_delta": 215.1420108237,
+                  "mean_delta": 222.086809559417,
                   "ties": 8
                 },
-                "paired": 87,
+                "paired": 88,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 25,
+                    "gains": 26,
                     "losses": 54,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.3333333333333333,
-                    "psi1": 215.1420108237004,
-                    "psi2": 1862578.312996759,
+                    "psi0": -0.3181818181818182,
+                    "psi1": 222.0868095594168,
+                    "psi2": 1849171.1247094152,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 8,
                     "zeros_nonnegative": null
@@ -509985,22 +510107,22 @@
               "haploflow": {
                 "expected": 662,
                 "observed": {
-                  "gains": 19,
+                  "gains": 20,
                   "losses": 58,
-                  "mean_delta": 73.698991626241,
+                  "mean_delta": 80.533745951166,
                   "ties": 14
                 },
-                "paired": 91,
+                "paired": 92,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 19,
+                    "gains": 20,
                     "losses": 58,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.42857142857142855,
-                    "psi1": 73.69899162624141,
-                    "psi2": 1453469.6839785557,
+                    "psi0": -0.41304347826086957,
+                    "psi1": 80.53374595116586,
+                    "psi2": 1443035.2436884372,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 14,
                     "zeros_nonnegative": null
@@ -510038,21 +510160,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 29,
-                  "losses": 39,
-                  "mean_delta": 102.164784451226,
+                  "losses": 40,
+                  "mean_delta": 86.613431268239,
                   "ties": 11
                 },
-                "paired": 79,
+                "paired": 80,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 29,
-                    "losses": 39,
+                    "losses": 40,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.12658227848101267,
-                    "psi1": 102.16478445122571,
-                    "psi2": 670678.9633397172,
+                    "psi0": -0.1375,
+                    "psi1": 86.61343126823857,
+                    "psi2": 645995.0401841654,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 11,
                     "zeros_nonnegative": null
@@ -510064,21 +510186,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 18,
-                  "losses": 63,
-                  "mean_delta": -233.480310178528,
+                  "losses": 64,
+                  "mean_delta": -242.943468095291,
                   "ties": 14
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 18,
-                    "losses": 63,
+                    "losses": 64,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.47368421052631576,
-                    "psi1": -233.48031017852793,
-                    "psi2": 84910.38949712653,
+                    "psi0": -0.4791666666666667,
+                    "psi1": -242.9434680952906,
+                    "psi2": 70442.20951169365,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 14,
                     "zeros_nonnegative": null
@@ -510090,21 +510212,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 20,
-                  "losses": 59,
-                  "mean_delta": -24.278769362337,
+                  "losses": 60,
+                  "mean_delta": -35.921109995935,
                   "ties": 16
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 20,
-                    "losses": 59,
+                    "losses": 60,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.4105263157894737,
-                    "psi1": -24.278769362337066,
-                    "psi2": 679263.2543313315,
+                    "psi0": -0.4166666666666667,
+                    "psi1": -35.92110999593507,
+                    "psi2": 658603.8986705423,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 16,
                     "zeros_nonnegative": null
@@ -510200,21 +510322,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 20,
-                  "losses": 31,
-                  "mean_delta": 2360.541971631378,
+                  "losses": 32,
+                  "mean_delta": 2295.681130116209,
                   "ties": 2
                 },
-                "paired": 53,
+                "paired": 54,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 20,
-                    "losses": 31,
+                    "losses": 32,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.20754716981132076,
-                    "psi1": 2360.541971631378,
-                    "psi2": 23521503.04485051,
+                    "psi0": -0.2222222222222222,
+                    "psi1": 2295.681130116209,
+                    "psi2": 23061770.860888384,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 2,
                     "zeros_nonnegative": null
@@ -510277,22 +510399,22 @@
               "spades": {
                 "expected": 662,
                 "observed": {
-                  "gains": 18,
+                  "gains": 19,
                   "losses": 57,
-                  "mean_delta": 207.784012625604,
+                  "mean_delta": 215.244277129762,
                   "ties": 17
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 18,
+                    "gains": 19,
                     "losses": 57,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.42391304347826086,
-                    "psi1": 207.784012625604,
-                    "psi2": 2223465.6022725683,
+                    "psi0": -0.40860215053763443,
+                    "psi1": 215.24427712976177,
+                    "psi2": 2208297.821865429,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 17,
                     "zeros_nonnegative": null
@@ -510330,21 +510452,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 23,
-                  "losses": 56,
-                  "mean_delta": -48.590480202051,
+                  "losses": 57,
+                  "mean_delta": -61.30388706235,
                   "ties": 6
                 },
-                "paired": 85,
+                "paired": 86,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 23,
-                    "losses": 56,
+                    "losses": 57,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.38823529411764707,
-                    "psi1": -48.59048020205097,
-                    "psi2": 936115.0839215685,
+                    "psi0": -0.3953488372093023,
+                    "psi1": -61.303887062349744,
+                    "psi2": 910066.8284212662,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 6,
                     "zeros_nonnegative": null
@@ -510356,21 +510478,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 34,
-                  "losses": 50,
-                  "mean_delta": 233.473668945684,
+                  "losses": 51,
+                  "mean_delta": 219.116829500867,
                   "ties": 8
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 34,
-                    "losses": 50,
+                    "losses": 51,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.17391304347826086,
-                    "psi1": 233.47366894568395,
-                    "psi2": 1810136.0250079345,
+                    "psi0": -0.1827956989247312,
+                    "psi1": 219.1168295008667,
+                    "psi2": 1777620.904190205,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 8,
                     "zeros_nonnegative": null
@@ -511916,22 +512038,22 @@
               "micall-remap": {
                 "expected": 662,
                 "observed": {
-                  "gains": 31,
+                  "gains": 32,
                   "losses": 20,
-                  "mean_delta": -2360.541971631378,
+                  "mean_delta": -2295.681130116209,
                   "ties": 2
                 },
-                "paired": 53,
+                "paired": 54,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 31,
+                    "gains": 32,
                     "losses": 20,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.20754716981132076,
-                    "psi1": -2360.541971631378,
-                    "psi2": -23521503.04485051,
+                    "psi0": 0.2222222222222222,
+                    "psi1": -2295.681130116209,
+                    "psi2": -23061770.860888384,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 2,
                     "zeros_nonnegative": null
@@ -513273,21 +513395,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 57,
-                  "losses": 18,
-                  "mean_delta": -207.784012625604,
+                  "losses": 19,
+                  "mean_delta": -215.244277129762,
                   "ties": 17
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 57,
-                    "losses": 18,
+                    "losses": 19,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.42391304347826086,
-                    "psi1": -207.784012625604,
-                    "psi2": -2223465.6022725683,
+                    "psi0": 0.40860215053763443,
+                    "psi1": -215.24427712976177,
+                    "psi2": -2208297.821865429,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 17,
                     "zeros_nonnegative": null
@@ -514173,22 +514295,22 @@
               "micall-remap": {
                 "expected": 662,
                 "observed": {
-                  "gains": 56,
+                  "gains": 57,
                   "losses": 23,
-                  "mean_delta": 48.590480202051,
+                  "mean_delta": 61.30388706235,
                   "ties": 6
                 },
-                "paired": 85,
+                "paired": 86,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 56,
+                    "gains": 57,
                     "losses": 23,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.38823529411764707,
-                    "psi1": 48.59048020205097,
-                    "psi2": -936115.0839215685,
+                    "psi0": 0.3953488372093023,
+                    "psi1": 61.303887062349744,
+                    "psi2": -910066.8284212662,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 6,
                     "zeros_nonnegative": null
@@ -514623,22 +514745,22 @@
               "micall-remap": {
                 "expected": 662,
                 "observed": {
-                  "gains": 50,
+                  "gains": 51,
                   "losses": 34,
-                  "mean_delta": -233.473668945684,
+                  "mean_delta": -219.116829500867,
                   "ties": 8
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 50,
+                    "gains": 51,
                     "losses": 34,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.17391304347826086,
-                    "psi1": -233.47366894568395,
-                    "psi2": -1810136.0250079345,
+                    "psi0": 0.1827956989247312,
+                    "psi1": -219.1168295008667,
+                    "psi2": -1777620.904190205,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 8,
                     "zeros_nonnegative": null
@@ -515221,18 +515343,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 54,
-                    "losses": 25,
-                    "mean_delta": -215.1420108237,
+                    "losses": 26,
+                    "mean_delta": -222.086809559417,
                     "ties": 8
                   },
                   "runtime": {
                     "gains": 1,
-                    "losses": 86,
-                    "mean_delta": -69.652627270161,
+                    "losses": 87,
+                    "mean_delta": -69.033704280216,
                     "ties": 0
                   }
                 },
-                "paired": 87,
+                "paired": 88,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -515242,11 +515364,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 54,
-                      "losses": 25,
+                      "losses": 26,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.3333333333333333,
-                      "psi1": -215.1420108237004,
-                      "psi2": -1862578.312996759,
+                      "psi0": 0.3181818181818182,
+                      "psi1": -222.0868095594168,
+                      "psi2": -1849171.1247094152,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 8,
                       "zeros_nonnegative": null
@@ -515256,11 +515378,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 1,
-                      "losses": 86,
+                      "losses": 87,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.9770114942528736,
-                      "psi1": -69.65262727016092,
-                      "psi2": -91780.06697088071,
+                      "psi0": -0.9772727272727273,
+                      "psi1": -69.0337042802159,
+                      "psi2": -90739.73276944987,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -517043,18 +517165,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 58,
-                    "losses": 19,
-                    "mean_delta": -73.698991626241,
+                    "losses": 20,
+                    "mean_delta": -80.533745951166,
                     "ties": 14
                   },
                   "runtime": {
                     "gains": 17,
-                    "losses": 74,
-                    "mean_delta": -77.115449651121,
+                    "losses": 75,
+                    "mean_delta": -76.548564714848,
                     "ties": 0
                   }
                 },
-                "paired": 91,
+                "paired": 92,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -517064,11 +517186,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 58,
-                      "losses": 19,
+                      "losses": 20,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.42857142857142855,
-                      "psi1": -73.69899162624141,
-                      "psi2": -1453469.6839785557,
+                      "psi0": 0.41304347826086957,
+                      "psi1": -80.53374595116586,
+                      "psi2": -1443035.2436884372,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 14,
                       "zeros_nonnegative": null
@@ -517078,11 +517200,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 17,
-                      "losses": 74,
+                      "losses": 75,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.6263736263736264,
-                      "psi1": -77.11544965112088,
-                      "psi2": -22368.76781066842,
+                      "psi0": -0.6304347826086957,
+                      "psi1": -76.54856471484783,
+                      "psi2": -22132.401891172052,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -518865,19 +518987,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 39,
+                    "gains": 40,
                     "losses": 29,
-                    "mean_delta": -102.164784451226,
+                    "mean_delta": -86.613431268239,
                     "ties": 11
                   },
                   "runtime": {
                     "gains": 18,
-                    "losses": 61,
-                    "mean_delta": -53.048977723671,
+                    "losses": 62,
+                    "mean_delta": -52.61752914655,
                     "ties": 0
                   }
                 },
-                "paired": 79,
+                "paired": 80,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -518886,12 +519008,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 39,
+                      "gains": 40,
                       "losses": 29,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.12658227848101267,
-                      "psi1": -102.16478445122571,
-                      "psi2": -670678.9633397172,
+                      "psi0": 0.1375,
+                      "psi1": -86.61343126823857,
+                      "psi2": -645995.0401841654,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 11,
                       "zeros_nonnegative": null
@@ -518901,11 +519023,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 18,
-                      "losses": 61,
+                      "losses": 62,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.5443037974683544,
-                      "psi1": -53.04897772367089,
-                      "psi2": -7980.442305791963,
+                      "psi0": -0.55,
+                      "psi1": -52.61752914655,
+                      "psi2": -7884.980220501425,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -519780,19 +519902,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 63,
+                    "gains": 64,
                     "losses": 18,
-                    "mean_delta": 233.480310178528,
+                    "mean_delta": 242.943468095291,
                     "ties": 14
                   },
                   "runtime": {
                     "gains": 21,
-                    "losses": 74,
-                    "mean_delta": -27.556997785747,
+                    "losses": 75,
+                    "mean_delta": -27.357354924396,
                     "ties": 0
                   }
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -519801,12 +519923,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 63,
+                      "gains": 64,
                       "losses": 18,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.47368421052631576,
-                      "psi1": 233.48031017852793,
-                      "psi2": -84910.38949712653,
+                      "psi0": 0.4791666666666667,
+                      "psi1": 242.9434680952906,
+                      "psi2": -70442.20951169365,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 14,
                       "zeros_nonnegative": null
@@ -519816,11 +519938,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 21,
-                      "losses": 74,
+                      "losses": 75,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.5578947368421052,
-                      "psi1": -27.556997785747367,
-                      "psi2": -2548.019317481819,
+                      "psi0": -0.5625,
+                      "psi1": -27.357354924395832,
+                      "psi2": -2522.210924924688,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -520693,19 +520815,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 59,
+                    "gains": 60,
                     "losses": 20,
-                    "mean_delta": 24.278769362337,
+                    "mean_delta": 35.921109995935,
                     "ties": 16
                   },
                   "runtime": {
                     "gains": 17,
-                    "losses": 78,
-                    "mean_delta": -72.776268014705,
+                    "losses": 79,
+                    "mean_delta": -72.137574816604,
                     "ties": 0
                   }
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -520714,12 +520836,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 59,
+                      "gains": 60,
                       "losses": 20,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.4105263157894737,
-                      "psi1": 24.278769362337066,
-                      "psi2": -679263.2543313315,
+                      "psi0": 0.4166666666666667,
+                      "psi1": 35.92110999593507,
+                      "psi2": -658603.8986705423,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 16,
                       "zeros_nonnegative": null
@@ -520729,11 +520851,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 17,
-                      "losses": 78,
+                      "losses": 79,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.6421052631578947,
-                      "psi1": -72.77626801470527,
-                      "psi2": -66291.96994334651,
+                      "psi0": -0.6458333333333334,
+                      "psi1": -72.13757481660417,
+                      "psi2": -65602.79703818887,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -521278,19 +521400,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 25,
+                    "gains": 26,
                     "losses": 54,
-                    "mean_delta": 215.1420108237,
+                    "mean_delta": 222.086809559417,
                     "ties": 8
                   },
                   "runtime": {
-                    "gains": 86,
+                    "gains": 87,
                     "losses": 1,
-                    "mean_delta": 69.652627270161,
+                    "mean_delta": 69.033704280216,
                     "ties": 0
                   }
                 },
-                "paired": 87,
+                "paired": 88,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -521299,12 +521421,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 25,
+                      "gains": 26,
                       "losses": 54,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.3333333333333333,
-                      "psi1": 215.1420108237004,
-                      "psi2": 1862578.312996759,
+                      "psi0": -0.3181818181818182,
+                      "psi1": 222.0868095594168,
+                      "psi2": 1849171.1247094152,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 8,
                       "zeros_nonnegative": null
@@ -521313,12 +521435,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 86,
+                      "gains": 87,
                       "losses": 1,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.9770114942528736,
-                      "psi1": 69.65262727016092,
-                      "psi2": 91780.06697088071,
+                      "psi0": 0.9772727272727273,
+                      "psi1": 69.0337042802159,
+                      "psi2": 90739.73276944987,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -521384,19 +521506,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 19,
+                    "gains": 20,
                     "losses": 58,
-                    "mean_delta": 73.698991626241,
+                    "mean_delta": 80.533745951166,
                     "ties": 14
                   },
                   "runtime": {
-                    "gains": 74,
+                    "gains": 75,
                     "losses": 17,
-                    "mean_delta": 77.115449651121,
+                    "mean_delta": 76.548564714848,
                     "ties": 0
                   }
                 },
-                "paired": 91,
+                "paired": 92,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -521405,12 +521527,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 19,
+                      "gains": 20,
                       "losses": 58,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.42857142857142855,
-                      "psi1": 73.69899162624141,
-                      "psi2": 1453469.6839785557,
+                      "psi0": -0.41304347826086957,
+                      "psi1": 80.53374595116586,
+                      "psi2": 1443035.2436884372,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 14,
                       "zeros_nonnegative": null
@@ -521419,12 +521541,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 74,
+                      "gains": 75,
                       "losses": 17,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.6263736263736264,
-                      "psi1": 77.11544965112088,
-                      "psi2": 22368.76781066842,
+                      "psi0": 0.6304347826086957,
+                      "psi1": 76.54856471484783,
+                      "psi2": 22132.401891172052,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -521491,18 +521613,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 29,
-                    "losses": 39,
-                    "mean_delta": 102.164784451226,
+                    "losses": 40,
+                    "mean_delta": 86.613431268239,
                     "ties": 11
                   },
                   "runtime": {
-                    "gains": 61,
+                    "gains": 62,
                     "losses": 18,
-                    "mean_delta": 53.048977723671,
+                    "mean_delta": 52.61752914655,
                     "ties": 0
                   }
                 },
-                "paired": 79,
+                "paired": 80,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -521512,11 +521634,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 29,
-                      "losses": 39,
+                      "losses": 40,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.12658227848101267,
-                      "psi1": 102.16478445122571,
-                      "psi2": 670678.9633397172,
+                      "psi0": -0.1375,
+                      "psi1": 86.61343126823857,
+                      "psi2": 645995.0401841654,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 11,
                       "zeros_nonnegative": null
@@ -521525,12 +521647,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 61,
+                      "gains": 62,
                       "losses": 18,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.5443037974683544,
-                      "psi1": 53.04897772367089,
-                      "psi2": 7980.442305791963,
+                      "psi0": 0.55,
+                      "psi1": 52.61752914655,
+                      "psi2": 7884.980220501425,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -521544,18 +521666,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 18,
-                    "losses": 63,
-                    "mean_delta": -233.480310178528,
+                    "losses": 64,
+                    "mean_delta": -242.943468095291,
                     "ties": 14
                   },
                   "runtime": {
-                    "gains": 74,
+                    "gains": 75,
                     "losses": 21,
-                    "mean_delta": 27.556997785747,
+                    "mean_delta": 27.357354924396,
                     "ties": 0
                   }
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -521565,11 +521687,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 18,
-                      "losses": 63,
+                      "losses": 64,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.47368421052631576,
-                      "psi1": -233.48031017852793,
-                      "psi2": 84910.38949712653,
+                      "psi0": -0.4791666666666667,
+                      "psi1": -242.9434680952906,
+                      "psi2": 70442.20951169365,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 14,
                       "zeros_nonnegative": null
@@ -521578,12 +521700,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 74,
+                      "gains": 75,
                       "losses": 21,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.5578947368421052,
-                      "psi1": 27.556997785747367,
-                      "psi2": 2548.019317481819,
+                      "psi0": 0.5625,
+                      "psi1": 27.357354924395832,
+                      "psi2": 2522.210924924688,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -521597,18 +521719,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 20,
-                    "losses": 59,
-                    "mean_delta": -24.278769362337,
+                    "losses": 60,
+                    "mean_delta": -35.921109995935,
                     "ties": 16
                   },
                   "runtime": {
-                    "gains": 78,
+                    "gains": 79,
                     "losses": 17,
-                    "mean_delta": 72.776268014705,
+                    "mean_delta": 72.137574816604,
                     "ties": 0
                   }
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -521618,11 +521740,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 20,
-                      "losses": 59,
+                      "losses": 60,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.4105263157894737,
-                      "psi1": -24.278769362337066,
-                      "psi2": 679263.2543313315,
+                      "psi0": -0.4166666666666667,
+                      "psi1": -35.92110999593507,
+                      "psi2": 658603.8986705423,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 16,
                       "zeros_nonnegative": null
@@ -521631,12 +521753,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 78,
+                      "gains": 79,
                       "losses": 17,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.6421052631578947,
-                      "psi1": 72.77626801470527,
-                      "psi2": 66291.96994334651,
+                      "psi0": 0.6458333333333334,
+                      "psi1": 72.13757481660417,
+                      "psi2": 65602.79703818887,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -521815,18 +521937,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 20,
-                    "losses": 31,
-                    "mean_delta": 2360.541971631378,
+                    "losses": 32,
+                    "mean_delta": 2295.681130116209,
                     "ties": 2
                   },
                   "runtime": {
-                    "gains": 53,
+                    "gains": 54,
                     "losses": 0,
-                    "mean_delta": 259.933643124925,
+                    "mean_delta": 261.797230305426,
                     "ties": 0
                   }
                 },
-                "paired": 53,
+                "paired": 54,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -521836,11 +521958,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 20,
-                      "losses": 31,
+                      "losses": 32,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.20754716981132076,
-                      "psi1": 2360.541971631378,
-                      "psi2": 23521503.04485051,
+                      "psi0": -0.2222222222222222,
+                      "psi1": 2295.681130116209,
+                      "psi2": 23061770.860888384,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 2,
                       "zeros_nonnegative": null
@@ -521849,12 +521971,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 53,
+                      "gains": 54,
                       "losses": 0,
                       "positive_all_nonnegative": true,
                       "psi0": 1.0,
-                      "psi1": 259.9336431249245,
-                      "psi2": 83911.53433080346,
+                      "psi1": 261.7972303054259,
+                      "psi2": 84765.1876675451,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -521973,19 +522095,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 18,
+                    "gains": 19,
                     "losses": 57,
-                    "mean_delta": 207.784012625604,
+                    "mean_delta": 215.244277129762,
                     "ties": 17
                   },
                   "runtime": {
-                    "gains": 77,
+                    "gains": 78,
                     "losses": 15,
-                    "mean_delta": 220.342835060587,
+                    "mean_delta": 218.114351609151,
                     "ties": 0
                   }
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -521994,12 +522116,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 18,
+                      "gains": 19,
                       "losses": 57,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.42391304347826086,
-                      "psi1": 207.784012625604,
-                      "psi2": 2223465.6022725683,
+                      "psi0": -0.40860215053763443,
+                      "psi1": 215.24427712976177,
+                      "psi2": 2208297.821865429,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 17,
                       "zeros_nonnegative": null
@@ -522008,12 +522130,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 77,
+                      "gains": 78,
                       "losses": 15,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.6739130434782609,
-                      "psi1": 220.34283506058696,
-                      "psi2": 336178.8061423053,
+                      "psi0": 0.6774193548387096,
+                      "psi1": 218.11435160915053,
+                      "psi2": 332565.8238132305,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -522080,18 +522202,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 23,
-                    "losses": 56,
-                    "mean_delta": -48.590480202051,
+                    "losses": 57,
+                    "mean_delta": -61.30388706235,
                     "ties": 6
                   },
                   "runtime": {
-                    "gains": 69,
+                    "gains": 70,
                     "losses": 16,
-                    "mean_delta": 84.717114213341,
+                    "mean_delta": 83.940045248419,
                     "ties": 0
                   }
                 },
-                "paired": 85,
+                "paired": 86,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -522101,11 +522223,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 23,
-                      "losses": 56,
+                      "losses": 57,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.38823529411764707,
-                      "psi1": -48.59048020205097,
-                      "psi2": 936115.0839215685,
+                      "psi0": -0.3953488372093023,
+                      "psi1": -61.303887062349744,
+                      "psi2": 910066.8284212662,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 6,
                       "zeros_nonnegative": null
@@ -522114,12 +522236,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 69,
+                      "gains": 70,
                       "losses": 16,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.6235294117647059,
-                      "psi1": 84.71711421334118,
-                      "psi2": 77719.97062066114,
+                      "psi0": 0.627906976744186,
+                      "psi1": 83.9400452484186,
+                      "psi2": 76819.97122828876,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -522133,18 +522255,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 34,
-                    "losses": 50,
-                    "mean_delta": 233.473668945684,
+                    "losses": 51,
+                    "mean_delta": 219.116829500867,
                     "ties": 8
                   },
                   "runtime": {
-                    "gains": 90,
+                    "gains": 91,
                     "losses": 2,
-                    "mean_delta": 46.341813406554,
+                    "mean_delta": 45.938486235806,
                     "ties": 0
                   }
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -522154,11 +522276,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 34,
-                      "losses": 50,
+                      "losses": 51,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.17391304347826086,
-                      "psi1": 233.47366894568395,
-                      "psi2": 1810136.0250079345,
+                      "psi0": -0.1827956989247312,
+                      "psi1": 219.1168295008667,
+                      "psi2": 1777620.904190205,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 8,
                       "zeros_nonnegative": null
@@ -522167,12 +522289,12 @@
                   },
                   "runtime": {
                     "proof": {
-                      "gains": 90,
+                      "gains": 91,
                       "losses": 2,
                       "positive_all_nonnegative": true,
-                      "psi0": 0.9565217391304348,
-                      "psi1": 46.341813406554344,
-                      "psi2": 6038.101475899353,
+                      "psi0": 0.956989247311828,
+                      "psi1": 45.93848623580645,
+                      "psi2": 5974.014482091428,
                       "psi_at_positive_infinity": "+inf",
                       "ties": 0,
                       "zeros_nonnegative": []
@@ -525287,19 +525409,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 31,
+                    "gains": 32,
                     "losses": 20,
-                    "mean_delta": -2360.541971631378,
+                    "mean_delta": -2295.681130116209,
                     "ties": 2
                   },
                   "runtime": {
                     "gains": 0,
-                    "losses": 53,
-                    "mean_delta": -259.933643124925,
+                    "losses": 54,
+                    "mean_delta": -261.797230305426,
                     "ties": 0
                   }
                 },
-                "paired": 53,
+                "paired": 54,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -525308,12 +525430,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 31,
+                      "gains": 32,
                       "losses": 20,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.20754716981132076,
-                      "psi1": -2360.541971631378,
-                      "psi2": -23521503.04485051,
+                      "psi0": 0.2222222222222222,
+                      "psi1": -2295.681130116209,
+                      "psi2": -23061770.860888384,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 2,
                       "zeros_nonnegative": null
@@ -525323,11 +525445,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 0,
-                      "losses": 53,
+                      "losses": 54,
                       "positive_all_nonnegative": false,
                       "psi0": -1.0,
-                      "psi1": -259.9336431249245,
-                      "psi2": -83911.53433080346,
+                      "psi1": -261.7972303054259,
+                      "psi2": -84765.1876675451,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -528021,18 +528143,18 @@
                 "observed": {
                   "alignment": {
                     "gains": 57,
-                    "losses": 18,
-                    "mean_delta": -207.784012625604,
+                    "losses": 19,
+                    "mean_delta": -215.244277129762,
                     "ties": 17
                   },
                   "runtime": {
                     "gains": 15,
-                    "losses": 77,
-                    "mean_delta": -220.342835060587,
+                    "losses": 78,
+                    "mean_delta": -218.114351609151,
                     "ties": 0
                   }
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -528042,11 +528164,11 @@
                   "alignment": {
                     "proof": {
                       "gains": 57,
-                      "losses": 18,
+                      "losses": 19,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.42391304347826086,
-                      "psi1": -207.784012625604,
-                      "psi2": -2223465.6022725683,
+                      "psi0": 0.40860215053763443,
+                      "psi1": -215.24427712976177,
+                      "psi2": -2208297.821865429,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 17,
                       "zeros_nonnegative": null
@@ -528056,11 +528178,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 15,
-                      "losses": 77,
+                      "losses": 78,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.6739130434782609,
-                      "psi1": -220.34283506058696,
-                      "psi2": -336178.8061423053,
+                      "psi0": -0.6774193548387096,
+                      "psi1": -218.11435160915053,
+                      "psi2": -332565.8238132305,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -529839,19 +529961,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 56,
+                    "gains": 57,
                     "losses": 23,
-                    "mean_delta": 48.590480202051,
+                    "mean_delta": 61.30388706235,
                     "ties": 6
                   },
                   "runtime": {
                     "gains": 16,
-                    "losses": 69,
-                    "mean_delta": -84.717114213341,
+                    "losses": 70,
+                    "mean_delta": -83.940045248419,
                     "ties": 0
                   }
                 },
-                "paired": 85,
+                "paired": 86,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -529860,12 +529982,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 56,
+                      "gains": 57,
                       "losses": 23,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.38823529411764707,
-                      "psi1": 48.59048020205097,
-                      "psi2": -936115.0839215685,
+                      "psi0": 0.3953488372093023,
+                      "psi1": 61.303887062349744,
+                      "psi2": -910066.8284212662,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 6,
                       "zeros_nonnegative": null
@@ -529875,11 +529997,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 16,
-                      "losses": 69,
+                      "losses": 70,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.6235294117647059,
-                      "psi1": -84.71711421334118,
-                      "psi2": -77719.97062066114,
+                      "psi0": -0.627906976744186,
+                      "psi1": -83.9400452484186,
+                      "psi2": -76819.97122828876,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -530749,19 +530871,19 @@
                 "expected": 662,
                 "observed": {
                   "alignment": {
-                    "gains": 50,
+                    "gains": 51,
                     "losses": 34,
-                    "mean_delta": -233.473668945684,
+                    "mean_delta": -219.116829500867,
                     "ties": 8
                   },
                   "runtime": {
                     "gains": 2,
-                    "losses": 90,
-                    "mean_delta": -46.341813406554,
+                    "losses": 91,
+                    "mean_delta": -45.938486235806,
                     "ties": 0
                   }
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": {
                   "alignment": null,
                   "runtime": null
@@ -530770,12 +530892,12 @@
                 "subset": {
                   "alignment": {
                     "proof": {
-                      "gains": 50,
+                      "gains": 51,
                       "losses": 34,
                       "positive_all_nonnegative": false,
-                      "psi0": 0.17391304347826086,
-                      "psi1": -233.47366894568395,
-                      "psi2": -1810136.0250079345,
+                      "psi0": 0.1827956989247312,
+                      "psi1": -219.1168295008667,
+                      "psi2": -1777620.904190205,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 8,
                       "zeros_nonnegative": null
@@ -530785,11 +530907,11 @@
                   "runtime": {
                     "proof": {
                       "gains": 2,
-                      "losses": 90,
+                      "losses": 91,
                       "positive_all_nonnegative": false,
-                      "psi0": -0.9565217391304348,
-                      "psi1": -46.341813406554344,
-                      "psi2": -6038.101475899353,
+                      "psi0": -0.956989247311828,
+                      "psi1": -45.93848623580645,
+                      "psi2": -5974.014482091428,
                       "psi_at_positive_infinity": "-inf",
                       "ties": 0,
                       "zeros_nonnegative": null
@@ -531456,21 +531578,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 1,
-                  "losses": 86,
-                  "mean_delta": -69.652627270161,
+                  "losses": 87,
+                  "mean_delta": -69.033704280216,
                   "ties": 0
                 },
-                "paired": 87,
+                "paired": 88,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 1,
-                    "losses": 86,
+                    "losses": 87,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.9770114942528736,
-                    "psi1": -69.65262727016092,
-                    "psi2": -91780.06697088071,
+                    "psi0": -0.9772727272727273,
+                    "psi1": -69.0337042802159,
+                    "psi2": -90739.73276944987,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -532358,21 +532480,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 17,
-                  "losses": 74,
-                  "mean_delta": -77.115449651121,
+                  "losses": 75,
+                  "mean_delta": -76.548564714848,
                   "ties": 0
                 },
-                "paired": 91,
+                "paired": 92,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 17,
-                    "losses": 74,
+                    "losses": 75,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.6263736263736264,
-                    "psi1": -77.11544965112088,
-                    "psi2": -22368.76781066842,
+                    "psi0": -0.6304347826086957,
+                    "psi1": -76.54856471484783,
+                    "psi2": -22132.401891172052,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -533260,21 +533382,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 18,
-                  "losses": 61,
-                  "mean_delta": -53.048977723671,
+                  "losses": 62,
+                  "mean_delta": -52.61752914655,
                   "ties": 0
                 },
-                "paired": 79,
+                "paired": 80,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 18,
-                    "losses": 61,
+                    "losses": 62,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.5443037974683544,
-                    "psi1": -53.04897772367089,
-                    "psi2": -7980.442305791963,
+                    "psi0": -0.55,
+                    "psi1": -52.61752914655,
+                    "psi2": -7884.980220501425,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -533713,21 +533835,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 21,
-                  "losses": 74,
-                  "mean_delta": -27.556997785747,
+                  "losses": 75,
+                  "mean_delta": -27.357354924396,
                   "ties": 0
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 21,
-                    "losses": 74,
+                    "losses": 75,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.5578947368421052,
-                    "psi1": -27.556997785747367,
-                    "psi2": -2548.019317481819,
+                    "psi0": -0.5625,
+                    "psi1": -27.357354924395832,
+                    "psi2": -2522.210924924688,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -534163,21 +534285,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 17,
-                  "losses": 78,
-                  "mean_delta": -72.776268014705,
+                  "losses": 79,
+                  "mean_delta": -72.137574816604,
                   "ties": 0
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 17,
-                    "losses": 78,
+                    "losses": 79,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.6421052631578947,
-                    "psi1": -72.77626801470527,
-                    "psi2": -66291.96994334651,
+                    "psi0": -0.6458333333333334,
+                    "psi1": -72.13757481660417,
+                    "psi2": -65602.79703818887,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -534450,22 +534572,22 @@
               "abyss": {
                 "expected": 662,
                 "observed": {
-                  "gains": 86,
+                  "gains": 87,
                   "losses": 1,
-                  "mean_delta": 69.652627270161,
+                  "mean_delta": 69.033704280216,
                   "ties": 0
                 },
-                "paired": 87,
+                "paired": 88,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 86,
+                    "gains": 87,
                     "losses": 1,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.9770114942528736,
-                    "psi1": 69.65262727016092,
-                    "psi2": 91780.06697088071,
+                    "psi0": 0.9772727272727273,
+                    "psi1": 69.0337042802159,
+                    "psi2": 90739.73276944987,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -534502,22 +534624,22 @@
               "haploflow": {
                 "expected": 662,
                 "observed": {
-                  "gains": 74,
+                  "gains": 75,
                   "losses": 17,
-                  "mean_delta": 77.115449651121,
+                  "mean_delta": 76.548564714848,
                   "ties": 0
                 },
-                "paired": 91,
+                "paired": 92,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 74,
+                    "gains": 75,
                     "losses": 17,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.6263736263736264,
-                    "psi1": 77.11544965112088,
-                    "psi2": 22368.76781066842,
+                    "psi0": 0.6304347826086957,
+                    "psi1": 76.54856471484783,
+                    "psi2": 22132.401891172052,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -534554,22 +534676,22 @@
               "iva": {
                 "expected": 662,
                 "observed": {
-                  "gains": 61,
+                  "gains": 62,
                   "losses": 18,
-                  "mean_delta": 53.048977723671,
+                  "mean_delta": 52.61752914655,
                   "ties": 0
                 },
-                "paired": 79,
+                "paired": 80,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 61,
+                    "gains": 62,
                     "losses": 18,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.5443037974683544,
-                    "psi1": 53.04897772367089,
-                    "psi2": 7980.442305791963,
+                    "psi0": 0.55,
+                    "psi1": 52.61752914655,
+                    "psi2": 7884.980220501425,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -534580,22 +534702,22 @@
               "ivanka": {
                 "expected": 662,
                 "observed": {
-                  "gains": 74,
+                  "gains": 75,
                   "losses": 21,
-                  "mean_delta": 27.556997785747,
+                  "mean_delta": 27.357354924396,
                   "ties": 0
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 74,
+                    "gains": 75,
                     "losses": 21,
                     "positive_all_nonnegative": false,
-                    "psi0": 0.5578947368421052,
-                    "psi1": 27.556997785747367,
-                    "psi2": 2548.019317481819,
+                    "psi0": 0.5625,
+                    "psi1": 27.357354924395832,
+                    "psi2": 2522.210924924688,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -534606,22 +534728,22 @@
               "megahit": {
                 "expected": 662,
                 "observed": {
-                  "gains": 78,
+                  "gains": 79,
                   "losses": 17,
-                  "mean_delta": 72.776268014705,
+                  "mean_delta": 72.137574816604,
                   "ties": 0
                 },
-                "paired": 95,
+                "paired": 96,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 78,
+                    "gains": 79,
                     "losses": 17,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.6421052631578947,
-                    "psi1": 72.77626801470527,
-                    "psi2": 66291.96994334651,
+                    "psi0": 0.6458333333333334,
+                    "psi1": 72.13757481660417,
+                    "psi2": 65602.79703818887,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -534716,22 +534838,22 @@
               "savage-denovo": {
                 "expected": 662,
                 "observed": {
-                  "gains": 53,
+                  "gains": 54,
                   "losses": 0,
-                  "mean_delta": 259.933643124925,
+                  "mean_delta": 261.797230305426,
                   "ties": 0
                 },
-                "paired": 53,
+                "paired": 54,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 53,
+                    "gains": 54,
                     "losses": 0,
                     "positive_all_nonnegative": true,
                     "psi0": 1.0,
-                    "psi1": 259.9336431249245,
-                    "psi2": 83911.53433080346,
+                    "psi1": 261.7972303054259,
+                    "psi2": 84765.1876675451,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -534794,22 +534916,22 @@
               "spades": {
                 "expected": 662,
                 "observed": {
-                  "gains": 77,
+                  "gains": 78,
                   "losses": 15,
-                  "mean_delta": 220.342835060587,
+                  "mean_delta": 218.114351609151,
                   "ties": 0
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 77,
+                    "gains": 78,
                     "losses": 15,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.6739130434782609,
-                    "psi1": 220.34283506058696,
-                    "psi2": 336178.8061423053,
+                    "psi0": 0.6774193548387096,
+                    "psi1": 218.11435160915053,
+                    "psi2": 332565.8238132305,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -534846,22 +534968,22 @@
               "unicycler": {
                 "expected": 662,
                 "observed": {
-                  "gains": 69,
+                  "gains": 70,
                   "losses": 16,
-                  "mean_delta": 84.717114213341,
+                  "mean_delta": 83.940045248419,
                   "ties": 0
                 },
-                "paired": 85,
+                "paired": 86,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 69,
+                    "gains": 70,
                     "losses": 16,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.6235294117647059,
-                    "psi1": 84.71711421334118,
-                    "psi2": 77719.97062066114,
+                    "psi0": 0.627906976744186,
+                    "psi1": 83.9400452484186,
+                    "psi2": 76819.97122828876,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -534872,22 +534994,22 @@
               "velvet": {
                 "expected": 662,
                 "observed": {
-                  "gains": 90,
+                  "gains": 91,
                   "losses": 2,
-                  "mean_delta": 46.341813406554,
+                  "mean_delta": 45.938486235806,
                   "ties": 0
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
-                    "gains": 90,
+                    "gains": 91,
                     "losses": 2,
                     "positive_all_nonnegative": true,
-                    "psi0": 0.9565217391304348,
-                    "psi1": 46.341813406554344,
-                    "psi2": 6038.101475899353,
+                    "psi0": 0.956989247311828,
+                    "psi1": 45.93848623580645,
+                    "psi2": 5974.014482091428,
                     "psi_at_positive_infinity": "+inf",
                     "ties": 0,
                     "zeros_nonnegative": []
@@ -536434,21 +536556,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 0,
-                  "losses": 53,
-                  "mean_delta": -259.933643124925,
+                  "losses": 54,
+                  "mean_delta": -261.797230305426,
                   "ties": 0
                 },
-                "paired": 53,
+                "paired": 54,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 0,
-                    "losses": 53,
+                    "losses": 54,
                     "positive_all_nonnegative": false,
                     "psi0": -1.0,
-                    "psi1": -259.9336431249245,
-                    "psi2": -83911.53433080346,
+                    "psi1": -261.7972303054259,
+                    "psi2": -84765.1876675451,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -537784,21 +537906,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 15,
-                  "losses": 77,
-                  "mean_delta": -220.342835060587,
+                  "losses": 78,
+                  "mean_delta": -218.114351609151,
                   "ties": 0
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 15,
-                    "losses": 77,
+                    "losses": 78,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.6739130434782609,
-                    "psi1": -220.34283506058696,
-                    "psi2": -336178.8061423053,
+                    "psi0": -0.6774193548387096,
+                    "psi1": -218.11435160915053,
+                    "psi2": -332565.8238132305,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -538684,21 +538806,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 16,
-                  "losses": 69,
-                  "mean_delta": -84.717114213341,
+                  "losses": 70,
+                  "mean_delta": -83.940045248419,
                   "ties": 0
                 },
-                "paired": 85,
+                "paired": 86,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 16,
-                    "losses": 69,
+                    "losses": 70,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.6235294117647059,
-                    "psi1": -84.71711421334118,
-                    "psi2": -77719.97062066114,
+                    "psi0": -0.627906976744186,
+                    "psi1": -83.9400452484186,
+                    "psi2": -76819.97122828876,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -539135,21 +539257,21 @@
                 "expected": 662,
                 "observed": {
                   "gains": 2,
-                  "losses": 90,
-                  "mean_delta": -46.341813406554,
+                  "losses": 91,
+                  "mean_delta": -45.938486235806,
                   "ties": 0
                 },
-                "paired": 92,
+                "paired": 93,
                 "proof": null,
                 "status": "incomplete",
                 "subset": {
                   "proof": {
                     "gains": 2,
-                    "losses": 90,
+                    "losses": 91,
                     "positive_all_nonnegative": false,
-                    "psi0": -0.9565217391304348,
-                    "psi1": -46.341813406554344,
-                    "psi2": -6038.101475899353,
+                    "psi0": -0.956989247311828,
+                    "psi1": -45.93848623580645,
+                    "psi2": -5974.014482091428,
                     "psi_at_positive_infinity": "-inf",
                     "ties": 0,
                     "zeros_nonnegative": null
@@ -540209,6 +540331,14 @@
           "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
           "rows_digest": "8ebf7c1242645e2739731a1bf7baa7e9e0e08aeec21e3e65922bd6f7a382c9dd",
           "run_id": "remap-synthetic-20261201t162543z-pxremap-h066-c794ceaa"
+        },
+        {
+          "cohort": "synthetic",
+          "id": "micall-remap",
+          "label": "MiCall remap",
+          "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+          "rows_digest": "7e9aff39b94655ebd8afcba5b5a8ee6d92d269dd5467c42f8979415147f4d22e",
+          "run_id": "remap-synthetic-20261201t170043z-pxremap-h067-231b665e"
         }
       ],
       "micall_fork_provenance": {
@@ -631064,6 +631194,63 @@
               "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
               "timer_source_sha256": "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e",
               "timing_file_sha256": "ec76bb3d52a593f39783db1c07599e7cff0606af4cae59790179fa4c76012d1c",
+              "timing_method_version": "ivanka.px.in-container-runtime.v1",
+              "timing_origin": "micall_in_container_monotonic_v1"
+            },
+            {
+              "binding_receipts": 3,
+              "canonical_alias": "H067",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "diagnostics": {
+                "final_contig_31mer_redundancy_fraction": null,
+                "final_contig_count": null,
+                "final_contig_exact_duplicates": null,
+                "final_contig_total_bases": null,
+                "final_contig_unknown_count": null,
+                "peak_ram_method": "container_process_tree_sampled_rss",
+                "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+                "peak_ram_observed_mib": 295.625,
+                "peak_ram_scope": "whole_container_process_tree",
+                "stitched_contig_count": null,
+                "synthetic_abundant_truth_count": 1,
+                "unavailable_reasons": {
+                  "final_contig_31mer_redundancy_fraction": "not applicable",
+                  "final_contig_count": "not applicable",
+                  "final_contig_exact_duplicates": "not applicable",
+                  "final_contig_total_bases": "not applicable",
+                  "final_contig_unknown_count": "not applicable",
+                  "stitched_contig_count": "not applicable",
+                  "unstitched_contig_count": "not applicable"
+                },
+                "unstitched_contig_count": null
+              },
+              "image_sha256": "e48989b92e8e2bc9574f98437f567c5704575f56d9efe1d9b0211eedd9c53c0d",
+              "launcher_seconds": null,
+              "original_input_manifest_sha256": "01c59cfad729f256c65cd49f1f0c4ef2cc0d75cbd357cbceeea35d075e2901df",
+              "original_receipt_sha256": "9113a4c10733e8e532412173831412253254e5b2ad36f09a981a1b574cda7013",
+              "outcome": "success",
+              "output_sha256": "3ea1d1fd6938aebd0943b88cc4133910e6a15f5ce05467d7a09d4f9bfb782339",
+              "paired_input_sha256": "335f17f2d07f27fe0354c3224c239478ceb42688038048068c1e249916799f73",
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 295.625,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 309985280,
+              "per_case_manifest_sha256": "9047308281396e0d3f87fd3de9e1dfb47d585bcb08618f26e2133436a19c654c",
+              "plan_file_sha256": "6fd16a026d6437644c0223550a66ae250d3508021bb664dcc570f359d611eedc",
+              "read_sha256": {
+                "R1": "78f166da8871258ff13a3103a57fc592db3a92bd4a313a7428966ca580092261",
+                "R2": "e35df9b34bfc81a6adad6b13569f8538954c1e06ffd778f8e47e3d6b1e9e996c"
+              },
+              "receipt_sha256": "859ce0de53df7d30ed44916dc556c9e3affbcbb8585f8fd542d8eac4fcb34678",
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": 63.511878602,
+              "score": 8657.932741902208,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+              "timer_source_sha256": "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e",
+              "timing_file_sha256": "1702971995cb7ea9fada23354c3f9aba6df6465299abeb056968cba400bb36af",
               "timing_method_version": "ivanka.px.in-container-runtime.v1",
               "timing_origin": "micall_in_container_monotonic_v1"
             },
@@ -796365,7 +796552,29 @@
               "unique_aligned_fragments": 9963,
               "unstitched_contig_count": 2
             },
-            "micall-remap": {},
+            "micall-remap": {
+              "final_contig_31mer_redundancy_fraction": null,
+              "final_contig_count": null,
+              "final_contig_exact_duplicates": null,
+              "final_contig_total_bases": null,
+              "final_contig_unknown_count": null,
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 295.625,
+              "peak_ram_scope": "whole_container_process_tree",
+              "stitched_contig_count": null,
+              "synthetic_abundant_truth_count": 1,
+              "unavailable_reasons": {
+                "final_contig_31mer_redundancy_fraction": "not applicable",
+                "final_contig_count": "not applicable",
+                "final_contig_exact_duplicates": "not applicable",
+                "final_contig_total_bases": "not applicable",
+                "final_contig_unknown_count": "not applicable",
+                "stitched_contig_count": "not applicable",
+                "unstitched_contig_count": "not applicable"
+              },
+              "unstitched_contig_count": null
+            },
             "minia": {},
             "penguin": {},
             "ray": {},
@@ -796574,7 +796783,42 @@
           "family": "contaminated",
           "floor_ok": true,
           "measurement_evidence": {
-            "micall-remap": {},
+            "micall-remap": {
+              "binding_receipts": 3,
+              "canonical_alias": "H067",
+              "canonical_manifest_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4",
+              "cohort": "synthetic",
+              "frozen_master_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+              "image_sha256": "e48989b92e8e2bc9574f98437f567c5704575f56d9efe1d9b0211eedd9c53c0d",
+              "invocation_sha256": "3d6a29a00f858641b84521e0cecc9e89326e86b2c0eb6fe9174c5c36f1279f82",
+              "launcher_seconds": null,
+              "original_input_manifest_sha256": "01c59cfad729f256c65cd49f1f0c4ef2cc0d75cbd357cbceeea35d075e2901df",
+              "original_receipt_sha256": "9113a4c10733e8e532412173831412253254e5b2ad36f09a981a1b574cda7013",
+              "outcome": "success",
+              "output_sha256": "3ea1d1fd6938aebd0943b88cc4133910e6a15f5ce05467d7a09d4f9bfb782339",
+              "paired_input_sha256": "335f17f2d07f27fe0354c3224c239478ceb42688038048068c1e249916799f73",
+              "peak_ram_method": "container_process_tree_sampled_rss",
+              "peak_ram_method_version": "ivanka.px.whole-container-rss.v2",
+              "peak_ram_observed_mib": 295.625,
+              "peak_ram_scope": "whole_container_process_tree",
+              "peak_rss_bytes": 309985280,
+              "per_case_manifest_sha256": "9047308281396e0d3f87fd3de9e1dfb47d585bcb08618f26e2133436a19c654c",
+              "plan_file_sha256": "6fd16a026d6437644c0223550a66ae250d3508021bb664dcc570f359d611eedc",
+              "read_sha256": {
+                "R1": "78f166da8871258ff13a3103a57fc592db3a92bd4a313a7428966ca580092261",
+                "R2": "e35df9b34bfc81a6adad6b13569f8538954c1e06ffd778f8e47e3d6b1e9e996c"
+              },
+              "receipt_sha256": "859ce0de53df7d30ed44916dc556c9e3affbcbb8585f8fd542d8eac4fcb34678",
+              "reference_panel_sha256": "018f6ab2e28a6abbbc2ba9dbaa522a42c8c45531276530a8956489f8e21cc4a8",
+              "runtime_seconds": 63.511878602,
+              "score": 8657.932741902208,
+              "score_origin": "micall_final_max_abundant_truths_balanced_v2",
+              "source_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+              "timer_source_sha256": "c5baab15b8c54f27b5cfbaf459f8647707e1e9618577b803ee3440e3e661eb4e",
+              "timing_file_sha256": "1702971995cb7ea9fada23354c3f9aba6df6465299abeb056968cba400bb36af",
+              "timing_method_version": "ivanka.px.in-container-runtime.v1",
+              "timing_origin": "micall_in_container_monotonic_v1"
+            },
             "savage-denovo": {
               "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
               "attempt": 1,
@@ -796654,7 +796898,7 @@
             "iva": 9799.876212089954,
             "ivanka": 9799.876212089954,
             "megahit": 9799.876212089954,
-            "micall-remap": null,
+            "micall-remap": 8657.932741902208,
             "minia": null,
             "penguin": null,
             "ray": null,
@@ -796674,7 +796918,7 @@
             "iva": 82.044970156,
             "ivanka": 71.903161698,
             "megahit": 74.973599599,
-            "micall-remap": null,
+            "micall-remap": 63.511878602,
             "minia": null,
             "penguin": null,
             "ray": null,
@@ -981895,7 +982139,7 @@
         "micall-remap": {
           "expected": 662,
           "failed": 0,
-          "finished": 95
+          "finished": 96
         },
         "minia": {
           "expected": 662,
@@ -981980,7 +982224,9 @@
     ],
     "running": {
       "real": [],
-      "synthetic": []
+      "synthetic": [
+        "savage-denovo"
+      ]
     },
     "schema": "ivanka.assembler-bench.live-worker-activity.v1",
     "status": "observed"

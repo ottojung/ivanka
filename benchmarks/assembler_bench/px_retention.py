@@ -288,6 +288,13 @@ def retire_published_remap(root, arm, attempt, receipt, *, parallel=False):
                    "posthoc_score": sched.sha256_file(score_path)}
         evidence = {"metrics": {"outputs": {
             "conseq.csv": {"sha256": receipt["outputs"]["conseq_csv_sha256"]}}}}
+        uncovered_pin = receipt["outputs"].get("conseq_all_csv_sha256")
+        if uncovered_pin is not None:
+            uncovered = attempt / "conseq_all.csv"
+            if (not uncovered.is_file() or uncovered.resolve() != uncovered
+                    or sched.sha256_file(uncovered) != uncovered_pin):
+                raise ValueError("remap unfiltered evidence changed before retirement")
+            evidence["metrics"]["outputs"]["conseq_all.csv"] = {"sha256": uncovered_pin}
         seal = attempt / "terminal_evidence.json"
         if not seal.exists() and not seal.is_symlink():
             seal_terminal_evidence(attempt, evidence, sources)

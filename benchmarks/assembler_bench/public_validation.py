@@ -273,7 +273,9 @@ def check_public_site(site):
         migrated = run.get("alignment_revision") == REVISION
         if migrated:
             if (run.get("score_origin") != ORIGINS[run["cohort"]]
-                    or not is_hash(run.get("uncovered_registry_sha256"))):
+                    or not is_hash(run.get("uncovered_registry_sha256"))
+                    or ("uncovered_extended_registry_sha256" in run
+                        and not is_hash(run["uncovered_extended_registry_sha256"]))):
                 raise ValueError("invalid uncovered score revision")
             expected_progress = {t: sum(s["score"].get(t) is not None for s in run["samples"])
                                  for t in run["tools"]}

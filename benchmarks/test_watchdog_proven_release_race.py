@@ -52,6 +52,19 @@ class ProvenReleaseRaceTests(unittest.TestCase):
         self.assertEqual(e["result"], "released")
         self.assertEqual(e["action"], "none")
 
+    def test_ordinary_px_cleanup_proof_is_neutral(self):
+        self.release({"pilot_container_id": CID, "container_removed": False,
+                      "fresh_absence_check": True, "kernel_enforcement": False})
+        self.assertEqual(self.observe()["result"], "released")
+        self.withdraw.assert_not_called()
+
+    def test_ordinary_px_cleanup_missing_fresh_proof_fails_closed(self):
+        self.release({"pilot_container_id": CID, "container_removed": True,
+                      "kernel_enforcement": False})
+        with self.assertRaises(GuardExceeded):
+            self.observe()
+        self.withdraw.assert_called_once()
+
     def test_no_proof_remains_fail_closed(self):
         self.release()
         with self.assertRaises(GuardExceeded) as ctx:

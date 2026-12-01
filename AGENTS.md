@@ -22,13 +22,16 @@ Before accepting an assignment or launching a run, fetch the current default
 branch and read its latest AGENTS.md and Intent 021. Do not use a stale
 worktree or historical board comment as policy authority.
 
-**P0 is passed for development scheduling. P1 is the active priority; P2
-then P3 follow, with PX in parallel.** Do not reopen P0, optimize R098, or
-launch a further physical qualification campaign to close P0. Both RAM
-floors and RAM Ψ may use only complete rows with comparable measurements
-for all seven original qualifying assemblers. An incomplete RAM row is
-P3 work, never a RAM failure. IVA currently has no comparable physical RAM.
-Alignment gates and prospective measurement collection remain unchanged.
+**Founder override, December 1, 2026 23:01 UTC: P0 is reopened and is the
+current development priority.** P1 resumes only after P0 passes the current
+physical alignment and complete-row RAM gates; P2 then P3 follow. PX remains
+ordinary background work using spare shared-pool capacity. Allow already
+running arms to finish naturally; do not launch new P1/P2 campaigns while P0
+is outstanding. Investigate fragility of the uncovered alignment metric as
+part of P0, using exact retained outputs and independent support diagnostics.
+Do not change the metric or numerical gates without explicit founder approval.
+Historical covered scores are not qualification evidence for the current metric.
+Incomplete RAM rows remain P3 work, not a P0 numerical failure.
 A scheduling decision is not a fabricated formal release proof.
 
 Founder decision, December 1: **defer SAVAGE-specific engineering until P3.**
@@ -50,7 +53,7 @@ reporting threshold to assembler reconstruction quality. Preserve
 low-coverage counts/fractions separately; they are diagnostic, not a
 qualification gate. MiCall, image definitions, existing execution receipts,
 the reference-blindness contract, alignment math, abundance threshold,
-RAM rules and P0 scheduling pass are unchanged.
+RAM rules are unchanged; the later founder override above reopens P0.
 
 Implementation migration is tracked by Antonina issue
 `Sjzr8cwpuaMbbqRWwivgwN-safer`. Until the canonical versioned migration
@@ -61,7 +64,7 @@ equally across all tools; no mixed score origins, imputed values, or
 unnecessary reruns. An old covered report is not an uncovered report.
 Allow ongoing benchmark executions to finish naturally and preserve
 their evidence. Prioritize completing the migration before interpreting
-new P1/P2 alignment progress. PX remains in parallel.
+new alignment progress. P0 takes precedence; PX remains in parallel.
 
 ## Main is the current best established assembler
 
@@ -80,14 +83,14 @@ disclose unmeasured scope and regressions. Native proxies alone are not sufficie
 improvement. Prefer the best defensible coherent source, never a per-sample
 maximum assembled from different versions. Integrate source without
 overwriting newer infrastructure; preserve exact benchmark source/image
-provenance and old tags. Do not reopen P0 or recover missing P3 RAM solely
-to promote a development improvement. Revert a demonstrated regression or
+provenance and old tags. Do not recover missing P3 RAM solely to promote a development improvement.
+P0 is independently reopened by the founder override above. Revert a demonstrated regression or
 replace the champion with a better evidenced source promptly.
 
 Alpha.7 (exact source 7dbdbaefb1155f634a760034287cc9d480099bf9)
 is the initial established champion: physical-198 milestone, no claim of
-P1 or full production qualification. Experimental P1 work remains active;
-consolidate measured winners and advance main as evidence supports them.
+P1 or full production qualification. Historical P1 experiments are retained; defer new P1 work until P0 passes.
+Advance main as applicable P0 evidence supports it.
 Review stale stacked PRs and close or supersede only proven incorporated or
 abandoned proposals, preserving their branches, provenance and negative results.
 
@@ -139,7 +142,7 @@ descriptions of what the existing qualifying image already implements:
   efficiency floors, and not-worse-than-worst bounds. P0–P2 permit missing/failed competitor arms and missing RAM
   measurements on either side, even entire missing rival axes. Both RAM floors and
   RAM dominance use only samples with comparable RAM for all seven assemblers.
-  Founder directs P0 passed for scheduling; P1 now first, then P2, then P3.
+  Founder reopens P0 under the uncovered metric; P0 first, then P1, P2, P3.
   Do not make
   recovery of missing evidence a P0–P2 priority or blocker; resolve in P3.
   Keep existing timing instrumentation, collection and publication unchanged;

@@ -11,6 +11,10 @@ ROOT = Path("/sys/fs/cgroup")
 SCHEMA = "ivanka.kernel-accounting.v1"
 
 
+class ProfileUnavailable(RuntimeError):
+    """Resource setup failed before subprocess.Popen was called."""
+
+
 class Attempt:
     def __init__(self, argv, *, profile=None):
         self.argv = list(argv)
@@ -27,7 +31,7 @@ class Attempt:
             # Metrics may be unavailable in the legacy path. Resource
             # promises are different: never spawn an unbounded substitute.
             if self.profile is not None:
-                raise RuntimeError("benchmark resource profile unavailable") from exc
+                raise ProfileUnavailable("benchmark resource profile unavailable") from exc
 
     def prepare(self):
         if self.argv[:2] == ["podman", "run"]:

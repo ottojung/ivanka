@@ -91,6 +91,21 @@ class KernelAccountingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ResourceProfile(True, 123)
 
+    def test_memory_profile_programs_exact_lower_page_ceiling(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "cgroup.events").write_text("populated 0\n")
+            requested = 4_000_000_000
+            profile = ResourceProfile(10, requested, background=True)
+            result = profile.apply(root)
+            page = os.sysconf("SC_PAGE_SIZE")
+            effective = int((root / "memory.max").read_text())
+            self.assertEqual(effective, requested // page * page)
+            self.assertEqual(result["memory_bytes"], requested)
+            self.assertEqual(result["controls"]["memory.max"], str(effective))
+            self.assertLess(requested - effective, page)
+
     def test_profile_failure_never_spawns_fallback(self):
         p = ResourceProfile(10, 5 * 1024**3, background=True)
         with patch("benchmarks.kernel_accounting.attempt.ROOT", Path("/nonexistent-ivanka-cgroup")), \

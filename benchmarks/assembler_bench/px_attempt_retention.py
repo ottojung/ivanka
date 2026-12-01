@@ -102,6 +102,9 @@ AUDIT_SHAPES = {
         ("at_utc", "cid", "event", "lease", "owner", "proof", "schema")),
     "spawn_failed": frozenset(
         ("at_utc", "cidfile", "detail", "event", "lease_id", "owner", "schema")),
+    "stop_terminal_retired": frozenset(
+        ("at_utc", "backup", "event", "nonce", "outcome", "owner",
+         "reason", "schema", "slot", "stop_sha256")),
 }
 # p1_harness._startup_abort emits these no-CID variants when the launcher
 # never spawned or its exact handle already exited. They are audit-only.
@@ -122,6 +125,25 @@ def _known_audit_shape(event, record):
         return True
     return (keys == _ABORT_ABSENT_CID | {"launcher_alive"}
             and record["launcher_alive"] is False)
+
+
+def _terminal_audit_identity(root, record):
+    """Validate a state-less STOP retirement; it cannot close a worker lease."""
+    nonce = record.get("nonce")
+    if not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32}", nonce):
+        raise ValueError("unknown worker lease schema")
+    digest = record.get("stop_sha256")
+    slot = record.get("slot")
+    reason = record.get("reason")
+    if (not isinstance(digest, str) or not sched.SHA256.fullmatch(digest)
+            or record.get("outcome") not in ("success", "failure")
+            or (slot is not None and not isinstance(slot, str))
+            or (reason is not None and not isinstance(reason, str))
+            or (record["outcome"] == "failure" and not reason)
+            or record.get("backup") != str(root / "state" / "terminal"
+                                            / ("STOP." + nonce + ".bak"))):
+        raise ValueError("unknown worker lease schema")
+    return nonce
 
 
 def _owner_of(record):
@@ -149,8 +171,11 @@ def _leases(root):
         event = record.get("event")
         if state is not None or not _known_audit_shape(event, record):
             raise ValueError("unknown worker lease schema")
-        ident = (record.get("lease") if event == "stop_retired"
-                 else record.get("lease_id"))
+        if event == "stop_terminal_retired":
+            ident = _terminal_audit_identity(root, record)
+        else:
+            ident = (record.get("lease") if event == "stop_retired"
+                     else record.get("lease_id"))
         stamp = record.get("at_utc")
         owner = record.get("owner")
         if (not isinstance(ident, str) or not ident

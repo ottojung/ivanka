@@ -108,3 +108,50 @@ class ReadbackTests(unittest.TestCase):
             result.update(status="failed", score=None, error="no assembly")
             write(folder / "case.json", row)
             self.assertEqual(r.verify_row(root, row, SOURCE, IMAGE, data, hashes)["status"], "failed")
+
+
+class ProgressTests(unittest.TestCase):
+    def arm(self, score=9000, peak=100):
+        arm = {"status": "success", "score": score,
+               "per_truth": {"truth_0": {
+                   "score": score/100, "length": 100,
+                   "fraction": score/10000, "truth_sha256": "f"*64,
+                   "nominal_abundance": 1.0}}}
+        if peak is not None:
+            arm.update(peak_sampled_rss_bytes=peak, ram_origin=r.RAM_ORIGIN)
+        return arm
+
+    def row(self, name, candidate, rivals):
+        return {"id": name, "family": "fixture",
+                "results": {"ivanka": candidate, **rivals}}
+
+    def test_progress_is_not_a_cohort_pass_and_defers_incomplete_ram(self):
+        good = {tool: self.arm() for tool in r.BASELINES}
+        incomplete = {**good, "iva": self.arm(peak=None)}
+        failed = {"status":"failed", "score":None}
+        rows = [
+            self.row("a", self.arm(), good),
+            self.row("b", self.arm(peak=1000), incomplete),
+            self.row("c", self.arm(score=7000), good),
+            self.row("d", failed, good),
+            self.row("e", failed, {}),
+            self.row("f", self.arm(), {}),
+        ]
+        out = r.sample_progress(rows)
+        self.assertEqual(out["counts"], {
+            "pass_available_bounds":2, "fail_available_bounds":2,
+            "unresolved_all_failed":1, "unresolved_no_rivals":1})
+        self.assertEqual(out["complete_ram_rows"], 2)
+        self.assertEqual(out["paired_observation_counts"]["iva"],
+                         {"alignment":3, "ram":2})
+        self.assertEqual(out["cases"][1]["errors"], [])
+        self.assertFalse(out["cases"][1]["complete_ram"])
+        self.assertNotIn("pass", out)
+
+    def test_complete_ram_numeric_failure_is_not_deferred(self):
+        row = self.row("g", self.arm(peak=200),
+                       {tool:self.arm() for tool in r.BASELINES})
+        out = r.sample_progress([row])
+        self.assertEqual(out["counts"]["fail_available_bounds"],1)
+        self.assertIn("g:ivanka_below_70pct_best_ram_efficiency",
+                      out["cases"][0]["errors"])

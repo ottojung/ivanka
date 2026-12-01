@@ -78,6 +78,9 @@ def check_evidence(evidence):
             check_version(version)
             old_images.add(previous)
         for case in item.get("cases", []):
+            if "failed_attempt_kernel" in case:
+                from .px_failed_accounting import validate
+                validate(case["failed_attempt_kernel"], case.get("outcome"))
             if versions and case.get("image_sha256") != image:
                 raise ValueError("active case image differs from current version")
             mates = case.get("read_sha256") or case.get("input_sha256") or {}
@@ -146,6 +149,8 @@ def check_joined_measurements(run, evidence):
             if ("input_sha256" in case and
                     item.get("input_sha256") != case["input_sha256"]):
                 raise ValueError("joined source pair hash mismatch")
+            if item.get("failed_attempt_kernel") != case.get("failed_attempt_kernel"):
+                raise ValueError("joined failed-attempt kernel observation differs")
             if ("diagnostics" in case and case["diagnostics"] and
                     sample.get("diagnostics", {}).get(tool) !=
                     case["diagnostics"]):

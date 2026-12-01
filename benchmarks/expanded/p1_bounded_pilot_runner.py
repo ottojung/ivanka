@@ -1159,11 +1159,11 @@ def require_live_watchdog_ready(path, graphroot, *, wall=None, snapshot=None):
     return readiness
 
 
-def build_command(case_dir, output_dir, image, timer, container_name, cidfile):
+def build_command(case_dir, output_dir, image, timer, container_name, cidfile, *, threads=2):
     """Exact integrated MiCall command with a harness-pinned cidfile."""
     return [
         "podman", "run", "--pull=never", "--network=none",
-        "--userns=host", "--cpus=2", "--memory=" + str(MEMORY_BYTES),
+        "--userns=host", f"--cpus={threads}", "--memory=" + str(MEMORY_BYTES),
         "--name", container_name, "--cidfile", str(cidfile),
         "--timeout", str(PODMAN_TIMEOUT_SECONDS), "--stop-timeout", "2",
         "-v", str(Path(case_dir) / "reads") + ":/reads:ro",
@@ -1209,12 +1209,12 @@ class CaseExecution:
         self.started = None
         self.log_handle = None
 
-    def spawn(self, cidfile, env, timeout=60):
+    def spawn(self, cidfile, env, timeout=60, *, resource_profile=None):
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log_handle = self.log_path.open("wb")
         from benchmarks.kernel_accounting import measured_spawn
         self.process = measured_spawn(
-            self.command, env=self.env, stdout=self.log_handle,
+            self.command, resource_profile=resource_profile, env=self.env, stdout=self.log_handle,
             stderr=subprocess.STDOUT)
         self.started = time.monotonic()
         wait_for_cidfile(cidfile, self.process, timeout=timeout)
@@ -1332,7 +1332,7 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
              limit=MEMORY_BYTES, wall_seconds=WALL_CAP_SECONDS,
              deadline_utc=None, snapshot=None, clock=None, sleep=None,
              audit=None, bind_container=None, stop_cid_fn=None,
-             spawn_timeout=60, physical=False):
+             spawn_timeout=60, physical=False, parallel_request=None):
     """Run one bounded case under the shared guard's real-heartbeat lifecycle."""
     case_dir = Path(case_dir)
     destination = Path(destination)
@@ -1354,23 +1354,26 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
 
     def command_builder(cidfile):
         command = build_command(case_dir, dest, image, timer,
-                                container_name, cidfile)
+                                container_name, cidfile,
+                                threads=2 if parallel_request is None else parallel_request.profile.threads)
         assert_reference_blind(command)
         atomic_json(dest / "argv.json", command)
         return command
 
     execution = CaseExecution([], env, dest / "podman.log")
 
-    def spawn(cidfile, spawn_env):
+    def spawn(cidfile, spawn_env, *, resource_profile=None):
         cidfile_holder["path"] = cidfile
         command = command_builder(cidfile)
         execution.command = command
         execution.env = dict(spawn_env)
-        return execution.spawn(cidfile, spawn_env, timeout=spawn_timeout)
+        return execution.spawn(cidfile, spawn_env, timeout=spawn_timeout,
+                               resource_profile=resource_profile)
 
     # PR527 guard owns the real durable heartbeat (before_spawn / bound /
     # refresh). No caller-supplied heartbeat is passed or overridden here.
-    guard_stop.arm(stop_path, owner)
+    if parallel_request is None:
+        guard_stop.arm(stop_path, owner)
     source_hashes = candidate_source_hashes(dest, hashes, image)
 
     record = {
@@ -1395,7 +1398,7 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
             deadline_utc=deadline_utc, running=execution.running,
             measure=execution.measure, snapshot=snapshot, clock=clock,
             sleep=sleep, audit=audit, bind_container=bind_container,
-            stop_cid=stop_cid_fn)
+            stop_cid=stop_cid_fn, parallel_request=parallel_request)
         record["exit_code"] = (execution.process.returncode
                                if execution.process is not None else None)
         record["returncode"] = record["exit_code"]

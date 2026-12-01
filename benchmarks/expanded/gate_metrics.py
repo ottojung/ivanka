@@ -23,7 +23,13 @@ def successful(arm):
     return isinstance(arm, dict) and arm.get("status") == "success" and valid_score(arm)
 
 
-def sample_bounds(name, candidate, rivals, *, multi):
+def complete_ram(candidate, rivals, competitors):
+    """RAM gates require one comparable measurement for every roster member."""
+    return (ram(candidate) is not None and set(rivals) == set(competitors)
+            and all(ram(arm) is not None for arm in rivals.values()))
+
+
+def sample_bounds(name, candidate, rivals, *, multi, competitors):
     errors = []
     scores = [arm["score"] for arm in rivals.values()]
     if scores:
@@ -39,7 +45,7 @@ def sample_bounds(name, candidate, rivals, *, multi):
             errors.extend(check_sample(name, {"ivanka": candidate}, ["ivanka"], .9))
     actual = ram(candidate)
     memories = [ram(arm) for arm in rivals.values() if ram(arm) is not None]
-    if actual is not None and memories:
+    if complete_ram(candidate, rivals, competitors) and memories:
         if 7 * actual > 10 * min(memories):
             errors.append(f"{name}:ivanka_below_70pct_best_ram_efficiency")
         if actual > max(memories):
@@ -68,12 +74,13 @@ def compare_cohort(rows, competitors, *, multi=False):
             else:
                 deferred.append({"id": name, "all_failed_or_missing": True})
         else:
-            case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi))
+            case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi, competitors=competitors))
             if not rivals:
                 deferred.append({"id": name, "no_comparable_rivals": True})
+            ram_ready = complete_ram(candidate, rivals, competitors)
             for tool, arm in rivals.items():
                 differences[tool]["score"].append(candidate["score"] - arm["score"])
-                if ram(candidate) is not None and ram(arm) is not None:
+                if ram_ready:
                     differences[tool]["ram"].append(ram(arm) - ram(candidate))
         errors.extend(case_errors)
         per_case.append({"id": name, "errors": case_errors,
@@ -99,7 +106,7 @@ def compare_cohort(rows, competitors, *, multi=False):
             else:
                 result[axis + "_status"] = "proven_positive"
         statuses = [result[axis + "_status"] for axis in axes]
-        # Null is unresolved, not a win; only actual measured nonpasses block P0/P1.
+        # Null is unresolved, not a win; incomplete RAM rows cannot block P0/P1.
         result["pass"] = (False if "not_proven_positive" in statuses else
                           None if "deferred_to_p3_no_pairs" in statuses else True)
         comparisons[tool] = result

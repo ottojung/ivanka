@@ -14,6 +14,7 @@ from .synthetic import ACTIVE_FAMILIES
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from .gate_metrics import compare_cohort, valid_score  # noqa: E402
 from .gate_ram_evidence import attach_resources  # noqa: E402
+from benchmarks.uncovered_consensus import PHYSICAL_ORIGIN, SYNTHETIC_ORIGIN  # noqa: E402
 
 
 BASELINES = tuple(name for name in ASSEMBLERS if name != "ivanka")
@@ -65,7 +66,8 @@ def finite_positive(number):
 
 
 def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
-                   families=ACTIVE_FAMILIES, resources=None, cohorts=("real", "synthetic")):
+                   families=ACTIVE_FAMILIES, resources=None, cohorts=("real", "synthetic"),
+                   historical_covered=False):
     """Evaluate both cohorts under Intent 021, with explicit missingness."""
     records = attach_resources(records, resources or {})
     synthetic_count = synthetic_seeds * len(families)
@@ -75,13 +77,14 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
         raise ValueError("invalid qualification cohort selection")
     canonical = (real_count == 198 and synthetic_seeds == 16
                  and tuple(families) == ACTIVE_FAMILIES)
-    report = {"schema": "ivanka.expanded.seven_way.v3", "pass": False,
+    origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
+               if historical_covered else {"real": PHYSICAL_ORIGIN, "synthetic": SYNTHETIC_ORIGIN})
+    report = {"alignment_revision": "historical_covered" if historical_covered else "uncovered",
+              "schema": "ivanka.expanded.seven_way.v3", "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
               "comparisons": {}, "worst_case_floor": SCORE_FLOOR,
-              "score_origins": ({**SCORE_ORIGINS,
-                                 "synthetic": MULTITRUTH_SCORE_ORIGIN}
-                                if canonical else SCORE_ORIGINS),
+              "score_origins": origins,
               "ram_origin": "whole_container_sampled_rss_bytes",
               "completeness": {},
               "synthetic_truth_schema": TRUTH_SCHEMA}
@@ -146,20 +149,31 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
             multi = (cohort == "synthetic"
                      and row.get("truth_validation", {}).get("schema")
                      == "ivanka.mixed_viral_truth_validation.v4")
-            expected_origin = MULTITRUTH_SCORE_ORIGIN if multi else SCORE_ORIGINS[cohort]
+            expected_origin = (MULTITRUTH_SCORE_ORIGIN if multi else SCORE_ORIGINS[cohort]) if historical_covered else origins[cohort]
+            invalid = False
             for tool, arm in values.items():
                 if not isinstance(arm, dict):
                     errors.append(f"{name}:{tool}:invalid_arm")
+                    invalid = True
                     continue
-                if arm.get("status") != "success":
+                missing_alignment = (not historical_covered
+                    and arm.get("status") == "alignment_unavailable"
+                    and arm.get("execution_status") == "success"
+                    and arm.get("score") is None
+                    and arm.get("score_origin") == expected_origin
+                    and isinstance(arm.get("alignment_unavailable"), str))
+                if arm.get("status") != "success" and not missing_alignment:
                     continue
                 digest = arm.get("sha256")
                 if (arm.get("score_origin") != expected_origin
-                        or not valid_score(arm) or not isinstance(digest, str)
+                        or (not missing_alignment and not valid_score(arm)) or not isinstance(digest, str)
                         or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
                     errors.append(f"{name}:{tool}:invalid_success_evidence")
+                    invalid = True
                     continue
                 fingerprints[tool].add(digest)
+            if invalid:
+                continue  # Never compute a mixed-origin comparison.
             valid.append({**row, "results": {k: v for k, v in values.items()
                           if isinstance(v, dict)}})
         for tool, digests in fingerprints.items():
@@ -176,7 +190,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
     report["pass"] = not errors and all(
         x["pass"] is not False for c in report["comparisons"].values() for x in c.values()
     ) and len(report["comparisons"]) == len(expected)
-    report["release_gate_pass"] = (report["pass"] and report["benchmark_complete"]
+    report["release_gate_pass"] = (not historical_covered and report["pass"] and report["benchmark_complete"]
                                    and set(expected) == {"real", "synthetic"})
     return report
 
@@ -186,12 +200,13 @@ def main(argv=None):
     parser.add_argument("results_jsonl", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--cohort", choices=("real", "synthetic", "both"), default="both")
+    parser.add_argument("--historical-covered", action="store_true", help="Historical diagnostic only; cannot release")
     parser.add_argument("--resources", type=Path, help="Ended process-tree RSS receipts")
     args = parser.parse_args(argv)
     with args.results_jsonl.open() as stream:
         records = [json.loads(line) for line in stream if line.strip()]
     from assembler_bench.resource_peak import load
-    result = summarize_gate(records, resources=load(args.resources),
+    result = summarize_gate(records, resources=load(args.resources), historical_covered=args.historical_covered,
                             cohorts=("real", "synthetic") if args.cohort == "both" else (args.cohort,))
     with args.output.open("x") as out:
         json.dump(result, out, indent=2, sort_keys=True)

@@ -50,9 +50,30 @@ def seal_digest(folder, source):
             "terminal seal digest differs")
     seal = json.loads(path.read_bytes())
     require(seal["schema"] == "ivanka.retention.terminal.v1"
-            and seal["sealed"] is True
-            and seal["source_hashes"]["receipt"] == source["receipt_file_sha256"],
-            "terminal seal receipt binding differs")
+            and seal["sealed"] is True, "invalid terminal seal")
+    if seal["source_hashes"]["receipt"] != source["receipt_file_sha256"]:
+        # A preserved infrastructure-failure seal can predate a legitimate
+        # successful retry. Verify the actual indexed receipt, every prior
+        # attempt, and the exact earlier seal's receipt bytes. Do not claim
+        # that the old seal attests the new consensus.
+        require(source["tool"] != "micall-remap" and isinstance(seal.get("failure"), dict),
+                "terminal seal receipt binding differs")
+        root = folder.parent.parent
+        cohort = "physical" if source["cohort"] == "real" else "synthetic"
+        receipt = root / "receipts" / (source["tool"] + "-" + cohort + "-PX-" + source["alias"] + ".json")
+        require(sha(receipt) == source["receipt_file_sha256"], "retry receipt drift")
+        current = json.loads(receipt.read_bytes())
+        arm = ingest._arm_of(current)
+        require(sched.verify_receipt(root, arm) == current
+                and current["outcome"] == "success", "unverified retry receipt")
+        attempt = seal["failure"].get("attempt", 1)
+        require(type(attempt) is int and 1 <= attempt < current.get("attempt", 1),
+                "failure seal is not a previous attempt")
+        prior = sched.attempt_path(root, arm, attempt)
+        require(sha(prior) == seal["source_hashes"]["receipt"]
+                and json.loads(prior.read_bytes()) == seal["failure"],
+                "previous failure seal receipt drift")
+        return None
     outputs = seal["metrics"]["outputs"]
     require(outputs["conseq.csv"]["sha256"] == source["covered_sha256"],
             "terminal seal covered digest differs")

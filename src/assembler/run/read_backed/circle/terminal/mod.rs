@@ -1,9 +1,12 @@
 //! Bounded terminal completion, only after an intact cycle reopening.
 mod evidence;
+mod recovery;
+mod robust;
 #[cfg(test)]
 mod tests;
 use super::Entry;
 use super::{rc, Reads};
+use recovery::recover;
 const CHUNK: usize = 16;
 
 pub(in super::super) fn recover_entries(
@@ -29,26 +32,4 @@ pub(in super::super) fn recover_entries(
         }
     }
     entries
-}
-
-/// Do not grow past the removed overlap budget or through ambiguous anchors.
-/// Every chunk is contiguous within an original observed read; no score or reference enters.
-fn recover(sequence: &mut Vec<u8>, reads: &Reads, mut budget: usize) {
-    let original = sequence.len();
-    for _ in 0..2 {
-        while budget >= CHUNK {
-            let Some(tail) = evidence::next(sequence, reads) else {
-                break;
-            };
-            sequence.extend_from_slice(&tail);
-            budget -= CHUNK;
-        }
-        *sequence = rc(sequence);
-    }
-    if sequence.len() != original {
-        eprintln!(
-            "IVANKA_REOPENED_TERMINAL_WITNESS added={}",
-            sequence.len() - original
-        );
-    }
 }

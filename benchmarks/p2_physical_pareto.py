@@ -16,12 +16,21 @@ from produce_exact_coverage import longest_max_conseq, summarize
 TOOLS = ("ivanka", "iva", "abyss", "haploflow", "megahit", "spades", "velvet")
 TRACKS = ("exact_coverage", "exact_coverage_overlapped")
 METHOD = "micall-longest-final-MAX-exact-v2"
+MODULE_COMMIT = "9e51bc1e5622b4a199fd388c4947f82126710c49"
 MODULE_SHA = "3d3b3d38ea83d1a3bb6872ef20cc5a8f1177ee3e6a272c635aa28dd77ba6f4ee"
 
 
 def sha(path):
     with Path(path).open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def read_fingerprint(witness):
+    hashes = [item["sha256"] for item in witness]
+    if len(hashes) != 2 or any(len(h) != 64 or any(c not in "0123456789abcdef" for c in h)
+                               for h in hashes):
+        raise ValueError("invalid original read-pair witness")
+    return hashlib.sha256("".join(hashes).encode()).hexdigest()
 
 
 def load_records(path):
@@ -63,11 +72,13 @@ def verify_sidecar(record, witness, path):
     arm = record["arm"]
     doc = json.loads(path.read_text())
     expected = arm["metrics"]["outputs"]["conseq.csv"]["sha256"]
-    if (arm["image_id"] != record["image_id"]
+    if (record["input_sha256"] != read_fingerprint(witness)
+            or arm["image_id"] != record["image_id"]
             or doc["source_image_sha256"] != record["image_id"]
             or doc["source_conseq_sha256"] != expected
             or doc["source_fastq_sha256"] != [r["sha256"] for r in witness]
             or doc["method"] != METHOD or doc["overlap_size"] != 70
+            or doc["micall_fork_source_commit"] != MODULE_COMMIT
             or doc["micall_exact_coverage_module_sha256"] != MODULE_SHA):
         raise ValueError("sidecar source binding differs")
     consensus = Path(arm["artifact_dir"]) / "conseq.csv"
@@ -102,6 +113,24 @@ def observation(record, witness, sidecars, tool):
     token = hashlib.sha256(sample.encode()).hexdigest()
     path = sidecars / "real" / tool / token / tool / "provenance.json"
     if not path.is_file():
+        # A missing sidecar can mean a successful pipeline produced no MAX
+        # target. Inspect only the bound, verified source; never infer zero.
+        try:
+            if record["input_sha256"] != read_fingerprint(witness):
+                raise ValueError("original read-pair binding differs")
+            arm = record["arm"]
+            consensus = Path(arm["artifact_dir"]) / "conseq.csv"
+            if arm["image_id"] != record["image_id"] or sha(consensus) != arm["metrics"]["outputs"]["conseq.csv"]["sha256"]:
+                raise ValueError("final MAX source digest differs")
+            longest_max_conseq(consensus)
+        except FileNotFoundError:
+            return {"status": "missing_bound_source"}
+        except ValueError as exc:
+            if str(exc) == "no final MAX consensus available for exact coverage":
+                return {"status": "no_final_MAX"}
+            return {"status": "unverified_bound_source"}
+        except (OSError, KeyError, TableError):
+            return {"status": "unverified_bound_source"}
         return {"status": "missing_sidecar"}
     try:
         return verify_sidecar(record, witness, path)
@@ -151,6 +180,7 @@ def collect(root, sidecars, witness_path):
     return {"schema": "ivanka.p2.physical-pareto.v1", "diagnostic_only": True,
             "sources": {"witness_sha256": sha(witness_path),
                         "method": METHOD, "overlap_size": 70, "module_sha256": MODULE_SHA,
+                        "module_commit": MODULE_COMMIT,
                         "results_sha256": {tool: sha(path) for tool, path in paths.items()}},
             "rows": rows}
 

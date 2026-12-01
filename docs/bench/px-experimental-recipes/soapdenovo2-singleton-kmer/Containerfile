@@ -1,0 +1,12 @@
+# Experimental overlay only. Coordinator must independently resolve the
+# parent to the exact registry-bound local OCI ID before a guarded build.
+ARG PARENT_IMAGE=localhost/ivanka-exploratory-soapdenovo2:frozen-8458f9e5-readlen
+FROM ${PARENT_IMAGE}
+RUN test "$(sha256sum /usr/local/bin/SOAPdenovo-63mer | cut -d' ' -f1)" = 87eed4aa2e2b0944584d57e054f0a0b139ecf5fc39b52f05266d321eda617811 \
+ && test "$(sha256sum /opt/venv/lib/python3.12/site-packages/micall/core/benchmark_assembler.py | cut -d' ' -f1)" = edf51c9a68301a347dd98ec2822a7ce9e35987e320a0e004eb867283396045ca \
+ && test "$(sha256sum /opt/venv/lib/python3.12/site-packages/micall/core/denovo.py | cut -d' ' -f1)" = 546a7e1d17be8c24e5a178926d308afbaac01c0d7be1ffaa00ae950d0640cbb1 \
+ && mv /usr/local/bin/SOAPdenovo-63mer /usr/local/bin/SOAPdenovo-63mer.original
+COPY soapdenovo-launcher /usr/local/bin/SOAPdenovo-63mer
+RUN chmod 0755 /usr/local/bin/SOAPdenovo-63mer
+LABEL org.ottojung.exploratory.parent-image="bac9c5c1b45ea8e9f0d9501357bd9bf1ebe2412fefa73598ce96e5ce0fd6d8e6"
+LABEL org.ottojung.exploratory.soapdenovo2-native-option="-d 1"

@@ -12,7 +12,7 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from benchmarks.uncovered_consensus import (
     COVERED_PHYSICAL_ORIGIN, COVERED_SYNTHETIC_ORIGIN, METHOD, LOW_COVERAGE_METHOD,
@@ -120,8 +120,36 @@ class Readback:
         return {}, None
 
     def run(self, output, workers):
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for i, (token, entry, error) in enumerate(pool.map(_job, self.jobs), 1):
+        journal = Path(str(output) + ".jsonl")
+        by_token = {j[0]: j for j in self.jobs}
+        completed = set()
+        if journal.exists():
+            for line in journal.read_text().splitlines():
+                token, entry, error = json.loads(line)
+                require(token in by_token and token not in completed,
+                        "invalid rescore journal identity")
+                if entry:
+                    job = by_token[token]
+                    require(entry["source"] == job[1]
+                            and entry["archive_provenance"] == job[7]
+                            and sha(job[4] / entry["rescore"]["uncovered"]["source_output"])
+                            == entry["rescore"]["uncovered"]["output_sha256"],
+                            "rescore journal source drift")
+                    self.entries[token] = entry
+                    self.counts[token.split(":", 1)[0] + ":verified"] += 1
+                else:
+                    self.unavailable[token] = error
+                    self.counts[token.split(":", 1)[0] + ":" + error.split(":")[0]] += 1
+                completed.add(token)
+        with journal.open("a") as log, ProcessPoolExecutor(max_workers=workers) as pool:
+            # Prioritize synthetic P1, and persist each completed result rather
+            # than waiting for a slow earlier physical arm.
+            futures = [pool.submit(_job, j) for j in sorted(self.jobs, key=lambda j: j[2] != "synthetic")
+                       if j[0] not in completed]
+            for i, future in enumerate(as_completed(futures), len(completed)+1):
+                token, entry, error = future.result()
+                log.write(json.dumps([token, entry, error], sort_keys=True, separators=(",", ":")) + "\n")
+                log.flush()
                 cohort = token.split(":", 1)[0]
                 if error:
                     self.unavailable[token] = error

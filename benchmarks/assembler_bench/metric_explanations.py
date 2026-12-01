@@ -155,3 +155,12 @@ INFO[LAUNCHER_DIAGNOSTIC] = (
     "Legacy launcher process-group observer", "lower")
 
 INFO.update(kernel_explanations())
+
+
+INFO.update({
+    "covered_alignment_score": ("Historical final MAX alignment after MiCall's 100× clinical masking; secondary diagnostic.", "Same alignment units as the underlying cohort.", "Final MiCall (coverage-filtered)", "higher"),
+    "uncovered_final_acgt_bases": ("Count of unambiguous A/C/G/T calls in whole-seed final MAX with minimum depth one.", "Sum across whole-seed rows; not distinct genomic positions.", "Final MiCall coverage", "higher"),
+    "covered_final_acgt_bases": ("Count of unambiguous calls surviving the 100× cutoff.", "Sum across matched whole-seed MAX rows.", "Final MiCall coverage", "higher"),
+    "low_coverage_acgt_bases": ("Unfiltered A/C/G/T count minus 100×-filtered A/C/G/T count. Includes masked or trimmed calls, not ambiguous symbols or X.", "Paired whole-seed MAX reports; not an independent read-depth measurement.", "Final MiCall coverage", "lower"),
+    "low_coverage_acgt_fraction": ("Fraction of unambiguous unfiltered calls suppressed by the 100× cutoff.", "Suppressed calls / unfiltered A/C/G/T calls; unavailable for zero denominator.", "Final MiCall coverage", "lower"),
+})

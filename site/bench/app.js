@@ -203,7 +203,7 @@ function drawOverview() {
       fast?toolLabel(fast.tool):"No runtime measurements")+
     card("Median alignment",overview.medianAlignment===null?"—":
       fmt(overview.medianAlignment,1)+" points",
-      "Across recorded final MAX alignments")+
+      "Across recorded final MAX alignments (see score revision)")+
     card("Median MiCall runtime",overview.medianRuntime===null?"—":
       fmt(overview.medianRuntime,1)+" s",
       "Across recorded in-container durations");
@@ -496,7 +496,7 @@ function drawSubjectControls() {
   const groups=new Map([
     ["Core measurements",[
       {key:"alignment",label:"Final MiCall alignment",direction:"higher",
-        description:"Highest local-alignment score across final MiCall MAX sequences and the specified reference panel; match +1, mismatch −1, gap open −2, gap extension −1."},
+        description:"Current metric uses whole-seed final MiCall MAX from conseq_all.csv (no 100× cutoff); historical runs retain covered scores. Local-alignment score across final MiCall MAX sequences and the specified reference panel; match +1, mismatch −1, gap open −2, gap extension −1."},
       {key:"runtime",label:"MiCall runtime",direction:"lower",
         description:"Lower in-container MiCall monotonic duration in seconds. All reads and downstream processing must be comparable."}
     ]]

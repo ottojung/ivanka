@@ -32,6 +32,13 @@ if { [ -n "$VERIFIED_EXACT_REGISTRY" ] && [ -z "$VERIFIED_EXACT_SHA256" ]; } ||
     echo "Incomplete verified exact coverage registry configuration" >&2
     exit 3
 fi
+VERIFIED_UNCOVERED_REGISTRY=${VERIFIED_UNCOVERED_REGISTRY:-}
+VERIFIED_UNCOVERED_SHA256=${VERIFIED_UNCOVERED_SHA256:-}
+if { [ -n "$VERIFIED_UNCOVERED_REGISTRY" ] && [ -z "$VERIFIED_UNCOVERED_SHA256" ]; } ||
+   { [ -z "$VERIFIED_UNCOVERED_REGISTRY" ] && [ -n "$VERIFIED_UNCOVERED_SHA256" ]; }; then
+    echo "Incomplete verified uncovered alignment registry configuration" >&2
+    exit 3
+fi
 PX_STORAGE_CONF="$PX_ROOT/storage.conf"
 export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
@@ -123,6 +130,9 @@ while :; do
     set --
     if [ -n "$VERIFIED_EXACT_REGISTRY" ]; then
       set -- --verified-exact-registry "$VERIFIED_EXACT_REGISTRY" --verified-exact-sha256 "$VERIFIED_EXACT_SHA256"
+    fi
+    if [ -n "$VERIFIED_UNCOVERED_REGISTRY" ]; then
+      set -- "$@" --verified-uncovered-registry "$VERIFIED_UNCOVERED_REGISTRY" --verified-uncovered-sha256 "$VERIFIED_UNCOVERED_SHA256"
     fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \

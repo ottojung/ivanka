@@ -14,7 +14,7 @@ from .synthetic import ACTIVE_FAMILIES
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from .gate_metrics import compare_cohort, valid_score  # noqa: E402
 from .gate_ram_evidence import attach_resources  # noqa: E402
-from benchmarks.uncovered_consensus import PHYSICAL_ORIGIN, SYNTHETIC_ORIGIN  # noqa: E402
+from benchmarks.uncovered_consensus import COVERED_PHYSICAL_ORIGIN, COVERED_SYNTHETIC_ORIGIN  # noqa: E402
 
 
 BASELINES = tuple(name for name in ASSEMBLERS if name != "ivanka")
@@ -77,13 +77,16 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
         raise ValueError("invalid qualification cohort selection")
     canonical = (real_count == 198 and synthetic_seeds == 16
                  and tuple(families) == ACTIVE_FAMILIES)
+    from benchmarks.reconstruction_regret import METHOD, REGRET_LIMIT, SYNTHETIC_ADMISSION, covered_arm
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
-               if historical_covered else {"real": PHYSICAL_ORIGIN, "synthetic": SYNTHETIC_ORIGIN})
-    report = {"alignment_revision": "historical_covered" if historical_covered else "uncovered",
+               if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
+    report = {"alignment_revision": "historical_covered" if historical_covered else METHOD,
               "schema": "ivanka.expanded.seven_way.v3", "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
-              "comparisons": {}, "worst_case_floor": SCORE_FLOOR,
+              "comparisons": {},
+              **({"worst_case_floor": SCORE_FLOOR} if historical_covered else
+                 {"regret_limit": REGRET_LIMIT, "synthetic_admission_min_covered": SYNTHETIC_ADMISSION}),
               "score_origins": origins,
               "ram_origin": "whole_container_sampled_rss_bytes",
               "completeness": {},
@@ -150,6 +153,12 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                      and row.get("truth_validation", {}).get("schema")
                      == "ivanka.mixed_viral_truth_validation.v4")
             expected_origin = (MULTITRUTH_SCORE_ORIGIN if multi else SCORE_ORIGINS[cohort]) if historical_covered else origins[cohort]
+            if not historical_covered:
+                try:
+                    values = {t: covered_arm(a, cohort) for t, a in values.items()}
+                except (ValueError, KeyError, TypeError, OverflowError):
+                    errors.append(name + ":invalid_covered_regret_evidence")
+                    continue
             invalid = False
             for tool, arm in values.items():
                 if not isinstance(arm, dict):
@@ -174,6 +183,11 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                 fingerprints[tool].add(digest)
             if invalid:
                 continue  # Never compute a mixed-origin comparison.
+            if not historical_covered and cohort == "synthetic":
+                from .gate_metrics import successful
+                ceiling = max((a["score"] for a in values.values() if successful(a)), default=None)
+                if ceiling is None or ceiling < SYNTHETIC_ADMISSION:
+                    errors.append(name + ":synthetic_reconstructability_not_demonstrated")
             valid.append({**row, "results": {k: v for k, v in values.items()
                           if isinstance(v, dict)}})
         for tool, digests in fingerprints.items():
@@ -181,7 +195,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                 errors.append(f"{cohort}:{tool}:executable_changed_across_samples")
         result = compare_cohort(valid, BASELINES, multi=cohort == "synthetic" and bool(rows) and all(
             row.get("truth_validation", {}).get("schema") == "ivanka.mixed_viral_truth_validation.v4"
-            for row in rows))
+            for row in rows), regret=not historical_covered)
         report["comparisons"][cohort] = result["comparisons"]
         report["completeness"][cohort] = result["completeness"]
         errors.extend(result["errors"])

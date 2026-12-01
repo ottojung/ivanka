@@ -8,7 +8,7 @@ from benchmarks.fail_closed_guard.binding import CID
 from benchmarks.fail_closed_guard.teardown import valid_proof
 
 from .gate import BASELINES, SCORE_ORIGIN, summarize_gate
-from .gate_metrics import RAM_ORIGIN, sample_bounds, successful
+from .gate_metrics import RAM_ORIGIN, regret_bounds, successful
 from .p1_full464_controller import input_fingerprint, sha256
 from .p1_physical_score import score_final_max
 
@@ -116,17 +116,22 @@ def join(baseline, expected_sha, batches, image, commit, *, scorer=score_final_m
 
 def evaluate(rows):
     """Partial cohorts show sample failures, never a dominance pass."""
-    from benchmarks.uncovered_consensus import PHYSICAL_ORIGIN
+    from benchmarks.reconstruction_regret import covered_arm
+    from benchmarks.uncovered_consensus import COVERED_PHYSICAL_ORIGIN
     errors = []
     for row in rows:
-        arms = row["results"]
-        if any(successful(a) and a.get("score_origin") != PHYSICAL_ORIGIN for a in arms.values()):
+        try:
+            arms = {t: covered_arm(a, "real") for t, a in row["results"].items()}
+        except (ValueError, TypeError, KeyError, OverflowError):
+            errors.append(row["id"] + ":invalid_covered_regret_evidence")
+            continue
+        if any(successful(a) and a.get("score_origin") != COVERED_PHYSICAL_ORIGIN for a in arms.values()):
             errors.append(row["id"] + ":historical_or_mixed_alignment_revision")
             continue
         rivals = {t: arms[t] for t in BASELINES if successful(arms.get(t))}
         candidate = arms["ivanka"]
         if successful(candidate):
-            errors.extend(sample_bounds(row["id"], candidate, rivals, multi=False,
+            errors.extend(regret_bounds(row["id"], candidate, rivals, multi=False,
                                         competitors=BASELINES))
         elif rivals:
             errors.append(row["id"] + ":candidate_not_success")

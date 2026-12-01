@@ -40,6 +40,29 @@ for honest ordinary benchmarking remains allowed. Do not interrupt existing
 arms. This supersedes older SAVAGE-specific urgency, not the PX roster or
 scientific evidence rules.
 
+## Founder metric correction — December 1, 2026 UTC
+
+The main/default **Final MiCall alignment** metric now targets the final
+coverage-unfiltered MAX consensus in `conseq_all.csv` (MiCall already
+writes this with minimum coverage 1). Do not apply the clinical 100-fold
+reporting threshold to assembler reconstruction quality. Preserve
+`conseq.csv` scores as explicitly coverage-filtered diagnostics. Track
+low-coverage counts/fractions separately; they are diagnostic, not a
+qualification gate. MiCall, image definitions, existing execution receipts,
+the reference-blindness contract, alignment math, abundance threshold,
+RAM rules and P0 scheduling pass are unchanged.
+
+Implementation migration is tracked by Antonina issue
+`Sjzr8cwpuaMbbqRWwivgwN-safer`. Until the canonical versioned migration
+is deployed, old covered scores are historical and cannot establish a
+new qualification or champion promotion under this metric. Rescore
+retained exact-source artifacts with independently verified provenance,
+equally across all tools; no mixed score origins, imputed values, or
+unnecessary reruns. An old covered report is not an uncovered report.
+Allow ongoing benchmark executions to finish naturally and preserve
+their evidence. Prioritize completing the migration before interpreting
+new P1/P2 alignment progress. PX remains in parallel.
+
 ## Main is the current best established assembler
 
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka
@@ -52,8 +75,8 @@ Full release acceptance and all immutable evidence requirements remain unchanged
 Before promotion, review the exact source, compare actual frozen-MiCall
 integrated scores with the current champion on relevant cases and controls,
 and run canonical Rust tests, formatting, CI lint and reference-isolation
-checks. Use available comparable evidence; disclose unmeasured scope and
-regressions. Native proxies alone are not sufficient to assert final pipeline
+checks. Use available comparable evidence under the current score definition;
+disclose unmeasured scope and regressions. Native proxies alone are not sufficient to assert final pipeline
 improvement. Prefer the best defensible coherent source, never a per-sample
 maximum assembled from different versions. Integrate source without
 overwriting newer infrastructure; preserve exact benchmark source/image

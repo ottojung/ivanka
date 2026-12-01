@@ -6,8 +6,24 @@ IVA-only milestone, and completeness-as-a-P0/P1/P2-blocker requirements in
 
 For P0 (198 physical samples) and P1 (464 synthetic samples), independently,
 compare Ivanka with each of IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet.
-Use the unchanged final MiCall alignment score Q and comparable whole-container
-peak RAM R in bytes (lower is better). For every rival, using all valid paired alignment observations and RAM observations only from
+Use the final MiCall alignment score Q and comparable whole-container
+peak RAM R in bytes (lower is better).
+
+**Founder metric correction, 2026-12-01:** Q is computed from the final
+coverage-unfiltered MAX consensus (`conseq_all.csv`), not the clinical
+100-fold-filtered `conseq.csv`. Keep the scoring/reference/truth math
+unchanged. MiCall already emits coverage-unfiltered consensus with minimum
+coverage 1; do not change MiCall, or substitute native/unstitched outputs.
+The previous covered score is an optional diagnostic, alongside distinct
+low-coverage diagnostics, not an acceptance gate. No numeric gate may mix
+old and new score origins. Preserve all previous immutable receipts and
+derive versioned, digest-bound offline rescores when available. Missing
+verified uncovered output is unavailable, not a zero score or assembler
+failure. Verified empty uncovered output may score zero under the same
+scoring rules. This change does not reopen P0 for work ordering or relax
+the per-case, individual-truth, dominance, RAM or reference-blindness
+requirements. See Antonina issue `Sjzr8cwpuaMbbqRWwivgwN-safer` for
+implementation and migration status. For every rival, using all valid paired alignment observations and RAM observations only from
 samples with comparable RAM measurements for all seven roster members, require strict signed-power dominance
 for every real r >= 0: Psi(Q_I - Q_A, r) > 0 and Psi(R_A - R_I, r) > 0.
 An axis with no paired evidence is unresolved, not a victory and not a

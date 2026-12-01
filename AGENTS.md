@@ -31,6 +31,34 @@ P3 work, never a RAM failure. IVA currently has no comparable physical RAM.
 Alignment gates and prospective measurement collection remain unchanged.
 A scheduling decision is not a fabricated formal release proof.
 
+## Main is the current best established assembler
+
+Founder decision, 2026-12-01 UTC: keep the best established Ivanka
+implementation on the default branch, not stranded on experimental branches,
+draft PRs or release-only tags. Promote demonstrated improvements promptly;
+do not wait for unrelated milestones or completion of P1/P2/P3. Main is the
+development champion, not necessarily a fully qualified production release.
+Full release acceptance and all immutable evidence requirements remain unchanged.
+
+Before promotion, review the exact source, compare actual frozen-MiCall
+integrated scores with the current champion on relevant cases and controls,
+and run canonical Rust tests, formatting, CI lint and reference-isolation
+checks. Use available comparable evidence; disclose unmeasured scope and
+regressions. Native proxies alone are not sufficient to assert final pipeline
+improvement. Prefer the best defensible coherent source, never a per-sample
+maximum assembled from different versions. Integrate source without
+overwriting newer infrastructure; preserve exact benchmark source/image
+provenance and old tags. Do not reopen P0 or recover missing P3 RAM solely
+to promote a development improvement. Revert a demonstrated regression or
+replace the champion with a better evidenced source promptly.
+
+Alpha.7 (exact source 7dbdbaefb1155f634a760034287cc9d480099bf9)
+is the initial established champion: physical-198 milestone, no claim of
+P1 or full production qualification. Experimental P1 work remains active;
+consolidate measured winners and advance main as evidence supports them.
+Review stale stacked PRs and close or supersede only proven incorporated or
+abandoned proposals, preserving their branches, provenance and negative results.
+
 ## Durable priority and scheduling board
 
 The founder-approved P1 scientific fast-loop and benchmark-worker priority

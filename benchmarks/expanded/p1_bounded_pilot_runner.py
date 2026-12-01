@@ -320,11 +320,11 @@ REVIEWED_GUARD_DIGESTS = {
 PARALLEL_GUARD_HEAD = "143452039530ed0e4058397899146cec9c54ee30"
 PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
-    'fail_closed_guard/p1_harness.py': '9a5ea71d0c3ae4945b6191ba12ffab9b1f6722487e4a56cae1abc3f49c0a231c',
+    'fail_closed_guard/p1_harness.py': '8b6d6ffb1b25ba88107ac46e251349a3c0948958950ecc75ef02fcf3e148338f',
     'fail_closed_guard/resource_pool.py': '504ccec68c983d37c34280c82a68713759d908ad9319905a81c06ab8cbc39ac4',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
-    'kernel_accounting/profile.py': 'f2299332feaa3682e8144c8d7351471f66e6a5a5d8d2a98b383c43ffe6356fd4',
-    'kernel_accounting/attempt.py': '04c782b5b54feda5e2e71e729500354b83320e152f8ada660520f322ffd350ba',
+    'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',
+    'kernel_accounting/attempt.py': '281c7e2534763601f35b9e2fe34ca21ffb827cc699fc97c30c57ad139b30bfb3',
 }
 
 
@@ -1886,6 +1886,23 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
             physical=physical,
             parallel_request=(core_request(parallel, manifest, case_id)
                               if parallel is not None else None))
+        # A proven profile-setup abort has a planned argv and possibly an
+        # empty log, but no Popen or CID. Keep its case.json diagnostic
+        # outside the append-only measured prefix. Never silently ignore an
+        # ambiguous spawn failure or discard a measured result.
+        abort = (row["result"].get("guard_result") or {}).get("pre_spawn_abort")
+        if (parallel is not None and row["result"].get("error") == "resource_profile_unavailable"
+                and isinstance(abort, dict) and abort.get("method") == "pre_spawn_abort"
+                and abort.get("reason") == "resource_profile_unavailable"
+                and abort.get("stopped") is True and row["result"].get("exit_code") is None):
+            if not results_path.exists():
+                with results_path.open("x") as stream:
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            atomic_json(out / "profile_admission_refusal.json", {
+                "case_id": case_id, "case_sha256": sha256(out / case_id / "case.json"),
+                "proof": abort, "lease": row["result"]["guard_result"]["lease"]})
+            raise ValueError("parallel core resource setup refused before spawn; resume unmeasured suffix")
         atomic_append(results_path, row)
         if parallel is not None and is_parallel_prelaunch_refusal(row):
             # Exact refusal preserved. Do not run retention or report a

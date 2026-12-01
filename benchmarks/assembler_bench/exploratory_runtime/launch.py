@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 
-from benchmarks.kernel_accounting import measured_spawn, finish_spawn
+from benchmarks.kernel_accounting import ProfileUnavailable, measured_spawn, finish_spawn
 from fail_closed_guard import heartbeat, identity, lease, teardown, watchdog_contract
 from fail_closed_guard import legacy_resource, resource_pool
 from fail_closed_guard import proc as process_snapshot
@@ -96,9 +96,18 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
             spawn = measured_spawn if mode == "pilot" else subprocess.Popen
             extra = ({"resource_profile": parallel_request.profile}
                      if parallel_request is not None else {})
-            proc = spawn(argv, **extra, cwd=root, env=env,
-                                    stdin=subprocess.DEVNULL, stdout=output,
-                                    stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                proc = spawn(argv, **extra, cwd=root, env=env,
+                             stdin=subprocess.DEVNULL, stdout=output,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+            except ProfileUnavailable as exc:
+                # This exception is raised only before Popen. Do not leave
+                # a phantom active lease or terminal scientific receipt.
+                if cidfile is None or cidfile.exists() or cidfile.is_symlink():
+                    raise
+                from fail_closed_guard.p1_harness import _release_pre_spawn
+                _release_pre_spawn(root, ident, ident, "resource_profile_unavailable")
+                raise GuardExceeded("resource_profile_unavailable") from exc
             state = {"tool": tool, "mode": mode, "status": "unknown",
                      "peak_rss": None, "argv_sha256":
                      hashlib.sha256(repr(argv).encode()).hexdigest()}

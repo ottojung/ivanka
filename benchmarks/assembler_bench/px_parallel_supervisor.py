@@ -22,6 +22,7 @@ PRELAUNCH = frozenset((
     "lock_unavailable", "global_stop", "parallel_capacity_unavailable",
     "parallel_peer_identity_lost", "parallel_unknown_active_lease",
     "parallel_duplicate_lease", "watchdog_unavailable",
+    "resource_profile_unavailable", "watchdog_failed", "watchdog_unbound",
 ))
 
 

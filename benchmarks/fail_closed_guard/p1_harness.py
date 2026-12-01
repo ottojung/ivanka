@@ -33,6 +33,7 @@ from pathlib import Path
 from . import (binding, build, heartbeat, lease, natural_exit, proc,
                startup, stop, teardown, watch, watchdog, watchdog_contract, resource_pool)
 from .errors import GuardExceeded
+from benchmarks.kernel_accounting import ProfileUnavailable
 
 # Founder Intent 018: available-space admission removed. Kept for API compat.
 DEFAULT_RESERVE_BYTES = 32 * 1024 ** 3
@@ -489,6 +490,19 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
             extra = ({} if parallel_request is None else
                      {"resource_profile": parallel_request.profile})
             spawned = spawn(cidfile, env, **extra)
+        except ProfileUnavailable as exc:
+            # ResourceProfile is prepared before Popen. This exact failure
+            # cannot have issued a CID or a launcher. Only the parallel path
+            # owns a unique STOP which can be retired here.
+            if parallel_request is None or Path(cidfile).exists() or Path(cidfile).is_symlink():
+                raise
+            proof = _release_pre_spawn(lease_root, ident, owner,
+                                       "resource_profile_unavailable")
+            require_owned_stop(stop_path, owner)
+            Path(stop_path).unlink()
+            raise GuardExceeded("resource_profile_unavailable",
+                                guard_result={"pre_spawn_abort": proof,
+                                              "lease": ident}) from exc
         except Exception as exc:
             failure = GuardExceeded("spawn_failed")
             _audit(lease_root, {"event": "spawn_failed", "lease_id": ident,

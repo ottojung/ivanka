@@ -6,6 +6,23 @@ from benchmarks.assembler_bench.current_publish import monotone
 
 
 class MigrationTests(unittest.TestCase):
+    def test_px_stale_guard_checks_covered_evidence_after_migration(self):
+        from benchmarks.assembler_bench.px_cohort_ingest import assert_no_stale_scores
+        report = {"runs": [{"cohort": "real", "alignment_revision": REVISION,
+                            "samples": [{"alias": "R001",
+                                         "score": {"minia": 99, "skesa": None},
+                                         "diagnostics": {
+                                             "minia": {"covered_alignment_score": 10},
+                                             "skesa": {"covered_alignment_score": 20}}}]}]}
+        evidence = {"assemblers": [
+            {"id": tool, "cases": [{"cohort": "real", "canonical_alias": "R001",
+                                    "score": score}]}
+            for tool, score in (("minia", 10), ("skesa", 20))]}
+        assert_no_stale_scores(report, evidence)
+        evidence["assemblers"][1]["cases"][0]["score"] = 21
+        with self.assertRaisesRegex(ValueError, "preexisting sample score"):
+            assert_no_stale_scores(report, evidence)
+
     def test_gate_never_compares_mixed_revisions(self):
         row = {"id": "R001", "cohort": "real", "input_sha256": "a"*64,
                "results": {

@@ -531,6 +531,12 @@ def assert_no_stale_scores(report, evidence, incoming=None):
             alias = alias.split("-", 1)[-1]
             sources = [source] if source else ["real", "synthetic"]
             for tool, score in sample.get("score", {}).items():
+                # PX receipts still attest the historical covered score.
+                # Compare within that revision, even when the primary score
+                # is unavailable or has changed due to the new metric.
+                if run.get("alignment_revision") == "uncovered_whole_seed_max_v1":
+                    score = sample.get("diagnostics", {}).get(tool, {}).get(
+                        "covered_alignment_score")
                 if score is not None:
                     for name in sources:
                         published[(tool, name, alias)] = score

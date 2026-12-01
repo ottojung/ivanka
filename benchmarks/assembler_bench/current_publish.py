@@ -325,6 +325,9 @@ def main():
     parser.add_argument("--verified-exact-sha256")
     parser.add_argument("--verified-uncovered-registry", type=Path)
     parser.add_argument("--verified-uncovered-sha256")
+    parser.add_argument("--verified-extended-uncovered-registry", type=Path)
+    parser.add_argument("--verified-extended-uncovered-sha256")
+    parser.add_argument("--extended-uncovered-root", type=Path)
     args=parser.parse_args()
     if bool(args.verified_exact_registry) != bool(args.verified_exact_sha256):
         parser.error("provide both verified exact coverage registry and digest")
@@ -334,12 +337,20 @@ def main():
         coverage = Registry(args.verified_exact_registry, args.verified_exact_sha256)
     if bool(args.verified_uncovered_registry) != bool(args.verified_uncovered_sha256):
         parser.error("provide both uncovered registry and digest")
+    extended = None
+    extended_args = (args.verified_extended_uncovered_registry,
+                     args.verified_extended_uncovered_sha256, args.extended_uncovered_root)
+    if any(extended_args):
+        if not all(extended_args) or not args.verified_uncovered_registry:
+            parser.error("extended uncovered registry requires root, both digests and original registry")
+        from .uncovered_extended_registry import ExtendedRegistry
+        extended = ExtendedRegistry(*extended_args)
     uncovered = None
     if args.verified_uncovered_registry:
         from .uncovered_publication import Registry as UncoveredRegistry
         uncovered = UncoveredRegistry(args.verified_uncovered_registry,
                                       args.verified_uncovered_sha256,
-                                      args.real_data, args.synthetic_data, coverage)
+                                      args.real_data, args.synthetic_data, coverage, extended)
     images=json.loads(Path(args.images).read_text())
     px_images=None
     if args.px_identity_inventory:

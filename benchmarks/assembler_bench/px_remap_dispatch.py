@@ -331,7 +331,8 @@ class RemapDispatch:
         if receipt["status"] == "measured":
             try:
                 from .px_retention import retire_published_remap
-                if retire_published_remap(self.root, arm, attempt_dir, receipt) is None:
+                if retire_published_remap(self.root, arm, attempt_dir, receipt,
+                                          parallel=parallel_request is not None) is None:
                     logging.warning("PX remap scratch retirement deferred for %s", alias)
             except Exception:
                 # Retirement is optional maintenance after durable measurement.

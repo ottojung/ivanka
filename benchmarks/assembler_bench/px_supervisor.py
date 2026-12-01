@@ -324,13 +324,14 @@ class BackgroundSupervisor:
         """Read the owner-bound drain sentinel at a single narrow boundary."""
         return (self.root / STOP_FILE).is_file()
 
-    def _run_runner(self, arm, case, reserve_bytes):
+    def _run_runner(self, arm, case, reserve_bytes, *, parallel_request=None):
         # The reservation is part of the guarded execution contract. An
         # exception may occur after side effects; never retry an invocation
         # by changing its signature or dropping its admitted reservation.
-        return self.runner(arm, case, reserve_bytes=reserve_bytes)
+        extra = {} if parallel_request is None else {"parallel_request": parallel_request}
+        return self.runner(arm, case, reserve_bytes=reserve_bytes, **extra)
 
-    def _run_arm(self, arm, plan, completed):
+    def _run_arm(self, arm, plan, completed, *, parallel_request=None, retry_prepared=False):
         existing = sched.verify_receipt(self.root, arm)
         first = 1 if existing is None else existing.get("attempt", 1) + 1
         for attempt in range(first, sched.AUTHORIZED_EXTRA_ATTEMPT + 1):
@@ -355,7 +356,7 @@ class BackgroundSupervisor:
             if prior is not None:
                 # Every dispatch after a failure, including resume after STOP
                 # or a rejected admission, must archive the failed output first.
-                if not self._prepare_retry(arm, prior, attempt - 1):
+                if not retry_prepared and not self._prepare_retry(arm, prior, attempt - 1):
                     return "stopped" if self._stopped() else "deferred"
             # Pre-lock admission is fail-closed; the guarded runner rechecks the
             # same reservation under the actual worker lock before spawn.
@@ -380,7 +381,7 @@ class BackgroundSupervisor:
                                        input_hashes=case.input_hashes,
                                        truth_manifest=truth_manifest,
                                        truth_fasta=truth_fasta)
-            if dispatch_reserve != self.reserve_bytes:
+            if dispatch_reserve != self.reserve_bytes and parallel_request is None:
                 # Extra disk_stop headroom must be verified under the actual
                 # worker lock before claim/spawn; fail closed before consuming
                 # any one-shot authorization.
@@ -395,6 +396,10 @@ class BackgroundSupervisor:
             # weaken the dispatch contract here.
             if self._stopped():
                 return "stopped"
+            if attempt > sched.MAX_INFRA_ATTEMPTS and parallel_request is not None:
+                # One-shot extra authorizations remain an exclusive maintenance
+                # operation until admission and consumption are one transaction.
+                return "deferred"
             if attempt > sched.MAX_INFRA_ATTEMPTS:
                 # Consume the one-shot durably before any child can spawn; an
                 # interrupted dispatch must not be dispatchable again.
@@ -404,9 +409,10 @@ class BackgroundSupervisor:
                     return "deferred"
                 if self._stopped():
                     return "stopped"
+                extra = {} if parallel_request is None else {"parallel_request": parallel_request}
                 report = self.remap_runner(
                     arm, case,
-                    global_stop_path=str(self.root / STOP_FILE))
+                    global_stop_path=str(self.root / STOP_FILE), **extra)
                 if (not isinstance(report, dict)
                         or report.get("outcome") not in ("success", "failure")):
                     logging.warning("PX remap %s deferred: %s", arm["alias"],
@@ -414,9 +420,10 @@ class BackgroundSupervisor:
                                     else "invalid runner report")
                     return "deferred"
                 completed.append(sched.receipt_id(arm))
-                sched.write_checkpoint(self.root, plan, completed)
+                if parallel_request is None:
+                    sched.write_checkpoint(self.root, plan, completed)
                 return
-            report = self._run_runner(arm, case, dispatch_reserve)
+            report = self._run_runner(arm, case, dispatch_reserve, parallel_request=parallel_request)
             receipt = self._record(arm, report)
             # Publish observed RAM for EVERY terminal arm, including failures;
             # a null measurement remains null rather than being fabricated.
@@ -428,18 +435,23 @@ class BackgroundSupervisor:
                           and receipt.get("attempt") == sched.MAX_INFRA_ATTEMPTS
                           and authz.verify(self.root, arm) is not None)
             if ((retryable and attempt < sched.MAX_INFRA_ATTEMPTS) or authorized):
+                if parallel_request is not None:
+                    return "retry"
                 if not (self.root / STOP_FILE).is_file():
                     continue
             self._posthoc(arm, case, receipt)
             if report.get("retention_container_id"):
                 from .px_retention import retire_finished_arm
-                retire_finished_arm(self.root, arm, receipt, report)
+                retire_finished_arm(self.root, arm, receipt, report,
+                                    parallel=parallel_request is not None)
             completed.append(sched.receipt_id(arm))
-            sched.write_checkpoint(self.root, plan, completed)
-            self._retire_superseded(arm, receipt)
+            if parallel_request is None:
+                sched.write_checkpoint(self.root, plan, completed)
+                self._retire_superseded(arm, receipt)
             return
         completed.append(sched.receipt_id(arm))
-        sched.write_checkpoint(self.root, plan, completed)
+        if parallel_request is None:
+            sched.write_checkpoint(self.root, plan, completed)
 
     def _retire_superseded(self, arm, receipt):
         if receipt.get("attempt") != 2:

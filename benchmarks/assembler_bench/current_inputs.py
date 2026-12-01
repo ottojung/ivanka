@@ -155,7 +155,7 @@ def physical_pairs(witness_file,attestation_file):
         raise ValueError("physical FASTQ witnesses differ from preflight")
     return pairs
 
-def real_arm(source,tool,sample_name,image,pair,retries=None):
+def real_arm(source,tool,sample_name,image,pair,retries=None,coverage=None):
     path=source/tool/"checkpoints"/(sha_bytes(sample_name.encode())+".json")
     if not path.is_file():
         return None
@@ -195,9 +195,14 @@ def real_arm(source,tool,sample_name,image,pair,retries=None):
     expected=(metrics.get("conseq.csv") or {}).get("sha256")
     if not (artifact/"conseq.csv").is_file() or sha(artifact/"conseq.csv")!=expected:
         raise ValueError("physical final consensus digest mismatch")
-    return {"status":"success","score":measure["score"],
-            "seconds":measure["seconds"],"metrics":arm.get("metrics",{}),
-            **provenance}
+    result = {"status":"success","score":measure["score"],
+              "seconds":measure["seconds"],"metrics":arm.get("metrics",{}),
+              **provenance}
+    if coverage is not None:
+        result["exact_metrics"], result["exact_profile"] = coverage.attach(
+            "real", sample_name, tool, image, [item["sha256"] for item in pair],
+            artifact/"conseq.csv", expected)
+    return result
 
 
 def physical_tool_allowed(name, original_manifest):
@@ -206,7 +211,7 @@ def physical_tool_allowed(name, original_manifest):
 
 
 def physical(root,data,images,proof,runner,witness_file,physical_attestation,
-             resources=None,retries=None):
+             resources=None,retries=None,*,coverage=None):
     manifest=freeze(root,REAL_SCHEMA,images,proof,runner)
     if manifest is None:
         return {},None
@@ -233,9 +238,12 @@ def physical(root,data,images,proof,runner,witness_file,physical_attestation,
             # reader validates each final MAX output before publication.
             if not physical_tool_allowed(tool, manifest):
                 continue
-            arm=real_arm(source,tool,name,images[tool],pairs[name],retries)
+            arm=real_arm(source,tool,name,images[tool],pairs[name],retries,coverage)
             if arm is not None:
                 metrics=physical_metrics(arm)
+                metrics.update(arm.get("exact_metrics", {}))
+                if arm.get("exact_profile") is not None:
+                    row["exact_profiles"][tool] = arm["exact_profile"]
                 memory=peak_mib(resources or {},arm.get("container_name"))
                 if memory is not None:
                     metrics["peak_ram_observed_mib"]=memory

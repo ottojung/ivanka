@@ -122,19 +122,23 @@ def combine(synthetic_run,real_run,images,provenance,when,
 
 def current(synthetic_root,real_root,physical_data,runner,attestation,images,
             when,physical_witness,physical_attestation,resources=None,
-            real_retries=None,*,synthetic_data=None,synthetic_runner=None):
+            real_retries=None,*,synthetic_data=None,synthetic_runner=None,coverage=None):
     observed=load_resources(resources)
     multitruth = synthetic_data is not None
+    if coverage is not None and not multitruth:
+        raise ValueError("verified coverage registry requires current synthetic v6 cohort")
     if multitruth:
         from .current_inputs_v6 import synthetic as synthetic_v6
         if synthetic_runner is None:
             raise ValueError("source-pinned v6 runner required")
         sy,sproof=synthetic_v6(synthetic_root,synthetic_data,images,
-                              attestation,synthetic_runner,observed)
+                              attestation,synthetic_runner,observed,coverage=coverage)
     else:
         sy,sproof=synthetic(synthetic_root,images,attestation,runner,observed)
     re,rproof=physical(real_root,physical_data,images,attestation,runner,
-                       physical_witness,physical_attestation,observed,real_retries)
+                       physical_witness,physical_attestation,observed,real_retries,coverage=coverage)
+    if coverage is not None and hasattr(coverage, "finish"):
+        coverage.finish()
     proof=fork_provenance(attestation,images)
     syn=make_run("synthetic",list(sy.values()),
                  464 if multitruth else 400,images,proof,sproof,when,
@@ -168,7 +172,9 @@ def write(site,public,attestation):
     (data/"live-fork-attestation.json").write_bytes(payload)
     mapping=blank_mapping(public["runs"][0])
     (data/"mapping-diagnostics.json").write_text(json.dumps(mapping,sort_keys=True,indent=2)+"\n")
-    (data/"runs.json").write_text(json.dumps(public,sort_keys=True,indent=2)+"\n")
+    # The combined view repeats cohort metrics. Lossless compact encoding
+    # leaves room for additional verified observations under GitHub's blob cap.
+    (data/"runs.json").write_text(json.dumps(public,sort_keys=True,separators=(",",":"))+"\n")
     print("CURRENT_RUNS_UPDATED",[(r["cohort"],r["sample_count"],
           {k:v["finished"] for k,v in r["tool_progress"].items()})
           for r in public["runs"]],flush=True)

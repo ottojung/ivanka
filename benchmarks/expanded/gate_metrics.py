@@ -53,6 +53,23 @@ def sample_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=Non
     return errors
 
 
+def regret_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=None):
+    """Current alignment bounds, independent of complete-row RAM checks."""
+    from benchmarks.reconstruction_regret import REGRET_LIMIT, regrets
+    values = {"ivanka": candidate, **rivals}
+    scores = {t: arm["score"] for t, arm in values.items()}
+    r = regrets(scores, roster=("ivanka", *competitors))
+    errors = []
+    if r["ivanka"] > REGRET_LIMIT + 1e-12:
+        errors.append(f"{name}:useful_reconstruction_regret_above_0.10")
+    if multi:
+        # Check the truth identity and score arithmetic, but do not retain
+        # the old relative per-truth floor; it defeats the new objective.
+        errors.extend(check_sample(name, values, tuple(values), 0.0))
+    errors.extend(ram_bounds(name, candidate, rivals if ram_rivals is None else ram_rivals, competitors))
+    return errors
+
+
 def ram_bounds(name, candidate, rivals, competitors):
     errors = []
     actual = ram(candidate)
@@ -65,9 +82,10 @@ def ram_bounds(name, candidate, rivals, competitors):
     return errors
 
 
-def compare_cohort(rows, competitors, *, multi=False):
+def compare_cohort(rows, competitors, *, multi=False, regret=False):
     errors, deferred, per_case = [], [], []
-    differences = {tool: {"score": [], "ram": []} for tool in competitors}
+    axis_name = "regret" if regret else "score"
+    differences = {tool: {axis_name: [], "ram": []} for tool in competitors}
     for row in rows:
         name, values = row["id"], row.get("results", {})
         candidate = values.get("ivanka")
@@ -91,16 +109,33 @@ def compare_cohort(rows, competitors, *, multi=False):
             else:
                 deferred.append({"id": name, "all_failed_or_missing": True})
         else:
-            case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi, competitors=competitors, ram_rivals=ram_rivals))
+            if regret:
+                case_errors.extend(regret_bounds(name, candidate, rivals, multi=multi,
+                                                 competitors=competitors, ram_rivals=ram_rivals))
+            else:
+                case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi,
+                                                  competitors=competitors, ram_rivals=ram_rivals))
             if not rivals:
                 deferred.append({"id": name, "no_comparable_rivals": True})
             for tool, arm in rivals.items():
-                differences[tool]["score"].append(candidate["score"] - arm["score"])
+                if regret:
+                    from benchmarks.reconstruction_regret import utility
+                    # R_A - R_I = U_I - U_A, regardless of the common ceiling.
+                    differences[tool][axis_name].append(utility(candidate["score"]) - utility(arm["score"]))
+                else:
+                    differences[tool][axis_name].append(candidate["score"] - arm["score"])
         if execution_successful(candidate) and complete_ram(candidate, ram_rivals, competitors):
             for tool, arm in ram_rivals.items():
                 differences[tool]["ram"].append(ram(arm) - ram(candidate))
         errors.extend(case_errors)
-        per_case.append({"id": name, "errors": case_errors,
+        details = {}
+        if regret:
+            from benchmarks.reconstruction_regret import regrets
+            values_for_regret = {t: a["score"] for t, a in values.items()
+                                 if t in ("ivanka", *competitors) and successful(a)}
+            details["useful_reconstruction_regret"] = regrets(
+                values_for_regret, roster=("ivanka", *competitors))
+        per_case.append({"id": name, **details, "errors": case_errors,
                          "failed_rivals": missing, "available_rivals": list(rivals),
                          "missing_rival_ram": missing_ram,
                          "candidate_ram_missing": candidate_ram_missing})

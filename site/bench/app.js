@@ -38,13 +38,13 @@ function toolLabelHtml(tool) {
 function na(value,digits=5) {
   return Number.isFinite(value)?fmt(value,digits):"N/A";
 }
-const state = {data:null,run:null,metric:"score",firstTool:null,tool:null,
+const state = {data:null,run:null,metric:"covered_alignment_score",firstTool:null,tool:null,
   sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,assemblerEvidence:null,
   direction:"higher",psiExponent:"1",mode:"total",
   totalTool:null,distributionTool:null};
 
 function metricInfo() {
-  return BenchRanks.definition(state.metric,state.diagnostics?.metric_catalog);
+  return BenchRanks.definition(state.metric,state.diagnostics?.metric_catalog,state.run);
 }
 function primarySubject() {
   const key=state.metric==="score"?"alignment":state.metric==="seconds"?"runtime":state.metric;
@@ -106,19 +106,23 @@ function classify(row) {
 function metricOptions() {
   const select=el("diagnosticMetric");
   const catalog=state.diagnostics?.metric_catalog||{};
-  const options=[["score","Final MiCall alignment"],["seconds","MiCall runtime"],
-    ...Object.entries(catalog).map(([key,value])=>[key,value.label])];
-  if(select.options.length!==options.length) {
+  const options=[["covered_alignment_score","Covered alignment (MiCall)"],
+    ["score",BenchRanks.definition("score",catalog,state.run).label],["useful_reconstruction_regret","Useful reconstruction regret"],
+    ["seconds","MiCall runtime"],...Object.entries(catalog).filter(([key])=>
+      key!=="covered_alignment_score"&&key!=="useful_reconstruction_regret").map(([key,value])=>[key,value.label])]
+    .filter(([key])=>BenchRanks.definition(key,catalog,state.run));
+  if(select.options.length!==options.length || [...select.options].some(
+      (option,i)=>option.value!==options[i]?.[0]||option.textContent!==options[i]?.[1])) {
     select.innerHTML=options.map(([key,label])=>'<option value="'+esc(key)+
       '">'+esc(label)+'</option>').join("");
   }
-  if(!BenchRanks.definition(state.metric,catalog)){state.metric="score";state.direction="higher";}
+  if(!BenchRanks.definition(state.metric,catalog,state.run)){state.metric="score";state.direction="higher";}
   select.value=state.metric;
   const order=el("singleDirection");
   order.value=state.direction;
 }
 function preferredDirection(key) {
-  const suggested=BenchRanks.definition(key,state.diagnostics?.metric_catalog)
+  const suggested=BenchRanks.definition(key,state.diagnostics?.metric_catalog,state.run)
     ?.direction;
   return suggested==="lower"?"lower":"higher";
 }
@@ -187,7 +191,7 @@ function drawOverview() {
   el("runDescription").textContent=(run.description||descriptions[run.cohort]||
     "Alignment and independently timed execution measurements for the selected cohort.")+
     (run.alignment_revision==="uncovered_whole_seed_max_v1"
-      ?" Alignment uses unfiltered final MAX consensus (minimum depth 1); coverage-filtered alignment is a separate diagnostic."
+      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Useful reconstruction regret derives only from covered scores."
       :" Historical covered alignment; not directly comparable to unfiltered alignment.");
   const note=BenchOverview.notice(state.data,run);
   const notice=el("globalNotice");
@@ -200,11 +204,13 @@ function drawOverview() {
   const overview=BenchOverview.summary(run,state.diagnostics);
   const lead=overview.alignmentLeader,fast=overview.runtimeLeader;
   el("metricCards").innerHTML=
-    card("Highest mean alignment",lead?fmt(lead.mean,1)+" points":"—",
+    card(run.alignment_revision==="uncovered_whole_seed_max_v1"?
+      "Highest mean uncovered alignment":"Highest mean historical alignment",lead?fmt(lead.mean,1)+" points":"—",
       lead?toolLabel(lead.tool):"No alignment measurements")+
     card("Lowest mean runtime",fast?fmt(fast.mean,1)+" s":"—",
       fast?toolLabel(fast.tool):"No runtime measurements")+
-    card("Median alignment",overview.medianAlignment===null?"—":
+    card(run.alignment_revision==="uncovered_whole_seed_max_v1"?
+      "Median uncovered alignment":"Median historical alignment",overview.medianAlignment===null?"—":
       fmt(overview.medianAlignment,1)+" points",
       "Across recorded final MAX alignments (see score revision)")+
     card("Median MiCall runtime",overview.medianRuntime===null?"—":
@@ -414,7 +420,7 @@ function showDetail(row) {
   const provenance=detail?.family?" · Family: "+detail.family:"";
   const floor=detail?.floor_ok===null||detail?.floor_ok===undefined
     ?"unresolved":detail.floor_ok?"met":"not met";
-  el("sampleDialogSummary").textContent=toolLabel(a)+(b?" vs "+toolLabel(b):"")+provenance+" · 90% alignment floor: "+floor+
+  el("sampleDialogSummary").textContent=toolLabel(a)+(b?" vs "+toolLabel(b):"")+provenance+(detail?.floor_ok!==undefined?" · Historical alignment floor: "+floor:"")+
     " · Failed arms: "+(failures.length?failures.join(", "):"none")+".";
   el("sampleDialogMetrics").innerHTML=BenchViews.sampleTable(
     state.run,state.diagnostics,row.id,a,b);
@@ -498,7 +504,7 @@ function drawSubjectControls() {
   const catalog=state.diagnostics?.metric_catalog||{};
   const groups=new Map([
     ["Core measurements",[
-      {key:"alignment",label:"Final MiCall alignment",direction:"higher",
+      {key:"alignment",label:"Uncovered alignment (MiCall)",direction:"higher",
         description:"Current metric uses whole-seed final MiCall MAX from conseq_all.csv (no 100× cutoff); historical runs retain covered scores. Local-alignment score across final MiCall MAX sequences and the specified reference panel; match +1, mismatch −1, gap open −2, gap extension −1."},
       {key:"runtime",label:"MiCall runtime",direction:"lower",
         description:"Lower in-container MiCall monotonic duration in seconds. All reads and downstream processing must be comparable."}
@@ -507,7 +513,7 @@ function drawSubjectControls() {
   for(const [key,definition] of Object.entries(catalog)) {
     const group=definition.stage||"Other diagnostics";
     if(!groups.has(group))groups.set(group,[]);
-    groups.get(group).push({key,label:definition.label,
+    groups.get(group).push({key,label:BenchRanks.definition(key,catalog,state.run)?.label||definition.label,
       direction:definition.suggested_direction||"unspecified",
       description:definition.description||"No definition supplied"});
   }
@@ -550,7 +556,7 @@ function selectedSubjects() {
     .map(node=>{
       const key=node.value;
       const core=key==="alignment"||key==="runtime";
-      return {key,label:core?(key==="alignment"?"Final MiCall alignment":"MiCall runtime")
+      return {key,label:core?(key==="alignment"?"Uncovered alignment (MiCall)":"MiCall runtime")
         :catalog[key]?.label||key,
         direction:core?(key==="alignment"?"higher":"lower")
           :node.closest(".subject-option").querySelector("select").value};
@@ -893,7 +899,7 @@ async function main() {
     state.run=state.data.runs.find((r)=>r.id===params.get("run"))||latest;
     const requested=params.get("metric")||params.get("diagnostic")||params.get("psi_metric");
     state.metric=requested==="runtime"?"seconds":
-      requested==="alignment"||!requested?"score":requested;
+      requested==="alignment"?"score":!requested?"covered_alignment_score":requested;
     state.direction=["higher","lower"].includes(params.get("order"))
       ?params.get("order"):preferredDirection(state.metric);
     state.mode=params.get("mode")==="pairwise"||(!params.has("mode")&&

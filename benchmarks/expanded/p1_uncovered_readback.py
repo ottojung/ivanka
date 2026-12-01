@@ -25,6 +25,8 @@ def derive(arm, folder, manifest, truth):
                 "execution_status": "success", "score": None,
                 "score_origin": SYNTHETIC_ORIGIN,
                 "covered_alignment_score": arm["score"],
+                "verified_covered_arm": {k: arm[k] for k in
+                    ("score", "score_origin", "per_truth", "final_dominant")},
                 "alignment_unavailable": "missing_final_consensus"}
     if (rescore["covered"]["output_sha256"] != arm["final_dominant"]["conseq_csv_sha256"]):
         raise ValueError("covered output differs from original receipt")

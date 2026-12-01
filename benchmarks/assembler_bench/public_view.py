@@ -250,6 +250,21 @@ def _join_scores(run, assemblers, joined):
             migrated = run.get("alignment_revision") == "uncovered_whole_seed_max_v1"
             existing = (sample.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
                         if migrated else sample.get("score", {}).get(tool))
+            prior_proof = sample.get("measurement_evidence", {}).get(tool, {})
+            correction = prior_proof.get("legacy_covered_truth_correction")
+            if correction is not None:
+                from .uncovered_legacy_pilots import check_correction
+                if (not migrated or check_correction(case_cohort, case["canonical_alias"],
+                        tool, correction, existing) != case["score"]
+                        or any(case.get(k) != correction["historical_" + v]
+                               for k, v in (("input_sha256", "input_sha256"),
+                                            ("truth_sha256", "truth_sha256"),
+                                            ("output_sha256", "scratch_output_sha256")))
+                        or any(prior_proof.get(k) != correction[v]
+                               for k, v in (("input_sha256", "canonical_input_sha256"),
+                                            ("truth_sha256", "canonical_truth_sha256"),
+                                            ("output_sha256", "covered_output_sha256")))):
+                    raise ValueError("legacy correction does not bind prior and canonical evidence")
             if case.get("outcome") == "failure":
                 if existing is not None:
                     raise ValueError("failure would overwrite a genuine score")
@@ -341,6 +356,12 @@ def _join_scores(run, assemblers, joined):
                                    "scoring_method", "best_reference",
                                    "synthetic_abundant_truth_count")):
                     evidence_row[key] = value
+            if correction is not None:
+                # Refresh immutable case evidence without undoing the
+                # independently validated canonical truth correction.
+                evidence_row["input_sha256"] = correction["canonical_input_sha256"]
+                evidence_row["truth_sha256"] = correction["canonical_truth_sha256"]
+                evidence_row["output_sha256"] = correction["covered_output_sha256"]
 
 
 def merge_evidence(report, evidence):
@@ -457,6 +478,9 @@ def merge_evidence(report, evidence):
             run["alignment_progress"] = {
                 t: sum(s["score"].get(t) is not None for s in run["samples"])
                 for t in tools}
+        if run.get("reconstruction_regret_revision"):
+            from .uncovered_publication import refresh_regret
+            refresh_regret(run)
         run["dominance_matrix"] = public_matrix(run)
     from .remap_diagnostic import ensure_default_roster as ensure_default_remap_roster
     ensure_default_remap_roster(result)

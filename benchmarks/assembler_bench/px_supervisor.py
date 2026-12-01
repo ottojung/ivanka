@@ -24,7 +24,6 @@ HANDOFF_SCHEMA = "ivanka.px.supervisor.handoff.v1"
 PX_BOARD = "V9roZ0y80gjXs7WrOCgNbH-moral"
 IMAGE_AGENT = "1D79tewyrbAaSBjpKyQzmY-curtis"
 STOP_FILE = "STOP"
-PRIORITY_PX_TOOLS = frozenset(("micall-remap", "unicycler"))
 
 
 class HandoffRequired(Exception):
@@ -127,120 +126,77 @@ def eligibility_fingerprint(root, registry):
 
 
 class _Pending(list):
-    """Pending arms plus per-run remap state, without changing call arity."""
+    """Pending arms with generic dispatch feedback."""
 
-    remap_state = None
+    dispatch_state = None
 
 
 def balanced_pending(plan, pending):
-    """Fair catch-up by total completion, then per-cohort deficit.
+    """Catch up by aggregate and cohort completion, with neutral tie order.
 
-    A tool's aggregate completion across both cohorts is normalized by the
-    full 662-case total and compared first, so a tool far behind overall is
-    advanced even when another tool happens to have a smaller single-cohort
-    fraction. Every fourth dispatch serves the next-most-behind runnable
-    tool, so an admitted replacement cannot starve another laggard for hours.
-    The phase derives from existing completion counts, not a new checkpoint.
-    Within the selected tool, the cohort with the lowest
-    completion fraction is served next. Remap participates in both cohorts
-    from the same queue; a deferred remap arm is withheld until a real arm
-    completes, then reconsidered once (no busy loop).
+    Every fourth dispatch selects the next-most-behind runnable peer.
+    An arm that cannot run is deferred uniformly, irrespective of method;
+    reconsider it after progress by another arm, never in a busy loop.
     """
     from fractions import Fraction
-    state = getattr(pending, "remap_state", None)
+    state = getattr(pending, "dispatch_state", None)
     if state is None:
         state = {}
         try:
-            pending.remap_state = state
+            pending.dispatch_state = state
         except AttributeError:
             pass
-    deferred = state.setdefault("deferred_aliases", set())
-    requeued = state.setdefault("remap_requeued", [])
-    state.setdefault("remap_boundary_blocked", False)
-    state.setdefault("boundary_retries", 0)
-
-    tools = list(plan["tools"])
-    if sched.REMAP_TOOL_ID not in tools:
-        tools.append(sched.REMAP_TOOL_ID)
-    keys = [(cohort, tool) for cohort in sched.COHORTS for tool in tools]
+    # All methods use the same scheduling rules. The plan order only
+    # supplies a stable tie order; additional eligible methods come from
+    # the pending roster rather than an assembler-specific constant.
+    tools = list(dict.fromkeys([*plan["tools"],
+                               *(arm["tool_id"] for arm in pending)]))
     expected = plan.get("expected_counts", sched.EXPECTED_COUNTS)
+    keys = [(cohort, tool) for cohort in sched.COHORTS for tool in tools]
     queues = {key: deque() for key in keys}
-    queued_ids = set()
     for arm in pending:
-        key = (arm["cohort"], arm["tool_id"])
-        if key in queues:
-            queues[key].append(arm)
-            queued_ids.add(id(arm))
-    served = set()
+        queues[(arm["cohort"], arm["tool_id"])].append(arm)
+    deferred = {}
     total_expected = sum(expected.values())
+    previous = None
+
+    def outstanding(key):
+        return len(queues[key]) + sum(
+            (a["cohort"], a["tool_id"]) == key for a in deferred.values())
 
     def tool_completed(tool):
-        """Cases already dispatched for a tool across both cohorts."""
-        return sum(expected[cohort] - len(queues[(cohort, tool)])
-                   for cohort in sched.COHORTS)
-
-    def apply_feedback():
-        outcome = state.pop("feedback", None)
-        if outcome is None:
-            return
-        arm, result = outcome
-        if result == "deferred" and arm["tool_id"] == sched.REMAP_TOOL_ID:
-            if id(arm) not in deferred:
-                deferred.add(id(arm))
-                requeued.append(arm)
-            served.discard(id(arm))
-            state["remap_boundary_blocked"] = True
-            state["boundary_retries"] = state.get("boundary_retries", 0) + 1
-        elif result != "stopped":
-            deferred.clear()
-            state["remap_boundary_blocked"] = False
-            state["boundary_retries"] = 0
-            for retry in requeued:
-                key = (retry["cohort"], retry["tool_id"])
-                if (key in queues and id(retry) not in queued_ids
-                        and id(retry) not in served):
-                    queues[key].append(retry)
-                    queued_ids.add(id(retry))
-        else:
-            deferred.discard(id(arm))
+        return sum(expected[c] - outstanding((c, tool)) for c in sched.COHORTS)
 
     while True:
-        apply_feedback()
-        active = [key for key in keys if queues[key]
-                  and id(queues[key][0]) not in served
-                  and not (state.get("remap_boundary_blocked")
-                           and key[1] == sched.REMAP_TOOL_ID)]
-        if active:
-            ranked = sorted(active, key=lambda k: (
-                Fraction(tool_completed(k[1]), total_expected),
-                Fraction(expected[k[0]] - len(queues[k]), expected[k[0]]),
-                k[1] not in PRIORITY_PX_TOOLS))
-            # One cohort per tool, always preferring its less-complete cohort.
-            by_tool = {}
-            for candidate in ranked:
-                by_tool.setdefault(candidate[1], candidate)
-            laggards = list(by_tool)
-            phase = sum(tool_completed(tool) for tool in tools) % 4
-            chosen = laggards[1] if len(laggards) > 1 and phase == 3 else laggards[0]
-            key = by_tool[chosen]
-            arm = queues[key].popleft()
-            queued_ids.discard(id(arm))
-            served.add(id(arm))
-            yield arm
-            continue
-        if (state.get("remap_boundary_blocked")
-                and state.get("boundary_retries", 0) <= 1):
-            state["boundary_retries"] += 1
-            state["remap_boundary_blocked"] = False
-            deferred.clear()
-            for retry in requeued:
-                key = (retry["cohort"], retry["tool_id"])
-                if (key in queues and id(retry) not in queued_ids
-                        and id(retry) not in served):
-                    queues[key].append(retry)
-                    queued_ids.add(id(retry))
-            continue
-        return
+        feedback = state.pop("feedback", None)
+        if feedback is not None:
+            arm, result = feedback
+            key = (arm["cohort"], arm["tool_id"])
+            if result == "stopped":
+                return
+            if result == "deferred":
+                if previous is not arm:
+                    # Initial feedback can mark an already queued arm.
+                    queues[key] = deque(a for a in queues[key] if a is not arm)
+                deferred[id(arm)] = arm
+            else:
+                for retry in deferred.values():
+                    queues[(retry["cohort"], retry["tool_id"])].append(retry)
+                deferred.clear()
+        active = [key for key in keys if queues[key]]
+        if not active:
+            return
+        ranked = sorted(active, key=lambda k: (
+            Fraction(tool_completed(k[1]), total_expected),
+            Fraction(expected[k[0]] - outstanding(k), expected[k[0]])))
+        by_tool = {}
+        for key in ranked:
+            by_tool.setdefault(key[1], key)
+        laggards = list(by_tool)
+        phase = sum(tool_completed(tool) for tool in tools) % 4
+        chosen = laggards[1] if len(laggards) > 1 and phase == 3 else laggards[0]
+        previous = queues[by_tool[chosen]].popleft()
+        yield previous
 
 
 class BackgroundSupervisor:
@@ -289,13 +245,13 @@ class BackgroundSupervisor:
                            and self.remap_runner.ready())
         if not runnable and not remap_ready:
             raise HandoffRequired("no verified image-agent handoff")
-        dispatchable = runnable | {sched.REMAP_TOOL_ID}
+        dispatchable = runnable | ({sched.REMAP_TOOL_ID} if remap_ready else set())
         pending = _Pending(arm for arm in sched.resume(plan, self.root)
                            if arm["tool_id"] in dispatchable)
-        pending.remap_state = {}
+        pending.dispatch_state = {}
         completed, deferred = [], []
         stopped = replan = False
-        remap_state = pending.remap_state
+        dispatch_state = pending.dispatch_state
         fingerprint = eligibility_fingerprint(self.root, self.registry)
         for arm in balanced_pending(plan, pending):
             if self._stopped():
@@ -306,7 +262,7 @@ class BackgroundSupervisor:
             # owner invocation is finished. Blocked ones defer without
             # stopping unrelated runnable arms.
             terminal_recovery.consume_records(self.root)
-            remap_state["feedback"] = (arm, outcome)
+            dispatch_state["feedback"] = (arm, outcome)
             if outcome == "stopped":
                 # The inner drain boundary may have observed a STOP that the
                 # owner retired before control returned here. Remember it so

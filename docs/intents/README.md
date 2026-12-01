@@ -4,10 +4,12 @@
 A release or benchmark result is not a valid completion claim unless it
 meets every applicable architectural, scientific, and numerical requirement.
 The [founder-ordered work programme](../bench/ordered-work-20261121.md)
-starts with physical checks, then synthetic checks, allows ten independent
-nonqualifying assembler candidates in parallel, improves physical diagnostics
-next, and repairs original rivals last; none of that changes the final
-scientific gate. The Rust-only, default-invocation, enhanced benchmark, public Assembler
+now treats P0 as passed for development scheduling (December 1 UTC).
+P1 synthetic is active, P2 physical diagnostics follow, and P3 repairs
+missing/failed comparator evidence last; PX continues in parallel. RAM floors
+and RAM Ψ use only complete seven-assembler RAM rows under Intent 021.
+Do not reopen P0 or optimize incomplete RAM cases. This does not fabricate
+a complete formal release proof or change the alignment gates. The Rust-only, default-invocation, enhanced benchmark, public Assembler
 Bench, HXB2-derived synthetic-truth, tool-neutral evaluation, comprehensive diagnostics, soft clipping,
 exact coverage, all-pairs Ψ, fork-only MiCall source, and dedicated per-assembler branch/image
 requirements **all apply now**;
@@ -39,7 +41,7 @@ seven-way gate is not optional or deferred.
 | [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; implemented and verified under 60 seconds on hosted CI** |
 | [020 — minimal canonical test suites](020-minimal-canonical-test-suites.md) | All necessary tests in their canonical repository suites, no out-of-suite tests or redundant slow work | **Binding; minimal canonical suites implemented and verified** |
 
-| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r alignment/RAM, best-relative and worst bounds; P3 completeness | **Binding now; historical timing gates superseded** |
+| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r alignment and complete-row RAM, best-relative and worst bounds; incomplete RAM deferred to P3 | **Binding now; P0 passed for scheduling; P1 active; historical timing gates superseded** |
 
 ## Rules for changes and claims
 

@@ -86,6 +86,8 @@ def _verified_remap_retry(prior_row, row, alias, cohort):
             and evidence["canonical_alias"] != source_alias):
         return False
     score = (row.get("score") or {}).get(TOOL_ID)
+    if score is None:
+        score = row.get("diagnostics", {}).get(TOOL_ID, {}).get("covered_alignment_score")
     seconds = (row.get("seconds") or {}).get(TOOL_ID)
     if not (type(score) in (int, float) and math.isfinite(score) and score >= 0):
         return False
@@ -93,13 +95,21 @@ def _verified_remap_retry(prior_row, row, alias, cohort):
                 and 0 < seconds <= 2400)
 
 
-def monotone(prior,current):
+def monotone(prior,current, *, migrate_alignment=False):
     old={run["cohort"]:run for run in prior["runs"]}
     new={run["cohort"]:run for run in current["runs"]}
     if set(old)!=set(new):
         raise ValueError("current cohort identities disappeared")
     for cohort,now in new.items():
         before=old[cohort]
+        from .uncovered_publication import REVISION
+        was_uncovered = before.get("alignment_revision") == REVISION
+        is_uncovered = now.get("alignment_revision") == REVISION
+        if was_uncovered and not is_uncovered:
+            raise ValueError("uncovered score revision cannot revert")
+        alignment_rollover = is_uncovered and not was_uncovered
+        if alignment_rollover and not migrate_alignment:
+            raise ValueError("uncovered metric migration requires explicit approval")
         if (now["id"]!=before["id"] or now["images"]!=before["images"]
                 or now["expected_sample_count"]!=before["expected_sample_count"]):
             raise ValueError("current MiCall source identity changed")
@@ -130,8 +140,12 @@ def monotone(prior,current):
                 raise ValueError("verified case vanished")
             for tool in now["tools"]:
                 old_score = row.get("score", {}).get(tool)
-                if old_score is not None and newer.get("score", {}).get(
-                        tool) != old_score:
+                prior_covered = row.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
+                new_covered = newer.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
+                if prior_covered is not None and prior_covered != new_covered:
+                    raise ValueError("previously preserved covered score changed")
+                new_score = new_covered if alignment_rollover else newer.get("score", {}).get(tool)
+                if old_score is not None and new_score != old_score:
                     raise ValueError("previously scored MiCall arm changed")
                 # Verified sidecar diagnostics belong to immutable scored arms.
                 # A publication without the pinned registry may not erase them.
@@ -171,8 +185,10 @@ def monotone(prior,current):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None):
     site=Path(site)
+    if uncovered is not None:
+        coverage = uncovered
     when=frozen_date(synth)
     generated=current(synth,physical,data,runner,attestation,images,when,
                       physical_witness,physical_attestation,resources,real_retries,
@@ -223,6 +239,8 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             storage_conf=os.environ.get("PX_STORAGE_CONF"),
             cohort_roots={"synthetic":synthetic_data,"real":data},
             px_images=px_images)
+    if uncovered is not None:
+        generated = uncovered.migrate(generated)
     target=site/"data/runs.json"
     old=json.loads(target.read_text())
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
@@ -247,7 +265,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         monotone({"runs":[physical_before]},
                  {"runs":[physical_new]})
     elif before:
-        monotone(old,generated)
+        monotone(old,generated,migrate_alignment=migrate)
     elif not migrate:
         raise ValueError("old misleading current cohorts require explicit migration")
     elif any(r.get("progress_schema")==PROGRESS_SCHEMA for r in old["runs"]):
@@ -305,6 +323,8 @@ def main():
     parser.add_argument("--exact-synthetic",type=Path)
     parser.add_argument("--verified-exact-registry", type=Path)
     parser.add_argument("--verified-exact-sha256")
+    parser.add_argument("--verified-uncovered-registry", type=Path)
+    parser.add_argument("--verified-uncovered-sha256")
     args=parser.parse_args()
     if bool(args.verified_exact_registry) != bool(args.verified_exact_sha256):
         parser.error("provide both verified exact coverage registry and digest")
@@ -312,6 +332,14 @@ def main():
     if args.verified_exact_registry:
         from .current_exact import Registry
         coverage = Registry(args.verified_exact_registry, args.verified_exact_sha256)
+    if bool(args.verified_uncovered_registry) != bool(args.verified_uncovered_sha256):
+        parser.error("provide both uncovered registry and digest")
+    uncovered = None
+    if args.verified_uncovered_registry:
+        from .uncovered_publication import Registry as UncoveredRegistry
+        uncovered = UncoveredRegistry(args.verified_uncovered_registry,
+                                      args.verified_uncovered_sha256,
+                                      args.real_data, args.synthetic_data, coverage)
     images=json.loads(Path(args.images).read_text())
     px_images=None
     if args.px_identity_inventory:
@@ -325,7 +353,7 @@ def main():
            resources=args.resources,real_retries=args.real_retries,
            synthetic_data=args.synthetic_data,
            synthetic_runner=args.synthetic_runner,px_images=px_images,
-           remap_root=args.remap_root,remap_registry=args.remap_registry,coverage=coverage)
+           remap_root=args.remap_root,remap_registry=args.remap_registry,coverage=coverage,uncovered=uncovered)
 
 
 if __name__=="__main__":

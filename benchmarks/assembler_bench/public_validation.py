@@ -13,6 +13,7 @@ from .adapter_branch_refs import adapter_provenance
 from . import px_timing_semantics as timing
 from .public_psi import public_matrix
 from .public_case_metrics import validate_exact_profiles
+from .uncovered_publication import REVISION, ORIGINS, DIAGNOSTICS
 from .public_view import EVIDENCE_SCHEMA, assert_clean_object
 from .public_vocabulary import assert_clean
 
@@ -126,7 +127,10 @@ def check_joined_measurements(run, evidence):
             case = cases.get(key)
             if case is None:
                 continue
-            if sample["score"][tool] != case["score"]:
+            migrated = run.get("alignment_revision") == REVISION
+            score = (sample.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score")
+                     if migrated else sample["score"][tool])
+            if score != case["score"]:
                 raise ValueError("joined score differs from attested case value")
             seconds = sample.get("seconds", {}).get(tool)
             item = sample.get("measurement_evidence", {}).get(tool, {})
@@ -153,8 +157,8 @@ def check_joined_measurements(run, evidence):
             if item.get("failed_attempt_kernel") != case.get("failed_attempt_kernel"):
                 raise ValueError("joined failed-attempt kernel observation differs")
             if ("diagnostics" in case and case["diagnostics"] and
-                    sample.get("diagnostics", {}).get(tool) !=
-                    case["diagnostics"]):
+                    {k: v for k, v in sample.get("diagnostics", {}).get(tool, {}).items()
+                     if not migrated or k not in DIAGNOSTICS} != case["diagnostics"]):
                 raise ValueError("joined diagnostic metrics differ")
             if ("peak_ram_observed_mib" in case and
                     item.get("peak_ram_observed_mib") !=
@@ -266,7 +270,32 @@ def check_public_site(site):
                 for key in ("adapter_commit", "source_branch", "source_url"):
                     if actual.get(key) != expected.get(key):
                         raise ValueError("cohort roster lost adapter branch evidence")
+        migrated = run.get("alignment_revision") == REVISION
+        if migrated:
+            if (run.get("score_origin") != ORIGINS[run["cohort"]]
+                    or not is_hash(run.get("uncovered_registry_sha256"))):
+                raise ValueError("invalid uncovered score revision")
+            expected_progress = {t: sum(s["score"].get(t) is not None for s in run["samples"])
+                                 for t in run["tools"]}
+            if run.get("alignment_progress") != expected_progress:
+                raise ValueError("uncovered alignment progress differs")
         for sample in run.get("samples", []):
+            if migrated:
+                for tool in run["tools"]:
+                    d = sample.get("diagnostics", {}).get(tool, {})
+                    score = sample["score"].get(tool)
+                    low = d.get("low_coverage_acgt_bases")
+                    if score is not None:
+                        total = d.get("uncovered_final_acgt_bases")
+                        retained = d.get("covered_final_acgt_bases")
+                        if (type(score) not in (float, int) or not math.isfinite(score) or score < 0
+                                or "covered_alignment_score" not in d
+                                or any(type(x) is not int or x < 0 for x in (total, retained, low))
+                                or total != retained + low
+                                or d.get("low_coverage_acgt_fraction") != (low / total if total else None)):
+                            raise ValueError("invalid uncovered diagnostic or score")
+                    elif low is not None:
+                        raise ValueError("unbound low-coverage diagnostic")
             validate_exact_profiles(sample, run["tools"])
             failed = set(sample.get("failures", []))
             if not failed <= set(run["tools"]):

@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from .gate import BASELINES, summarize_gate
-from .gate_metrics import RAM_ORIGIN, complete_ram, sample_bounds, successful
+from .gate_metrics import RAM_ORIGIN, complete_ram, sample_bounds, successful, execution_successful, ram_bounds
 from .gate_ram_evidence import attach_resources
 from .micall_dominant import MULTITRUTH_SCORE_ORIGIN, evaluate_final_alignment
 from .p1_full464_controller import (
@@ -175,7 +175,8 @@ def verify_row(root, row, source, image, data, hashes):
 def sample_progress(records, resources=None):
     """Describe the measured subset, never certify the incomplete cohort."""
     counters = {"pass_available_bounds": 0, "fail_available_bounds": 0,
-                "unresolved_all_failed": 0, "unresolved_no_rivals": 0}
+                "unresolved_all_failed": 0, "unresolved_no_rivals": 0,
+                "unresolved_alignment_unavailable": 0}
     pairs = {tool: {"alignment": 0, "ram": 0} for tool in BASELINES}
     per_case, families = [], {}
     ram_complete = 0
@@ -185,16 +186,22 @@ def sample_progress(records, resources=None):
         rivals = {tool: arms[tool] for tool in BASELINES
                   if successful(arms.get(tool))}
         errors = []
-        measured_ram = False
+        ram_rivals = {tool: arms[tool] for tool in BASELINES
+                      if execution_successful(arms.get(tool))}
+        measured_ram = execution_successful(candidate) and complete_ram(candidate, ram_rivals, BASELINES)
+        if measured_ram:
+            for tool in ram_rivals:
+                pairs[tool]["ram"] += 1
         if successful(candidate):
             errors = sample_bounds(name, candidate, rivals, multi=True,
-                                   competitors=BASELINES)
-            measured_ram = complete_ram(candidate, rivals, BASELINES)
+                                   competitors=BASELINES, ram_rivals=ram_rivals)
             for tool in rivals:
                 pairs[tool]["alignment"] += 1
-                pairs[tool]["ram"] += int(measured_ram)
             status = ("fail_available_bounds" if errors else
                       "pass_available_bounds" if rivals else "unresolved_no_rivals")
+        elif execution_successful(candidate):
+            errors = ram_bounds(name, candidate, ram_rivals, BASELINES)
+            status = "fail_available_bounds" if errors else "unresolved_alignment_unavailable"
         elif rivals or not isinstance(candidate, dict) or candidate.get("status") != "failed":
             errors = [name + ":candidate_not_success"]
             status = "fail_available_bounds"
@@ -254,6 +261,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
     records = [matrix[n] for n in sorted(matrix)]
     summary = {
         "schema": "ivanka.p1.guarded-synthetic-readback.v1",
+        "alignment_revision": "historical_covered",
         "candidate_source_commit": source, "candidate_image": image,
         "cohort_sha256": PINS["cohort.json"], "frozen_results_sha256": frozen_hash,
         "attempted": len(records), "successful": sum(
@@ -268,7 +276,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
             from assembler_bench.resource_peak import load
             resources = load(Path(DEFAULT_RESOURCES))
         summary["synthetic_gate"] = summarize_gate(
-            records, resources=resources, cohorts=("synthetic",))
+            records, resources=resources, cohorts=("synthetic",), historical_covered=True)
     return records, summary
 
 

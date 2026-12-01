@@ -5,7 +5,7 @@ const BenchRanks = (() => {
   const CORE = {
     score:{label:"Final MiCall alignment",unit:"alignment points",direction:"higher",
       stage:"Final MiCall dominant consensus",
-      description:"For each sample, score each final MiCall MAX consensus against the fixed independent viral reference panel using local alignment (match +1, mismatch −1, gap open −2, gap extension −1); report the largest score. These are alignment points, not percent identity or a measure of the assembler's raw FASTA.",
+      description:"For current unfiltered runs, score each whole-seed final MiCall MAX consensus (conseq_all.csv; minimum depth 1, no 100× clinical cutoff). Historical runs retain covered MAX scores. Score each consensus against the fixed independent viral reference panel using local alignment (match +1, mismatch −1, gap open −2, gap extension −1); report the largest score. These are alignment points, not percent identity or a measure of the assembler's raw FASTA.",
       denominator:"Maximum local alignment over final MAX sequences and references, separately for each successful case; no length normalization."},
     seconds:{label:"MiCall runtime",unit:"seconds",direction:"lower",
       stage:"In-container MiCall monotonic timer",

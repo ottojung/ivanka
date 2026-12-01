@@ -90,7 +90,9 @@ def validate_exact_profiles(sample, tools):
                            for x in series)):
                 raise ValueError("invalid exact coverage positional profile")
 
-        if tool in sample.get("failures", []) or sample.get("score", {}).get(tool) is None:
+        if (tool in sample.get("failures", []) or
+                (sample.get("score", {}).get(tool) is None and
+                 sample.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score") is None)):
             raise ValueError("exact coverage on an unmeasured arm")
         length = profile["selected_length"]
         step = (length + 63) // 64

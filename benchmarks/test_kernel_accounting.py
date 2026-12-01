@@ -127,6 +127,79 @@ class KernelAccountingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Budget(30, 14 * GIB, 5 * GIB, 2, 10, 5 * GIB)
 
+    def test_parallel_claims_preserve_foreground_capacity_and_exclude_legacy(self):
+        import fcntl
+        from contextlib import ExitStack
+        from fail_closed_guard import lease, resource_pool as pool
+        from fail_closed_guard.errors import GuardExceeded
+        from fail_closed_guard.resource_budget import Budget, Request, GIB
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            budget = Budget(30, 30 * GIB, 5 * GIB, 2, 10, 5 * GIB)
+            pool.initialize(root, budget)
+            def slot(i, priority):
+                q = Request(f"arm-{i}", priority, ResourceProfile(
+                    10, 5 * GIB, priority == 3))
+                return pool.Slot(root, q, f"lease-{i}", f"owner-{i}",
+                    readiness=lambda: {"ready": True, "identity_bound": True})
+            with ExitStack() as stack:
+                for i in range(3):
+                    stack.enter_context(slot(i, 3))
+                with self.assertRaisesRegex(GuardExceeded, "capacity"):
+                    stack.enter_context(slot(3, 3))
+                stack.enter_context(slot(4, 1))
+                stack.enter_context(slot(5, 0))
+                with self.assertRaisesRegex(GuardExceeded, "capacity"):
+                    stack.enter_context(slot(6, 2))
+                with (root / ".global-worker.lock").open("a+") as lock:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _, digest = pool.read_budget(root)
+                self.assertEqual(len(pool.active_claims(root, digest)), 5)
+            self.assertEqual(pool.active_claims(root, digest), [])
+            # An unknown journal lease is never allowed as an idle peer.
+            lease.acquire(root, "legacy", "pilot", cid="a"*64)
+            with self.assertRaisesRegex(GuardExceeded, "unknown_active_lease"):
+                with slot(7, 1):
+                    self.fail("unknown legacy lease admitted")
+
+    def test_parallel_known_live_lease_and_duplicate_id(self):
+        from fail_closed_guard import heartbeat, lease, resource_pool as pool
+        from fail_closed_guard.errors import GuardExceeded
+        from fail_closed_guard.resource_budget import Budget, Request, GIB
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 5*GIB))
+            def slot(key, ident, priority):
+                q = Request(key, priority, ResourceProfile(10, 5*GIB, priority == 3))
+                return pool.Slot(root, q, ident, "owner",
+                    readiness=lambda: {"ready": True, "identity_bound": True})
+            with slot("px", "exact", 3):
+                with self.assertRaisesRegex(GuardExceeded, "duplicate_lease"):
+                    with slot("other", "exact", 1):
+                        self.fail("duplicate pending lease")
+                beat = heartbeat.Emitter(root, "exact")
+                beat.before_spawn()
+                lease.acquire(root, "exact", "pilot", owner="owner", cid="a"*64)
+                beat.bound("a"*64)
+                with slot("foreground", "core", 1):
+                    _, digest = pool.read_budget(root)
+                    self.assertEqual(len(pool.active_claims(root, digest)), 2)
+                lease.release(root, "exact", owner="owner", cid="a"*64)
+
+    def test_parallel_claim_survives_unproven_lease_teardown(self):
+        from fail_closed_guard import lease, resource_pool as pool
+        from fail_closed_guard.resource_budget import Budget, Request, GIB
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 5*GIB))
+            q = Request("arm", 3, ResourceProfile(10, 5*GIB, True))
+            claim = pool.Slot(root, q, "exact", "owner",
+                readiness=lambda: {"ready": True, "identity_bound": True})
+            with claim:
+                lease.acquire(root, "exact", "pilot", owner="owner", cid="a"*64)
+            self.assertTrue(claim.target.is_file())
+
     def test_immutable_px_and_historical_arms(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

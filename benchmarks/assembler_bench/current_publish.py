@@ -246,7 +246,12 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     same=(before and payload==json.dumps(
         {k:v for k,v in old.items() if k!="published_at"},
         sort_keys=True,separators=(",",":")))
-    if same and json.dumps(evidence,sort_keys=True)==prior_evidence:
+    # An additive catalogue can be published without any new sample
+    # measurements. Do not leave the site's metric selector on the old schema.
+    from .current_mapping import catalog
+    snapshot = json.loads((site/"data/mapping-diagnostics.json").read_text())
+    if (same and json.dumps(evidence,sort_keys=True)==prior_evidence
+            and snapshot.get("metric_catalog") == catalog()):
         print("CURRENT_RUNS_UNCHANGED",flush=True)
         return False
     generated["published_at"]=datetime.now(timezone.utc).isoformat()

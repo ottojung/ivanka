@@ -54,3 +54,18 @@ high-water mark. Unprivileged cgroup delegation and both hybrid PMUs
 were independently tested after the host restart. CI uses hermetic tests
 for coverage/missingness, immutable historical receipts and additive
 publication; no special privileges are required to run CI.
+
+## Inspecting failed PX attempts
+
+The complete kernel observation of a terminal failed PX attempt is
+available separately in that sample's inspection dialog. The source
+is the index-bound receipt, reconciled with its resource sidecar; the
+public field carries the canonical accounting record digest and
+validated numeric readings. It is not part of the comparable diagnostic
+mapping and does not enter totals, rankings or dominance calculations.
+Existing public case fields remain identical; the additive field may
+be derived from an already preserved raw receipt without reexecuting
+the sample. Historical missing or incomplete kernel observations
+remain absent. An authorized successful retry preserves its failed
+predecessor as prior evidence rather than labeling incomplete work
+as a successful measurement.

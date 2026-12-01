@@ -19,8 +19,15 @@ def row_key(run, row):
 def check_case(old, expected):
     # No field may disappear or drift in a version change. Complex legacy
     # retry evidence that cannot be reconstructed exactly remains blocked.
+    # Allow only the newly attested additive failure field, if a publisher
+    # has not yet seen it. Preserve all prior fields byte-for-byte.
     if old != expected:
-        raise ValueError("historical case differs from verified archive")
+        from .px_failed_accounting import extend
+        old_copy = dict(old)
+        if not extend(old_copy, expected):
+            raise ValueError("historical case differs from verified archive")
+        return old_copy
+    return old
 
 
 def measured_cases(archive, marker, item, report):
@@ -46,10 +53,10 @@ def measured_cases(archive, marker, item, report):
         expected = indexed.get(case_key(old))
         if expected is None:
             raise ValueError("historical case missing from verified archive")
-        check_case(old, expected)
+        checked = check_case(old, expected)
         # Existing public readings survive verbatim, not reserialized with
         # new diagnostics. Unpublished terminal observations are added.
-        indexed[case_key(old)] = old
+        indexed[case_key(old)] = checked
     tool = item["id"]
     for run in report.get("runs", []):
         for row in run["samples"]:

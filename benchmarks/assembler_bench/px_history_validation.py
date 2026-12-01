@@ -30,6 +30,8 @@ def check_version(version):
         if case.get("outcome") not in ("success", "failure"):
             raise ValueError("historical case is not terminal")
         validate_case_evidence(case, key[0], case.get("score_origin"))
+        from .px_legacy_history import validate
+        validate(case, version)
         if "failed_attempt_kernel" in case:
             from .px_failed_accounting import validate
             validate(case["failed_attempt_kernel"], case["outcome"])
@@ -40,3 +42,14 @@ def check_version(version):
             raise ValueError("historical success lacks output binding")
         if case["outcome"] == "failure" and case.get("runtime_seconds") is not None:
             raise ValueError("historical failure invents runtime")
+
+    for observation in version.get("pilot_only_cases", []):
+        if not measured:
+            raise ValueError("pilot-only observation without measured archive")
+        from .px_legacy_history import validate_pilot_only
+        validate_pilot_only(observation, version)
+        case = observation["case"]
+        key = case["cohort"], case["canonical_alias"]
+        if key in seen:
+            raise ValueError("duplicate historical pilot-only observation")
+        seen.add(key)

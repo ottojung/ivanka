@@ -71,6 +71,7 @@ def _paths(root, tool):
                 "results": tool + "-*-PX-*",
                 "diagnostics": tool + "-*-PX-*",
                 "outputs": tool + "-PX-*",
+                "outputs/attempts": tool + "-PX-*.attempt-*",
                 "authorizations": tool + "-*-PX-*",
                 "deferred": tool + "-*-PX-*"}
     return sorted(str(p.relative_to(root)) for directory, pattern in patterns.items()
@@ -240,7 +241,16 @@ def replace(root, active, replacement, tool, old_image, owner, *, measured=False
         marker = archive / "transition.json"
         if (marker.is_file() and sched.sha256_file(active) == plan["next_registry_sha256"]):
             # A successful prior activation may already have new cohort arms.
-            return _read(marker)
+            # Do not re-move their paths, but verify the immutable predecessor.
+            expected = {k: v for k, v in plan.items() if k != "files"}
+            if (_read(marker) != expected
+                    or sched.sha256_file(replacement) != plan["next_registry_sha256"]
+                    or sched.sha256_file(sched.index_path(archive)) != plan["archive_index_sha256"]):
+                raise ValueError("completed version transition evidence changed")
+            if measured:
+                from .px_measured_history import check_snapshot
+                check_snapshot(archive, plan)
+            return expected
         return _finish(root, archive, active, replacement, plan)
 
 

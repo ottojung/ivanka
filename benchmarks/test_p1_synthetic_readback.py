@@ -110,6 +110,69 @@ class ReadbackTests(unittest.TestCase):
             self.assertEqual(r.verify_row(root, row, SOURCE, IMAGE, data, hashes)["status"], "failed")
 
 
+    def test_prelaunch_refusal_is_not_a_terminal_measurement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / CASE
+            folder.mkdir()
+            data = root / "data"
+            case = data / CASE
+            (case / "reads").mkdir(parents=True)
+            (case / "hidden-truth").mkdir()
+            for name in ("reads/R1.fastq.gz", "reads/R2.fastq.gz",
+                         "hidden-truth/haplotypes.fasta"):
+                (case / name).write_text("fixture")
+            hashes = {name: hash_file(case / name) for name in (
+                "reads/R1.fastq.gz", "reads/R2.fastq.gz",
+                "hidden-truth/haplotypes.fasta")}
+            write(case / "manifest.json", {"sha256": hashes})
+            (folder / "bad_cycles.csv").write_text("fixture")
+            result = {"sha256": IMAGE, "truth_used_at_assembly_time": False,
+                      "source_hashes": {**hashes, "image_id": IMAGE,
+                          "bad_cycles.csv": hash_file(folder / "bad_cycles.csv")},
+                      "status": "failed", "error": "watchdog_failed",
+                      "guard_error": "watchdog_failed", "argv": [],
+                      "score": None, "per_truth": {}, "exit_code": None,
+                      "guard_result": None, "guard_teardown_error": None}
+            guard = {"status": "fail_closed",
+                     "heartbeat": "guard_owned_real_emitter",
+                     **{k: None for k in ("lease", "deadline_utc", "teardown",
+                         "peak_rss", "rss_sample_scope", "kernel_enforcement",
+                         "stop_retired_by")}}
+            row = {"case_id": CASE, "candidate_source_commit": SOURCE,
+                   "candidate_image": IMAGE, "case_hashes": hashes,
+                   "input_sha256": input_fingerprint(hashes),
+                   "result": result, "guard": guard}
+            write(folder / "case.json", row)
+            verify = lambda: r.prelaunch_refusal(root, row, SOURCE, IMAGE, data, hashes)
+            self.assertEqual(verify()["reason"], "watchdog_failed_prelaunch")
+            result.update(error="stop_owner_unauthorized", guard_error="stop_owner_unauthorized")
+            write(folder / "case.json", row)
+            self.assertEqual(verify()["reason"], "stop_owner_unauthorized_prelaunch")
+            for key, value in (("argv", ["podman"]), ("exit_code", 1),
+                               ("peak_sampled_rss_bytes", 100),
+                               ("guard_result", {"status": "failed"})):
+                old = result.get(key)
+                result[key] = value
+                write(folder / "case.json", row)
+                with self.assertRaises(ValueError):
+                    verify()
+                result[key] = old
+            guard["lease"] = "started"
+            write(folder / "case.json", row)
+            with self.assertRaises(ValueError):
+                verify()
+            guard["lease"] = None
+            write(folder / "case.json", row)
+            (folder / "podman.log").write_text("started")
+            with self.assertRaises(ValueError):
+                verify()
+            (folder / "podman.log").unlink()
+            (folder / "bad_cycles.csv").write_text("changed")
+            with self.assertRaises(ValueError):
+                verify()
+
+
 class ProgressTests(unittest.TestCase):
     def arm(self, score=9000, peak=100):
         arm = {"status": "success", "score": score,

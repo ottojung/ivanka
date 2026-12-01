@@ -56,8 +56,8 @@ def validate_batch(root, source, image, known, frozen_hash):
     return rows
 
 
-def verify_row(root, row, source, image, data, hashes):
-    """Independently prove the case identity, teardown, and actual score."""
+def verify_identity(root, row, source, image, data, hashes):
+    """Verify input, image and case receipt independently of execution."""
     name = row["case_id"]
     folder = Path(root) / name
     case_dir = Path(data) / name
@@ -69,7 +69,6 @@ def verify_row(root, row, source, image, data, hashes):
             or row["case_hashes"] != hashes
             or row["input_sha256"] != input_fingerprint(hashes)):
         raise ValueError(f"{name}: case receipt source or input differs")
-    terminal_cid(row)
     manifest = read(case_dir / "manifest.json")
     if manifest["sha256"] != hashes:
         raise ValueError(f"{name}: case manifest differs")
@@ -78,6 +77,51 @@ def verify_row(root, row, source, image, data, hashes):
     if (source_hashes["image_id"] != image
             or any(source_hashes.get(k) != v for k, v in hashes.items())):
         raise ValueError(f"{name}: source binding differs")
+    return folder, case_dir, manifest, result, source_hashes
+
+
+def prelaunch_refusal(root, row, source, image, data, hashes):
+    """Recognize only the runner's terminal pre-spawn admission refusals.
+
+    No command, CID, lease, timing, or process evidence is permitted. This
+    is not a measured assembler failure or a substitute for teardown proof.
+    Any ambiguous/started attempt must pass the normal terminal verifier.
+    """
+    result = row.get("result") or {}
+    guard = row.get("guard") or {}
+    reason = result.get("error")
+    if (guard.get("status") != "fail_closed"
+            or reason not in ("watchdog_failed", "stop_owner_unauthorized")):
+        return None
+    folder, _, _, result, source_hashes = verify_identity(
+        root, row, source, image, data, hashes)
+    if (result.get("status") != "failed"
+            or result.get("guard_error") != reason
+            or result.get("argv") != [] or result.get("score") is not None
+            or result.get("per_truth") != {}
+            or any(result.get(k) is not None for k in (
+                "exit_code", "returncode", "guard_result", "guard_teardown_error",
+                "container_dead", "teardown", "peak_sampled_rss_bytes",
+                "kernel_accounting", "final_dominant"))
+            or any(guard.get(k) is not None for k in (
+                "lease", "deadline_utc", "teardown", "peak_rss",
+                "rss_sample_scope", "kernel_enforcement", "stop_retired_by"))
+            or guard.get("heartbeat") != "guard_owned_real_emitter"
+            or set(source_hashes) != set(hashes) | {"image_id", "bad_cycles.csv"}
+            or set(p.name for p in folder.iterdir()) != {"case.json", "bad_cycles.csv"}
+            or sha256(folder / "bad_cycles.csv") != source_hashes["bad_cycles.csv"]):
+        raise ValueError(f"{row['case_id']}: ambiguous admission refusal")
+    return {"case": row["case_id"], "reason": reason + "_prelaunch",
+            "case_sha256": sha256(folder / "case.json"),
+            "batch": str(Path(root).resolve())}
+
+
+def verify_row(root, row, source, image, data, hashes):
+    """Independently prove the case identity, teardown, and actual score."""
+    folder, case_dir, manifest, result, source_hashes = verify_identity(
+        root, row, source, image, data, hashes)
+    name = row["case_id"]
+    terminal_cid(row)
     if not {"argv.json", "podman.log"} <= set(source_hashes):
         raise ValueError(f"{name}: missing command/log evidence")
     for key in ("argv.json", "podman.log", "timing.json", "bad_cycles.csv"):
@@ -182,11 +226,19 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
         raise ValueError("464 canonical cases required")
     original, frozen_hash = load_frozen(frozen, PINS["phase-synthetic464/results.jsonl"], known)
     matrix = {}
+    refusals = []
     for root in batches:
-        for row in validate_batch(root, source, image, known, frozen_hash):
+        rows = validate_batch(root, source, image, known, frozen_hash)
+        for index, row in enumerate(rows):
             name = row["case_id"]
             if name in matrix:
                 raise ValueError(f"{name}: duplicate same-image measurement")
+            refusal = prelaunch_refusal(root, row, source, image, data, known[name])
+            if refusal is not None:
+                if index != len(rows) - 1 or (Path(root) / "summary.json").exists():
+                    raise ValueError(f"{name}: refusal must terminate interrupted batch")
+                refusals.append(refusal)
+                continue
             candidate = verify_row(root, row, source, image, data, known[name])
             control = original[name]
             matrix[name] = assemble_row(
@@ -202,6 +254,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
             r["results"]["ivanka"]["status"] == "success" for r in records),
         "remaining": remaining, "all_attempted": not remaining,
         "release_qualified": False,
+        "prelaunch_refusals": refusals,
         "sample_progress": sample_progress(records, resources),
     }
     if not remaining and evaluate:

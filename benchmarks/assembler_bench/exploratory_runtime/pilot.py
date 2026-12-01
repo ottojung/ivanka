@@ -15,19 +15,24 @@ def bind_pilot(root, mode, argv, ident):
     """Inject a per-attempt CID file; no arbitrary shell escapes on live PX."""
     if mode != "pilot" or Path(root).resolve() != ROOT:
         return list(argv), None
+    cidfile = Path(root) / ("pilot-" + ident + ".cid")
+    if cidfile.exists() or cidfile.is_symlink():
+        raise ValueError("pilot container identifier already exists")
+    return guarded_argv(argv, cidfile), cidfile
+
+
+def guarded_argv(argv, cidfile):
+    """Pure reconstruction of the exact guarded foreground pilot command."""
     if (list(argv[:2]) != ["podman", "run"]
             or any(str(arg).startswith("--cidfile") for arg in argv)
             or any(str(arg) == flag or str(arg).startswith(flag + "=")
                    for arg in argv[2:] for flag in FORBIDDEN)):
         raise ValueError("PX pilots require guarded foreground podman options")
-    cidfile = Path(root) / ("pilot-" + ident + ".cid")
-    if cidfile.exists() or cidfile.is_symlink():
-        raise ValueError("pilot container identifier already exists")
     # --rm deletes the CID file before verification on natural completion.
     # Keep the container ID until the exact-CID cleanup below runs.
     tail = [arg for arg in argv[2:] if arg != "--rm"]
     return [*argv[:2], "--cidfile", str(cidfile),
-            f"--memory={RAM_LIMIT}", "--network=none", *tail], cidfile
+            f"--memory={RAM_LIMIT}", "--network=none", *tail]
 
 
 def stop_pilot(root, env, cidfile):

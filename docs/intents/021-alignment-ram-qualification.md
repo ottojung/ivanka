@@ -1,19 +1,21 @@
 # Intent 021: Alignment and peak RAM qualification
 
-**Binding founder decision, 2026-11-30. Supersedes the comparative runtime,
+**Binding founder decision, 2026-11-30; RAM completeness clarified 2026-12-01 UTC. Supersedes the comparative runtime,
 IVA-only milestone, and completeness-as-a-P0/P1/P2-blocker requirements in
 005, 006 and older workplans.** MiCall and historical results remain frozen.
 
 For P0 (198 physical samples) and P1 (464 synthetic samples), independently,
 compare Ivanka with each of IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet.
 Use the unchanged final MiCall alignment score Q and comparable whole-container
-peak RAM R in bytes (lower is better). For every rival, using all valid paired
-observations for each metric separately, require strict signed-power dominance
+peak RAM R in bytes (lower is better). For every rival, using all valid paired alignment observations and RAM observations only from
+samples with comparable RAM measurements for all seven roster members, require strict signed-power dominance
 for every real r >= 0: Psi(Q_I - Q_A, r) > 0 and Psi(R_A - R_I, r) > 0.
 An axis with no paired evidence is unresolved, not a victory and not a
 P0/P1/P2 blocker. A nonempty measured axis must still prove strict dominance.
 
-For each sample, over available successful original rivals with valid evidence:
+For each sample, use available successful original rivals with valid evidence
+for alignment. Evaluate RAM only if Ivanka and all six qualifying rivals have
+comparable RAM measurements for that sample (including RAM dominance inputs):
 
 - Q_I >= 0.9 max(Q_A) AND Q_I >= min(Q_A).
 - R_I <= min(R_A)/0.7 AND R_I <= max(R_A).
@@ -32,8 +34,12 @@ fabricated wins. A missing candidate attempt is not an all-failed case.
 Missing RAM on either side (including zero paired RAM observations for an
 entire rival) is deferred to P3; it is not a numerical failure. Do not
 prioritize recovering, rerunning or filling missing measurements in P0–P2.
-Use all existing comparable evidence and capture RAM normally in new Ivanka
-runs; focus P0–P2 on improving measured results.
+Incomplete RAM rows cannot numerically fail either RAM floor or RAM dominance.
+Use all complete RAM rows and all existing comparable alignment evidence;
+capture RAM normally in new Ivanka runs. Do not optimize R098 or other
+incomplete RAM rows in P0–P2. Founder directs P0 treated as passed for
+work-order purposes and P1 next; this is not a fabricated same-image
+198-case release proof. P2 follows P1, then P3; PX backfills in parallel.
 A numerical phase pass means all available checks passed, not proof of
 dominance on unobserved pairs. Numerical pass and completeness are separate; full release qualification
 requires both, plus the remaining binding intents. P2 preserves P0/P1.

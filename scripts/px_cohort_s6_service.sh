@@ -27,6 +27,11 @@ while :; do
         sleep 2
         continue
     fi
+    if [ -e "$PX_ROOT/P1_BOUNDARY_CLAIM" ]; then
+        echo "PX maintenance claim present; waiting for worker handoff" >&2
+        sleep 2
+        continue
+    fi
     if flock "$probe" -n 9; then
         flock -u 9
         cd "$PX_ROOT"

@@ -637,3 +637,20 @@ the whole 400-case benchmark has passed. Source-identity differences,
 mixed rival images, modified final MAX output, or a mismatched HXB2
 truth manifest abort the join. Failed arms are retained exactly as
 recorded; they cannot become successful measurements.
+
+### Paired-read reconstruction comparison
+
+`python -m benchmarks.expanded.paired_reconstruction_support --help`
+describes an offline diagnostic for two MAX-consensus CSVs produced from the
+same paired FASTQ input. Supply SHA-256 pins for all four inputs. By default
+all MAX sequences are considered; `--longest` restricts each side to its
+longest sequence(s). The report compares strand-canonical exclusive k-mers
+and counts original FASTQ pairs containing exact windows meeting the minimum
+Phred threshold at every base. Each pair is counted once per k-mer and once
+per mutually exclusive support category.
+
+This is a local read-evidence diagnostic, not a truth oracle or a
+qualification metric. It does not establish whole-genome phasing, repeat
+copy number, or independence of sequenced molecules. An empty exclusive
+set has undefined median support, not zero support. The output contains
+counts and provenance hashes rather than sequences, names or input paths.

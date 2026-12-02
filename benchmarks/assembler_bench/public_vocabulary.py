@@ -11,6 +11,7 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from . import run_storage
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site/bench"
@@ -42,11 +43,13 @@ def scan_tree(site=SITE, *, include_browser=True):
     hits = {}
     paths = sorted(source.rglob("*")) if source.exists() else []
     for path in paths:
-        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
+        compressed_runs = path == source / "data" / run_storage.COMPRESSED
+        if not path.is_file() or (path.suffix.lower() not in TEXT_SUFFIXES and not compressed_runs):
             continue
         if not include_browser and "data" not in path.relative_to(source).parts:
             continue
-        found = find_tokens(path.read_text(encoding="utf-8"))
+        found = find_tokens(run_storage.read_bytes(source).decode("utf-8")
+                            if compressed_runs else path.read_text(encoding="utf-8"))
         if found:
             hits[str(path.relative_to(source))] = found
     return hits

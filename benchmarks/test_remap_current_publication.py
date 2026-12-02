@@ -6,13 +6,18 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from assembler_bench import current_publish as pub
+from assembler_bench import current_publish as pub, run_storage
 from assembler_bench.current_mapping import catalog
 from assembler_bench import remap_cohort_publication as remap
 
 
 class CurrentPublicationTests(unittest.TestCase):
     def test_canonical_fold_precedes_monotone_on_regeneration(self):
+        for compressed in (False, True):
+            with self.subTest(compressed=compressed):
+                self.check_canonical_fold(compressed)
+
+    def check_canonical_fold(self, compressed):
         tool = pub.TOOL_ID
         run = {"cohort": "real", "id": "real", "images": {tool: pub.IMAGE_ID},
                "progress_schema": pub.PROGRESS_SCHEMA, "expected_sample_count": 1,
@@ -34,6 +39,10 @@ class CurrentPublicationTests(unittest.TestCase):
             data = root / "data"
             data.mkdir()
             (data / "runs.json").write_text(json.dumps(previous))
+            if compressed:
+                run_storage.migrate(root)
+            snapshot = run_storage.path(root)
+            original = snapshot.read_bytes()
             (data / "assembler-evidence.json").write_text('{"assemblers": []}')
             (data / "mapping-diagnostics.json").write_text(
                 json.dumps({"metric_catalog": catalog()}))
@@ -51,4 +60,6 @@ class CurrentPublicationTests(unittest.TestCase):
             self.assertFalse(changed)
             fold.assert_called_once_with(report=generated, root=root,
                                          registry=attestation, public_evidence={"assemblers": []})
-            self.assertEqual(json.loads((data / "runs.json").read_text()), previous)
+            self.assertEqual(run_storage.read(root), previous)
+            self.assertEqual(snapshot.read_bytes(), original)
+            self.assertEqual(run_storage.path(root), snapshot)

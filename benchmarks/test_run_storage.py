@@ -1,0 +1,83 @@
+"""Lossless and fail-closed checkout snapshot representations."""
+import gzip
+from pathlib import Path
+import tempfile
+import unittest
+
+from assembler_bench import run_storage, public_vocabulary
+
+
+class RunStorageTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.site = Path(self.tmp.name) / "site"
+        (self.site / "data").mkdir(parents=True)
+        self.plain = self.site / "data/runs.json"
+        self.compressed = self.plain.with_suffix(".json.gz")
+        self.raw = b'{"runs": [], "x": true}\n'
+        self.plain.write_bytes(self.raw)
+
+    def test_exact_roundtrip_and_idempotence(self):
+        self.assertTrue(run_storage.migrate(self.site))
+        self.assertFalse(self.plain.exists())
+        self.assertEqual(run_storage.read_bytes(self.site), self.raw)
+        frame = self.compressed.read_bytes()
+        self.assertEqual(frame, run_storage.encode(self.raw, self.compressed))
+        self.assertFalse(run_storage.write_bytes(self.site, self.raw))
+        self.assertFalse(run_storage.migrate(self.site))
+        self.assertTrue(run_storage.materialize(self.site))
+        self.assertEqual(self.plain.read_bytes(), self.raw)
+        self.assertFalse(self.compressed.exists())
+        self.assertFalse(run_storage.materialize(self.site))
+
+    def test_writes_keep_representation_and_types(self):
+        run_storage.migrate(self.site)
+        other = Path(self.tmp.name) / "other"
+        (other / "data").mkdir(parents=True)
+        run_storage.write_bytes(other, b'{"x":true,"runs":[]}')
+        self.assertFalse(run_storage.replace_json(other, self.site))
+        run_storage.write_bytes(other, b'{"x":1,"runs":[]}')
+        self.assertTrue(run_storage.replace_json(other, self.site))
+        self.assertEqual(run_storage.read_bytes(self.site), b'{"x":1,"runs":[]}')
+        self.assertFalse(self.plain.exists())
+
+    def test_ambiguous_and_corrupt_fail_closed(self):
+        self.compressed.write_bytes(gzip.compress(self.raw))
+        with self.assertRaises(ValueError):
+            run_storage.read(self.site)
+        self.plain.unlink()
+        self.compressed.write_bytes(b"not gzip")
+        with self.assertRaises(gzip.BadGzipFile):
+            run_storage.read(self.site)
+
+    def test_symlink_refused(self):
+        self.compressed.symlink_to(self.plain)
+        with self.assertRaises(ValueError):
+            run_storage.read(self.site)
+
+    def test_public_vocabulary_reads_compressed_text(self):
+        from unittest.mock import patch
+        with patch.object(public_vocabulary, "find_tokens", return_value=["marker"]) as scan:
+            run_storage.migrate(self.site)
+            hits = public_vocabulary.scan_tree(self.site)
+        self.assertEqual(hits, {"data/runs.json.gz": ["marker"]})
+        scan.assert_called_once_with(self.raw.decode())
+
+    def test_remap_commit_keeps_compression_and_logical_proof(self):
+        import hashlib
+        import json
+        from unittest.mock import patch
+        from assembler_bench import remap_cohort_publication as remap
+        run_storage.migrate(self.site)
+        before = run_storage.read_bytes(self.site)
+        merged = {"runs": [], "x": 2}
+        with patch.object(remap.current_publish, "monotone") as monotone:
+            proof = remap._commit_report(
+                site=self.site, report_path=self.compressed, before=before,
+                merged=merged, proof={}, validate=False)
+        monotone.assert_called_once_with(json.loads(before), merged)
+        self.assertEqual(run_storage.read(self.site), merged)
+        self.assertFalse(self.plain.exists())
+        self.assertEqual(proof["report_sha256"],
+                         hashlib.sha256(run_storage.read_bytes(self.site)).hexdigest())

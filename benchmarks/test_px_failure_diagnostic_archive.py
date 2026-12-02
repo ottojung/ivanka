@@ -107,6 +107,55 @@ class FailureDiagnosticArchiveTests(unittest.TestCase):
         self.assertEqual(self.table.read_bytes(), original)
         self.assertEqual(codec.logical_digest(self.table)[1], len(original))
 
+    def test_interrupted_verified_pair_resumes(self):
+        logical = codec.logical_digest(self.table)
+        codec.compress_table(self.table, keep_plain=True)
+        self.assertTrue(self.table.exists())
+        report = self.run_archive()
+        self.assertEqual(report[-1]["state"], "archived")
+        self.assertFalse(self.table.exists())
+        self.assertEqual(codec.logical_digest(self.table), logical)
+
+    def test_incomplete_or_conflicting_pair_preserves_plain(self):
+        original = self.table.read_bytes()
+        frame = self.table.with_name(self.table.name + codec.ZST_SUFFIX)
+        frame.write_bytes(b"incomplete")
+        with self.assertRaisesRegex(ValueError, "incomplete compression"):
+            self.run_archive()
+        self.assertEqual(self.table.read_bytes(), original)
+        self.assertEqual(frame.read_bytes(), b"incomplete")
+        frame.unlink()
+        codec.compress_table(self.table, keep_plain=True)
+        self.table.write_bytes(original + b"changed")
+        with self.assertRaises(codec.ConflictingVariants):
+            self.run_archive()
+        self.assertEqual(self.table.read_bytes(), original + b"changed")
+
+    def test_automatic_terminal_failure_and_nonfatal_refusal(self):
+        from unittest.mock import MagicMock
+        arm = archive._arm_from_receipt(self.record)
+        emit = MagicMock()
+        with patch.object(archive, "archive_receipt", emit):
+            archive.after_parallel_terminal(self.root, arm)
+            emit.assert_called_once()
+            self.assertEqual(emit.call_args.args, (self.root, self.receipt))
+            self.assertTrue(emit.call_args.kwargs["apply"])
+            emit.side_effect = codec.InvalidProof("unexpected digest")
+            with self.assertLogs(level="WARNING") as logs:
+                archive.after_parallel_terminal(self.root, arm)
+            self.assertIn("archive deferred", logs.output[0])
+            self.assertEqual(emit.call_count, 2)
+        self.assertTrue(self.table.is_file())
+
+    def test_automatic_success_and_infra_failure_not_archived(self):
+        arm = archive._arm_from_receipt(self.record)
+        for receipt in (None, dict(self.record, outcome="success"),
+                        dict(self.record, failure_reason="disk_stop")):
+            with patch.object(archive.sched, "verify_receipt", return_value=receipt), \
+                 patch.object(archive, "archive_receipt") as fn:
+                archive.after_parallel_terminal(self.root, arm)
+                fn.assert_not_called()
+
     def test_protected_and_symlink_refused(self):
         with self.assertRaises(ValueError):
             archive.archive_one(self.protected, recheck=lambda: None)

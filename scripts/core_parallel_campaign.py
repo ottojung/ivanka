@@ -34,7 +34,7 @@ def validated_cases(text):
     return cases
 
 
-def check_manifest(path, *, case, image, commit, owner, contract, grant, calibration_sha=None):
+def check_manifest(path, *, case, image, commit, owner, contract, grant, calibration_sha=None, rival=None):
     p = Path(path)
     if p.is_symlink() or not p.is_file():
         raise ValueError("missing prepared manifest")
@@ -48,7 +48,8 @@ def check_manifest(path, *, case, image, commit, owner, contract, grant, calibra
             or doc.get("paths", {}).get("slot_auth") != str(grant)
             or doc.get("spawned") is not False
             or doc.get("truth_used_at_assembly_time") is not False
-            or doc.get("calibration", {}).get("plan_sha256") != calibration_sha):
+            or doc.get("calibration", {}).get("plan_sha256") != calibration_sha
+            or doc.get("calibration_rival") != rival):
         raise ValueError("prepared core manifest differs from exact request")
     return doc
 
@@ -79,13 +80,20 @@ def run_one(a, case, contract):
         raise ValueError("pinned campaign launcher/receipt drift")
     base = [a.python, str(a.runner), "--image", a.image, "--commit", a.commit,
             "--owner", owner, "--cases", case, "--parallel-priority", str(a.priority),
-            "--portable-postbuild-receipt", str(a.receipt),
-            "--portable-postbuild-receipt-sha256", a.receipt_sha256,
             "--watchdog-path", str(a.lease_root / ".watchdog-alive.json"),
             "--storage-conf", str(a.lease_root / "storage.conf"),
             "--lock", str(a.lease_root / ".global-worker.lock"),
             "--lease-root", str(a.lease_root), "--stop", runner.DEFAULT_STOP,
             "--slot", slot]
+    rival = None
+    if a.calibration_rival is not None:
+        rival = {"tool": a.calibration_rival, "attestation_sha256": a.receipt_sha256}
+        base += ["--calibration-rival", a.calibration_rival,
+                 "--frozen-rival-attestation", str(a.receipt),
+                 "--frozen-rival-attestation-sha256", a.receipt_sha256]
+    else:
+        base += ["--portable-postbuild-receipt", str(a.receipt),
+                 "--portable-postbuild-receipt-sha256", a.receipt_sha256]
     if a.calibration_plan is not None:
         if sha(a.calibration_plan) != a.calibration_plan_sha256:
             raise ValueError("pinned calibration plan drift")
@@ -102,7 +110,7 @@ def run_one(a, case, contract):
         doc = check_manifest(check / "prepared_manifest.json", case=case,
                              image=a.image, commit=a.commit, owner=owner,
                              contract=contract, grant=grant,
-                             calibration_sha=a.calibration_plan_sha256)
+                             calibration_sha=a.calibration_plan_sha256, rival=rival)
         if not a.armed:
             return {"case": case, "status": "prepared"}
         if sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256:
@@ -154,6 +162,7 @@ def main(argv=None):
     p.add_argument("--armed", action="store_true")
     p.add_argument("--calibration-plan", type=Path, default=None)
     p.add_argument("--calibration-plan-sha256", default=None)
+    p.add_argument("--calibration-rival", default=None)
     a = p.parse_args(argv)
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", a.owner):
         p.error("safe owner identity required")
@@ -165,6 +174,11 @@ def main(argv=None):
     if ((a.calibration_plan is None) != (a.calibration_plan_sha256 is None)
             or (a.calibration_plan is not None and sha(a.calibration_plan) != a.calibration_plan_sha256)):
         p.error("exact calibration plan and digest required")
+    if a.calibration_rival is not None:
+        from benchmarks.expanded.calibration_rival import RIVALS, ATTESTATION_SHA256
+        if (a.calibration_plan is None or a.calibration_rival not in RIVALS
+                or a.receipt_sha256 != ATTESTATION_SHA256):
+            p.error("frozen rival requires a pinned calibration-only request")
     a.parallel_priority = a.priority
     contract = runner.parallel_contract(a)
     budget, _ = resource_pool.read_budget(a.lease_root)
@@ -174,7 +188,8 @@ def main(argv=None):
         "candidate_source_commit": a.commit, "candidate_image": a.image,
         "explicit_case_list": cases, "parallel_contract": contract,
         "runner_sha256": a.runner_sha256, "receipt_sha256": a.receipt_sha256,
-        "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256})
+        "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
+        "calibration_rival": a.calibration_rival})
     rows = []
     # Every worker gets independent grants and directories. Exact shared-pool
     # admission remains authoritative even if an unrelated core producer races.

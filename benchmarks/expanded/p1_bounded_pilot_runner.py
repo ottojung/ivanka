@@ -1104,6 +1104,8 @@ def verify_operator_slot(slot, *, path=SLOT_AUTH_PATH, wall=None, **bindings):
         raise ValueError("operator slot parallel resource contract differs")
     if record.get("calibration_plan_sha256") != bindings.get("calibration_plan_sha256"):
         raise ValueError("operator slot calibration plan differs")
+    if record.get("calibration_rival") != bindings.get("calibration_rival"):
+        raise ValueError("operator slot calibration rival differs")
     return record
 
 
@@ -1118,6 +1120,8 @@ def slot_bindings(manifest, explicit_cases_sha):
         result["parallel_contract"] = manifest["parallel_contract"]
     if "calibration" in manifest:
         result["calibration_plan_sha256"] = manifest["calibration"]["plan_sha256"]
+    if "calibration_rival" in manifest:
+        result["calibration_rival"] = manifest["calibration_rival"]
     return result
 
 
@@ -1633,6 +1637,15 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         if len(set(pairs)) != 198:
             raise ValueError("physical cohort must pin 198 distinct read pairs")
 
+    rival = getattr(args, "calibration_rival", None)
+    rival_attestation = getattr(args, "frozen_rival_attestation", None)
+    rival_digest = getattr(args, "frozen_rival_attestation_sha256", None)
+    if rival is not None or rival_attestation is not None or rival_digest is not None:
+        if (not rival or rival_attestation is None or rival_digest is None
+                or calibration is None or not set(requested) <= set(calibration["cases"])
+                or getattr(args, "portable_postbuild_receipt", None) is not None
+                or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
+            raise ValueError("frozen rival requires explicit calibration-only request and attestation")
     portable_postbuild = None
     contract_manifest = image_doc or image_manifest
     layer_expected_sha = None
@@ -1641,7 +1654,10 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     portable_candidate = next(
         (row for row in portable_plan["candidates"]
          if row["source_commit"] == args.commit), None)
-    if getattr(args, "portable_postbuild_receipt", None):
+    if rival is not None:
+        if portable_candidate is not None:
+            raise ValueError("frozen rival cannot name an Ivanka portable candidate")
+    elif getattr(args, "portable_postbuild_receipt", None):
         receipt_sha = (postbuild_receipt_sha256 or
                        getattr(args, "portable_postbuild_receipt_sha256", None))
         if portable_candidate is None:
@@ -1688,12 +1704,20 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         storage_conf=store_conf or args.storage_conf,
         graphroot=store["graphroot"])
     verified_env = pinned_podman_env(store["storage_conf"])
-    contract = verify_image_contract(
-        args.image, args.commit, env=verified_env,
-        inspect=image_inspect, image_manifest=contract_manifest)
-    layer = verify_image_layer_contract(
-        args.image, env=verified_env, inspect=image_inspect,
-        graphroot=store["graphroot"], expected_sha=layer_expected_sha)
+    if rival is not None:
+        from .calibration_rival import verify_rival
+        contract = verify_rival(
+            rival, args.image, args.commit, attestation=rival_attestation,
+            digest=rival_digest, inspect=image_inspect or (
+                lambda i, f: _default_inspect(i, f, env=verified_env)))
+        layer = None  # Attested frozen image, not a newly built binary overlay.
+    else:
+        contract = verify_image_contract(
+            args.image, args.commit, env=verified_env,
+            inspect=image_inspect, image_manifest=contract_manifest)
+        layer = verify_image_layer_contract(
+            args.image, env=verified_env, inspect=image_inspect,
+            graphroot=store["graphroot"], expected_sha=layer_expected_sha)
 
     # Founder Intent 018: no available-space admission gate.
     owner = args.owner or f"p1-pilot:{os.getpid()}"
@@ -1751,6 +1775,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         manifest["parallel_contract"] = parallel
     if calibration is not None:
         manifest["calibration"] = calibration
+        if rival is not None:
+            manifest["calibration_rival"] = {"tool": rival, "attestation_sha256": rival_digest}
         manifest["no_full464_rerun"] = True
         manifest["calibration_no_rival_reuse"] = True
         manifest["design"]["calibration_cases"] = list(selected)
@@ -1937,7 +1963,9 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
             bind_container=bind_container, stop_cid_fn=stop_cid_fn,
             physical=physical,
             calibration_binding=(None if calibration is None else {
-                "plan_sha256": calibration["plan_sha256"], **calibration["cases"][case_id]}),
+                "plan_sha256": calibration["plan_sha256"], **calibration["cases"][case_id],
+                **({"frozen_rival": manifest["calibration_rival"]}
+                   if "calibration_rival" in manifest else {})}),
             parallel_request=(core_request(parallel, manifest, case_id)
                               if parallel is not None else None))
         # A proven profile-setup abort has a planned argv and possibly an
@@ -2027,6 +2055,9 @@ def main(argv=None):
     parser.add_argument("--cases", help="comma-separated explicit case IDs")
     parser.add_argument("--calibration-plan", type=Path, default=None)
     parser.add_argument("--calibration-plan-sha256", default=None)
+    parser.add_argument("--calibration-rival", default=None)
+    parser.add_argument("--frozen-rival-attestation", type=Path, default=None)
+    parser.add_argument("--frozen-rival-attestation-sha256", default=None)
     parser.add_argument("--check", action="store_true",
                         help="read-only preparation; no STOP, lease or spawn")
     parser.add_argument("--parallel-priority", type=int, choices=(0, 1, 2),

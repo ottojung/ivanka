@@ -31,8 +31,15 @@ def request_key(arm):
     return "px:" + sched.receipt_id(arm)
 
 
+def maintenance_requested(supervisor):
+    """Respect the existing pool boundary without cancelling live work."""
+    return supervisor._stopped() or (supervisor.root / "P1_BOUNDARY_CLAIM").exists()
+
+
 def execute_arm(supervisor, arm, plan, request, fingerprint):
     root = supervisor.root
+    if maintenance_requested(supervisor):
+        raise Deferred("maintenance boundary")
     locks = root / "state" / "parallel-arm-locks"
     locks.mkdir(parents=True, exist_ok=True)
     if locks.is_symlink():
@@ -40,6 +47,8 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
     lock = locks / (hashlib.sha256(request.key.encode()).hexdigest() + ".lock")
     try:
         with resource_pool.locked(lock, blocking=False):
+            if maintenance_requested(supervisor):
+                raise Deferred("maintenance boundary")
             # Exact prior infrastructure attempts need preservation under the
             # existing exclusive boundary; never move ambiguous active output.
             prior = sched.verify_receipt(root, arm)
@@ -54,7 +63,7 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                                       shared=True, blocking=False):
                 if sup.eligibility_fingerprint(root, supervisor.registry) != fingerprint:
                     raise Deferred("registry changed")
-                if supervisor._stopped():
+                if maintenance_requested(supervisor):
                     raise Deferred("maintenance boundary")
                 if sched.verify_receipt(root, arm) != prior:
                     raise Deferred("canonical receipt changed")
@@ -99,6 +108,8 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         raise ValueError("parallel budget has no background slots")
     coordinator = root / ".px-parallel-coordinator.lock"
     with resource_pool.locked(coordinator, blocking=False):
+        if maintenance_requested(supervisor):
+            return {"status": "stopped", "completed": [], "deferred": []}
         # Legacy immutable readers cannot race the creation of a new index
         # lock at the first parallel writer.
         with sched.receipt_transaction(root, write=True):
@@ -127,7 +138,7 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
 
         with dispatch_cls(budget, execute) as dispatch:
             while pending or dispatch.inflight:
-                if supervisor._stopped():
+                if maintenance_requested(supervisor):
                     draining, status = True, "stopped"
                 elif fingerprint != sup.eligibility_fingerprint(root, supervisor.registry):
                     draining, status = True, "replan"

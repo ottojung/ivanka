@@ -5,6 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
+from . import run_storage
 from .container_image_identity import validate as check_container_image_ids
 from .public_fork_provenance import check as check_fork_provenance
 from .public_validation import check_public_site
@@ -27,13 +28,14 @@ def validate_public_site(site=SITE):
     required = ("index.html", "style.css", "subjects.js",
                 "metric_descriptions.js", "rankings.js", "distribution.js", "compare_views.js",
                 "overview.js", "app.js", "version_history.js",
-                "data/runs.json", "data/history.json",
+                "data/history.json",
                 "data/mapping-diagnostics.json",
                 "data/live-fork-attestation.json",
                 "data/assembler-evidence.json",
                 "data/container-image-ids.json")
     if any(not (source / name).is_file() for name in required):
         raise ValueError("incomplete /bench site assets")
+    logical_runs = run_storage.read_bytes(source).decode("utf-8")
     html = (source / "index.html").read_text()
     js = (source / "app.js").read_text()
     for link in ('href="./style.css"', 'src="./subjects.js"',
@@ -166,7 +168,9 @@ def validate_public_site(site=SITE):
                 and classification.search(path.read_text())):
             raise ValueError(
                 f"assembler method classification in public asset: {path.name}")
-    report = json.loads((source / "data/runs.json").read_text())
+    if classification.search(logical_runs):
+        raise ValueError("assembler method classification in public run snapshot")
+    report = json.loads(logical_runs)
     if report.get("schema") != SCHEMA or not isinstance(report.get("runs"), list):
         raise ValueError("unsupported public result schema")
     checked = check_public_site(source)
@@ -194,6 +198,7 @@ def build(output, site=SITE):
         raise FileExistsError("refusing to overwrite an existing Pages build")
     destination.mkdir(parents=True)
     shutil.copytree(site, destination / "bench")
+    run_storage.materialize(destination / "bench")
     (destination / ".nojekyll").write_text("")
     (destination / "index.html").write_text(
         '<!doctype html><html lang="en"><meta charset="utf-8">'

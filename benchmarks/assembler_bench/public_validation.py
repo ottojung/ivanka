@@ -9,6 +9,7 @@ import json
 import math
 import re
 
+from . import run_storage
 from .adapter_branch_refs import adapter_provenance
 from . import px_timing_semantics as timing
 from .public_psi import public_matrix
@@ -280,7 +281,7 @@ def is_hash(value):
 def check_public_site(site):
     """Validate an entire neutral public site snapshot."""
     assert_clean(site, include_browser=True)
-    report = json.loads((site / "data/runs.json").read_text())
+    report = run_storage.read(site)
     evidence = json.loads((site / "data/assembler-evidence.json").read_text())
     history = json.loads((site / "data/history.json").read_text())
     if report.get("schema") != SCHEMA or not report.get("runs"):

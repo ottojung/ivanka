@@ -254,8 +254,8 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             px_images=px_images)
     if uncovered is not None:
         generated = uncovered.migrate(generated, evidence=evidence)
-    target=site/"data/runs.json"
-    old=json.loads(target.read_text())
+    from . import run_storage
+    old=run_storage.read(site)
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
                for run in old["runs"])
     old_synth = next((r for r in old["runs"]
@@ -304,7 +304,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         (stage/"data/assembler-evidence.json").write_text(
             json.dumps(evidence,sort_keys=True,separators=(",",":"))+"\n")
         validate_public_site(stage)
-        for name in ("runs.json","assembler-evidence.json","mapping-diagnostics.json",
+        for name in (run_storage.path(stage).name,"assembler-evidence.json","mapping-diagnostics.json",
                      "live-fork-attestation.json"):
             source=stage/"data"/name
             destination=site/"data"/name

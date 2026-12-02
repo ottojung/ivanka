@@ -31,7 +31,9 @@ while :; do
       --fork "$IVANKA_BENCH_FORK" --fork-runner "$IVANKA_BENCH_FORK_RUNNER" \
       --attestation "$IVANKA_BENCH_ATTESTATION" \
       --fork-repo "$IVANKA_BENCH_FORK_REPO" --base "$IVANKA_BENCH_BASE"       "$@" || exit 1
-    git add site/bench/data/runs.json site/bench/data/mapping-diagnostics.json \
+    RUN_SNAPSHOT=site/bench/data/runs.json
+    if [ -f "$RUN_SNAPSHOT.gz" ]; then RUN_SNAPSHOT="$RUN_SNAPSHOT.gz"; fi
+    git add -- "$RUN_SNAPSHOT" site/bench/data/mapping-diagnostics.json \
       site/bench/data/live-fork-attestation.json || exit 1
     # live_progress validates the entire staged public site before writing.
     # CI checks the published GitHub Pages artifact after the push.

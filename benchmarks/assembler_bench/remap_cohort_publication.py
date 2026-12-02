@@ -363,18 +363,19 @@ def filter_deliveries_against_original(deliveries, manifest):
 
 def _commit_report(*, site, report_path, before, merged, proof, validate):
     """Write a validated public report through a pending file and atomic swap."""
+    from . import run_storage
     current_publish.monotone(json.loads(before), merged)
     payload = (json.dumps(merged, sort_keys=True, indent=2) + "\n").encode()
     pending = report_path.with_name(report_path.name + ".pending")
-    pending.write_bytes(payload)
+    pending.write_bytes(run_storage.encode(payload,report_path))
     try:
         if validate:
             with tempfile.TemporaryDirectory(
                     prefix="remap-publication-validate-") as td:
                 staged = Path(td) / "bench"
                 shutil.copytree(site, staged)
-                (staged / "data" / "runs.json.pending").replace(
-                    staged / "data" / "runs.json")
+                (staged / "data" / pending.name).replace(
+                    staged / "data" / report_path.name)
                 site_build.validate_public_site(staged)
         pending.replace(report_path)
     finally:
@@ -382,7 +383,7 @@ def _commit_report(*, site, report_path, before, merged, proof, validate):
             pending.unlink()
     proof.update({
         "status": "unchanged" if payload == before else "published",
-        "report_sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+        "report_sha256": hashlib.sha256(payload).hexdigest(),
     })
     return proof
 
@@ -448,8 +449,9 @@ def publish_remap_receipts_per_case(*, site, root, registry, validate=True,
                                     manifest_path=None, manifest_sha256=None):
     """Compatibility CLI for a staged site; use the same canonical fold."""
     site = Path(site)
-    report_path = site / "data" / "runs.json"
-    before = report_path.read_bytes()
+    from . import run_storage
+    report_path = run_storage.path(site)
+    before = run_storage.read_bytes(site)
     merged, proof = prepare_remap_report(
         report=json.loads(before), root=root, registry=registry,
         manifest_path=manifest_path, manifest_sha256=manifest_sha256)
@@ -468,8 +470,9 @@ def publish_remap_receipts(*, site, root, registry, validate=True):
     site passes the normal fail-closed public validation.
     """
     site = Path(site)
-    report_path = site / "data" / "runs.json"
-    before = report_path.read_bytes()
+    from . import run_storage
+    report_path = run_storage.path(site)
+    before = run_storage.read_bytes(site)
     report = json.loads(before)
     deliveries, files = load_deliveries(root)
     proof = {

@@ -24,7 +24,7 @@ REGRET_DIAGNOSTICS = {"useful_reconstruction_regret": ("Useful reconstruction re
 
 
 def refresh_regret(run):
-    """Recompute the observed public ceiling after any verified roster join."""
+    """Recompute each tool’s best-other public ceiling after a verified roster join."""
     from benchmarks.reconstruction_regret import METHOD, regrets
     run["reconstruction_regret_revision"] = METHOD
     run["reconstruction_regret_roster"] = list(run["tools"])

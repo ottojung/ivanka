@@ -77,7 +77,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
         raise ValueError("invalid qualification cohort selection")
     canonical = (real_count == 198 and synthetic_seeds == 16
                  and tuple(families) == ACTIVE_FAMILIES)
-    from benchmarks.reconstruction_regret import METHOD, REGRET_LIMIT, SYNTHETIC_ADMISSION, covered_arm
+    from benchmarks.reconstruction_regret import METHOD, REGRET_LIMIT, SYNTHETIC_ADMISSION, covered_arm, summarize_candidate
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
                if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
     report = {"alignment_revision": "historical_covered" if historical_covered else METHOD,
@@ -198,6 +198,8 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
             for row in rows), regret=not historical_covered)
         report["comparisons"][cohort] = result["comparisons"]
         report["per_case"][cohort] = result["per_case"]
+        if not historical_covered:
+            report.setdefault("candidate_regret", {})[cohort] = summarize_candidate(result["per_case"])
         report["completeness"][cohort] = result["completeness"]
         errors.extend(result["errors"])
     report["benchmark_complete"] = all(c["complete"] for c in report["completeness"].values())

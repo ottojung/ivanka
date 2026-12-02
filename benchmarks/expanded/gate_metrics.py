@@ -60,7 +60,7 @@ def regret_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=Non
     scores = {t: arm["score"] for t, arm in values.items()}
     r = regrets(scores, roster=("ivanka", *competitors))
     errors = []
-    if r["ivanka"] > REGRET_LIMIT + 1e-12:
+    if "ivanka" in r and r["ivanka"] > REGRET_LIMIT + 1e-12:
         errors.append(f"{name}:useful_reconstruction_regret_above_0.10")
     if multi:
         # Check the truth identity and score arithmetic, but do not retain
@@ -117,12 +117,16 @@ def compare_cohort(rows, competitors, *, multi=False, regret=False):
                                                   competitors=competitors, ram_rivals=ram_rivals))
             if not rivals:
                 deferred.append({"id": name, "no_comparable_rivals": True})
-            for tool, arm in rivals.items():
-                if regret:
-                    from benchmarks.reconstruction_regret import utility
-                    # R_A - R_I = U_I - U_A, regardless of the common ceiling.
-                    differences[tool][axis_name].append(utility(candidate["score"]) - utility(arm["score"]))
-                else:
+            if regret:
+                from benchmarks.reconstruction_regret import regrets
+                # Each tool has its own ceiling; compare actual signed regrets.
+                observed = regrets({t: a["score"] for t, a in
+                                    {"ivanka": candidate, **rivals}.items()},
+                                   roster=("ivanka", *competitors))
+                for tool in rivals:
+                    differences[tool][axis_name].append(observed[tool] - observed["ivanka"])
+            else:
+                for tool, arm in rivals.items():
                     differences[tool][axis_name].append(candidate["score"] - arm["score"])
         if execution_successful(candidate) and complete_ram(candidate, ram_rivals, competitors):
             for tool, arm in ram_rivals.items():

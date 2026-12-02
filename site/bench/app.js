@@ -35,8 +35,11 @@ function toolLabelHtml(tool) {
 }
 // An unavailable measurement is shown as N/A. It is never rendered as zero
 // and never enters a mean, distribution or paired difference.
+function metricValue(value,digits=5) {
+  return state.metric==="useful_reconstruction_regret"?fmtPsi(value):fmt(value,digits);
+}
 function na(value,digits=5) {
-  return Number.isFinite(value)?fmt(value,digits):"N/A";
+  return Number.isFinite(value)?metricValue(value,digits):"N/A";
 }
 const state = {data:null,run:null,metric:"covered_alignment_score",firstTool:null,tool:null,
   sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,assemblerEvidence:null,
@@ -191,7 +194,7 @@ function drawOverview() {
   el("runDescription").textContent=(run.description||descriptions[run.cohort]||
     "Alignment and independently timed execution measurements for the selected cohort.")+
     (run.alignment_revision==="uncovered_whole_seed_max_v1"
-      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Useful reconstruction regret derives only from covered scores."
+      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Useful reconstruction regret compares covered utility with the best other observed assembler; negative means uniquely best, zero means tied for best, and lower is better."
       :" Historical covered alignment; not directly comparable to unfiltered alignment.");
   const note=BenchOverview.notice(state.data,run);
   const notice=el("globalNotice");
@@ -223,21 +226,24 @@ function drawCompare() {
   const ranking=BenchRanks.summary(state.run,state.diagnostics,
     state.metric,state.direction);
   const valid=ranking.filter(x=>x.mean!==null);
-  const cap=Math.max(1e-12,...valid.map(x=>Math.abs(x.mean)));
+  const cap=Math.max(Number.MIN_VALUE,...valid.map(x=>Math.abs(x.mean)));
+  const signed=state.metric==="useful_reconstruction_regret";
   const label=state.direction==="lower"?"Lowest first":"Highest first";
   el("comparisonContext").textContent=info.label+" · "+label+
-    " · average across measured cases ("+info.unit+").";
+    " · average across measured cases ("+info.unit+")."+
+    (signed?" Negative values extend left of zero; positive values extend right.":"");
   el("comparisonChart").innerHTML=ranking.map(row=>{
     const incomplete=BenchOverview.coverage(state.run,row.tool,row.observed);
+    const geometry=BenchRanks.barGeometry(row.mean,cap,signed);
     return '<button type="button" class="bar-line rank-trigger" data-tool="'+
     esc(row.tool)+'" aria-pressed="'+(row.tool===state.totalTool)+'" aria-label="Show '+esc(toolLabel(row.tool))+
     ' '+esc(info.label)+' distribution">'+
     '<span class="bar-name">'+row.rank+'. '+
     toolLabelHtml(row.tool)+'</span>'+
-    '<span class="bar-track"><span class="bar-fill '+
-    (row.tool===state.totalTool?"":"other")+'" style="width:'+
-    (row.mean===null?0:100*Math.abs(row.mean)/cap).toFixed(2)+'%"></span></span>'+
-    '<span class="bar-value">'+(row.mean===null?"—":fmt(row.mean,5))+'</span>'+
+    '<span class="bar-track'+(signed?' signed-bar-track':'')+'"><span class="bar-fill '+
+    (row.tool===state.totalTool?"":"other")+'" style="left:'+
+    geometry.left.toFixed(3)+'%;width:'+geometry.width.toFixed(3)+'%"></span></span>'+
+    '<span class="bar-value">'+(row.mean===null?"—":metricValue(row.mean,5))+'</span>'+
     '<span class="bar-count">'+esc(incomplete)+'</span>'+
     '</button>';
   }).join("")+
@@ -312,7 +318,7 @@ function drawDistribution() {
   el("distributionTitle").textContent=label+" · "+info.label;
   el("distributionSummary").textContent=result.n+
     " measured cases · "+info.unit+
-    (result.n?" · range "+fmt(result.min,4)+"–"+fmt(result.max,4):"");
+    (result.n?" · range "+metricValue(result.min,4)+"–"+metricValue(result.max,4):"");
   panel.hidden=false;
   drawExactProfiles(tool);
   document.querySelectorAll("#comparisonChart button[data-tool]").forEach(
@@ -334,13 +340,13 @@ function drawDistribution() {
     '" width="'+Math.max(0,x(bin.to)-x(bin.from)-.75).toFixed(2)+
     '" height="'+Math.max(0,bottom-y(bin.density)).toFixed(2)+
     '" class="distribution-bin"><title>'+bin.count+
-    ' cases · '+fmt(bin.from,4)+' to '+fmt(bin.to,4)+'</title></rect>').join("");
+    ' cases · '+metricValue(bin.from,4)+' to '+metricValue(bin.to,4)+'</title></rect>').join("");
   const density=result.curve.length?
     '<path class="distribution-kde" d="'+result.curve.map((p,i)=>
       (i?"L":"M")+x(p.x).toFixed(2)+","+y(p.y).toFixed(2)).join(" ")+'"></path>':"";
   const ticks=[min,(min+max)/2,max].map(v=>
     '<text x="'+x(v).toFixed(2)+'" y="243" text-anchor="middle">'+
-    esc(fmt(v,4))+'</text>').join("");
+    esc(metricValue(v,4))+'</text>').join("");
   el("distributionChart").innerHTML=
     '<svg viewBox="0 0 735 263" role="img" aria-label="'+
     esc(label+" "+info.label+" histogram and kernel density estimate")+'">'+

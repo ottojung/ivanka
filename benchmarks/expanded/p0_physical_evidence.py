@@ -116,9 +116,9 @@ def join(baseline, expected_sha, batches, image, commit, *, scorer=score_final_m
 
 def evaluate(rows):
     """Partial cohorts show sample failures, never a dominance pass."""
-    from benchmarks.reconstruction_regret import covered_arm
+    from benchmarks.reconstruction_regret import METHOD, covered_arm, regrets, summarize_candidate
     from benchmarks.uncovered_consensus import COVERED_PHYSICAL_ORIGIN
-    errors = []
+    errors, per_case = [], []
     for row in rows:
         try:
             arms = {t: covered_arm(a, "real") for t, a in row["results"].items()}
@@ -130,6 +130,8 @@ def evaluate(rows):
             continue
         rivals = {t: arms[t] for t in BASELINES if successful(arms.get(t))}
         candidate = arms["ivanka"]
+        observed = {t: a["score"] for t, a in arms.items() if successful(a)}
+        per_case.append({"id": row["id"], "useful_reconstruction_regret": regrets(observed)})
         if successful(candidate):
             errors.extend(regret_bounds(row["id"], candidate, rivals, multi=False,
                                         competitors=BASELINES))
@@ -137,6 +139,8 @@ def evaluate(rows):
             errors.append(row["id"] + ":candidate_not_success")
     missing = sorted(ROSTER - {row["id"] for row in rows})
     result = {"observed": len(rows), "missing": missing, "sample_errors": errors,
+              "alignment_revision": METHOD, "per_case_regret": per_case,
+              "candidate_regret": summarize_candidate(per_case),
               "p0_pass": False, "gate": None}
     if not missing and len(rows) == 198:
         result["gate"] = summarize_gate(rows, cohorts=("real",))

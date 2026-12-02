@@ -49,6 +49,10 @@ scientific evidence rules.
 Publish **covered** and **uncovered** final MiCall alignment separately.
 Useful reconstruction regret based on covered alignment is the active
 alignment qualification metric (see Intent 021 for formula and initial cap).
+Founder correction, 2026-12-02 UTC: use best OTHER observed assembler utility
+minus own utility, not a common ceiling. Negative regret rewards unique
+winners and is a direct minimization target. No self-comparison or zero
+imputation; use actual signed regret differences for all-r dominance.
 Every synthetic case requires a witnessed covered score >=9000 from at least
 one roster assembler including Ivanka. Preserve parent data and results;
 new calibration candidates require new guarded execution evidence.

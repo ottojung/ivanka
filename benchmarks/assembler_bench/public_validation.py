@@ -193,7 +193,7 @@ def check_regret(run):
         actual = {t: d["useful_reconstruction_regret"]
                   for t, d in row.get("diagnostics", {}).items()
                   if "useful_reconstruction_regret" in d}
-        if (expected != actual or any(type(v) not in (int, float) or v < 0
+        if (expected != actual or any(type(v) not in (int, float)
                                      or not math.isfinite(v) for v in actual.values())):
             raise ValueError("public reconstruction regret differs")
 

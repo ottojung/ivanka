@@ -2,32 +2,23 @@
 /* Numeric ordering of available measurements. A rank is not an all-r Ψ proof.
    Every mean reports its own sample count; missing values are never zero. */
 const BenchRanks = (() => {
-  const CORE = {
-    score:{label:"Uncovered alignment (MiCall)",unit:"alignment points",direction:"higher",
-      stage:"Final MiCall dominant consensus",
-      description:"For current unfiltered runs, score each whole-seed final MiCall MAX consensus (conseq_all.csv; minimum depth 1, no 100× clinical cutoff). Historical runs retain covered MAX scores. Physical cases use the maximum local alignment to the fixed independent viral reference panel (match +1, mismatch −1, gap open −2, gap extension −1). Synthetic cases use length-balanced recovery of all eligible generating truths, at least 15% abundance. These are alignment points, not percent identity or a measure of the assembler's raw FASTA.",
-      denominator:"Physical: maximum alignment points; synthetic: length-balanced truth recovery. Combined views retain these distinct per-case units."},
-    seconds:{label:"MiCall runtime",unit:"seconds",direction:"lower",
-      stage:"In-container MiCall monotonic timer",
-      description:"Elapsed monotonic wall-clock seconds measured inside each MiCall execution, including assembly and downstream pipeline work. Failed or missing timings are not treated as fast successful results. Lower is faster.",
-      denominator:"One independently recorded in-container elapsed time per successful MiCall sample/assembler; not CPU time or assembler-only time."}
+  const descriptions=typeof BenchMetricDescriptions!=="undefined"
+    ?BenchMetricDescriptions:require("./metric_descriptions.js");
+  const CORE={
+    score:{label:"Uncovered alignment (MiCall)",unit:"alignment points",direction:"higher",stage:"Final MiCall consensus"},
+    seconds:{label:"MiCall runtime",unit:"seconds",direction:"lower",stage:"Integrated MiCall execution"}
   };
   const finite = x => typeof x==="number"&&Number.isFinite(x);
   const isCore = key => key==="score"||key==="seconds";
   function definition(key,catalog,run) {
-    if (key==="score"&&run&&run.alignment_revision!=="uncovered_whole_seed_max_v1")
-      return {...CORE.score,label:"Historical covered alignment (MiCall)",
-        description:"Historical final MiCall alignment under this archived run's scoring revision. No uncovered score is inferred."};
-    if (CORE[key]) return CORE[key];
-    const x=catalog?.[key];
-    if (!x) return null;
-    if (key==="covered_alignment_score") return {
-      label:"Covered alignment (MiCall)",unit:x.unit,stage:x.stage,
-      description:"Final whole-seed MAX consensus from conseq.csv, with MiCall's 100× clinical depth cutoff. Physical: reference-panel score; synthetic: length-balanced known-truth alignment score. The reconstruction-regret metric derives from this value.",
-      denominator:x.denominator,direction:"higher"};
-    return {label:x.label,unit:x.unit,stage:x.stage,
-      description:x.description,denominator:x.denominator,
-      direction:x.suggested_direction||"unspecified"};
+    const historical=key==="score"&&run&&run.alignment_revision!=="uncovered_whole_seed_max_v1";
+    const x=CORE[key]||catalog?.[key];
+    if(!x)return null;
+    const copy=descriptions.get(historical?"historical_score":key);
+    return {label:historical?"Historical covered alignment (MiCall)":
+      key==="covered_alignment_score"?"Covered alignment (MiCall)":x.label,
+      unit:x.unit,stage:x.stage,direction:x.direction||x.suggested_direction||"unspecified",
+      description:copy?.[0]||x.description,denominator:copy?.[1]||x.denominator};
   }
   function measurements(run,snapshot,key,tool) {
     if (!isCore(key)) {

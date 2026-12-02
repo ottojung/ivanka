@@ -367,7 +367,7 @@ function drawDiagnostics() {
     '<p>'+esc(info.description)+'</p>'+
     '<dl><dt>Stage</dt><dd>'+esc(info.stage)+'</dd>'+
     '<dt>Unit</dt><dd>'+esc(info.unit)+'</dd>'+
-    '<dt>Denominator / basis</dt><dd>'+esc(info.denominator)+'</dd>'+
+    '<dt>Calculation / basis</dt><dd>'+esc(info.denominator)+'</dd>'+
     '<dt>Observed cases</dt><dd>'+ranking.reduce((n,r)=>
       n+Number(r.observed>0),0)+' of '+ranking.length+
     ' assemblers have measurements in this run</dd></dl>';
@@ -508,20 +508,17 @@ function drawProvenance() {
 
 function drawSubjectControls() {
   const catalog=state.diagnostics?.metric_catalog||{};
-  const groups=new Map([
-    ["Core measurements",[
-      {key:"alignment",label:"Uncovered alignment (MiCall)",direction:"higher",
-        description:"Current metric uses whole-seed final MiCall MAX from conseq_all.csv (no 100× cutoff); historical runs retain covered scores. Local-alignment score across final MiCall MAX sequences and the specified reference panel; match +1, mismatch −1, gap open −2, gap extension −1."},
-      {key:"runtime",label:"MiCall runtime",direction:"lower",
-        description:"Lower in-container MiCall monotonic duration in seconds. All reads and downstream processing must be comparable."}
-    ]]
-  ]);
+  const groups=new Map([["Core measurements",
+    [["alignment","score"],["runtime","seconds"]].map(([key,metric])=>{
+      const info=BenchRanks.definition(metric,catalog,state.run);
+      return {key,label:info.label,direction:info.direction,description:info.description};
+    })]]);
   for(const [key,definition] of Object.entries(catalog)) {
+    const info=BenchRanks.definition(key,catalog,state.run);
     const group=definition.stage||"Other diagnostics";
     if(!groups.has(group))groups.set(group,[]);
-    groups.get(group).push({key,label:BenchRanks.definition(key,catalog,state.run)?.label||definition.label,
-      direction:definition.suggested_direction||"unspecified",
-      description:definition.description||"No definition supplied"});
+    groups.get(group).push({key,label:info.label,direction:info.direction,
+      description:info.description});
   }
   const chosen=new Map([...el("dominanceSubjects").querySelectorAll("input:checked")]
     .map(node=>[node.value,node.closest(".subject-option")

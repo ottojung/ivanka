@@ -491,7 +491,7 @@ def _authorized_supersession(root, receipt, existing, case):
     return True
 
 
-def reconcile_case(cases, case, root, receipt):
+def reconcile_case(cases, case, root, receipt, *, assembler=None):
     """Append a case, or narrowly supersede a preserved infrastructure failure.
 
     Return True only when evidence actually changed. The superseded row is kept
@@ -503,6 +503,14 @@ def reconcile_case(cases, case, root, receipt):
             continue
         if not _authorized_supersession(root, receipt, existing, case):
             from . import px_failed_accounting as failed
+            from . import px_distinct_pilot_failure as distinct
+            if distinct.verify_existing(root, assembler, existing, case, receipt):
+                return False
+            if case.get("outcome") == "failure" and failed.KEY in case:
+                migrated = distinct.preserve(root, assembler, existing, case, receipt)
+                if migrated is not None:
+                    cases[index] = migrated
+                    return True
             return failed.extend(existing, case)
         superseding = dict(case)
         superseding["superseded"] = [json.loads(json.dumps(existing))]
@@ -742,6 +750,11 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             continue
         for case in item.get("cases", []):
             key = (item["id"], case.get("cohort"), case.get("canonical_alias"))
+            from . import px_distinct_pilot_failure as distinct
+            # Historical pilot RAM must not be re-attested by a different
+            # execution of the same alias. Keep that snapshot verbatim.
+            if distinct.is_pilot(case):
+                continue
             normalize_case(case, bound_receipts.get(key))
             timing.normalize_case(case, bound_receipts.get(key))
     for name, receipt in receipts.items():
@@ -753,7 +766,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
         if case is None:
             continue
         cases = assemblers[tool].setdefault("cases", [])
-        if not reconcile_case(cases, case, root, receipt):
+        if not reconcile_case(cases, case, root, receipt, assembler=assemblers[tool]):
             continue
         added.append((tool, case["cohort"], case["canonical_alias"]))
     bindings.verify_unchanged()

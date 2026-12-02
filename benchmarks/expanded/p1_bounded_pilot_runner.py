@@ -1102,6 +1102,8 @@ def verify_operator_slot(slot, *, path=SLOT_AUTH_PATH, wall=None, **bindings):
             raise ValueError(f"slot binding {key} differs from granted slot")
     if record.get("parallel_contract") != bindings.get("parallel_contract"):
         raise ValueError("operator slot parallel resource contract differs")
+    if record.get("calibration_plan_sha256") != bindings.get("calibration_plan_sha256"):
+        raise ValueError("operator slot calibration plan differs")
     return record
 
 
@@ -1114,6 +1116,8 @@ def slot_bindings(manifest, explicit_cases_sha):
             "evidence_root": str(Path(manifest["paths"]["evidence_root"]).resolve())}
     if "parallel_contract" in manifest:
         result["parallel_contract"] = manifest["parallel_contract"]
+    if "calibration" in manifest:
+        result["calibration_plan_sha256"] = manifest["calibration"]["plan_sha256"]
     return result
 
 
@@ -1388,7 +1392,7 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
              limit=MEMORY_BYTES, wall_seconds=WALL_CAP_SECONDS,
              deadline_utc=None, snapshot=None, clock=None, sleep=None,
              audit=None, bind_container=None, stop_cid_fn=None,
-             spawn_timeout=60, physical=False, parallel_request=None):
+             spawn_timeout=60, physical=False, parallel_request=None, calibration_binding=None):
     """Run one bounded case under the shared guard's real-heartbeat lifecycle."""
     case_dir = Path(case_dir)
     destination = Path(destination)
@@ -1472,6 +1476,8 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
         if physical:
             _physical_result(dest, record, image)
         else:
+            if calibration_binding is not None and sha256(case_dir / "manifest.json") != calibration_binding["candidate_manifest_sha256"]:
+                raise ValueError("calibration manifest drift before scoring")
             score_case(case_dir, dest, record, image)
     except GuardExceeded as exc:
         record["error"] = exc.reason
@@ -1502,6 +1508,8 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
     if record.get("status") == "success":
         try:
             verify_case_hashes(case_dir, hashes)
+            if calibration_binding is not None and sha256(case_dir / "manifest.json") != calibration_binding["candidate_manifest_sha256"]:
+                raise ValueError("calibration manifest drift after scoring")
         except Exception as exc:
             record["status"] = "failed"
             record["error"] = f"post_score_input_drift:{exc}"
@@ -1544,6 +1552,8 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
             "heartbeat": "guard_owned_real_emitter",
         },
     }
+    if calibration_binding is not None:
+        row["calibration"] = calibration_binding
     atomic_json(dest / "case.json", row)
     return row
 
@@ -1575,9 +1585,10 @@ def core_request(contract, manifest, case_id):
     from benchmarks.kernel_accounting.profile import ResourceProfile
     # Candidate image and case, not the campaign owner or output directory.
     # The same scientific arm cannot occupy two concurrent core slots.
-    identity = json.dumps([manifest["candidate_source_commit"],
-                           manifest["candidate_image"], case_id],
-                          separators=(",", ":"))
+    identity_parts = [manifest["candidate_source_commit"], manifest["candidate_image"], case_id]
+    if "calibration" in manifest:
+        identity_parts.append(manifest["calibration"]["cases"][case_id]["candidate_sha256"])
+    identity = json.dumps(identity_parts, sort_keys=True, separators=(",", ":"))
     return Request("core:" + hashlib.sha256(identity.encode()).hexdigest(),
                    contract["priority"], ResourceProfile(**contract["profile"]))
 
@@ -1589,6 +1600,17 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     cases_manifest, cases_sha = load_case_manifest()
     image_doc, image_sha = load_image_manifest()
     selected = explicit_cases(cases_manifest)
+    calibration = None
+    calibration_path = getattr(args, "calibration_plan", None)
+    calibration_digest = getattr(args, "calibration_plan_sha256", None)
+    if calibration_path is not None or calibration_digest is not None:
+        if (calibration_path is None or calibration_digest is None or not args.cases
+                or getattr(args, "parallel_priority", None) is None
+                or p1_synthetic_cohort.full_cases(cases_manifest) is None):
+            raise ValueError("calibration requires an explicit parallel request and pinned parent roster")
+        from .calibration_execution import load_plan
+        calibration = load_plan(calibration_path, calibration_digest, args.data, args.cases.split(","))
+        selected = tuple(calibration["cases"])
     requested = tuple(args.cases.split(",")) if args.cases else selected
     if not requested or len(set(requested)) != len(requested):
         raise ValueError("invalid or duplicate explicit case list")
@@ -1727,7 +1749,12 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     }
     if parallel is not None:
         manifest["parallel_contract"] = parallel
-    if "synthetic_cohort" in cases_manifest:
+    if calibration is not None:
+        manifest["calibration"] = calibration
+        manifest["no_full464_rerun"] = True
+        manifest["calibration_no_rival_reuse"] = True
+        manifest["design"]["calibration_cases"] = list(selected)
+    elif "synthetic_cohort" in cases_manifest:
         manifest["design"]["synthetic_cohort"] = list(selected)
     out = Path(args.out)
     if "synthetic_cohort" in cases_manifest and (out.exists() or out.is_symlink()):
@@ -1849,8 +1876,17 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         role_by_id[cid] = "residual"
     for cid in cases_doc["control_cases"]:
         role_by_id[cid] = "control"
+    calibration = manifest.get("calibration")
     synthetic_full = p1_synthetic_cohort.full_cases(cases_doc)
-    if synthetic_full is not None:
+    if calibration is not None:
+        from .calibration_execution import load_plan
+        verified = load_plan(args.calibration_plan, args.calibration_plan_sha256, args.data,
+                             manifest["explicit_case_list"])
+        if verified != calibration:
+            raise ValueError("calibration plan changed after preparation")
+        role_by_id.update({cid: "calibration" for cid in calibration["cases"]})
+        synthetic_full = None
+    elif synthetic_full is not None:
         role_by_id.update({cid: "synthetic" for cid in synthetic_full})
     physical_specs = physical_case_specs(cases_doc)
     for cid in physical_specs:
@@ -1876,6 +1912,13 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
             if "physical_cohort" in cases_doc and set(spec["cases"]) != set(physical_specs):
                 raise ValueError("physical spec roster differs from pinned physical cohort")
             case_dir, hashes = stage_physical_canary(out, case_id, spec)
+        elif calibration is not None:
+            binding = calibration["cases"][case_id]
+            case_dir = Path(calibration["candidate_root"]) / case_id
+            hashes = binding["candidate_sha256"]
+            verify_case_hashes(case_dir, hashes)
+            if sha256(case_dir / "manifest.json") != binding["candidate_manifest_sha256"]:
+                raise ValueError("calibration case manifest changed before spawn")
         else:
             case_dir = Path(args.data) / case_id
             hashes = case_hashes[case_id]
@@ -1893,6 +1936,8 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
             snapshot=snapshot, clock=clock, sleep=sleep, audit=audit,
             bind_container=bind_container, stop_cid_fn=stop_cid_fn,
             physical=physical,
+            calibration_binding=(None if calibration is None else {
+                "plan_sha256": calibration["plan_sha256"], **calibration["cases"][case_id]}),
             parallel_request=(core_request(parallel, manifest, case_id)
                               if parallel is not None else None))
         # A proven profile-setup abort has a planned argv and possibly an
@@ -1921,7 +1966,7 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         completed.append(row)
         print("P1_PILOT_CASE", case_id, role_by_id[case_id],
               row["result"]["status"], row["result"].get("error", ""), flush=True)
-        if synthetic_full is not None:
+        if synthetic_full is not None or calibration is not None:
             # The row is durable before retirement. Unsafe or unverifiable
             # terminal states raise and stop; genuine failed arms stay failed.
             retention = p1_synthetic_cohort.retain_terminal(out / case_id, row, env)
@@ -1947,7 +1992,11 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         and len(completed) == len(manifest["explicit_case_list"]),
         frozen_results_sha256=frozen_hash,
     )
-    if synthetic_full is not None:
+    if calibration is not None:
+        summary["all_attempted"] = len(completed) == len(manifest["explicit_case_list"])
+        summary["calibration_plan_sha256"] = calibration["plan_sha256"]
+        summary["calibration_no_rival_reuse"] = True
+    elif synthetic_full is not None:
         summary["all_attempted"] = len(completed) == len(manifest["explicit_case_list"])
         summary["full_synthetic_roster"] = list(synthetic_full)
     atomic_json(out / "summary.json", summary)
@@ -1976,6 +2025,8 @@ def main(argv=None):
     parser.add_argument("--watchdog-path", type=Path, required=True)
     parser.add_argument("--owner", default=None)
     parser.add_argument("--cases", help="comma-separated explicit case IDs")
+    parser.add_argument("--calibration-plan", type=Path, default=None)
+    parser.add_argument("--calibration-plan-sha256", default=None)
     parser.add_argument("--check", action="store_true",
                         help="read-only preparation; no STOP, lease or spawn")
     parser.add_argument("--parallel-priority", type=int, choices=(0, 1, 2),

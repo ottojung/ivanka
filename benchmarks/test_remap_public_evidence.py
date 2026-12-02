@@ -69,6 +69,15 @@ class PublicEvidenceTests(unittest.TestCase):
             original = copy.deepcopy(data)
             evidence.attach_case_evidence(report, data, groups, manifest, files, paths)
             self.assertEqual(data, original)
+            # Migration adds derived fields to the sample in place. It must
+            # not contaminate the immutable raw case evidence through aliasing.
+            for run in report["runs"]:
+                run["alignment_revision"] = "uncovered_whole_seed_max_v1"
+                arm = run["samples"][0]["diagnostics"][tool]
+                arm.update(covered_alignment_score=9, useful_reconstruction_regret=0.0,
+                           low_coverage_acgt_bases=4)
+                self.assertEqual(len(check_joined_measurements(run, data)[tool]), 1)
+            self.assertEqual(data, original)
             clock.write_text('{"timing_origin":"micall_in_container_monotonic_v1",'
                              '"seconds":3,"exit_code":0}')
             self.assertIsNone(evidence.timing_proof(receipt, plan, paths["H001"]))

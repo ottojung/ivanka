@@ -4,6 +4,7 @@ The receipt, controller plan and original read manifest have been bound by
 the canonical publication loader. Timing additionally requires the retained
 clock bytes and the exact timer source actually mounted by that plan.
 """
+from copy import deepcopy
 from pathlib import Path
 
 from . import px_ram_semantics as ram, px_timing_semantics as timing
@@ -76,7 +77,11 @@ def _case(receipt, plan, plan_path, manifest, files, diagnostics):
     if diagnostics.get(ram.COMPARABLE_KEY) != fields.get(ram.COMPARABLE_KEY):
         raise ValueError("remap RAM evidence disagrees with the published sample")
     result.update(fields)
-    result["diagnostics"] = diagnostics
+    # A subsequent covered/uncovered migration mutates the sample map in
+    # place. The immutable receipt projection must not acquire derived fields.
+    from .uncovered_publication import DIAGNOSTICS, REGRET_DIAGNOSTICS
+    result["diagnostics"] = deepcopy({k: v for k, v in diagnostics.items()
+                                      if k not in DIAGNOSTICS and k not in REGRET_DIAGNOSTICS})
     validate_case_evidence(result, cohort, origin)
     return result
 

@@ -70,8 +70,10 @@ def issue_grant(doc, *, slot, case, out, expires):
     return grant
 
 
-def run_one(a, case, contract):
+def run_one(a, case, contract, *, attempt=0):
     home = a.out / case
+    if attempt:
+        home = home / f"retry-{attempt:04d}"
     home.mkdir(mode=0o700)
     slot = a.owner + "-" + case + "-" + secrets.token_hex(8)
     owner = a.owner + "-" + case
@@ -130,7 +132,76 @@ def run_one(a, case, contract):
             "terminal_utc": time.time(), "evidence_root": str(result)}
 
 
-def run_many(cases, slots, worker):
+def capacity_hint(root):
+    """Advisory only: the real guard still proves every peer and reserves capacity."""
+    budget, _ = resource_pool.read_budget(root)
+    claims = resource_pool._directory(root)
+    count = 0
+    for path in claims.iterdir():
+        try:
+            row = json.loads(path.read_bytes())
+        except FileNotFoundError:
+            continue
+        if row["request"]["priority"] in (0, 1, 2):
+            count += 1
+    return count < budget.core_slots
+
+
+def verified_capacity_refusal(a, case, row):
+    """Only a proven no-spawn capacity refusal can be retried automatically."""
+    if row.get("returncode") != 2 or row.get("status") != "controller_terminal":
+        return None
+    from benchmarks.expanded.calibration_execution import load_plan
+    from benchmarks.expanded.p1_synthetic_readback import prelaunch_refusal
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
+    result = Path(row["evidence_root"])
+    records = [json.loads(line) for line in (result / "results.jsonl").read_text().splitlines() if line.strip()]
+    if len(records) != 1 or records[0]["case_id"] != case:
+        return None
+    receipt = records[0]
+    if receipt.get("result", {}).get("error") != "parallel_capacity_unavailable":
+        return None
+    plan = load_plan(a.calibration_plan, a.calibration_plan_sha256, Path(DEFAULT_DATA), [case])
+    entry = plan["cases"][case]
+    binding = {"plan_sha256": a.calibration_plan_sha256, **entry}
+    if a.calibration_rival is not None:
+        binding["frozen_rival"] = {"tool": a.calibration_rival, "attestation_sha256": a.receipt_sha256}
+    if receipt.get("calibration") != binding:
+        raise ValueError("refused calibration binding differs")
+    return prelaunch_refusal(result, receipt, a.commit, a.image,
+                             Path(plan["candidate_root"]), entry["candidate_sha256"])
+
+
+def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capacity_hint,
+                               refusal=verified_capacity_refusal, sleep=time.sleep,
+                               monotonic=time.monotonic):
+    """Wait for an advisory gap; never reuse a consumed grant or retry a real arm."""
+    deadline = monotonic() + a.admission_wait_seconds
+    history = []
+    attempt = 0
+    while True:
+        while not hint(a.lease_root):
+            if monotonic() >= deadline:
+                return {"case": case, "status": "admission_wait_expired",
+                        "returncode": 2, "deferred_attempts": history}
+            sleep(1)
+        if monotonic() >= deadline:
+            return {"case": case, "status": "admission_wait_expired",
+                    "returncode": 2, "deferred_attempts": history}
+        row = worker(a, case, contract, attempt=attempt)
+        if row.get("returncode") == 0 or not a.armed:
+            return {**row, "deferred_attempts": history}
+        proof = refusal(a, case, row)
+        if not proof:
+            return {**row, "deferred_attempts": history}
+        history.append(proof)
+        if monotonic() >= deadline:
+            return {**row, "deferred_attempts": history}
+        attempt += 1
+        sleep(1)
+
+
+def run_many(cases, slots, worker, *, stop_on_failure=False):
     """Launch a bounded ordered campaign; retain independent controller errors."""
     def attempt(case):
         try:
@@ -140,6 +211,16 @@ def run_many(cases, slots, worker):
             # requests can finish naturally; report this case as unresolved.
             return {"case": case, "status": "controller_error",
                     "error": type(exc).__name__, "returncode": 1}
+    if stop_on_failure:
+        if slots != 1:
+            raise ValueError("stop-on-failure requires one producer")
+        stopped = False
+        for case in cases:
+            row = ({"case": case, "status": "not_launched_after_failure",
+                    "returncode": 2} if stopped else attempt(case))
+            yield row
+            stopped = stopped or row.get("returncode", 0) != 0
+        return
     with ThreadPoolExecutor(max_workers=slots) as pool:
         yield from pool.map(attempt, cases)
 
@@ -163,6 +244,8 @@ def main(argv=None):
     p.add_argument("--calibration-plan", type=Path, default=None)
     p.add_argument("--calibration-plan-sha256", default=None)
     p.add_argument("--calibration-rival", default=None)
+    p.add_argument("--admission-wait-seconds", type=int, default=0,
+                   help="calibration-only bounded capacity waiting and exact no-spawn retries")
     a = p.parse_args(argv)
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", a.owner):
         p.error("safe owner identity required")
@@ -179,6 +262,9 @@ def main(argv=None):
         if (a.calibration_plan is None or a.calibration_rival not in RIVALS
                 or a.receipt_sha256 != ATTESTATION_SHA256):
             p.error("frozen rival requires a pinned calibration-only request")
+    if (not 0 <= a.admission_wait_seconds <= 86400
+            or (a.admission_wait_seconds and (a.calibration_plan is None or not a.armed))):
+        p.error("bounded admission waiting requires an armed calibration request")
     a.parallel_priority = a.priority
     contract = runner.parallel_contract(a)
     budget, _ = resource_pool.read_budget(a.lease_root)
@@ -189,11 +275,17 @@ def main(argv=None):
         "explicit_case_list": cases, "parallel_contract": contract,
         "runner_sha256": a.runner_sha256, "receipt_sha256": a.receipt_sha256,
         "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
-        "calibration_rival": a.calibration_rival})
+        "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds})
     rows = []
     # Every worker gets independent grants and directories. Exact shared-pool
     # admission remains authoritative even if an unrelated core producer races.
-    for row in run_many(cases, budget.core_slots, lambda case: run_one(a, case, contract)):
+    def worker(case):
+        return (run_calibration_with_retry(a, case, contract)
+                if a.admission_wait_seconds else run_one(a, case, contract))
+    # A second calibration campaign competes for existing slots, not more
+    # hardware. Only one waiting producer per retry-enabled campaign.
+    slots = 1 if a.admission_wait_seconds else budget.core_slots
+    for row in run_many(cases, slots, worker, stop_on_failure=bool(a.admission_wait_seconds)):
         rows.append(row)
         print(json.dumps(row, sort_keys=True), flush=True)
     resource_pool._create(a.out / "controller-summary.json", {"controllers": rows})

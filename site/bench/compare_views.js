@@ -48,10 +48,11 @@ const BenchViews = (() => {
         return Number.isSafeInteger(n)&&Number.isSafeInteger(z)&&
           n>0&&z>=0&&z<=n?n-z:null;
       };
+      const copy=(typeof BenchMetricDescriptions!=="undefined"?BenchMetricDescriptions:
+        require("./metric_descriptions.js")).get(track+"_supported_bases");
       rows.push({key:track+"_supported_bases",info:{
         label:label+" supported bases (derived)",unit:"bases",
-        description:"Consensus positions with positive exact read coverage. Repeated sequence positions count separately; this is not distinct sequence or genome completeness.",
-        denominator:"Length minus zero-depth bases for this same coverage track. Missing or inconsistent counts stay unavailable."},
+        description:copy[0],denominator:copy[1]},
         first:supported("first"),second:supported("second")});
     }
     return [...groups].map(([stage,rows])=>({stage,rows}));

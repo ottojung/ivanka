@@ -156,6 +156,37 @@ class FailureDiagnosticArchiveTests(unittest.TestCase):
                 archive.after_parallel_terminal(self.root, arm)
                 fn.assert_not_called()
 
+    def test_sweep_dry_run_then_apply_only_verified_terminal(self):
+        emitted = []
+        def emit(line):
+            emitted.append(json.loads(line))
+        dry = archive.sweep(self.root, apply=False, dead=lambda *_: True, emit=emit)
+        self.assertEqual(dry["admitted"], 1)
+        self.assertTrue(self.table.exists())
+        self.assertEqual(emitted[0]["state"], "planned")
+        done = archive.sweep(self.root, apply=True, dead=lambda *_: True, emit=emit)
+        self.assertEqual(done["admitted"], 1)
+        self.assertFalse(self.table.exists())
+        self.assertEqual(archive.sweep(self.root, emit=emit)["candidates"], 0)
+
+    def test_sweep_refusal_cannot_mutate_or_block_other_candidate(self):
+        # A larger advisory candidate has no valid receipt/launcher binding.
+        other = dict(self.record, alias="PX-H002")
+        p = self.root/"receipts/penguin-synthetic-PX-H002.json"
+        p.write_text(json.dumps(other))
+        directory = self.root/"outputs/penguin-PX-H002"
+        directory.mkdir()
+        bad = directory/self.table.name
+        bad.write_bytes(self.table.read_bytes()*2)
+        emitted = []
+        result = archive.sweep(self.root, limit=1, apply=True, dead=lambda *_: True,
+                               emit=lambda line: emitted.append(json.loads(line)))
+        self.assertEqual(result["admitted"], 1)
+        self.assertEqual(result["refused"], 1)
+        self.assertTrue(bad.exists())
+        self.assertFalse(self.table.exists())
+        self.assertTrue(any(e["state"] == "refused" for e in emitted))
+
     def test_protected_and_symlink_refused(self):
         with self.assertRaises(ValueError):
             archive.archive_one(self.protected, recheck=lambda: None)

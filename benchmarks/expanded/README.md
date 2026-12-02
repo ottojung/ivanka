@@ -696,3 +696,19 @@ conflicting observations. No raw sequences, read names, or paths appear.
 This controls one length-dependent ascertainment difference; it does not
 estimate independent molecules, calibrated allele frequencies, or phase,
 and does not alter the qualification metrics.
+
+### Physical panel versus known truth concordance
+
+`python -m benchmarks.expanded.panel_truth_concordance --help` compares
+the exact physical best-panel local alignment with the known-truth
+local alignment on two pinned covered MAX consensus CSVs. It requires
+one abundant v2 generating truth, the pinned manifest and truth FASTA,
+and the exact panel digest. It reports agreement, inversion, either
+kind of one-sided tie, or a tie in both metrics. An authentic empty
+covered MAX output scores zero; a missing or malformed CSV is refused.
+
+This is a diagnostic only. It neither changes the qualification metric
+nor feeds references to the assembler. It deliberately excludes multiple
+abundant truths, since their length-balanced aggregate is not comparable
+to a best-single-contig proxy. Neither alignment metric guarantees
+global haplotype phase.

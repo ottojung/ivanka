@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from benchmarks.expanded import calibration_execution as cal
 from benchmarks.expanded.reconstructable_calibration import VERSION, fingerprint
@@ -38,3 +39,27 @@ class CalibrationExecutionTests(unittest.TestCase):
             (dest/cal.MATES[0]).write_bytes(b'mutated')
             with self.assertRaises(ValueError):
                 cal.validate_case(base.parent, dest.parent, entry, {parent: old})
+
+    def test_explicit_retry_depth_and_parent_subset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            parents = {f'clonal-s{i:03d}': {} for i in range(464)}
+            name = 'clonal-s000'
+            (root/'plan.json').write_text(json.dumps({
+                'schema': cal.VERSION, 'parent_cohort_sha256': cal.PARENT,
+                'source_registry_sha256': cal.REGISTRY,
+                'rows': [{'id': p, 'parent_sha256': h, 'status': 'calibrate'}
+                         for p, h in parents.items()]}))
+            candidate = root/(name+'-bg240')
+            candidate.mkdir()
+            (candidate/'manifest.json').write_text(json.dumps({'sha256': {}}))
+            base = root/name
+            base.mkdir()
+            (base/'manifest.json').write_text('{}')
+            with patch.object(cal, 'parent_rows', return_value=parents), patch.object(cal, 'validate_case'):
+                plan = cal.create_plan(root, root, depth=240, parent_ids=[name])
+                self.assertEqual([r['case_id'] for r in plan['cases']], [name+'-bg240'])
+                with self.assertRaises(ValueError):
+                    cal.create_plan(root, root, depth=241, parent_ids=[name])
+                with self.assertRaises(ValueError):
+                    cal.create_plan(root, root, depth=240, parent_ids=['unknown-s000'])

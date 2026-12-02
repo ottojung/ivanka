@@ -654,3 +654,18 @@ qualification metric. It does not establish whole-genome phasing, repeat
 copy number, or independence of sequenced molecules. An empty exclusive
 set has undefined median support, not zero support. The output contains
 counts and provenance hashes rather than sequences, names or input paths.
+
+### Local anchored-allele readback (diagnostic only)
+
+`python -m benchmarks.expanded.anchored_allele_support` compares two
+SHA-256-pinned consensus CSVs using the same two pinned original FASTQ mates.
+It selects a unique longest MAX path from each set (reverse-complement copies
+are equivalent; genuinely distinct ties are refused). It discovers differing
+local path lengths between unique collinear exact anchors in both paths.
+The quality threshold applies to every base of the entire directly spanning
+read, and each original paired record contributes at most one category per
+block. The output contains only lengths, offsets, hashes and aggregate counts.
+
+An unspannable or unreported block is not evidence of absence. The diagnostic
+does not infer abundance, global haplotype phase, repeat-copy number, or
+independent molecules, and does not affect any qualification criterion.

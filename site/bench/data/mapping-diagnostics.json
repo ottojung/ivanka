@@ -978,6 +978,14 @@
       "stage": "MiCall assembled contig output",
       "suggested_direction": "lower",
       "unit": "contigs"
+    },
+    "useful_reconstruction_regret": {
+      "denominator": "Fixed 10000-point scale; dimensionless utility gap. Ceiling uses the public roster for each sample.",
+      "description": "Best observed covered utility minus this method's covered utility, where U=(covered alignment points/10000)^5. The ceiling is shared across observed public methods including Ivanka. A low ceiling yields a small deficit; missing scores remain missing. Physical scores use reference-panel points, not known-truth identity.",
+      "label": "Useful reconstruction regret",
+      "stage": "Final MiCall (coverage-filtered)",
+      "suggested_direction": "lower",
+      "unit": "utility gap"
     }
   },
   "note": "No complete seven-arm mapping sample; individual verified diagnostics are in the current runs.",
@@ -1113,7 +1121,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1237,7 +1246,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "fermi-lite": {
@@ -1367,7 +1377,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1491,7 +1502,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "haploflow": {
@@ -1621,7 +1633,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1745,7 +1758,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "idba-ud": {
@@ -1875,7 +1889,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1999,7 +2014,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "iva": {
@@ -2129,7 +2145,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -2253,7 +2270,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "ivanka": {
@@ -2383,7 +2401,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -2507,7 +2526,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "megahit": {
@@ -2637,7 +2657,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -2761,7 +2782,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "micall-remap": {
@@ -2891,7 +2913,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3015,7 +3038,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "minia": {
@@ -3145,7 +3169,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3269,7 +3294,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "penguin": {
@@ -3399,7 +3425,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3523,7 +3550,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "ray": {
@@ -3653,7 +3681,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3777,7 +3806,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "savage-denovo": {
@@ -3907,7 +3937,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4031,7 +4062,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "skesa": {
@@ -4161,7 +4193,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4285,7 +4318,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "soapdenovo2": {
@@ -4415,7 +4449,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4539,7 +4574,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "spades": {
@@ -4669,7 +4705,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4793,7 +4830,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "tadpole": {
@@ -4923,7 +4961,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -5047,7 +5086,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "unicycler": {
@@ -5177,7 +5217,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -5301,7 +5342,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     },
     "velvet": {
@@ -5431,7 +5473,8 @@
         "uncovered_final_acgt_bases",
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
-        "low_coverage_acgt_fraction"
+        "low_coverage_acgt_fraction",
+        "useful_reconstruction_regret"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -5555,7 +5598,8 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
-        "unstitched_contig_count": null
+        "unstitched_contig_count": null,
+        "useful_reconstruction_regret": null
       }
     }
   }

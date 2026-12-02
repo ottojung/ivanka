@@ -317,10 +317,11 @@ REVIEWED_GUARD_DIGESTS = {
 
 # The merged concurrent guard changes the harness, not the frozen assembly
 # or scorer. Bind the resource admission and kernel profile alongside it.
-PARALLEL_GUARD_HEAD = "143452039530ed0e4058397899146cec9c54ee30"
+PARALLEL_GUARD_HEAD = "e8c627a5f37d09ff51ec84e26b51191a91c8d520"
 PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
-    'fail_closed_guard/p1_harness.py': '8b6d6ffb1b25ba88107ac46e251349a3c0948958950ecc75ef02fcf3e148338f',
+    'fail_closed_guard/p1_harness.py': '8eac090d7a36fa0f3f1f6811a305ae9c372472d93a8d6649c332f5ea2802bdbd',
+    'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '504ccec68c983d37c34280c82a68713759d908ad9319905a81c06ab8cbc39ac4',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',

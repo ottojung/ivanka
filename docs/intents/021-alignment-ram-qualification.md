@@ -12,16 +12,23 @@ peak RAM R in bytes (lower is better).
 **Latest founder correction, 2026-12-01 23:25 UTC:** preserve both final
 covered (`conseq.csv`) and uncovered (`conseq_all.csv`) alignment scores.
 Use useful reconstruction regret from **covered** scores for qualification.
-For each sample define U(Q)=(Q/10000)^5 and D_A=max_B U(Q_B)-U(Q_A), where
-B ranges over observed successful arms of the fixed seven-assembler roster,
-including Ivanka. Missing evidence is unavailable, not zero. The physical
+**Founder correction, 2026-12-02 UTC:** for each sample define
+U(Q)=(Q/10000)^5 and D_A=max_{B != A} U(Q_B)-U(Q_A), where B ranges
+over observed successful arms of the fixed seven-assembler roster excluding
+A itself. Negative regret rewards strictly better reconstruction than every
+other observed assembler. Zero is a tie for best; positive is a deficit.
+Missing evidence is unavailable, not zero; fewer than two observed covered
+scores means regret is undefined for every arm. The physical
 scale is a fixed reference-panel point scale, not known-truth identity.
 The initial implementation sets the per-case regret cap to 0.10; this is an
 implementation parameter for founder review, not a separately specified
 founder threshold. Old relative/worst alignment and individual truth floors
 are replaced by this regret cap; preserve per-truth provenance and scoring
-arithmetic. For each rival compare signed differences U(Q_I)-U(Q_A)
-(equivalently D_A-D_I) with strict all-r signed-power dominance.
+arithmetic. For each rival compare actual signed differences D_A-D_I
+with strict all-r signed-power dominance (lower regret is better). The
+leave-one-out ceilings are different for each tool, so do not substitute
+U(Q_I)-U(Q_A). Optimize the signed regret itself without clipping at zero.
+The public benchmark computes the same formula on its own observed roster.
 The RAM rules are unchanged: R_I <= min(R_A)/0.7 AND R_I <= max(R_A),
 and strict Psi(R_A-R_I,r)>0 for all real r>=0, on complete comparable
 seven-tool RAM rows only. No paired evidence is unresolved, not a victory.

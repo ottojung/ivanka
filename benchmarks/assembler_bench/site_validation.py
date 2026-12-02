@@ -79,8 +79,13 @@ def check_mapping_snapshot(site, report):
             if arm != expected:
                 raise ValueError(f"{name}: missing mapping case must be null")
         return
+    sample = next(row for row in run["samples"] if row["alias"] == snapshot["sample_alias"])
     for name, arm in snapshot["tools"].items():
         data = arm.get("values", {})
+        derived = data.get("useful_reconstruction_regret")
+        if derived is not None and derived != sample.get("diagnostics", {}).get(
+                name, {}).get("useful_reconstruction_regret"):
+            raise ValueError("mapping snapshot regret differs from verified case")
         denom = arm.get("denominators", {})
         mapped = denom.get("mapped_primary_records")
         bases = denom.get("mapped_primary_read_bases")
@@ -93,7 +98,8 @@ def check_mapping_snapshot(site, report):
         for key, val in data.items():
             if key not in catalog_keys or (val is not None and (
                     type(val) not in (int, float)
-                    or not math.isfinite(val) or val < 0)):
+                    or not math.isfinite(val)
+                    or (val < 0 and key != "useful_reconstruction_regret"))):
                 raise ValueError(f"{name}: invalid public diagnostic value")
         for key in ("soft_clipped_reads", "soft_clip_events",
                     "soft_clipped_bases", "clipped_read_fraction",

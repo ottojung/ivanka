@@ -174,6 +174,7 @@ def verify_row(root, row, source, image, data, hashes):
 
 def sample_progress(records, resources=None, *, regret=True):
     """Describe the measured subset, never certify the incomplete cohort."""
+    from benchmarks.reconstruction_regret import covered_arm, regrets, summarize_candidate
     counters = {"pass_available_bounds": 0, "fail_available_bounds": 0,
                 "unresolved_all_failed": 0, "unresolved_no_rivals": 0,
                 "unresolved_alignment_unavailable": 0}
@@ -183,7 +184,6 @@ def sample_progress(records, resources=None, *, regret=True):
     for row in attach_resources(records, resources or {}):
         name, arms = row["id"], row["results"]
         if regret:
-            from benchmarks.reconstruction_regret import covered_arm
             arms = {t: covered_arm(a, "synthetic") for t, a in arms.items()}
         candidate = arms.get("ivanka")
         rivals = {tool: arms[tool] for tool in BASELINES
@@ -216,7 +216,9 @@ def sample_progress(records, resources=None, *, regret=True):
         ram_complete += int(measured_ram)
         family = families.setdefault(row["family"], dict.fromkeys(counters, 0))
         family[status] += 1
-        per_case.append({"id": name, "family": row["family"],
+        signed = ({"useful_reconstruction_regret": regrets(
+            {t: a["score"] for t, a in arms.items() if successful(a)})} if regret else {})
+        per_case.append({"id": name, "family": row["family"], **signed,
                          "status": status, "errors": errors,
                          "available_rivals": list(rivals),
                          "complete_ram": measured_ram})
@@ -224,6 +226,7 @@ def sample_progress(records, resources=None, *, regret=True):
             "counts": counters, "complete_ram_rows": ram_complete,
             "paired_observation_counts": pairs, "families": families,
             "cases": per_case,
+            **({"candidate_regret": summarize_candidate(per_case)} if regret else {}),
             "note": "Partial measurements do not establish cohort-wide dominance or qualification."}
 
 
@@ -264,10 +267,10 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
                 control["truth_validation"], control["family"], source, image)
     remaining = sorted(set(known) - set(matrix))
     records = [matrix[n] for n in sorted(matrix)]
+    from benchmarks.reconstruction_regret import METHOD
     summary = {
         "schema": "ivanka.p1.guarded-synthetic-readback.v1",
-        "alignment_revision": "historical_covered" if historical_covered else
-                              "covered_alignment_power5_regret_v1",
+        "alignment_revision": "historical_covered" if historical_covered else METHOD,
         "candidate_source_commit": source, "candidate_image": image,
         "cohort_sha256": PINS["cohort.json"], "frozen_results_sha256": frozen_hash,
         "attempted": len(records), "successful": sum(

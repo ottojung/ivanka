@@ -53,9 +53,9 @@ def validate_sample(sample, tools):
     for tool, values in diagnostics.items():
         if not isinstance(values, dict) or set(values) - set(CATALOG):
             raise ValueError("unknown per-case diagnostic measurement")
-        for val in values.values():
+        for key, val in values.items():
             if (type(val) not in (float, int) or not math.isfinite(val)
-                    or val < 0):
+                    or (val < 0 and key != "useful_reconstruction_regret")):
                 raise ValueError("invalid per-case diagnostic number")
     validate_exact_profiles(sample, tools)
 

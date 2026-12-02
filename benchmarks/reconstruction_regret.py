@@ -1,4 +1,4 @@
-"""Covered final MiCall reconstruction utility and regret (revision 1).
+"""Covered final MiCall reconstruction utility and signed leave-one-out regret (revision 2).
 
 Synthetic score is length-balanced alignment points, not percent identity.
 Physical scores are reference-panel points, not truth similarity. Use a fixed
@@ -7,7 +7,7 @@ regret is consequently a proxy, not a calibrated biological probability.
 """
 import math
 
-METHOD = "covered_alignment_power5_regret_v1"
+METHOD = "covered_alignment_power5_other_regret_v2"
 SCALE = 10000
 POWER = 5
 REGRET_LIMIT = 0.10
@@ -22,17 +22,34 @@ def utility(score):
 
 
 def regrets(scores, *, roster=ROSTER):
-    """Common observed ceiling including Ivanka. Missing stays missing.
+    """Best other observed utility minus this tool's utility.
 
-    The reference roster is explicit. Tools outside it are not scored here;
-    a public all-method comparison passes its own complete roster.
+    Unique winners have negative regret, tied winners have zero regret.
+    With fewer than two observed tools there is no comparison, hence no
+    regret (even for the lone successful tool). Failed/missing arms never
+    contribute zero utility. The public view supplies its own roster.
     """
     values = {tool: utility(score) for tool, score in scores.items()
               if score is not None and tool in roster}
-    ceiling = max((values[t] for t in roster if t in values), default=None)
-    if ceiling is None:
+    if len(values) < 2:
         return {}
-    return {tool: ceiling - value for tool, value in values.items()}
+    return {tool: max(v for other, v in values.items() if other != tool) - value
+            for tool, value in values.items()}
+
+
+def summarize_candidate(per_case):
+    """Descriptive minimization objective on the observed comparable subset.
+
+    Compare candidates only on the same cases and rival evidence. A partial
+    or changing roster must not masquerade as an improvement.
+    """
+    values = [row["useful_reconstruction_regret"]["ivanka"] for row in per_case
+              if "ivanka" in row.get("useful_reconstruction_regret", {})]
+    return {"revision": METHOD, "observed": len(values), "cases": len(per_case),
+            "mean": math.fsum(values)/len(values) if values else None,
+            "negative": sum(v < 0 for v in values),
+            "zero": sum(v == 0 for v in values),
+            "positive": sum(v > 0 for v in values)}
 
 
 def covered_arm(arm, cohort):

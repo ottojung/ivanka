@@ -73,6 +73,14 @@ const BenchRanks = (() => {
     entries.forEach((item,index)=>{item.rank=index+1;});
     return entries;
   }
+  // Signed metrics share a central zero baseline; missing values stay empty.
+  function barGeometry(value,cap,signed=false) {
+    if(!finite(value)||!finite(cap)||cap<=0)return {left:signed?50:0,width:0};
+    const fraction=Math.min(1,Math.abs(value)/cap);
+    if(!signed)return {left:0,width:100*fraction};
+    const width=50*fraction;
+    return {left:value<0?50-width:50,width};
+  }
   function caseRecords(run,snapshot,key) {
     return isCore(key)
       ?run.hxb2_truth_verified||run.cohort==="real"||run.cohort==="combined"
@@ -102,6 +110,6 @@ const BenchRanks = (() => {
         detail:row.detail,unavailable:!available};
     });
   }
-  return {CORE,isCore,definition,measurements,summary,pairs,cases};
+  return {CORE,isCore,definition,measurements,summary,pairs,cases,barGeometry};
 })();
 if(typeof module!=="undefined")module.exports=BenchRanks;

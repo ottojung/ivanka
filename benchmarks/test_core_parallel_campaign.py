@@ -33,6 +33,15 @@ class CampaignTests(unittest.TestCase):
             doc["calibration"] = {"plan_sha256": "c"*64}
             p.write_text(json.dumps(doc))
             self.assertEqual(campaign.check_manifest(p, **kwargs, calibration_sha="c"*64), doc)
+            rival = {"tool": "spades", "attestation_sha256": "d"*64}
+            with self.assertRaises(ValueError):
+                campaign.check_manifest(p, **kwargs, calibration_sha="c"*64, rival=rival)
+            doc["calibration_rival"] = rival
+            p.write_text(json.dumps(doc))
+            self.assertEqual(campaign.check_manifest(p, **kwargs, calibration_sha="c"*64, rival=rival), doc)
+            with self.assertRaises(ValueError):
+                campaign.check_manifest(p, **kwargs, calibration_sha="c"*64)
+            del doc["calibration_rival"]
             del doc["calibration"]
             p.write_text(json.dumps(doc))
             for change in ({"case": "another"}, {"contract": {"priority": 2}},

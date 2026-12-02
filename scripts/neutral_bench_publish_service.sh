@@ -85,7 +85,8 @@ while :; do
     if [ $((now-latest)) -lt 240 ]; then
       echo "NEUTRAL_PAGES_QUIET_WINDOW $(date -u +%FT%TZ)"; exit 0
     fi
-    if [ ! -f "$WEB/site/bench/data/runs.json" ] ||
+    if { [ ! -f "$WEB/site/bench/data/runs.json" ] &&
+         [ ! -f "$WEB/site/bench/data/runs.json.gz" ]; } ||
        [ ! -f "$WEB/site/bench/data/assembler-evidence.json" ]; then
       echo "NEUTRAL_SITE_CONTENT_NOT_DEPLOYED"; exit 3
     fi
@@ -225,7 +226,9 @@ while :; do
       benchmarks.assembler_bench.public_vocabulary --site "$WEB/site/bench" || \
       { echo "NEUTRAL_VOCABULARY_FAILED"; exit 3; }
 
-    git -C "$WEB" add site/bench/data/runs.json \
+    RUN_SNAPSHOT=site/bench/data/runs.json
+    if [ -f "$WEB/$RUN_SNAPSHOT.gz" ]; then RUN_SNAPSHOT="$RUN_SNAPSHOT.gz"; fi
+    git -C "$WEB" add -- "$RUN_SNAPSHOT" \
       site/bench/data/mapping-diagnostics.json \
       site/bench/data/live-fork-attestation.json \
       site/bench/data/resource-policy.json \

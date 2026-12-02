@@ -17,6 +17,10 @@ def row_key(run, row):
 
 
 def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
+    from . import px_distinct_pilot_failure as distinct
+    if distinct.archive_binding(old, {k:v for k,v in expected.items() if k != distinct.KEY},
+                                pilot, pilot_sha, tool):
+        return old
     if old == expected:
         return old
     from .px_failed_accounting import KEY
@@ -73,6 +77,17 @@ def measured_cases(archive, marker, item, report):
             continue
         checked = check_case(old, expected, pilot=pilot, tool=item["id"],
                              pilot_sha=marker.get("previous_pilot_sha256"))
+        from .px_distinct_pilot_failure import KEY as PILOT_FAILURE
+        if PILOT_FAILURE in checked:
+            cohort = "physical" if checked["cohort"] == "real" else checked["cohort"]
+            name = sched.receipt_id(dict(tool_id=item["id"], cohort=cohort,
+                                         alias="PX-" + checked["canonical_alias"]))
+            arm = sched.arm_from_receipt(archive, name)
+            receipt = sched.verify_receipt(archive, arm)
+            proof = checked[PILOT_FAILURE]
+            if (proof["canonical_receipt_sha256"] != sched.sha256_file(sched.receipt_path(archive, arm))
+                    or proof["canonical_run_log_sha256"] != receipt["runner_receipt_sha256"]):
+                raise ValueError("archived canonical failure identity differs")
         # Existing public readings survive verbatim, not reserialized with
         # new diagnostics. Unpublished terminal observations are added.
         indexed[case_key(old)] = checked

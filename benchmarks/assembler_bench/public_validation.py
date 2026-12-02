@@ -80,6 +80,8 @@ def check_evidence(evidence):
             check_version(version)
             old_images.add(previous)
         for case in item.get("cases", []):
+            from . import px_distinct_pilot_failure as distinct
+            distinct.validate(case, item.get("pilot", {}).get("pilot_receipt_sha256"))
             if "failed_attempt_kernel" in case:
                 from .px_failed_accounting import validate
                 validate(case["failed_attempt_kernel"], case.get("outcome"))
@@ -167,6 +169,9 @@ def check_joined_measurements(run, evidence):
                 raise ValueError("joined source pair hash mismatch")
             if item.get("failed_attempt_kernel") != case.get("failed_attempt_kernel"):
                 raise ValueError("joined failed-attempt kernel observation differs")
+            from .px_distinct_pilot_failure import KEY
+            if item.get(KEY) != case.get(KEY):
+                raise ValueError("joined distinct pilot failure differs")
             if ("diagnostics" in case and case["diagnostics"] and
                     {k: v for k, v in sample.get("diagnostics", {}).get(tool, {}).items()
                      if not migrated or k not in DIAGNOSTICS and k not in REGRET_DIAGNOSTICS} != case["diagnostics"]):

@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from types import SimpleNamespace
 
 from scripts import core_parallel_campaign as campaign
 
@@ -61,3 +62,57 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual([r["case"] for r in rows], ["a", "b", "c"])
         self.assertEqual([r["status"] for r in rows],
                          ["controller_terminal", "controller_error", "controller_terminal"])
+
+    def test_calibration_retries_only_proven_capacity_refusals(self):
+        a = SimpleNamespace(admission_wait_seconds=30, lease_root=Path("/unused"), armed=True)
+        now = [0]
+        attempts = []
+        def sleep(seconds):
+            now[0] += seconds
+        def worker(a, case, contract, *, attempt):
+            attempts.append(attempt)
+            return {"case": case, "returncode": 2 if attempt == 0 else 0}
+        result = campaign.run_calibration_with_retry(
+            a, "a", {}, worker=worker, hint=lambda root: now[0] > 0,
+            refusal=lambda *args: {"proof": "no spawn"},
+            sleep=sleep, monotonic=lambda: now[0])
+        self.assertEqual(attempts, [0, 1])
+        self.assertEqual(result["deferred_attempts"], [{"proof": "no spawn"}])
+        attempts.clear()
+        result = campaign.run_calibration_with_retry(
+            a, "a", {}, worker=worker, hint=lambda root: True,
+            refusal=lambda *args: None, sleep=sleep, monotonic=lambda: now[0])
+        self.assertEqual(attempts, [0])
+        self.assertEqual(result["returncode"], 2)
+
+    def test_calibration_wait_expiration_never_spawns(self):
+        a = SimpleNamespace(admission_wait_seconds=2, lease_root=Path("/unused"), armed=True)
+        now = [0]
+        def sleep(seconds):
+            now[0] += seconds
+        def worker(*args, **kwargs):
+            self.fail("must not spawn without capacity hint")
+        result = campaign.run_calibration_with_retry(
+            a, "a", {}, worker=worker, hint=lambda root: False,
+            sleep=sleep, monotonic=lambda: now[0])
+        self.assertEqual(result["status"], "admission_wait_expired")
+
+    def test_wait_expiration_at_capacity_boundary(self):
+        a = SimpleNamespace(admission_wait_seconds=1, lease_root=Path("/unused"), armed=True)
+        now = [0]
+        def sleep(seconds):
+            now[0] += seconds
+        result = campaign.run_calibration_with_retry(
+            a, "a", {}, worker=lambda *a, **k: self.fail("expired"),
+            hint=lambda root: now[0] >= 1, sleep=sleep, monotonic=lambda: now[0])
+        self.assertEqual(result["status"], "admission_wait_expired")
+
+    def test_waiting_producer_stops_after_ambiguous_failure(self):
+        launched = []
+        def worker(case):
+            launched.append(case)
+            return {"case": case, "returncode": 1}
+        rows = list(campaign.run_many(["a", "b", "c"], 1, worker, stop_on_failure=True))
+        self.assertEqual(launched, ["a"])
+        self.assertEqual([row["status"] for row in rows[1:]],
+                         ["not_launched_after_failure", "not_launched_after_failure"])

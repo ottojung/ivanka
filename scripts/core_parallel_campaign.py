@@ -34,7 +34,7 @@ def validated_cases(text):
     return cases
 
 
-def check_manifest(path, *, case, image, commit, owner, contract, grant):
+def check_manifest(path, *, case, image, commit, owner, contract, grant, calibration_sha=None):
     p = Path(path)
     if p.is_symlink() or not p.is_file():
         raise ValueError("missing prepared manifest")
@@ -47,7 +47,8 @@ def check_manifest(path, *, case, image, commit, owner, contract, grant):
             or doc.get("parallel_contract") != contract
             or doc.get("paths", {}).get("slot_auth") != str(grant)
             or doc.get("spawned") is not False
-            or doc.get("truth_used_at_assembly_time") is not False):
+            or doc.get("truth_used_at_assembly_time") is not False
+            or doc.get("calibration", {}).get("plan_sha256") != calibration_sha):
         raise ValueError("prepared core manifest differs from exact request")
     return doc
 
@@ -85,6 +86,11 @@ def run_one(a, case, contract):
             "--lock", str(a.lease_root / ".global-worker.lock"),
             "--lease-root", str(a.lease_root), "--stop", runner.DEFAULT_STOP,
             "--slot", slot]
+    if a.calibration_plan is not None:
+        if sha(a.calibration_plan) != a.calibration_plan_sha256:
+            raise ValueError("pinned calibration plan drift")
+        base += ["--calibration-plan", str(a.calibration_plan),
+                 "--calibration-plan-sha256", a.calibration_plan_sha256]
     check = home / "check"
     result = home / "result"
     with (home / "controller.log").open("x") as log:
@@ -95,7 +101,8 @@ def run_one(a, case, contract):
                     "returncode": preflight.returncode}
         doc = check_manifest(check / "prepared_manifest.json", case=case,
                              image=a.image, commit=a.commit, owner=owner,
-                             contract=contract, grant=grant)
+                             contract=contract, grant=grant,
+                             calibration_sha=a.calibration_plan_sha256)
         if not a.armed:
             return {"case": case, "status": "prepared"}
         if sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256:
@@ -145,6 +152,8 @@ def main(argv=None):
     p.add_argument("--priority", type=int, choices=(0, 1, 2), required=True)
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--armed", action="store_true")
+    p.add_argument("--calibration-plan", type=Path, default=None)
+    p.add_argument("--calibration-plan-sha256", default=None)
     a = p.parse_args(argv)
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", a.owner):
         p.error("safe owner identity required")
@@ -153,6 +162,9 @@ def main(argv=None):
         p.error("exact immutable source and image required")
     if sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256:
         p.error("exact launcher and receipt hash required")
+    if ((a.calibration_plan is None) != (a.calibration_plan_sha256 is None)
+            or (a.calibration_plan is not None and sha(a.calibration_plan) != a.calibration_plan_sha256)):
+        p.error("exact calibration plan and digest required")
     a.parallel_priority = a.priority
     contract = runner.parallel_contract(a)
     budget, _ = resource_pool.read_budget(a.lease_root)
@@ -162,7 +174,7 @@ def main(argv=None):
         "candidate_source_commit": a.commit, "candidate_image": a.image,
         "explicit_case_list": cases, "parallel_contract": contract,
         "runner_sha256": a.runner_sha256, "receipt_sha256": a.receipt_sha256,
-        "armed": a.armed})
+        "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256})
     rows = []
     # Every worker gets independent grants and directories. Exact shared-pool
     # admission remains authoritative even if an unrelated core producer races.

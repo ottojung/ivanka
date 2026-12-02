@@ -28,6 +28,13 @@ class CampaignTests(unittest.TestCase):
             kwargs = dict(case="case", image="b"*64, commit="a"*40,
                           owner="owner", contract=contract, grant=grant)
             self.assertEqual(campaign.check_manifest(p, **kwargs), doc)
+            with self.assertRaises(ValueError):
+                campaign.check_manifest(p, **kwargs, calibration_sha="c"*64)
+            doc["calibration"] = {"plan_sha256": "c"*64}
+            p.write_text(json.dumps(doc))
+            self.assertEqual(campaign.check_manifest(p, **kwargs, calibration_sha="c"*64), doc)
+            del doc["calibration"]
+            p.write_text(json.dumps(doc))
             for change in ({"case": "another"}, {"contract": {"priority": 2}},
                            {"grant": Path(tmp) / "foreign"}):
                 with self.assertRaises(ValueError):

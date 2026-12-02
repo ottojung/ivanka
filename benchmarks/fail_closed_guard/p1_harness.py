@@ -485,7 +485,11 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         # The controller heartbeat was published before the lease existed and
         # is refreshed on every bind-wait/watch sample. Watchdog readiness and
         # required under this lock before the emit.
-        stopper = stop_cid or (lambda c: teardown.stop_cid(env, c))
+        # The independent watchdog may already have removed this exact CID.
+        # Listing absence alone is not a valid teardown proof in that race.
+        # Use the same authoritative inspect-based idempotent stop as the
+        # observer, without ever accepting an unrelated inspect error.
+        stopper = stop_cid or (lambda c: teardown.stop_verified_cid(env, c))
         try:
             extra = ({} if parallel_request is None else
                      {"resource_profile": parallel_request.profile})

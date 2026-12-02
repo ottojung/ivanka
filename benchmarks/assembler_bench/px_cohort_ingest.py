@@ -87,16 +87,34 @@ class _PhysicalBindings:
         self.files = {}
         self.pairs = {}
 
-    def _hash(self, path):
+    @staticmethod
+    def _stable_content_identity(identity):
+        # Hard-link creation/removal changes ctime, not the inode, size or
+        # mtime. Never accept ctime drift by metadata alone: rehash the bytes.
+        return identity[:-1]
+
+    def _hash(self, path, *, expected=None, original=None):
         import os
-        with path.open("rb") as stream:
-            before = _file_identity(os.fstat(stream.fileno()))
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            after = _file_identity(os.fstat(stream.fileno()))
-        if before != after or before != _file_identity(path.stat()):
-            raise ValueError("PX original input changed while hashing")
-        self.files[path] = before
-        return digest
+        for _ in range(3):
+            if path.is_symlink():
+                raise ValueError("PX original input is a symlink")
+            with path.open("rb") as stream:
+                before = _file_identity(os.fstat(stream.fileno()))
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                after = _file_identity(os.fstat(stream.fileno()))
+            current = _file_identity(path.stat())
+            stable = self._stable_content_identity
+            if (stable(before) != stable(after) or stable(before) != stable(current)
+                    or (original is not None and stable(before) != stable(original))
+                    or (expected is not None and digest != expected)
+                    or path.is_symlink()):
+                raise ValueError("PX original input changed while hashing")
+            if before == after == current:
+                self.files[path] = (current, digest)
+                return digest
+            # A ctime-only change during the hash is not a valid observation.
+            # Retry a fresh hash, bounded; no scientific digest can be reused.
+        raise ValueError("PX original input did not stabilize while hashing")
 
     def bind(self, receipt, match):
         if match.group(1) != "R":
@@ -130,14 +148,29 @@ class _PhysicalBindings:
         if self.aliases is None:
             return
         try:
-            unchanged = self.manifest_id == _file_identity(self.manifest.stat())
-            unchanged = unchanged and all(
-                identity == _file_identity(path.stat())
-                for path, identity in self.files.items())
-        except OSError as exc:
+            for _ in range(3):
+                if self.manifest_id != _file_identity(self.manifest.stat()):
+                    break
+                changed = []
+                for path, (identity, digest) in self.files.items():
+                    current = _file_identity(path.stat())
+                    if path.is_symlink():
+                        raise ValueError("PX original input is a symlink")
+                    if current == identity:
+                        continue
+                    if self._stable_content_identity(current) != self._stable_content_identity(identity):
+                        raise ValueError("PX original input content identity changed")
+                    changed.append((path, identity, digest))
+                if not changed:
+                    return
+                for path, identity, digest in changed:
+                    # Only metadata-only drift with an independently repeated
+                    # identical digest can be reconciled. Recheck the entire
+                    # snapshot after revalidation, not just the changed file.
+                    self._hash(path, expected=digest, original=identity)
+        except (OSError, ValueError) as exc:
             raise ValueError("PX original input identity changed during ingest") from exc
-        if not unchanged:
-            raise ValueError("PX original input identity changed during ingest")
+        raise ValueError("PX original input identity changed during ingest")
 
 
 def _physical_alias(receipt, real_data, match, bindings=None):

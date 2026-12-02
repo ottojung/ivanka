@@ -72,7 +72,11 @@ def validate_case(parent_root, candidate_root, entry, parents):
     return folder, hashes
 
 
-def create_plan(parent_root, candidate_root):
+def create_plan(parent_root, candidate_root, *, depth=DEPTHS[0], parent_ids=None):
+    if depth not in DEPTHS:
+        raise ValueError("not a predeclared calibration depth")
+    if parent_ids is not None and (not parent_ids or len(set(parent_ids)) != len(parent_ids)):
+        raise ValueError("explicit nonempty unique calibration parents required")
     parent_root, candidate_root = parent_root.resolve(), candidate_root.resolve()
     parents = parent_rows(parent_root)
     source = candidate_root / "plan.json"
@@ -85,10 +89,9 @@ def create_plan(parent_root, candidate_root):
     for r in audit["rows"]:
         if r["parent_sha256"] != parents[r["id"]]:
             raise ValueError("calibration audit parent differs")
-        if r["status"] != "calibrate":
+        if r["status"] != "calibrate" or (parent_ids is not None and r["id"] not in parent_ids):
             continue
         parent = r["id"]
-        depth = DEPTHS[0]
         case = f"{parent}-bg{depth}"
         candidate = candidate_root / case / "manifest.json"
         row = {"case_id": case, "parent_id": parent, "background_target_x": depth,
@@ -97,8 +100,8 @@ def create_plan(parent_root, candidate_root):
                "candidate_manifest_sha256": fingerprint(candidate)}
         validate_case(parent_root, candidate_root, row, parents)
         rows.append(row)
-    if not rows:
-        raise ValueError("no calibration candidates")
+    if not rows or (parent_ids is not None and {r["parent_id"] for r in rows} != set(parent_ids)):
+        raise ValueError("missing or ineligible calibration parents")
     return {"schema": SCHEMA, "source_audit_sha256": fingerprint(source),
             "parent_cohort_sha256": PARENT, "source_registry_sha256": REGISTRY,
             "candidate_root": str(candidate_root), "cases": rows}
@@ -144,8 +147,11 @@ def main():
     p.add_argument("--parent", type=Path, required=True)
     p.add_argument("--candidates", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--depth", type=int, choices=DEPTHS, default=DEPTHS[0])
+    p.add_argument("--parents", help="comma-separated explicit parent IDs")
     a = p.parse_args()
-    plan = create_plan(a.parent, a.candidates)
+    plan = create_plan(a.parent, a.candidates, depth=a.depth,
+                       parent_ids=a.parents.split(",") if a.parents else None)
     with a.out.open("x") as f:
         json.dump(plan, f, sort_keys=True, indent=2)
         f.write("\n")

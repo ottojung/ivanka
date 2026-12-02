@@ -34,7 +34,13 @@ for(const key of ['score','seconds','historical_score','exact_coverage_supported
 assert.match(ranks.definition('covered_alignment_score',catalog,run).description,/100-read/);
 assert.match(ranks.definition('score',catalog,run).description,/one read/);
 assert.match(ranks.definition('score',catalog,{}).description,/archived/);
-assert.match(copy.get('useful_reconstruction_regret')[0],/10,000/);
+const regret=copy.get('useful_reconstruction_regret');
+assert.match(regret[0],/10,000/);
+assert.match(regret[0],/best OTHER measured assembler/);
+assert.match(regret[0],/Negative means uniquely best/);
+assert.match(regret[0],/positive means behind/);
+assert.match(regret[1],/B ≠ A/);
+assert.match(regret[1],/fewer than two methods/);
 assert.match(copy.get('exact_coverage_overlapped_mean')[0],/70 bases at each end/);
 assert.equal(ranks.definition('unknown',catalog,run),null);
 """

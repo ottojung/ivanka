@@ -10,6 +10,7 @@ Never compress live or ambiguous attempts or change scientific outcomes.
 import argparse
 import hashlib
 import json
+import logging
 from pathlib import Path
 
 from benchmarks import compressed_tables as codec
@@ -67,11 +68,17 @@ def archive_one(path, *, recheck):
     if path.name not in TABLES or path.resolve() != path or not path.is_file():
         raise ValueError("not a regular allowlisted unstitched diagnostic")
     plain_bytes = path.stat().st_blocks * 512
-    original = codec.logical_digest(path)
     frame, meta = (path.with_name(path.name + suffix)
                    for suffix in (codec.ZST_SUFFIX, codec.META_SUFFIX))
-    if frame.exists() or frame.is_symlink() or meta.exists() or meta.is_symlink():
-        raise ValueError("existing compression pair requires separate review")
+    # A crash after installing the frame and proof but before removing the
+    # original is recoverable only when both regular variants read back
+    # identically. A partial pair is ambiguous and remains untouched.
+    for variant in (frame, meta):
+        if variant.is_symlink() or (variant.exists() and not variant.is_file()):
+            raise ValueError("unsafe compression variant")
+    if frame.exists() != meta.exists():
+        raise ValueError("incomplete compression pair requires separate review")
+    original = codec.logical_digest(path)
     codec.compress_table(path, keep_plain=True)
     if codec.logical_digest(path) != original:
         raise ValueError("compressed logical bytes differ")
@@ -115,21 +122,25 @@ def run(root, names, *, apply=False, emit=print, dead=_observed_dead):
                     archive_receipt(root, receipt_path, apply=apply, emit=emit, dead=dead)
 
 
+def candidates(output):
+    return sorted(p for p in output.iterdir()
+                  if p.name in TABLES and p.is_file()
+                  and not p.is_symlink()
+                  and p.stat().st_blocks*512 >= MIN_BYTES)
+
+
 def archive_receipt(root, receipt_path, *, apply, emit, dead):
     # Caller owns both the per-arm lock and shared worker barrier.
     output, identity = bind(root, receipt_path, proof._reports(root),
                             proof._leases(root), dead)
-    candidates = sorted(p for p in output.iterdir()
-                        if p.name in TABLES and p.is_file()
-                        and not p.is_symlink()
-                        and p.stat().st_blocks*512 >= MIN_BYTES)
+    tables = candidates(output)
 
     def recheck():
         # Fresh identity and absence after compression, before unlink.
         if bind(root, receipt_path, proof._reports(root), proof._leases(root), dead) != (output, identity):
             raise ValueError("terminal evidence changed during compression")
 
-    for path in candidates:
+    for path in tables:
         entry = {"schema": SCHEMA, "receipt": receipt_path.name,
                  "identity": identity, "name": path.name,
                  "allocated_before": path.stat().st_blocks*512}
@@ -137,6 +148,32 @@ def archive_receipt(root, receipt_path, *, apply, emit, dead):
         if apply:
             emit(json.dumps({**entry, **archive_one(path, recheck=recheck)},
                             sort_keys=True))
+
+
+def after_parallel_terminal(root, arm):
+    """Best-effort maintenance; caller owns the exact arm lock and barrier.
+
+    Run only after the guarded launcher returned and published its receipt.
+    Bind independently before touching any file. A deferred archival is not
+    an execution failure, and never changes the terminal receipt.
+    """
+    root = Path(root).resolve()
+    try:
+        receipt = sched.verify_receipt(root, arm)
+        if (not receipt or receipt.get("outcome") != "failure"
+                or receipt.get("failure_reason") in sched.INFRASTRUCTURE_FAILURE_REASONS):
+            return
+        output = arm_output_dir(root, arm)
+        if output.resolve() != output or not output.is_dir() or not candidates(output):
+            return
+        archive_receipt(root, sched.receipt_path(root, arm), apply=True,
+                        emit=lambda line: logging.info("PX failure archive %s", line),
+                        dead=_observed_dead)
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, codec.TableError) as exc:
+        # Never let post-terminal compression refusal alter the measured
+        # outcome or stop unrelated workers. The explicit maintenance CLI
+        # can recheck a later safe boundary using the preserved original.
+        logging.warning("PX failure archive deferred %s: %s", sched.receipt_id(arm), exc)
 
 
 def main():

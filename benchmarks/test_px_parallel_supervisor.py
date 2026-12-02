@@ -13,6 +13,12 @@ from fail_closed_guard import resource_pool
 
 class SupervisorTests(unittest.TestCase):
     def test_dispatch_concurrent_drain_and_checkpoint(self):
+        self._check_drain(False)
+
+    def test_existing_boundary_drains_and_checkpoints(self):
+        self._check_drain(True)
+
+    def _check_drain(self, claim):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "state").mkdir()
@@ -39,7 +45,10 @@ class SupervisorTests(unittest.TestCase):
                 self.assertEqual(kwargs["parallel_request"].profile.threads, 10)
                 if n <= 3:
                     entered.wait()
-                    supervisor._stopped.return_value = True
+                    if claim:
+                        (root / "P1_BOUNDARY_CLAIM").touch()
+                    else:
+                        supervisor._stopped.return_value = True
                 completed.append(sched.receipt_id(arm))
 
             supervisor._run_arm.side_effect = run
@@ -103,3 +112,20 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(result["completed"], [])
             self.assertEqual(supervisor._run_arm.call_count, 1)
             checkpoint.assert_not_called()
+
+    def test_existing_boundary_refuses_new_work_before_plan_or_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4_000_000_000))
+            (root / "P1_BOUNDARY_CLAIM").touch()
+            supervisor = MagicMock()
+            supervisor.root = root
+            supervisor._stopped.return_value = False
+            with patch.object(sched, "build_plan") as plan:
+                result = parallel.start_parallel(supervisor)
+            self.assertEqual(result["status"], "stopped")
+            plan.assert_not_called()
+            with patch.object(sched, "verify_receipt") as verify:
+                with self.assertRaises(parallel.Deferred):
+                    parallel.execute_arm(supervisor, {}, {}, None, "pin")
+                verify.assert_not_called()

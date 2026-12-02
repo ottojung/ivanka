@@ -212,7 +212,27 @@ def _latest_active(rows):
     return active
 
 
-def _bound_report(root, prior, reports, leases):
+def _rss_stop_report(prior, report, cid):
+    """Recognize only an attested RSS stop with its own exact teardown."""
+    from .px_ram_semantics import stop_observation
+    from fail_closed_guard.teardown import valid_proof
+
+    if (prior.get("failure_reason") != "observed_rss_limit"
+            or report.get("status") != "failed"
+            or report.get("resource_evidence_reason") != "observed_rss_limit"):
+        return False
+    try:
+        observation = stop_observation(prior).get("resource_stop_observation")
+    except ValueError:
+        return False
+    guard = report.get("guard_result")
+    return (bool(observation)
+            and report.get("resource_stop_observation") == observation
+            and isinstance(guard, dict) and guard.get("cid") == cid
+            and valid_proof(guard.get("teardown"), cid))
+
+
+def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False):
     digest = prior.get("runner_receipt_sha256")
     if not isinstance(digest, str) or not sched.SHA256.fullmatch(digest):
         raise ValueError("missing launcher log digest")
@@ -229,7 +249,9 @@ def _bound_report(root, prior, reports, leases):
     if reason == "disk_limit":
         reason = "disk_stop"
     if (report.get("tool") != prior["tool_id"] or report.get("mode") != "pilot"
-            or report.get("status") != "killed" or reason != expected_reason
+            or (report.get("status") != "killed"
+                and not (allow_rss_stop and _rss_stop_report(prior, report, cid)))
+            or reason != expected_reason
             or not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)
             or "pilot_cleanup_error" in report
             or not _absence(report.get("pilot_cleanup"), cid)):

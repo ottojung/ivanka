@@ -49,7 +49,7 @@ def bind(root, receipt_path, reports, leases, dead):
     if (output / "scratch").exists() or (output / "scratch").is_symlink():
         raise ValueError("scratch has not been retired")
     seal = output / "terminal_evidence.json"
-    cid, binding = proof._bound_report(root, record, reports, leases)
+    cid, binding = proof._bound_report(root, record, reports, leases, allow_rss_stop=True)
     source = {"receipt": digest(receipt_path),
               "launcher_log": record["runner_receipt_sha256"],
               "launcher_container_id": cid}

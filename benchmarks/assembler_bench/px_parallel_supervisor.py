@@ -83,9 +83,11 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                 # The guarded runner has returned, including Slot.__exit__.
                 # Still own the per-arm lock and shared barrier. This
                 # maintenance path independently refuses outstanding claims.
-                if arm["tool_id"] != sched.REMAP_TOOL_ID:
+                if arm["tool_id"] == sched.REMAP_TOOL_ID:
+                    from .remap_preliminary_archive import after_parallel_terminal
+                else:
                     from .px_failure_diagnostic_archive import after_parallel_terminal
-                    after_parallel_terminal(root, arm)
+                after_parallel_terminal(root, arm)
                 return "finished"
     except GuardExceeded as exc:
         if exc.reason in PRELAUNCH:

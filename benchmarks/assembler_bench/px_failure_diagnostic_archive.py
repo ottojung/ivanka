@@ -65,10 +65,11 @@ def bind(root, receipt_path, reports, leases, dead):
                     "cid": cid, **binding}
 
 
-def archive_one(path, *, recheck):
+def archive_one(path, *, recheck, allowed=TABLES):
     """Verify complete logical readback and actual shrink before unlinking."""
-    if path.name not in TABLES or path.resolve() != path or not path.is_file():
-        raise ValueError("not a regular allowlisted unstitched diagnostic")
+    if (path.name not in allowed or path.name not in codec.COMPRESSIBLE_TABLES
+            or path.resolve() != path or not path.is_file()):
+        raise ValueError("not a regular allowlisted diagnostic")
     plain_bytes = path.stat().st_blocks * 512
     frame, meta = (path.with_name(path.name + suffix)
                    for suffix in (codec.ZST_SUFFIX, codec.META_SUFFIX))

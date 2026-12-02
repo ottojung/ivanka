@@ -69,6 +69,9 @@ COMPRESSIBLE_TABLES = frozenset({
     "nuc_details.csv",
     "scratch_amino.csv",
     "scratch_nuc.csv",
+    # Remap preliminary read-mapping table; only an exact terminal remap
+    # archive with released lease and sealed final output may retire it.
+    "prelim.csv",
     # Non-receipt-bound unstitched diagnostics. These are read-level /
     # per-position tables that no sealed receipt pins by SHA-256, no reader
     # opens through a hardcoded plain path, and none is a consensus, contig or

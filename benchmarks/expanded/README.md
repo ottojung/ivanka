@@ -669,3 +669,16 @@ block. The output contains only lengths, offsets, hashes and aggregate counts.
 An unspannable or unreported block is not evidence of absence. The diagnostic
 does not infer abundance, global haplotype phase, repeat-copy number, or
 independent molecules, and does not affect any qualification criterion.
+
+### Paired path geometry (diagnostic only)
+
+`python -m benchmarks.expanded.paired_path_geometry` takes the same four
+explicit SHA-256-pinned files as the anchored-allele readback. It compares
+unique longest MAX paths using two non-overlapping exact quality-qualified
+anchors per mate, requiring every unique hit to agree on orientation and
+offset. It distinguishes unresolved, overhang, same-strand, outward and
+inward-facing projected geometry. For the same inward-facing pair on both
+paths, it reports span differences and empirical span distributions, including
+large shifts. The distribution of agreeing spans is descriptive, not a
+calibrated insert-size model. No reference, sequence, raw read ID, or patient
+path is emitted. This is not a full aligner or evidence of full haplotype phase.

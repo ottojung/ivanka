@@ -284,6 +284,17 @@ def _join_scores(run, assemblers, joined):
                                          "an existing value")
                 else:
                     sample.setdefault("seconds", {})[tool] = float(runtime)
+            from . import px_distinct_pilot_failure as distinct
+            if distinct.KEY in case:
+                distinct.validate(case, item.get("pilot", {}).get("pilot_receipt_sha256"))
+                snapshot = case[distinct.KEY]
+                if prior_proof and not (prior_proof.get(distinct.KEY) == snapshot
+                        or prior_proof.get("run_receipt_sha256") == snapshot["case"]["run_receipt_sha256"]):
+                    raise ValueError("distinct pilot failure cannot replace unrelated evidence")
+                # Both observations are failures. Old diagnostic fields must
+                # not survive as though the new execution measured them.
+                sample.setdefault("measurement_evidence", {}).pop(tool, None)
+                sample.setdefault("diagnostics", {}).pop(tool, None)
             evidence_row = sample.setdefault("measurement_evidence", {}).setdefault(tool, {
                 key: case[key] for key in (
                     "canonical_alias", "canonical_manifest_sha256",
@@ -338,7 +349,7 @@ def _join_scores(run, assemblers, joined):
                         "method", "scorer_source_sha256", "source_commit",
                         "adapter_commit", "image_sha256", "outcome",
                         "failure_reason", "attempt", "superseded",
-                        "failed_attempt_kernel",
+                        "failed_attempt_kernel", distinct.KEY,
                         "retry_authorization_sha256", timing.RUNTIME_KEY,
                         "measurement_origin", "recovery_record_sha256",
                         "original_receipt_sha256", "prior_attempt_receipts",

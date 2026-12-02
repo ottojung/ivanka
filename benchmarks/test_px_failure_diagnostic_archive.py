@@ -115,3 +115,48 @@ class FailureDiagnosticArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             archive.archive_one(target, recheck=lambda: None)
         self.assertTrue(self.table.exists())
+
+
+class ResourceStopProofTests(unittest.TestCase):
+    def test_exact_resource_stop_and_legacy_scope(self):
+        import hashlib
+        from assembler_bench import px_attempt_retention as proof
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            cid = "1"*64
+            log = root/"run-example.log"
+            log.write_bytes(b"terminal launcher log")
+            digest = hashlib.sha256(log.read_bytes()).hexdigest()
+            obs = dict(method="host_micall_tree_sampled_rss_v1",
+                       rss_bytes=3700000000, limit_bytes=4000000000,
+                       soft_trip_bytes=3700000000, event_sha256="2"*64)
+            record = dict(tool_id="penguin", outcome="failure",
+                          failure_reason="observed_rss_limit",
+                          resource_stop_observation=obs,
+                          runner_receipt_sha256=digest)
+            absence = dict(pilot_container_id=cid, fresh_absence_check=True)
+            report = dict(tool="penguin", mode="pilot", status="failed",
+                          reason="observed_rss_limit", bound_cid=cid,
+                          resource_evidence_reason="observed_rss_limit",
+                          resource_stop_observation=obs, pilot_cleanup=absence,
+                          guard_result=dict(cid=cid, teardown=dict(
+                              cid=cid, container_removed=True, fresh_absence_check=True)))
+            path = log.with_suffix(".json")
+            path.write_text(json.dumps(report))
+            active = dict(state="active", owner="example", cid=cid)
+            release = dict(state="released", owner="example", cid=cid, proof=absence)
+            leases = {"example": [("active", active), ("released", release)]}
+            reports = {digest: [(path, report)]}
+            with self.assertRaisesRegex(ValueError, "terminal CID"):
+                proof._bound_report(root, record, reports, leases)
+            self.assertEqual(proof._bound_report(root, record, reports, leases,
+                                                 allow_rss_stop=True)[0], cid)
+            for key in ("resource_evidence_reason", "resource_stop_observation", "guard_result"):
+                bad = dict(report)
+                bad.pop(key)
+                with self.assertRaisesRegex(ValueError, "terminal CID"):
+                    proof._bound_report(root, record, {digest: [(path, bad)]},
+                                        leases, allow_rss_stop=True)
+            with self.assertRaisesRegex(ValueError, "not released"):
+                proof._bound_report(root, record, reports, {"example": [("active", active)]},
+                                    allow_rss_stop=True)

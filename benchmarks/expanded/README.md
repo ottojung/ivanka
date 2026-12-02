@@ -682,3 +682,17 @@ paths, it reports span differences and empirical span distributions, including
 large shifts. The distribution of agreeing spans is descriptive, not a
 calibrated insert-size model. No reference, sequence, raw read ID, or patient
 path is emitted. This is not a full aligner or evidence of full haplotype phase.
+
+### Anchored length spectrum (diagnostic only)
+
+`python -m benchmarks.expanded.anchored_length_spectrum --help` describes
+a complementary direct-span diagnostic with the same four pinned inputs.
+It enumerates all observed interior lengths between the shared unique
+collinear flanks, not merely exact matches to the proposed paths. A second
+stratum requires sufficient sequenced length in the actual sequencing
+direction to observe either candidate length. The report separates pair
+counts, distinct observed sequence-pair signatures, and ambiguous or
+conflicting observations. No raw sequences, read names, or paths appear.
+This controls one length-dependent ascertainment difference; it does not
+estimate independent molecules, calibrated allele frequencies, or phase,
+and does not alter the qualification metrics.

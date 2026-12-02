@@ -29,6 +29,7 @@ class SupervisorTests(unittest.TestCase):
             supervisor._stopped.return_value = False
             entered = threading.Barrier(3, timeout=3)
             calls = []
+            archived = []
             lock = threading.Lock()
 
             def run(arm, _plan, completed, **kwargs):
@@ -42,7 +43,25 @@ class SupervisorTests(unittest.TestCase):
                 completed.append(sched.receipt_id(arm))
 
             supervisor._run_arm.side_effect = run
-            with patch.object(parallel.sup.terminal_recovery, "consume_records"), \
+
+            def maintain(base, arm):
+                import hashlib
+                from fail_closed_guard.errors import GuardExceeded
+                key = parallel.request_key(arm)
+                arm_lock = base / "state" / "parallel-arm-locks" / (
+                    hashlib.sha256(key.encode()).hexdigest() + ".lock")
+                with self.assertRaises(GuardExceeded):
+                    with resource_pool.locked(arm_lock, blocking=False):
+                        self.fail("arm lock released prematurely")
+                with self.assertRaises(GuardExceeded):
+                    with resource_pool.locked(base / ".global-worker.lock", blocking=False):
+                        self.fail("shared barrier released prematurely")
+                archived.append(arm["alias"])
+
+            from assembler_bench import px_failure_diagnostic_archive
+            with patch.object(px_failure_diagnostic_archive, "after_parallel_terminal",
+                              side_effect=maintain), \
+                 patch.object(parallel.sup.terminal_recovery, "consume_records"), \
                  patch.object(parallel.sup, "eligibility_fingerprint", return_value="pin"), \
                  patch.object(sched, "build_plan", return_value=plan), \
                  patch.object(sched, "resume", return_value=arms), \
@@ -53,6 +72,7 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(result["status"], "stopped")
             self.assertEqual(len(calls), 3)
             self.assertEqual(len(set(calls)), 3)
+            self.assertCountEqual(archived, calls)
             self.assertEqual(len(result["completed"]), 3)
             self.assertEqual(result["remaining"], 2)
             self.assertEqual(len(checkpoint.call_args.args[2]), 3)

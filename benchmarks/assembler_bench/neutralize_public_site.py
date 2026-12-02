@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import exploratory_policy
+from . import exploratory_policy, run_storage
 from .adapter_branch_refs import adapter_provenance
 from .current_inputs import PANEL, PHYSICAL_MANIFEST
 from .current_validation_v2 import V6_COHORT_SHA
@@ -29,11 +29,16 @@ SCORES = {"physical": PHYSICAL_SCORE, "synthetic": SYNTHETIC_SCORE}
 
 
 def _read(name):
+    if name==run_storage.PLAIN:
+        return run_storage.read(SITE)
     return json.loads((SITE / "data" / name).read_text())
 
 
 def _write(name, document):
     assert_clean_object(document)
+    if name==run_storage.PLAIN:
+        run_storage.write_bytes(SITE,(json.dumps(document,sort_keys=True,separators=(",",":"))+"\n").encode())
+        return
     (SITE / "data" / name).write_text(
         json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n")
 

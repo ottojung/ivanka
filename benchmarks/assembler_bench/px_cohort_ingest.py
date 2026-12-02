@@ -823,9 +823,10 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
             identity_evidence=None):
     """Atomically update evidence and runs.json after full-site validation."""
     from .site_build import validate_public_site
+    from . import run_storage
     site = Path(site)
     evidence = _load(site / "data/assembler-evidence.json")
-    report = _load(site / "data/runs.json")
+    report = run_storage.read(site)
     updated, merged, added, joined = ingest(
         report, evidence, root, real_data, registry_path, handoff_dir)
     validate_publication(merged, updated)
@@ -844,9 +845,9 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
         (staged / "data/assembler-evidence.json").write_text(
             json.dumps(updated, sort_keys=True,
                        separators=(",", ":")) + "\n")
-        (staged / "data/runs.json").write_text(
-            json.dumps(merged, sort_keys=True, separators=(",", ":")) + "\n")
-        assets = ["assembler-evidence.json", "runs.json"]
+        run_storage.write_bytes(staged, (
+            json.dumps(merged, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        assets = ["assembler-evidence.json"]
         if identity_evidence:
             if not registry_path:
                 raise ValueError("identity import needs the pinned registry")
@@ -858,6 +859,7 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
         validate_public_site(staged)
         for name in assets:
             _replace_changed_json(staged / "data" / name, site / "data" / name)
+        run_storage.replace_json(staged,site)
     return updated, merged, added
 
 

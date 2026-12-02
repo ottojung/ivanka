@@ -381,7 +381,8 @@ def publish_neutral(site=DEFAULT_SITE, registry_path=DEFAULT_REGISTRY,
     snapshot = build(registry_path, results)
     validate(snapshot)
     destination = Path(site)
-    original = json.loads((destination / "data/runs.json").read_text())
+    from . import run_storage
+    original = run_storage.read(destination)
     evidence = evidence_from_snapshot(snapshot, original, receipts_root)
     merged, joined = merge_evidence(original, evidence)
     attestation = (destination / "data/live-fork-attestation.json").read_bytes()
@@ -395,9 +396,9 @@ def publish_neutral(site=DEFAULT_SITE, registry_path=DEFAULT_REGISTRY,
         shutil.copytree(destination, staged)
         (staged / "data/assembler-evidence.json").write_text(
             _text(evidence) + "\n")
-        (staged / "data/runs.json").write_text(_text(merged) + "\n")
+        run_storage.write_bytes(staged,(_text(merged)+"\n").encode())
         validate_public_site(staged)
-        for name in ("assembler-evidence.json", "runs.json"):
+        for name in ("assembler-evidence.json", run_storage.path(staged).name):
             source = staged / "data" / name
             target = destination / "data" / name
             pending = target.with_name(target.name + ".pending")

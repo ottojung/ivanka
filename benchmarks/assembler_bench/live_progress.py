@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
+from . import run_storage
 from .fork_progress import preview as fork_preview, checked as checked_fork
 from .current_mapping import snapshot as mapping_snapshot
 from .real_public import preview as physical_preview
@@ -30,8 +31,8 @@ def replace_run(runs, report):
 def update(site, fork, fork_runner, attestation, fork_repo, base,
            *, real=None, real_data=None, exact_root=None):
     site = Path(site)
-    target = site / "data/runs.json"
-    public = json.loads(target.read_text())
+    target = run_storage.path(site)
+    public = run_storage.read(site)
     old_run = next((r for r in public.get("runs", [])
                     if r.get("cohort") == "synthetic"), None)
     verified = checked_fork(fork, fork_runner, attestation, fork_repo, base)
@@ -65,12 +66,12 @@ def update(site, fork, fork_runner, attestation, fork_repo, base,
         staged = Path(folder) / "site"
         shutil.copytree(site, staged)
         shutil.copy2(attestation, staged / "data/live-fork-attestation.json")
-        (staged / "data/runs.json").write_text(
-            json.dumps(public, sort_keys=True, indent=2) + "\n")
+        run_storage.write_bytes(staged,(
+            json.dumps(public,sort_keys=True,indent=2)+"\n").encode())
         (staged / "data/mapping-diagnostics.json").write_text(
             json.dumps(diagnostics, sort_keys=True, indent=2) + "\n")
         validate_public_site(staged)
-        staged_file = staged / "data/runs.json"
+        staged_file = run_storage.path(staged)
         target_diagnostics = site / "data/mapping-diagnostics.json"
         staged_diagnostics = staged / "data/mapping-diagnostics.json"
         if target_diagnostics.read_bytes() != staged_diagnostics.read_bytes():

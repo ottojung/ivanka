@@ -47,8 +47,10 @@ For P1 use the existing unweighted covered final MiCall score C(A,S)
 (length-balanced known-truth score, from conseq.csv). Do not apply UM, M,
 or any other sample reweighting. Require strict all-real-r>=0 signed-power
 Psi dominance of C(Ivanka,S)-C(A,S), separately against each original rival,
-using every comparable observation. No individual-truth or relative
-alignment floor for Ivanka is introduced. RAM and missingness rules are
+using every comparable observation. Latest founder correction: require
+C(Ivanka,S) >= 0.90 * max observed successful original rival C on each
+sample. This is a combined covered-score floor, not a worst-rival or
+individual-truth floor. No P0 alignment floor. RAM and missingness rules are
 unchanged; missing UM is irrelevant to P1.
 
 **P1 synthetic admission (separate from Ivanka qualification):** for every
@@ -66,8 +68,9 @@ generating truths, including minority truths below 15%; the existing
 17 admission witnesses. PX witness eligibility does not make PX a
 qualifying dominance or RAM rival.
 
-Operational interpretation: independently align a single covered final
-MAX consensus to each truth in either orientation; require at least 95%
+Operational interpretation: use a truth-global / consensus-semiglobal affine
+alignment (+1 match, -1 mismatch, -2 gap open, -1 gap extension) of a single
+covered final MAX consensus to each truth in either orientation; require at least 95%
 of truth positions to have an aligned called A/C/G/T base, and at least
 50% exact nucleotide identity over the alignment columns (including
 internal indel columns and unresolved bases as nonmatches). Both bounds

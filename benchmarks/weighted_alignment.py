@@ -13,7 +13,6 @@ from benchmarks.compressed_tables import open_table, TableError
 
 METHOD = "covered_alignment_explained_fraction_normalized_v2"
 ESTIMATOR = "remap_unmapped_plus_q15_depth_below_100_v1"
-SYNTHETIC_ADMISSION = 9000
 ROSTER = ("ivanka", "iva", "abyss", "haploflow", "megahit", "spades", "velvet")
 WEIGHT_TOOLS = tuple(t for t in ROSTER if t != "ivanka")
 EVIDENCE = "unmapped_to_covered_evidence"

@@ -33,7 +33,7 @@ class MigrationTests(unittest.TestCase):
         r = summarize_gate([row], real_count=1, cohorts=("real",))
         self.assertFalse(r["pass"])
         self.assertIn("R001:candidate_alignment_unavailable", r["errors"])
-        self.assertEqual(r["comparisons"]["real"]["iva"]["regret_pairs"], 0)
+        self.assertEqual(r["comparisons"]["real"]["iva"]["weighted_alignment_pairs"], 0)
 
     def test_migrate_preserves_covered_and_leaves_unverified_missing(self):
         r = Registry.__new__(Registry)

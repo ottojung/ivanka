@@ -181,6 +181,10 @@ class ProgressTests(unittest.TestCase):
                    "score": score/100, "length": 100,
                    "fraction": score/10000, "truth_sha256": "f"*64,
                    "nominal_abundance": 1.0}}}
+        from benchmarks.weighted_alignment import EVIDENCE, ESTIMATOR
+        arm[EVIDENCE] = dict(method=ESTIMATOR, raw_reads=1000, unmapped_reads=100,
+                             total_q15_depth=1000, low_q15_depth=0,
+                             **{k: "a"*64 for k in ("image_sha256", "input_sha256", "conseq_sha256", "nuc_sha256", "remap_counts_sha256")})
         if peak is not None:
             arm.update(peak_sampled_rss_bytes=peak, ram_origin=r.RAM_ORIGIN)
         return arm
@@ -203,7 +207,7 @@ class ProgressTests(unittest.TestCase):
         ]
         out = r.sample_progress(rows)
         self.assertEqual(out["counts"], {
-            "pass_available_bounds":2, "fail_available_bounds":2,
+            "pass_available_bounds":3, "fail_available_bounds":1,
             "unresolved_all_failed":1, "unresolved_no_rivals":1, "unresolved_alignment_unavailable":0})
         self.assertEqual(out["complete_ram_rows"], 2)
         self.assertEqual(out["paired_observation_counts"]["iva"],

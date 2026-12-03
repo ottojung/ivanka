@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .synthetic import (READ_LENGTH, ACTIVE_FAMILIES, choose_fragment, fingerprint,
                         rc, read_errors, _write_gzip)
-from benchmarks.reconstruction_regret import ROSTER, SYNTHETIC_ADMISSION
+from benchmarks.weighted_alignment import ROSTER, SYNTHETIC_ADMISSION
 
 VERSION = "ivanka.synthetic.calibration.v2"
 PARENT = "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4"

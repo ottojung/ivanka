@@ -8,7 +8,7 @@ from benchmarks.fail_closed_guard.binding import CID
 from benchmarks.fail_closed_guard.teardown import valid_proof
 
 from .gate import BASELINES, SCORE_ORIGIN, summarize_gate
-from .gate_metrics import RAM_ORIGIN, regret_bounds, successful
+from .gate_metrics import RAM_ORIGIN, weighted_bounds, successful
 from .p1_full464_controller import input_fingerprint, sha256
 from .p1_physical_score import score_final_max
 
@@ -114,33 +114,42 @@ def join(baseline, expected_sha, batches, image, commit, *, scorer=score_final_m
     return [joined[alias] for alias in sorted(joined)]
 
 
-def evaluate(rows):
+def evaluate(rows, *, weight_registry=None):
     """Partial cohorts show sample failures, never a dominance pass."""
-    from benchmarks.reconstruction_regret import METHOD, covered_arm, regrets, summarize_candidate
+    from benchmarks.weighted_alignment import METHOD, MINIMUM, WEIGHTED, covered_arm, row_weight, summarize_candidate
     from benchmarks.uncovered_consensus import COVERED_PHYSICAL_ORIGIN
     errors, per_case = [], []
+    if weight_registry is not None:
+        rows = weight_registry.attach_rows(rows)
     for row in rows:
         try:
             arms = {t: covered_arm(a, "real") for t, a in row["results"].items()}
         except (ValueError, TypeError, KeyError, OverflowError):
-            errors.append(row["id"] + ":invalid_covered_regret_evidence")
+            errors.append(row["id"] + ":invalid_covered_alignment_evidence")
             continue
         if any(successful(a) and a.get("score_origin") != COVERED_PHYSICAL_ORIGIN for a in arms.values()):
             errors.append(row["id"] + ":historical_or_mixed_alignment_revision")
             continue
         rivals = {t: arms[t] for t in BASELINES if successful(arms.get(t))}
         candidate = arms["ivanka"]
-        observed = {t: a["score"] for t, a in arms.items() if successful(a)}
-        per_case.append({"id": row["id"], "useful_reconstruction_regret": regrets(observed)})
+        try:
+            minimum, scores = row_weight(arms, row["input_sha256"])
+        except (ValueError, TypeError, ArithmeticError):
+            errors.append(row["id"] + ":invalid_unmapped_weight_evidence")
+            continue
+        if rivals and not scores:
+            errors.append(row["id"] + ":" + ("zero_weight_denominator" if minimum == 0
+                                             else "weight_denominator_unavailable"))
+        per_case.append({"id": row["id"], MINIMUM: minimum, WEIGHTED: scores})
         if successful(candidate):
-            errors.extend(regret_bounds(row["id"], candidate, rivals, multi=False,
+            errors.extend(weighted_bounds(row["id"], candidate, rivals, multi=False,
                                         competitors=BASELINES))
         elif rivals:
             errors.append(row["id"] + ":candidate_not_success")
     missing = sorted(ROSTER - {row["id"] for row in rows})
     result = {"observed": len(rows), "missing": missing, "sample_errors": errors,
-              "alignment_revision": METHOD, "per_case_regret": per_case,
-              "candidate_regret": summarize_candidate(per_case),
+              "alignment_revision": METHOD, "per_case_weighted_alignment": per_case,
+              "candidate_weighted_alignment": summarize_candidate(per_case),
               "p0_pass": False, "gate": None}
     if not missing and len(rows) == 198:
         result["gate"] = summarize_gate(rows, cohorts=("real",))
@@ -154,10 +163,14 @@ def main():
     parser.add_argument("--batch", action="append", required=True, type=Path)
     parser.add_argument("--image", required=True)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--weight-registry", type=Path)
+    parser.add_argument("--weight-registry-sha256")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+    from benchmarks.weighted_alignment import WeightRegistry
+    registry = WeightRegistry.optional(args.weight_registry, args.weight_registry_sha256)
     report = evaluate(join(args.baseline, args.baseline_sha256, args.batch,
-                           args.image, args.commit))
+                           args.image, args.commit), weight_registry=registry)
     report.update(candidate_image=args.image, candidate_source_commit=args.commit,
                   baseline_sha256=args.baseline_sha256)
     with args.output.open("x") as f:

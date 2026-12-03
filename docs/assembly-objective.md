@@ -43,11 +43,11 @@ must be attributable across all seven MiCall integrations.
 
 **Current qualification (Intent 021, December 2 UTC):** retain covered
 and uncovered alignment separately. For each observed assembler A,
-use covered Q and utility `U(Q) = (Q / 10000)^5`. Minimize signed regret
-`D_A = max_{B != A} U(Q_B) - U(Q_A)`, over other observed successful members
-of the fixed seven-tool roster. Negative regret rewards unique winners.
-Require strict all-r signed-power dominance of `D_rival - D_Ivanka` and
-the current per-case regret cap; RAM uses complete comparable seven-tool
+use covered C and the same sample weight for every assembler: C/UM²,
+where UM is the minimum estimated unmapped-to-covered fraction among
+the six qualifying rivals. Ivanka, remap and PX never determine UM.
+Require strict all-r dominance of weighted alignment differences;
+zero or missing UM is undefined, with no arbitrary floor. RAM uses complete comparable seven-tool
 rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
 for exact rules and missingness semantics. Synthetic cases require at
 least one actual integrated covered score >=9000; calibration candidates

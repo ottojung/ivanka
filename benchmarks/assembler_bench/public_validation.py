@@ -14,7 +14,7 @@ from .adapter_branch_refs import adapter_provenance
 from . import px_timing_semantics as timing
 from .public_psi import public_matrix
 from .public_case_metrics import validate_exact_profiles
-from .uncovered_publication import REVISION, ORIGINS, DIAGNOSTICS, REGRET_DIAGNOSTICS
+from .uncovered_publication import REVISION, ORIGINS, DIAGNOSTICS, WEIGHT_DIAGNOSTICS
 from .public_view import EVIDENCE_SCHEMA, assert_clean_object
 from .public_vocabulary import assert_clean
 
@@ -175,7 +175,7 @@ def check_joined_measurements(run, evidence):
                 raise ValueError("joined distinct pilot failure differs")
             if ("diagnostics" in case and case["diagnostics"] and
                     {k: v for k, v in sample.get("diagnostics", {}).get(tool, {}).items()
-                     if not migrated or k not in DIAGNOSTICS and k not in REGRET_DIAGNOSTICS} != case["diagnostics"]):
+                     if not migrated or k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS} != case["diagnostics"]):
                 raise ValueError("joined diagnostic metrics differ")
             if ("peak_ram_observed_mib" in case and
                     item.get("peak_ram_observed_mib") !=
@@ -185,28 +185,38 @@ def check_joined_measurements(run, evidence):
     return proof
 
 
-def check_regret(run):
-    """Independently reconstruct the derived public metric from covered scores."""
-    from benchmarks.reconstruction_regret import METHOD, regrets
-    revision = run.get("reconstruction_regret_revision")
-    if revision is not None:
-        if revision != METHOD or run.get("reconstruction_regret_roster") != run["tools"]:
-            raise ValueError("regret revision or roster differs")
+def check_weighted(run):
+    """Recompute every weighted observation, require fixed weighting roster."""
+    from benchmarks.weighted_alignment import (
+        EVIDENCE, METHOD, MINIMUM, UNMAPPED, WEIGHTED, WEIGHT_TOOLS,
+        shared_minimum, weighted_scores, validate_evidence,
+    )
+    revision = run.get("weighted_alignment_revision")
+    if revision is not None and (revision != METHOD or run.get("weight_reference_tools") != list(WEIGHT_TOOLS)):
+        raise ValueError("weighted alignment revision or reference roster differs")
     for row in run["samples"]:
-        covered = {t: row.get("diagnostics", {}).get(t, {}).get("covered_alignment_score")
+        diagnostics = row.get("diagnostics", {})
+        covered = {t: diagnostics.get(t, {}).get("covered_alignment_score")
                    for t in run["tools"] if t not in row["failures"]}
-        expected = regrets(covered, roster=run["tools"]) if revision is not None else {}
-        actual = {t: d["useful_reconstruction_regret"]
-                  for t, d in row.get("diagnostics", {}).items()
-                  if "useful_reconstruction_regret" in d}
-        if (expected != actual or any(type(v) not in (int, float)
-                                     or not math.isfinite(v) for v in actual.values())):
-            raise ValueError("public reconstruction regret differs")
+        unmapped = {}
+        for t, proof in row.get(EVIDENCE, {}).items():
+            if t not in covered or covered[t] is None or t not in run["tools"]:
+                raise ValueError("unmapped evidence without covered score")
+            unmapped[t] = validate_evidence(proof, image=run.get("images", {}).get(t))
+        minimum = shared_minimum(covered, unmapped) if revision is not None else None
+        expected = weighted_scores(covered, minimum)
+        for tool, diag in diagnostics.items():
+            if (diag.get(WEIGHTED) != expected.get(tool)
+                    or diag.get(UNMAPPED) != (unmapped.get(tool) if revision is not None else None)
+                    or diag.get(MINIMUM) != (minimum if covered.get(tool) is not None else None)):
+                raise ValueError("public weighted alignment differs")
+            if "useful_reconstruction_regret" in diag:
+                raise ValueError("obsolete metric in current publication")
 
 
 def check_matrix(run):
     """Recompute the full roster's Ψ from public values; no private flags."""
-    check_regret(run)
+    check_weighted(run)
     expected = public_matrix(run)
     if run.get("dominance_matrix") != expected:
         raise ValueError("public pairwise Ψ differs from independent recompute")

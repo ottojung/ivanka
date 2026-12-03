@@ -13,8 +13,8 @@ SHA = re.compile(r"^[a-f0-9]{64}$")
 def check_matrices(report):
     """Recompute all-r proofs from public measurements, tool-neutrally."""
     for run in report["runs"]:
-        from .public_validation import check_regret
-        check_regret(run)
+        from .public_validation import check_weighted
+        check_weighted(run)
         rebuilt = public_matrix(run)
         if run.get("dominance_matrix") != rebuilt:
             raise ValueError("pairwise PSI matrix differs from independent proof")
@@ -35,11 +35,11 @@ def check_mapping_snapshot(site, report):
     # Historical snapshots predate the additive kernel catalogue. Accept only
     # the exact old catalogue or the full new one, never partial old metrics.
     catalog_keys = set(snapshot.get("metric_catalog", {}))
-    from .uncovered_publication import DIAGNOSTICS, REGRET_DIAGNOSTICS, REVISION
-    uncovered_keys = set(CATALOG) - set(REGRET_DIAGNOSTICS)
+    from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS, REVISION
+    uncovered_keys = set(CATALOG) - set(WEIGHT_DIAGNOSTICS)
     previous_keys = uncovered_keys - set(DIAGNOSTICS)
     legacy_keys = previous_keys - set(kernel_catalog())
-    if run and run.get("reconstruction_regret_revision"):
+    if run and run.get("weighted_alignment_revision"):
         allowed_catalogs = (set(CATALOG),)
     elif run and run.get("alignment_revision") == REVISION:
         allowed_catalogs = (uncovered_keys, set(CATALOG))
@@ -82,10 +82,9 @@ def check_mapping_snapshot(site, report):
     sample = next(row for row in run["samples"] if row["alias"] == snapshot["sample_alias"])
     for name, arm in snapshot["tools"].items():
         data = arm.get("values", {})
-        derived = data.get("useful_reconstruction_regret")
-        if derived is not None and derived != sample.get("diagnostics", {}).get(
-                name, {}).get("useful_reconstruction_regret"):
-            raise ValueError("mapping snapshot regret differs from verified case")
+        for key in WEIGHT_DIAGNOSTICS:
+            if data.get(key) is not None and data[key] != sample.get("diagnostics", {}).get(name, {}).get(key):
+                raise ValueError("mapping snapshot weighted diagnostic differs from verified case")
         denom = arm.get("denominators", {})
         mapped = denom.get("mapped_primary_records")
         bases = denom.get("mapped_primary_read_bases")
@@ -99,7 +98,7 @@ def check_mapping_snapshot(site, report):
             if key not in catalog_keys or (val is not None and (
                     type(val) not in (int, float)
                     or not math.isfinite(val)
-                    or (val < 0 and key != "useful_reconstruction_regret"))):
+                    or val < 0)):
                 raise ValueError(f"{name}: invalid public diagnostic value")
         for key in ("soft_clipped_reads", "soft_clip_events",
                     "soft_clipped_bases", "clipped_read_fraction",

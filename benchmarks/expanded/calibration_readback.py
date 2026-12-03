@@ -8,7 +8,7 @@ import json
 import math
 from pathlib import Path
 
-from benchmarks.reconstruction_regret import ROSTER, SYNTHETIC_ADMISSION
+from benchmarks.weighted_alignment import ROSTER, SYNTHETIC_ADMISSION
 from benchmarks.uncovered_scoring import evaluate
 from . import calibration_execution as execution
 from . import calibration_rival as rivals

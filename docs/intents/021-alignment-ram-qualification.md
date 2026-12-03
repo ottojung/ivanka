@@ -9,26 +9,29 @@ compare Ivanka with each of IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet.
 Use the final MiCall alignment score Q and comparable whole-container
 peak RAM R in bytes (lower is better).
 
-**Latest founder correction, 2026-12-01 23:25 UTC:** preserve both final
-covered (`conseq.csv`) and uncovered (`conseq_all.csv`) alignment scores.
-Use useful reconstruction regret from **covered** scores for qualification.
-**Founder correction, 2026-12-02 UTC:** for each sample define
-U(Q)=(Q/10000)^5 and D_A=max_{B != A} U(Q_B)-U(Q_A), where B ranges
-over observed successful arms of the fixed seven-assembler roster excluding
-A itself. Negative regret rewards strictly better reconstruction than every
-other observed assembler. Zero is a tie for best; positive is a deficit.
-Missing evidence is unavailable, not zero; fewer than two observed covered
-scores means regret is undefined for every arm. The physical
-scale is a fixed reference-panel point scale, not known-truth identity.
-The initial implementation sets the per-case regret cap to 0.10; this is an
-implementation parameter for founder review, not a separately specified
-founder threshold. Old relative/worst alignment and individual truth floors
-are replaced by this regret cap; preserve per-truth provenance and scoring
-arithmetic. For each rival compare actual signed differences D_A-D_I
-with strict all-r signed-power dominance (lower regret is better). The
-leave-one-out ceilings are different for each tool, so do not substitute
-U(Q_I)-U(Q_A). Optimize the signed regret itself without clipping at zero.
-The public benchmark computes the same formula on its own observed roster.
+**Binding founder correction, 2026-12-03 UTC:** preserve final covered
+(`conseq.csv`) and uncovered (`conseq_all.csv`) alignment separately.
+The main score is weighted covered alignment, higher is better. For each
+sample S let C(A,S) be the original covered final MAX alignment points
+for assembler A. Estimate its unmapped-to-covered read fraction by
+U = u_raw + (1-u_raw)*D_low/D_total, where u_raw is the raw unmapped
+read-end fraction from remap counts and D_low is the sum of Q15 nucleotide
+depth below 100, deduplicated by seed and query nucleotide position
+(maximum depth across overlapping reports). With zero total depth the
+fraction is one. This is a depth-derived estimate, not exact read identities.
+Define UM(S) as the minimum U among observed successful covered arms of
+IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet. Ivanka, MiCall remap
+and PX methods never determine the weight, including on the public website.
+Q(A,S)=C(A,S)/UM(S)^2, with this same denominator for every assembler.
+An observed rival with missing U makes the minimum unknown; absent or
+failed rivals remain outside the observed comparison. If UM is zero,
+unknown or unavailable, report an undefined weighted score; do not
+invent a floor or silently discard a comparable row from qualification.
+For each rival use strict all-r signed-power dominance on
+(C(Ivanka,S)-C(rival,S))/UM(S)^2. There is no separate alignment cap
+or relative/worst alignment floor. Preserve per-truth provenance and
+the original scoring arithmetic. Track the migration under Antonina
+issue `4WYUB3pvaI8OCoWtW1F6MC-haired`.
 The RAM rules are unchanged: R_I <= min(R_A)/0.7 AND R_I <= max(R_A),
 and strict Psi(R_A-R_I,r)>0 for all real r>=0, on complete comparable
 seven-tool RAM rows only. No paired evidence is unresolved, not a victory.
@@ -54,7 +57,7 @@ Incomplete RAM rows cannot numerically fail either RAM floor or RAM dominance.
 Use all complete RAM rows and all existing comparable alignment evidence;
 capture RAM normally in new Ivanka runs. Do not optimize R098 or other
 incomplete RAM rows in P0–P2. **Founder override, 2026-12-01 23:01 UTC:** P0 is reopened and is the
-current target, pending a demonstrated physical pass under the latest covered-regret metric. Diagnose physical failures
+current target, pending a demonstrated physical pass under the shared-weighted covered alignment metric. Diagnose physical failures
 before launching new P1/P2 work. Preserve ongoing executions and existing
 measurements. Do not silently alter Q, dominance, floors or the RAM rules:
 propose alternative metrics with comparative evidence for explicit founder

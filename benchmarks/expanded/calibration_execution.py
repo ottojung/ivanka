@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 from .reconstructable_calibration import DEPTHS, MATES, PARENT, REGISTRY, VERSION, fingerprint
+from .p1_admission import METHOD as ADMISSION_METHOD
 
 SCHEMA = "ivanka.synthetic.calibration-execution.v1"
 TRUTH = "hidden-truth/haplotypes.fasta"
@@ -72,6 +73,12 @@ def validate_case(parent_root, candidate_root, entry, parents):
     return folder, hashes
 
 
+def audit_origin(audit):
+    return (audit.get("source_registry_sha256") == REGISTRY
+            or (audit.get("admission_method") == ADMISSION_METHOD
+                and re.fullmatch(r"[0-9a-f]{64}", audit.get("source_registry_sha256", ""))))
+
+
 def create_plan(parent_root, candidate_root, *, depth=DEPTHS[0], parent_ids=None):
     if depth not in DEPTHS:
         raise ValueError("not a predeclared calibration depth")
@@ -82,7 +89,7 @@ def create_plan(parent_root, candidate_root, *, depth=DEPTHS[0], parent_ids=None
     source = candidate_root / "plan.json"
     audit = read(source)
     if (audit["schema"] != VERSION or audit["parent_cohort_sha256"] != PARENT
-            or audit["source_registry_sha256"] != REGISTRY
+            or not audit_origin(audit)
             or len(audit["rows"]) != 464 or {r["id"] for r in audit["rows"]} != set(parents)):
         raise ValueError("calibration source audit differs")
     rows = []
@@ -103,7 +110,7 @@ def create_plan(parent_root, candidate_root, *, depth=DEPTHS[0], parent_ids=None
     if not rows or (parent_ids is not None and {r["parent_id"] for r in rows} != set(parent_ids)):
         raise ValueError("missing or ineligible calibration parents")
     return {"schema": SCHEMA, "source_audit_sha256": fingerprint(source),
-            "parent_cohort_sha256": PARENT, "source_registry_sha256": REGISTRY,
+            "parent_cohort_sha256": PARENT, "source_registry_sha256": audit["source_registry_sha256"],
             "candidate_root": str(candidate_root), "cases": rows}
 
 
@@ -113,7 +120,7 @@ def load_plan(path, digest, parent_root, requested=None):
         raise ValueError("calibration execution plan digest differs")
     plan = read(path)
     if (plan["schema"] != SCHEMA or plan["parent_cohort_sha256"] != PARENT
-            or plan["source_registry_sha256"] != REGISTRY):
+            or not re.fullmatch(r"[0-9a-f]{64}", plan["source_registry_sha256"])):
         raise ValueError("calibration execution plan origin differs")
     root = Path(plan["candidate_root"])
     if not root.is_absolute() or root.resolve() != root:
@@ -123,7 +130,8 @@ def load_plan(path, digest, parent_root, requested=None):
         raise ValueError("calibration source audit digest differs")
     audit = read(source)
     if (audit["schema"] != VERSION or audit["parent_cohort_sha256"] != PARENT
-            or audit["source_registry_sha256"] != REGISTRY):
+            or not audit_origin(audit)
+            or audit["source_registry_sha256"] != plan["source_registry_sha256"]):
         raise ValueError("calibration audit origin differs")
     parents = parent_rows(Path(parent_root))
     by_parent = {r["id"]: r for r in audit["rows"]}

@@ -43,7 +43,7 @@ class ReadbackTests(unittest.TestCase):
         a.mkdir()
         (a / "retry-0001").mkdir()
         deferred = {"case": "case-a", "status": "deferred"}
-        measured = {"case": "case-a", "status": "verified", "meets_9000": True}
+        measured = {"case": "case-a", "status": "verified", "meets_admission": True}
         kwargs = dict(campaign_sha=readback.sha256(p),
                       plan_path=self.root / "plan.json", parent_root=self.root,
                       **self.args)

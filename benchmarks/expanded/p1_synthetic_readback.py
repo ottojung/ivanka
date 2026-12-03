@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from .gate import BASELINES, summarize_gate
-from .gate_metrics import RAM_ORIGIN, complete_ram, sample_bounds, successful, execution_successful, ram_bounds
+from .gate_metrics import RAM_ORIGIN, complete_ram, sample_bounds, p1_bounds, successful, execution_successful, ram_bounds
 from .gate_ram_evidence import attach_resources
 from .micall_dominant import MULTITRUTH_SCORE_ORIGIN, evaluate_final_alignment
 from .p1_full464_controller import (
@@ -172,7 +172,7 @@ def verify_row(root, row, source, image, data, hashes):
     return {**result, **({"ram_origin": RAM_ORIGIN} if comparable else {})}
 
 
-def sample_progress(records, resources=None, *, weighted=True):
+def sample_progress(records, resources=None, *, weighted=False, historical_covered=False):
     """Describe the measured subset, never certify the incomplete cohort."""
     from benchmarks.weighted_alignment import MINIMUM, WEIGHTED, covered_arm, row_weight, summarize_candidate
     counters = {"pass_available_bounds": 0, "fail_available_bounds": 0,
@@ -183,7 +183,7 @@ def sample_progress(records, resources=None, *, weighted=True):
     ram_complete = 0
     for row in attach_resources(records, resources or {}):
         name, arms = row["id"], row["results"]
-        if weighted:
+        if not historical_covered:
             arms = {t: covered_arm(a, "synthetic") for t, a in arms.items()}
         candidate = arms.get("ivanka")
         rivals = {tool: arms[tool] for tool in BASELINES
@@ -198,7 +198,7 @@ def sample_progress(records, resources=None, *, weighted=True):
                 pairs[tool]["ram"] += 1
         if successful(candidate):
             from .gate_metrics import weighted_bounds
-            bounds = weighted_bounds if weighted else sample_bounds
+            bounds = sample_bounds if historical_covered else weighted_bounds if weighted else p1_bounds
             errors = bounds(name, candidate, rivals, multi=True,
                             competitors=BASELINES, ram_rivals=ram_rivals)
             if weighted:
@@ -239,7 +239,7 @@ def sample_progress(records, resources=None, *, weighted=True):
 
 
 def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
-            resources=None, evaluate=True, historical_covered=False):
+            resources=None, evaluate=True, historical_covered=False, admission_registry=None):
     """Return one same-image observed matrix and its missing cases."""
     if (not re.fullmatch(r"[0-9a-f]{40}", source)
             or not re.fullmatch(r"[0-9a-f]{64}", image)
@@ -275,10 +275,9 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
                 control["truth_validation"], control["family"], source, image)
     remaining = sorted(set(known) - set(matrix))
     records = [matrix[n] for n in sorted(matrix)]
-    from benchmarks.weighted_alignment import METHOD
     summary = {
         "schema": "ivanka.p1.guarded-synthetic-readback.v1",
-        "alignment_revision": "historical_covered" if historical_covered else METHOD,
+        "alignment_revision": "historical_covered" if historical_covered else "covered_unweighted_p1_v1",
         "candidate_source_commit": source, "candidate_image": image,
         "cohort_sha256": PINS["cohort.json"], "frozen_results_sha256": frozen_hash,
         "attempted": len(records), "successful": sum(
@@ -286,14 +285,15 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
         "remaining": remaining, "all_attempted": not remaining,
         "release_qualified": False,
         "prelaunch_refusals": refusals,
-        "sample_progress": sample_progress(records, resources, weighted=not historical_covered),
+        "sample_progress": sample_progress(records, resources, historical_covered=historical_covered),
     }
     if not remaining and evaluate:
         if resources is None:
             from assembler_bench.resource_peak import load
             resources = load(Path(DEFAULT_RESOURCES))
         summary["synthetic_gate"] = summarize_gate(
-            records, resources=resources, cohorts=("synthetic",), historical_covered=historical_covered)
+            records, resources=resources, cohorts=("synthetic",), historical_covered=historical_covered,
+            admission_registry=admission_registry)
     return records, summary
 
 
@@ -314,15 +314,19 @@ def main(argv=None):
     parser.add_argument("--data", default=DEFAULT_DATA)
     parser.add_argument("--frozen", default=DEFAULT_FROZEN)
     parser.add_argument("--resources", default=DEFAULT_RESOURCES)
+    parser.add_argument("--admission-registry", type=Path)
+    parser.add_argument("--admission-registry-sha256")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     resources = None
     if args.resources:
         from assembler_bench.resource_peak import load
         resources = load(Path(args.resources))
+    from .p1_admission import AdmissionRegistry
+    admission = AdmissionRegistry.optional(args.admission_registry, args.admission_registry_sha256)
     records, summary = collect(args.batch, args.source, args.image,
                                data=args.data, frozen=args.frozen, resources=resources,
-                               historical_covered=historical_covered)
+                               historical_covered=historical_covered, admission_registry=admission)
     args.out.mkdir(parents=True, exist_ok=False)
     with (args.out / "matrix.jsonl").open("x") as handle:
         for row in records:

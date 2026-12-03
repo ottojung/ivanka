@@ -39,7 +39,7 @@ def derive(arm, folder, manifest, truth):
 
 
 def collect(batches, source, image, *, data=historical.DEFAULT_DATA,
-            frozen=historical.DEFAULT_FROZEN, resources=None):
+            frozen=historical.DEFAULT_FROZEN, resources=None, admission_registry=None):
     data = Path(data)
     frozen = Path(frozen)
     records, old = historical.collect(batches, source, image, data=data,
@@ -79,7 +79,7 @@ def collect(batches, source, image, *, data=historical.DEFAULT_DATA,
                "sample_progress": historical.sample_progress(records, resources)}
     if not old["remaining"]:
         summary["synthetic_gate"] = summarize_gate(records, resources=resources,
-                                                    cohorts=("synthetic",))
+                                                    cohorts=("synthetic",), admission_registry=admission_registry)
     return records, summary
 
 
@@ -91,11 +91,15 @@ def main(argv=None):
     parser.add_argument("--data", default=historical.DEFAULT_DATA)
     parser.add_argument("--frozen", default=historical.DEFAULT_FROZEN)
     parser.add_argument("--resources", default=historical.DEFAULT_RESOURCES)
+    parser.add_argument("--admission-registry", type=Path)
+    parser.add_argument("--admission-registry-sha256")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     from assembler_bench.resource_peak import load
+    from .p1_admission import AdmissionRegistry
+    admission = AdmissionRegistry.optional(args.admission_registry, args.admission_registry_sha256)
     records, summary = collect(args.batch, args.source, args.image, data=args.data,
-                               frozen=args.frozen, resources=load(Path(args.resources)))
+                               frozen=args.frozen, resources=load(Path(args.resources)), admission_registry=admission)
     args.out.mkdir(parents=True, exist_ok=False)
     with (args.out / "matrix.jsonl").open("x") as f:
         for row in records:

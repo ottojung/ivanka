@@ -1,4 +1,4 @@
-"""Read-only audit of original-seven and receipt-indexed PX admission witnesses."""
+"""Read-only audit of original-seven and source-attested PX admission witnesses."""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import json
@@ -8,6 +8,7 @@ from .p1_admission import METHOD, SCHEMA, ROSTER, assess, digest
 from .p1_full464_controller import PINS, input_fingerprint
 from benchmarks.expanded.score import read_fasta
 from benchmarks.assembler_bench import px_cohort_ingest as ingest
+from benchmarks.assembler_bench import uncovered_legacy_pilots as legacy
 
 TRUTH = "hidden-truth/haplotypes.fasta"
 
@@ -23,12 +24,12 @@ def sha(path):
 
 
 def score_case(job):
-    case, entry, truth, arms = job
+    case, entry, truth, arms, unavailable = job
     panel = [{"length": len(t), "truth_sha256": digest(t.encode())}
              for t in read_fasta(truth)]
     if sha(truth) != entry[TRUTH]:
         raise ValueError("truth digest differs")
-    witnesses, rejected, tested = {}, {}, []
+    witnesses, rejected, tested = {}, dict(unavailable), []
     # One witnessed assembler is sufficient. Prefer original tools; do not
     # require every PX attempt to finish before testing current evidence.
     for tool, folder, image, output, receipt, receipt_sha in arms:
@@ -51,6 +52,23 @@ def score_case(job):
                   "witnesses":witnesses, "tested":tested, "unavailable":rejected}
 
 
+def legacy_arm(px, data, spec, item, case):
+    """Recover only the fixed archive chain; rebind both actual input mates."""
+    source, folder, receipt, arm = legacy.inspect(px, item, case)
+    paths = [data / spec["id"] / "reads" / (mate+".fastq.gz") for mate in ("R1","R2")]
+    expected = {mate:spec["sha256"]["reads/"+mate+".fastq.gz"] for mate in ("R1","R2")}
+    source["reads"] = legacy.bind_reads(source, arm, paths, expected)
+    tool, alias = item["id"], case["canonical_alias"]
+    if (tool, alias) == ("unicycler","H192"):
+        legacy.verify_trimmed_input(folder, paths, source)
+    else:
+        for field in ("read_sha256","input_sha256"):
+            legacy.require(case.get(field) is None or case[field] == source["reads"],
+                           "legacy public read pair differs")
+    return (tool, folder, source["image_sha256"], source["covered_sha256"],
+            receipt, source["receipt_file_sha256"])
+
+
 def jobs(data, frozen, px, evidence):
     cohort = data / "cohort.json"
     if sha(cohort) != PINS["cohort.json"] or sha(frozen) != PINS["phase-synthetic464/results.jsonl"]:
@@ -60,7 +78,8 @@ def jobs(data, frozen, px, evidence):
               for r in (json.loads(line),)}
     if len(cases) != 464 or set(matrix) != {r["id"] for r in cases}:
         raise ValueError("original synthetic roster differs")
-    px_by_case = {}
+    px_by_case, unavailable_by_case = {}, {}
+    spec_by_alias = {f"H{i:03d}": r for i,r in enumerate(cases,1)}
     if px:
         assemblers = {r["id"]:r for r in load(evidence)["assemblers"]}
         bindings = ingest._SyntheticBindings()
@@ -71,23 +90,40 @@ def jobs(data, frozen, px, evidence):
             tool = r["tool_id"]
             if r["cohort"] != "synthetic" or tool not in ROSTER or r["outcome"] != "success":
                 continue
-            if sha(receipt) != receipt_sha or tool not in assemblers:
+            alias = r["alias"].removeprefix("PX-")
+            if alias not in spec_by_alias:
                 continue
             try:
+                if sha(receipt) != receipt_sha or tool not in assemblers:
+                    raise ValueError("PX receipt or assembler identity differs")
                 attested = ingest._case(px,name,r,assemblers[tool],None,
                                         synthetic_bindings=bindings)
                 if attested is None:
-                    continue
+                    raise ValueError("PX post-hoc evidence unavailable")
                 alias = attested["canonical_alias"]
                 folder = px / "outputs" / (tool + "-" + r["alias"])
                 if folder.resolve() != folder:
                     raise ValueError("PX output path differs")
                 px_by_case.setdefault(alias,[]).append((tool,folder,r["image_sha256"],
                                                         r["output_sha256"],receipt,receipt_sha))
-            except (ValueError, OSError, KeyError, TypeError):
-                # Incompatible or changing receipts cannot witness admission.
-                continue
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                unavailable_by_case.setdefault(alias,{})[tool] = type(exc).__name__ + ":" + str(exc)[:150]
         bindings.verify_unchanged()
+        for (tool, alias), _ in legacy.PILOTS.items():
+            if alias not in spec_by_alias or tool not in ROSTER:
+                continue
+            if any(a[0] == tool for a in px_by_case.get(alias, [])):
+                continue
+            try:
+                item = assemblers[tool]
+                matches = [r for r in item.get("cases",[]) if r.get("canonical_alias") == alias]
+                if len(matches) != 1:
+                    raise ValueError("legacy case absent or ambiguous")
+                a = legacy_arm(px,data,spec_by_alias[alias],item,matches[0])
+                px_by_case.setdefault(alias,[]).append(a)
+                unavailable_by_case.get(alias,{}).pop(tool,None)
+            except (ValueError,OSError,KeyError,TypeError) as exc:
+                unavailable_by_case.setdefault(alias,{})[tool] = type(exc).__name__ + ":" + str(exc)[:150]
     for i, case in enumerate(cases,1):
         name, hashes = case["id"],case["sha256"]
         row = matrix[name]
@@ -97,6 +133,7 @@ def jobs(data, frozen, px, evidence):
                 manifest["sha256"] != hashes or manifest["hidden_truth_file"] != TRUTH):
             raise ValueError("original case identity differs")
         arms = []
+        unavailable = dict(unavailable_by_case.get(f"H{i:03d}",{}))
         for tool, a in sorted(row["results"].items(), key=lambda item: -item[1].get("score",0)
                              if isinstance(item[1].get("score"),(float,int)) else 1):
             if a["status"] != "success" or tool not in ROSTER:
@@ -110,10 +147,10 @@ def jobs(data, frozen, px, evidence):
                     raise ValueError("execution receipt differs from pinned ledger")
                 output = a["final_dominant"]["conseq_csv_sha256"]
                 arms.append((tool,folder,a["sha256"],output,receipt,sha(receipt)))
-            except (ValueError, OSError, KeyError, TypeError):
-                continue
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                unavailable[tool] = type(exc).__name__ + ":" + str(exc)[:150]
         arms.extend(px_by_case.get(f"H{i:03d}",[]))
-        yield name, hashes, data / name / TRUTH, arms
+        yield name, hashes, data / name / TRUTH, arms, unavailable
 
 
 def main():

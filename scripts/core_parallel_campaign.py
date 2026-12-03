@@ -316,6 +316,10 @@ def main(argv=None):
     p.add_argument("--priority", type=int, choices=(0, 1, 2), required=True)
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--armed", action="store_true")
+    p.add_argument("--slots", type=int, default=None,
+                   help="cap this producer below the shared core pool (parallel workstreams)")
+    p.add_argument("--risk-order", type=Path, default=None)
+    p.add_argument("--risk-order-sha256", default=None)
     p.add_argument("--calibration-plan", type=Path, default=None)
     p.add_argument("--calibration-plan-sha256", default=None)
     p.add_argument("--calibration-rival", default=None)
@@ -343,6 +347,21 @@ def main(argv=None):
     a.parallel_priority = a.priority
     contract = runner.parallel_contract(a)
     budget, _ = resource_pool.read_budget(a.lease_root)
+    if a.slots is not None and not 1 <= a.slots <= budget.core_slots:
+        p.error("producer slots must fit the shared core budget")
+    if bool(a.risk_order) != bool(a.risk_order_sha256):
+        p.error("exact risk order and digest required together")
+    if a.risk_order:
+        from benchmarks.expanded.p0_risk_order import SCHEMA as RISK_SCHEMA
+        order = json.loads(a.risk_order.read_bytes())
+        if (a.priority != 0 or a.calibration_plan is not None
+                or a.risk_order.is_symlink() or sha(a.risk_order) != a.risk_order_sha256
+                or order["schema"] != RISK_SCHEMA
+                or order["candidate_image"] != a.image
+                or order["candidate_source_commit"] != a.commit
+                or order["ordered_cases"] != cases
+                or order["qualification_claim"] is not False):
+            p.error("risk ordering does not bind exact requested physical roster")
     a.out.mkdir(mode=0o700)
     resource_pool._create(a.out / "campaign.json", {
         "schema": "ivanka.core.parallel-campaign.v1", "owner": a.owner,
@@ -350,7 +369,8 @@ def main(argv=None):
         "explicit_case_list": cases, "parallel_contract": contract,
         "runner_sha256": a.runner_sha256, "receipt_sha256": a.receipt_sha256,
         "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
-        "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds})
+        "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
+        "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256})
     rows = []
     # Every worker gets independent grants and directories. Exact shared-pool
     # admission remains authoritative even if an unrelated core producer races.
@@ -359,7 +379,7 @@ def main(argv=None):
                 if a.admission_wait_seconds else run_one(a, case, contract))
     # A second calibration campaign competes for existing slots, not more
     # hardware. Only one waiting producer per retry-enabled campaign.
-    slots = 1 if a.admission_wait_seconds else budget.core_slots
+    slots = 1 if a.admission_wait_seconds else (a.slots or budget.core_slots)
     for row in run_many(cases, slots, worker, stop_on_failure=bool(a.admission_wait_seconds)):
         rows.append(row)
         print(json.dumps(row, sort_keys=True), flush=True)

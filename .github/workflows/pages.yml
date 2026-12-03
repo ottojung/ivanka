@@ -42,7 +42,8 @@ jobs:
         run: |
           test -f _site/.nojekyll
           test -f _site/bench/index.html
-          test -f _site/bench/data/runs.json
+          if test -d _site/bench/data; then test -f _site/bench/data/runs.json; fi
+          test -f _site/bench/store_data.js
           test -f _site/bench/app.js
           test -f _site/bench/style.css
       - uses: actions/upload-pages-artifact@v4

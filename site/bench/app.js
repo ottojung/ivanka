@@ -869,10 +869,11 @@ async function main() {
   new ResizeObserver(resize).observe(bar);
   resize();
   try {
-    const response=await fetch("./data/runs.json",{cache:"no-store"});
+    const store=BenchStoreData.manifestUrl?await BenchStoreData.open(BenchStoreData.manifestUrl):null;
+    const response=store?await store.response("runs.json"):await fetch("./data/runs.json",{cache:"no-store"});
     if(!response.ok)throw new Error("HTTP "+response.status);
     state.data=await response.json();
-    const earlier=await fetch("./data/history.json",{cache:"no-store"});
+    const earlier=store?await store.response("history.json"):await fetch("./data/history.json",{cache:"no-store"});
     if(!earlier.ok)throw new Error("Historical runs: HTTP "+earlier.status);
     const history=await earlier.json();
     if(history.schema!=="ivanka.assembler-bench.execution-history.v1"||
@@ -881,17 +882,17 @@ async function main() {
     }
     state.data.runs.push(...history.runs);
     try {
-      const diagnosticResponse=await fetch("./data/mapping-diagnostics.json");
+      const diagnosticResponse=store?await store.response("mapping-diagnostics.json"):await fetch("./data/mapping-diagnostics.json");
       state.diagnostics=diagnosticResponse.ok?await diagnosticResponse.json():null;
-    } catch (_) {state.diagnostics=null;}
+    } catch (error) {if(store)throw error;state.diagnostics=null;}
     try {
-      const identityResponse=await fetch("./data/container-image-ids.json");
+      const identityResponse=store?await store.response("container-image-ids.json"):await fetch("./data/container-image-ids.json");
       state.imageIds=identityResponse.ok?await identityResponse.json():null;
-    } catch (_) {state.imageIds=null;}
+    } catch (error) {if(store)throw error;state.imageIds=null;}
     try {
-      const evidenceResponse=await fetch("./data/assembler-evidence.json");
+      const evidenceResponse=store?await store.response("assembler-evidence.json"):await fetch("./data/assembler-evidence.json");
       state.assemblerEvidence=evidenceResponse.ok?await evidenceResponse.json():null;
-    } catch (_) {state.assemblerEvidence=null;}
+    } catch (error) {if(store)throw error;state.assemblerEvidence=null;}
     if(!Array.isArray(state.data?.runs)||!state.data.runs.length)
       throw new Error("Unsupported or missing public data");
     runOptions();

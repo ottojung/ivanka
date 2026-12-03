@@ -49,6 +49,12 @@ fi
 PX_STORAGE_CONF="$PX_ROOT/storage.conf"
 export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
+TRANSACTION="$R/comparator-services/neutral-publisher-transaction.json"
+transaction() {
+  PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
+    benchmarks.assembler_bench.publisher_transaction "$1" \
+    --repo "$WEB" --marker "$TRANSACTION"
+}
 
 mkdir -p "$R/comparator-services"
 while :; do
@@ -58,23 +64,26 @@ while :; do
   (
     set -eu
     flock -n 9 || exit 0
-    # The neutral publisher source must be a clean current-main checkout.
-    if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+    # Never execute recovery code from a modified source checkout. Only
+    # the generated data allowlist may be dirty, and the journal must prove
+    # those changes belong to an interrupted, previously clean transaction.
+    if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=all -- . \
+      ':(exclude)site/bench/data/runs.json' \
+      ':(exclude)site/bench/data/runs.json.gz' \
+      ':(exclude)site/bench/data/assembler-evidence.json' \
+      ':(exclude)site/bench/data/mapping-diagnostics.json' \
+      ':(exclude)site/bench/data/live-fork-attestation.json' \
+      ':(exclude)site/bench/data/resource-policy.json' \
+      ':(exclude)site/bench/data/container-image-ids.json')" ]; then
       echo "NEUTRAL_PUBLISHER_SOURCE_DRIFT"; exit 3
     fi
-    # The checkout is dedicated to this publisher. Only after proving it
-    # clean under our lock may we roll back a failed cycle's own edits.
+    if [ "$REPO" != "$WEB" ] && [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+      echo "NEUTRAL_PUBLISHER_SOURCE_DRIFT"; exit 3
+    fi
+    transaction recover
     if [ -n "$(git -C "$WEB" status --porcelain)" ]; then
       echo "NEUTRAL_PUBLISHER_CHECKOUT_DRIFT"; exit 3
     fi
-    trap '
-      rc=$?
-      if [ "$rc" -ne 0 ]; then
-        git -C "$WEB" rebase --abort >/dev/null 2>&1 || :
-        git -C "$WEB" reset -q --hard HEAD || :
-      fi
-      exit "$rc"
-    ' 0
     if [ ! -f "$R/phase-synthetic464/run_manifest.json" ]; then
       echo "WAITING_FOR_SYNTHETIC_V6_SOURCE"; exit 0
     fi
@@ -90,6 +99,16 @@ while :; do
        [ ! -f "$WEB/site/bench/data/assembler-evidence.json" ]; then
       echo "NEUTRAL_SITE_CONTENT_NOT_DEPLOYED"; exit 3
     fi
+
+    transaction begin
+    trap '
+      rc=$?
+      if [ "$rc" -ne 0 ]; then
+        git -C "$WEB" rebase --abort >/dev/null 2>&1 || :
+        transaction recover || echo "NEUTRAL_PUBLISHER_RECOVERY_DEFERRED"
+      fi
+      exit "$rc"
+    ' 0
 
     # Optional new PX receipts are routed to the neutral evidence publisher,
     # never to the retired exploratory-candidates snapshot.
@@ -257,6 +276,7 @@ while :; do
       printf '%s %s\n' "$VERIFIED_EXTENDED_UNCOVERED_SHA256" "$new_registry" > "$pointer.pending"
       mv "$pointer.pending" "$pointer"
     fi
+    transaction finish
   ) 9>"$R/comparator-services/neutral-publisher.lock" >>"$LOG" 2>&1
   rc=$?
   set -e

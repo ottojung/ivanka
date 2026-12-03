@@ -232,7 +232,7 @@ def _rss_stop_report(prior, report, cid):
             and valid_proof(guard.get("teardown"), cid))
 
 
-def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False):
+def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False, allow_success=False):
     digest = prior.get("runner_receipt_sha256")
     if not isinstance(digest, str) or not sched.SHA256.fullmatch(digest):
         raise ValueError("missing launcher log digest")
@@ -248,9 +248,20 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False):
     reason = report.get("reason")
     if reason == "disk_limit":
         reason = "disk_stop"
+    from fail_closed_guard.teardown import valid_proof
+    guard = report.get("guard_result")
+    success = (allow_success and prior.get("outcome") == "success"
+               and expected_reason is None and reason is None
+               and report.get("status") == "finished"
+               and type(report.get("exit_code")) is int and report["exit_code"] == 0
+               and isinstance(guard, dict) and guard.get("cid") == cid
+               and valid_proof(guard.get("teardown"), cid))
+    if prior.get("outcome") == "success" and not success:
+        raise ValueError("launcher lacks exact successful teardown proof")
     if (report.get("tool") != prior["tool_id"] or report.get("mode") != "pilot"
             or (report.get("status") != "killed"
-                and not (allow_rss_stop and _rss_stop_report(prior, report, cid)))
+                and not (allow_rss_stop and _rss_stop_report(prior, report, cid))
+                and not success)
             or reason != expected_reason
             or not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)
             or "pilot_cleanup_error" in report

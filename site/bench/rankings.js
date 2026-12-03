@@ -96,7 +96,16 @@ const BenchRanks = (() => {
       const a=one.has(row.id)?one.get(row.id):null;
       const b=two.has(row.id)?two.get(row.id):null;
       const available=a!==null&&b!==null;
-      const delta=available?(direction==="lower"?b-a:a-b):null;
+      let delta=available?(direction==="lower"?b-a:a-b):null;
+      if(available && key==="weighted_covered_alignment_score" && row.detail?.diagnostics) {
+        const ds=row.detail.diagnostics;
+        const c=ds[first]?.covered_alignment_score, d=ds[second]?.covered_alignment_score;
+        const minimum=ds[first]?.minimum_unmapped_to_covered_fraction;
+        const scale=Math.max(100,...run.tools.filter(t=>!row.detail.failures?.includes(t))
+          .map(t=>ds[t]?.covered_alignment_score).filter(finite));
+        if(finite(c)&&finite(d)&&finite(minimum)&&minimum===ds[second]?.minimum_unmapped_to_covered_fraction)
+          delta=(1-minimum)*((direction==="lower"?d-c:c-d)/scale);
+      }
       return {id:row.id,first:a,rival:b,delta,failed:!available,
         detail:row.detail,unavailable:!available};
     });

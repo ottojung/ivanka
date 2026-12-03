@@ -30,14 +30,14 @@ DIAGNOSTICS = {
 
 
 WEIGHT_DIAGNOSTICS = {
-    WEIGHTED: ("Weighted covered alignment (MiCall)", "weighted alignment points"),
+    WEIGHTED: ("Weighted covered alignment (MiCall)", "fraction"),
     UNMAPPED: ("Estimated unmapped-to-covered fraction", "fraction"),
     MINIMUM: ("Shared minimum unmapped-to-covered fraction", "fraction"),
 }
 
 
 def refresh_weighted(run):
-    """One shared weight for every method, fixed reference roster, no floor."""
+    """One explained fraction and sample scale for every measured method."""
     # Remove the obsolete derived metric from incoming legacy snapshots.
     run.pop("reconstruction_regret_revision", None)
     run.pop("reconstruction_regret_roster", None)

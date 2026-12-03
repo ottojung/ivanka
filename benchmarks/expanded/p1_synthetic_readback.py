@@ -207,8 +207,7 @@ def sample_progress(records, resources=None, *, weighted=True):
                 except (ValueError, TypeError, ArithmeticError):
                     errors.append(name + ":invalid_unmapped_weight_evidence")
                 if rivals and not scores:
-                    errors.append(name + ":" + ("zero_weight_denominator" if minimum == 0
-                                                else "weight_denominator_unavailable"))
+                    errors.append(name + ":weight_denominator_unavailable")
             if not weighted or scores:
                 for tool in rivals:
                     pairs[tool]["alignment"] += 1

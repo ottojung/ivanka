@@ -236,7 +236,7 @@ def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capaci
         sleep(1)
 
 
-def run_many(cases, slots, worker, *, stop_on_failure=False):
+def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False):
     """Launch a bounded ordered campaign; retain independent controller errors."""
     def attempt(case):
         try:
@@ -255,11 +255,16 @@ def run_many(cases, slots, worker, *, stop_on_failure=False):
         if slots != 1:
             raise ValueError("stop-on-failure requires one producer")
         stopped = False
+        draining = False
         for case in cases:
-            row = ({"case": case, "status": "not_launched_after_failure",
-                    "returncode": 2} if stopped else attempt(case))
+            draining = draining or drain()
+            if stopped or draining:
+                yield {"case": case, "status": ("not_launched_after_failure" if stopped
+                       else "not_launched_after_local_drain"), "returncode": 2}
+                continue
+            row = attempt(case)
             yield row
-            stopped = stopped or row.get("returncode", 0) != 0
+            stopped = row.get("returncode", 0) != 0
         return
     # Submit at most the admitted core-slot count. Executor.map eagerly
     # queues the entire cohort and a real ENOSPC can then cascade into every
@@ -274,10 +279,14 @@ def run_many(cases, slots, worker, *, stop_on_failure=False):
         pending = {}
         ready = {}
         stopped = False
+        draining = False
 
         def refill():
-            nonlocal next_index
-            while not stopped and len(pending) < slots and next_index < len(cases):
+            nonlocal next_index, draining
+            while not stopped and not draining and len(pending) < slots and next_index < len(cases):
+                draining = drain()
+                if draining:
+                    break
                 future = pool.submit(attempt, cases[next_index])
                 pending[future] = next_index
                 next_index += 1
@@ -296,8 +305,8 @@ def run_many(cases, slots, worker, *, stop_on_failure=False):
                 yield ready.pop(emit_index)
                 emit_index += 1
         for index in range(next_index, len(cases)):
-            yield {"case": cases[index], "status": "not_launched_after_infrastructure_error",
-                   "returncode": 2}
+            yield {"case": cases[index], "status": ("not_launched_after_infrastructure_error"
+                   if stopped else "not_launched_after_local_drain"), "returncode": 2}
 
 
 def main(argv=None):
@@ -380,7 +389,12 @@ def main(argv=None):
     # A second calibration campaign competes for existing slots, not more
     # hardware. Only one waiting producer per retry-enabled campaign.
     slots = 1 if a.admission_wait_seconds else (a.slots or budget.core_slots)
-    for row in run_many(cases, slots, worker, stop_on_failure=bool(a.admission_wait_seconds)):
+    # A campaign-private sentinel is only a request to cease new submissions.
+    # It never modifies global admission, existing grants, containers or receipts.
+    def drain():
+        return (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink()
+    for row in run_many(cases, slots, worker, stop_on_failure=bool(a.admission_wait_seconds),
+                        drain=drain):
         rows.append(row)
         print(json.dumps(row, sort_keys=True), flush=True)
     resource_pool._create(a.out / "controller-summary.json", {"controllers": rows})

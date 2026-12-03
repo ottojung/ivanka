@@ -10,8 +10,9 @@ floors. This plan is not evidence of an implementation or a phase pass.
 - P1: existing length-balanced covered alignment C on >=15%-abundant truths,
   unweighted by UM or M. Strict Psi > 0 for every real r >= 0 on differences
   C(Ivanka,S)-C(rival,S), separately against each of the six original rivals.
-  Retain RAM floor/dominance, failure and provenance rules. No Ivanka alignment
-  or individual-truth floor. Missing UM cannot block P1.
+  Retain RAM floor/dominance, failure and provenance rules. Require Ivanka
+  >=90% of best observed qualifying rival combined covered C per sample.
+  No worst-rival or individual-truth floor. Missing UM cannot block P1.
 - Synthetic admission: existential over exactly the original seven and ten
   registered PX assemblers, never remap. One assembler must witness both
   >=95% reconstructed truth length and >=50% nucleotide identity on the same
@@ -39,8 +40,8 @@ floors. This plan is not evidence of an implementation or a phase pass.
    parent hashes. Prefer existing evidence over reruns. Never mark a candidate
    admitted from nominal depth or aggregate alignment score.
 4. Split private P0/P1 gate paths: unweighted P1 comparison with covered
-   origin and provenance checks and multi-truth arithmetic (minimum_ratio=0),
-   not the historical mode that reintroduces floors. Supply independent
+   origin and provenance checks and multi-truth arithmetic (minimum_ratio=0), with the explicit combined-score 90% floor,
+   not the historical mode that reintroduces the worst-rival and per-truth floors. Supply independent
    admission witnesses outside the seven-tool qualifying matrix. Fail closed
    for any missing case witness. Update guarded readback, calibration and
    status/report paths; keep P0 and RAM code/results intact.
@@ -48,7 +49,7 @@ floors. This plan is not evidence of an implementation or a phase pass.
    padding fails; one assembler must witness every truth; PX can admit but
    cannot alter Psi/RAM rivals; remap cannot admit; low-abundance truths
    included in admission only; missing UM does not affect P1; no hidden old
-   9000, relative or per-truth floor; strict all-r (not sampled finite-r);
+   9000 or worst-rival/per-truth floor; 90% combined floor exact boundary and failure; strict all-r (not sampled finite-r);
    mixed input/image/score origins rejected. Use existing canonical CI suites.
 6. Independently verify full cohort and publish neutral diagnostics with
    both admission evidence and covered alignment; no private pass labels

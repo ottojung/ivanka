@@ -160,7 +160,7 @@ MiCall's final MAX sequences independently against **all generating
 truths with abundance ≥15%**, then takes the **equal-weight average of
 each truth's length-normalized local-alignment score ×10,000**.
 This prevents a long HCV genome from dominating a short V3 target.
-There is no individual-truth Ivanka floor. The separate synthetic admission
+P1 requires Ivanka to reach 90% of the best qualifying rival combined covered score per sample. There is no individual-truth Ivanka floor. The separate synthetic admission
 test requires one of the 17 assemblers to meet both length and similarity
 thresholds on every generating truth.
 MiCall may represent closely related truths using mixtures and indels;

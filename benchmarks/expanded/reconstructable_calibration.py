@@ -16,7 +16,6 @@ from pathlib import Path
 
 from .synthetic import (READ_LENGTH, ACTIVE_FAMILIES, choose_fragment, fingerprint,
                         rc, read_errors, _write_gzip)
-from benchmarks.weighted_alignment import ROSTER, SYNTHETIC_ADMISSION
 
 VERSION = "ivanka.synthetic.calibration.v2"
 PARENT = "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4"
@@ -30,49 +29,32 @@ def read_json(path):
     return json.loads(path.read_text())
 
 
-def audit(parent, registry, images):
-    if fingerprint(parent / "cohort.json") != PARENT or fingerprint(registry) != REGISTRY:
-        raise ValueError("unexpected parent or registry")
+def audit(parent, registry, registry_sha):
+    from .p1_admission import AdmissionRegistry, METHOD
+    from .p1_full464_controller import input_fingerprint
+    if fingerprint(parent / "cohort.json") != PARENT:
+        raise ValueError("unexpected parent cohort")
+    admission = AdmissionRegistry(registry, registry_sha)
+    if admission.cohort != PARENT:
+        raise ValueError("admission cohort differs")
     cohort = read_json(parent / "cohort.json")
-    entries = read_json(registry)["entries"]
-    images = read_json(images)
     rows = []
     for case in cohort["cases"]:
-        name = case["id"]
-        hashes = case["sha256"]
+        name, hashes = case["id"], case["sha256"]
         folder = parent / name
         manifest = read_json(folder / "manifest.json")
         if manifest["sha256"] != hashes or any(fingerprint(folder / f) != h for f, h in hashes.items()):
             raise ValueError("parent case bytes differ: " + name)
-        prefix = "synthetic:" + hashlib.sha256(name.encode()).hexdigest() + ":"
-        scores = {}
-        witnesses = {}
-        for tool in ROSTER:
-            arm = entries.get(prefix + tool)
-            if arm is None:
-                continue
-            covered = arm["rescore"]["covered"]
-            source = arm["source"]
-            if (source["image_sha256"] != images[tool]
-                    or source["read_sha256"] != [hashes[m] for m in MATES]
-                    or source["conseq_sha256"] != covered["output_sha256"]
-                    or covered["score_origin"] != ORIGIN):
-                raise ValueError("covered witness source mismatch: " + name)
-            score = covered["score"]
-            if not math.isfinite(score) or not 0 <= score <= 10000:
-                raise ValueError("invalid score")
-            scores[tool] = score
-            witnesses[tool] = source
-        best = max(scores.values(), default=None)
-        rows.append({"id": name, "family": manifest["family"], "seed": manifest["seed"],
-                     "parent_sha256": hashes, "covered_scores": scores,
-                     "covered_witnesses": witnesses, "best": best,
-                     "status": "witnessed" if best is not None and best >= SYNTHETIC_ADMISSION else "calibrate",
-                     "background_depth_ladder": list(DEPTHS)})
+        witnesses = admission.witness({"id":name, "input_sha256":input_fingerprint(hashes),
+                                       "truth_validation":{"cohort_sha256":PARENT}})
+        rows.append({"id":name,"family":manifest["family"],"seed":manifest["seed"],
+                     "parent_sha256":hashes,"admission_witnesses":witnesses,
+                     "status":"witnessed" if witnesses else "calibrate",
+                     "background_depth_ladder":list(DEPTHS)})
     if len(rows) != 464 or len({r["id"] for r in rows}) != 464:
         raise ValueError("unexpected roster")
-    return {"schema": VERSION, "parent_cohort_sha256": PARENT,
-            "source_registry_sha256": REGISTRY, "rows": rows}
+    return {"schema":VERSION,"parent_cohort_sha256":PARENT,
+            "source_registry_sha256":registry_sha,"admission_method":METHOD,"rows":rows}
 
 
 def fasta(path):
@@ -164,12 +146,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--parent", type=Path, required=True)
     p.add_argument("--registry", type=Path, required=True)
-    p.add_argument("--images", type=Path, required=True)
+    p.add_argument("--registry-sha256", required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--pilot", action="store_true", help="one failing case per family, lowest seed")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
-    plan = audit(a.parent, a.registry, a.images)
+    plan = audit(a.parent, a.registry, a.registry_sha256)
     (a.out/"plan.json").write_text(json.dumps(plan, indent=2, sort_keys=True)+"\n")
     candidates = [r for r in plan["rows"] if r["status"] == "calibrate"]
     print("witnessed",464-len(candidates),"pending",len(candidates),flush=True)

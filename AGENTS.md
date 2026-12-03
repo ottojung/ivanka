@@ -54,7 +54,7 @@ floor. M=max(100,best observed covered C in the comparison roster).
 Zero UM is valid; missing UM remains unavailable. See Intent 021 and
 Antonina issue `pJp3feSMFUO2LCsvzbct45-rigid`.
 For P1, use unweighted covered C and strict all-r Psi against each original
-rival. No UM/M weighting and no Ivanka alignment floor. Every synthetic
+rival. No UM/M weighting. Require Ivanka >=90% of the best observed qualifying rival on each sample (combined covered C); no worst-rival or individual-truth floor. Every synthetic
 case requires ONE of the original seven or ten PX assemblers (17 total,
 excluding remap) to witness >=95% reconstructed length and >=50% nucleotide
 similarity for every generating truth separately, including both in mixtures.
@@ -138,7 +138,7 @@ descriptions of what the existing qualifying image already implements:
 - **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
   005/006. P0 uses weighted covered alignment; P1 uses unweighted covered C.
-  Both require strict all-r alignment and RAM dominance against each original
+  P1 additionally requires the 90%-of-best-rival combined covered C floor. Both require strict all-r alignment and RAM dominance against each original
   rival, and 70% inverse-RAM efficiency and worst-RAM bounds on complete RAM
   rows. Synthetic admission requires a single witness among 17 assemblers
   with >=95% reconstructed length and >=50% similarity for every truth.

@@ -273,24 +273,6 @@ def load_frozen(frozen_path, expected_hash, cohort_hashes):
         rows[row["id"]] = row
     if set(rows) != set(cohort_hashes):
         raise ValueError("frozen results do not match the pinned 464 cohort")
-    # Derive the shared weighting evidence from the same frozen arm folders.
-    # No new executions or modifications of the immutable ledger occur.
-    from benchmarks.weighted_alignment import EVIDENCE, WEIGHT_TOOLS, read_if_available
-    for case, row in rows.items():
-        for tool in WEIGHT_TOOLS:
-            arm = row["results"].get(tool, {})
-            final = (arm.get("final_dominant") or {}).get("conseq_csv_sha256")
-            if arm.get("status") != "success" or not final:
-                continue
-            folder = Path(frozen_path).parent / case / tool
-            if not (folder / "conseq.csv").is_file():
-                continue
-            if sha256(folder / "conseq.csv") != final:
-                raise ValueError("frozen weight evidence consensus differs")
-            proof = read_if_available(folder, image=arm["sha256"],
-                                      input_sha256=row["input_sha256"], final_sha256=final)
-            if proof is not None:
-                arm[EVIDENCE] = proof
     return rows, actual
 
 
@@ -607,11 +589,12 @@ def evaluate_historical(records):
     }
 
 
-def evaluate(records, resources=None):
+def evaluate(records, resources=None, admission_registry=None):
     """Current P1 decision; historical timing reports remain immutable."""
     from .gate import summarize_gate
     rows = list(records)
-    gate = summarize_gate(rows, resources=resources, cohorts=("synthetic",))
+    gate = summarize_gate(rows, resources=resources, cohorts=("synthetic",),
+                          admission_registry=admission_registry)
     result = {**gate, "comparisons": gate["comparisons"]["synthetic"]}
     if len(rows) != 464 or len({row["id"] for row in rows}) != 464:
         result["errors"].append("expected exactly 464 unique synthetic cases")
@@ -843,7 +826,10 @@ def run(args):
                   record.get("error", ""), flush=True)
     from benchmarks.assembler_bench.resource_peak import load as load_resources
     resources = load_resources(frozen_path.parent.parent / "phase-resources")
-    evaluation = evaluate(completed, resources)
+    from .p1_admission import AdmissionRegistry
+    admission = AdmissionRegistry.optional(getattr(args, "admission_registry", None),
+                                            getattr(args, "admission_registry_sha256", None))
+    evaluation = evaluate(completed, resources, admission_registry=admission)
     atomic_json(output / "evaluation.json", evaluation)
     atomic_json(output / "attempt_summary.json", {
         "schema": SCHEMA, "status": STATUS, "qualified": False,
@@ -863,6 +849,8 @@ def main(argv=None):
                         default=(Path(__file__).resolve().parents[2]
                                  / "benchmarks/expanded/gate_multitruth.py"))
     parser.add_argument("--timer", type=Path, default=Path(DEFAULT_TIMER))
+    parser.add_argument("--admission-registry", type=Path)
+    parser.add_argument("--admission-registry-sha256")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--image", default=DEFAULT_IMAGE)
     parser.add_argument("--commit", default=DEFAULT_COMMIT)

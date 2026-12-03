@@ -8,7 +8,8 @@ import json
 import math
 from pathlib import Path
 
-from benchmarks.weighted_alignment import ROSTER, SYNTHETIC_ADMISSION
+from benchmarks.weighted_alignment import ROSTER
+from .p1_admission import assess
 from benchmarks.uncovered_scoring import evaluate
 from . import calibration_execution as execution
 from . import calibration_rival as rivals
@@ -148,11 +149,14 @@ def verify_attempt(home, campaign, case, plan, *, tool, timer=Path(DEFAULT_TIMER
     score = rescore["covered"]["score"]
     require(type(score) in (int, float) and math.isfinite(score) and 0 <= score <= 10000,
             "invalid normalized covered score")
+    admission = assess(folder, data / case / execution.TRUTH,
+                       expected_output=rescore["covered"]["output_sha256"],
+                       expected_truth=hashes[execution.TRUTH])
     return {**record, "status": "verified", "covered": score,
             "uncovered": rescore["uncovered"]["score"],
             "per_truth": rescore["covered"]["per_truth"],
             "covered_output_sha256": rescore["covered"]["output_sha256"],
-            "meets_9000": score >= SYNTHETIC_ADMISSION}
+            "admission": admission, "meets_admission": admission["pass"]}
 
 
 def collect(root, *, campaign_sha, plan_path, plan_sha, parent_root, tool, source, image, receipt_sha):
@@ -186,7 +190,7 @@ def collect(root, *, campaign_sha, plan_path, plan_sha, parent_root, tool, sourc
     return {"schema": SCHEMA, "campaign_sha256": campaign_sha, "tool": tool,
             "plan_sha256": plan_sha, "records": records, "pending": pending,
             "deferred": deferred, "verified": sum(r["status"] == "verified" for r in records),
-            "witnessed": sum(r.get("meets_9000", False) for r in records),
+            "witnessed": sum(r.get("meets_admission", False) for r in records),
             "cohort_qualified": False}
 
 

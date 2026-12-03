@@ -207,12 +207,13 @@ class ProgressTests(unittest.TestCase):
         ]
         out = r.sample_progress(rows)
         self.assertEqual(out["counts"], {
-            "pass_available_bounds":3, "fail_available_bounds":1,
+            "pass_available_bounds":2, "fail_available_bounds":2,
             "unresolved_all_failed":1, "unresolved_no_rivals":1, "unresolved_alignment_unavailable":0})
         self.assertEqual(out["complete_ram_rows"], 2)
         self.assertEqual(out["paired_observation_counts"]["iva"],
                          {"alignment":3, "ram":2})
         self.assertEqual(out["cases"][1]["errors"], [])
+        self.assertIn("c:ivanka_below_90pct_best_competitor", out["cases"][2]["errors"])
         self.assertFalse(out["cases"][1]["complete_ram"])
         self.assertNotIn("pass", out)
 

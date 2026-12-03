@@ -51,13 +51,12 @@ For P0 require strict all-r dominance of weighted alignment differences;
 zero UM is valid and missing UM is undefined. No new alignment floor. RAM uses complete comparable seven-tool
 rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
 for exact rules and missingness semantics. P1 instead requires strict all-r
-dominance on unweighted covered C. Synthetic admission requires one of the
+dominance on unweighted covered C and a per-sample 90%-of-best-original-rival combined C floor. Synthetic admission requires one of the
 17 assemblers, excluding remap, to reconstruct >=95% of the length of every
 generating truth with >=50% similarity on the same alignment for each truth.
 The witness must be the same assembler for the entire sample. Calibration
 candidates do not replace original rows until independently witnessed. The older
-relative alignment and individual-truth floors and runtime gates are
-historical, not additional current requirements.
+worst-rival and individual-truth floors, P0 relative alignment floors, and runtime gates are historical.
 
 ## Interpretation: MiCall-sufficient diversity
 

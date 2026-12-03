@@ -9,6 +9,8 @@ open item is deployment (s6 install, ``WATCHDOG_ARMED`` and operator arming),
 which stays an explicit operator action; see
 docs/bench/watchdog-p1-natural-exit-integration-20261126.md.
 """
+import base64
+import hashlib
 import json
 import math
 import time
@@ -63,13 +65,24 @@ def require_watchdog_readiness(path, *, graphroot, wall=None, max_age=None,
     if source.is_symlink() or not source.is_file():
         raise GuardExceeded("watchdog_unavailable")
     try:
-        record = json.loads(source.read_text())
+        raw = source.read_bytes()
+        record = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError) as exc:
         raise GuardExceeded("watchdog_unavailable") from exc
     if isinstance(record, dict) and record.get("schema") == heartbeat.WITHDRAWN_SCHEMA:
         # The watchdog observed its own failed state; admission stays blocked
         # until a clean observation replaces this marker with a live record.
-        raise GuardExceeded("watchdog_failed")
+        exc = GuardExceeded("watchdog_failed")
+        # This is evidence of what the reader saw, not proof of who wrote it.
+        # Preserve exact bytes when bounded; never infer ownership or retry
+        # authority from a marker alone. Hash even an oversized marker.
+        exc.watchdog_withdrawal = {
+            "source": str(source), "sha256": hashlib.sha256(raw).hexdigest(),
+            "byte_count": len(raw), "expected_graphroot": str(graphroot),
+            "marker_base64": (base64.b64encode(raw).decode("ascii")
+                              if len(raw) <= 4096 else None),
+        }
+        raise exc
     if (not isinstance(record, dict)
             or record.get("schema") != heartbeat.ALIVE_SCHEMA
             or record.get("graphroot") != str(graphroot)):

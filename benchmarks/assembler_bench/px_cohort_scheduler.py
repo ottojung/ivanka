@@ -470,6 +470,15 @@ def _verify_receipt_data(data, arm):
     return data
 
 
+class MissingRetryHistory(ValueError):
+    """An indexed, identity-validated retry lacks a preserved prior receipt."""
+
+    def __init__(self, arm, attempt):
+        super().__init__("versioned retry missing preserved original failure")
+        self.arm = _arm_identity(arm)
+        self.attempt = attempt
+
+
 def verify_receipt(root, arm):
     """Only a content-hashed, terminal, pin-bound receipt can end an arm."""
     with receipt_transaction(root):
@@ -489,7 +498,7 @@ def _verify_receipt(root, arm):
     for prior_attempt in range(1, min(attempt, AUTHORIZED_EXTRA_ATTEMPT)):
         preserved = attempt_path(root, arm, prior_attempt)
         if not preserved.is_file():
-            raise ValueError("versioned retry missing preserved original failure")
+            raise MissingRetryHistory(arm, prior_attempt)
         prior = _verify_receipt_data(json.loads(preserved.read_bytes()), arm)
         # A few preserved original failures predate the explicit attempt
         # field. Bind such a legacy file only to the canonical attempt-001
@@ -1084,7 +1093,7 @@ def build_plan(registry, source, root, *, provenance_root=None):
     """
     data, tools = _tool_rows(registry, provenance_root=provenance_root)
     case_hashes = source.validate(collect_hashes=True)
-    arms, accepted_ids, pending = [], [], []
+    arms, accepted_ids, pending, blocked = [], [], [], []
     # Founder order applies globally: every assembler finishes the 198 physical
     # cases before any assembler starts a 464-synthetic case.
     for cohort in COHORTS:
@@ -1096,7 +1105,15 @@ def build_plan(registry, source, root, *, provenance_root=None):
                        **{key: tool[key] for key in (
                            "source_commit", "adapter_commit", "image_sha256")}}
                 arms.append(arm)
-                receipt = verify_receipt(root, arm)
+                try:
+                    receipt = verify_receipt(root, arm)
+                except MissingRetryHistory as exc:
+                    # Never accept or rerun an unproven retry. Keep its full
+                    # identity in the plan so unrelated arms remain runnable.
+                    blocked.append({"arm": _arm_identity(arm),
+                                    "reason": "missing_retry_history",
+                                    "missing_attempt": exc.attempt})
+                    continue
                 if (_receipt_accepted(receipt)
                         and not _authorized_retry_available(root, arm, receipt)):
                     accepted_ids.append(receipt_id(arm))
@@ -1112,6 +1129,7 @@ def build_plan(registry, source, root, *, provenance_root=None):
         "accepted_ids": accepted_ids,
         "arm_identities": [_arm_identity(arm) for arm in arms],
         "pending_arms": len(pending), "pending": pending,
+        "blocked_arms": len(blocked), "blocked": blocked,
     }
     remap_all, remap_registry_sha = remap_candidates(root, case_hashes, source)
     plan["remap_arms"] = remap_all
@@ -1191,6 +1209,8 @@ def _plan_digest(plan):
         "frozen_seven_manifest_sha256", "tools", "expected_counts", "total_arms")}
     if "arm_identities" in plan:
         stable["arm_identities"] = plan["arm_identities"]
+    if plan.get("blocked"):
+        stable["blocked"] = plan["blocked"]
     return hashlib.sha256(_json_bytes(stable)).hexdigest()
 
 

@@ -119,6 +119,9 @@ def load_plan(path, digest, parent_root, requested=None):
     if not digest or fingerprint(path) != digest:
         raise ValueError("calibration execution plan digest differs")
     plan = read(path)
+    from . import fresh_seed_experiment
+    if plan["schema"] == fresh_seed_experiment.SCHEMA:
+        return fresh_seed_experiment.load(plan, digest, parent_root, requested)
     if (plan["schema"] != SCHEMA or plan["parent_cohort_sha256"] != PARENT
             or not re.fullmatch(r"[0-9a-f]{64}", plan["source_registry_sha256"])):
         raise ValueError("calibration execution plan origin differs")

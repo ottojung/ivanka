@@ -44,6 +44,11 @@ class ReadbackTests(unittest.TestCase):
         (a / "retry-0001").mkdir()
         deferred = {"case": "case-a", "status": "deferred"}
         measured = {"case": "case-a", "status": "verified", "meets_admission": True}
+        plan = self.root / "plan.json"
+        plan.write_text(json.dumps({"schema": readback.execution.SCHEMA}))
+        self.args["plan_sha"] = readback.sha256(plan)
+        self.campaign["calibration_plan_sha256"] = self.args["plan_sha"]
+        p.write_text(json.dumps(self.campaign))
         kwargs = dict(campaign_sha=readback.sha256(p),
                       plan_path=self.root / "plan.json", parent_root=self.root,
                       **self.args)
@@ -59,6 +64,18 @@ class ReadbackTests(unittest.TestCase):
                 patch.object(readback, "verify_attempt", side_effect=[measured, measured]):
             with self.assertRaisesRegex(ValueError, "duplicate measured"):
                 readback.collect(self.root, **kwargs)
+        from benchmarks.expanded import fresh_seed_experiment as fresh
+        plan.write_text(json.dumps({"schema": fresh.SCHEMA}))
+        kwargs["plan_sha"] = readback.sha256(plan)
+        self.campaign["calibration_plan_sha256"] = kwargs["plan_sha"]
+        p.write_text(json.dumps(self.campaign))
+        kwargs["campaign_sha"] = readback.sha256(p)
+        with patch.object(readback.execution, "load_plan", return_value={}), \
+                patch.object(readback, "verify_attempt", side_effect=[deferred, measured]):
+            experiment = readback.collect(self.root, **kwargs)
+        self.assertEqual(experiment["schema"], fresh.READBACK_SCHEMA)
+        self.assertNotEqual(experiment["schema"], readback.SCHEMA)
+        self.assertFalse(experiment["cohort_qualified"])
         with self.assertRaisesRegex(ValueError, "campaign digest"):
             readback.collect(self.root, **dict(kwargs, campaign_sha="e"*64))
 

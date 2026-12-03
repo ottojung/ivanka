@@ -9,7 +9,7 @@ import logging
 from itertools import islice
 
 from benchmarks.kernel_accounting.profile import ResourceProfile
-from fail_closed_guard import resource_pool
+from fail_closed_guard import parallel_recovery_sweep, resource_pool
 from fail_closed_guard.errors import GuardExceeded
 from fail_closed_guard.resource_budget import PX, Request
 
@@ -117,6 +117,15 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         with sched.receipt_transaction(root, write=True):
             pass
         sup.terminal_recovery.consume_records(root)
+        # A host restart can leave durable claims whose exact controller
+        # and container have disappeared. Only the independent recovery
+        # transaction may retire them, and ambiguous claims still block.
+        if any((root / "state" / "parallel-claims").iterdir()):
+            try:
+                for row in parallel_recovery_sweep.from_registry(root, supervisor.registry):
+                    logging.info("parallel PX startup recovery %s", row)
+            except (GuardExceeded, OSError, ValueError) as exc:
+                logging.warning("parallel PX recovery deferred: %s", exc)
         fingerprint = sup.eligibility_fingerprint(root, supervisor.registry)
         plan = sched.build_plan(supervisor.registry, supervisor.source, root)
         runnable = {t for t in plan["tools"]

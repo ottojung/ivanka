@@ -17,7 +17,8 @@ def audit_event(path, event):
 
 
 def _result(binding, peak, teardown, teardown_error=None, attestation=None,
-            identity_observation=None, disk_observation=None, natural_exit=None):
+            identity_observation=None, disk_observation=None, natural_exit=None,
+            sample_gap=None):
     result = {"peak_rss": peak, "cid": binding.get("cid"), "teardown": teardown,
                "enforcement": "userspace_observed", "kernel_enforcement": False}
     # Only a caller that actually ran the bound whole-container sampler may
@@ -39,6 +40,8 @@ def _result(binding, peak, teardown, teardown_error=None, attestation=None,
         result["disk_observation"] = disk_observation
     if natural_exit is not None:
         result["natural_exit"] = natural_exit
+    if sample_gap is not None:
+        result["sample_gap"] = sample_gap
     return result
 
 
@@ -111,6 +114,7 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
     stop_attempted = False
     last_identity = None
     natural_exit = None
+    sample_gap = None
     disk_observation = None
     cid = binding.get("cid")
 
@@ -137,7 +141,8 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
         exc.guard_result = _result(
             binding, peak, teardown, teardown_error=exc.teardown_error,
             attestation=attestation, identity_observation=last_identity,
-            disk_observation=disk_observation, natural_exit=natural_exit)
+            disk_observation=disk_observation, natural_exit=natural_exit,
+            sample_gap=sample_gap)
         if teardown is not None:
             exc.teardown = teardown
         return exc
@@ -184,6 +189,8 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                 # sampling event, not an identity that can attest completion.
                 if observation["observed"]["present"]:
                     last_identity = observation
+            group = []
+            phase = "identity"
             try:
                 if rss_fn is None:
                     if binding.get("stable"):
@@ -193,19 +200,36 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                     else:
                         pid = identity.locate(binding["fingerprint"], table,
                                               bound_pid=binding.get("pid"))
+                    phase = "membership"
                     group = tree.members(table, pid, binding["fingerprint"])
+                    phase = "rss"
                     used = tree.rss_bytes(table, group)
                 else:
-                    group = []
+                    phase = "injected_rss"
                     used = rss_fn(table, binding)
             except GuardExceeded as exc:
                 if exc.reason in ("identity_lost", "measurement_unavailable"):
+                    # A later natural-exit attestation may fail for a
+                    # different reason. Retain the actual triggering sample,
+                    # separately from the last live anchor and final outcome.
+                    sample_gap = {"trigger": exc.reason, "phase": phase,
+                                  "member_count": len(group),
+                                  "non_zombie_missing_rss": sum(
+                                      table.get(p, {}).get("rss") is None
+                                      and table.get(p, {}).get("state") != tree.ZOMBIE_STATE
+                                      for p in group)}
+                    if binding.get("stable"):
+                        sample_gap["anchor"] = startup.observation(binding, table)
                     if attest_exit is not None:
                         # An unreadable or vanished /proc record says nothing
                         # about the bound container. Only exact-CID absence
                         # plus a real launcher result may end the arm; a live
                         # CID or an unusable inspection keeps this fail-closed.
-                        natural_exit = attest_before_success()
+                        try:
+                            natural_exit = attest_before_success()
+                        except GuardExceeded as attest_exc:
+                            sample_gap["attestation_error"] = attest_exc.reason
+                            raise
                         break
                     # Legacy callers still accept a launcher that stopped
                     # reporting liveness; pilots must use attest_exit.
@@ -253,4 +277,4 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
     return _result(binding, peak, teardown, attestation=attestation,
                    identity_observation=last_identity,
                    disk_observation=disk_observation,
-                   natural_exit=natural_exit)
+                   natural_exit=natural_exit, sample_gap=sample_gap)

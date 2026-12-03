@@ -713,6 +713,27 @@ def released_pilot_proof(root, worker, cid, env):
     return lease.latest(lease.events(root)).get(ident) == closed
 
 
+def contained_limit(reason, bound, action, namespace_ok):
+    """A proven per-container limit enforcement is not observer failure.
+
+    Preserve, never refresh, existing global readiness only for an exact
+    wall/RSS-limit decision with authoritative fresh CID absence. Ambiguous
+    identity, store failures, process groups and incomplete teardown retain
+    the global fail-closed behavior.
+    """
+    cid = bound.get("cid")
+    proof = action.get("teardown")
+    return (namespace_ok
+            and reason in ("wall_limit", "observed_rss_limit")
+            and bound.get("state") == "bound"
+            and isinstance(cid, str) and binding.CID.fullmatch(cid) is not None
+            and action.get("action") == "teardown" and action.get("cid") == cid
+            and teardown.valid_proof(proof, cid)
+            and proof.get("method") == "exact_cid_inspect"
+            and isinstance(proof.get("absence_proof"), dict)
+            and proof["absence_proof"].get("observed_absent") is True)
+
+
 def check_once(root, worker, *, storage_conf, graphroot, env=None,
                min_free=None, reserve=None,
                rss_limit=RSS_LIMIT, wall_seconds=DEFAULT_WALL_SECONDS,
@@ -887,11 +908,19 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
                 rss_limit=rss_limit))
         if decision_event is None:
             persist(action)
-        # A failed observation withdraws readiness: a watchdog that just
-        # failed closed must not unblock a future admission. A clean refusal
-        # of an unsupported lease is the one exception; the observer is still
-        # healthy and admission names the mode itself.
-        if reason not in READINESS_PRESERVING_REASONS:
+        isolated = contained_limit(reason, bound, action, namespace_ok)
+        if isolated:
+            # The pre-teardown decision is already durable. Record the actual
+            # fresh absence proof too, so peer isolation is independently
+            # auditable. This is still a failed arm, never a successful run.
+            append_evidence(root, _evidence(
+                root, worker, reason=reason, result=result, bound=bound,
+                observations={**observations, "contained_limit": True},
+                action=action, rss_limit=rss_limit))
+        # Keep previously established readiness for an exact contained limit,
+        # but never advertise a fresh ALIVE record from a failed observation.
+        # Unknown faults, missing proofs and failed teardown withdraw globally.
+        if reason not in READINESS_PRESERVING_REASONS and not isolated:
             heartbeat.withdraw(root, target=heartbeat.alive_path(root), wall=wall,
                                reason=reason)
         failure.identity_observation = observations.get("bound", {}).get("identity")
@@ -902,6 +931,7 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
             "worker": str(worker), "cid": bound.get("cid"),
             "process_group": bound.get("pgid"),
             "action": action["action"], "teardown": action.get("teardown"),
+            "contained_limit": isolated,
             "evidence": str(evidence_path(root)),
             "enforcement": "userspace_observed", "kernel_enforcement": False}
         raise failure

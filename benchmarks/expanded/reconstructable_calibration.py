@@ -29,7 +29,7 @@ def read_json(path):
     return json.loads(path.read_text())
 
 
-def audit(parent, registry, registry_sha):
+def audit(parent, registry, registry_sha, *, selection=None, selection_sha=None):
     from .p1_admission import AdmissionRegistry, METHOD
     from .p1_full464_controller import input_fingerprint
     if fingerprint(parent / "cohort.json") != PARENT:
@@ -38,6 +38,20 @@ def audit(parent, registry, registry_sha):
     if admission.cohort != PARENT:
         raise ValueError("admission cohort differs")
     cohort = read_json(parent / "cohort.json")
+    chosen = None
+    if bool(selection) != bool(selection_sha):
+        raise ValueError("provide both selection and digest")
+    if selection:
+        from .p1_admission_inventory import read_pinned, SCHEMA
+        doc = read_pinned(selection, selection_sha)
+        if (doc["schema"] != SCHEMA or doc["method"] != METHOD
+                or doc["parent_cohort_sha256"] != PARENT
+                or doc["original_admission_sha256"] != registry_sha
+                or doc["cohort_adopted"] is not False or doc["p1_pass"] is not False):
+            raise ValueError("selection provenance differs")
+        chosen = {r["parent"]: r for r in doc["rows"]}
+        if len(chosen) != len(doc["rows"]) or set(chosen) != {r["id"] for r in cohort["cases"]}:
+            raise ValueError("selection roster differs")
     rows = []
     for case in cohort["cases"]:
         name, hashes = case["id"], case["sha256"]
@@ -47,14 +61,43 @@ def audit(parent, registry, registry_sha):
             raise ValueError("parent case bytes differ: " + name)
         witnesses = admission.witness({"id":name, "input_sha256":input_fingerprint(hashes),
                                        "truth_validation":{"cohort_sha256":PARENT}})
+        status = "witnessed" if witnesses else "calibrate"
+        if chosen is not None:
+            entry = chosen[name]
+            if (entry["parent_sha256"] != hashes or
+                    entry["original_witnesses"] != witnesses):
+                raise ValueError("selection original witness differs")
+            if entry["status"] == "replacement_witness":
+                from .p1_admission import meets, ROSTER, SHA
+                candidate = entry["replacement"]
+                panel = admission.cases[name]["truth_panel"]
+                truth = candidate["truths"]
+                if (witnesses or candidate["tool"] not in ROSTER
+                        or candidate["depth"] not in DEPTHS
+                        or candidate["case"] != f'{name}-bg{candidate["depth"]}'
+                        or set(candidate["sha256"]) != set(hashes)
+                        or any(not SHA.fullmatch(v) for v in candidate["sha256"].values())
+                        or any(candidate["sha256"][m] == hashes[m] for m in MATES)
+                        or candidate["input_sha256"] != input_fingerprint(candidate["sha256"])
+                        or candidate["sha256"][manifest["hidden_truth_file"]] != hashes[manifest["hidden_truth_file"]]
+                        or len(truth) != len(panel)
+                        or any(t["truth_sha256"] != a["truth_sha256"] or t["length"] != a["length"]
+                               or not meets(t["length"],t["called"],t["matches"],t["columns"])
+                               for t,a in zip(truth,panel,strict=True))):
+                    raise ValueError("invalid selection replacement witness")
+                status = "replacement_witnessed"
+            elif (entry["status"] != ("original_witness" if witnesses else "outstanding")
+                  or entry["replacement"] is not None):
+                raise ValueError("invalid selection status")
         rows.append({"id":name,"family":manifest["family"],"seed":manifest["seed"],
                      "parent_sha256":hashes,"admission_witnesses":witnesses,
-                     "status":"witnessed" if witnesses else "calibrate",
+                     "status":status,
                      "background_depth_ladder":list(DEPTHS)})
     if len(rows) != 464 or len({r["id"] for r in rows}) != 464:
         raise ValueError("unexpected roster")
     return {"schema":VERSION,"parent_cohort_sha256":PARENT,
-            "source_registry_sha256":registry_sha,"admission_method":METHOD,"rows":rows}
+            "source_registry_sha256":registry_sha,"admission_method":METHOD,
+            "selection_sha256":selection_sha,"rows":rows}
 
 
 def fasta(path):
@@ -148,13 +191,21 @@ def main():
     p.add_argument("--registry", type=Path, required=True)
     p.add_argument("--registry-sha256", required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--selection", type=Path)
+    p.add_argument("--selection-sha256")
+    p.add_argument("--audit-only", action="store_true", help="write plan without generating reads")
     p.add_argument("--pilot", action="store_true", help="one failing case per family, lowest seed")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=False)
-    plan = audit(a.parent, a.registry, a.registry_sha256)
+    plan = audit(a.parent, a.registry, a.registry_sha256, selection=a.selection,
+                 selection_sha=a.selection_sha256)
     (a.out/"plan.json").write_text(json.dumps(plan, indent=2, sort_keys=True)+"\n")
     candidates = [r for r in plan["rows"] if r["status"] == "calibrate"]
-    print("witnessed",464-len(candidates),"pending",len(candidates),flush=True)
+    print("original_witnessed",sum(r["status"]=="witnessed" for r in plan["rows"]),
+          "replacement_witnessed",sum(r["status"]=="replacement_witnessed" for r in plan["rows"]),
+          "pending",len(candidates),flush=True)
+    if a.audit_only:
+        return
     if a.pilot:
         by_family = {}
         for r in sorted(candidates, key=lambda r:r["seed"]):

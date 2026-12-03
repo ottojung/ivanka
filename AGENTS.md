@@ -22,15 +22,21 @@ Before accepting an assignment or launching a run, fetch the current default
 branch and read its latest AGENTS.md and Intent 021. Do not use a stale
 worktree or historical board comment as policy authority.
 
-**Founder override, December 1, 2026 23:01 UTC: P0 is reopened and is the
-current development priority.** P1 resumes only after P0 passes the current
-physical alignment and complete-row RAM gates; P2 then P3 follow. PX remains
-ordinary background work using spare shared-pool capacity. Allow already
-running arms to finish naturally; do not launch new P1/P2 campaigns while P0
-is outstanding. The latest founder correction uses shared-weighted covered alignment; uncovered alignment remains a separate diagnostic. Use verified
-retained scores; no mixed origins, no fabricated values.
-Synthetic calibration infrastructure and witnessed redesign are authorized,
-not a new P1 optimization campaign.
+**Founder override, December 3, 2026: parallel development.** P0 is
+reopened and remains the first qualification gate. P0/P1/P2/P3 acceptance
+order is unchanged, but independent work must proceed concurrently:
+prioritize high-impact unmeasured physical cases for strict all-r Psi,
+advance synthetic cohort calibration and witness acquisition, maintain PX
+throughput, and fix concrete infrastructure problems. Do not simply wait
+for P0 runs or investigate isolated physical alignment losses as defects.
+Individual negative physical differences are normal; aggregate strict
+Psi dominance against each qualifying competitor is the objective.
+Allow running arms to finish naturally. Share available resources with
+synthetic calibration while preserving ordinary PX execution; no new
+qualification or speculative P1 assembler optimization is implied.
+The latest founder correction uses weighted covered alignment for P0;
+uncovered alignment remains a separate diagnostic. Use verified retained
+scores; no mixed origins or fabricated values.
 Incomplete RAM rows remain P3 work, not a P0 numerical failure.
 A scheduling decision is not a fabricated formal release proof.
 
@@ -64,7 +70,7 @@ docs/bench/p1-unweighted-admission-20261203.md. Preserve parent data and
 results; new calibration candidates require new guarded execution evidence.
 MiCall, RAM rules, provenance, abundance and reference blindness stay frozen.
 Track implementation and calibration in Antonina issue
-`uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the development priority.
+`uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the first qualification gate; develop calibration concurrently.
 
 ## Main is the current best established assembler
 
@@ -89,7 +95,7 @@ replace the champion with a better evidenced source promptly.
 
 Alpha.7 (exact source 7dbdbaefb1155f634a760034287cc9d480099bf9)
 is the initial established champion: physical-198 milestone, no claim of
-P1 or full production qualification. Historical P1 experiments are retained; defer new P1 work until P0 passes.
+P1 or full production qualification. Historical P1 experiments are retained; synthetic cohort preparation and actual admission-witness runs proceed alongside P0.
 Advance main as applicable P0 evidence supports it.
 Review stale stacked PRs and close or supersede only proven incorporated or
 abandoned proposals, preserving their branches, provenance and negative results.
@@ -143,7 +149,7 @@ descriptions of what the existing qualifying image already implements:
   rows. Synthetic admission requires a single witness among 17 assemblers
   with >=95% reconstructed length and >=50% similarity for every truth.
   RAM and missingness
-  remain as specified in Intent 021. P0 first, then P1, P2, P3.
+  remain as specified in Intent 021. Qualification order is P0, P1, P2, P3; independent development runs concurrently.
   Do not make
   recovery of missing evidence a P0–P2 priority or blocker; resolve in P3.
   Keep existing timing instrumentation, collection and publication unchanged;

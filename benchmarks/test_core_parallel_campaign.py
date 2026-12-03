@@ -107,6 +107,32 @@ class CampaignTests(unittest.TestCase):
             hint=lambda root: now[0] >= 1, sleep=sleep, monotonic=lambda: now[0])
         self.assertEqual(result["status"], "admission_wait_expired")
 
+    def test_local_drain_preserves_submitted_workers(self):
+        for stop_on_failure, slots in ((False, 2), (True, 1)):
+            with self.subTest(slots=slots):
+                launched = []
+                draining = threading.Event()
+                barrier = threading.Barrier(slots, timeout=3)
+                def worker(case):
+                    launched.append(case)
+                    barrier.wait()
+                    draining.set()
+                    return {"case": case, "status": "controller_terminal", "returncode": 0}
+                rows = list(campaign.run_many(["a", "b", "c"], slots, worker,
+                            stop_on_failure=stop_on_failure, drain=draining.is_set))
+                self.assertEqual(set(launched), set(["a", "b", "c"][:slots]))
+                self.assertTrue(all(r["returncode"] == 0 for r in rows[:slots]))
+                self.assertTrue(all(r["status"] == "not_launched_after_local_drain"
+                                    for r in rows[slots:]))
+
+    def test_local_drain_before_first_submission(self):
+        for stop_on_failure, slots in ((False, 2), (True, 1)):
+            rows = list(campaign.run_many(["a", "b"], slots,
+                        lambda case: self.fail("must not launch"),
+                        stop_on_failure=stop_on_failure, drain=lambda: True))
+            self.assertEqual([row["status"] for row in rows],
+                             ["not_launched_after_local_drain"] * 2)
+
     def test_waiting_producer_stops_after_ambiguous_failure(self):
         launched = []
         def worker(case):

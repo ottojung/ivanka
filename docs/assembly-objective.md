@@ -16,8 +16,8 @@ mixtures, each at 16 fixed seeds). A total of **662 paired-input cases**
 must be attributable across all seven MiCall integrations.
 
 - **Physical:** maximize the final MiCall MAX local alignment against the
-  fixed, independently verified 33-reference panel. Preserve the
-  authentic 198-case MiCall-versus-IVA acceptance gate.
+  fixed, independently verified 33-reference panel. This is a reference-similarity
+  proxy, not known-truth accuracy; apply the current seven-way gate in Intent 021.
 - **Synthetic:** each generator declares all true viral sequences with
   abundance fractions. **Every truth with nominal abundance ≥15% counts**;
   every truth below 15% is excluded from the required alignment score.
@@ -37,18 +37,23 @@ must be attributable across all seven MiCall integrations.
   `a_i/L_i`, the number of eligible truths, and the raw `sum(a_i)`.
   Multiple truths may align to the same MiCall contig: MiCall can
   legitimately preserve closely related variation as mixtures/indels.
-- **Efficiency:** minimize complete measured MiCall runtime. Record
-  resource/memory metrics and retain the independently pinned
-  50-minute/5-GiB synthetic arm policy.
+- **Efficiency:** minimize comparable whole-container peak RAM; retain runtime
+  instrumentation as a diagnostic, not a qualification or optimization target.
+  Operational limits and provenance remain binding.
 
-The strict existing *comparison methodology* remains: for **each of six
-competitors, separately on real and synthetic data**, both alignment
-advantage and inverse runtime advantage must satisfy **Ψ(r)>0 for all
-r≥0**; additionally, every sample's Ivanka quality score must be
-at least **90% of the best competitor**. For new multi-truth synthetic
-cases, enforce this 90% floor **separately for every abundant truth**,
-not just the combined score. Zero, failed or missing results never
-count as victories.
+**Current qualification (Intent 021, December 2 UTC):** retain covered
+and uncovered alignment separately. For each observed assembler A,
+use covered Q and utility `U(Q) = (Q / 10000)^5`. Minimize signed regret
+`D_A = max_{B != A} U(Q_B) - U(Q_A)`, over other observed successful members
+of the fixed seven-tool roster. Negative regret rewards unique winners.
+Require strict all-r signed-power dominance of `D_rival - D_Ivanka` and
+the current per-case regret cap; RAM uses complete comparable seven-tool
+rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
+for exact rules and missingness semantics. Synthetic cases require at
+least one actual integrated covered score >=9000; calibration candidates
+do not replace original rows until independently witnessed. The older
+relative alignment and individual-truth floors and runtime gates are
+historical, not additional current requirements.
 
 ## Interpretation: MiCall-sufficient diversity
 

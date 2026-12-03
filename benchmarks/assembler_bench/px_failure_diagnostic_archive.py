@@ -1,4 +1,4 @@
-"""Lossless, proof-bound maintenance of final non-scored PX failure tables.
+"""Lossless, proof-bound maintenance of final non-scored PX tables.
 
 A terminal non-infrastructure failure cannot be retried by the ordinary
 scheduler. Retain its receipts, logs, consensus and contigs unchanged. Only
@@ -24,6 +24,7 @@ from .px_retention import _arm_from_receipt, _observed_dead, arm_output_dir
 TABLES = frozenset(t for t in codec.COMPRESSIBLE_TABLES
                    if t.startswith("unstitched_"))
 SCHEMA = "ivanka.px.failure-diagnostic-archive.v1"
+SUCCESS_SCHEMA = "ivanka.px.success-diagnostic-archive.v1"
 MIN_BYTES = 1024**2
 REFUSALS = (OSError, ValueError, RuntimeError, KeyError, TypeError, codec.TableError, GuardExceeded)
 
@@ -101,7 +102,7 @@ def archive_one(path, *, recheck, allowed=TABLES):
             "state": "archived"}
 
 
-def run(root, names, *, apply=False, emit=print, dead=_observed_dead):
+def run(root, names, *, apply=False, emit=print, dead=_observed_dead, success=False):
     root = Path(root).resolve()
     if len(names) != len(set(names)) or not names:
         raise ValueError("explicit unique receipt names required")
@@ -122,7 +123,7 @@ def run(root, names, *, apply=False, emit=print, dead=_observed_dead):
             with resource_pool.locked(arm_lock, blocking=False):
                 with resource_pool.locked(root / ".global-worker.lock",
                                           shared=True, blocking=False):
-                    archive_receipt(root, receipt_path, apply=apply, emit=emit, dead=dead)
+                    archive_receipt(root, receipt_path, apply=apply, emit=emit, dead=dead, success=success)
 
 
 def candidates(output):
@@ -132,19 +133,24 @@ def candidates(output):
                   and p.stat().st_blocks*512 >= MIN_BYTES)
 
 
-def archive_receipt(root, receipt_path, *, apply, emit, dead):
+def archive_receipt(root, receipt_path, *, apply, emit, dead, success=False):
     # Caller owns both the per-arm lock and shared worker barrier.
-    output, identity = bind(root, receipt_path, proof._reports(root),
+    binder = bind
+    if success:
+        from .px_success_diagnostic_archive import bind as binder
+    output, identity = binder(root, receipt_path, proof._reports(root),
                             proof._leases(root), dead)
     tables = candidates(output)
+    if success:
+        tables = [p for p in tables if p.name not in identity["scored_outputs"]]
 
     def recheck():
         # Fresh identity and absence after compression, before unlink.
-        if bind(root, receipt_path, proof._reports(root), proof._leases(root), dead) != (output, identity):
+        if binder(root, receipt_path, proof._reports(root), proof._leases(root), dead) != (output, identity):
             raise ValueError("terminal evidence changed during compression")
 
     for path in tables:
-        entry = {"schema": SCHEMA, "receipt": receipt_path.name,
+        entry = {"schema": SUCCESS_SCHEMA if success else SCHEMA, "receipt": receipt_path.name,
                  "identity": identity, "name": path.name,
                  "allocated_before": path.stat().st_blocks*512}
         emit(json.dumps({**entry, "state": "planned"}, sort_keys=True))
@@ -179,7 +185,7 @@ def after_parallel_terminal(root, arm):
         logging.warning("PX failure archive deferred %s: %s", sched.receipt_id(arm), exc)
 
 
-def sweep(root, *, limit=4, apply=False, emit=print, dead=_observed_dead):
+def sweep(root, *, limit=4, apply=False, emit=print, dead=_observed_dead, success=False):
     """Discover likely terminal failures, then use the same proof-bound CLI.
 
     Discovery is advisory and read-only; it is never authority to remove
@@ -199,7 +205,10 @@ def sweep(root, *, limit=4, apply=False, emit=print, dead=_observed_dead):
             continue
         try:
             record = proof._read(path)
-            if (record.get("outcome") != "failure"
+            if success:
+                if record.get("outcome") != "success":
+                    continue
+            elif (record.get("outcome") != "failure"
                     or record.get("failure_reason") in sched.INFRASTRUCTURE_FAILURE_REASONS
                     or record.get("failure_reason") not in sched.FAILURE_REASONS):
                 continue
@@ -212,7 +221,7 @@ def sweep(root, *, limit=4, apply=False, emit=print, dead=_observed_dead):
             if size:
                 shortlist.append((size, path.name))
         except REFUSALS as exc:
-            emit(json.dumps({"schema": SCHEMA, "receipt": path.name,
+            emit(json.dumps({"schema": SUCCESS_SCHEMA if success else SCHEMA, "receipt": path.name,
                              "state": "discovery_refused", "reason": str(exc)}, sort_keys=True))
     admitted = 0
     refused = 0
@@ -226,16 +235,16 @@ def sweep(root, *, limit=4, apply=False, emit=print, dead=_observed_dead):
             planned |= json.loads(line).get("state") == "planned"
             emit(line)
         try:
-            run(root, [name], apply=apply, emit=report, dead=dead)
+            run(root, [name], apply=apply, emit=report, dead=dead, success=success)
         except REFUSALS as exc:
             refused += 1
-            emit(json.dumps({"schema": SCHEMA, "receipt": name,
+            emit(json.dumps({"schema": SUCCESS_SCHEMA if success else SCHEMA, "receipt": name,
                              "state": "refused", "reason": str(exc)}, sort_keys=True))
         finally:
             # Bound even a partial archive that hit an I/O or proof refusal
             # after starting; no work began for an arm refused at binding.
             admitted += int(planned)
-    summary = {"schema": SCHEMA, "state": "sweep_summary", "apply": apply,
+    summary = {"schema": SUCCESS_SCHEMA if success else SCHEMA, "state": "sweep_summary", "apply": apply,
                "candidates": len(shortlist), "admitted": admitted, "refused": refused}
     emit(json.dumps(summary, sort_keys=True))
     return summary
@@ -249,12 +258,13 @@ def main():
     selection.add_argument("--sweep", action="store_true")
     parser.add_argument("--limit", type=int, default=4)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--success", action="store_true", help="only verified successful arms")
     args = parser.parse_args()
     emit = lambda line: print(line, flush=True)
     if args.sweep:
-        sweep(args.root, limit=args.limit, apply=args.apply, emit=emit)
+        sweep(args.root, limit=args.limit, apply=args.apply, emit=emit, success=args.success)
     else:
-        run(args.root, args.receipt, apply=args.apply, emit=emit)
+        run(args.root, args.receipt, apply=args.apply, emit=emit, success=args.success)
 
 
 if __name__ == "__main__":

@@ -88,6 +88,9 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                 else:
                     from .px_failure_diagnostic_archive import after_parallel_terminal
                 after_parallel_terminal(root, arm)
+                if arm["tool_id"] != sched.REMAP_TOOL_ID:
+                    from .px_success_diagnostic_archive import after_parallel_terminal as archive_success
+                    archive_success(root, arm)
                 return "finished"
     except GuardExceeded as exc:
         if exc.reason in PRELAUNCH:

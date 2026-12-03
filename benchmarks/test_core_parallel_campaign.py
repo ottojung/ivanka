@@ -113,7 +113,7 @@ class CampaignTests(unittest.TestCase):
                 launched = []
                 draining = threading.Event()
                 barrier = threading.Barrier(slots, timeout=3)
-                def worker(case):
+                def worker(case, launched=launched, barrier=barrier, draining=draining):
                     launched.append(case)
                     barrier.wait()
                     draining.set()

@@ -143,6 +143,11 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
             attestation=attestation, identity_observation=last_identity,
             disk_observation=disk_observation, natural_exit=natural_exit,
             sample_gap=sample_gap)
+        # A failed readiness check can observe a marker which is atomically
+        # replaced before the attempt finishes. Keep that original observation.
+        withdrawal = getattr(exc, "watchdog_withdrawal", None)
+        if exc.reason == "watchdog_failed" and withdrawal is not None:
+            exc.guard_result["watchdog_withdrawal"] = withdrawal
         if teardown is not None:
             exc.teardown = teardown
         return exc

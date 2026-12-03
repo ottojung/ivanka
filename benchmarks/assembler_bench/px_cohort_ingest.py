@@ -8,6 +8,7 @@ is never presented as the in-container runtime metric.
 import argparse
 import hashlib
 import json
+import logging
 import math
 import re
 import tempfile
@@ -65,6 +66,35 @@ def _read_index(root):
         if not path.is_file() or _digest(path) != digest:
             raise ValueError("PX case receipt differs from index: " + name)
     return index
+
+
+def _publication_receipts(root):
+    """Snapshot indexed receipts; isolate only missing prior retry history.
+
+    The canonical index and identity checks remain strict. A blocked arm
+    contributes no new evidence, including timing/RAM normalization. Its
+    previously validated public observation is not rewritten.
+    """
+    with sched.receipt_transaction(root):
+        index = _read_index(root)
+        receipts, blocked = {}, {}
+        for name in sorted(index["entries"]):
+            receipt = _load(root / "receipts" / (name + ".json"))
+            arm = _arm_of(receipt)
+            if sched.receipt_id(arm) != name:
+                raise ValueError("PX receipt name differs from identity")
+            if receipt.get("attempt", 1) > 1:
+                try:
+                    verified = sched._verify_receipt(root, arm)
+                except sched.MissingRetryHistory as exc:
+                    blocked[name] = receipt
+                    logging.warning("PX publication blocked arm %s: missing attempt %s",
+                                    name, exc.attempt)
+                    continue
+                if verified != receipt:
+                    raise ValueError("PX retry receipt changed")
+            receipts[name] = receipt
+    return receipts, blocked
 
 
 def _file_identity(stat):
@@ -732,9 +762,7 @@ def ingest(report, evidence, root, real_data, registry_path=None,
     if evidence.get("schema") != EVIDENCE_SCHEMA:
         raise ValueError("unsupported assembler evidence schema")
     root = Path(root)
-    index = _read_index(root)
-    receipts = {name: _load(root / "receipts" / (name + ".json"))
-                for name in sorted(index["entries"])}
+    receipts, blocked = _publication_receipts(root)
     result = scrub(json.loads(json.dumps(evidence)))
     added = []
     assemblers = {item["id"]: item for item in result["assemblers"]}
@@ -767,6 +795,13 @@ def ingest(report, evidence, root, real_data, registry_path=None,
     bound_receipts = {}
     bindings = _PhysicalBindings(real_data)
     synthetic_bindings = _SyntheticBindings()
+    blocked_keys = set()
+    for receipt in blocked.values():
+        tool = receipt.get("tool_id")
+        if tool in assemblers:
+            bound = _canonical_alias(receipt, real_data, bindings, synthetic_bindings)
+            if bound is not None:
+                blocked_keys.add((tool, *bound))
     for receipt in receipts.values():
         tool = receipt.get("tool_id")
         if tool not in assemblers:
@@ -783,6 +818,8 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             continue
         for case in item.get("cases", []):
             key = (item["id"], case.get("cohort"), case.get("canonical_alias"))
+            if key in blocked_keys:
+                continue  # Preserve previously validated published observation.
             from . import px_distinct_pilot_failure as distinct
             # Historical pilot RAM must not be re-attested by a different
             # execution of the same alias. Keep that snapshot verbatim.

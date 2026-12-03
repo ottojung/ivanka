@@ -4,7 +4,7 @@ from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 
-from .p1_admission import METHOD, SCHEMA, ROSTER, assess, digest
+from .p1_admission import AdmissionRegistry, METHOD, SCHEMA, ROSTER, assess, digest
 from .p1_full464_controller import PINS, input_fingerprint
 from benchmarks.expanded.score import read_fasta
 from benchmarks.assembler_bench import px_cohort_ingest as ingest
@@ -153,6 +153,66 @@ def jobs(data, frozen, px, evidence):
         yield name, hashes, data / name / TRUTH, arms, unavailable
 
 
+REPLAY_SCHEMA = "ivanka.p1.admission-source-replay.v1"
+
+
+def replay_case(job):
+    """Rebind every claimed witness to a source-attested execution, not just counts."""
+    task, entry = job
+    case, hashes, truth, arms, unavailable = task
+    if (entry["input_sha256"] != input_fingerprint(hashes)
+            or entry["truth_file_sha256"] != hashes[TRUTH]
+            or sha(truth) != hashes[TRUTH]):
+        raise ValueError("registry input or generating truth differs")
+    panel = [{"length":len(t),"truth_sha256":digest(t.encode())}
+             for t in read_fasta(truth)]
+    if entry["truth_panel"] != panel:
+        raise ValueError("registry does not bind the complete generating truth panel")
+    verified, rejected = [], {}
+    for tool, witness in sorted(entry["witnesses"].items()):
+        matches = [a for a in arms if (a[0],a[2],a[3],a[5]) ==
+                   (tool,witness["image_sha256"],witness["output_sha256"],witness["receipt_sha256"])]
+        if len(matches) != 1:
+            rejected[tool] = unavailable.get(tool,"source missing or ambiguous")
+            continue
+        _, folder, image, output, receipt, pin = matches[0]
+        try:
+            if sha(receipt) != pin:
+                raise ValueError("receipt changed")
+            result = assess(folder,truth,expected_output=output,expected_truth=hashes[TRUTH])
+            if (not result["pass"] or result["truth_panel"] != panel
+                    or result["truths"] != witness["truths"] or sha(receipt) != pin):
+                raise ValueError("independent alignment witness differs")
+            verified.append({"tool":tool,"image_sha256":image,
+                             "output_sha256":output,"receipt_sha256":pin})
+        except (ValueError,OSError,KeyError,TypeError) as exc:
+            rejected[tool] = type(exc).__name__ + ":" + str(exc)[:150]
+    return case, {"verified":verified,"rejected":rejected}
+
+
+def replay(tasks, registry_path, registry_sha, workers):
+    registry = AdmissionRegistry(registry_path,registry_sha)
+    if (registry.cohort != PINS["cohort.json"]
+            or set(registry.cases) != {t[0] for t in tasks}
+            or len(tasks) != len(registry.cases)):
+        raise ValueError("replay registry cohort/roster differs")
+    doc = load(registry_path)
+    if sha(registry_path) != registry_sha or doc["original_matrix_sha256"] != PINS["phase-synthetic464/results.jsonl"]:
+        raise ValueError("registry source matrix differs")
+    results = {}
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        for case, result in pool.map(replay_case,((t,registry.cases[t[0]]) for t in tasks)):
+            results[case] = result
+    if sha(registry_path) != registry_sha:
+        raise ValueError("registry changed during replay")
+    return {"schema":REPLAY_SCHEMA,"method":METHOD,"registry_sha256":registry_sha,
+            "cohort_sha256":registry.cohort,"original_matrix_sha256":PINS["phase-synthetic464/results.jsonl"],
+            "cases":results,"verified_witnesses":sum(len(r["verified"]) for r in results.values()),
+            "rejected_witnesses":sum(len(r["rejected"]) for r in results.values()),
+            "all_claimed_witnesses_verified":not any(r["rejected"] for r in results.values()),
+            "cohort_adopted":False,"p1_pass":False}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--data",type=Path,required=True)
@@ -161,10 +221,20 @@ def main():
     p.add_argument("--evidence",type=Path)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--workers",type=int,default=1)
+    p.add_argument("--replay-registry",nargs=2,metavar=("PATH","SHA256"))
     a=p.parse_args()
     if bool(a.px)!=bool(a.evidence) or not 1<=a.workers<=4:
         p.error("provide paired PX paths and 1-4 workers")
     tasks=list(jobs(a.data,a.frozen,a.px,a.evidence))
+    if a.replay_registry:
+        path,pin = a.replay_registry
+        report = replay(tasks,Path(path),pin,a.workers)
+        with a.out.open("x") as f:
+            json.dump(report,f,sort_keys=True,indent=2)
+            f.write("\n")
+        print("P1_ADMISSION_SOURCE_REPLAY",report["verified_witnesses"],
+              "rejected",report["rejected_witnesses"],flush=True)
+        raise SystemExit(0 if report["all_claimed_witnesses_verified"] else 1)
     cases={}
     with ProcessPoolExecutor(max_workers=a.workers) as pool:
         for case, result in pool.map(score_case,tasks):

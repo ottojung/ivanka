@@ -82,10 +82,18 @@ class ExtendedRegistry:
                 if correction:
                     require(legacy.check_correction(cohort, alias, tool, correction,
                                                     rescore["covered"]["score"]) == cases[0]["score"]
-                            and source["reads"] == correction["canonical_input_sha256"]
-                            and all(sha(folder / "scratch" / f"trimmed{i}.fastq") == correction["trimmed_sha256"][m]
-                                    for i,m in enumerate(("R1","R2"),1)),
+                            and source["reads"] == correction["canonical_input_sha256"],
                             "legacy correction source drift")
+                    trimmed = [folder / "scratch" / f"trimmed{i}.fastq" for i in (1, 2)]
+                    if any(p.exists() or p.is_symlink() for p in trimmed):
+                        require(all(legacy._within(p, folder)
+                                    and sha(p) == correction["trimmed_sha256"][m]
+                                    for p, m in zip(trimmed, ("R1", "R2"), strict=True)),
+                                "legacy correction trimmed source drift")
+                    else:
+                        # Exact pre-deletion readback only, never a new
+                        # correction or arbitrary registry assertion.
+                        legacy.verify_trimmed_or_prior(folder, [], source, entry)
                 else:
                     require(rescore["covered"]["score"] == cases[0]["score"]
                             and (reads is None or source["reads"] == reads),

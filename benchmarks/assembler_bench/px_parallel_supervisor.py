@@ -6,6 +6,7 @@ campaigns and maintenance. A second coordinator cannot run this loop.
 """
 import hashlib
 import logging
+import os
 from itertools import islice
 
 from benchmarks.kernel_accounting.profile import ResourceProfile
@@ -36,6 +37,72 @@ def maintenance_requested(supervisor):
     return supervisor._stopped() or (supervisor.root / "P1_BOUNDARY_CLAIM").exists()
 
 
+def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
+    """Preserve one closed infrastructure attempt under its exact arm lock.
+
+    The caller holds the canonical per-arm lock. Unrelated live claims do
+    not matter; a fresh absence proof, matching released lease and exact
+    prior receipt must independently prove this arm cannot still write.
+    Unavailable proof falls back to the existing exclusive idle boundary.
+    """
+    from . import px_attempt_retention as retention, px_retry_authorization as authz
+    from .px_retention import _observed_dead, arm_output_dir
+    from benchmarks.migrate_scratch_archives import _active_fds
+
+    root = supervisor.root
+    attempt = prior.get("attempt")
+    if (request.key != request_key(arm) or prior.get("outcome") != "failure"
+            or prior.get("failure_reason") not in sched.INFRASTRUCTURE_FAILURE_REASONS
+            or type(attempt) is not int or not 1 <= attempt < sched.AUTHORIZED_EXTRA_ATTEMPT
+            or (attempt == sched.MAX_INFRA_ATTEMPTS and authz.verify(root,arm) is None)):
+        return False
+    try:
+        with resource_pool.locked(root/".global-worker.lock",shared=True,blocking=False):
+            claim = resource_pool._path(root,request.key)
+            def unchanged():
+                return (not maintenance_requested(supervisor)
+                        and not claim.exists() and not claim.is_symlink()
+                        and sup.eligibility_fingerprint(root,supervisor.registry)==fingerprint
+                        and sched.verify_receipt(root,arm)==prior)
+            if not unchanged():
+                return False
+            cid, proof = retention._bound_report(root,prior,retention._reports(root),
+                                                  retention._leases(root))
+            output = arm_output_dir(root,arm)
+            archive = root/"outputs"/"attempts"/(
+                arm["tool_id"]+"-"+arm["alias"]+f".attempt-{attempt:03d}")
+            for path in (output,archive):
+                if path.resolve()!=path or path.is_symlink() or (path.exists()
+                        and (not path.is_dir() or _active_fds(path,os.getpid()) is not None)):
+                    return False
+            if not (output.is_dir() or archive.is_dir()):
+                return False
+            if not _observed_dead(root,cid) or not unchanged():
+                return False
+            receipt = sched.receipt_path(root,arm)
+            audit = {"schema":"ivanka.px.parallel-retry-preservation.v1",
+                     "receipt_id":sched.receipt_id(arm),"attempt":attempt,
+                     "receipt_sha256":retention._sha(receipt),"container_id":cid,
+                     **proof}
+            audit_dir = root/"state"/"parallel-retry-preservation"
+            audit_dir.mkdir(exist_ok=True)
+            if audit_dir.resolve()!=audit_dir:
+                return False
+            marker = audit_dir/(hashlib.sha256(request.key.encode()).hexdigest()
+                               +f".attempt-{attempt:03d}.json")
+            if marker.exists() or marker.is_symlink():
+                if retention._read(marker)!=audit:
+                    return False
+            else:
+                resource_pool._create(marker,audit)
+            if not unchanged() or not _observed_dead(root,cid):
+                return False
+            supervisor._preserve_attempt(arm,attempt)
+            return True
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,GuardExceeded):
+        return False
+
+
 def execute_arm(supervisor, arm, plan, request, fingerprint):
     root = supervisor.root
     if maintenance_requested(supervisor):
@@ -53,12 +120,12 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
             # existing exclusive boundary; never move ambiguous active output.
             prior = sched.verify_receipt(root, arm)
             if prior is not None:
-                if sched._receipt_accepted(prior):
-                    if sched._authorized_retry_available(root, arm, prior):
-                        raise Deferred("exclusive authorized retry maintenance")
+                if (sched._receipt_accepted(prior)
+                        and not sched._authorized_retry_available(root,arm,prior)):
                     return "already"
-                if not supervisor._prepare_retry(arm, prior, prior.get("attempt", 1)):
-                    raise Deferred("retry preservation needs idle boundary")
+                if (not prepare_parallel_retry(supervisor,arm,prior,request,fingerprint)
+                        and not supervisor._prepare_retry(arm,prior,prior.get("attempt",1))):
+                    raise Deferred("retry preservation needs exact arm proof or idle boundary")
             with resource_pool.locked(root / ".global-worker.lock",
                                       shared=True, blocking=False):
                 if sup.eligibility_fingerprint(root, supervisor.registry) != fingerprint:

@@ -61,3 +61,39 @@ class PanelTruthConcordance(unittest.TestCase):
             paths["right_consensus"].write_text("wrong schema\n")
             with self.assertRaisesRegex(ValueError,"input hash differs"):
                 c.authenticated(paths,pins,panel,expected_panel=c.panel_sha256(panel))
+
+    def test_roster_winner_loss_preserves_ties_and_missingness(self):
+        scores = {"a": {"truth": 10000, "panel": 500},
+                  "b": {"truth": 9000, "panel": 500},
+                  "c": {"truth": 9500, "panel": 400}}
+        row = c.compare_roster(scores)
+        self.assertEqual(row["truth_winners"], ["a"])
+        self.assertEqual(row["panel_winners"], ["a", "b"])
+        self.assertEqual(row["winner_relation"], "partial_overlap")
+        self.assertEqual(row["panel_winner_truth_loss_min"], 0)
+        self.assertEqual(row["panel_winner_truth_loss_max"], 1000)
+        self.assertEqual(row["pair_relations"],
+                         {"panel_tie": 1, "agreement": 1, "inversion": 1})
+        scores["b"]["panel"] = 600
+        disjoint = c.compare_roster(scores)
+        self.assertEqual(disjoint["winner_relation"], "disjoint")
+        self.assertEqual(disjoint["panel_winner_truth_loss_min"], 1000)
+        self.assertEqual(disjoint["panel_winner_truth_loss_max"], 1000)
+        summary = c.summarize_rosters({"first": scores, "second": {
+            "x": {"truth": 9000, "panel": 400},
+            "y": {"truth": 9000, "panel": 400}}})
+        self.assertEqual(summary["cases"], 2)
+        self.assertEqual(summary["unavoidable_truth_loss_cases"], 1)
+        self.assertEqual(summary["possible_truth_loss_cases"], 1)
+        self.assertEqual(summary["mean_unavoidable_truth_loss"], 500)
+        self.assertEqual(summary["mean_worst_tie_truth_loss"], 500)
+
+    def test_roster_requires_actual_finite_scores(self):
+        with self.assertRaisesRegex(ValueError, "at least two"):
+            c.compare_roster({"a": {"truth": 100, "panel": 1}})
+        for invalid in (None, float("nan"), float("inf"), True, -1, 10001):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, "truth"):
+                    c.compare_roster({"a": {"truth": invalid, "panel": 1},
+                                      "b": {"truth": 0, "panel": 0}})
+        self.assertIsNone(c.summarize_rosters({})["mean_unavoidable_truth_loss"])

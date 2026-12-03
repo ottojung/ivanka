@@ -213,6 +213,33 @@ def verify_trimmed_input(folder, paths, source):
                 "legacy trimmed read count differs")
 
 
+# Exact entry independently verified before the trimmed FASTQs were deleted,
+# from registry 55ef02f07bd4b0ec2cb3eebf71c42e585b236346527fe3a2a365c06a6a1ba289.
+# Canonical JSON entry digest, not a newly constructed assertion.
+H192_VERIFIED_ENTRY_SHA256 = "5b08617485adbeb68fb8596755a0237b2f0baa8aa487b1e6bf17eee5367658fd"
+
+
+def verify_trimmed_or_prior(folder, paths, source, prior_entry):
+    """Reuse only the exact independently verified historical observation.
+
+    Both originals are already bound by bind_reads. Partial or changed
+    trimmed evidence must still fail; only complete absence is migratable.
+    """
+    trimmed = [folder / "scratch" / f"trimmed{i}.fastq" for i in (1, 2)]
+    if any(p.exists() or p.is_symlink() for p in trimmed):
+        return verify_trimmed_input(folder, paths, source)
+    require(isinstance(prior_entry, dict)
+            and hashlib.sha256(json.dumps(prior_entry, sort_keys=True,
+                separators=(",", ":")).encode()).hexdigest() == H192_VERIFIED_ENTRY_SHA256
+            and prior_entry["source"] == source
+            and prior_entry["rescore"]["legacy_covered_truth_correction"] == CORRECTION,
+            "missing exact previously verified H192 correction")
+    require(read_final(folder, uncovered=False)["sha256"] == source["covered_sha256"]
+            and read_final(folder)["sha256"] == prior_entry["rescore"]["uncovered"]["output_sha256"],
+            "legacy H192 consensus changed after verification")
+    return None
+
+
 def verify_wrong_truth(source, folder, manifest, truth_path, result):
     """Reproduce the old wrong-truth score and then attest the correction."""
     require((source["cohort"], source["alias"], source["tool"]) ==
@@ -240,7 +267,7 @@ def verify_wrong_truth(source, folder, manifest, truth_path, result):
     return dict(CORRECTION)
 
 
-def jobs(root, assemblers, real_data, synthetic_data, synthetic, physical, truth_inputs, panel, indexed):
+def jobs(root, assemblers, real_data, synthetic_data, synthetic, physical, truth_inputs, panel, indexed, prior_entries=None):
     """Yield only the seven specifically attested legacy observations."""
     require(sha(Path(real_data) / "manifest.tsv") == PHYSICAL_MANIFEST,
             "legacy physical cohort manifest drift")
@@ -274,7 +301,7 @@ def jobs(root, assemblers, real_data, synthetic_data, synthetic, physical, truth
             expected = {mate: spec["sha256"]["reads/" + mate + ".fastq.gz"] for mate in ("R1", "R2")}
         source["reads"] = bind_reads(source, arm, paths, expected)
         if (tool, alias) == ("unicycler", "H192"):
-            verify_trimmed_input(folder, paths, source)
+            verify_trimmed_or_prior(folder, paths, source, (prior_entries or {}).get(t))
         else:
             for mate in ("read_sha256", "input_sha256"):
                 require(case.get(mate) is None or case[mate] == source["reads"],

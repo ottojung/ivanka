@@ -111,7 +111,7 @@ def score_job(job):
         return t, None, "rejected:" + type(exc).__name__ + ":" + str(exc)[:100]
 
 
-def jobs(root, site, real_data, synthetic_data, remap_registry, panel):
+def jobs(root, site, real_data, synthetic_data, remap_registry, panel, prior_entries=None):
     evidence = json.loads((site / "data/assembler-evidence.json").read_text())
     assemblers = {a["id"]: a for a in evidence["assemblers"]}
     cohort_path = synthetic_data / "cohort.json"
@@ -159,7 +159,7 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel):
         indexed[job[0]] = job
         yield job
     yield from legacy.jobs(root, assemblers, real_data, synthetic_data, synthetic,
-                           physical, truth_inputs, panel, indexed)
+                           physical, truth_inputs, panel, indexed, prior_entries)
     physical.verify_unchanged()
     synthetic_binding.verify_unchanged()
 
@@ -212,9 +212,17 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel):
 
 
 def run(args):
+    prior = None
+    if args.prior:
+        require(args.prior_sha256 and sha(args.prior) == args.prior_sha256,
+                "prior extended registry digest differs")
+        prior = json.loads(args.prior.read_text())
+        require(prior["schema"] == SCHEMA and prior["method"] == METHOD
+                and prior["low_coverage_method"] == LOW_COVERAGE_METHOD,
+                "prior extended registry method differs")
     panel = physical_panel(args.projects, args.hxb2, PANEL)
     items = list(jobs(args.root.resolve(), args.site, args.real_data, args.synthetic_data,
-                      args.remap_registry, panel))
+                      args.remap_registry, panel, prior["entries"] if prior else None))
     by_token = {j[0]: j for j in items}
     require(len(by_token) == len(items), "duplicate extended source")
     print("EXTENDED_AUTHENTICATED", len(items), flush=True)
@@ -223,13 +231,7 @@ def run(args):
     counts = Counter()
     # Refresh uses an explicitly pinned earlier immutable snapshot. Reuse
     # only exact source- and output-matched entries; do not reuse rejections.
-    if args.prior:
-        require(args.prior_sha256 and sha(args.prior) == args.prior_sha256,
-                "prior extended registry digest differs")
-        prior = json.loads(args.prior.read_text())
-        require(prior["schema"] == SCHEMA and prior["method"] == METHOD
-                and prior["low_coverage_method"] == LOW_COVERAGE_METHOD,
-                "prior extended registry method differs")
+    if prior is not None:
         for t, entry in prior["entries"].items():
             if t not in by_token:
                 continue

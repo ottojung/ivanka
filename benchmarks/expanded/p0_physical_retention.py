@@ -4,7 +4,7 @@ from pathlib import Path
 from benchmarks.fail_closed_guard.binding import CID
 from benchmarks.fail_closed_guard.teardown import valid_proof, _inspected
 from benchmarks.retained_artifacts import (
-    RetentionGateError, seal_terminal_evidence, terminal_retire,
+    RetentionGateError, native_artifacts, seal_terminal_evidence, terminal_retire,
 )
 
 
@@ -31,6 +31,7 @@ def retain_completed(folder, row, env, *, inspect=_inspected):
         raise RetentionGateError("physical candidate still exists")
     evidence, _ = seal_terminal_evidence(folder, {
         "metrics": metrics, "candidate": result, "guard": guard,
+        "native_outputs": native_artifacts(folder),
     }, source)
     return terminal_retire(folder, evidence_path=evidence,
                            container_dead=dead, source_hashes=source)

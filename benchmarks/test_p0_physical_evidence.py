@@ -156,3 +156,50 @@ class PhysicalEvidenceTests(unittest.TestCase):
             failed["result"].update(error="observed_rss_limit",guard_error="observed_rss_limit")
             resource = batch("resource",failed)
             self.assertEqual(identity_failure_retry_plan([resource],IMAGE,COMMIT,scorer=scorer),[])
+
+    def test_missing_staged_input_retry_does_not_accept_arbitrary_failure(self):
+        from benchmarks.expanded.p0_physical_evidence import missing_staged_input, failure_retry_plan, recover_failures
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp).resolve()
+            failed=case()
+            batch=p/"failed"
+            name=failed["case_id"]
+            mate="reads/R1.fastq.gz"
+            path=batch/"physical-inputs"/name/mate
+            error=f"post_score_input_drift:[Errno 2] No such file or directory: '{path}'"
+            failed["result"].update(status="failed", score=None, exit_code=0, returncode=0,
+                                    error=error, source_hashes=HASHES)
+            self.assertEqual(missing_staged_input(failed,batch),mate)
+            for change in ({"returncode":1},{"guard_error":"watchdog_failed"},
+                           {"error":"post_score_input_drift:hash mismatch"},
+                           {"error":error.replace(str(batch),"/unrelated")},
+                           {"source_hashes":{}}):
+                row={**failed,"result":{**failed["result"],**change}}
+                self.assertIsNone(missing_staged_input(row,batch))
+            good=case()
+            good["guard"]["teardown"]["cid"]="1"*64
+            def write_batch(root,row):
+                folder=root/row["case_id"]
+                folder.mkdir(parents=True)
+                write(folder/"case.json",row)
+                (root/"results.jsonl").write_text(json.dumps(row)+"\n")
+                ids=[row["case_id"]]
+                write(root/"prepared_manifest.json",{"candidate_image":IMAGE,
+                    "candidate_source_commit":COMMIT,"explicit_case_list":ids})
+                write(root/"summary.json",{"spawned":True,
+                    "prepared_manifest_sha256":sha256(root/"prepared_manifest.json"),
+                    "cases_completed":ids,"cases_selected":ids})
+            write_batch(batch,failed)
+            retry=p/"retry"
+            write_batch(retry,good)
+            scorer=lambda _:(21,"e"*64)
+            self.assertEqual(identity_failure_retry_plan([batch],IMAGE,COMMIT,scorer=scorer),[])
+            plan=failure_retry_plan([batch],IMAGE,COMMIT,scorer=scorer,include_missing_inputs=True)
+            self.assertEqual(plan[0]["reason"],"missing_staged_input_after_success")
+            self.assertEqual(plan[0]["missing_mate"],mate)
+            rows=[{"id":"R001","input_sha256":failed["input_sha256"],
+                   "results":{"ivanka":failed["result"]}}]
+            rec,audit=recover_failures(rows,plan,[(retry,sha256(retry/"results.jsonl"))],
+                                      IMAGE,COMMIT,scorer=scorer,include_missing_inputs=True)
+            self.assertEqual(rec[0]["results"]["ivanka"],good["result"])
+            self.assertEqual(audit[0]["missing_mate"],mate)

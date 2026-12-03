@@ -13,7 +13,10 @@ fn reverse_complement(kmer: &Key) -> Key {
     reverse
 }
 
-/// Repeats with more than eight oriented placements cannot anchor evidence.
+/// Repeats with more than eight placements within a candidate cannot
+/// anchor that candidate. Sharing a key across alternative paths is not
+/// positional ambiguity within any individual path. Keep such evidence
+/// for per-path comparison; this does not allocate pairs to paths.
 pub(crate) fn build(contigs: &[Vec<u8>]) -> Hits {
     let mut index = Hits::new();
     for (candidate, sequence) in contigs.iter().enumerate() {
@@ -33,6 +36,6 @@ pub(crate) fn build(contigs: &[Vec<u8>]) -> Hits {
                 .push((candidate, position));
         }
     }
-    index.retain(|_, loci| loci.len() <= 8);
+    index.retain(|_, loci| super::cap::retain_local(loci));
     index
 }

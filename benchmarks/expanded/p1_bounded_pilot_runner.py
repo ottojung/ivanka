@@ -304,12 +304,14 @@ REVIEWED_GUARD_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
 # The sampling-gap receipt amendment changes diagnostic fields only. Bind
 # its exact source commit separately from the original guard lineage. It
 # does not amend the independently pinned PX deployment or claim live readiness.
-GUARD_DIAGNOSTIC_AMENDMENT = "5dae0b671969bf748ac0f3309860ab4eddc27ee0"
+GUARD_DIAGNOSTIC_AMENDMENT = "7623b9add869b3d28d9515e9f2743a6ad5710b9d"
 REVIEWED_GUARD_DIGESTS = {
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
-              "926348703520f116534276bc69a2d66ac13258f79687d889eb4a1aaf7f4c09cf"),
+              "1c0201873051034387be568f632df511a40bc3245f511c1fe1027839b211a60a"),
+    "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
+                          "bc738ca590bc4d703a2440a6626570132dff9f8f05b1ea602685ec2683d34510"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
                 "59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",

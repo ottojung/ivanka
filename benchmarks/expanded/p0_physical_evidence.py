@@ -153,6 +153,80 @@ def join(baseline, expected_sha, batches, image, commit, *, scorer=score_final_m
     return [joined[alias] for alias in sorted(joined)]
 
 
+def identity_failure_retry_plan(batches, image, commit, *, scorer=score_final_max):
+    """List only exact teardown-proven identity-loss attempts for operator retry.
+
+    No generic assembler failures, resource-limit failures, or unverified
+    teardowns are eligible. This is a proposal, not a launch authorization.
+    """
+    rows = []
+    for batch in batches:
+        batch = Path(batch)
+        for alias, fingerprint, arm in batch_rows(batch, image, commit, scorer=scorer):
+            if arm.get("status") != "failed" or arm.get("error") != "identity_lost":
+                continue
+            case_path = batch / ("physical-canary-" + alias) / "case.json"
+            row = read_json(case_path)
+            guard = row["guard"]
+            if (guard.get("status") != "fail_closed"
+                    or arm.get("guard_error") != "identity_lost"
+                    or arm.get("score") is not None
+                    or arm.get("exit_code") is not None
+                    or arm.get("returncode") is not None):
+                continue
+            rows.append({"alias": alias, "input_sha256": fingerprint,
+                         "batch": str(batch.resolve()),
+                         "case_sha256": sha256(case_path),
+                         "cid": guard["teardown"]["cid"],
+                         "reason": "identity_lost"})
+    if len({r["alias"] for r in rows}) != len(rows):
+        raise ValueError("duplicate failure retry proposal")
+    return rows
+
+
+def recover_identity_failures(rows, plan, retries, image, commit, *,
+                              scorer=score_final_max):
+    """Explicitly replace only an independently verified identity failure.
+
+    A successful retry is not a second independent observation. Retain both
+    receipts, require identical input and image, and do not retry a success.
+    """
+    by_alias = {r["id"]: r for r in rows}
+    approved = {r["alias"]: r for r in plan}
+    if len(approved) != len(plan):
+        raise ValueError("duplicate retry authorization")
+    recovered = []
+    for batch, pin in retries:
+        batch = Path(batch)
+        if sha256(batch / "results.jsonl") != pin:
+            raise ValueError("retry ledger digest differs")
+        arms = list(batch_rows(batch, image, commit, scorer=scorer))
+        if len(arms) != 1:
+            raise ValueError("retry must be a singleton")
+        alias, fingerprint, arm = arms[0]
+        proof = approved.pop(alias, None)
+        if proof is None or alias not in by_alias:
+            raise ValueError("retry lacks an original identity failure")
+        old_batch = Path(proof["batch"])
+        if identity_failure_retry_plan([old_batch], image, commit, scorer=scorer) != [proof]:
+            raise ValueError("original failure proof differs")
+        old = by_alias[alias]
+        original = list(batch_rows(old_batch, image, commit, scorer=scorer))
+        if (len(original) != 1 or original[0][2] != old["results"]["ivanka"]
+                or fingerprint != proof["input_sha256"]
+                or fingerprint != old["input_sha256"]
+                or not successful(arm)):
+            raise ValueError("retry is not a successful same-input recovery")
+        new_case = read_json(batch / ("physical-canary-" + alias) / "case.json")
+        if new_case["guard"]["teardown"]["cid"] == proof["cid"]:
+            raise ValueError("retry reused original container")
+        by_alias[alias] = {**old, "results": {**old["results"], "ivanka": arm}}
+        recovered.append({**proof, "retry_batch": str(batch.resolve()),
+                          "retry_ledger_sha256": pin,
+                          "retry_case_sha256": sha256(batch / ("physical-canary-" + alias) / "case.json")})
+    return [by_alias[k] for k in sorted(by_alias)], recovered
+
+
 def evaluate(rows, *, weight_registry=None):
     """Partial cohorts show sample failures, never a dominance pass."""
     from benchmarks.weighted_alignment import METHOD, MINIMUM, WEIGHTED, covered_arm, row_weight, summarize_candidate
@@ -200,6 +274,8 @@ def main():
     parser.add_argument("--baseline-sha256", required=True)
     parser.add_argument("--batch", action="append", default=[], type=Path)
     parser.add_argument("--campaign", action="append", nargs=2, default=[], metavar=("ROOT","SHA256"))
+    parser.add_argument("--identity-retry", action="append", nargs=2, default=[],
+                        metavar=("BATCH","RESULTS_SHA256"))
     parser.add_argument("--image", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--weight-registry", type=Path)
@@ -213,8 +289,13 @@ def main():
         batches.extend(campaign_batches(Path(root), pin, args.image, args.commit))
     if not batches:
         parser.error("no completed physical batches")
-    report = evaluate(join(args.baseline, args.baseline_sha256, batches,
-                           args.image, args.commit), weight_registry=registry)
+    rows = join(args.baseline, args.baseline_sha256, batches, args.image, args.commit)
+    plan = identity_failure_retry_plan(batches, args.image, args.commit)
+    rows, recovered = recover_identity_failures(rows, plan, args.identity_retry,
+                                                args.image, args.commit)
+    report = evaluate(rows, weight_registry=registry)
+    report.update(identity_failure_retry_proposals=plan,
+                  identity_failure_recoveries=recovered)
     report.update(candidate_image=args.image, candidate_source_commit=args.commit,
                   baseline_sha256=args.baseline_sha256,
                   campaign_pins=[dict(root=r, sha256=s) for r,s in args.campaign],

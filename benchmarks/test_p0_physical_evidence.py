@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.expanded.p0_physical_evidence import evaluate, join, verify_arm, campaign_batches
+from benchmarks.expanded.p0_physical_evidence import evaluate, join, verify_arm, campaign_batches, identity_failure_retry_plan, recover_identity_failures
 from benchmarks.expanded.p1_full464_controller import input_fingerprint, sha256
 from benchmarks.expanded.gate import SCORE_ORIGIN
 
@@ -102,3 +102,57 @@ class PhysicalEvidenceTests(unittest.TestCase):
             write(two/"summary.json",{})
             with self.assertRaisesRegex(ValueError,"campaign batch roster"):
                 campaign_batches(p,pin,IMAGE,COMMIT)
+
+    def test_identity_retry_requires_explicit_exact_failed_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp).resolve()
+            failed = case()
+            failed["result"].update(status="failed", error="identity_lost",
+                                    guard_error="identity_lost", score=None,
+                                    returncode=None, exit_code=None)
+            failed["guard"]["status"] = "fail_closed"
+            good = case()
+            good["guard"]["teardown"]["cid"] = "1"*64
+
+            def batch(name, row):
+                root = p/name
+                folder = root/row["case_id"]
+                folder.mkdir(parents=True)
+                write(folder/"case.json",row)
+                (root/"results.jsonl").write_text(json.dumps(row)+"\n")
+                ids = [row["case_id"]]
+                write(root/"prepared_manifest.json",{"candidate_image":IMAGE,
+                    "candidate_source_commit":COMMIT,"explicit_case_list":ids})
+                write(root/"summary.json",{"spawned":True,
+                    "prepared_manifest_sha256":sha256(root/"prepared_manifest.json"),
+                    "cases_completed":ids,"cases_selected":ids})
+                return root
+
+            first = batch("failed",failed)
+            retry = batch("retry",good)
+            scorer = lambda _: (21,"e"*64)
+            plan = identity_failure_retry_plan([first],IMAGE,COMMIT,scorer=scorer)
+            self.assertEqual([r["alias"] for r in plan],["R001"])
+            self.assertEqual(identity_failure_retry_plan([retry],IMAGE,COMMIT,scorer=scorer),[])
+            rows = [{"id":"R001","input_sha256":failed["input_sha256"],
+                     "cohort":"real","results":{"ivanka":failed["result"]}}]
+            pin = sha256(retry/"results.jsonl")
+            recovered, audit = recover_identity_failures(rows,plan,[(retry,pin)],
+                                                         IMAGE,COMMIT,scorer=scorer)
+            self.assertEqual(recovered[0]["results"]["ivanka"],good["result"])
+            self.assertEqual(rows[0]["results"]["ivanka"]["status"],"failed")
+            self.assertEqual(audit[0]["case_sha256"],plan[0]["case_sha256"])
+            self.assertEqual(audit[0]["retry_ledger_sha256"],pin)
+            self.assertEqual(identity_failure_retry_plan([first],IMAGE,COMMIT,scorer=scorer),plan)
+            with self.assertRaisesRegex(ValueError,"retry ledger digest"):
+                recover_identity_failures(rows,plan,[(retry,"0"*64)],IMAGE,COMMIT,scorer=scorer)
+            with self.assertRaisesRegex(ValueError,"lacks an original"):
+                recover_identity_failures(rows,[],[(retry,pin)],IMAGE,COMMIT,scorer=scorer)
+            with self.assertRaisesRegex(ValueError,"lacks an original"):
+                recover_identity_failures(rows,plan,[(retry,pin),(retry,pin)],IMAGE,COMMIT,scorer=scorer)
+            with self.assertRaisesRegex(ValueError,"original failure proof"):
+                recover_identity_failures(rows,[dict(plan[0],case_sha256="0"*64)],[(retry,pin)],
+                                          IMAGE,COMMIT,scorer=scorer)
+            failed["result"].update(error="observed_rss_limit",guard_error="observed_rss_limit")
+            resource = batch("resource",failed)
+            self.assertEqual(identity_failure_retry_plan([resource],IMAGE,COMMIT,scorer=scorer),[])

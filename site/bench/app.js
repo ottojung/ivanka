@@ -36,12 +36,12 @@ function toolLabelHtml(tool) {
 // An unavailable measurement is shown as N/A. It is never rendered as zero
 // and never enters a mean, distribution or paired difference.
 function metricValue(value,digits=5) {
-  return state.metric==="useful_reconstruction_regret"?fmtPsi(value):fmt(value,digits);
+  return state.metric==="weighted_covered_alignment_score"?fmt(value,2):fmt(value,digits);
 }
 function na(value,digits=5) {
   return Number.isFinite(value)?metricValue(value,digits):"N/A";
 }
-const state = {data:null,run:null,metric:"covered_alignment_score",firstTool:null,tool:null,
+const state = {data:null,run:null,metric:"weighted_covered_alignment_score",firstTool:null,tool:null,
   sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,assemblerEvidence:null,
   direction:"higher",psiExponent:"1",mode:"total",
   totalTool:null,distributionTool:null};
@@ -109,10 +109,11 @@ function classify(row) {
 function metricOptions() {
   const select=el("diagnosticMetric");
   const catalog=state.diagnostics?.metric_catalog||{};
-  const options=[["covered_alignment_score","Covered alignment (MiCall)"],
-    ["score",BenchRanks.definition("score",catalog,state.run).label],["useful_reconstruction_regret","Useful reconstruction regret"],
+  const options=[["weighted_covered_alignment_score","Weighted covered alignment (MiCall)"],
+    ["covered_alignment_score","Covered alignment (MiCall)"],
+    ["score",BenchRanks.definition("score",catalog,state.run).label],
     ["seconds","MiCall runtime"],...Object.entries(catalog).filter(([key])=>
-      key!=="covered_alignment_score"&&key!=="useful_reconstruction_regret").map(([key,value])=>[key,value.label])]
+      key!=="covered_alignment_score"&&key!=="weighted_covered_alignment_score").map(([key,value])=>[key,value.label])]
     .filter(([key])=>BenchRanks.definition(key,catalog,state.run));
   if(select.options.length!==options.length || [...select.options].some(
       (option,i)=>option.value!==options[i]?.[0]||option.textContent!==options[i]?.[1])) {
@@ -141,7 +142,7 @@ function syncUrl() {
   params.set("run",state.run.id);
   params.set("mode",state.mode);
   if(state.totalTool)params.set("assembler",state.totalTool);
-  params.set("metric",state.metric==="score"?"alignment":
+  params.set("metric",state.metric==="score"?"uncovered_alignment":
     state.metric==="seconds"?"runtime":state.metric);
   params.set("order",state.direction);
   if(state.firstTool)params.set("first",state.firstTool);
@@ -194,7 +195,7 @@ function drawOverview() {
   el("runDescription").textContent=(run.description||descriptions[run.cohort]||
     "Alignment and independently timed execution measurements for the selected cohort.")+
     (run.alignment_revision==="uncovered_whole_seed_max_v1"
-      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Useful reconstruction regret compares covered utility with the best other observed assembler; negative means uniquely best, zero means tied for best, and lower is better."
+      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Weighted covered alignment divides covered alignment by the squared shared minimum estimated unmapped-to-covered fraction among the six fixed comparison assemblers."
       :" Historical covered alignment; not directly comparable to unfiltered alignment.");
   const note=BenchOverview.notice(state.data,run);
   const notice=el("globalNotice");
@@ -207,12 +208,12 @@ function drawOverview() {
   const overview=BenchOverview.summary(run,state.diagnostics);
   const lead=overview.alignmentLeader,fast=overview.runtimeLeader;
   el("metricCards").innerHTML=
-    card(run.alignment_revision==="uncovered_whole_seed_max_v1"?
+    card(run.weighted_alignment_revision?"Highest mean weighted covered alignment":run.alignment_revision==="uncovered_whole_seed_max_v1"?
       "Highest mean uncovered alignment":"Highest mean historical alignment",lead?fmt(lead.mean,1)+" points":"—",
       lead?toolLabel(lead.tool):"No alignment measurements")+
     card("Lowest mean runtime",fast?fmt(fast.mean,1)+" s":"—",
       fast?toolLabel(fast.tool):"No runtime measurements")+
-    card(run.alignment_revision==="uncovered_whole_seed_max_v1"?
+    card(run.weighted_alignment_revision?"Median weighted covered alignment":run.alignment_revision==="uncovered_whole_seed_max_v1"?
       "Median uncovered alignment":"Median historical alignment",overview.medianAlignment===null?"—":
       fmt(overview.medianAlignment,1)+" points",
       "Across recorded final MAX alignments (see score revision)")+
@@ -227,20 +228,18 @@ function drawCompare() {
     state.metric,state.direction);
   const valid=ranking.filter(x=>x.mean!==null);
   const cap=Math.max(Number.MIN_VALUE,...valid.map(x=>Math.abs(x.mean)));
-  const signed=state.metric==="useful_reconstruction_regret";
   const label=state.direction==="lower"?"Lowest first":"Highest first";
   el("comparisonContext").textContent=info.label+" · "+label+
-    " · average across measured cases ("+info.unit+")."+
-    (signed?" Negative values extend left of zero; positive values extend right.":"");
+    " · average across measured cases ("+info.unit+").";
   el("comparisonChart").innerHTML=ranking.map(row=>{
     const incomplete=BenchOverview.coverage(state.run,row.tool,row.observed);
-    const geometry=BenchRanks.barGeometry(row.mean,cap,signed);
+    const geometry=BenchRanks.barGeometry(row.mean,cap);
     return '<button type="button" class="bar-line rank-trigger" data-tool="'+
     esc(row.tool)+'" aria-pressed="'+(row.tool===state.totalTool)+'" aria-label="Show '+esc(toolLabel(row.tool))+
     ' '+esc(info.label)+' distribution">'+
     '<span class="bar-name">'+row.rank+'. '+
     toolLabelHtml(row.tool)+'</span>'+
-    '<span class="bar-track'+(signed?' signed-bar-track':'')+'"><span class="bar-fill '+
+    '<span class="bar-track"><span class="bar-fill '+
     (row.tool===state.totalTool?"":"other")+'" style="left:'+
     geometry.left.toFixed(3)+'%;width:'+geometry.width.toFixed(3)+'%"></span></span>'+
     '<span class="bar-value">'+(row.mean===null?"—":metricValue(row.mean,5))+'</span>'+
@@ -902,7 +901,7 @@ async function main() {
     state.run=state.data.runs.find((r)=>r.id===params.get("run"))||latest;
     const requested=params.get("metric")||params.get("diagnostic")||params.get("psi_metric");
     state.metric=requested==="runtime"?"seconds":
-      requested==="alignment"?"score":!requested?"covered_alignment_score":requested;
+      requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score"):requested;
     state.direction=["higher","lower"].includes(params.get("order"))
       ?params.get("order"):preferredDirection(state.metric);
     state.mode=params.get("mode")==="pairwise"||(!params.has("mode")&&

@@ -53,19 +53,10 @@ def sample_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=Non
     return errors
 
 
-def regret_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=None):
-    """Current alignment bounds, independent of complete-row RAM checks."""
-    from benchmarks.reconstruction_regret import REGRET_LIMIT, regrets
+def weighted_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=None):
+    """Retain truth arithmetic and RAM bounds, not an old alignment floor."""
     values = {"ivanka": candidate, **rivals}
-    scores = {t: arm["score"] for t, arm in values.items()}
-    r = regrets(scores, roster=("ivanka", *competitors))
-    errors = []
-    if "ivanka" in r and r["ivanka"] > REGRET_LIMIT + 1e-12:
-        errors.append(f"{name}:useful_reconstruction_regret_above_0.10")
-    if multi:
-        # Check the truth identity and score arithmetic, but do not retain
-        # the old relative per-truth floor; it defeats the new objective.
-        errors.extend(check_sample(name, values, tuple(values), 0.0))
+    errors = check_sample(name, values, tuple(values), 0.0) if multi else []
     errors.extend(ram_bounds(name, candidate, rivals if ram_rivals is None else ram_rivals, competitors))
     return errors
 
@@ -82,9 +73,9 @@ def ram_bounds(name, candidate, rivals, competitors):
     return errors
 
 
-def compare_cohort(rows, competitors, *, multi=False, regret=False):
+def compare_cohort(rows, competitors, *, multi=False, weighted=False):
     errors, deferred, per_case = [], [], []
-    axis_name = "regret" if regret else "score"
+    axis_name = "weighted_alignment" if weighted else "score"
     differences = {tool: {axis_name: [], "ram": []} for tool in competitors}
     for row in rows:
         name, values = row["id"], row.get("results", {})
@@ -100,6 +91,7 @@ def compare_cohort(rows, competitors, *, multi=False, regret=False):
             deferred.append({"id": name, "rivals": missing, "ram": missing_ram,
                              "candidate_ram_missing": candidate_ram_missing})
         case_errors = []
+        minimum, scores = None, {}
         if not successful(candidate):
             if execution_successful(candidate):
                 case_errors.append(f"{name}:candidate_alignment_unavailable")
@@ -109,22 +101,27 @@ def compare_cohort(rows, competitors, *, multi=False, regret=False):
             else:
                 deferred.append({"id": name, "all_failed_or_missing": True})
         else:
-            if regret:
-                case_errors.extend(regret_bounds(name, candidate, rivals, multi=multi,
+            if weighted:
+                case_errors.extend(weighted_bounds(name, candidate, rivals, multi=multi,
                                                  competitors=competitors, ram_rivals=ram_rivals))
             else:
                 case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi,
                                                   competitors=competitors, ram_rivals=ram_rivals))
             if not rivals:
                 deferred.append({"id": name, "no_comparable_rivals": True})
-            if regret:
-                from benchmarks.reconstruction_regret import regrets
-                # Each tool has its own ceiling; compare actual signed regrets.
-                observed = regrets({t: a["score"] for t, a in
-                                    {"ivanka": candidate, **rivals}.items()},
-                                   roster=("ivanka", *competitors))
-                for tool in rivals:
-                    differences[tool][axis_name].append(observed[tool] - observed["ivanka"])
+            if weighted:
+                from benchmarks.weighted_alignment import row_weight
+                try:
+                    minimum, scores = row_weight(values, row.get("input_sha256"))
+                except (ValueError, TypeError, ArithmeticError):
+                    case_errors.append(f"{name}:invalid_unmapped_weight_evidence")
+                if rivals and not scores:
+                    case_errors.append(f"{name}:" + ("zero_weight_denominator" if minimum == 0
+                                                      else "weight_denominator_unavailable"))
+                elif scores:
+                    for tool in rivals:
+                        differences[tool][axis_name].append(
+                            (candidate["score"] - rivals[tool]["score"]) / minimum**2)
             else:
                 for tool, arm in rivals.items():
                     differences[tool][axis_name].append(candidate["score"] - arm["score"])
@@ -133,12 +130,9 @@ def compare_cohort(rows, competitors, *, multi=False, regret=False):
                 differences[tool]["ram"].append(ram(arm) - ram(candidate))
         errors.extend(case_errors)
         details = {}
-        if regret:
-            from benchmarks.reconstruction_regret import regrets
-            values_for_regret = {t: a["score"] for t, a in values.items()
-                                 if t in ("ivanka", *competitors) and successful(a)}
-            details["useful_reconstruction_regret"] = regrets(
-                values_for_regret, roster=("ivanka", *competitors))
+        if weighted:
+            from benchmarks.weighted_alignment import MINIMUM, WEIGHTED
+            details = {MINIMUM: minimum, WEIGHTED: scores}
         per_case.append({"id": name, **details, "errors": case_errors,
                          "failed_rivals": missing, "available_rivals": list(rivals),
                          "missing_rival_ram": missing_ram,
@@ -148,7 +142,7 @@ def compare_cohort(rows, competitors, *, multi=False, regret=False):
         result = {}
         for axis, delta in axes.items():
             try:
-                proof = summarize(delta) if delta else None
+                proof = summarize(delta, interval_certificate=(axis == "weighted_alignment")) if delta else None
             except ValueError:
                 proof = None
             result[axis + "_psi"] = proof

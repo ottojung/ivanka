@@ -28,12 +28,13 @@ const BenchOverview = (() => {
       (sorted[middle-1]+sorted[middle])/2;
   }
   function summary(run,diagnostics) {
-    const aligned=BenchRanks.summary(run,diagnostics,"score","higher")
+    const metric=run.weighted_alignment_revision?"weighted_covered_alignment_score":"score";
+    const aligned=BenchRanks.summary(run,diagnostics,metric,"higher")
       .find(x=>x.mean!==null);
     const timed=BenchRanks.summary(run,diagnostics,"seconds","lower")
       .find(x=>x.mean!==null);
     const scores=run.tools.flatMap(tool=>
-      BenchRanks.measurements(run,diagnostics,"score",tool)
+      BenchRanks.measurements(run,diagnostics,metric,tool)
         .flatMap(row=>Array(Math.min(400,row.weight)).fill(row.value)));
     const seconds=run.tools.flatMap(tool=>
       BenchRanks.measurements(run,diagnostics,"seconds",tool)
@@ -43,7 +44,7 @@ const BenchOverview = (() => {
   }
   function coverage(run,tool,observed) {
     const expected=run.expected_sample_count||run.sample_count;
-    if(counts(run)[tool]?.finished===expected || observed>=expected)
+    if(observed>=expected)
       return "";
     return observed+"/"+expected+" cases";
   }

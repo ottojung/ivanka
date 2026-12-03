@@ -1,6 +1,6 @@
 # Ordered Ivanka qualification and exploratory benchmark programme
 
-> **Binding current work order (December 2, 2026 UTC):** P0 is reopened and is the current priority. P1 resumes only after a demonstrated P0 numerical pass under [Intent 021](../intents/021-alignment-ram-qualification.md), then P2 and P3; PX runs in parallel using spare shared capacity. Covered signed reconstruction regret and complete-row RAM govern qualification. Missing comparator/RAM evidence is deferred to P3, not a numerical failure. Synthetic reconstructability calibration is authorized during P0, but new P1/P2 optimization campaigns are not. Dated evidence and superseded rules below are historical.
+> **Binding current work order (December 3, 2026 UTC):** P0 is reopened and is the current priority. P1 resumes only after a demonstrated P0 numerical pass under [Intent 021](../intents/021-alignment-ram-qualification.md), then P2 and P3; PX runs in parallel using spare shared capacity. Weighted covered alignment and complete-row RAM govern qualification. Missing comparator/RAM evidence is deferred to P3, not a numerical failure. Synthetic reconstructability calibration is authorized during P0, but new P1/P2 optimization campaigns are not. Dated evidence and superseded rules below are historical.
 
 > **Current policy:** [Intent 021](../intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
 

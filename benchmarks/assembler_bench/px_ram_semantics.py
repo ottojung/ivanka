@@ -189,8 +189,8 @@ def validate_publication(report, evidence):
                     if diag[LAUNCHER_DIAGNOSTIC] != expected:
                         raise ValueError("launcher diagnostic differs from raw bytes")
                 if migrated:
-                    from .uncovered_publication import DIAGNOSTICS, REGRET_DIAGNOSTICS
-                    arm = {k: v for k, v in arm.items() if k not in DIAGNOSTICS and k not in REGRET_DIAGNOSTICS}
+                    from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS
+                    arm = {k: v for k, v in arm.items() if k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS}
                 if diag and arm != diag:
                     raise ValueError("published diagnostics differ from case evidence")
     return checked

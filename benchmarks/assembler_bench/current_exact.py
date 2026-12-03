@@ -117,7 +117,7 @@ class Readback:
         self.seen = set()
         self.counts = Counter()
 
-    def attach(self, cohort, case, tool, image, reads, final, expected):
+    def attach(self, cohort, case, tool, image, reads, final, expected, *, weight_pins=None):
         token = key(cohort, case, tool)
         require(token not in self.seen, "duplicate exact coverage case")
         self.seen.add(token)
@@ -165,7 +165,7 @@ class Registry:
         self.entries = report["entries"]
         self.used = set()
 
-    def attach(self, cohort, case, tool, image, reads, final, expected):
+    def attach(self, cohort, case, tool, image, reads, final, expected, *, weight_pins=None):
         token = key(cohort, case, tool)
         entry = self.entries.get(token)
         if entry is None:

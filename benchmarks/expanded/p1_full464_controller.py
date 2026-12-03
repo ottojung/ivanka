@@ -273,6 +273,24 @@ def load_frozen(frozen_path, expected_hash, cohort_hashes):
         rows[row["id"]] = row
     if set(rows) != set(cohort_hashes):
         raise ValueError("frozen results do not match the pinned 464 cohort")
+    # Derive the shared weighting evidence from the same frozen arm folders.
+    # No new executions or modifications of the immutable ledger occur.
+    from benchmarks.weighted_alignment import EVIDENCE, WEIGHT_TOOLS, read_if_available
+    for case, row in rows.items():
+        for tool in WEIGHT_TOOLS:
+            arm = row["results"].get(tool, {})
+            final = (arm.get("final_dominant") or {}).get("conseq_csv_sha256")
+            if arm.get("status") != "success" or not final:
+                continue
+            folder = Path(frozen_path).parent / case / tool
+            if not (folder / "conseq.csv").is_file():
+                continue
+            if sha256(folder / "conseq.csv") != final:
+                raise ValueError("frozen weight evidence consensus differs")
+            proof = read_if_available(folder, image=arm["sha256"],
+                                      input_sha256=row["input_sha256"], final_sha256=final)
+            if proof is not None:
+                arm[EVIDENCE] = proof
     return rows, actual
 
 

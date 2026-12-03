@@ -301,11 +301,15 @@ AMBIENT_CONTAINER_SELECTORS = ("CONTAINERS_CONF", "CONTAINERS_STORAGE_CONF",
 LEGACY_REVIEWED_GUARD_HEAD = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 PREVIOUS_REVIEWED_GUARD_HEAD = "1e5104082c4366f30c93fd759e3f46307a142e63"
 REVIEWED_GUARD_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
+# The sampling-gap receipt amendment changes diagnostic fields only. Bind
+# its exact source commit separately from the original guard lineage. It
+# does not amend the independently pinned PX deployment or claim live readiness.
+GUARD_DIAGNOSTIC_AMENDMENT = "5dae0b671969bf748ac0f3309860ab4eddc27ee0"
 REVIEWED_GUARD_DIGESTS = {
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
-              "255b4b143e2e2aa952f3f390007c1e4f920cc750d5979df0cfa38d365c8a14c7"),
+              "926348703520f116534276bc69a2d66ac13258f79687d889eb4a1aaf7f4c09cf"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
                 "59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",
@@ -347,6 +351,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             raise ValueError(f"reviewed guard pin mismatch: {name}")
         got[name] = actual
     return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
+            "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
             "prospective": True, "deployed": False}
 
 

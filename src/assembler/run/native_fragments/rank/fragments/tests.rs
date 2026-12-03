@@ -4,13 +4,13 @@ use super::merge;
 fn equally_long_distinct_placements_do_not_invent_a_join() {
     let left = [
         b"AAAAAAAAAAAAAAAA".as_slice(),
-        b"ACGTCAGT",
+        b"GTCGTCGT",
         b"CCCCCCCCCCCCCCCC",
     ]
     .concat();
     let right = [
         b"CCCCCCCCCCCCCCCC".as_slice(),
-        b"TGACGTCA",
+        b"GATCGACT",
         b"AAAAAAAAAAAAAAAA",
     ]
     .concat();

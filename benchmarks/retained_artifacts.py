@@ -600,7 +600,7 @@ def compress_retained_tables(arm, *, evidence, container_dead, root=None):
 
 
 def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
-                    archive_scratch=False, compress_tables=True):
+                    compress_tables=True):
     """Common fail-closed terminal scratch retirement policy.
 
     Deletion happens only after the container is observed dead, terminal
@@ -608,7 +608,7 @@ def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
     and every scored retained file still matches its sealed digest. A failure
     receipt is sufficient evidence for a failed arm: its logs and final data
     are preserved while disposable scratch and visuals are still reclaimed.
-    No full scratch archive is created unless a caller explicitly opts in.
+    Disposable scratch is never archived by routine terminal retirement.
     """
     arm = Path(arm)
     if arm.is_symlink() or not arm.is_dir():
@@ -643,11 +643,6 @@ def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
         if "metrics" in evidence:
             report["verified_outputs"] = _verify_metrics(
                 evidence["metrics"], root)
-        if archive_scratch:
-            archive = arm / "scratch.tar.gz"
-            _assert_inside(archive, root)
-            shutil.make_archive(str(archive)[:-7], "gzip", arm / "scratch")
-            report["archived"] = True
         report["retired"] = _discard_scratch(arm)
     except Exception:
         # Never leave a half-promoted arm: put final files back in scratch.

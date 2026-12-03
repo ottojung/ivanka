@@ -2002,19 +2002,24 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         completed.append(row)
         print("P1_PILOT_CASE", case_id, role_by_id[case_id],
               row["result"]["status"], row["result"].get("error", ""), flush=True)
-        if synthetic_full is not None or calibration is not None:
-            # The row is durable before retirement. Unsafe or unverifiable
-            # terminal states raise and stop; genuine failed arms stay failed.
-            retention = p1_synthetic_cohort.retain_terminal(out / case_id, row, env)
+        # All guarded terminal pilots, not just full cohorts, retire
+        # reproducible scratch after the original row is durable. Missing
+        # teardown proof remains a refusal; never delete an active tree.
+        from benchmarks.fail_closed_guard.teardown import valid_proof
+        proof = row["guard"].get("teardown") or {}
+        from benchmarks.fail_closed_guard.binding import CID
+        cid = proof.get("cid")
+        if isinstance(cid, str) and CID.fullmatch(cid) and valid_proof(proof, cid):
+            if case_id in physical_specs:
+                from .p0_physical_retention import retain_completed
+                retention = retain_completed(out / case_id, row, env)
+            else:
+                retention = p1_synthetic_cohort.retain_terminal(out / case_id, row, env)
             atomic_json(out / case_id / "retention.json", retention)
-        elif row["result"]["status"] != "success":
+        elif synthetic_full is not None or calibration is not None or row["result"]["status"] == "success":
+            raise ValueError("terminal scratch retirement requires exact teardown proof")
+        if synthetic_full is None and calibration is None and row["result"]["status"] != "success":
             break
-        if "physical_cohort" in cases_doc:
-            from .p0_physical_retention import retain_completed
-            # The original result row has already been fsynced. Retention
-            # never changes it or deletes unverified evidence.
-            retention = retain_completed(out / case_id, row, env)
-            atomic_json(out / case_id / "retention.json", retention)
         # Founder Intent 018: physical canary no longer gated on free space.
 
     summary.update(

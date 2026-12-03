@@ -7,6 +7,9 @@ not a new gate, and the panel is never made available to the assembler.
 import argparse
 import csv
 import json
+import math
+from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 from benchmarks.reference_panel import panel_sha256
@@ -28,6 +31,76 @@ def relation(truth_delta, panel_delta):
     if a*b < 0:
         return "inversion"
     return "panel_tie" if a else "truth_tie_panel_difference"
+
+
+def compare_roster(scores):
+    """Summarize already authenticated scores, retaining ties and missingness.
+
+    This posthoc diagnostic does not authenticate input FASTAs or establish a
+    gate. Each observed method has a normalized single-truth score and a raw
+    panel score; missing methods must be omitted rather than set to zero.
+    """
+    if len(scores) < 2:
+        raise ValueError("at least two observed methods required")
+    for method, values in scores.items():
+        if not isinstance(method, str) or not method:
+            raise ValueError("invalid method")
+        for metric in ("truth", "panel"):
+            value = values.get(metric)
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value < 0
+                    or (metric == "truth" and value > 10000)):
+                raise ValueError("invalid observed " + metric + " score")
+    truth_best = max(v["truth"] for v in scores.values())
+    panel_best = max(v["panel"] for v in scores.values())
+    truth_winners = sorted(k for k, v in scores.items() if v["truth"] == truth_best)
+    panel_winners = sorted(k for k, v in scores.items() if v["panel"] == panel_best)
+    if truth_winners == panel_winners:
+        winner_relation = "identical"
+    elif set(truth_winners).intersection(panel_winners):
+        winner_relation = "partial_overlap"
+    else:
+        winner_relation = "disjoint"
+    pairs = Counter(
+        relation(a["truth"] - b["truth"], a["panel"] - b["panel"])
+        for a, b in combinations(scores.values(), 2)
+    )
+    selected_truth = [scores[k]["truth"] for k in panel_winners]
+    return {
+        "truth_winners": truth_winners, "panel_winners": panel_winners,
+        "winner_relation": winner_relation, "pair_relations": dict(pairs),
+        "panel_winner_truth_loss_min": truth_best - max(selected_truth),
+        "panel_winner_truth_loss_max": truth_best - min(selected_truth),
+    }
+
+
+def summarize_rosters(rows):
+    """Aggregate case-wise winner risk without treating pairs as independent.
+
+    Rows are keyed by case ID with each value the observed score mapping.
+    Min/max losses describe best/worst tie choices among panel winners;
+    no arbitrary tie-breaking is introduced.
+    """
+    counts, pairs = Counter(), Counter()
+    min_losses, max_losses = [], []
+    for scores in rows.values():
+        row = compare_roster(scores)
+        counts[row["winner_relation"]] += 1
+        pairs.update(row["pair_relations"])
+        min_losses.append(row["panel_winner_truth_loss_min"])
+        max_losses.append(row["panel_winner_truth_loss_max"])
+    return {
+        "cases": len(rows), "winner_relations": dict(counts),
+        "pair_relations": dict(pairs),
+        "unavoidable_truth_loss_cases": sum(v > 0 for v in min_losses),
+        "possible_truth_loss_cases": sum(v > 0 for v in max_losses),
+        "mean_unavoidable_truth_loss": (math.fsum(min_losses) / len(rows)
+                                        if rows else None),
+        "mean_worst_tie_truth_loss": (math.fsum(max_losses) / len(rows)
+                                     if rows else None),
+        "max_unavoidable_truth_loss": max(min_losses, default=None),
+        "max_worst_tie_truth_loss": max(max_losses, default=None),
+    }
 
 
 def compare(left, right, manifest, truth, panel, *, score_cache=None):

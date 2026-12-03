@@ -54,8 +54,10 @@ floors. This plan is not evidence of an implementation or a phase pass.
 6. Independently verify full cohort and publish neutral diagnostics with
    both admission evidence and covered alignment; no private pass labels
    in public Assembler Bench. Existing physical metric remains available.
-   Only start P1 optimization after a verified current P0 numerical pass.
+   Start actual synthetic admission calibration and witness acquisition now;
+   P1 qualification remains downstream of a verified P0 numerical pass.
 
 PX must continue unattended under the shared resource pool throughout.
 Staff calibration/gate work independently of P0, preserve genuine results,
-and do not launch a new P1 optimization campaign prematurely.
+and share execution capacity with ongoing physical and PX campaigns. Do not
+claim P1 qualification prematurely.

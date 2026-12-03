@@ -46,16 +46,22 @@ scientific evidence rules.
 ## Founder metric correction — December 3, 2026 UTC
 
 Publish **covered** and **uncovered** final MiCall alignment separately.
-Weighted covered alignment (1-UM)*C/M is the active alignment qualification
-metric. UM is the shared minimum estimated unmapped-to-covered fraction
+For P0, weighted covered alignment (1-UM)*C/M is the active alignment
+qualification metric; the founder confirmed no per-sample alignment floor. UM is the shared minimum estimated unmapped-to-covered fraction
 among the six original rivals, never Ivanka, remap or PX. Use actual
 weighted differences for strict all-r dominance, without a new per-case
 floor. M=max(100,best observed covered C in the comparison roster).
 Zero UM is valid; missing UM remains unavailable. See Intent 021 and
 Antonina issue `pJp3feSMFUO2LCsvzbct45-rigid`.
-Every synthetic case requires a witnessed covered score >=9000 from at least
-one roster assembler including Ivanka. Preserve parent data and results;
-new calibration candidates require new guarded execution evidence.
+For P1, use unweighted covered C and strict all-r Psi against each original
+rival. No UM/M weighting and no Ivanka alignment floor. Every synthetic
+case requires ONE of the original seven or ten PX assemblers (17 total,
+excluding remap) to witness >=95% reconstructed length and >=50% nucleotide
+similarity for every generating truth separately, including both in mixtures.
+The same witness assembler must satisfy both thresholds for all truths.
+This replaces the >=9000 admission rule. See Intent 021 and
+docs/bench/p1-unweighted-admission-20261203.md. Preserve parent data and
+results; new calibration candidates require new guarded execution evidence.
 MiCall, RAM rules, provenance, abundance and reference blindness stay frozen.
 Track implementation and calibration in Antonina issue
 `uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the development priority.
@@ -131,10 +137,12 @@ descriptions of what the existing qualifying image already implements:
   do not fabricate phase or corrupt original-pair evidence.
 - **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
-  005/006. P0 and P1 require strict all-r weighted covered alignment and RAM dominance
-  against each original rival, and 70% inverse-RAM
-  efficiency and worst-RAM bounds. Synthetic admission requires a witnessed
-  >=9000 covered score from any original roster member. RAM and missingness
+  005/006. P0 uses weighted covered alignment; P1 uses unweighted covered C.
+  Both require strict all-r alignment and RAM dominance against each original
+  rival, and 70% inverse-RAM efficiency and worst-RAM bounds on complete RAM
+  rows. Synthetic admission requires a single witness among 17 assemblers
+  with >=95% reconstructed length and >=50% similarity for every truth.
+  RAM and missingness
   remain as specified in Intent 021. P0 first, then P1, P2, P3.
   Do not make
   recovery of missing evidence a P0–P2 priority or blocker; resolve in P3.

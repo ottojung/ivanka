@@ -136,3 +136,59 @@ class CleanupCommandTests(unittest.TestCase):
                 self.assertTrue(result["policy_verified"])
                 self.assertFalse((arm/"unknown.csv").exists())
                 self.assertEqual((arm/"nuc.csv").read_text(),"counts")
+
+
+class InputAndLedgerBoundaries(unittest.TestCase):
+    def test_mis_scoped_filter_cannot_delete_inputs_or_ledgers(self):
+        from benchmarks.clean_run import discover
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            dataset = root / "synthetic"
+            (dataset / "reads").mkdir(parents=True)
+            (dataset / "hidden-truth").mkdir()
+            mate = dataset / "reads/R1.fastq.gz"
+            mate.write_bytes(b"immutable input")
+            (dataset / "manifest.json").write_text(json.dumps({
+                "schema": "ivanka.expanded.synthetic.hxb2.v2",
+                "read_files": ["reads/R1.fastq.gz"], "hidden_truth_file": "hidden-truth/haplotypes.fasta"}))
+            # False terminal markers in a dataset never make it an arm.
+            (dataset / "case.json").write_text("{}")
+            (dataset / "podman.log").write_text("not an execution proof")
+            ledger = root / "campaign"
+            ledger.mkdir()
+            (ledger / "results.jsonl").write_text("{}")
+            attempts = root / "receipts/attempts"
+            attempts.mkdir(parents=True)
+            prior = attempts / "attempt-001.json"
+            prior.write_text("previous failure evidence")
+            for candidate in (root, dataset, dataset/"reads", ledger, attempts):
+                with self.subTest(candidate=candidate.name), self.assertRaises(r.RetentionGateError):
+                    r.prune_unlisted(candidate, container_dead=lambda: True)
+            self.assertEqual(mate.read_bytes(), b"immutable input")
+            self.assertEqual(prior.read_text(), "previous failure evidence")
+            self.assertTrue((ledger / "results.jsonl").exists())
+            self.assertNotIn(dataset, list(discover(root, root/"shared")))
+
+    def test_calibration_plan_boundary_even_when_all_reads_are_missing(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "plan.json").write_text(json.dumps({"schema":"ivanka.synthetic.calibration.v2"}))
+            (root / "misc").write_text("not a run")
+            with self.assertRaisesRegex(r.RetentionGateError, "input or campaign boundary"):
+                r.prune_unlisted(root, container_dead=lambda: True)
+            self.assertTrue((root/"misc").exists())
+
+    def test_genuine_arm_scratch_reads_can_still_be_removed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arm = Path(tmp).resolve()
+            reads = arm/"scratch/reads"
+            reads.mkdir(parents=True)
+            (reads/"R1.fastq.gz").write_bytes(b"disposable copy")
+            source={"image_id":"a"*64}
+            seal,_=r.seal_terminal_evidence(arm,{"failure":{"error":"test"}},source)
+            result=r.terminal_retire(arm,evidence_path=seal,source_hashes=source,
+                                     container_dead=True,compress_tables=False)
+            self.assertTrue(result["policy_verified"])
+            self.assertFalse(reads.exists())

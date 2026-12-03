@@ -16,7 +16,7 @@ import subprocess
 from collections import Counter
 
 from benchmarks import retained_artifacts as r
-from benchmarks.retention_policy import POLICY
+from benchmarks.retention_policy import POLICY, input_boundary
 from benchmarks.assembler_bench import px_cohort_scheduler as sched
 from benchmarks.assembler_bench import px_retention as px
 from benchmarks.assembler_bench import px_attempt_retention as attempts
@@ -530,6 +530,12 @@ def discover(root,shared_root=pilot.ROOT):
     """Never descend into git, inputs, images, or an already identified arm."""
     for parent,dirs,files in os.walk(root,followlinks=False):
         path=Path(parent)
+        if input_boundary(path, set(dirs) | set(files)):
+            dirs[:]=[]
+            continue
+        if path == shared_root:
+            # Receipt/index/ledger namespaces are outside the output policy.
+            dirs[:]=[n for n in dirs if n in ("outputs","remap")]
         if (path.parent == shared_root/"outputs" and "-PX-" in path.name
                 or path.parent == shared_root/"remap/attempts"):
             dirs[:]=[]

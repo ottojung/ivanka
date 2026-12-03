@@ -49,3 +49,15 @@ receipt dependency and include a regression test. Historical cleanup uses
 `python3 -m benchmarks.clean_run RUN_PATH --apply` (omit `--apply` for
 dry-run), with explicit refusals for unavailable proof. Never use this as
 a disk-space launch gate.
+
+## Scope guard
+
+The allowlist is **only** for one independently bound terminal arm. It is
+not a workspace-wide file classification. Never apply a suffix/name-based
+deletion sweep to an entire workspace, campaign, cohort, calibration
+candidate directory, immutable input cache, receipt index, or retry
+history. In particular, FASTQ files outside a proven arm's scratch are
+not disposable merely because FASTQ is absent from the output allowlist.
+Use the scoped cleanup command above; it refuses dataset/campaign/receipt
+boundaries before mutation. Campaign discovery skips input and receipt
+namespaces, but still traverses identified execution hierarchies.

@@ -64,7 +64,7 @@ def archive(batch, root, data, manifest_pin, ledger_pin, *, apply=False,
                     raise ValueError("historical output in use")
                 cid = terminal_cid(row)
                 ident = row["guard"]["lease"]
-                def prove():
+                def prove(ident=ident, cid=cid, folder=folder, row=row):
                     latest = lease.latest(lease.events(root)).get(ident,{})
                     if (latest.get("state") not in lease.CLOSED or latest.get("cid") != cid
                             or not dead(root,cid)

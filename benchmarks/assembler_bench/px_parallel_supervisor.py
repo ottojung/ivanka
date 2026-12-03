@@ -191,6 +191,9 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                 logging.warning("parallel PX recovery deferred: %s", exc)
         fingerprint = sup.eligibility_fingerprint(root, supervisor.registry)
         plan = sched.build_plan(supervisor.registry, supervisor.source, root)
+        if plan.get("blocked"):
+            logging.warning("PX arms blocked by missing retry history: %s",
+                            [sched.receipt_id(x["arm"]) for x in plan["blocked"]])
         runnable = {t for t in plan["tools"]
                     if sup.verify_handoff(root, supervisor.registry, t)}
         if supervisor.remap_runner is not None and supervisor.remap_runner.ready():
@@ -202,7 +205,8 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         pending = {request_key(a): a for a in sched.resume(plan, root)
                    if a["tool_id"] in runnable}
         if not pending:
-            return {"status": "idle", "completed": [], "deferred": []}
+            return {"status": "idle", "completed": [], "deferred": [],
+                    "blocked": plan.get("blocked", [])}
         profile = ResourceProfile(budget.threads, budget.arm_memory_bytes, True)
         completed, deferred, retry_deferred = [], set(), set()
         draining, status = False, "advanced"
@@ -263,4 +267,5 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                     deferred = set(retry_deferred)
                     sched.write_checkpoint(root, plan, completed)
         return {"status": status, "completed": completed,
-                "deferred": sorted(deferred), "remaining": len(pending)}
+                "deferred": sorted(deferred), "remaining": len(pending),
+                "blocked": plan.get("blocked", [])}

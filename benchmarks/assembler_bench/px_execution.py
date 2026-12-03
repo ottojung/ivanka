@@ -601,7 +601,8 @@ def main():
     if args.plan:
         plan = sched.build_plan(args.registry, source, args.root)
         print(json.dumps({"tools": plan["tools"], "total": plan["total_arms"],
-                          "pending": plan["pending_arms"]}, sort_keys=True))
+                          "pending": plan["pending_arms"],
+                          "blocked": plan.get("blocked", [])}, sort_keys=True))
         return
     # BackgroundSupervisor.start is the authoritative fresh plan/handoff
     # check. Hashing the entire cohort here as well adds no new protection.

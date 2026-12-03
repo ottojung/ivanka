@@ -160,8 +160,14 @@ def balanced_pending(plan, pending):
     total_expected = sum(expected.values())
     previous = None
 
+    blocked_counts = {}
+    for entry in plan.get("blocked", []):
+        arm = entry["arm"]
+        key = (arm["cohort"], arm["tool_id"])
+        blocked_counts[key] = blocked_counts.get(key, 0) + 1
+
     def outstanding(key):
-        return len(queues[key]) + sum(
+        return blocked_counts.get(key, 0) + len(queues[key]) + sum(
             (a["cohort"], a["tool_id"]) == key for a in deferred.values())
 
     def tool_completed(tool):
@@ -283,7 +289,8 @@ class BackgroundSupervisor:
                   "replan" if replan else
                   "deferred" if deferred else "idle" if not pending else "advanced")
         return {"status": status, "completed": completed, "deferred": deferred,
-                "remaining": len(pending) - len(completed)}
+                "remaining": len(pending) - len(completed),
+                "blocked": plan.get("blocked", [])}
 
     def _dispatch_reserve(self, arm, attempt):
         """Extra headroom for disk_stop retries; base reserve otherwise.

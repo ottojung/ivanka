@@ -181,3 +181,25 @@ class CampaignTests(unittest.TestCase):
             self.assertTrue(campaign.terminal_summary_valid(root,"case"))
             ledger.write_text("")
             self.assertFalse(campaign.terminal_summary_valid(root,"case"))
+
+    def test_unsealed_capacity_refusal_uses_real_child_exit(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = {"candidate_sha256": {"reads/R1.fastq.gz": "a"*64}}
+            receipt = {"case_id": "x", "result": {"error": "parallel_capacity_unavailable"},
+                       "calibration": {"plan_sha256": "b"*64, **entry}}
+            (root/"results.jsonl").write_text(json.dumps(receipt)+"\n")
+            args = SimpleNamespace(calibration_plan=Path("/plan"), calibration_plan_sha256="b"*64,
+                                   calibration_rival=None, commit="c"*40, image="d"*64)
+            row = {"status": "controller_unsealed", "returncode": 1, "child_returncode": 2,
+                   "evidence_root": str(root)}
+            with patch("benchmarks.expanded.calibration_execution.load_plan", return_value={
+                    "cases": {"x": entry}, "candidate_root": str(root)}), patch(
+                    "benchmarks.expanded.p1_synthetic_readback.prelaunch_refusal", return_value={"proof": True}) as verify:
+                self.assertEqual(campaign.verified_capacity_refusal(args,"x",row), {"proof": True})
+                verify.assert_called_once()
+                self.assertIsNone(campaign.verified_capacity_refusal(args,"x",dict(row,child_returncode=1)))
+                self.assertIsNone(campaign.verified_capacity_refusal(args,"x",dict(row,status="controller_terminal")))
+                (root/"summary.json").write_text("{}")
+                self.assertIsNone(campaign.verified_capacity_refusal(args,"x",row))

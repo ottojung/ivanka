@@ -165,6 +165,11 @@ def collect(root, *, campaign_sha, plan_path, plan_sha, parent_root, tool, sourc
     campaign = execution.read(root/"campaign.json")
     selected = campaign_identity(campaign, tool=tool, source=source, image=image,
                                  plan_sha=plan_sha, receipt_sha=receipt_sha)
+    from . import fresh_seed_experiment
+    plan_doc = execution.read(plan_path)
+    require(sha256(plan_path) == plan_sha, "readback plan digest differs")
+    require(plan_doc["schema"] in (execution.SCHEMA, fresh_seed_experiment.SCHEMA), "unknown readback plan schema")
+    experiment = plan_doc["schema"] == fresh_seed_experiment.SCHEMA
     records, pending, deferred = [], [], []
     for case in selected:
         home = root / case
@@ -187,7 +192,8 @@ def collect(root, *, campaign_sha, plan_path, plan_sha, parent_root, tool, sourc
             records.extend(observed)
         else:
             pending.append(case)
-    return {"schema": SCHEMA, "campaign_sha256": campaign_sha, "tool": tool,
+    return {"schema": fresh_seed_experiment.READBACK_SCHEMA if experiment else SCHEMA,
+            "campaign_sha256": campaign_sha, "tool": tool,
             "plan_sha256": plan_sha, "records": records, "pending": pending,
             "deferred": deferred, "verified": sum(r["status"] == "verified" for r in records),
             "witnessed": sum(r.get("meets_admission", False) for r in records),

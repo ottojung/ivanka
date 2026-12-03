@@ -712,3 +712,22 @@ nor feeds references to the assembler. It deliberately excludes multiple
 abundant truths, since their length-balanced aggregate is not comparable
 to a best-single-contig proxy. Neither alignment metric guarantees
 global haplotype phase.
+
+### Fresh-seed admission experiments (not cohort adoption)
+
+The same-truth background augmentation ladder cannot repair a biological truth
+that the frozen integrated pipeline clips at the stitching stage. In that
+situation, a separate, explicitly unadopted development experiment can test a
+fresh seed in the same mechanism family. The first experimental block is
+original seed + 16 (16–31); it is fixed before observing new outputs, preserves
+nominal mixture fractions, coverage/stress recipe, quality profile and truth
+model, and never touches the seed-900 validation holdout. The old sample and its
+evidence remain unchanged.
+
+Use `python -m benchmarks.expanded.fresh_seed_experiment` with a pinned
+admission selection and explicit outstanding parent IDs. The resulting plan
+may be executed through the guarded calibration runner. Its readback has
+schema `ivanka.synthetic.fresh-seed-readback.v1` and is deliberately rejected
+by the same-truth admission inventory. A successful witness is not an adopted
+replacement or a P1 pass; adopting changed truths requires a separate reviewed
+cohort revision and fresh same-input measurements for all frozen rivals.

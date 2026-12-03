@@ -11,7 +11,7 @@ peak RAM R in bytes (lower is better).
 
 **Binding founder correction, 2026-12-03 UTC:** preserve final covered
 (`conseq.csv`) and uncovered (`conseq_all.csv`) alignment separately.
-The main score is weighted covered alignment, higher is better. For each
+The P0 score is weighted covered alignment, higher is better. For each
 sample S let C(A,S) be the original covered final MAX alignment points
 for assembler A. Estimate its unmapped-to-covered read fraction by
 U = u_raw + (1-u_raw)*D_low/D_total, where u_raw is the raw unmapped
@@ -31,7 +31,7 @@ An observed rival with missing U makes the minimum unknown; absent or
 failed rivals remain outside the observed comparison. If UM is unknown or unavailable, report an undefined weighted score;
 zero UM is valid and gives full weight. Do not silently discard a
 comparable row from qualification.
-For each rival use strict all-r signed-power dominance on
+For P0, use strict all-r signed-power dominance on each rival's
 (1-UM(S))*(C(Ivanka,S)-C(rival,S))/M(S), for every real r>=0. There is no separate alignment cap
 or relative/worst alignment floor. Preserve per-truth provenance and
 the original scoring arithmetic. Track the migration under Antonina
@@ -41,14 +41,49 @@ and strict Psi(R_A-R_I,r)>0 for all real r>=0, on complete comparable
 seven-tool RAM rows only. No paired evidence is unresolved, not a victory.
 Do not pool physical and synthetic cohorts.
 
-Each synthetic sample must have a real, source-attested integrated covered
-alignment score >=9000 from at least one roster member, including Ivanka.
-This is normalized balanced alignment, not literal base identity.
-The original cohort and all measurements remain immutable. New calibration
-candidates preserve their parent and recipe digests; coverage estimates alone
-do not qualify them. Until witnessed, candidates are not replacement rows.
-Track redesign and website implementation under Antonina issue
-`uXqQqZcuAoj6zJhrFuRPO8-resident`.
+**Founder correction, December 3, 2026: separate P1 from P0.**
+P0 retains the current weighted score and has no per-sample alignment floor.
+For P1 use the existing unweighted covered final MiCall score C(A,S)
+(length-balanced known-truth score, from conseq.csv). Do not apply UM, M,
+or any other sample reweighting. Require strict all-real-r>=0 signed-power
+Psi dominance of C(Ivanka,S)-C(A,S), separately against each original rival,
+using every comparable observation. No individual-truth or relative
+alignment floor for Ivanka is introduced. RAM and missingness rules are
+unchanged; missing UM is irrelevant to P1.
+
+**P1 synthetic admission (separate from Ivanka qualification):** for every
+synthetic sample there must exist ONE of the 17 assemblers (the original
+seven including Ivanka, plus the ten PX assemblers) with source-attested
+covered integrated output demonstrating both:
+- at least 95% of each generating truth's length is reconstructed;
+- at least 50% nucleotide similarity on that same reconstruction.
+
+If a sample contains multiple generating sequences, the same assembler
+must meet both thresholds for each sequence separately, not an average
+or a combination of different assemblers. This admission test covers all
+generating truths, including minority truths below 15%; the existing
+>=15% scoring roster for C is unchanged. MiCall remap is not one of the
+17 admission witnesses. PX witness eligibility does not make PX a
+qualifying dominance or RAM rival.
+
+Operational interpretation: independently align a single covered final
+MAX consensus to each truth in either orientation; require at least 95%
+of truth positions to have an aligned called A/C/G/T base, and at least
+50% exact nucleotide identity over the alignment columns (including
+internal indel columns and unresolved bases as nonmatches). Both bounds
+are inclusive and must hold on the same alignment. Do not count gaps,
+unknown bases, repeated positions or stitched independent fragments as
+reconstructed length. One consensus may represent closely related truths
+as under the existing score; no contig-per-truth mandate. Record the
+alignment method, truth lengths/digests, aligned called positions, matched
+bases, alignment columns, output/input/image hashes, and witness assembler.
+Do not infer these predicates from C, nominal depth, or an aggregate score.
+The previous >=9000 covered-score admission is superseded, not an additional
+floor. Missing or failed witnesses mean admission has not been demonstrated;
+preserve original evidence and use independently witnessed versioned
+calibration replacements only. See the implementation plan
+[P1 admission and scoring](../bench/p1-unweighted-admission-20261203.md).
+Track redesign under Antonina issue `uXqQqZcuAoj6zJhrFuRPO8-resident`.
 
 Failed/missing rivals or RAM observations are explicitly deferred to P3;
 they do not themselves fail P0/P1/P2. Candidate failures where a rival

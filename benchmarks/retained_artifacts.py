@@ -205,6 +205,52 @@ def _assert_inside(path, base):
     return resolved
 
 
+def native_artifacts(arm, *, include_scratch=True):
+    """Bind known native assembly outputs to their eventual retained paths.
+
+    Identical root/scratch copies are one logical artifact. Different copies,
+    unsafe paths or a changed file are evidence conflicts, not opportunities
+    to choose the more favorable assembly.
+    """
+    arm = Path(arm)
+    if arm.is_symlink() or not arm.is_dir():
+        raise RetentionGateError("unsafe native evidence root")
+    result = {}
+    origins = [arm, arm / "scratch"] if include_scratch else [arm]
+    for origin in origins:
+        if origin.is_symlink() or (origin.exists() and not origin.is_dir()):
+            raise RetentionGateError("unsafe native evidence directory")
+        if not origin.exists():
+            continue
+        for directory in sorted(origin.glob("assembly_*")):
+            if directory.is_symlink() or not directory.is_dir():
+                raise RetentionGateError("unsafe native assembly directory")
+            for name in sorted(NATIVE_FILES):
+                path = directory / name
+                if path.is_symlink() or (path.exists() and not path.is_file()):
+                    raise RetentionGateError("unsafe native assembly file")
+                if not path.exists():
+                    continue
+                _assert_inside(path, arm)
+                key = directory.name + "/" + name
+                digest = _hash(path)
+                if key in result and result[key] != digest:
+                    raise RetentionGateError("conflicting native assembly copies")
+                result[key] = digest
+    return result
+
+
+def verify_native_artifacts(arm, evidence, *, include_scratch=False):
+    """A legacy receipt without a native manifest makes no native claim."""
+    if "native_outputs" not in evidence:
+        return None
+    expected = evidence["native_outputs"]
+    if not isinstance(expected, dict) or expected != native_artifacts(
+            arm, include_scratch=include_scratch):
+        raise RetentionGateError("sealed native assembly evidence differs")
+    return len(expected)
+
+
 def _promotion_plan(arm):
     arm = Path(arm)
     scratch = arm / "scratch"
@@ -574,9 +620,12 @@ def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
     evidence_path = _assert_inside(evidence_path, root)
     _assert_inside(Path(str(evidence_path) + ".sha256"), root)
     evidence = _load_sealed_evidence(evidence_path, source_hashes)
+    native_count = verify_native_artifacts(arm, evidence, include_scratch=True)
     report = {"scratch_present": (arm / "scratch").exists(),
               "retired": False, "promoted": [], "verified_outputs": 0,
               "removed_images": 0, "archived": False}
+    if native_count is not None:
+        report["verified_native_outputs"] = native_count
     if not report["scratch_present"]:
         if "metrics" in evidence:
             report["verified_outputs"] = _verify_metrics(evidence["metrics"], root)
@@ -590,6 +639,7 @@ def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
     promoted = []
     try:
         promoted = promote_finals(arm)
+        verify_native_artifacts(arm, evidence)
         if "metrics" in evidence:
             report["verified_outputs"] = _verify_metrics(
                 evidence["metrics"], root)

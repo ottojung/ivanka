@@ -8,9 +8,11 @@ action it takes. It never signals a PID, never chooses a container by name or
 listing order, and never writes a benchmark receipt.
 """
 import fcntl
+import hashlib
 import json
 import math
 import os
+import re
 import stat
 import time
 from pathlib import Path
@@ -52,30 +54,90 @@ def evidence_path(root):
 
 def append_evidence(root, event):
     """Append one fsynced observation; earlier evidence is never rewritten."""
-    fd = os.open(str(evidence_path(root)), os.O_WRONLY | os.O_APPEND | os.O_CREAT,
+    fd = os.open(str(evidence_path(root)), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW,
                  0o600)
     try:
-        os.write(fd, (json.dumps(event, sort_keys=True, default=str) + "\n").encode())
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        payload = memoryview((json.dumps(event, sort_keys=True, default=str) + "\n").encode())
+        while payload:
+            written = os.write(fd, payload)
+            if written <= 0:
+                raise OSError("short watchdog journal write")
+            payload = payload[written:]
         os.fsync(fd)
     finally:
         os.close(fd)
 
 
+# Exact observed ENOSPC pattern: a teardown_failed prefix ends at the
+# start of cid_source, then a full canonical JSON observation was appended.
+# Never discard the prefix or assign it a successful outcome.
+_TORN_PREFIX = re.compile(
+    r'^\{"action": "teardown_failed", "at_utc": ([0-9]+(?:\.[0-9]+)?), '
+    r'"cid": "([0-9a-f]{64})", "cid_')
+
+
+def _recover_torn_teardown(root, line):
+    match = _TORN_PREFIX.match(line)
+    if match is None:
+        raise GuardExceeded("journal_unreadable")
+    at, cid = float(match.group(1)), match.group(2)
+    try:
+        following = json.loads(line[match.end():])
+    except ValueError as exc:
+        raise GuardExceeded("journal_unreadable") from exc
+    if (not math.isfinite(at) or not isinstance(following, dict)
+            or following.get("schema") != SCHEMA
+            or json.dumps(following, sort_keys=True, default=str) != line[match.end():]):
+        raise GuardExceeded("journal_unreadable")
+    # Bind the incomplete observation to precisely one historical pilot
+    # lease. Only an exact, subsequently reconciled CID is eligible; no
+    # copy-overlay, live, ambiguous or unknown lease can be recovered.
+    events = lease.events(root)
+    identities = {event.get("lease") or event.get("lease_id")
+                  for event in events if event.get("cid") == cid}
+    if len(identities) != 1 or None in identities:
+        raise GuardExceeded("journal_unreadable")
+    ident = identities.pop()
+    scoped = [event for event in events if event.get("lease") == ident]
+    active = [event for event in scoped if event.get("state") == "active"
+              and event.get("mode") == "pilot" and event.get("cid") == cid]
+    closed = lease.latest(scoped).get(ident, {})
+    if (not active or closed.get("state") != "reconciled"
+            or closed.get("reason") != "proven_absent" or closed.get("cid") != cid
+            or not isinstance(closed.get("at_utc"), (float, int))
+            or not any(isinstance(event.get("at_utc"), (float, int))
+                       and event["at_utc"] <= at <= closed["at_utc"] for event in active)):
+        raise GuardExceeded("journal_unreadable")
+    interrupted = {"schema": SCHEMA, "worker": ident, "cid": cid,
+                   "at_utc": at, "action": "teardown", "result": "fail_closed",
+                   "reason": "interrupted_evidence_write",
+                   "raw_line_sha256": hashlib.sha256(line.encode()).hexdigest(),
+                   "partial_record_sha256": hashlib.sha256(line[:match.end()].encode()).hexdigest(),
+                   "recovered_from_partial_write": True}
+    return [interrupted, following]
+
+
 def read_evidence(root):
-    """Return validated evidence, failing closed on tamper or corruption."""
+    """Read validated observations; recover only a proven torn teardown."""
     path = evidence_path(root)
     if not path.exists() and not path.is_symlink():
         return []
     if path.is_symlink() or not path.is_file():
         raise GuardExceeded("journal_unavailable")
     table = []
-    for line in path.read_text().splitlines():
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r") as stream:
+        fcntl.flock(stream, fcntl.LOCK_SH)
+        lines = stream.read().splitlines()
+    for line in lines:
         if not line.strip():
             continue
         try:
             event = json.loads(line)
-        except ValueError as exc:
-            raise GuardExceeded("journal_unreadable") from exc
+        except ValueError:
+            table.extend(_recover_torn_teardown(root, line))
+            continue
         if not isinstance(event, dict) or event.get("schema") != SCHEMA:
             raise GuardExceeded("journal_unreadable")
         table.append(event)

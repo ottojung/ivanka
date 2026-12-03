@@ -1,6 +1,6 @@
 # Ivanka (experimental development)
 
-> **Current policy:** [Intent 021](docs/intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+> **Current policy (December 2, 2026 UTC):** [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md) govern current work: P0 is reopened; qualify on signed covered reconstruction regret and complete-row peak RAM. Runtime and uncovered alignment are diagnostics. P1/P2 optimization waits for P0; synthetic calibration and ordinary PX backfill may continue. Historical release and benchmark results below are not current qualification claims.
 
 Ivanka is a standalone **Rust** implementation of IVA-style abundant-k-mer
 seeding and iterative bidirectional extension. It indexes single reads and
@@ -12,7 +12,7 @@ This is early experimental code. It is **not** validated for clinical use.
 Ivanka is licensed under the [GNU Affero General Public License, version 3](LICENSE)
 (`AGPL-3.0-only`).
 
-## Current status (November 24, 2026; Intent 018 reconciliation November 29)
+## Historical milestone status (November 24–29, 2026)
 
 The [current workplan status](docs/bench/current-workplan-20261124.md)
 reconciles the alpha.7 source tag, the independently verified physical P0
@@ -47,9 +47,21 @@ The frozen November 2026 integrated-MiCall run achieved **198/198 successful phy
 
 The complete **198 physical + 464 synthetic × seven-assembler** benchmark is terminal, but **expanded seven-way qualification is NOT PASSED** because genuine failures and abundant-truth accuracy regressions remain. See the [source- and hash-bound release evidence](docs/releases/v0.1.0-alpha.4.md) and the [public Assembler Bench](https://ottojung.github.io/ivanka/bench/). This is an experimental milestone, **not** clinical validation.
 
-## Current development order (November 21, 2026; status updated November 24)
+## Current development order
 
-Follow the [founder-ordered benchmark workplan](docs/bench/ordered-work-20261121.md): **P0 physical checks**, then **P1 synthetic checks**, with **ten additional nonqualifying assemblers (PX) in parallel**; then **P2 physical diagnostic improvement**, and **P3 existing-comparator repairs last**. The ten experimental tools cannot change the frozen seven-way release gate. Physical Ivanka/IVA already passes, but the seven-way gate remains failing until all authentic original-arm failure dependencies are resolved. As recorded on November 24, the P0 original-IVA gate had passed independently and the project-specific PX incremental ceiling was removed; under [Intent 018](docs/intents/018-no-free-space-admission.md) there is no free-space floor or admission threshold at all. The exclusive single-worker rule, source identity, CPU/RAM/wall-time limits and immutable evidence remain. **P1 has first claim on the worker, with PX and reference-based remap continuously backfilling whenever P1 has no ready execution request** ([P1 fast-loop priority](docs/bench/p1-fast-loop-priority-20261128.md)). The sealed 464-case P1 candidate readback is `ATTEMPTED_NOT_QUALIFIED` (no qualification/clinical claim); P1 scientific/qualification work continues through the normal gated process. Cohorts remain the current **198 physical + 464 synthetic** cases. See [current workplan status](docs/bench/current-workplan-20261124.md) for dated pins, PR heads and ownership.
+Follow [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md):
+P0 physical covered-regret and complete-row RAM checks first, then P1
+synthetic qualification, P2 physical diagnostic improvement, and P3
+comparator completeness. PX (ten additional assemblers plus ordinary
+MiCall remap) backfills under the assembler-neutral shared resource pool.
+Already running arms finish naturally. See the [parallel execution contract](docs/bench/parallel-balancer-20261201.md).
+[Intent 018](docs/intents/018-no-free-space-admission.md) prohibits available-space
+admission thresholds; independent cleanup and actual I/O error handling remain.
+The historical 198-case IVA pass and sealed 464-case candidate do not
+establish current qualification. Preserve both original cohorts and their
+measurements; any calibrated synthetic replacements require actual integrated
+covered-score witnesses of at least 9000. Main retains the best established
+assembler; no mixed-source cohort claim.
 
 ## MiCall base is frozen — no clinical MiCall fixes
 

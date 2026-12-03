@@ -40,8 +40,5 @@ fn represented_canonical_keys_are_not_novel() {
     let mut keys = HashSet::new();
     let repeated = vec![b'A'; 100];
     super::super::represent::cover(&mut keys, &repeated);
-    assert_eq!(
-        super::super::represent::novel_count(&keys, &[b'T'; 90]),
-        0
-    );
+    assert_eq!(super::super::represent::novel_count(&keys, &[b'T'; 90]), 0);
 }

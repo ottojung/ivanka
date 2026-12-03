@@ -1,8 +1,8 @@
 """Retire only rebuildable reads/mappings of superseded PX failures.
 
-Dry run by default. Apply requires the existing exclusive worker lock and a
-fresh absence probe in the pinned dedicated store. The default storage mode
-keeps each retired file as a proven, reversible zstd pair at its original
+Dry run by default. Apply requires the existing exclusive worker lock or
+explicit per-arm parallel archival, and a fresh exact-CID absence probe.
+The default storage mode keeps each retired file as a proven, reversible zstd pair at its original
 logical path; delete mode is an explicit operator choice. Never touch an
 orphan, an ambiguous log, an unresolved infrastructure failure or a
 scientific file.
@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 from benchmarks import compressed_tables as codec
+from fail_closed_guard import resource_pool
 from benchmarks.retained_artifacts import (
     INTERMEDIATE_CSV, _load_sealed_evidence, logical_name, seal_terminal_evidence)
 
@@ -540,7 +541,7 @@ def _archive_one(path, item, root):
         codec.discard_scratch_frame(frame)
 
 
-def _apply(archive, prior, cid, source, dead, root, *, mode):
+def _apply(archive, prior, cid, source, dead, root, *, mode, yield_requested=None):
     if mode not in MODES:
         raise ValueError("unknown storage mode")
     if not dead(root, cid):
@@ -550,6 +551,8 @@ def _apply(archive, prior, cid, source, dead, root, *, mode):
     states = _verify_all(archive, planned, mode)
     reclaimed = 0
     for path, item in sorted(planned.items()):
+        if yield_requested is not None and yield_requested():
+            break
         state = states[path]
         if state in ("archived", "deleted"):
             continue
@@ -567,7 +570,7 @@ def _apply(archive, prior, cid, source, dead, root, *, mode):
     return reclaimed
 
 
-def _scan(root, *, apply, only, dead, mode):
+def _scan(root, *, apply, only, dead, mode, yield_requested=None):
     output = {"mode": mode, "eligible": [], "skipped": [], "reclaimed_bytes": 0}
     archives = root / "outputs" / "attempts"
     if not archives.exists():
@@ -596,8 +599,14 @@ def _scan(root, *, apply, only, dead, mode):
                 size = sum(planned[p]["bytes"] for p, s in states.items()
                            if s == "plain")
             if apply:
+                if yield_requested is not None and yield_requested():
+                    output["deferred"] = True
+                    break
                 output["reclaimed_bytes"] += _apply(
-                    archive, prior, cid, source, dead, root, mode=mode)
+                    archive, prior, cid, source, dead, root, mode=mode,
+                    yield_requested=yield_requested)
+                if yield_requested is not None and yield_requested():
+                    output["deferred"] = True
             output["eligible"].append({"archive": archive.name, "bytes": size})
         except (ValueError, OSError, KeyError, TypeError, RuntimeError,
                 codec.TableError) as exc:
@@ -629,6 +638,52 @@ def retire(root, *, apply=False, only=None, dead=_observed_dead,
         raise ValueError("unknown storage mode")
     with _lock(root):
         return _scan(root, apply=True, only=only, dead=dead, mode=mode)
+
+
+def retire_parallel(root, *, only, dead=_observed_dead):
+    """Archive one exact superseded attempt without stopping unrelated arms.
+
+    This mode is reversible only. The dispatcher uses the same exact arm
+    lock before the shared worker barrier; legacy writers and registry
+    mutations still require the exclusive barrier. Yield to a pending
+    foreground maintenance request between logical files.
+    """
+    root = Path(root).resolve(strict=True)
+    match = ARCHIVE.fullmatch(only or "")
+    if not match:
+        raise ValueError("parallel archival requires one exact attempt name")
+    tool, alias = match.groups()
+    cohort = "physical" if alias.startswith("PX-R") else "synthetic"
+    key = f"px:{tool}-{cohort}-{alias}"
+    locks = root / "state" / "parallel-arm-locks"
+    claims = root / "state" / "parallel-claims"
+    if any(p.resolve() != p or not p.is_dir() for p in (locks, claims)):
+        raise ValueError("missing or unsafe parallel lock or claim directory")
+    barrier = _regular(root / ".global-worker.lock")
+    identity = barrier.stat()
+    lock = locks / (hashlib.sha256(key.encode()).hexdigest() + ".lock")
+
+    yielded = False
+
+    def maintenance_requested():
+        nonlocal yielded
+        yielded |= any(p.exists() or p.is_symlink() for p in
+                       (root / "STOP", root / "P1_BOUNDARY_CLAIM"))
+        return yielded
+
+    if maintenance_requested():
+        raise ValueError("foreground maintenance requested")
+    with resource_pool.locked(lock, blocking=False):
+        with resource_pool.locked(barrier, shared=True, blocking=False):
+            if not os.path.samestat(identity, _regular(barrier).stat()):
+                raise ValueError("worker lock inode changed")
+            if maintenance_requested():
+                raise ValueError("foreground maintenance requested")
+            claim = resource_pool._path(root, key)
+            if claim.exists() or claim.is_symlink():
+                raise ValueError("target has an outstanding resource claim")
+            return _scan(root, apply=True, only=only, dead=dead,
+                         mode=ARCHIVE_MODE, yield_requested=maintenance_requested)
 
 
 def _restore_entries(archive, evidence, root):
@@ -732,10 +787,16 @@ def main():
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--only", help="one exact attempt archive name")
     parser.add_argument("--mode", choices=sorted(MODES), default=ARCHIVE_MODE)
+    parser.add_argument("--parallel", action="store_true",
+                        help="archive one exact superseded attempt under its shared-worker barrier")
     parser.add_argument("--restore", action="store_true",
                         help="rebuild archived scratch at its original path")
     args = parser.parse_args()
-    if args.restore:
+    if args.parallel:
+        if not args.apply or args.restore or args.mode != ARCHIVE_MODE or not args.only:
+            parser.error("--parallel requires --apply --only and archive mode")
+        print(json.dumps(retire_parallel(args.root, only=args.only), indent=2))
+    elif args.restore:
         print(json.dumps(restore(args.root, only=args.only), indent=2))
     else:
         print(json.dumps(retire(args.root, apply=args.apply, only=args.only,

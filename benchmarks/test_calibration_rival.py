@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.expanded import calibration_rival as cr
-from benchmarks.reconstruction_regret import ROSTER
+from benchmarks.weighted_alignment import ROSTER
 
 
 class CalibrationRivalTests(unittest.TestCase):

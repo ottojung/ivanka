@@ -2,12 +2,19 @@
 import csv
 import json
 import math
+import hashlib
 from pathlib import Path
 
 from benchmarks.uncovered_consensus import (
     METHOD, LOW_COVERAGE_METHOD, PHYSICAL_ORIGIN, SYNTHETIC_ORIGIN, read_final,
 )
 from .current_exact import binding, key, require, sha
+
+from benchmarks.weighted_alignment import (
+    EVIDENCE, METHOD as WEIGHT_METHOD, MINIMUM, UNMAPPED, WEIGHTED,
+    WEIGHT_TOOLS, shared_minimum, weighted_scores, validate_evidence,
+    read_if_available,
+)
 
 REVISION = "uncovered_whole_seed_max_v1"
 SCHEMA = "ivanka.current-uncovered-alignment-readback.v1"
@@ -20,28 +27,49 @@ DIAGNOSTICS = {
     "low_coverage_acgt_bases": ("Called bases suppressed by 100× cutoff", "bases"),
     "low_coverage_acgt_fraction": ("Fraction of called bases suppressed by 100× cutoff", "fraction"),
 }
-REGRET_DIAGNOSTICS = {"useful_reconstruction_regret": ("Useful reconstruction regret", "utility gap")}
 
 
-def refresh_regret(run):
-    """Recompute each tool’s best-other public ceiling after a verified roster join."""
-    from benchmarks.reconstruction_regret import METHOD, regrets
-    run["reconstruction_regret_revision"] = METHOD
-    run["reconstruction_regret_roster"] = list(run["tools"])
+WEIGHT_DIAGNOSTICS = {
+    WEIGHTED: ("Weighted covered alignment (MiCall)", "weighted alignment points"),
+    UNMAPPED: ("Estimated unmapped-to-covered fraction", "fraction"),
+    MINIMUM: ("Shared minimum unmapped-to-covered fraction", "fraction"),
+}
+
+
+def refresh_weighted(run):
+    """One shared weight for every method, fixed reference roster, no floor."""
+    # Remove the obsolete derived metric from incoming legacy snapshots.
+    run.pop("reconstruction_regret_revision", None)
+    run.pop("reconstruction_regret_roster", None)
+    run["weighted_alignment_revision"] = WEIGHT_METHOD
+    run["weight_reference_tools"] = list(WEIGHT_TOOLS)
     for row in run["samples"]:
         diagnostics = row.setdefault("diagnostics", {})
         for diag in diagnostics.values():
             diag.pop("useful_reconstruction_regret", None)
+            for k in WEIGHT_DIAGNOSTICS:
+                diag.pop(k, None)
         covered = {t: diagnostics.get(t, {}).get("covered_alignment_score")
                    for t in run["tools"] if t not in row.get("failures", [])}
-        for tool, regret in regrets(covered, roster=run["tools"]).items():
-            diagnostics[tool]["useful_reconstruction_regret"] = regret
+        evidence = row.get(EVIDENCE, {})
+        unmapped = {t: validate_evidence(e) for t, e in evidence.items()
+                    if covered.get(t) is not None}
+        for t, u in unmapped.items():
+            diagnostics[t][UNMAPPED] = u
+        minimum = shared_minimum(covered, unmapped)
+        scores = weighted_scores(covered, minimum)
+        if minimum is not None:
+            for t, v in covered.items():
+                if v is not None:
+                    diagnostics[t][MINIMUM] = minimum
+        for t, score in scores.items():
+            diagnostics[t][WEIGHTED] = score
 
 
 class Registry:
     """Approved immutable rescore snapshot, re-bound to each archived source."""
 
-    def __init__(self, path, expected, physical_data, synthetic_data, coverage=None, extended=None):
+    def __init__(self, path, expected, physical_data, synthetic_data, coverage=None, extended=None, weight_registry=None):
         require(sha(path) == expected, "uncovered registry digest differs")
         report = json.loads(Path(path).read_text())
         require(report["schema"] == SCHEMA and report["method"] == METHOD
@@ -54,6 +82,10 @@ class Registry:
         self.attached = {}
         self.coverage = coverage
         self.extended = extended
+        self.weight_registry = weight_registry
+        self.weight_evidence = {}
+        if weight_registry is not None and weight_registry.source_registry_sha256 != expected:
+            raise ValueError("weight registry source differs")
         with (Path(physical_data) / "manifest.tsv").open() as f:
             real = sorted(r["sample"] for r in csv.DictReader(f, delimiter="\t"))
         synth = sorted(r["id"] for r in json.loads(
@@ -63,7 +95,7 @@ class Registry:
             "synthetic": {x: f"H{i:03d}" for i, x in enumerate(synth, 1)},
         }
 
-    def attach(self, cohort, case, tool, image, reads, final, expected):
+    def attach(self, cohort, case, tool, image, reads, final, expected, *, weight_pins=None):
         token = key(cohort, case, tool)
         require(token not in self.seen, "duplicate uncovered source")
         self.seen.add(token)
@@ -80,6 +112,17 @@ class Registry:
                     and read_final(folder)["sha256"] == r["uncovered"]["output_sha256"],
                     "uncovered rescore source drift")
             self.attached[cohort, self.aliases[cohort][case], tool] = r
+            fp = hashlib.sha256("".join(reads).encode()).hexdigest()
+            proof = (self.weight_registry.lookup(cohort, tool, fp, image, expected)
+                     if self.weight_registry is not None else None)
+            if proof is None:
+                proof = read_if_available(folder, image=image, input_sha256=fp,
+                                          final_sha256=expected, expected=weight_pins)
+            elif weight_pins is not None and (proof["nuc_sha256"] != weight_pins.get("nuc.csv")
+                  or proof["remap_counts_sha256"] != weight_pins.get("remap_counts.csv")):
+                raise ValueError("weight registry differs from original output digests")
+            if proof is not None:
+                self.weight_evidence[cohort, self.aliases[cohort][case], tool] = proof
         elif token not in self.unavailable:
             raise ValueError("unaccounted successful uncovered source")
         if self.coverage is not None:
@@ -115,6 +158,9 @@ class Registry:
                         continue
                     diag = row.setdefault("diagnostics", {}).setdefault(tool, {})
                     diag["covered_alignment_score"] = old
+                    proof = getattr(self, "weight_evidence", {}).get((source_cohort, alias, tool))
+                    if proof is not None:
+                        row.setdefault(EVIDENCE, {})[tool] = proof
                     if tool in row.get("truth_recovery", {}):
                         row.setdefault("covered_truth_recovery", {})[tool] = row["truth_recovery"].pop(tool)
                     r = self.attached.get((source_cohort, alias, tool))
@@ -158,6 +204,6 @@ class Registry:
             run["alignment_progress"] = {
                 t: sum(s["score"].get(t) is not None for s in run["samples"])
                 for t in run["tools"]}
-            refresh_regret(run)
+            refresh_weighted(run)
             run["dominance_matrix"] = public_matrix(run)
         return document

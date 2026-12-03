@@ -79,9 +79,9 @@ def _case(receipt, plan, plan_path, manifest, files, diagnostics):
     result.update(fields)
     # A subsequent covered/uncovered migration mutates the sample map in
     # place. The immutable receipt projection must not acquire derived fields.
-    from .uncovered_publication import DIAGNOSTICS, REGRET_DIAGNOSTICS
+    from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS
     result["diagnostics"] = deepcopy({k: v for k, v in diagnostics.items()
-                                      if k not in DIAGNOSTICS and k not in REGRET_DIAGNOSTICS})
+                                      if k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS})
     validate_case_evidence(result, cohort, origin)
     return result
 

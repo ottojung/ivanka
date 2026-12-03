@@ -1,6 +1,6 @@
 # Ivanka (experimental development)
 
-> **Current policy (December 2, 2026 UTC):** [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md) govern current work: P0 is reopened; qualify on signed covered reconstruction regret and complete-row peak RAM. Runtime and uncovered alignment are diagnostics. P1/P2 optimization waits for P0; synthetic calibration and ordinary PX backfill may continue. Historical release and benchmark results below are not current qualification claims.
+> **Current policy (December 3, 2026 UTC):** [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md) govern current work: P0 is reopened; qualify on weighted covered alignment and complete-row peak RAM. Runtime and uncovered alignment are diagnostics. P1/P2 optimization waits for P0; synthetic calibration and ordinary PX backfill may continue. Historical release and benchmark results below are not current qualification claims.
 
 Ivanka is a standalone **Rust** implementation of IVA-style abundant-k-mer
 seeding and iterative bidirectional extension. It indexes single reads and
@@ -50,7 +50,7 @@ The complete **198 physical + 464 synthetic × seven-assembler** benchmark is te
 ## Current development order
 
 Follow [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md):
-P0 physical covered-regret and complete-row RAM checks first, then P1
+P0 physical weighted covered alignment and complete-row RAM checks first, then P1
 synthetic qualification, P2 physical diagnostic improvement, and P3
 comparator completeness. PX (ten additional assemblers plus ordinary
 MiCall remap) backfills under the assembler-neutral shared resource pool.

@@ -67,9 +67,11 @@ def finite_positive(number):
 
 def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                    families=ACTIVE_FAMILIES, resources=None, cohorts=("real", "synthetic"),
-                   historical_covered=False):
+                   historical_covered=False, weight_registry=None):
     """Evaluate both cohorts under Intent 021, with explicit missingness."""
     records = attach_resources(records, resources or {})
+    if weight_registry is not None and not historical_covered:
+        records = weight_registry.attach_rows(records)
     synthetic_count = synthetic_seeds * len(families)
     expected = {key: count for key, count in (("real", real_count),
                 ("synthetic", synthetic_count)) if key in cohorts}
@@ -77,16 +79,16 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
         raise ValueError("invalid qualification cohort selection")
     canonical = (real_count == 198 and synthetic_seeds == 16
                  and tuple(families) == ACTIVE_FAMILIES)
-    from benchmarks.reconstruction_regret import METHOD, REGRET_LIMIT, SYNTHETIC_ADMISSION, covered_arm, summarize_candidate
+    from benchmarks.weighted_alignment import METHOD, SYNTHETIC_ADMISSION, covered_arm, summarize_candidate
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
                if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
     report = {"alignment_revision": "historical_covered" if historical_covered else METHOD,
-              "schema": "ivanka.expanded.seven_way.v3", "pass": False,
+              "schema": "ivanka.expanded.seven_way.v4", "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
               "comparisons": {}, "per_case": {},
               **({"worst_case_floor": SCORE_FLOOR} if historical_covered else
-                 {"regret_limit": REGRET_LIMIT, "synthetic_admission_min_covered": SYNTHETIC_ADMISSION}),
+                 {"synthetic_admission_min_covered": SYNTHETIC_ADMISSION}),
               "score_origins": origins,
               "ram_origin": "whole_container_sampled_rss_bytes",
               "completeness": {},
@@ -157,7 +159,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                 try:
                     values = {t: covered_arm(a, cohort) for t, a in values.items()}
                 except (ValueError, KeyError, TypeError, OverflowError):
-                    errors.append(name + ":invalid_covered_regret_evidence")
+                    errors.append(name + ":invalid_covered_alignment_evidence")
                     continue
             invalid = False
             for tool, arm in values.items():
@@ -195,11 +197,11 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                 errors.append(f"{cohort}:{tool}:executable_changed_across_samples")
         result = compare_cohort(valid, BASELINES, multi=cohort == "synthetic" and bool(rows) and all(
             row.get("truth_validation", {}).get("schema") == "ivanka.mixed_viral_truth_validation.v4"
-            for row in rows), regret=not historical_covered)
+            for row in rows), weighted=not historical_covered)
         report["comparisons"][cohort] = result["comparisons"]
         report["per_case"][cohort] = result["per_case"]
         if not historical_covered:
-            report.setdefault("candidate_regret", {})[cohort] = summarize_candidate(result["per_case"])
+            report.setdefault("candidate_weighted_alignment", {})[cohort] = summarize_candidate(result["per_case"])
         report["completeness"][cohort] = result["completeness"]
         errors.extend(result["errors"])
     report["benchmark_complete"] = all(c["complete"] for c in report["completeness"].values())
@@ -218,12 +220,16 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--cohort", choices=("real", "synthetic", "both"), default="both")
     parser.add_argument("--historical-covered", action="store_true", help="Historical diagnostic only; cannot release")
+    parser.add_argument("--weight-registry", type=Path)
+    parser.add_argument("--weight-registry-sha256")
     parser.add_argument("--resources", type=Path, help="Ended process-tree RSS receipts")
     args = parser.parse_args(argv)
     with args.results_jsonl.open() as stream:
         records = [json.loads(line) for line in stream if line.strip()]
     from assembler_bench.resource_peak import load
-    result = summarize_gate(records, resources=load(args.resources), historical_covered=args.historical_covered,
+    from benchmarks.weighted_alignment import WeightRegistry
+    registry = WeightRegistry.optional(args.weight_registry, args.weight_registry_sha256)
+    result = summarize_gate(records, resources=load(args.resources), historical_covered=args.historical_covered, weight_registry=registry,
                             cohorts=("real", "synthetic") if args.cohort == "both" else (args.cohort,))
     with args.output.open("x") as out:
         json.dump(result, out, indent=2, sort_keys=True)

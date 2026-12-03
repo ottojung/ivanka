@@ -27,12 +27,14 @@ def public_rows(run):
             score = sample.get("score", {}).get(tool)
             runtime = sample.get("seconds", {}).get(tool)
             failed = tool in sample.get("failures", [])
+            diagnostic = sample.get("diagnostics", {}).get(tool, {})
+            measured = _number(diagnostic.get("weighted_covered_alignment_score")) and not failed
             aligned = _number(score) and not failed
             timed = _number(runtime) and not failed
             arms[tool] = {
                 # An alignment-only pilot is a real observation for alignment;
                 # its missing runtime must not be read as a fast result.
-                "status": "success" if aligned or timed else "failed",
+                "status": "success" if aligned or timed or measured else "failed",
                 "score": score if aligned else None,
                 "seconds": runtime if timed else None,
                 "diagnostics": sample.get("diagnostics", {}).get(tool, {})}
@@ -43,8 +45,10 @@ def public_rows(run):
 def public_matrix(run):
     """Recompute all-pairs Ψ for exactly this cohort's roster, vocabulary-free."""
     expected = run.get("expected_sample_count", run.get("sample_count", 0))
+    from benchmarks.weighted_alignment import WEIGHTED
     grid = _private_matrix(public_rows(run), run["tools"],
-                           expected=expected, eligible=False)
+                           expected=expected, eligible=False,
+                           diagnostic_keys=(WEIGHTED,) if run.get("weighted_alignment_revision") else ())
     result = {key: grid[key] for key in PUBLIC_FIELDS if key in grid}
     result["tools"] = list(run["tools"])
     return result

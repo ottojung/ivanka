@@ -172,9 +172,9 @@ def verify_row(root, row, source, image, data, hashes):
     return {**result, **({"ram_origin": RAM_ORIGIN} if comparable else {})}
 
 
-def sample_progress(records, resources=None, *, regret=True):
+def sample_progress(records, resources=None, *, weighted=True):
     """Describe the measured subset, never certify the incomplete cohort."""
-    from benchmarks.reconstruction_regret import covered_arm, regrets, summarize_candidate
+    from benchmarks.weighted_alignment import MINIMUM, WEIGHTED, covered_arm, row_weight, summarize_candidate
     counters = {"pass_available_bounds": 0, "fail_available_bounds": 0,
                 "unresolved_all_failed": 0, "unresolved_no_rivals": 0,
                 "unresolved_alignment_unavailable": 0}
@@ -183,12 +183,13 @@ def sample_progress(records, resources=None, *, regret=True):
     ram_complete = 0
     for row in attach_resources(records, resources or {}):
         name, arms = row["id"], row["results"]
-        if regret:
+        if weighted:
             arms = {t: covered_arm(a, "synthetic") for t, a in arms.items()}
         candidate = arms.get("ivanka")
         rivals = {tool: arms[tool] for tool in BASELINES
                   if successful(arms.get(tool))}
         errors = []
+        minimum, scores = None, {}
         ram_rivals = {tool: arms[tool] for tool in BASELINES
                       if execution_successful(arms.get(tool))}
         measured_ram = execution_successful(candidate) and complete_ram(candidate, ram_rivals, BASELINES)
@@ -196,12 +197,21 @@ def sample_progress(records, resources=None, *, regret=True):
             for tool in ram_rivals:
                 pairs[tool]["ram"] += 1
         if successful(candidate):
-            from .gate_metrics import regret_bounds
-            bounds = regret_bounds if regret else sample_bounds
+            from .gate_metrics import weighted_bounds
+            bounds = weighted_bounds if weighted else sample_bounds
             errors = bounds(name, candidate, rivals, multi=True,
                             competitors=BASELINES, ram_rivals=ram_rivals)
-            for tool in rivals:
-                pairs[tool]["alignment"] += 1
+            if weighted:
+                try:
+                    minimum, scores = row_weight(arms, row.get("input_sha256"))
+                except (ValueError, TypeError, ArithmeticError):
+                    errors.append(name + ":invalid_unmapped_weight_evidence")
+                if rivals and not scores:
+                    errors.append(name + ":" + ("zero_weight_denominator" if minimum == 0
+                                                else "weight_denominator_unavailable"))
+            if not weighted or scores:
+                for tool in rivals:
+                    pairs[tool]["alignment"] += 1
             status = ("fail_available_bounds" if errors else
                       "pass_available_bounds" if rivals else "unresolved_no_rivals")
         elif execution_successful(candidate):
@@ -216,9 +226,8 @@ def sample_progress(records, resources=None, *, regret=True):
         ram_complete += int(measured_ram)
         family = families.setdefault(row["family"], dict.fromkeys(counters, 0))
         family[status] += 1
-        signed = ({"useful_reconstruction_regret": regrets(
-            {t: a["score"] for t, a in arms.items() if successful(a)})} if regret else {})
-        per_case.append({"id": name, "family": row["family"], **signed,
+        weighted_detail = {MINIMUM: minimum, WEIGHTED: scores} if weighted else {}
+        per_case.append({"id": name, "family": row["family"], **weighted_detail,
                          "status": status, "errors": errors,
                          "available_rivals": list(rivals),
                          "complete_ram": measured_ram})
@@ -226,7 +235,7 @@ def sample_progress(records, resources=None, *, regret=True):
             "counts": counters, "complete_ram_rows": ram_complete,
             "paired_observation_counts": pairs, "families": families,
             "cases": per_case,
-            **({"candidate_regret": summarize_candidate(per_case)} if regret else {}),
+            **({"candidate_weighted_alignment": summarize_candidate(per_case)} if weighted else {}),
             "note": "Partial measurements do not establish cohort-wide dominance or qualification."}
 
 
@@ -267,7 +276,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
                 control["truth_validation"], control["family"], source, image)
     remaining = sorted(set(known) - set(matrix))
     records = [matrix[n] for n in sorted(matrix)]
-    from benchmarks.reconstruction_regret import METHOD
+    from benchmarks.weighted_alignment import METHOD
     summary = {
         "schema": "ivanka.p1.guarded-synthetic-readback.v1",
         "alignment_revision": "historical_covered" if historical_covered else METHOD,
@@ -278,7 +287,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
         "remaining": remaining, "all_attempted": not remaining,
         "release_qualified": False,
         "prelaunch_refusals": refusals,
-        "sample_progress": sample_progress(records, resources, regret=not historical_covered),
+        "sample_progress": sample_progress(records, resources, weighted=not historical_covered),
     }
     if not remaining and evaluate:
         if resources is None:

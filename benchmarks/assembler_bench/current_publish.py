@@ -341,6 +341,8 @@ def main():
     parser.add_argument("--verified-extended-uncovered-registry", type=Path)
     parser.add_argument("--verified-extended-uncovered-sha256")
     parser.add_argument("--extended-uncovered-root", type=Path)
+    parser.add_argument("--verified-weight-registry", type=Path)
+    parser.add_argument("--verified-weight-sha256")
     args=parser.parse_args()
     if bool(args.verified_exact_registry) != bool(args.verified_exact_sha256):
         parser.error("provide both verified exact coverage registry and digest")
@@ -358,12 +360,16 @@ def main():
             parser.error("extended uncovered registry requires root, both digests and original registry")
         from .uncovered_extended_registry import ExtendedRegistry
         extended = ExtendedRegistry(*extended_args)
+    from benchmarks.weighted_alignment import WeightRegistry
+    weights = WeightRegistry.optional(args.verified_weight_registry, args.verified_weight_sha256)
+    if weights is not None and not args.verified_uncovered_registry:
+        parser.error("weight registry requires original uncovered registry")
     uncovered = None
     if args.verified_uncovered_registry:
         from .uncovered_publication import Registry as UncoveredRegistry
         uncovered = UncoveredRegistry(args.verified_uncovered_registry,
                                       args.verified_uncovered_sha256,
-                                      args.real_data, args.synthetic_data, coverage, extended)
+                                      args.real_data, args.synthetic_data, coverage, extended, weights)
     images=json.loads(Path(args.images).read_text())
     px_images=None
     if args.px_identity_inventory:

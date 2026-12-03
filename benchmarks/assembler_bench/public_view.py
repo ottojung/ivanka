@@ -489,9 +489,9 @@ def merge_evidence(report, evidence):
             run["alignment_progress"] = {
                 t: sum(s["score"].get(t) is not None for s in run["samples"])
                 for t in tools}
-        if run.get("reconstruction_regret_revision"):
-            from .uncovered_publication import refresh_regret
-            refresh_regret(run)
+        if run.get("weighted_alignment_revision"):
+            from .uncovered_publication import refresh_weighted
+            refresh_weighted(run)
         run["dominance_matrix"] = public_matrix(run)
     from .remap_diagnostic import ensure_default_roster as ensure_default_remap_roster
     ensure_default_remap_roster(result)

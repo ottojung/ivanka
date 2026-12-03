@@ -10,7 +10,8 @@ Start with the [project README](../README.md) and the
 [pipeline-level assembly objective](assembly-objective.md). Ivanka is
 reference-blind intermediate assembly infrastructure, **not required
 to reconstruct any haplotype in isolation**. MiCall as a complete pipeline
-must recover the most abundant identifiable haplotype.
+is evaluated on final covered reconstruction regret, including every
+synthetic generating truth present at nominal abundance ≥15%.
 
 ## Binding target execution intents
 
@@ -23,13 +24,13 @@ must recover the most abundant identifiable haplotype.
 
 - [Intent 003: reference blindness](intents/003-reference-blindness.md) —
   no known genomes, panel scores or reference-derived inputs influence Ivanka.
-- [Intent 004: dominant recovery belongs to MiCall](intents/004-dominant-sequence.md) —
-  Ivanka alone need not reconstruct any haplotype; the full pipeline
-  must recover the most abundant identifiable viral haplotype.
+- [Intent 004: numerical pipeline objective](intents/004-dominant-sequence.md) —
+  Ivanka alone need not reconstruct every haplotype; evaluate the final
+  MiCall reconstruction of all synthetic truths at ≥15% abundance.
 - [Intent 005: unchanged physical-198 benchmark](intents/005-physical-198-qualification.md) —
-  each sample ≥90% of IVA; strict alignment and runtime Ψ(r)>0 for all r≥0.
+  historical IVA-only gate; superseded by current Intent 021.
 - [Intent 006: expanded seven-assembler benchmark](intents/006-expanded-qualification.md) —
-  mandatory 198-real + 400-synthetic, six-rival completion gate (not yet passed).
+  mandatory 198-real + 464-synthetic, six-rival qualification under Intent 021.
 - [Intent 007: independent Assembler Bench](intents/007-assembler-bench.md) —
   a general-purpose, cohort-driven benchmarking application (currently
   hosted at `/bench/`), not an Ivanka-specific dashboard. Each cohort
@@ -68,11 +69,13 @@ must recover the most abundant identifiable haplotype.
   ordinary reference-based MiCall with the same applicable benchmark metrics,
   isolated from Ivanka acceptance decisions.
 
-[All seventeen intents are cumulative](intents/README.md). The original
-scientific and numerical gates remain in force. The tagged native Rust
-alpha.3 passed the original physical-198 gate, but the mandatory
-seven-assembler benchmark, new HXB2 synthetic cohort, and published
-`/bench/` review interface are **not yet complete**.
+[All 21 intents are cumulative except explicit supersessions](intents/README.md).
+In particular, [018](intents/018-no-free-space-admission.md) supersedes free-space
+admission checks, [019](intents/019-two-fast-ci-jobs.md) and
+[020](intents/020-minimal-canonical-test-suites.md) govern CI, and
+[021](intents/021-alignment-ram-qualification.md) defines the current
+covered-regret and RAM gates. P0 is reopened; the historical physical
+IVA-only milestone does not establish current seven-way qualification.
 
 ## Current implementation and acceptance
 

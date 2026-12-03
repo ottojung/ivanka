@@ -4,12 +4,12 @@
 A release or benchmark result is not a valid completion claim unless it
 meets every applicable architectural, scientific, and numerical requirement.
 The [founder-ordered work programme](../bench/ordered-work-20261121.md)
-now treats P0 as passed for development scheduling (December 1 UTC).
-P1 synthetic is active, P2 physical diagnostics follow, and P3 repairs
-missing/failed comparator evidence last; PX continues in parallel. RAM floors
-and RAM Ψ use only complete seven-assembler RAM rows under Intent 021.
-Do not reopen P0 or optimize incomplete RAM cases. This does not fabricate
-a complete formal release proof or change the alignment gates. The Rust-only, default-invocation, enhanced benchmark, public Assembler
+now treats P0 as reopened (December 1–2 UTC). P1 follows a demonstrated
+P0 numerical pass, then P2 and P3; PX backfills in parallel. Intent 021
+uses signed covered reconstruction regret and complete seven-assembler
+RAM rows. Missing evidence is deferred to P3; no incomplete row is a
+victory or a numerical RAM failure. Synthetic calibration requires a
+witnessed covered score of at least 9000 per case. The Rust-only, default-invocation, enhanced benchmark, public Assembler
 Bench, HXB2-derived synthetic-truth, tool-neutral evaluation, comprehensive diagnostics, soft clipping,
 exact coverage, all-pairs Ψ, fork-only MiCall source, and dedicated per-assembler branch/image
 requirements **all apply now**;
@@ -41,7 +41,7 @@ seven-way gate is not optional or deferred.
 | [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; implemented and verified under 60 seconds on hosted CI** |
 | [020 — minimal canonical test suites](020-minimal-canonical-test-suites.md) | All necessary tests in their canonical repository suites, no out-of-suite tests or redundant slow work | **Binding; minimal canonical suites implemented and verified** |
 
-| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r alignment and complete-row RAM, best-relative and worst bounds; incomplete RAM deferred to P3 | **Binding now; P0 passed for scheduling; P1 active; historical timing gates superseded** |
+| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r signed covered-regret dominance, per-case regret cap and complete-row RAM bounds/dominance; incomplete RAM deferred to P3 | **Binding now; P0 reopened; P1 deferred; historical timing and alignment floors superseded** |
 
 ## Rules for changes and claims
 
@@ -50,8 +50,8 @@ seven-way gate is not optional or deferred.
   Standalone de novo genome fraction, completeness and haplotype recovery
   are diagnostics, not additional gates. Ivanka may validly emit no contigs,
   but MiCall's mandatory end-to-end gates must still pass.
-- **Do not replace old acceptance criteria with new ones.** A seven-assembler
-  pass must still satisfy the original IVA-only 198-sample gate. A Rust-only
+- **Apply explicit supersession.** Intent 021 replaces the historical IVA-only
+  and runtime gates with the current seven-way numerical checks. A Rust-only
   rewrite must still satisfy scientific reference blindness and the numerical
   conditions. Architectural compliance alone is not a numerical pass.
 - **Distinguish evidence from intent.** The old alpha.2 passing image

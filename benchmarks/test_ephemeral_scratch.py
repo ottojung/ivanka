@@ -101,3 +101,28 @@ class EphemeralScratchTests(unittest.TestCase):
             self.assertFalse(scratch.exists())
             self.assertFalse((attempt/"scratch.tar.gz").exists())
             self.assertEqual((attempt/"nuc.csv").read_text(),"scientific")
+
+    def test_legacy_checkpoint_retires_proven_dead_failure_only(self):
+        from benchmarks.expanded import micall_retention as old
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root/"case"
+            folder.mkdir()
+            row = {"id":"case","cohort":"synthetic","family":"fixture",
+                   "truth_validation":{},"input_sha256":"a"*64,"results":{}}
+            for name, stage, cid in (("dead","complete","b"*64),
+                                    ("unknown","wait","c"*64)):
+                arm = folder/name
+                (arm/"scratch").mkdir(parents=True)
+                (arm/"scratch/temp.sam").write_text("disposable")
+                (arm/"scratch/nuc.csv").write_text("final")
+                row["results"][name] = {"status":"failed","podman_stage":stage,
+                                         "terminal_container_id":cid,"error":"exit"}
+                (arm/"execution.json").write_text(json.dumps(row["results"][name]))
+            (folder/"matrix.json").write_text(json.dumps(row))
+            with patch.object(old,"existing_case",return_value=row):
+                self.assertEqual(old.prune_case(root,row,{}, {},dead=lambda _:False),0)
+                self.assertEqual(old.prune_case(root,row,{}, {},dead=lambda _:True),1)
+            self.assertFalse((folder/"dead/scratch").exists())
+            self.assertTrue((folder/"unknown/scratch").exists())
+            self.assertEqual((folder/"dead/nuc.csv").read_text(),"final")

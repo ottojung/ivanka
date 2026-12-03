@@ -80,7 +80,16 @@ def _absence(proof, cid):
 def _reports(root):
     by_hash = {}
     for path in root.glob("run-*.json"):
-        report = _read(path)
+        try:
+            report = _read(path)
+        except json.JSONDecodeError:
+            # An ENOSPC-truncated report cannot attest its own arm. Bind the
+            # refusal to its actual sibling log, not every unrelated receipt.
+            # A malformed/symlinked log still refuses the scan rather than
+            # letting a possibly ambiguous matching launcher disappear.
+            digest = _sha(path.with_suffix(".log"))
+            by_hash.setdefault(digest, []).append((path, None))
+            continue
         digest = report.get("log_sha256")
         if isinstance(digest, str):
             by_hash.setdefault(digest, []).append((path, report))
@@ -93,6 +102,8 @@ OWNERSHIP_STATES = frozenset(("active", "released", "reconciled"))
 # transition. Exact key sets are pinned: an unknown event, an extra field or
 # a malformed audit record must still fail closed.
 AUDIT_SHAPES = {
+    "teardown_unverified": frozenset(
+        ("at_utc", "cid", "event", "lease_id", "owner", "schema")),
     "bind_unavailable": frozenset(
         ("at_utc", "cidfile", "event", "lease_id", "owner", "schema")),
     "startup_abort": frozenset(
@@ -184,7 +195,10 @@ def _leases(root):
                 or isinstance(stamp, bool) or not isinstance(stamp, (int, float))
                 or not math.isfinite(stamp)
                 or (event == "startup_abort"
-                    and not isinstance(record.get("lease_state"), str))):
+                    and not isinstance(record.get("lease_state"), str))
+                or (event == "teardown_unverified"
+                    and (not isinstance(record.get("cid"), str)
+                         or not sched.SHA256.fullmatch(record["cid"])))):
             raise ValueError("unknown worker lease schema")
     return records
 
@@ -241,6 +255,8 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False, allow_s
     if len(matches) != 1:
         raise ValueError("ambiguous or missing launcher report")
     path, report = matches[0]
+    if report is None:
+        raise ValueError("matching launcher report is malformed")
     log = path.with_suffix(".log")
     if _sha(log) != digest:
         raise ValueError("launcher log digest mismatch")

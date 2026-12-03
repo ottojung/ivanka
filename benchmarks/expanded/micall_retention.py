@@ -67,7 +67,7 @@ def prune_case(root, row, images, truth, *, dead=exact_absence):
         if not seal.exists() and not seal.is_symlink():
             seal_terminal_evidence(arm, evidence, source)
         retired = terminal_retire(arm, evidence_path=seal, source_hashes=source,
-                                  container_dead=lambda: dead(cid))
+                                  container_dead=lambda cid=cid: dead(cid))
         cleaned += int(retired["retired"])
     return cleaned
 

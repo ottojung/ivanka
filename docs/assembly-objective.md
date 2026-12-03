@@ -47,12 +47,15 @@ use covered C and the same sample weight and scale for every assembler:
 (1-UM)*C/M, with M=max(100,best observed covered C in the comparison roster),
 where UM is the minimum estimated unmapped-to-covered fraction among
 the six qualifying rivals. Ivanka, remap and PX never determine UM.
-Require strict all-r dominance of weighted alignment differences;
+For P0 require strict all-r dominance of weighted alignment differences;
 zero UM is valid and missing UM is undefined. No new alignment floor. RAM uses complete comparable seven-tool
 rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
-for exact rules and missingness semantics. Synthetic cases require at
-least one actual integrated covered score >=9000; calibration candidates
-do not replace original rows until independently witnessed. The older
+for exact rules and missingness semantics. P1 instead requires strict all-r
+dominance on unweighted covered C. Synthetic admission requires one of the
+17 assemblers, excluding remap, to reconstruct >=95% of the length of every
+generating truth with >=50% similarity on the same alignment for each truth.
+The witness must be the same assembler for the entire sample. Calibration
+candidates do not replace original rows until independently witnessed. The older
 relative alignment and individual-truth floors and runtime gates are
 historical, not additional current requirements.
 

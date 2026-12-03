@@ -10,7 +10,8 @@ Start with the [project README](../README.md) and the
 [pipeline-level assembly objective](assembly-objective.md). Ivanka is
 reference-blind intermediate assembly infrastructure, **not required
 to reconstruct any haplotype in isolation**. MiCall as a complete pipeline
-is evaluated on final weighted covered alignment, including every
+is evaluated on weighted covered alignment for P0 and unweighted covered
+alignment for P1, including every
 synthetic generating truth present at nominal abundance ≥15%.
 
 ## Binding target execution intents
@@ -74,7 +75,8 @@ In particular, [018](intents/018-no-free-space-admission.md) supersedes free-spa
 admission checks, [019](intents/019-two-fast-ci-jobs.md) and
 [020](intents/020-minimal-canonical-test-suites.md) govern CI, and
 [021](intents/021-alignment-ram-qualification.md) defines the current
-weighted covered alignment and RAM gates. P0 is reopened; the historical physical
+weighted P0 / unweighted P1 covered alignment and RAM gates, plus the
+separate 17-assembler synthetic admission requirement. P0 is reopened; the historical physical
 IVA-only milestone does not establish current seven-way qualification.
 
 ## Current implementation and acceptance

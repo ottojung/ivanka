@@ -46,12 +46,13 @@ scientific evidence rules.
 ## Founder metric correction — December 3, 2026 UTC
 
 Publish **covered** and **uncovered** final MiCall alignment separately.
-Weighted covered alignment C/UM² is the active alignment qualification
+Weighted covered alignment (1-UM)*C/M is the active alignment qualification
 metric. UM is the shared minimum estimated unmapped-to-covered fraction
 among the six original rivals, never Ivanka, remap or PX. Use actual
-weighted differences for strict all-r dominance; do not invent a floor
-for zero or missing denominators. See Intent 021 and Antonina issue
-`4WYUB3pvaI8OCoWtW1F6MC-haired`.
+weighted differences for strict all-r dominance, without a new per-case
+floor. M=max(100,best observed covered C in the comparison roster).
+Zero UM is valid; missing UM remains unavailable. See Intent 021 and
+Antonina issue `pJp3feSMFUO2LCsvzbct45-rigid`.
 Every synthetic case requires a witnessed covered score >=9000 from at least
 one roster assembler including Ivanka. Preserve parent data and results;
 new calibration candidates require new guarded execution evidence.

@@ -996,12 +996,12 @@
       "unit": "contigs"
     },
     "weighted_covered_alignment_score": {
-      "denominator": "Covered alignment / (shared minimum fraction squared); unavailable when minimum is zero or any observed reference method lacks fraction evidence.",
-      "description": "Coverage-filtered alignment points divided by the square of the smallest estimated unmapped-to-covered read fraction among IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet. Every method uses the same sample weight; Ivanka, MiCall remap and other methods never set it. Higher is better.",
+      "denominator": "(1 \u2212 minimum unmapped fraction) \u00d7 covered alignment / max(100, best observed covered alignment). Same sample scale and weight for every method; missing fraction evidence makes the score unavailable.",
+      "description": "Covered alignment divided by the larger of 100 alignment points and the best observed covered alignment in this comparison roster, multiplied by one minus the smallest estimated unmapped-to-covered fraction among IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet. Scores are between zero and one; higher is better.",
       "label": "Weighted covered alignment (MiCall)",
       "stage": "Final MiCall consensus and remapping",
       "suggested_direction": "higher",
-      "unit": "weighted alignment points"
+      "unit": "fraction"
     }
   },
   "note": "No complete seven-arm mapping sample; individual verified diagnostics are in the current runs.",

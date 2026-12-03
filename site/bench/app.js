@@ -36,7 +36,7 @@ function toolLabelHtml(tool) {
 // An unavailable measurement is shown as N/A. It is never rendered as zero
 // and never enters a mean, distribution or paired difference.
 function metricValue(value,digits=5) {
-  return state.metric==="weighted_covered_alignment_score"?fmt(value,2):fmt(value,digits);
+  return state.metric==="weighted_covered_alignment_score"?fmt(value,5):fmt(value,digits);
 }
 function na(value,digits=5) {
   return Number.isFinite(value)?metricValue(value,digits):"N/A";
@@ -195,7 +195,7 @@ function drawOverview() {
   el("runDescription").textContent=(run.description||descriptions[run.cohort]||
     "Alignment and independently timed execution measurements for the selected cohort.")+
     (run.alignment_revision==="uncovered_whole_seed_max_v1"
-      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Weighted covered alignment divides covered alignment by the squared shared minimum estimated unmapped-to-covered fraction among the six fixed comparison assemblers."
+      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Weighted covered alignment multiplies the sample-normalized covered score by the fraction explained by the best of the six fixed comparison assemblers."
       :" Historical covered alignment; not directly comparable to unfiltered alignment.");
   const note=BenchOverview.notice(state.data,run);
   const notice=el("globalNotice");

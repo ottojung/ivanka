@@ -41,13 +41,14 @@ must be attributable across all seven MiCall integrations.
   instrumentation as a diagnostic, not a qualification or optimization target.
   Operational limits and provenance remain binding.
 
-**Current qualification (Intent 021, December 2 UTC):** retain covered
+**Current qualification (Intent 021, December 3 UTC):** retain covered
 and uncovered alignment separately. For each observed assembler A,
-use covered C and the same sample weight for every assembler: C/UM²,
+use covered C and the same sample weight and scale for every assembler:
+(1-UM)*C/M, with M=max(100,best observed covered C in the comparison roster),
 where UM is the minimum estimated unmapped-to-covered fraction among
 the six qualifying rivals. Ivanka, remap and PX never determine UM.
 Require strict all-r dominance of weighted alignment differences;
-zero or missing UM is undefined, with no arbitrary floor. RAM uses complete comparable seven-tool
+zero UM is valid and missing UM is undefined. No new alignment floor. RAM uses complete comparable seven-tool
 rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
 for exact rules and missingness semantics. Synthetic cases require at
 least one actual integrated covered score >=9000; calibration candidates

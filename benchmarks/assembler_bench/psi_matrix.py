@@ -15,13 +15,13 @@ METRICS = ("alignment", "runtime", "joint")
 
 
 @lru_cache(maxsize=4096)
-def _preview_proof(values, search_roots):
+def _preview_proof(values, search_roots, interval_certificate=False):
     """Reuse only identical ordered decimal inputs within this process.
 
     Cohort proof mode is part of the key. The private full-cohort verifier
     never uses this cache, and no previous output document is trusted.
     """
-    return summarize(values, search_roots=search_roots)
+    return summarize(values, search_roots=search_roots, interval_certificate=interval_certificate)
 
 
 def _entry(rows, name, other, metric, expected, eligible):
@@ -44,7 +44,16 @@ def _entry(rows, name, other, metric, expected, eligible):
         if (type(x) not in (int, float) or type(y) not in (int, float)
                 or not math.isfinite(x) or not math.isfinite(y)):
             continue
-        pairs.append(x-y if direction == "higher" else y-x)
+        if metric.startswith("diagnostic:weighted_covered_alignment_score:"):
+            ac, bc = a["diagnostics"], b["diagnostics"]
+            minimum = ac.get("minimum_unmapped_to_covered_fraction")
+            if (minimum is None or minimum <= 0 or
+                    minimum != bc.get("minimum_unmapped_to_covered_fraction")):
+                raise ValueError("weighted comparison requires a shared positive denominator")
+            delta = (ac["covered_alignment_score"] - bc["covered_alignment_score"]) / minimum**2
+            pairs.append(delta if direction == "higher" else -delta)
+        else:
+            pairs.append(x-y if direction == "higher" else y-x)
     observed = {"gains": sum(x > 0 for x in pairs),
                 "losses": sum(x < 0 for x in pairs),
                 "ties": sum(x == 0 for x in pairs),
@@ -65,7 +74,8 @@ def _entry(rows, name, other, metric, expected, eligible):
                 # summarize itself converts these exact spellings to Decimal.
                 # Return a fresh proof so callers cannot mutate cached state.
                 witness = copy.deepcopy(_preview_proof(
-                    tuple(map(str, pairs)), len(pairs) <= 48))
+                    tuple(map(str, pairs)), len(pairs) <= 48,
+                    metric.startswith("diagnostic:weighted_covered_alignment_score:")))
             subset = {"status": (
                 "unresolved" if witness.get("proof_incomplete") else
                 "dominates" if witness["positive_all_nonnegative"] else

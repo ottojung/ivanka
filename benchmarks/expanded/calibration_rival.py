@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 
-from benchmarks.reconstruction_regret import ROSTER
+from benchmarks.weighted_alignment import ROSTER
 
 ATTESTATION_SHA256 = "7a996476751594d2878e31412c8590d0c27193fd543f2de687b36cda9163a8a5"
 IMAGE_MANIFEST_SHA256 = "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f"

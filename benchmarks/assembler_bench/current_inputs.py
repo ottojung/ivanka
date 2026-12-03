@@ -201,7 +201,8 @@ def real_arm(source,tool,sample_name,image,pair,retries=None,coverage=None):
     if coverage is not None:
         result["exact_metrics"], result["exact_profile"] = coverage.attach(
             "real", sample_name, tool, image, [item["sha256"] for item in pair],
-            artifact/"conseq.csv", expected)
+            artifact/"conseq.csv", expected, weight_pins={k: metrics.get(k, {}).get("sha256")
+                for k in ("nuc.csv", "remap_counts.csv")})
     return result
 
 

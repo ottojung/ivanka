@@ -74,7 +74,7 @@ class PublicEvidenceTests(unittest.TestCase):
             for run in report["runs"]:
                 run["alignment_revision"] = "uncovered_whole_seed_max_v1"
                 arm = run["samples"][0]["diagnostics"][tool]
-                arm.update(covered_alignment_score=9, useful_reconstruction_regret=0.0,
+                arm.update(covered_alignment_score=9, weighted_covered_alignment_score=900.0,
                            low_coverage_acgt_bases=4)
                 self.assertEqual(len(check_joined_measurements(run, data)[tool]), 1)
             self.assertEqual(data, original)

@@ -27,8 +27,7 @@ current development priority.** P1 resumes only after P0 passes the current
 physical alignment and complete-row RAM gates; P2 then P3 follow. PX remains
 ordinary background work using spare shared-pool capacity. Allow already
 running arms to finish naturally; do not launch new P1/P2 campaigns while P0
-is outstanding. The latest founder correction uses covered reconstruction
-regret; uncovered alignment remains a separate diagnostic. Use verified
+is outstanding. The latest founder correction uses shared-weighted covered alignment; uncovered alignment remains a separate diagnostic. Use verified
 retained scores; no mixed origins, no fabricated values.
 Synthetic calibration infrastructure and witnessed redesign are authorized,
 not a new P1 optimization campaign.
@@ -44,15 +43,15 @@ for honest ordinary benchmarking remains allowed. Do not interrupt existing
 arms. This supersedes older SAVAGE-specific urgency, not the PX roster or
 scientific evidence rules.
 
-## Founder metric correction — December 1, 2026 UTC
+## Founder metric correction — December 3, 2026 UTC
 
 Publish **covered** and **uncovered** final MiCall alignment separately.
-Useful reconstruction regret based on covered alignment is the active
-alignment qualification metric (see Intent 021 for formula and initial cap).
-Founder correction, 2026-12-02 UTC: use best OTHER observed assembler utility
-minus own utility, not a common ceiling. Negative regret rewards unique
-winners and is a direct minimization target. No self-comparison or zero
-imputation; use actual signed regret differences for all-r dominance.
+Weighted covered alignment C/UM² is the active alignment qualification
+metric. UM is the shared minimum estimated unmapped-to-covered fraction
+among the six original rivals, never Ivanka, remap or PX. Use actual
+weighted differences for strict all-r dominance; do not invent a floor
+for zero or missing denominators. See Intent 021 and Antonina issue
+`4WYUB3pvaI8OCoWtW1F6MC-haired`.
 Every synthetic case requires a witnessed covered score >=9000 from at least
 one roster assembler including Ivanka. Preserve parent data and results;
 new calibration candidates require new guarded execution evidence.
@@ -131,8 +130,8 @@ descriptions of what the existing qualifying image already implements:
   do not fabricate phase or corrupt original-pair evidence.
 - **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
-  005/006. P0 and P1 require strict all-r covered-utility and RAM dominance
-  against each original rival, current regret cap, and 70% inverse-RAM
+  005/006. P0 and P1 require strict all-r weighted covered alignment and RAM dominance
+  against each original rival, and 70% inverse-RAM
   efficiency and worst-RAM bounds. Synthetic admission requires a witnessed
   >=9000 covered score from any original roster member. RAM and missingness
   remain as specified in Intent 021. P0 first, then P1, P2, P3.
@@ -313,8 +312,7 @@ truth out of every candidate container/mount/CLI/environment. Clustered
 **read errors** may be studied, but **truth mutations** must be uniformly
 sampled at ≤5%, not intentionally clustered.
 
-**Benchmark-integrity contract.** The current canonical cohort is 198 physical + 464 synthetic (662 total), and the per-arm current resource policy is 2,400 seconds / 4,000,000,000 bytes sampled RSS; the historical 400-case and 3,000-second/5-GiB policies are superseded, not retroactive. Sampled RSS does not prove kernel-enforced memory isolation. See [ordered work](docs/bench/ordered-work-20261121.md). Current qualification is governed by Intent 021 (covered reconstruction
-regret and complete-row RAM); historical IVA/runtime and alignment-floor
+**Benchmark-integrity contract.** The current canonical cohort is 198 physical + 464 synthetic (662 total), and the per-arm current resource policy is 2,400 seconds / 4,000,000,000 bytes sampled RSS; the historical 400-case and 3,000-second/5-GiB policies are superseded, not retroactive. Sampled RSS does not prove kernel-enforced memory isolation. See [ordered work](docs/bench/ordered-work-20261121.md). Current qualification is governed by Intent 021 (weighted covered alignment and complete-row RAM); historical IVA/runtime and alignment-floor
 proofs are not current release certificates. Preserve every observation and
 do not silently change acceptance criteria or introduce extra requirements.
 **Storage discipline:** reuse existing immutable image layers instead of

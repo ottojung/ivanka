@@ -4,7 +4,56 @@ from decimal import Decimal, InvalidOperation, localcontext
 from psi import grouped_terms, roots_of_sum, value_sign
 
 
-def summarize(values, *, search_roots=True):
+def _positive_interval_certificate(data):
+    """Sufficient all-r certificate using monotonic power bounds.
+
+    Normalize by the largest uncancelled magnitude. On [lo, hi],
+    each positive term is bounded below at hi and each negative term
+    above in magnitude at lo. Past R the largest positive coefficient
+    exceeds the sum of all negative terms. Use a conservative numerical
+    margin; never certify borderline cases or replace root isolation.
+    """
+    from collections import Counter
+    counts = Counter()
+    for value in data:
+        if value:
+            counts[abs(value)] += 1 if value > 0 else -1
+    counts = {v: n for v, n in counts.items() if n}
+    scale = max(counts)
+    top = counts[scale]
+    if top <= 0:
+        return False
+    pos = [(v / scale, n) for v, n in counts.items() if n > 0]
+    neg = [(v / scale, -n) for v, n in counts.items() if n < 0]
+    if not neg:
+        return True
+    margin = Decimal("1e-35")
+    largest_negative = max(v for v, _ in neg)
+    negative_count = sum(n for _, n in neg)
+    r = 1
+    while top - negative_count * largest_negative**r <= margin:
+        r *= 2
+        if r > 4096:
+            return False
+    stack = [(Decimal(0), Decimal(r))]
+    visited = 0
+    while stack:
+        lo, hi = stack.pop()
+        visited += 1
+        if visited > 256:
+            return False
+        bound = (sum(n * v**hi for v, n in pos)
+                 - sum(n * v**lo for v, n in neg))
+        if bound > margin:
+            continue
+        if hi - lo < Decimal("1e-10"):
+            return False
+        mid = (hi + lo) / 2
+        stack.extend(((lo, mid), (mid, hi)))
+    return True
+
+
+def summarize(values, *, search_roots=True, interval_certificate=False):
     """Check Psi(r)>0 for all r>=0, including r=0; fail closed on uncertainty."""
     try:
         with localcontext() as ctx:
@@ -70,6 +119,12 @@ def summarize(values, *, search_roots=True):
                 if value_sign(terms, r) <= 0:
                     result["negative_witness_r"] = float(r)
                     return result
+
+            if interval_certificate and _positive_interval_certificate(data):
+                result["positive_all_nonnegative"] = True
+                result["zeros_nonnegative"] = []
+                result["certificate"] = "normalized_monotone_interval_bounds"
+                return result
 
             # In an incomplete UI preview, a hard case can remain explicitly
             # unresolved instead of blocking publication for minutes.

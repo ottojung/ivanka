@@ -6,7 +6,7 @@ meets every applicable architectural, scientific, and numerical requirement.
 The [founder-ordered work programme](../bench/ordered-work-20261121.md)
 now treats P0 as reopened (December 1–2 UTC). P1 follows a demonstrated
 P0 numerical pass, then P2 and P3; PX backfills in parallel. Intent 021
-uses signed covered reconstruction regret and complete seven-assembler
+uses weighted covered alignment and complete seven-assembler
 RAM rows. Missing evidence is deferred to P3; no incomplete row is a
 victory or a numerical RAM failure. Synthetic calibration requires a
 witnessed covered score of at least 9000 per case. The Rust-only, default-invocation, enhanced benchmark, public Assembler
@@ -41,7 +41,7 @@ seven-way gate is not optional or deferred.
 | [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; implemented and verified under 60 seconds on hosted CI** |
 | [020 — minimal canonical test suites](020-minimal-canonical-test-suites.md) | All necessary tests in their canonical repository suites, no out-of-suite tests or redundant slow work | **Binding; minimal canonical suites implemented and verified** |
 
-| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r signed covered-regret dominance, per-case regret cap and complete-row RAM bounds/dominance; incomplete RAM deferred to P3 | **Binding now; P0 reopened; P1 deferred; historical timing and alignment floors superseded** |
+| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r weighted covered alignment dominance and complete-row RAM bounds/dominance; incomplete RAM deferred to P3 | **Binding now; P0 reopened; P1 deferred; historical timing and alignment floors superseded** |
 
 ## Rules for changes and claims
 

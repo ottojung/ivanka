@@ -360,8 +360,3 @@ section.dominance,section.diagnostics{margin-top:61px}
   .sticky-metric-controls>label{min-width:0;max-width:none}
   .subject-panel>summary #subjectsCount{float:none;display:block;margin-left:17px}
 }
-
-/* Signed regret keeps a common zero origin instead of hiding the sign in |D|. */
-.rank-trigger .signed-bar-track{position:relative}
-.rank-trigger .signed-bar-track .bar-fill{position:absolute;top:0;bottom:0}
-.rank-trigger .signed-bar-track::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--muted);pointer-events:none}

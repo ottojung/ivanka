@@ -153,43 +153,80 @@ def join(baseline, expected_sha, batches, image, commit, *, scorer=score_final_m
     return [joined[alias] for alias in sorted(joined)]
 
 
-def identity_failure_retry_plan(batches, image, commit, *, scorer=score_final_max):
-    """List only exact teardown-proven identity-loss attempts for operator retry.
+def missing_staged_input(row, batch):
+    """Recognize only an otherwise completed arm with a deleted staged mate.
 
-    No generic assembler failures, resource-limit failures, or unverified
-    teardowns are eligible. This is a proposal, not a launch authorization.
+    No digest drift, arbitrary file error, nonzero exit, or failed resource
+    guard can enter this route. The original failure remains immutable.
     """
+    arm, guard = row["result"], row["guard"]
+    error = arm.get("error")
+    if (not isinstance(error, str) or guard.get("status") != "completed"
+            or arm.get("exit_code") != 0 or arm.get("returncode") != 0
+            or arm.get("container_dead") is not True
+            or arm.get("score") is not None
+            or arm.get("guard_error") is not None):
+        return None
+    from .calibration_execution import MATES
+    hashes = row["case_hashes"]
+    source = arm.get("source_hashes", {})
+    if set(hashes) != set(MATES) or any(source.get(m) != hashes[m] for m in MATES):
+        return None
+    # The runner uses this exact batch-local staged input path. No arbitrary
+    # exception text qualifies; byte mismatch errors stay unresolved.
+    for mate in MATES:
+        path = batch / "physical-inputs" / row["case_id"] / mate
+        if error == f"post_score_input_drift:[Errno 2] No such file or directory: '{path}'":
+            return mate
+    return None
+
+
+def failure_retry_plan(batches, image, commit, *, scorer=score_final_max,
+                       include_missing_inputs=False):
+    """List teardown-proven infrastructure failures; never retry a success."""
     rows = []
     for batch in batches:
-        batch = Path(batch)
+        batch = Path(batch).resolve()
         for alias, fingerprint, arm in batch_rows(batch, image, commit, scorer=scorer):
-            if arm.get("status") != "failed" or arm.get("error") != "identity_lost":
+            if arm.get("status") != "failed":
                 continue
             case_path = batch / ("physical-canary-" + alias) / "case.json"
             row = read_json(case_path)
             guard = row["guard"]
-            if (guard.get("status") != "fail_closed"
-                    or arm.get("guard_error") != "identity_lost"
-                    or arm.get("score") is not None
-                    or arm.get("exit_code") is not None
-                    or arm.get("returncode") is not None):
+            reason = None
+            if (guard.get("status") == "fail_closed"
+                    and arm.get("error") == "identity_lost"
+                    and arm.get("guard_error") == "identity_lost"
+                    and arm.get("score") is None
+                    and arm.get("exit_code") is None
+                    and arm.get("returncode") is None):
+                reason = "identity_lost"
+            elif include_missing_inputs and missing_staged_input(row, batch) is not None:
+                reason = "missing_staged_input_after_success"
+            if reason is None:
                 continue
-            rows.append({"alias": alias, "input_sha256": fingerprint,
-                         "batch": str(batch.resolve()),
-                         "case_sha256": sha256(case_path),
-                         "cid": guard["teardown"]["cid"],
-                         "reason": "identity_lost"})
+            proof = {"alias": alias, "input_sha256": fingerprint,
+                     "batch": str(batch), "case_sha256": sha256(case_path),
+                     "cid": guard["teardown"]["cid"], "reason": reason}
+            if reason != "identity_lost":
+                proof["missing_mate"] = missing_staged_input(row, batch)
+            rows.append(proof)
     if len({r["alias"] for r in rows}) != len(rows):
         raise ValueError("duplicate failure retry proposal")
     return rows
 
 
-def recover_identity_failures(rows, plan, retries, image, commit, *,
-                              scorer=score_final_max):
-    """Explicitly replace only an independently verified identity failure.
+def identity_failure_retry_plan(batches, image, commit, *, scorer=score_final_max):
+    """Historical narrow interface; keep identity-only callers unchanged."""
+    return failure_retry_plan(batches, image, commit, scorer=scorer)
 
-    A successful retry is not a second independent observation. Retain both
-    receipts, require identical input and image, and do not retry a success.
+
+def recover_failures(rows, plan, retries, image, commit, *,
+                     scorer=score_final_max, include_missing_inputs=False):
+    """Replace only explicitly authorized, verified failed attempts.
+
+    Preserve both receipts; require a fresh same-image, same-input successful
+    retry. A failed retry stays separate and never becomes gate evidence.
     """
     by_alias = {r["id"]: r for r in rows}
     approved = {r["alias"]: r for r in plan}
@@ -206,9 +243,10 @@ def recover_identity_failures(rows, plan, retries, image, commit, *,
         alias, fingerprint, arm = arms[0]
         proof = approved.pop(alias, None)
         if proof is None or alias not in by_alias:
-            raise ValueError("retry lacks an original identity failure")
+            raise ValueError("retry lacks an original infrastructure failure")
         old_batch = Path(proof["batch"])
-        if identity_failure_retry_plan([old_batch], image, commit, scorer=scorer) != [proof]:
+        if failure_retry_plan([old_batch], image, commit, scorer=scorer,
+                              include_missing_inputs=include_missing_inputs) != [proof]:
             raise ValueError("original failure proof differs")
         old = by_alias[alias]
         original = list(batch_rows(old_batch, image, commit, scorer=scorer))
@@ -225,6 +263,11 @@ def recover_identity_failures(rows, plan, retries, image, commit, *,
                           "retry_ledger_sha256": pin,
                           "retry_case_sha256": sha256(batch / ("physical-canary-" + alias) / "case.json")})
     return [by_alias[k] for k in sorted(by_alias)], recovered
+
+
+def recover_identity_failures(rows, plan, retries, image, commit, *, scorer=score_final_max):
+    return recover_failures(rows, plan, retries, image, commit, scorer=scorer)
+
 
 
 def evaluate(rows, *, weight_registry=None):
@@ -276,6 +319,9 @@ def main():
     parser.add_argument("--campaign", action="append", nargs=2, default=[], metavar=("ROOT","SHA256"))
     parser.add_argument("--identity-retry", action="append", nargs=2, default=[],
                         metavar=("BATCH","RESULTS_SHA256"))
+    parser.add_argument("--infrastructure-retry", action="append", nargs=2, default=[],
+                        metavar=("BATCH","RESULTS_SHA256"),
+                        help="exact successful recovery of a missing staged input")
     parser.add_argument("--image", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--weight-registry", type=Path)
@@ -290,12 +336,18 @@ def main():
     if not batches:
         parser.error("no completed physical batches")
     rows = join(args.baseline, args.baseline_sha256, batches, args.image, args.commit)
-    plan = identity_failure_retry_plan(batches, args.image, args.commit)
+    all_failures = failure_retry_plan(batches, args.image, args.commit, include_missing_inputs=True)
+    plan = [p for p in all_failures if p["reason"] == "identity_lost"]
     rows, recovered = recover_identity_failures(rows, plan, args.identity_retry,
                                                 args.image, args.commit)
+    infrastructure = [p for p in all_failures if p["reason"] != "identity_lost"]
+    rows, input_recovered = recover_failures(rows, infrastructure,
+        args.infrastructure_retry, args.image, args.commit, include_missing_inputs=True)
     report = evaluate(rows, weight_registry=registry)
     report.update(identity_failure_retry_proposals=plan,
-                  identity_failure_recoveries=recovered)
+                  identity_failure_recoveries=recovered,
+                  missing_input_retry_proposals=infrastructure,
+                  missing_input_recoveries=input_recovered)
     report.update(candidate_image=args.image, candidate_source_commit=args.commit,
                   baseline_sha256=args.baseline_sha256,
                   campaign_pins=[dict(root=r, sha256=s) for r,s in args.campaign],

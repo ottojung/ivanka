@@ -3,7 +3,8 @@
 Changes require an explicit scientific or provenance justification. Paths are
 relative to the arm, not to the campaign or its immutable input dataset.
 """
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+import json
 import re
 
 POLICY = "ivanka.benchmark.retained-files.v1"
@@ -62,4 +63,47 @@ def allowed(path):
         return ((re.fullmatch(r"assembly_[A-Za-z0-9_.-]+", parent) is not None
                  and name in NATIVE_FILES)
                 or (parent == "logs" and name in LOG_NAMES))
+    return False
+
+
+# These are input/campaign metadata, never an individual run's outputs.
+CAMPAIGN_MARKERS = frozenset(("cohort.json", "manifest.tsv", "campaign.json",
+    "prepared_manifest.json", "run_manifest.json", "results.jsonl",
+    "controller-summary.json", "attempt_summary.json"))
+DATA_PARTS = frozenset(("reads", "hidden-truth", "physical-inputs", "receipts"))
+
+
+def input_boundary(directory, names=None):
+    """Recognize source datasets and receipt namespaces, even if reads are absent."""
+    directory = Path(directory)
+    if directory.name in DATA_PARTS:
+        return True
+    if names is None:
+        names = {p.name for p in directory.iterdir()}
+    else:
+        names = set(names)
+    if {"reads", "hidden-truth"} <= names or names & {"cohort.json", "manifest.tsv"}:
+        return True
+    for name in ("manifest.json", "plan.json"):
+        if name not in names:
+            continue
+        path = directory / name
+        if path.is_symlink():
+            return True
+        try:
+            with path.open() as f:
+                doc = json.load(f)
+        except (OSError, ValueError, UnicodeError):
+            # An ambiguous manifest alongside source folders must not be
+            # interpreted as an execution directory.
+            if names & DATA_PARTS:
+                return True
+            continue
+        if isinstance(doc, dict):
+            schema = doc.get("schema", "")
+            if (isinstance(schema, str) and schema.startswith((
+                    "ivanka.expanded.synthetic.", "ivanka.expanded.cohort.",
+                    "ivanka.synthetic.calibration."))
+                    or ("read_files" in doc and "hidden_truth_file" in doc)):
+                return True
     return False

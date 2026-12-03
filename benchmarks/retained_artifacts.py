@@ -30,9 +30,9 @@ INTERMEDIATE_CSV = {
     "remap.csv", "unstitched_remap.csv",
 }
 try:
-    from benchmarks.retention_policy import allowed, POLICY, NATIVE_FILES, SCIENTIFIC
+    from benchmarks.retention_policy import allowed, POLICY, NATIVE_FILES, SCIENTIFIC, CAMPAIGN_MARKERS, DATA_PARTS, input_boundary
 except ImportError:
-    from retention_policy import allowed, POLICY, NATIVE_FILES, SCIENTIFIC
+    from retention_policy import allowed, POLICY, NATIVE_FILES, SCIENTIFIC, CAMPAIGN_MARKERS, DATA_PARTS, input_boundary
 # Visual outputs are never scientific evidence, at any nesting depth. PDFs are
 # included alongside raster/vector plots and page-layout figures.
 VISUAL_EXTENSIONS = frozenset({".png", ".svg", ".jpg", ".jpeg", ".gif",
@@ -344,8 +344,20 @@ def deletion_plan(arm):
     arm = Path(arm)
     if arm.resolve() != arm or not arm.is_dir():
         raise RetentionGateError("noncanonical cleanup root")
+    # This is a per-arm policy, never a recursive workspace-wide allowlist.
+    # Refuse direct calls inside immutable dataset/receipt namespaces and
+    # too-broad roots containing an input or campaign boundary.
+    if set(arm.parts) & DATA_PARTS:
+        raise RetentionGateError("cleanup path is in an input/receipt namespace")
     files, directories = [], []
     for parent, dirs, names in os.walk(arm, topdown=True, followlinks=False):
+        folder = Path(parent)
+        # Raw scratch may contain reads; the enclosing verified arm owns it.
+        # No campaign/ledger or input dataset may be mistaken for that arm.
+        if (set(names) & CAMPAIGN_MARKERS
+                or (input_boundary(folder, set(dirs) | set(names)) and
+                    (folder == arm or "scratch" not in folder.relative_to(arm).parts))):
+            raise RetentionGateError("cleanup contains an input or campaign boundary: " + str(folder))
         for name in list(dirs):
             p = Path(parent) / name
             if p.is_symlink():
@@ -703,6 +715,7 @@ def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
     _assert_inside(Path(str(evidence_path) + ".sha256"), root)
     evidence = _load_sealed_evidence(evidence_path, source_hashes)
     verify_policy_evidence(evidence, evidence_path, root)
+    deletion_plan(root)  # refuse overly broad roots before any promotion or mutation
     native_count = verify_native_artifacts(arm, evidence, include_scratch=True)
     report = {"scratch_present": (arm / "scratch").exists(),
               "retired": False, "promoted": [], "verified_outputs": 0,

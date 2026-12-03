@@ -1,4 +1,4 @@
-"""Shared inverse-square covered alignment, independent of the candidate.
+"""Shared sample-normalized covered alignment; rivals determine explained fraction.
 
 The unmapped-to-covered fraction is an estimate based on remap read-end
 counts and deduplicated Q15 depth, not a count of exact read identities.
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from benchmarks.compressed_tables import open_table, TableError
 
-METHOD = "covered_alignment_best_rival_unmapped_inverse_square_v1"
+METHOD = "covered_alignment_explained_fraction_normalized_v2"
 ESTIMATOR = "remap_unmapped_plus_q15_depth_below_100_v1"
 SYNTHETIC_ADMISSION = 9000
 ROSTER = ("ivanka", "iva", "abyss", "haploflow", "megahit", "spades", "velvet")
@@ -128,11 +128,11 @@ def read_if_available(folder, **kwargs):
 
 
 def shared_minimum(covered, unmapped):
-    """One denominator from all observed successful fixed rivals.
+    """One minimum from all observed successful fixed rivals.
 
     Missing U for a successful covered rival makes the minimum unknown.
     Failed/missing covered rivals remain outside the observed comparison.
-    A genuine zero is mathematically undefined; never silently add a floor.
+    A genuine zero is valid and gives explained fraction one.
     """
     rivals = [t for t in WEIGHT_TOOLS if covered.get(t) is not None]
     if not rivals or any(unmapped.get(t) is None for t in rivals):
@@ -143,19 +143,33 @@ def shared_minimum(covered, unmapped):
     return min(values)
 
 
+def sample_scale(covered):
+    """Best observed covered score in the comparison roster, at least 100."""
+    return max(100, max((valid_alignment(v) for v in covered.values()
+                        if v is not None), default=0))
+
+
 def weighted_scores(covered, minimum):
-    if minimum is None or minimum == 0:
+    if minimum is None:
         return {}
-    result = {t: valid_alignment(v) / minimum**2 for t, v in covered.items() if v is not None}
-    if not all(math.isfinite(x) for x in result.values()):
-        raise ValueError("nonfinite weighted score")
-    return result
+    scale = sample_scale(covered)
+    return {t: (1 - minimum) * (valid_alignment(v) / scale)
+            for t, v in covered.items() if v is not None}
+
+
+def weighted_difference(first, second, minimum, scale):
+    """Subtract raw scores first, avoiding cancellation of rounded utilities."""
+    return (1 - minimum) * ((valid_alignment(first) - valid_alignment(second)) / scale)
+
+
+def covered_scores(values):
+    return {t: a["score"] for t, a in values.items()
+            if a.get("status") == "success" and a.get("score") is not None}
 
 
 def row_weight(values, input_sha256):
     """Private gate inputs carry source-bound sufficient statistics."""
-    covered = {t: a["score"] for t, a in values.items()
-               if a.get("status") == "success" and a.get("score") is not None}
+    covered = covered_scores(values)
     unmapped = {}
     for tool in WEIGHT_TOOLS:
         arm = values.get(tool, {})

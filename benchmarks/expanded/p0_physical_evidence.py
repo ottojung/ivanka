@@ -138,8 +138,7 @@ def evaluate(rows, *, weight_registry=None):
             errors.append(row["id"] + ":invalid_unmapped_weight_evidence")
             continue
         if rivals and not scores:
-            errors.append(row["id"] + ":" + ("zero_weight_denominator" if minimum == 0
-                                             else "weight_denominator_unavailable"))
+            errors.append(row["id"] + ":weight_denominator_unavailable")
         per_case.append({"id": row["id"], MINIMUM: minimum, WEIGHTED: scores})
         if successful(candidate):
             errors.extend(weighted_bounds(row["id"], candidate, rivals, multi=False,

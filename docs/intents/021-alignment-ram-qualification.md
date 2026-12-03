@@ -21,17 +21,21 @@ depth below 100, deduplicated by seed and query nucleotide position
 fraction is one. This is a depth-derived estimate, not exact read identities.
 Define UM(S) as the minimum U among observed successful covered arms of
 IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet. Ivanka, MiCall remap
-and PX methods never determine the weight, including on the public website.
-Q(A,S)=C(A,S)/UM(S)^2, with this same denominator for every assembler.
+and PX methods never determine UM, including on the public website.
+**Latest founder correction, December 3 15:37 UTC: change only the score.**
+M(S)=max(100, best observed covered C in the comparison roster), including
+Ivanka. Q(A,S)=(1-UM(S))*C(A,S)/M(S). The private gate uses the original
+seven-tool roster; the public comparison uses its displayed roster.
+Every method in a comparison shares the same M and UM.
 An observed rival with missing U makes the minimum unknown; absent or
-failed rivals remain outside the observed comparison. If UM is zero,
-unknown or unavailable, report an undefined weighted score; do not
-invent a floor or silently discard a comparable row from qualification.
+failed rivals remain outside the observed comparison. If UM is unknown or unavailable, report an undefined weighted score;
+zero UM is valid and gives full weight. Do not silently discard a
+comparable row from qualification.
 For each rival use strict all-r signed-power dominance on
-(C(Ivanka,S)-C(rival,S))/UM(S)^2. There is no separate alignment cap
+(1-UM(S))*(C(Ivanka,S)-C(rival,S))/M(S), for every real r>=0. There is no separate alignment cap
 or relative/worst alignment floor. Preserve per-truth provenance and
 the original scoring arithmetic. Track the migration under Antonina
-issue `4WYUB3pvaI8OCoWtW1F6MC-haired`.
+issue `pJp3feSMFUO2LCsvzbct45-rigid`.
 The RAM rules are unchanged: R_I <= min(R_A)/0.7 AND R_I <= max(R_A),
 and strict Psi(R_A-R_I,r)>0 for all real r>=0, on complete comparable
 seven-tool RAM rows only. No paired evidence is unresolved, not a victory.

@@ -1380,7 +1380,7 @@ def _physical_result(destination, record, image):
             or not math.isfinite(clock["seconds"]) or clock["seconds"] <= 0):
         raise ValueError("invalid in-container timing")
     outputs = {}
-    for path in sorted(Path(destination).glob("outcome*.json")):
+    for path in sorted(Path(destination).glob("outcome.json")):
         outputs[path.name] = sha256(path)
     from .p1_physical_score import score_final_max
     score, digest = score_final_max(destination)
@@ -1533,8 +1533,9 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
         if (dest / "podman.log").is_file() else None)
     record["source_hashes"] = source_hashes
     try:
-        record["diagnostics"] = (
-            {"physical_canary": True} if physical else _public_diagnostics(dest))
+        record["diagnostics"] = _public_diagnostics(dest)
+        if physical:
+            record["diagnostics"]["physical_canary"] = True
     except Exception as exc:
         record["diagnostics"] = {"error": f"{type(exc).__name__}: {exc}"}
 

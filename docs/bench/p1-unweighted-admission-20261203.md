@@ -1,0 +1,60 @@
+# P1 covered-alignment and synthetic admission implementation plan
+
+Binding policy: [Intent 021](../intents/021-alignment-ram-qualification.md),
+founder correction December 3, 2026. P0 remains current; no P0 alignment
+floors. This plan is not evidence of an implementation or a phase pass.
+
+## Acceptance predicates
+
+- P0 unchanged: weighted covered score, strict all-r Psi, complete-row RAM.
+- P1: existing length-balanced covered alignment C on >=15%-abundant truths,
+  unweighted by UM or M. Strict Psi > 0 for every real r >= 0 on differences
+  C(Ivanka,S)-C(rival,S), separately against each of the six original rivals.
+  Retain RAM floor/dominance, failure and provenance rules. No Ivanka alignment
+  or individual-truth floor. Missing UM cannot block P1.
+- Synthetic admission: existential over exactly the original seven and ten
+  registered PX assemblers, never remap. One assembler must witness both
+  >=95% reconstructed truth length and >=50% nucleotide identity on the same
+  covered MAX alignment for each generating truth independently, including
+  minority truths; no averaging, cross-assembler pooling, gap padding or
+  inferred coverage. See Intent 021 for the exact operational definition.
+  Admission is not an additional Ivanka optimization metric. The >=9000
+  covered-score threshold is obsolete.
+
+## Work packages
+
+1. Implement a source-bound admission scorer with explicit aligned called
+   positions, matches and columns; retain alignment evidence and immutable
+   input/truth/output/image identities. Verify the 17-tool roster exactly
+   against the PX registry. Do not alter MiCall or feed truth to assembly.
+2. Rescore all retained original-seven and PX covered outputs where available
+   on the same exact synthetic inputs. Join only matching sample identities
+   and source-attested terminal outcomes. Report witnessed, unwitnessed,
+   missing and invalid evidence independently. Do not treat missing PX as
+   negative evidence or as a pass; one valid witness suffices.
+3. Re-audit historical calibration receipts against the new predicate; keep
+   old measurements and plans immutable as historical. Replace only
+   unwitnessed cases using versioned, independently validated candidates,
+   preserving hard families and mixture composition; retain truth/recipe and
+   parent hashes. Prefer existing evidence over reruns. Never mark a candidate
+   admitted from nominal depth or aggregate alignment score.
+4. Split private P0/P1 gate paths: unweighted P1 comparison with covered
+   origin and provenance checks and multi-truth arithmetic (minimum_ratio=0),
+   not the historical mode that reintroduces floors. Supply independent
+   admission witnesses outside the seven-tool qualifying matrix. Fail closed
+   for any missing case witness. Update guarded readback, calibration and
+   status/report paths; keep P0 and RAM code/results intact.
+5. Regression tests: exact 95%/50% inclusivity; gap/unknown/repeated-fragment
+   padding fails; one assembler must witness every truth; PX can admit but
+   cannot alter Psi/RAM rivals; remap cannot admit; low-abundance truths
+   included in admission only; missing UM does not affect P1; no hidden old
+   9000, relative or per-truth floor; strict all-r (not sampled finite-r);
+   mixed input/image/score origins rejected. Use existing canonical CI suites.
+6. Independently verify full cohort and publish neutral diagnostics with
+   both admission evidence and covered alignment; no private pass labels
+   in public Assembler Bench. Existing physical metric remains available.
+   Only start P1 optimization after a verified current P0 numerical pass.
+
+PX must continue unattended under the shared resource pool throughout.
+Staff calibration/gate work independently of P0, preserve genuine results,
+and do not launch a new P1 optimization campaign prematurely.

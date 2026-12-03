@@ -60,7 +60,9 @@ admission thresholds; independent cleanup and actual I/O error handling remain.
 The historical 198-case IVA pass and sealed 464-case candidate do not
 establish current qualification. Preserve both original cohorts and their
 measurements; any calibrated synthetic replacements require actual integrated
-covered-score witnesses of at least 9000. Main retains the best established
+witnesses from one of 17 assemblers demonstrating >=95% reconstructed length
+and >=50% similarity for every generating truth. P1 uses unweighted covered
+alignment with strict all-r Psi against the original six rivals. Main retains the best established
 assembler; no mixed-source cohort claim.
 
 ## MiCall base is frozen — no clinical MiCall fixes
@@ -158,7 +160,9 @@ MiCall's final MAX sequences independently against **all generating
 truths with abundance ≥15%**, then takes the **equal-weight average of
 each truth's length-normalized local-alignment score ×10,000**.
 This prevents a long HCV genome from dominating a short V3 target.
-Every abundant truth also has its own 90%-of-best-competitor floor.
+There is no individual-truth Ivanka floor. The separate synthetic admission
+test requires one of the 17 assemblers to meet both length and similarity
+thresholds on every generating truth.
 MiCall may represent closely related truths using mixtures and indels;
 a contig-per-haplotype rule is not imposed.
 

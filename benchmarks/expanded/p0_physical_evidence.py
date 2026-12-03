@@ -86,6 +86,45 @@ def batch_rows(root, image, commit, *, scorer=score_final_max):
             root / cid, row, image, commit, scorer=scorer)
 
 
+def campaign_batches(root, expected_sha, image, commit):
+    """Snapshot completed singleton batches from one pinned guarded campaign."""
+    root = Path(root)
+    if root.resolve() != root or not root.is_dir():
+        raise ValueError("campaign root must be canonical")
+    manifest_path = root / "campaign.json"
+    manifest = read_json(manifest_path)
+    if (sha256(manifest_path) != expected_sha
+            or manifest["schema"] != "ivanka.core.parallel-campaign.v1"
+            or manifest["armed"] is not True
+            or manifest["candidate_image"] != image
+            or manifest["candidate_source_commit"] != commit
+            or manifest.get("calibration_plan_sha256") is not None
+            or manifest.get("calibration_rival") is not None
+            or manifest["parallel_contract"]["priority"] != 0
+            or manifest["parallel_contract"]["profile"]["background"] is not False):
+        raise ValueError("campaign identity differs")
+    cases = manifest["explicit_case_list"]
+    if (not cases or len(set(cases)) != len(cases)
+            or not set(cases) <= {"physical-canary-" + alias for alias in ROSTER}):
+        raise ValueError("campaign roster differs")
+    batches = []
+    for case in cases:
+        folder = root / case / "result"
+        if (root / case).is_symlink() or folder.is_symlink():
+            raise ValueError("campaign batch is symlinked")
+        summary = folder / "summary.json"
+        if not summary.exists() and not summary.is_symlink():
+            continue
+        prepared = read_json(folder / "prepared_manifest.json")
+        if prepared["explicit_case_list"] != [case]:
+            raise ValueError("campaign batch roster differs")
+        # join() independently validates completion, image, input and guard.
+        batches.append(folder)
+    if sha256(manifest_path) != expected_sha:
+        raise ValueError("campaign changed during readback")
+    return batches
+
+
 def join(baseline, expected_sha, batches, image, commit, *, scorer=score_final_max):
     """Do not inherit candidate results from a prior image, even for controls."""
     baseline = Path(baseline)
@@ -159,7 +198,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--baseline-sha256", required=True)
-    parser.add_argument("--batch", action="append", required=True, type=Path)
+    parser.add_argument("--batch", action="append", default=[], type=Path)
+    parser.add_argument("--campaign", action="append", nargs=2, default=[], metavar=("ROOT","SHA256"))
     parser.add_argument("--image", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--weight-registry", type=Path)
@@ -168,10 +208,17 @@ def main():
     args = parser.parse_args()
     from benchmarks.weighted_alignment import WeightRegistry
     registry = WeightRegistry.optional(args.weight_registry, args.weight_registry_sha256)
-    report = evaluate(join(args.baseline, args.baseline_sha256, args.batch,
+    batches = list(args.batch)
+    for root, pin in args.campaign:
+        batches.extend(campaign_batches(Path(root), pin, args.image, args.commit))
+    if not batches:
+        parser.error("no completed physical batches")
+    report = evaluate(join(args.baseline, args.baseline_sha256, batches,
                            args.image, args.commit), weight_registry=registry)
     report.update(candidate_image=args.image, candidate_source_commit=args.commit,
-                  baseline_sha256=args.baseline_sha256)
+                  baseline_sha256=args.baseline_sha256,
+                  campaign_pins=[dict(root=r, sha256=s) for r,s in args.campaign],
+                  batch_count=len(batches))
     with args.output.open("x") as f:
         json.dump(report, f, sort_keys=True, indent=2)
         f.write("\n")

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.expanded.p0_physical_evidence import evaluate, join, verify_arm
+from benchmarks.expanded.p0_physical_evidence import evaluate, join, verify_arm, campaign_batches
 from benchmarks.expanded.p1_full464_controller import input_fingerprint, sha256
 from benchmarks.expanded.gate import SCORE_ORIGIN
 
@@ -78,3 +78,27 @@ class PhysicalEvidenceTests(unittest.TestCase):
                 join(baseline, sha256(baseline), [out, out], IMAGE, COMMIT, scorer=scorer)
             with self.assertRaisesRegex(ValueError, "batch identity"):
                 join(baseline, sha256(baseline), [out], "8"*64, COMMIT, scorer=scorer)
+
+    def test_campaign_snapshot_excludes_running_and_checks_pins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp).resolve()
+            cases = ["physical-canary-R001", "physical-canary-R002"]
+            manifest = {"schema":"ivanka.core.parallel-campaign.v1", "armed":True,
+                        "candidate_image": IMAGE, "candidate_source_commit": COMMIT,
+                        "explicit_case_list": cases,
+                        "parallel_contract":{"priority":0,"profile":{"background":False}}}
+            write(p/"campaign.json",manifest)
+            one = p/cases[0]/"result"
+            two = p/cases[1]/"result"
+            one.mkdir(parents=True)
+            two.mkdir(parents=True)
+            write(one/"prepared_manifest.json",{"explicit_case_list":[cases[0]]})
+            write(one/"summary.json",{})
+            pin = sha256(p/"campaign.json")
+            self.assertEqual(campaign_batches(p,pin,IMAGE,COMMIT),[one])
+            with self.assertRaisesRegex(ValueError,"campaign identity"):
+                campaign_batches(p,"0"*64,IMAGE,COMMIT)
+            write(two/"prepared_manifest.json",{"explicit_case_list":[cases[0]]})
+            write(two/"summary.json",{})
+            with self.assertRaisesRegex(ValueError,"campaign batch roster"):
+                campaign_batches(p,pin,IMAGE,COMMIT)

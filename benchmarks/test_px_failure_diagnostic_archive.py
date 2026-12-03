@@ -240,3 +240,99 @@ class ResourceStopProofTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not released"):
                 proof._bound_report(root, record, reports, {"example": [("active", active)]},
                                     allow_rss_stop=True)
+
+
+class SupersededParallelArchiveTests(unittest.TestCase):
+    def setUp(self):
+        import hashlib
+        from assembler_bench import px_attempt_retention as proof
+        self.proof = proof
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.name = "penguin-PX-H001.attempt-001"
+        self.arch = self.root / "outputs" / "attempts" / self.name
+        self.scratch = self.arch / "scratch"
+        self.scratch.mkdir(parents=True)
+        self.key = "px:penguin-synthetic-PX-H001"
+        locks = self.root / "state/parallel-arm-locks"
+        locks.mkdir(parents=True)
+        (self.root / "state/parallel-claims").mkdir()
+        self.lock = locks / (hashlib.sha256(self.key.encode()).hexdigest() + ".lock")
+        self.barrier = self.root / ".global-worker.lock"
+        self.barrier.touch()
+        self.a = self.scratch / "a.fastq"
+        self.b = self.scratch / "b.sam"
+        self.a.write_bytes(b"ACGT" * 10000)
+        self.b.write_bytes(b"SAM\t123\n" * 10000)
+        self.protected = self.scratch / "conseq.csv"
+        self.protected.write_bytes(b"consensus")
+        for p in (patch.object(proof, "_reports", return_value={}),
+                  patch.object(proof, "_leases", return_value={}),
+                  patch.object(proof, "_bind", return_value=(
+                      {"outcome": "failure"}, "1"*64, {"source": "2"*64}))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_parallel_archive_uses_shared_barrier_and_exact_arm_lock(self):
+        from fail_closed_guard.errors import GuardExceeded
+        original = codec.logical_digest(self.a, format=codec.SCRATCH_FORMAT)
+        other = self.root / "state/parallel-arm-locks/other.lock"
+        # Another benchmark may hold its own lock and the shared barrier.
+        with resource_pool.locked(other), resource_pool.locked(self.barrier, shared=True):
+            def dead(*_):
+                with self.assertRaises(GuardExceeded):
+                    with resource_pool.locked(self.lock, blocking=False):
+                        pass
+                with self.assertRaises(GuardExceeded):
+                    with resource_pool.locked(self.barrier, blocking=False):
+                        pass
+                return True
+            result = self.proof.retire_parallel(self.root, only=self.name, dead=dead)
+        self.assertGreater(result["reclaimed_bytes"], 0)
+        self.assertFalse(self.a.exists())
+        self.assertEqual(codec.logical_digest(self.a, format=codec.SCRATCH_FORMAT), original)
+        self.assertEqual(self.protected.read_bytes(), b"consensus")
+
+    def test_refuses_pending_build_and_same_arm_claim(self):
+        from fail_closed_guard.errors import GuardExceeded
+        marker = self.root / "P1_BOUNDARY_CLAIM"
+        marker.touch()
+        with self.assertRaisesRegex(ValueError, "maintenance"):
+            self.proof.retire_parallel(self.root, only=self.name)
+        marker.unlink()
+        claim = resource_pool._path(self.root, self.key)
+        claim.touch()
+        with self.assertRaisesRegex(ValueError, "outstanding"):
+            self.proof.retire_parallel(self.root, only=self.name)
+        claim.unlink()
+        with resource_pool.locked(self.lock):
+            with self.assertRaises(GuardExceeded):
+                self.proof.retire_parallel(self.root, only=self.name)
+        with resource_pool.locked(self.barrier):
+            with self.assertRaises(GuardExceeded):
+                self.proof.retire_parallel(self.root, only=self.name)
+        self.assertTrue(self.a.is_file())
+        self.assertFalse((self.arch / self.proof.SEAL).exists())
+
+    def test_yields_between_files_and_resumes_losslessly(self):
+        marker = self.root / "P1_BOUNDARY_CLAIM"
+        initial = {p: codec.logical_digest(p, format=codec.SCRATCH_FORMAT)
+                   for p in (self.a, self.b)}
+        archive_one = self.proof._archive_one
+        def archive_and_request(*args):
+            gained = archive_one(*args)
+            marker.touch()
+            return gained
+        with patch.object(self.proof, "_archive_one", side_effect=archive_and_request):
+            first = self.proof.retire_parallel(self.root, only=self.name, dead=lambda *_: True)
+        self.assertTrue(first["deferred"])
+        self.assertGreater(first["reclaimed_bytes"], 0)
+        self.assertFalse(self.a.exists())
+        self.assertTrue(self.b.exists())
+        marker.unlink()
+        second = self.proof.retire_parallel(self.root, only=self.name, dead=lambda *_: True)
+        self.assertGreater(second["reclaimed_bytes"], 0)
+        for p, expected in initial.items():
+            self.assertFalse(p.exists())
+            self.assertEqual(codec.logical_digest(p, format=codec.SCRATCH_FORMAT), expected)

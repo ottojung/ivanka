@@ -177,13 +177,20 @@ def capacity_hint(root):
 
 def verified_capacity_refusal(a, case, row):
     """Only a proven no-spawn capacity refusal can be retried automatically."""
-    if row.get("returncode") != 2 or row.get("status") != "controller_terminal":
+    # The runner exits via parser.error before writing a completed summary.
+    # A completed measurement is never an admission refusal, even with rc=2.
+    if row.get("status") != "controller_unsealed" or row.get("child_returncode") != 2:
         return None
     from benchmarks.expanded.calibration_execution import load_plan
     from benchmarks.expanded.p1_synthetic_readback import prelaunch_refusal
     from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
     result = Path(row["evidence_root"])
-    records = [json.loads(line) for line in (result / "results.jsonl").read_text().splitlines() if line.strip()]
+    if (result / "summary.json").exists() or (result / "summary.json").is_symlink():
+        return None
+    ledger = result / "results.jsonl"
+    if ledger.is_symlink() or not ledger.is_file():
+        return None
+    records = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
     if len(records) != 1 or records[0]["case_id"] != case:
         return None
     receipt = records[0]

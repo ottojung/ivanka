@@ -6,7 +6,8 @@ and controller lease. There is no global STOP or exclusive worker wait.
 This launcher is deliberately separate from scientific scoring/readback.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+import errno
 import hashlib
 import json
 from pathlib import Path
@@ -70,6 +71,27 @@ def issue_grant(doc, *, slot, case, out, expires):
     return grant
 
 
+def terminal_summary_valid(result, case):
+    """A terminal filename alone does not prove a completed controller write."""
+    try:
+        summary_path = result / "summary.json"
+        prepared_path = result / "prepared_manifest.json"
+        ledger_path = result / "results.jsonl"
+        if any(p.is_symlink() or not p.is_file()
+               for p in (summary_path, prepared_path, ledger_path)):
+            return False
+        summary = json.loads(summary_path.read_bytes())
+        ledger = [json.loads(line) for line in ledger_path.read_text().splitlines() if line.strip()]
+        return (summary.get("schema") == runner.SCHEMA
+                and summary.get("prepared_manifest_sha256") == sha(prepared_path)
+                and summary.get("spawned") is True
+                and summary.get("cases_selected") == [case]
+                and summary.get("cases_completed") == [case]
+                and len(ledger) == 1 and ledger[0]["case_id"] == case)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def run_one(a, case, contract, *, attempt=0):
     home = a.out / case
     if attempt:
@@ -127,8 +149,14 @@ def run_one(a, case, contract, *, attempt=0):
         resource_pool._create(home / "request.json", request)
         child = subprocess.run(base + ["--armed", "--out", str(result)],
                                stdout=log, stderr=subprocess.STDOUT)
-    return {"case": case, "status": "controller_terminal",
-            "returncode": child.returncode, "requested_utc": requested,
+    # A child exit without a complete terminal summary is an infrastructure
+    # interruption, not a scientific outcome. Do not feed more queued work
+    # into an unavailable evidence writer. Existing in-flight arms finish.
+    terminal = terminal_summary_valid(result, case)
+    return {"case": case, "status": ("controller_terminal" if terminal
+                                      else "controller_unsealed"),
+            "returncode": child.returncode if terminal else 1, "child_returncode": child.returncode,
+            "requested_utc": requested,
             "terminal_utc": time.time(), "evidence_root": str(result)}
 
 
@@ -209,8 +237,13 @@ def run_many(cases, slots, worker, *, stop_on_failure=False):
         except Exception as exc:
             # A controller failure is not a scientific result. Other exact
             # requests can finish naturally; report this case as unresolved.
-            return {"case": case, "status": "controller_error",
-                    "error": type(exc).__name__, "returncode": 1}
+            row = {"case": case, "status": "controller_error",
+                   "error": type(exc).__name__, "returncode": 1}
+            if isinstance(exc, OSError):
+                row["errno"] = exc.errno
+                if exc.errno in (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO):
+                    row["status"] = "controller_storage_error"
+            return row
     if stop_on_failure:
         if slots != 1:
             raise ValueError("stop-on-failure requires one producer")
@@ -221,8 +254,43 @@ def run_many(cases, slots, worker, *, stop_on_failure=False):
             yield row
             stopped = stopped or row.get("returncode", 0) != 0
         return
+    # Submit at most the admitted core-slot count. Executor.map eagerly
+    # queues the entire cohort and a real ENOSPC can then cascade into every
+    # remaining case. Stop *new* submissions after a verified write failure
+    # or an unsealed child exit; never cancel or kill an already running arm.
+    cases = list(cases)
+    if slots < 1:
+        raise ValueError("positive controller slots required")
     with ThreadPoolExecutor(max_workers=slots) as pool:
-        yield from pool.map(attempt, cases)
+        next_index = 0
+        emit_index = 0
+        pending = {}
+        ready = {}
+        stopped = False
+
+        def refill():
+            nonlocal next_index
+            while not stopped and len(pending) < slots and next_index < len(cases):
+                future = pool.submit(attempt, cases[next_index])
+                pending[future] = next_index
+                next_index += 1
+
+        refill()
+        while pending:
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                index = pending.pop(future)
+                row = future.result()
+                ready[index] = row
+                if row["status"] in ("controller_storage_error", "controller_unsealed"):
+                    stopped = True
+            refill()
+            while emit_index in ready:
+                yield ready.pop(emit_index)
+                emit_index += 1
+        for index in range(next_index, len(cases)):
+            yield {"case": cases[index], "status": "not_launched_after_infrastructure_error",
+                   "returncode": 2}
 
 
 def main(argv=None):

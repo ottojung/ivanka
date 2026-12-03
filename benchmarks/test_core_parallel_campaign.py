@@ -116,3 +116,68 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(launched, ["a"])
         self.assertEqual([row["status"] for row in rows[1:]],
                          ["not_launched_after_failure", "not_launched_after_failure"])
+
+
+    def test_actual_storage_failure_does_not_launch_remaining_cohort(self):
+        import errno
+        # Single-slot deterministic check that no subsequent work is launched.
+        launched = []
+        def storage_error(case):
+            launched.append(case)
+            raise OSError(errno.ENOSPC, "actual write failed")
+        rows = list(campaign.run_many(["a","b","c"], 1, storage_error))
+        self.assertEqual(launched,["a"])
+        self.assertEqual(rows[0]["errno"],errno.ENOSPC)
+        self.assertEqual([r["status"] for r in rows],
+            ["controller_storage_error","not_launched_after_infrastructure_error",
+             "not_launched_after_infrastructure_error"])
+
+    def test_unsealed_child_halts_but_completed_failure_does_not(self):
+        seen = []
+        def worker(case):
+            seen.append(case)
+            return {"case":case,"status":("controller_terminal" if case=="a"
+                     else "controller_unsealed"),"returncode":1}
+        rows = list(campaign.run_many(["a","b","c"],1,worker))
+        self.assertEqual(seen,["a","b"])
+        self.assertEqual(rows[-1]["status"],"not_launched_after_infrastructure_error")
+
+
+    def test_storage_failure_finishes_other_admitted_arm(self):
+        import errno
+        started = threading.Barrier(2, timeout=3)
+        release = threading.Event()
+        entered = []
+        def worker(case):
+            entered.append(case)
+            started.wait()
+            if case == "a":
+                raise OSError(errno.ENOSPC, "write failed")
+            if not release.wait(3):
+                raise RuntimeError("other worker did not finish naturally")
+            return {"case":case,"status":"controller_terminal","returncode":0}
+        rows = campaign.run_many(["a","b","c"],2,worker)
+        first = next(rows)
+        self.assertEqual(first["status"],"controller_storage_error")
+        release.set()
+        tail = list(rows)
+        self.assertEqual(set(entered),{"a","b"})
+        self.assertEqual(tail[0]["returncode"],0)
+        self.assertEqual(tail[1]["status"],"not_launched_after_infrastructure_error")
+
+    def test_terminal_summary_is_not_just_file_existence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root/"prepared_manifest.json"
+            manifest.write_text("{}")
+            ledger = root/"results.jsonl"
+            ledger.write_text('{"case_id":"case"}\n')
+            summary = root/"summary.json"
+            summary.write_text("")
+            self.assertFalse(campaign.terminal_summary_valid(root,"case"))
+            summary.write_text(json.dumps({"schema":campaign.runner.SCHEMA,
+                "spawned":True,"cases_selected":["case"],"cases_completed":["case"],
+                "prepared_manifest_sha256":campaign.sha(manifest)}))
+            self.assertTrue(campaign.terminal_summary_valid(root,"case"))
+            ledger.write_text("")
+            self.assertFalse(campaign.terminal_summary_valid(root,"case"))

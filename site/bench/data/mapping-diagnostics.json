@@ -37,7 +37,7 @@
     },
     "covered_alignment_score": {
       "denominator": "Same alignment units as the underlying cohort.",
-      "description": "Historical final MAX alignment after MiCall's 100\u00d7 clinical masking; secondary diagnostic.",
+      "description": "Final MAX alignment after MiCall's 100\u00d7 clinical masking, before applying the shared sample weight.",
       "label": "Coverage-filtered MiCall alignment",
       "stage": "Final MiCall (coverage-filtered)",
       "suggested_direction": "higher",
@@ -691,6 +691,14 @@
       "suggested_direction": "lower",
       "unit": "nt / event"
     },
+    "minimum_unmapped_to_covered_fraction": {
+      "denominator": "Minimum over successful reference methods with covered scores; unavailable if any such method lacks fraction evidence.",
+      "description": "Smallest estimated unmapped-to-covered fraction among observed IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet on this sample. The same value is displayed for every measured method and sets the alignment weight.",
+      "label": "Shared minimum unmapped-to-covered fraction",
+      "stage": "Shared sample weight",
+      "suggested_direction": "unspecified",
+      "unit": "fraction"
+    },
     "multimap_avg_depth_mean": {
       "denominator": "Sum of valid avg_depth / number of positions with valid max and avg depth.",
       "description": "Arithmetic mean of fractional avg_depth from valid multimap_depth.csv position rows.",
@@ -971,6 +979,14 @@
       "suggested_direction": "higher",
       "unit": "fragments"
     },
+    "unmapped_to_covered_fraction": {
+      "denominator": "Unmapped/raw + (1 \u2212 unmapped/raw) \u00d7 low-depth sum / total depth; depth positions deduplicated within seed, not exact read identities.",
+      "description": "Estimated fraction of read observations not represented in well-covered consensus: raw unmapped read-end fraction plus the mapped fraction times the share of Q15 nucleotide depth at positions below 100\u00d7.",
+      "label": "Estimated unmapped-to-covered fraction",
+      "stage": "Final MiCall remapping and nucleotide depths",
+      "suggested_direction": "lower",
+      "unit": "fraction"
+    },
     "unstitched_contig_count": {
       "denominator": "Nonempty contig rows in this specific intermediate MiCall file.",
       "description": "Number of rows with a nonempty contig field in unstitched_contigs.csv.",
@@ -979,13 +995,13 @@
       "suggested_direction": "lower",
       "unit": "contigs"
     },
-    "useful_reconstruction_regret": {
-      "denominator": "Fixed 10000-point scale; signed dimensionless utility gap. Ceiling excludes the method being scored from the observed public roster.",
-      "description": "Best observed covered utility among all OTHER methods minus this method's covered utility, where U=(covered alignment points/10000)^5. Negative means uniquely best, zero means tied for best, positive means behind another method. No regret when fewer than two methods have covered scores. Physical scores use reference-panel points, not known-truth identity.",
-      "label": "Useful reconstruction regret",
-      "stage": "Final MiCall (coverage-filtered)",
-      "suggested_direction": "lower",
-      "unit": "utility gap"
+    "weighted_covered_alignment_score": {
+      "denominator": "Covered alignment / (shared minimum fraction squared); unavailable when minimum is zero or any observed reference method lacks fraction evidence.",
+      "description": "Coverage-filtered alignment points divided by the square of the smallest estimated unmapped-to-covered read fraction among IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet. Every method uses the same sample weight; Ivanka, MiCall remap and other methods never set it. Higher is better.",
+      "label": "Weighted covered alignment (MiCall)",
+      "stage": "Final MiCall consensus and remapping",
+      "suggested_direction": "higher",
+      "unit": "weighted alignment points"
     }
   },
   "note": "No complete seven-arm mapping sample; individual verified diagnostics are in the current runs.",
@@ -1122,7 +1138,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1211,6 +1229,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -1246,8 +1265,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "fermi-lite": {
@@ -1378,7 +1398,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1467,6 +1489,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -1502,8 +1525,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "haploflow": {
@@ -1634,7 +1658,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1723,6 +1749,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -1758,8 +1785,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "idba-ud": {
@@ -1890,7 +1918,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -1979,6 +2009,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -2014,8 +2045,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "iva": {
@@ -2146,7 +2178,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -2235,6 +2269,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -2270,8 +2305,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "ivanka": {
@@ -2402,7 +2438,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -2491,6 +2529,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -2526,8 +2565,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "megahit": {
@@ -2658,7 +2698,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -2747,6 +2789,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -2782,8 +2825,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "micall-remap": {
@@ -2914,7 +2958,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3003,6 +3049,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -3038,8 +3085,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "minia": {
@@ -3170,7 +3218,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3259,6 +3309,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -3294,8 +3345,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "penguin": {
@@ -3426,7 +3478,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3515,6 +3569,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -3550,8 +3605,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "ray": {
@@ -3682,7 +3738,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -3771,6 +3829,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -3806,8 +3865,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "savage-denovo": {
@@ -3938,7 +3998,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4027,6 +4089,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -4062,8 +4125,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "skesa": {
@@ -4194,7 +4258,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4283,6 +4349,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -4318,8 +4385,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "soapdenovo2": {
@@ -4450,7 +4518,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4539,6 +4609,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -4574,8 +4645,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "spades": {
@@ -4706,7 +4778,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -4795,6 +4869,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -4830,8 +4905,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "tadpole": {
@@ -4962,7 +5038,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -5051,6 +5129,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -5086,8 +5165,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "unicycler": {
@@ -5218,7 +5298,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -5307,6 +5389,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -5342,8 +5425,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     },
     "velvet": {
@@ -5474,7 +5558,9 @@
         "covered_final_acgt_bases",
         "low_coverage_acgt_bases",
         "low_coverage_acgt_fraction",
-        "useful_reconstruction_regret"
+        "weighted_covered_alignment_score",
+        "unmapped_to_covered_fraction",
+        "minimum_unmapped_to_covered_fraction"
       ],
       "values": {
         "aligned_read_bases": null,
@@ -5563,6 +5649,7 @@
         "mapq_zero": null,
         "mean_known_mapq": null,
         "mean_soft_clip_event_length": null,
+        "minimum_unmapped_to_covered_fraction": null,
         "multimap_avg_depth_mean": null,
         "multimap_avg_depth_total": null,
         "multimap_capped_pairs": null,
@@ -5598,8 +5685,9 @@
         "total_read_depth": null,
         "uncovered_final_acgt_bases": null,
         "unique_aligned_fragments": null,
+        "unmapped_to_covered_fraction": null,
         "unstitched_contig_count": null,
-        "useful_reconstruction_regret": null
+        "weighted_covered_alignment_score": null
       }
     }
   }

@@ -16,7 +16,7 @@ NAME = "ivanka.expanded.dedicated-qualification.v1"
 
 
 def evaluate(synthetic, real, physical_data, runner, attestation,
-             source_roots, base, *, synthetic_data=None):
+             source_roots, base, *, synthetic_data=None, weight_registry=None, admission_registry=None):
     """Full qualification is impossible before six complete physical arms."""
     att = json.loads(Path(attestation).read_text())
     if att.get("schema") != SCHEMA:
@@ -65,7 +65,8 @@ def evaluate(synthetic, real, physical_data, runner, attestation,
         if row["id"] not in alias:
             raise ValueError("physical result outside frozen 198 manifest")
         row["id"] = alias[row["id"]]
-    evidence = summarize_gate([*synthetic_rows, *physical_rows])
+    evidence = summarize_gate([*synthetic_rows, *physical_rows], weight_registry=weight_registry,
+                              admission_registry=admission_registry)
     result["gate"] = evidence
     result["pass"] = bool(evidence["release_gate_pass"])
     result["status"] = "passed" if result["pass"] else "failed"
@@ -80,10 +81,18 @@ def main():
     parser.add_argument("--synthetic-data", type=Path,
                         help="required attested input directory for v6 464-case source")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--weight-registry", type=Path)
+    parser.add_argument("--weight-registry-sha256")
+    parser.add_argument("--admission-registry", type=Path)
+    parser.add_argument("--admission-registry-sha256")
     args = parser.parse_args()
+    from benchmarks.weighted_alignment import WeightRegistry
+    from .p1_admission import AdmissionRegistry
     report = evaluate(args.synthetic, args.real, args.physical_data,
                       args.runner, args.attestation, args.source_roots,
-                      args.base)
+                      args.base, synthetic_data=args.synthetic_data,
+                      weight_registry=WeightRegistry.optional(args.weight_registry, args.weight_registry_sha256),
+                      admission_registry=AdmissionRegistry.optional(args.admission_registry, args.admission_registry_sha256))
     with args.output.open("x") as destination:
         json.dump(report, destination, sort_keys=True, indent=2)
         destination.write("\n")

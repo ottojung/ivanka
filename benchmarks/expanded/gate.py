@@ -67,11 +67,11 @@ def finite_positive(number):
 
 def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                    families=ACTIVE_FAMILIES, resources=None, cohorts=("real", "synthetic"),
-                   historical_covered=False, weight_registry=None):
+                   historical_covered=False, weight_registry=None, admission_registry=None):
     """Evaluate both cohorts under Intent 021, with explicit missingness."""
     records = attach_resources(records, resources or {})
     if weight_registry is not None and not historical_covered:
-        records = weight_registry.attach_rows(records)
+        records = [weight_registry.attach_rows([r])[0] if r.get("cohort") == "real" else r for r in records]
     synthetic_count = synthetic_seeds * len(families)
     expected = {key: count for key, count in (("real", real_count),
                 ("synthetic", synthetic_count)) if key in cohorts}
@@ -79,16 +79,21 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
         raise ValueError("invalid qualification cohort selection")
     canonical = (real_count == 198 and synthetic_seeds == 16
                  and tuple(families) == ACTIVE_FAMILIES)
-    from benchmarks.weighted_alignment import METHOD, SYNTHETIC_ADMISSION, covered_arm, summarize_candidate
+    from benchmarks.weighted_alignment import METHOD, covered_arm, summarize_candidate
+    from .p1_admission import METHOD as ADMISSION_METHOD
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
                if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
-    report = {"alignment_revision": "historical_covered" if historical_covered else METHOD,
+    report = {"alignment_revision": ("historical_covered" if historical_covered else
+                                     "covered_unweighted_p1_v1" if cohorts == ("synthetic",) else METHOD),
+              "alignment_revisions": {c: ("historical_covered" if historical_covered else
+                                           METHOD if c == "real" else "covered_unweighted_p1_v1") for c in cohorts},
               "schema": "ivanka.expanded.seven_way.v4", "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
               "comparisons": {}, "per_case": {},
               **({"worst_case_floor": SCORE_FLOOR} if historical_covered else
-                 {"synthetic_admission_min_covered": SYNTHETIC_ADMISSION}),
+                 {"synthetic_admission_method": ADMISSION_METHOD, "synthetic_admission_length": .95,
+                  "synthetic_admission_similarity": .50, "synthetic_alignment_floor": .90}),
               "score_origins": origins,
               "ram_origin": "whole_container_sampled_rss_bytes",
               "completeness": {},
@@ -186,9 +191,13 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
             if invalid:
                 continue  # Never compute a mixed-origin comparison.
             if not historical_covered and cohort == "synthetic":
-                from .gate_metrics import successful
-                ceiling = max((a["score"] for a in values.values() if successful(a)), default=None)
-                if ceiling is None or ceiling < SYNTHETIC_ADMISSION:
+                try:
+                    witnesses = admission_registry.witness(row) if admission_registry else []
+                except (ValueError, KeyError, TypeError):
+                    witnesses = []
+                    errors.append(name + ":invalid_synthetic_admission_evidence")
+                report.setdefault("synthetic_admission_witnesses", {})[name] = witnesses
+                if not witnesses:
                     errors.append(name + ":synthetic_reconstructability_not_demonstrated")
             valid.append({**row, "results": {k: v for k, v in values.items()
                           if isinstance(v, dict)}})
@@ -197,10 +206,11 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                 errors.append(f"{cohort}:{tool}:executable_changed_across_samples")
         result = compare_cohort(valid, BASELINES, multi=cohort == "synthetic" and bool(rows) and all(
             row.get("truth_validation", {}).get("schema") == "ivanka.mixed_viral_truth_validation.v4"
-            for row in rows), weighted=not historical_covered)
+            for row in rows), weighted=not historical_covered and cohort == "real",
+            p1=not historical_covered and cohort == "synthetic")
         report["comparisons"][cohort] = result["comparisons"]
         report["per_case"][cohort] = result["per_case"]
-        if not historical_covered:
+        if not historical_covered and cohort == "real":
             report.setdefault("candidate_weighted_alignment", {})[cohort] = summarize_candidate(result["per_case"])
         report["completeness"][cohort] = result["completeness"]
         errors.extend(result["errors"])
@@ -222,6 +232,8 @@ def main(argv=None):
     parser.add_argument("--historical-covered", action="store_true", help="Historical diagnostic only; cannot release")
     parser.add_argument("--weight-registry", type=Path)
     parser.add_argument("--weight-registry-sha256")
+    parser.add_argument("--admission-registry", type=Path)
+    parser.add_argument("--admission-registry-sha256")
     parser.add_argument("--resources", type=Path, help="Ended process-tree RSS receipts")
     args = parser.parse_args(argv)
     with args.results_jsonl.open() as stream:
@@ -229,8 +241,11 @@ def main(argv=None):
     from assembler_bench.resource_peak import load
     from benchmarks.weighted_alignment import WeightRegistry
     registry = WeightRegistry.optional(args.weight_registry, args.weight_registry_sha256)
+    from .p1_admission import AdmissionRegistry
+    admission = AdmissionRegistry.optional(args.admission_registry, args.admission_registry_sha256)
     result = summarize_gate(records, resources=load(args.resources), historical_covered=args.historical_covered, weight_registry=registry,
-                            cohorts=("real", "synthetic") if args.cohort == "both" else (args.cohort,))
+                            cohorts=("real", "synthetic") if args.cohort == "both" else (args.cohort,),
+                            admission_registry=admission)
     with args.output.open("x") as out:
         json.dump(result, out, indent=2, sort_keys=True)
         out.write("\n")

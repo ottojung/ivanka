@@ -73,7 +73,18 @@ def ram_bounds(name, candidate, rivals, competitors):
     return errors
 
 
-def compare_cohort(rows, competitors, *, multi=False, weighted=False):
+def p1_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=None):
+    """P1 combined covered 90% floor, no worst or per-truth floor."""
+    errors = weighted_bounds(name, candidate, rivals, multi=multi,
+                             competitors=competitors, ram_rivals=ram_rivals)
+    if rivals and 10 * candidate["score"] < 9 * max(a["score"] for a in rivals.values()):
+        errors.append(f"{name}:ivanka_below_90pct_best_competitor")
+    return errors
+
+
+def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
+    if weighted and p1:
+        raise ValueError("P1 uses unweighted covered alignment")
     errors, deferred, per_case = [], [], []
     axis_name = "weighted_alignment" if weighted else "score"
     differences = {tool: {axis_name: [], "ram": []} for tool in competitors}
@@ -104,6 +115,9 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False):
             if weighted:
                 case_errors.extend(weighted_bounds(name, candidate, rivals, multi=multi,
                                                  competitors=competitors, ram_rivals=ram_rivals))
+            elif p1:
+                case_errors.extend(p1_bounds(name, candidate, rivals, multi=multi,
+                                           competitors=competitors, ram_rivals=ram_rivals))
             else:
                 case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi,
                                                   competitors=competitors, ram_rivals=ram_rivals))
@@ -142,7 +156,7 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False):
         result = {}
         for axis, delta in axes.items():
             try:
-                proof = summarize(delta, interval_certificate=(axis == "weighted_alignment")) if delta else None
+                proof = summarize(delta, interval_certificate=(axis == "weighted_alignment" or (p1 and axis == "score"))) if delta else None
             except ValueError:
                 proof = None
             result[axis + "_psi"] = proof

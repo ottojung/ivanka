@@ -1,6 +1,7 @@
 """Read-only paired physical diagnostic for two independently guarded candidates."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from .gate_metrics import successful
 from .p0_candidate_comparison import compare_one
 from .p0_physical_evidence import (
     ROSTER, add_recovery_arguments, campaign_batches, join, recover_readback,
+    identity_failure_retry_plan, recover_identity_failures,
 )
 
 SCHEMA = "ivanka.p0.paired-guarded-diagnostic.v1"
@@ -60,6 +62,42 @@ def compare(experiment, incumbent):
             "qualification_claim": False, "rows": rows}
 
 
+IDENTITY_REVIEW_SCHEMA = "ivanka.p0.experimental-identity-retry-proposal.v1"
+
+
+def review_identity_retries(rows, batches, image, commit, *, proposal,
+                            proposal_sha, reviewer, retries):
+    """Explicit review of exact failed experimental arms, never automatic.
+
+    The historical cause is not inferred from a later successful attempt.
+    The proposal binds the exact old failure and the existing narrow
+    identity-failure recovery verifies the fresh successful same-input CID.
+    """
+    path = Path(proposal)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("experimental identity proposal must be a regular file")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != proposal_sha or not reviewer.strip():
+        raise ValueError("experimental identity review pin or reviewer differs")
+    doc = json.loads(raw)
+    if (set(doc) != {"schema", "image", "commit", "proposals"}
+            or doc["schema"] != IDENTITY_REVIEW_SCHEMA
+            or doc["image"] != image or doc["commit"] != commit
+            or not isinstance(doc["proposals"], list) or not doc["proposals"]):
+        raise ValueError("experimental identity proposal identity differs")
+    proposed = doc["proposals"]
+    allowed = {Path(b).resolve() for b in batches}
+    roots = [Path(r["batch"]).resolve() for r in proposed]
+    if len(roots) != len(set(roots)) or not set(roots) <= allowed:
+        raise ValueError("experimental identity proposal names foreign or duplicate batches")
+    actual = identity_failure_retry_plan(roots, image, commit)
+    if actual != proposed:
+        raise ValueError("experimental original identity failure proof differs")
+    result, recovered = recover_identity_failures(rows, actual, retries, image, commit)
+    return result, [{**r, "proposal_sha256":proposal_sha, "reviewer":reviewer,
+                     "historical_cause_proven":False} for r in recovered]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("baseline", "weight-registry", "out"):
@@ -75,6 +113,11 @@ def main():
                    metavar=("PROPOSAL", "PROPOSAL_SHA256", "SNAPSHOT", "LEASE_SHA256", "WATCHDOG_SHA256"))
     p.add_argument("--experiment-rss-collateral-reviewer", default=None)
     p.add_argument("--experiment-rss-collateral-retry", action="append", nargs=2, default=[],
+                   metavar=("BATCH", "RESULTS_SHA256"))
+    p.add_argument("--experiment-identity-proposal", nargs=2,
+                   metavar=("PROPOSAL", "PROPOSAL_SHA256"))
+    p.add_argument("--experiment-identity-reviewer")
+    p.add_argument("--experiment-identity-retry", action="append", nargs=2, default=[],
                    metavar=("BATCH", "RESULTS_SHA256"))
     a = p.parse_args()
     if a.image == a.experiment_image or a.commit == a.experiment_commit:
@@ -103,6 +146,17 @@ def main():
             incident=incident, incident_sha=pin, snapshot=snapshot, lease_sha=lease_sha,
             watchdog_sha=watchdog_sha, reviewer=a.experiment_rss_collateral_reviewer,
             retries=a.experiment_rss_collateral_retry)
+    identity_recovery = []
+    if any((a.experiment_identity_proposal, a.experiment_identity_reviewer,
+            a.experiment_identity_retry)):
+        if not all((a.experiment_identity_proposal, a.experiment_identity_reviewer,
+                    a.experiment_identity_retry)):
+            p.error("experimental identity recovery requires pinned proposal, review and retry")
+        proposal, pin = a.experiment_identity_proposal
+        experiment, identity_recovery = review_identity_retries(
+            experiment, experiment_batches, a.experiment_image, a.experiment_commit,
+            proposal=proposal, proposal_sha=pin, reviewer=a.experiment_identity_reviewer,
+            retries=a.experiment_identity_retry)
     registry = WeightRegistry(a.weight_registry, a.weight_registry_sha256)
     report = compare(registry.attach_rows(experiment), registry.attach_rows(incumbent))
     report.update(incumbent_image=a.image, incumbent_commit=a.commit,
@@ -111,7 +165,8 @@ def main():
                   weight_registry_sha256=a.weight_registry_sha256,
                   incumbent_campaign_pins=a.campaign,
                   experiment_campaign_pins=a.experiment_campaign,
-                  experiment_reviewed_rss_collateral_recoveries=experiment_recovery, **recovery)
+                  experiment_reviewed_rss_collateral_recoveries=experiment_recovery,
+                  experiment_reviewed_identity_recoveries=identity_recovery, **recovery)
     with a.out.open("x") as f:
         json.dump(report, f, indent=2, sort_keys=True)
         f.write("\n")

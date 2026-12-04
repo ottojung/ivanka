@@ -8,6 +8,7 @@
   <title>Assembler Bench · Comparative MiCall evaluation</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./subjects.js" defer></script>
+  <script src="./transitive.js" defer></script>
   <script src="./metric_descriptions.js" defer></script>
   <script src="./metric_categories.js" defer></script>
   <script src="./rankings.js" defer></script>
@@ -34,7 +35,7 @@
     </header>
     <main>
       <header class="bench-intro">
-        <p>Genome assembly reconstructs longer DNA sequences from short sequencing reads. This benchmark compares assemblers within MiCall, a viral sequencing analysis pipeline, using clinical samples and simulated viral reads with known source sequences. Explore reconstruction quality, read support, runtime and memory use. Total ranks assemblers by their mean measured values; Pairwise compares their results on shared cases.</p>
+        <p>Genome assembly reconstructs longer DNA sequences from short sequencing reads. This benchmark compares assemblers within MiCall, a viral sequencing analysis pipeline, using clinical samples and simulated viral reads with known source sequences. Explore reconstruction quality, read support, runtime and memory use. Order summarizes the overall order; Pairwise compares assemblers on shared cases.</p>
       </header>
       <section class="run-controls" aria-label="Select a benchmark run">
         <div>
@@ -55,7 +56,7 @@
           <div class="single-metric-controls sticky-metric-controls" id="metricControls">
             <div class="mode-control"><span class="meta-label">VIEW</span>
               <div class="mode-switch" role="group" aria-label="Comparison mode">
-                <button type="button" id="totalMode" aria-pressed="true">Total</button>
+                <button type="button" id="totalMode" aria-pressed="true">Order</button>
                 <button type="button" id="pairwiseMode" aria-pressed="false">Pairwise</button>
               </div>
             </div>
@@ -70,20 +71,6 @@
               </select>
             </label>
           </div>
-      <section class="compare" id="totalPanel" aria-label="Total order">
-        <p class="subtle" id="comparisonContext"></p>
-        <div class="plot" id="comparisonChart" aria-live="polite"></div>
-        <section class="distribution-panel" id="distributionPanel"
-                 aria-label="Selected assembler metric distribution" hidden>
-          <div class="distribution-head"><h3 id="distributionTitle"></h3>
-            <button id="distributionClose" type="button" aria-label="Close distribution">Close</button>
-          </div>
-          <p id="distributionSummary" class="subtle"></p>
-          <div id="distributionChart" class="distribution-chart"></div>
-          <div id="exactProfileChart" class="distribution-chart" hidden></div>
-        </section>
-      </section>
-      <section class="dominance" id="pairwisePanel" aria-label="Pairwise signed-power PSI dominance" hidden>
           <div class="psi-view-controls sticky-exponent-controls" id="exponentControls">
             <label for="psiExponent" aria-hidden="true">Ψ(r)
               <select id="psiExponent" hidden aria-label="Ψ exponent or all-exponent dominance">
@@ -103,9 +90,23 @@
             </div>
             <span id="exponentMode" class="subtle" role="status"></span>
           </div>
+      <section class="compare" id="totalPanel" aria-label="Assembler order">
+        <p class="subtle" id="comparisonContext"></p>
+        <div class="plot" id="comparisonChart" aria-live="polite"></div>
+        <section class="distribution-panel" id="distributionPanel"
+                 aria-label="Selected assembler metric distribution" hidden>
+          <div class="distribution-head"><h3 id="distributionTitle"></h3>
+            <button id="distributionClose" type="button" aria-label="Close distribution">Close</button>
+          </div>
+          <p id="distributionSummary" class="subtle"></p>
+          <div id="distributionChart" class="distribution-chart"></div>
+          <div id="exactProfileChart" class="distribution-chart" hidden></div>
+        </section>
+      </section>
+      <section class="dominance" id="pairwisePanel" aria-label="Pairwise comparison evidence" hidden>
         <details class="subject-panel" id="additionalRequirements">
           <summary>Additional metrics <span id="subjectsCount" role="status">0 selected</span></summary>
-          <p class="subtle">Require strict dominance on every selected metric. Adding a metric switches the matrix to all-r verdicts.</p>
+          <p class="subtle">Require strict dominance on every selected metric. Adding a metric switches comparisons to all-r verdicts.</p>
           <div class="subject-header">
             <label for="subjectSearch">SEARCH METRICS<input id="subjectSearch" type="search" placeholder="Clips, coverage, concordance…" autocomplete="off"></label>
             <div class="subject-buttons"><button type="button" id="selectSubjects">Select all</button><button type="button" id="clearSubjects">Clear</button></div>
@@ -120,6 +121,14 @@
           <strong class="legend-yes">+</strong> row advantage · <strong class="legend-no">−</strong> column advantage · 0 tie · — unavailable
         </p>
         <div class="table-scroll" id="dominanceMatrix"></div>
+        <section id="transitivePanel" aria-label="Transitive order" hidden>
+          <div id="transitiveGraph" class="transitive-graph"></div>
+          <p id="transitiveEmpty" class="subtle" hidden>No positive comparisons establish an order.</p>
+          <details class="transitive-method"><summary>How this order is derived</summary>
+            <p>Positive pairwise comparisons are retained strongest first, unless they create a cycle. Equal-strength comparisons involved in a cycle are omitted together. For All and ∞, comparisons have equal strength. Only direct edges not implied by another path are shown. Paths express the inferred order, not additional measured distances. Missing observations and ties do not create edges. Arrow lengths do not encode values.</p>
+          </details>
+          <details id="discardedComparisons" class="transitive-method" hidden><summary>Discarded comparisons <span id="discardedCount"></span></summary><div id="discardedEdges"></div></details>
+        </section>
         <aside id="dominanceDetails" class="detail-panel" aria-live="polite"></aside>
       </section>
       <dialog id="metricInfoDialog" aria-label="Metric definition"><div class="metric-dialog-head"><button class="outline-button" id="metricInfoClose" type="button">Close</button></div><div class="metric-explanation" id="diagnosticExplanation" role="region" aria-live="polite"></div></dialog>

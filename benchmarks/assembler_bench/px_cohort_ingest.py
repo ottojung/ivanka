@@ -756,6 +756,43 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
     return adopted
 
 
+def _corrected_pilot_collision(report, item, case):
+    """A canonical rerun must not relabel an already-corrected pilot execution."""
+    from .uncovered_legacy_pilots import CORRECTION, check_correction
+    key = (case.get("cohort"), case.get("canonical_alias"), item.get("id"))
+    if key != ("synthetic", "H192", "unicycler"):
+        return False
+    old = [c for c in item.get("cases", []) if
+           (c.get("cohort"), c.get("canonical_alias")) == key[:2]]
+    if len(old) != 1:
+        return False
+    old = old[0]
+    proof = CORRECTION
+    if (old.get("score") != proof["historical_covered_score"]
+            or old.get("input_sha256") != proof["historical_input_sha256"]
+            or old.get("truth_sha256") != proof["historical_truth_sha256"]
+            or old.get("output_sha256") != proof["historical_scratch_output_sha256"]
+            or case.get("score") != proof["corrected_covered_score"]
+            or case.get("input_sha256") != proof["canonical_input_sha256"]
+            or case.get("output_sha256") != proof["covered_output_sha256"]
+            or any(case.get(k) != item.get(k) for k in
+                   ("source_commit", "adapter_commit", "image_sha256"))):
+        return False
+    matches = []
+    for run in report.get("runs", []):
+        if run.get("cohort") != "synthetic":
+            continue
+        for sample in run.get("samples", []):
+            if sample.get("alias") != "H192":
+                continue
+            published = sample.get("measurement_evidence", {}).get("unicycler", {})
+            covered = sample.get("diagnostics", {}).get("unicycler", {}).get("covered_alignment_score")
+            matches.append(run.get("alignment_revision") == "uncovered_whole_seed_max_v1"
+                           and check_correction(*key, published.get("legacy_covered_truth_correction"), covered)
+                           == old["score"])
+    return bool(matches) and all(matches)
+
+
 def ingest(report, evidence, root, real_data, registry_path=None,
            handoff_dir=None, read_metrics_manifest=None):
     """Return updated evidence and report with genuine cohort receipts joined."""
@@ -767,6 +804,22 @@ def ingest(report, evidence, root, real_data, registry_path=None,
     added = []
     assemblers = {item["id"]: item for item in result["assemblers"]}
     if registry_path and handoff_dir:
+        # Validate the separate canonical execution before excluding it from
+        # publication. The corrected historical pilot stays the public arm.
+        collision_name = "unicycler-synthetic-PX-H192"
+        collision = receipts.get(collision_name)
+        item = assemblers.get("unicycler")
+        if collision and item and any(c.get("canonical_alias") == "H192" and
+                c.get("cohort") == "synthetic" for c in item.get("cases", [])):
+            physical = _PhysicalBindings(real_data)
+            synthetic = _SyntheticBindings()
+            candidate = _case(root, collision_name, collision, item, real_data,
+                              physical, synthetic)
+            physical.verify_unchanged()
+            synthetic.verify_unchanged()
+            if candidate and _corrected_pilot_collision(report, item, candidate):
+                blocked[collision_name] = receipts.pop(collision_name)
+                logging.warning("Preserving corrected historical pilot; separate canonical receipt retained: %s", collision_name)
         incoming = []
         for name, receipt in receipts.items():
             if receipt.get("tool_id") not in assemblers:

@@ -152,7 +152,7 @@ const BenchMetricDescriptions = (() => {
   ],
   "native_read_supported_continuity_nt": [
     "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate contigs do not inflate it; local support does not prove long-range phase.",
-    "Sum of each reliable read word's longest qualifying span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
+    "Sum of each reliable read word's longest supported span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
   ],
   "native_paired_read_consistency": [
     "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-contig placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
@@ -172,7 +172,7 @@ const BenchMetricDescriptions = (() => {
   ],
   "covered_read_supported_continuity_nt": [
     "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate contigs do not inflate it; local support does not prove long-range phase.",
-    "Sum of each reliable read word's longest qualifying span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
+    "Sum of each reliable read word's longest supported span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
   ],
   "covered_paired_read_consistency": [
     "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-contig placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
@@ -192,7 +192,7 @@ const BenchMetricDescriptions = (() => {
   ],
   "uncovered_read_supported_continuity_nt": [
     "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate contigs do not inflate it; local support does not prove long-range phase.",
-    "Sum of each reliable read word's longest qualifying span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
+    "Sum of each reliable read word's longest supported span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
   ],
   "uncovered_paired_read_consistency": [
     "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-contig placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",

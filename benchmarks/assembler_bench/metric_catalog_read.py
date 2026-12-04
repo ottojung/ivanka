@@ -17,7 +17,7 @@ METRICS = (
      "Distinct assembly 31-mers present in reliable read set / distinct assembly 31-mers; unavailable for an empty denominator or no reliable words."),
     ("read_supported_continuity_nt", "read-supported continuity", "nt", "higher",
      "Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate contigs do not inflate it; local support does not prove long-range phase.",
-     "Sum of each reliable read word's longest qualifying span (zero if absent) / distinct reliable read words; unavailable if no reliable words."),
+     "Sum of each reliable read word's longest supported span (zero if absent) / distinct reliable read words; unavailable if no reliable words."),
     ("paired_read_consistency", "paired-read consistency", "fraction", "higher",
      "Share of original paired reads with at least one inward same-contig placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
      "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."),

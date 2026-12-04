@@ -11,7 +11,7 @@ from .gate_metrics import successful
 from .p0_candidate_comparison import compare_one
 from .p0_physical_evidence import (
     ROSTER, add_recovery_arguments, campaign_batches, join, recover_readback,
-    identity_failure_retry_plan, recover_identity_failures,
+    identity_failure_retry_plan, recover_identity_failures, evaluate,
 )
 
 SCHEMA = "ivanka.p0.paired-guarded-diagnostic.v1"
@@ -98,6 +98,23 @@ def review_identity_retries(rows, batches, image, commit, *, proposal,
                      "historical_cause_proven":False} for r in recovered]
 
 
+
+def gate_reports(incumbent, experiment, registry, *, paired_sha, baseline_sha,
+                 weight_sha, incumbent_identity, experiment_identity):
+    """Re-evaluate both private gates with their own seven-tool denominators."""
+    reports = {"schema":"ivanka.p0.guarded-candidate-gates.v1",
+               "paired_report_sha256":paired_sha,
+               "baseline_sha256":baseline_sha,
+               "weight_registry_sha256":weight_sha}
+    for name, rows, (image, commit) in (
+            ("incumbent", incumbent, incumbent_identity),
+            ("experiment", experiment, experiment_identity)):
+        result = evaluate(rows, weight_registry=registry)
+        reports[name] = {**result, "candidate_image":image,
+                         "candidate_source_commit":commit}
+    return reports
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("baseline", "weight-registry", "out"):
@@ -119,7 +136,11 @@ def main():
     p.add_argument("--experiment-identity-reviewer")
     p.add_argument("--experiment-identity-retry", action="append", nargs=2, default=[],
                    metavar=("BATCH", "RESULTS_SHA256"))
+    p.add_argument("--gate-out", type=Path,
+                   help="separate actual P0 evaluations of both verified candidates against frozen rivals")
     a = p.parse_args()
+    if a.gate_out is not None and (a.gate_out.exists() or a.gate_out.resolve()==a.out.resolve()):
+        p.error("gate report requires a fresh distinct output")
     if a.image == a.experiment_image or a.commit == a.experiment_commit:
         p.error("distinct candidate identities required")
     direct_pins = [[str(path.resolve()), hashlib.sha256((path/"results.jsonl").read_bytes()).hexdigest()]
@@ -178,6 +199,19 @@ def main():
         f.write("\n")
     print("P0_GUARDED_PAIRED", report["paired"], "wins", report["wins"],
           "losses", report["losses"], "ties", report["ties"])
+    if a.gate_out is not None:
+        # The paired comparison has a common scale for the two candidates.
+        # Each private gate must instead use its own original seven-tool
+        # roster and all comparable observations. Never reuse paired deltas.
+        evaluations = gate_reports(
+            incumbent, experiment, registry, paired_sha=hashlib.sha256(a.out.read_bytes()).hexdigest(),
+            baseline_sha=a.baseline_sha256, weight_sha=a.weight_registry_sha256,
+            incumbent_identity=(a.image, a.commit),
+            experiment_identity=(a.experiment_image, a.experiment_commit))
+        with a.gate_out.open("x") as f:
+            json.dump(evaluations, f, indent=2, sort_keys=True)
+            f.write("\n")
+
 
 
 if __name__ == "__main__":

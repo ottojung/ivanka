@@ -1,6 +1,6 @@
 # Ivanka (experimental development)
 
-> **Current policy (December 3, 2026 UTC):** [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md) govern current work: P0 is reopened; qualify on weighted covered alignment and complete-row peak RAM. Runtime and uncovered alignment are diagnostics. P1/P2 optimization waits for P0; synthetic calibration and ordinary PX backfill may continue. Historical release and benchmark results below are not current qualification claims.
+> **Current policy (December 4, 2026 UTC):** [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md) govern current work. The [alpha.8 source milestone](https://github.com/ottojung/ivanka/tree/v0.1.0-alpha.8) records the verified numerical P0 pass: 198 physical candidate observations, strict all-r weighted covered alignment dominance against all six frozen rivals. P1 synthetic qualification is now active; P3 comparator/RAM completeness and full production qualification remain outstanding. Ordinary PX backfill and automatic read-metric publication continue concurrently. See the [pinned numerical readback](docs/bench/p0-numerical-pass-20261204.md).
 
 Ivanka is a standalone **Rust** implementation of IVA-style abundant-k-mer
 seeding and iterative bidirectional extension. It indexes single reads and
@@ -25,7 +25,7 @@ source/image identity and exclusive-worker rules, and explicit handling of
 real I/O errors (including ENOSPC) remain. The former 32 GiB shared free
 floor is historical, not an active gate. This is a status layer over the
 [founder-ordered workplan](docs/bench/ordered-work-20261121.md), not a change
-to any frozen evidence or acceptance rule. The newest tag is
+to any frozen evidence or acceptance rule. At that historical checkpoint the newest tag was
 `v0.1.0-alpha.7` (`7dbdbaef…`, a source marker); the only published release
 remains v0.1.0-alpha.4. The physical 198-case **original-IVA gate passed**
 (`ORIGINAL_IVA_GATE_PASS`), but expanded seven-way qualification and clinical

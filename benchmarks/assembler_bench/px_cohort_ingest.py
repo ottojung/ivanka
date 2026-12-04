@@ -943,7 +943,7 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
                        separators=(",", ":")) + "\n")
         run_storage.write_bytes(staged, (
             json.dumps(merged, sort_keys=True, separators=(",", ":")) + "\n").encode())
-        assets = ["assembler-evidence.json"]
+        assets = ["assembler-evidence.json", "mapping-diagnostics.json"]
         if identity_evidence:
             if not registry_path:
                 raise ValueError("identity import needs the pinned registry")

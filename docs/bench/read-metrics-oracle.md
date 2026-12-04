@@ -158,11 +158,11 @@ No qualification rule or live scheduling policy changes.
 
 This is deliberately opt-in: first validate the entire staged site,
 then obtain review and deployment authorization. The canonical seven
-and remap have other receipt formats and still require their own
-source-binding adapters; do not claim they were measured by this PX
-collector. The generic standalone FASTA evaluator remains usable for
-scientific experiments with their outputs. The read-metric policy
-and sampling sizes are experimental, not qualification thresholds.
+and remap have other receipt formats; use the dedicated archival
+collector below rather than the PX collector. The generic standalone
+FASTA evaluator remains usable for scientific experiments. The
+read-metric policy and sampling sizes are experimental, not
+qualification thresholds.
 
 ### Initial held-out calibration (2026-12-04)
 
@@ -210,3 +210,61 @@ pair consistency .976/.998; seeded NLL 26.009/18.272 nats per pair.
 The independent attachment reproduced all ten values, preserved the
 existing case measurements, and passed the public evidence validator.
 No live publication or scheduler change was made.
+
+
+### Original-seven and remap archival collection
+
+Use `benchmarks.assembler_bench.read_metrics_core` to collect a single
+historical successful arm. It validates the original image/runner and
+cohort manifests, actual read-pair hashes, selected original or reviewed
+retry receipt, and exact table bytes. Original synthetic execution
+evidence must match the pinned original result matrix. Remap requires
+the canonical attempt directory, matching receipt and plan, frozen
+MiCall image/source, and original-input binding. Legacy remap receipts
+outside that directory are not accepted.
+
+Covered evidence is execution-pinned. Physical uncovered evidence is
+also execution-pinned when the exact recorded table survives. A retained
+synthetic/remap sibling table without a terminal execution pin can only
+be measured from the separately verified uncovered readback registry.
+Its provenance is explicitly `retained_sibling_snapshot`, never
+`execution_pinned`. Native assemblies without execution-pinned FASTA
+are unavailable. No source or receipt is rewritten.
+
+Both the collector and registry builder accept these common arguments
+(see their `--help` for the complete contract):
+
+    --real-root REAL_ARCHIVE --real-data ORIGINAL_REAL_DATA
+    --real-runner FROZEN_REAL_RUNNER --retries REAL_RETRY_ARCHIVE
+    --synthetic-root SYNTHETIC_ARCHIVE --synthetic-data ORIGINAL_SYNTHETIC_DATA
+    --synthetic-runner FROZEN_SYNTHETIC_RUNNER --images IMAGE_MANIFEST
+    --attestation IMAGE_ATTESTATION --physical-witness PHYSICAL_WITNESS
+    --physical-attestation PHYSICAL_ATTESTATION
+    --uncovered-registry ORIGINAL_READBACK --uncovered-sha256 ORIGINAL_SHA256
+    --remap-root REMAP_ARCHIVE --extended-registry REMAP_READBACK
+    --extended-sha256 REMAP_SHA256
+
+Collect with `--alias H006 --tool ivanka --out NEW_SIDECAR`. Then run
+`benchmarks.assembler_bench.read_metrics_archive_publication` with the
+same common arguments, one or more `--sidecar SIDECAR` arguments and
+`--out NEW_REGISTRY`. The registry builder independently recomputes
+every sidecar at the default policy. It prints the registry's SHA-256.
+Keep sidecars and registry outside the original benchmark roots.
+
+The current publisher accepts the opt-in
+`--verified-archive-read-metrics-registry` and
+`--verified-archive-read-metrics-sha256` flags, and separately
+`--archive-read-metrics-extended-registry` and
+`--archive-read-metrics-extended-sha256` for a pinned historical remap
+readback. It rebinds sources before applying the registry; all previously
+published metric values and proofs must survive unchanged. It checks
+both source-cohort and combined views. The PX publisher also replaces
+the validated mapping catalogue when its schema changes, including
+when no new benchmark score was added.
+
+The bounded pilot covered 18 actual retained arms: seven H006, eight
+H138, and three R001, spanning all seven original assemblers and MiCall
+remap. All 18 sidecars were independently reproduced, and an isolated
+full website snapshot passed all eight validation groups with the
+original scores, timings, and failures unchanged. No live publication,
+qualification rule, or benchmark scheduling change was made.

@@ -191,6 +191,9 @@ def validate_publication(report, evidence):
                 if migrated:
                     from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS
                     arm = {k: v for k, v in arm.items() if k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS}
+                from .read_metrics_archive_publication import KEY as ARCHIVE_KEY, METRICS as READ_KEYS
+                if tool in sample.get(ARCHIVE_KEY, {}):
+                    arm = {k:v for k,v in arm.items() if k not in READ_KEYS}
                 if diag and arm != diag:
                     raise ValueError("published diagnostics differ from case evidence")
     return checked

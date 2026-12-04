@@ -3,7 +3,8 @@
 A proven-exited non-leader in a foreign pilot caused a measurement failure.
 The own pilot's unsupported-lease observation must lie strictly inside its
 matching stop-retirement/release window. This is correlation, not direct
-evidence that readiness was withdrawn. Never authorizes recovery or launch.
+evidence that readiness was withdrawn. Proposals never authorize recovery or launch.
+An explicit pinned operator review may separately admit a verified retry.
 """
 import argparse
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 from benchmarks.fail_closed_guard import lease, teardown, watchdog
 from .p0_watchdog_collateral import closed_pilot, event_digest, MAX_CLOSE_LAG_SECONDS
 from .p0_physical_evidence import batch_rows, read_json
+from .gate_metrics import successful
 from .p1_full464_controller import sha256
 
 SCHEMA = "ivanka.p0.exited-member-incident-proposal.v1"
@@ -135,6 +137,56 @@ def propose(batch, image, commit, snapshot, lease_sha, watchdog_sha):
                             "case_sha256": sha256(path), "batch": str(batch.resolve()),
                             **proof}] if proof else []),
             "qualification_claim": False}
+
+
+def recover_reviewed(rows, batches, image, commit, *, incident, incident_sha,
+                     snapshot, lease_sha, watchdog_sha, reviewer, retry,
+                     scorer=None):
+    """Reproduce the exact proposal and admit only a successful fresh-CID retry."""
+    from .p1_physical_score import score_final_max
+    scorer = scorer or score_final_max
+    incident = Path(incident)
+    if (not isinstance(reviewer, str) or not reviewer.strip()
+            or incident.resolve() != incident or sha256(incident) != incident_sha):
+        raise ValueError("explicit pinned exited-member review required")
+    declared = read_json(incident)
+    proposals = declared.get("proposals")
+    if not isinstance(proposals, list) or len(proposals) != 1:
+        raise ValueError("review requires one exact incident proposal")
+    original = Path(proposals[0]["batch"])
+    if original not in {Path(b).resolve() for b in batches}:
+        raise ValueError("incident not in original roster")
+    actual = propose(original, image, commit, snapshot, lease_sha, watchdog_sha)
+    if actual != declared or sha256(incident) != incident_sha:
+        raise ValueError("exited-member incident reproduction differs")
+    proof = actual["proposals"][0]
+    batch, pin = Path(retry[0]), retry[1]
+    if batch.resolve() != batch or sha256(batch / "results.jsonl") != pin:
+        raise ValueError("exited-member retry ledger differs")
+    new = list(batch_rows(batch, image, commit, scorer=scorer))
+    old = list(batch_rows(original, image, commit, scorer=scorer))
+    index = {r["id"]: r for r in rows}
+    if len(index) != len(rows) or len(new) != 1 or len(old) != 1:
+        raise ValueError("retry requires unique singleton case")
+    alias, fingerprint, arm = new[0]
+    row = index.get(alias)
+    if (row is None or alias != proof["alias"]
+            or fingerprint != proof["input_sha256"] or fingerprint != row["input_sha256"]
+            or old[0] != (alias, fingerprint, row["results"]["ivanka"])
+            or not successful(arm)):
+        raise ValueError("retry is not successful same-input recovery")
+    case = batch / ("physical-canary-" + alias) / "case.json"
+    cid = read_json(case)["guard"]["teardown"]["cid"]
+    if cid == proof["own_cid"] or cid == proof["foreign_cid"]:
+        raise ValueError("retry reused incident container")
+    if sha256(batch / "results.jsonl") != pin:
+        raise ValueError("retry ledger changed during verification")
+    index[alias] = {**row, "results": {**row["results"], "ivanka": arm}}
+    audit = {**proof, "reviewer": reviewer, "incident_sha256": incident_sha,
+             "retry_batch": str(batch), "retry_ledger_sha256": pin,
+             "retry_case_sha256": sha256(case), "retry_cid": cid,
+             "reviewed_recovery_accepted": True}
+    return [index[k] for k in sorted(index)], [audit]
 
 
 def main():

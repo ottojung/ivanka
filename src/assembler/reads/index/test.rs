@@ -1,4 +1,5 @@
 mod generator;
+mod order;
 use super::{build_index, encode, HashMap, INDEX_STEP, K};
 
 #[test]

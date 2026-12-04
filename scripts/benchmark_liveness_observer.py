@@ -26,6 +26,46 @@ def latest(lines, prefix):
                  if line.startswith(prefix)), None)
 
 
+def publication_observation(lines):
+    """Pair markers in order; never attach old counts to a newer snapshot."""
+    pending = None
+    complete = None
+    raw_report = None
+    attach_report = False
+    for line in lines:
+        if line.startswith("VERIFIED_BENCHMARK_DATA_BRANCH "):
+            pending = line.split(" ", 1)[1].strip()
+            attach_report = False
+        elif line.startswith("NEUTRAL_DATA_BRANCH_VERIFIED "):
+            if pending and re.fullmatch(r"[0-9a-f]{40}", pending):
+                complete = {
+                    "reported_verified_sha": pending,
+                    "reported_verified_utc": line.split(" ", 1)[1].strip(),
+                }
+                raw_report = None
+                attach_report = True
+            else:
+                attach_report = False
+            pending = None
+        elif line.startswith("READ_METRICS_PUBLICATION_PROGRESS ") and attach_report:
+            raw_report = line.split(" ", 1)[1]
+    if not complete or not complete["reported_verified_utc"]:
+        raise ValueError("publication marker unavailable")
+    if raw_report is not None:
+        report = json.loads(raw_report)
+        counts = {}
+        for kind in ("archive", "px"):
+            row = report[kind]
+            names = ("successful", "covered_measured", "uncovered_measured", "unbound")
+            if any(type(row.get(name)) is not int or row[name] < 0 for name in names):
+                raise ValueError("invalid published metric counts")
+            if any(row[name] > row["successful"] for name in names[1:]):
+                raise ValueError("published metric counts exceed successful arms")
+            counts[kind] = {name: row[name] for name in names}
+        complete["reported_metric_coverage"] = counts
+    return complete
+
+
 def collect(index, publisher, worker, previous, now):
     observations = {}
     errors = []
@@ -44,18 +84,26 @@ def collect(index, publisher, worker, previous, now):
     except (OSError, ValueError, KeyError) as exc:
         errors.append(f"receipt_index: {type(exc).__name__}")
     try:
-        lines = tail(publisher)
-        sha = latest(lines, "VERIFIED_BENCHMARK_DATA_BRANCH ")
-        timestamp = latest(lines, "NEUTRAL_DATA_BRANCH_VERIFIED ")
-        if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha) or not timestamp:
-            raise ValueError("publication marker unavailable")
+        current = publication_observation(tail(publisher))
         prior = previous.get("publication", {})
-        observations["publication"] = {
-            "reported_verified_sha": sha, "reported_verified_utc": timestamp,
-            "last_change_epoch": prior.get("last_change_epoch", now)
-            if prior.get("reported_verified_sha") == sha else now,
-        }
-    except (OSError, ValueError) as exc:
+        current["last_change_epoch"] = (
+            prior.get("last_change_epoch", now)
+            if prior.get("reported_verified_sha") == current["reported_verified_sha"] else now
+        )
+        coverage = current.get("reported_metric_coverage")
+        if coverage is not None:
+            measured = tuple(coverage[k][stage] for k in ("archive", "px")
+                             for stage in ("covered_measured", "uncovered_measured"))
+            prior_coverage = prior.get("reported_metric_coverage", {})
+            old_measured = tuple(prior_coverage.get(k, {}).get(stage)
+                                 for k in ("archive", "px")
+                                 for stage in ("covered_measured", "uncovered_measured"))
+            current["metric_coverage_last_change_epoch"] = (
+                prior.get("metric_coverage_last_change_epoch", now)
+                if measured == old_measured else now
+            )
+        observations["publication"] = current
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
     try:
         report = latest(tail(worker), "READ_METRICS_QUEUE_PROGRESS ")
@@ -86,6 +134,13 @@ def collect(index, publisher, worker, previous, now):
             continue
         if age >= limit:
             warnings.append(kind + "_no_observed_progress")
+    publication = observations.get("publication", {})
+    metrics = observations.get("metrics", {})
+    if "metric_coverage_last_change_epoch" in publication:
+        age = max(0, now - publication["metric_coverage_last_change_epoch"])
+        publication["metric_coverage_unchanged_seconds"] = age
+        if metrics.get("cached_awaiting_publication", 0) and age >= PUBLICATION_STALE:
+            warnings.append("metric_coverage_no_observed_progress")
     return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
             "qualification_claim": False}
 

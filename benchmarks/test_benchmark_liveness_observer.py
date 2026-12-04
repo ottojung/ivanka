@@ -33,6 +33,48 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(final["px"]["observed_index_entries"], 2)
             self.assertFalse(final["qualification_claim"])
 
+    def test_metric_coverage_tracks_completed_publication(self):
+        def report(measured):
+            return "READ_METRICS_PUBLICATION_PROGRESS " + json.dumps({
+                k: {"successful": 9, "covered_measured": measured,
+                    "uncovered_measured": measured, "unbound": 0}
+                for k in ("archive", "px")})
+        a = "VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+        b = "VERIFIED_BENCHMARK_DATA_BRANCH " + "b" * 40
+        done = "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z"
+        old = observer.publication_observation([a, done, report(7), b])
+        self.assertEqual(old["reported_verified_sha"], "a" * 40)
+        self.assertEqual(old["reported_metric_coverage"]["px"]["covered_measured"], 7)
+        new = observer.publication_observation([a, done, report(7), b, done])
+        self.assertEqual(new["reported_verified_sha"], "b" * 40)
+        self.assertNotIn("reported_metric_coverage", new)
+        new = observer.publication_observation([a, done, report(7), b, done, report(8)])
+        self.assertEqual(new["reported_metric_coverage"]["px"]["covered_measured"], 8)
+
+    def test_advancing_snapshots_with_stalled_metric_coverage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {}}))
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 1, "pending_compute": 0, "cached_awaiting_publication": 1}\n')
+            def publish(sha, measured):
+                report = {k: {"successful": 9, "covered_measured": measured,
+                              "uncovered_measured": measured, "unbound": 0}
+                          for k in ("archive", "px")}
+                publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + sha * 40
+                                     + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n"
+                                     + "READ_METRICS_PUBLICATION_PROGRESS "
+                                     + json.dumps(report) + "\n")
+            publish("a", 7)
+            first = observer.collect(index, publisher, worker, {}, 0)
+            publish("b", 7)
+            second = observer.collect(index, publisher, worker, first, 2701)
+            self.assertIn("metric_coverage_no_observed_progress", second["warnings"])
+            self.assertNotIn("publication_no_observed_progress", second["warnings"])
+            publish("c", 8)
+            third = observer.collect(index, publisher, worker, second, 2702)
+            self.assertNotIn("metric_coverage_no_observed_progress", third["warnings"])
+
     def test_missing_sources_not_claimed_healthy(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing"

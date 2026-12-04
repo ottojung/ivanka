@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from benchmarks.assembler_bench import read_metrics_cache as c
 from benchmarks.assembler_bench import read_metrics_worker as w
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
@@ -60,7 +60,11 @@ class MetricCacheTests(unittest.TestCase):
         run_storage.write_bytes(site,json.dumps(report).encode())
         (site/"data/assembler-evidence.json").write_text(json.dumps(
             {"assemblers":[{"id":"minia","cases":[case]}]}))
-        jobs=c.jobs_from_site(site)
+        progress={}
+        jobs=c.jobs_from_site(site,progress=progress)
+        self.assertEqual(progress, {
+            "archive":dict(successful=1,covered_measured=0,uncovered_measured=0,unbound=0),
+            "px":dict(successful=1,covered_measured=0,uncovered_measured=0,unbound=0)})
         self.assertEqual({j["tool"] for j in jobs},{"ivanka","minia"})
         self.assertEqual(next(j for j in jobs if j["tool"]=="ivanka")["covered_score"],4)
         self.cache.queue(jobs)
@@ -68,12 +72,47 @@ class MetricCacheTests(unittest.TestCase):
         self.assertEqual(w.grouped(self.cache,set()),[jobs])
         with self.assertRaises(ValueError):
             self.cache.queue(jobs+jobs)
-        row[archive.KEY]={"ivanka":self.proof}
-        case[px.KEY]={"verified":True}
+        proof={"stages":{"covered":{"status":"measured"},
+                         "uncovered":{"status":"measured"}}}
+        row[archive.KEY]={"ivanka":proof}
+        case[px.KEY]=proof
         run_storage.write_bytes(site,json.dumps(report).encode())
         (site/"data/assembler-evidence.json").write_text(json.dumps(
             {"assemblers":[{"id":"minia","cases":[case]}]}))
-        self.assertEqual(c.jobs_from_site(site),[])
+        self.assertEqual(c.jobs_from_site(site,progress=progress),[])
+        for kind in c.KINDS:
+            self.assertEqual(progress[kind]["covered_measured"],1)
+            self.assertEqual(progress[kind]["uncovered_measured"],1)
+
+    def test_queue_replacement_wakes_worker_without_early_retry(self):
+        self.assertIsNone(self.cache.queue_revision())
+        job={**self.src,"kind":"archive","token":self.name}
+        self.cache.queue([])
+        original=self.cache.queue_revision()
+        self.cache.queue([job])
+        self.assertNotEqual(self.cache.queue_revision(),original)
+        with patch.object(w.time,"sleep") as sleep:
+            w.wait_for_queue(self.cache,original,100)
+            sleep.assert_not_called()
+        self.assertEqual(w.grouped(self.cache,{self.name}),[])
+        self.assertEqual(w.queue_progress(self.cache,[job]),
+                         dict(queued=1,pending_compute=1,cached_awaiting_publication=0))
+        self.cache.put("archive",self.proof)
+        self.assertEqual(w.queue_progress(self.cache,[job]),
+                         dict(queued=1,pending_compute=0,cached_awaiting_publication=1))
+
+    def test_idle_poll_has_bounded_retry_deadline(self):
+        self.cache.queue([])
+        revision=self.cache.queue_revision()
+        with patch.object(w.time,"monotonic",side_effect=[0,10,15]), \
+                patch.object(w.time,"sleep") as sleep:
+            w.wait_for_queue(self.cache,revision,15)
+            self.assertEqual([a.args[0] for a in sleep.call_args_list],[10,5])
+
+    def test_queue_revision_rejects_symlink(self):
+        (self.cache.root/"queue.json").symlink_to(self.root/"missing")
+        with self.assertRaisesRegex(ValueError,"unsafe metric queue"):
+            self.cache.queue_revision()
 
     def test_archive_requires_two_equal_computations(self):
         archive_mock=Mock()

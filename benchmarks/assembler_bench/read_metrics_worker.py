@@ -5,6 +5,7 @@ is mandatory before committing a proof to the durable private cache.
 """
 import argparse
 from collections import defaultdict
+import json
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 import time
@@ -145,6 +146,25 @@ def grouped(cache,attempted):
     return list(groups.values())
 
 
+QUEUE_POLL_SECONDS = 10
+RETRY_SECONDS = 300
+
+
+def wait_for_queue(cache,revision,retry_at):
+    """Wake on a queue replacement without retrying unavailable arms early."""
+    while cache.queue_revision()==revision:
+        remaining=retry_at-time.monotonic()
+        if remaining<=0:
+            return
+        time.sleep(min(QUEUE_POLL_SECONDS,remaining))
+
+
+def queue_progress(cache,jobs):
+    pending=sum(cache.needs_measurement(job) for job in jobs)
+    return dict(queued=len(jobs),pending_compute=pending,
+                cached_awaiting_publication=len(jobs)-pending)
+
+
 def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False,limit=None,versions_dir=None):
     require(1<=workers<=4,"read metric workers must be bounded")
     require(bool(sibling_path)==bool(sibling_pin),"sibling registry requires path and digest")
@@ -153,17 +173,23 @@ def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False
         if isinstance(p,Path) and p.is_dir():
             require(not cache.root.is_relative_to(p.resolve()),"cache must be outside source roots")
     attempted=set()
+    retry_at=time.monotonic()+RETRY_SECONDS
     completed=0
     with ProcessPoolExecutor(max_workers=workers,initializer=initialize,
             initargs=(options,cache.root,px_root,sibling_path,sibling_pin,versions_dir)) as pool:
         while True:
+            if time.monotonic()>=retry_at:
+                attempted.clear()
+                retry_at=time.monotonic()+RETRY_SECONDS
+            revision=cache.queue_revision()
             groups=grouped(cache,attempted)
             if not groups:
                 print("READ_METRICS_QUEUE_IDLE",len(attempted),flush=True)
+                print("READ_METRICS_QUEUE_PROGRESS",
+                      json.dumps(queue_progress(cache,cache.jobs()),sort_keys=True),flush=True)
                 if once:
                     return
-                time.sleep(300)
-                attempted.clear()
+                wait_for_queue(cache,revision,retry_at)
                 continue
             batch=groups[:workers]
             if limit is not None:
@@ -197,9 +223,13 @@ def main():
     worker.add_argument("--limit",type=int)
     a=vars(p.parse_args())
     if a.pop("action")=="schedule":
-        jobs=jobs_from_site(a["site"])
-        Cache(a["cache"]).queue(jobs)
+        progress={}
+        jobs=jobs_from_site(a["site"],progress=progress)
+        cache=Cache(a["cache"])
+        cache.queue(jobs)
         print("READ_METRICS_SCHEDULED",len(jobs),flush=True)
+        print("READ_METRICS_PUBLICATION_PROGRESS",
+              json.dumps({**progress,**queue_progress(cache,jobs)},sort_keys=True),flush=True)
     else:
         keys=("cache","px_root","sibling_registry","sibling_sha256","workers","once","limit")
         cache,root,sibling,pin,workers,once,limit=(a.pop(k) for k in keys)

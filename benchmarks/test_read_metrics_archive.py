@@ -5,7 +5,7 @@ from pathlib import Path
 import random
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from benchmarks.read_metrics_oracle import Config, rc
 from benchmarks.assembler_bench import read_metrics_core as core
@@ -175,7 +175,7 @@ class ArchivedReadMetricTests(unittest.TestCase):
 
     def test_build_recomputes_and_registry_rebinds(self):
         source=Mock()
-        source.collect.return_value=self.report
+        source.collect_many.return_value={"ivanka":self.report}
         result=pub.build(source,[self.report])
         self.assertEqual(result["entries"]["real:R001:ivanka"],self.proof)
         bad=deepcopy(self.report)
@@ -210,6 +210,85 @@ class ArchivedReadMetricTests(unittest.TestCase):
                                 self.uncovered,core.sha(self.uncovered),"execution_pinned")
         self.assertEqual(stages["uncovered"]["status"],"measured")
         self.assertEqual(stages["uncovered"]["report"]["values"]["read_kmer_recall"],0)
+
+    def test_batch_shares_sample_and_rebinds_all_sources(self):
+        archive = object.__new__(core.CoreArchive)
+        archive.images = {"ivanka": "a"*64, "iva": "e"*64}
+        archive.global_pins = self.pins
+        archive._global_pins = Mock(return_value=self.pins)
+        def bound(alias, tool):
+            source = {**self.source, "tool": tool,
+                      "image_sha256": archive.images[tool]}
+            return (source, self.archive, self.reads, self.covered,
+                    self.uncovered, self.uncovered_pin, "execution_pinned")
+        archive.sources = Mock(side_effect=bound)
+        # Compare the exact reports, not just public scalar scores.
+        single = {tool: archive.collect("R001", tool) for tool in archive.images}
+        with patch.object(core.oracle, "original_pair_sample",
+                          wraps=core.oracle.original_pair_sample) as sample:
+            batch = archive.collect_many("R001", list(archive.images))
+            self.assertEqual(sample.call_count, 1)
+        self.assertEqual(batch, single)
+        self.assertEqual(archive.sources.call_count, 8)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            archive.collect_many("R001", ["iva", "iva"])
+        with self.assertRaisesRegex(ValueError, "empty"):
+            archive.collect_many("R001", [])
+
+        def wrong_input(alias, tool):
+            result = list(bound(alias, tool))
+            if tool == "iva":
+                result[0] = {**result[0], "reads": {"R1":"f"*64,"R2":"e"*64}}
+            return tuple(result)
+        archive.sources.side_effect = wrong_input
+        with patch.object(core.oracle, "original_pair_sample") as sample:
+            with self.assertRaisesRegex(ValueError, "exact original input"):
+                archive.collect_many("R001", ["ivanka","iva"])
+            sample.assert_not_called()
+
+        def drift(alias, tool):
+            result = bound(alias, tool)
+            if tool == "iva" and archive.sources.call_count >= 4:
+                result = ({**result[0],"receipt_file_sha256":"f"*64}, *result[1:])
+            return result
+        archive.sources.reset_mock()
+        archive.sources.side_effect = drift
+        with self.assertRaisesRegex(ValueError, "changed during grouped"):
+            archive.collect_many("R001", ["ivanka","iva"])
+
+    def test_registry_groups_recomputation_by_original_case(self):
+        archive = Mock()
+        other = deepcopy(self.report)
+        other["source"]["tool"] = "iva"
+        other["source"]["image_sha256"] = "e"*64
+        archive.collect_many.return_value = {"ivanka":self.report, "iva":other}
+        result = pub.build(archive, [other, self.report])
+        archive.collect_many.assert_called_once_with("R001", ["iva","ivanka"])
+        self.assertEqual(set(result["entries"]), {"real:R001:iva","real:R001:ivanka"})
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            pub.build(archive, [self.report, self.report])
+
+    def test_batch_container_roster_is_exact(self):
+        path = self.root/"batch.json"
+        other = deepcopy(self.report)
+        other["source"]["tool"] = "iva"
+        batch = {"schema":core.BATCH_SCHEMA,"alias":"R001",
+                 "tools":["ivanka","iva"],"reports":[self.report,other]}
+        path.write_text(json.dumps(batch))
+        self.assertEqual(pub.read_reports(path),[self.report,other])
+        for mutate in (
+                lambda d:d["tools"].reverse(),
+                lambda d:d["tools"].append("iva"),
+                lambda d:d.update(alias="R002"),
+                lambda d:d["reports"].pop(),
+                lambda d:d["reports"][0].update(schema="unrecognized")):
+            bad = deepcopy(batch)
+            mutate(bad)
+            path.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                pub.read_reports(path)
+        path.write_text(json.dumps(self.report))
+        self.assertEqual(pub.read_reports(path),[self.report])
 
 
 if __name__=="__main__":

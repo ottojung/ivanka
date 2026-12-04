@@ -286,18 +286,26 @@ def verify_sources(proof,archive):
         require(uncovered is None,"archive uncovered availability changed")
 
 
-def build(archive,reports):
-    entries={}
+def build(archive, reports):
+    entries = {}
+    groups = {}
+    seen = set()
     for report in reports:
-        source=report["source"]
-        fresh=archive.collect(source["alias"],source["tool"])
-        require(canonical(fresh)==canonical(report),"archive sidecar differs from independent readback")
-        proof=make_proof(fresh)
-        token=identity(source)
-        require(token not in entries,"duplicate archive sidecar")
-        entries[token]=proof
-    require(bool(entries),"empty archive metric registry")
-    return {"schema":SCHEMA,"entries":entries}
+        source = report["source"]
+        token = identity(source)
+        require(token not in seen, "duplicate archive sidecar")
+        seen.add(token)
+        groups.setdefault((source["cohort"], source["alias"]), {})[source["tool"]] = report
+    for (_, alias), expected in sorted(groups.items()):
+        fresh = archive.collect_many(alias, sorted(expected))
+        require(set(fresh) == set(expected), "archive recomputation roster differs")
+        for tool, report in expected.items():
+            require(canonical(fresh[tool]) == canonical(report),
+                    "archive sidecar differs from independent readback")
+            proof = make_proof(fresh[tool])
+            entries[identity(proof["source"])] = proof
+    require(bool(entries), "empty archive metric registry")
+    return {"schema": SCHEMA, "entries": entries}
 
 
 class Registry:
@@ -359,6 +367,27 @@ class Registry:
         return len(seen)
 
 
+def read_reports(path):
+    """Expand a single-arm report or an explicitly roster-bound batch."""
+    document = json.loads(Path(path).read_bytes())
+    if document.get("schema") == core.SCHEMA:
+        return [document]
+    require(document.get("schema") == core.BATCH_SCHEMA
+            and set(document) == {"schema", "alias", "tools", "reports"},
+            "invalid archive sidecar batch")
+    tools, reports = document["tools"], document["reports"]
+    require(isinstance(tools, list) and isinstance(reports, list)
+            and bool(tools) and all(isinstance(t, str) and t for t in tools)
+            and len(tools) == len(set(tools)) == len(reports),
+            "invalid archive sidecar batch roster")
+    require(all(r.get("schema") == core.SCHEMA
+                and r["source"]["alias"] == document["alias"]
+                and r["source"]["tool"] == t
+                for t,r in zip(tools,reports,strict=True)),
+            "archive batch member identity differs")
+    return reports
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     core.arguments(parser)
@@ -371,7 +400,7 @@ def main():
                  archive.synthetic_data,archive.retries,archive.remap_root):
         if root and out.resolve().is_relative_to(root):
             raise ValueError("registry must be outside original roots")
-    document=build(archive,[json.loads(p.read_text()) for p in paths])
+    document=build(archive,[r for p in paths for r in read_reports(p)])
     with out.open("x") as stream:
         stream.write(canonical(document).decode()+"\n")
     print("ARCHIVE_READ_METRICS_REGISTRY",len(document["entries"]),core.sha(out))

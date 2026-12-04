@@ -22,7 +22,7 @@ const BenchRanks = (() => {
     return {label:historical?"Historical covered alignment (MiCall)":
       key==="covered_alignment_score"?"Covered alignment (MiCall)":finalLabel,
       unit:x.unit,stage:x.stage,category:taxonomy.category[key],competitive:!taxonomy.context.has(key),direction:x.direction||x.suggested_direction||"unspecified",
-      description:copy?.[0]||x.description,denominator:copy?.[1]||x.denominator};
+      description:copy?.[0]||x.description,denominator:copy?.[1]||x.denominator,method:copy?.[2]||null};
   }
   function measurements(run,snapshot,key,tool) {
     if (!isCore(key)) {

@@ -1,6 +1,6 @@
 """Reference-independent original-read diagnostic catalogue, by exact output stage."""
+LEGACY_NATIVE = ("native", "Native assembly", "Native assembly FASTA")
 STAGES = (
-    ("native", "Native assembly", "Native assembly FASTA"),
     ("covered", "Covered final", "MiCall whole-seed MAX at 100×"),
     ("uncovered", "Uncovered final", "MiCall whole-seed MAX at 1×"),
 )
@@ -26,12 +26,38 @@ PREFIX = ("Common deterministic sample of at most 1,000 original pairs, with exa
           "terminal standard-adapter prefixes of at least 12 nt removed. Experimental. ")
 
 
-def catalog():
-    return {stage+"_"+key:(title+" "+label,unit)
-            for stage,title,_ in STAGES for key,label,unit,*_ in METRICS}
+def catalog(*, legacy=False):
+    if legacy:
+        return {stage+"_"+key:(title+" "+label,unit)
+                for stage,title,_ in (LEGACY_NATIVE,*STAGES)
+                for key,label,unit,*_ in METRICS}
+    names = {
+        "seeded_mean_pair_nll_upper_bound":"Negative log likelihood upper bound",
+        "read_kmer_recall":"K-mer recall",
+        "read_kmer_precision":"K-mer precision",
+        "read_supported_continuity_nt":"Read-supported continuity",
+        "paired_read_consistency":"Paired-read consistency",
+    }
+    return {stage+"_"+key:(names[key]+" ("+stage+")",unit)
+            for stage,_,_ in STAGES for key,_,unit,*_ in METRICS}
 
 
-def explanations():
-    return {stage+"_"+key:(PREFIX+description,denominator,scope,direction)
+def explanations(*, legacy=False):
+    if legacy:
+        return {stage+"_"+key:(PREFIX+description,denominator,scope,direction)
+                for stage,_,scope in (LEGACY_NATIVE,*STAGES)
+                for key,_,_,direction,description,denominator in METRICS}
+    def consensus(text):
+        return (text.replace("uniform contig,","uniform consensus sequence,")
+                .replace("candidate sequences","final consensus sequences")
+                .replace("assembly 31-mers","consensus 31-mers")
+                .replace("in assembly","in the final consensuses")
+                .replace("other contigs","other consensus sequences")
+                .replace("duplicate contigs","duplicate consensus sequences")
+                .replace("same-contig placement","same-consensus placement"))
+    return {stage+"_"+key:(
+                "Calculated on all final whole-seed MAX MiCall consensus sequences at "
+                +("100× minimum coverage. " if stage=="covered" else "1× minimum coverage. ")
+                +PREFIX+consensus(description),consensus(denominator),scope,direction)
             for stage,_,scope in STAGES
             for key,_,_,direction,description,denominator in METRICS}

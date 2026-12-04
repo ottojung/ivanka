@@ -138,64 +138,44 @@ const BenchMetricDescriptions = (() => {
   }
   for (const [key,value] of Object.entries(k)) entries["kernel_"+key]=value;
   Object.assign(entries, {
-  "native_seeded_mean_pair_nll_upper_bound": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean negative log probability in a uniform contig, fragment and strand mixture with Phred substitution errors and a 1% noise component. Seed-based summation omits some possible placements, so this is an upper bound rather than the exact likelihood. No fitted abundance or indel model.",
-    "Sum of seeded negative log likelihoods / all sampled original pairs; unavailable if the placement budget is exceeded."
-  ],
-  "native_read_kmer_recall": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of reliable distinct canonical 31-mers in sampled original reads present in the candidate sequences. Reliable means Q15 throughout and observed in at least three original read pairs.",
-    "Distinct reliable read 31-mers also in assembly / distinct reliable read 31-mers; unavailable if no reliable words."
-  ],
-  "native_read_kmer_precision": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical assembly 31-mers supported by reliable sampled read 31-mers. Low coverage can make correct sequence appear unsupported.",
-    "Distinct assembly 31-mers present in reliable read set / distinct assembly 31-mers; unavailable for an empty denominator or no reliable words."
-  ],
-  "native_read_supported_continuity_nt": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate contigs do not inflate it; local support does not prove long-range phase.",
-    "Sum of each reliable read word's longest supported span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
-  ],
-  "native_paired_read_consistency": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-contig placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
-    "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."
-  ],
   "covered_seeded_mean_pair_nll_upper_bound": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean negative log probability in a uniform contig, fragment and strand mixture with Phred substitution errors and a 1% noise component. Seed-based summation omits some possible placements, so this is an upper bound rather than the exact likelihood. No fitted abundance or indel model.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean negative log probability in a uniform consensus sequence, fragment and strand mixture with Phred substitution errors and a 1% noise component. Seed-based summation omits some possible placements, so this is an upper bound rather than the exact likelihood. No fitted abundance or indel model.",
     "Sum of seeded negative log likelihoods / all sampled original pairs; unavailable if the placement budget is exceeded."
   ],
   "covered_read_kmer_recall": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of reliable distinct canonical 31-mers in sampled original reads present in the candidate sequences. Reliable means Q15 throughout and observed in at least three original read pairs.",
-    "Distinct reliable read 31-mers also in assembly / distinct reliable read 31-mers; unavailable if no reliable words."
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of reliable distinct canonical 31-mers in sampled original reads present in the final consensus sequences. Reliable means Q15 throughout and observed in at least three original read pairs.",
+    "Distinct reliable read 31-mers also in the final consensuses / distinct reliable read 31-mers; unavailable if no reliable words."
   ],
   "covered_read_kmer_precision": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical assembly 31-mers supported by reliable sampled read 31-mers. Low coverage can make correct sequence appear unsupported.",
-    "Distinct assembly 31-mers present in reliable read set / distinct assembly 31-mers; unavailable for an empty denominator or no reliable words."
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical consensus 31-mers supported by reliable sampled read 31-mers. Low coverage can make correct sequence appear unsupported.",
+    "Distinct consensus 31-mers present in reliable read set / distinct consensus 31-mers; unavailable for an empty denominator or no reliable words."
   ],
   "covered_read_supported_continuity_nt": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate contigs do not inflate it; local support does not prove long-range phase.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate consensus sequences do not inflate it; local support does not prove long-range phase.",
     "Sum of each reliable read word's longest supported span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
   ],
   "covered_paired_read_consistency": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-contig placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-consensus placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
     "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."
   ],
   "uncovered_seeded_mean_pair_nll_upper_bound": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean negative log probability in a uniform contig, fragment and strand mixture with Phred substitution errors and a 1% noise component. Seed-based summation omits some possible placements, so this is an upper bound rather than the exact likelihood. No fitted abundance or indel model.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean negative log probability in a uniform consensus sequence, fragment and strand mixture with Phred substitution errors and a 1% noise component. Seed-based summation omits some possible placements, so this is an upper bound rather than the exact likelihood. No fitted abundance or indel model.",
     "Sum of seeded negative log likelihoods / all sampled original pairs; unavailable if the placement budget is exceeded."
   ],
   "uncovered_read_kmer_recall": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of reliable distinct canonical 31-mers in sampled original reads present in the candidate sequences. Reliable means Q15 throughout and observed in at least three original read pairs.",
-    "Distinct reliable read 31-mers also in assembly / distinct reliable read 31-mers; unavailable if no reliable words."
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of reliable distinct canonical 31-mers in sampled original reads present in the final consensus sequences. Reliable means Q15 throughout and observed in at least three original read pairs.",
+    "Distinct reliable read 31-mers also in the final consensuses / distinct reliable read 31-mers; unavailable if no reliable words."
   ],
   "uncovered_read_kmer_precision": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical assembly 31-mers supported by reliable sampled read 31-mers. Low coverage can make correct sequence appear unsupported.",
-    "Distinct assembly 31-mers present in reliable read set / distinct assembly 31-mers; unavailable for an empty denominator or no reliable words."
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical consensus 31-mers supported by reliable sampled read 31-mers. Low coverage can make correct sequence appear unsupported.",
+    "Distinct consensus 31-mers present in reliable read set / distinct consensus 31-mers; unavailable for an empty denominator or no reliable words."
   ],
   "uncovered_read_supported_continuity_nt": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate contigs do not inflate it; local support does not prove long-range phase.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean longest non-repeating contiguous run of reliable 31-mers joined by supported 32-mers, over distinct reliable read words. Overlapping duplicate consensus sequences do not inflate it; local support does not prove long-range phase.",
     "Sum of each reliable read word's longest supported span (zero if absent) / distinct reliable read words; unavailable if no reliable words."
   ],
   "uncovered_paired_read_consistency": [
-    "Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-contig placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-consensus placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
     "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."
   ]
 });

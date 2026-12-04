@@ -31,6 +31,8 @@ for(const [key, raw] of Object.entries(catalog)){
     assert.equal(info.description,pair[0],key);
     assert.equal(info.denominator,pair[1],key);
     assert.equal(info.unit,raw.unit,key);
+    assert.equal(info.category,raw.category,key);
+    assert.equal(info.competitive,raw.competitive,key);
     assert.equal(info.direction,raw.suggested_direction,key);
 }
 for(const key of ['score','seconds','historical_score','exact_coverage_supported_bases','exact_coverage_overlapped_supported_bases']){
@@ -47,6 +49,11 @@ assert.ok(weighted[1].includes("max(100, best observed covered alignment)"));
 assert.match(copy.get('unmapped_to_covered_fraction')[0],/not an exact count/);
 assert.match(copy.get('exact_coverage_overlapped_mean')[0],/70 bases at each end/);
 assert.equal(ranks.definition('unknown',catalog,run),null);
+assert.equal(ranks.definition('native_read_kmer_recall',{native_read_kmer_recall:{label:"native"}},run),null);
+assert.equal(ranks.definition('minimum_unmapped_to_covered_fraction',catalog,run).competitive,false);
+assert.equal(ranks.definition('score',catalog,run).category,'Reference agreement');
+assert.equal(ranks.definition('seconds',catalog,run).category,'Resource usage');
+assert.equal(ranks.categories.length,6);
 """
         result = subprocess.run(
             ["node", "-e", script, json.dumps(catalog()),

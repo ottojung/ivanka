@@ -388,6 +388,7 @@ def main():
     parser.add_argument("--extended-uncovered-root", type=Path)
     parser.add_argument("--verified-weight-registry", type=Path)
     parser.add_argument("--verified-weight-sha256")
+    parser.add_argument("--automatic-read-metrics-cache",type=Path)
     parser.add_argument("--verified-archive-read-metrics-registry",type=Path)
     parser.add_argument("--verified-archive-read-metrics-sha256")
     # Archive readback may use an older pinned retained-sibling registry than
@@ -398,6 +399,8 @@ def main():
     parser.add_argument("--archive-read-metrics-extended-sha256")
     args=parser.parse_args()
     archive_options=archive_registry_options(args,parser)
+    if args.automatic_read_metrics_cache and archive_options is None:
+        parser.error("automatic read metrics require verified archive source pins")
     if bool(args.verified_exact_registry) != bool(args.verified_exact_sha256):
         parser.error("provide both verified exact coverage registry and digest")
     coverage = None
@@ -435,8 +438,12 @@ def main():
             attestation=args.attestation,physical_witness=args.physical_witness,
             physical_attestation=args.physical_attestation,
             remap_root=args.remap_root, **archive_options)
+        cache=None
+        if args.automatic_read_metrics_cache:
+            from .read_metrics_cache import Cache
+            cache=Cache(args.automatic_read_metrics_cache)
         archive_read_metrics=Registry(args.verified_archive_read_metrics_registry,
-                                      args.verified_archive_read_metrics_sha256,archive)
+                                      args.verified_archive_read_metrics_sha256,archive,cache)
     images=json.loads(Path(args.images).read_text())
     px_images=None
     if args.px_identity_inventory:

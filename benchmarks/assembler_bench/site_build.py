@@ -26,7 +26,7 @@ SECRET = re.compile(r"/workspace/|/home/|_R[12]_[0-9]{3}|"
 def validate_frontend(site=SITE):
     source = Path(site)
     required = ("index.html", "style.css", "subjects.js",
-                "metric_descriptions.js", "rankings.js", "distribution.js", "compare_views.js",
+                "metric_descriptions.js", "metric_categories.js", "rankings.js", "distribution.js", "compare_views.js",
                 "overview.js", "app.js", "version_history.js", "branch_data.js")
     if any(not (source / name).is_file() for name in required):
         raise ValueError("incomplete /bench site assets")
@@ -34,7 +34,7 @@ def validate_frontend(site=SITE):
     js = (source / "app.js").read_text()
     for link in ('href="./style.css"', 'src="./subjects.js"',
                  'src="./app.js"', 'src="./compare_views.js"', 'src="./branch_data.js"',
-                 'src="./metric_descriptions.js"',
+                 'src="./metric_descriptions.js"', 'src="./metric_categories.js"',
                  'src="./version_history.js"',
                  'id="runSelect"', 'id="resultRows"',
                  'id="comparisonChart"', 'id="distributionPanel"',

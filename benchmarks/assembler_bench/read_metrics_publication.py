@@ -17,6 +17,7 @@ from . import read_metrics_policy as policy
 KEY = "read_metrics_evidence"
 SHA = re.compile(r"[0-9a-f]{64}")
 METRICS = frozenset(catalog.catalog())
+RETIRED_NATIVE = frozenset(catalog.catalog(legacy=True)) - METRICS
 
 
 def digest(report):
@@ -37,6 +38,8 @@ def _identity(case, tool, source):
 def validate(case, tool):
     """Verify public schema, policy, identity, stage evidence and values."""
     diag = case.get("diagnostics", {})
+    if RETIRED_NATIVE & diag.keys():
+        raise ValueError("native assembly read metrics are not benchmark measurements")
     values = {k:v for k,v in diag.items() if k in METRICS}
     proof = case.get(KEY)
     if proof is None:
@@ -44,7 +47,7 @@ def validate(case, tool):
             raise ValueError("read metrics lack their independently verified proof")
         return
     if (set(proof) != {"schema","sidecar_sha256","source","config",
-                       "implementation","sampling","stages","terminal_seal_sha256"}
+                       "implementation","sampling","stages","terminal_seal_sha256","sibling_registry_sha256"}
             or proof["schema"] != sidecar.SCHEMA
             or proof["config"] != asdict(Config())
             or not SHA.fullmatch(proof["sidecar_sha256"])
@@ -56,6 +59,8 @@ def validate(case, tool):
             or not all(SHA.fullmatch(v) for v in proof["implementation"].values())
             or (proof["terminal_seal_sha256"] is not None and
                 not SHA.fullmatch(proof["terminal_seal_sha256"]))
+            or (proof["sibling_registry_sha256"] is not None and
+                not SHA.fullmatch(proof["sibling_registry_sha256"]))
             or set(proof["stages"]) != set(sidecar.STAGES)):
         raise ValueError("read metric proof does not match public case/policy")
     policy.require_implementation(proof["implementation"], proof["config"])
@@ -69,27 +74,30 @@ def validate(case, tool):
         raise ValueError("invalid original pair sample")
     checked = {}
     for stage, record in proof["stages"].items():
-        if set(record) != {"status","source_sha256","counts","values"}:
+        if set(record) != {"status","source_sha256","counts","values","provenance"}:
             raise ValueError("invalid read metric stage")
         pins, measured, counts = record["source_sha256"], record["values"], record["counts"]
         if record["status"] == "unavailable":
-            if pins or measured or counts:
+            if pins or measured or counts or record["provenance"]!="no_verified_retained_stage":
                 raise ValueError("unavailable read metric stage carries evidence")
             continue
         if (record["status"] != "measured" or not pins
                 or not all(SHA.fullmatch(v) for v in pins.values())
                 or set(measured) != set(sidecar.PUBLIC_VALUES)):
             raise ValueError("invalid measured read metric stage")
-        if stage != "covered" and not proof["terminal_seal_sha256"]:
-            raise ValueError("read metric stage lacks execution seal")
+        if stage == "covered" and record["provenance"]!="execution_pinned":
+            raise ValueError("covered metrics require execution provenance")
+        if stage == "uncovered":
+            if record["provenance"]=="execution_pinned":
+                if not proof["terminal_seal_sha256"] or proof["sibling_registry_sha256"] is not None:
+                    raise ValueError("uncovered metrics lack execution seal")
+            elif record["provenance"]!="retained_sibling_snapshot" or not proof["sibling_registry_sha256"]:
+                raise ValueError("uncovered metrics lack verified sibling provenance")
         if stage == "covered" and pins != {
                 "conseq.csv":case["output_sha256"]}:
             raise ValueError("covered stage differs from attested result")
         if stage == "uncovered" and set(pins) != {"conseq_all.csv"}:
             raise ValueError("invalid uncovered stage evidence")
-        if stage == "native" and any(not re.fullmatch(
-                r"assembly_[A-Za-z0-9_.-]+/contigs\.fasta", k) for k in pins):
-            raise ValueError("invalid native stage evidence")
         policy.validate_counts(counts, measured, n)
         for key,val in measured.items():
             if val is None:
@@ -99,36 +107,91 @@ def validate(case, tool):
                                 "paired_read_consistency") and val > 1)):
                 raise ValueError("invalid read metric number")
             checked[stage+"_"+key] = val
+    if (proof["sibling_registry_sha256"] is not None and
+            proof["stages"]["uncovered"]["provenance"]!="retained_sibling_snapshot"):
+        raise ValueError("orphan read metrics sibling registry")
     if proof["stages"]["covered"]["status"] != "measured" or values != checked:
         raise ValueError("read metric values differ from proof")
 
 
-def attach(case, tool, report, root, identifier, reads1, reads2):
-    """Recompute the full sidecar and append only the five stage metrics."""
-    sidecar.verify(report,root,identifier,reads1,reads2,Config())
-    if (not _identity(case,tool,report["source"])
-            or case.get("source_commit") != report["source_commit"]
-            or case.get("adapter_commit") != report["adapter_commit"]):
-        raise ValueError("read metrics belong to a different execution")
+def make_proof(report):
     proof = {key:report[key] for key in (
-        "schema","source","config","implementation","sampling","terminal_seal_sha256")}
+        "schema","source","config","implementation","sampling","terminal_seal_sha256",
+        "sibling_registry_sha256")}
     proof["sidecar_sha256"] = digest(report)
     proof["stages"] = {
         stage:{"status":r["status"],"source_sha256":r["source_sha256"],
+               "provenance":r["provenance"],
                "counts":{k:r["report"]["counts"][k] for k in policy.COUNT_KEYS}
                         if r["status"] == "measured" else {},
                "values":{k:r["report"]["values"][k] for k in sidecar.PUBLIC_VALUES}
                         if r["status"] == "measured" else {}}
         for stage,r in report["stages"].items()}
-    values = {k:v for k,v in sidecar.public_values(report).items() if v is not None}
+    return proof
+
+
+def proof_values(proof):
+    return {stage+"_"+key:val for stage,r in proof["stages"].items()
+            if r["status"]=="measured" for key,val in r["values"].items() if val is not None}
+
+
+def attach_proof(case, tool, proof):
+    """Attach only an independently recomputed and source-rebound proof."""
     if KEY in case:
         validate(case,tool)
         if case[KEY] != proof:
             raise ValueError("previously measured read metric evidence is immutable")
         return False
-    if METRICS & case.get("diagnostics",{}).keys():
+    if (METRICS|RETIRED_NATIVE) & case.get("diagnostics",{}).keys():
         raise ValueError("unbound read metric values already present")
-    candidate = {**case,KEY:proof,"diagnostics":{**case.get("diagnostics",{}),**values}}
+    candidate = {**case,KEY:proof,"diagnostics":{**case.get("diagnostics",{}),**proof_values(proof)}}
     validate(candidate,tool)
     case.update(candidate)
     return True
+
+
+def attach(case, tool, report, root, identifier, reads1, reads2):
+    """Recompute the full sidecar and append only final consensus metrics."""
+    sidecar.verify(report,root,identifier,reads1,reads2,Config())
+    if (not _identity(case,tool,report["source"])
+            or case.get("source_commit") != report["source_commit"]
+            or case.get("adapter_commit") != report["adapter_commit"]):
+        raise ValueError("read metrics belong to a different execution")
+    return attach_proof(case,tool,make_proof(report))
+
+
+def attach_cached(case,tool,proof,root,identifier,receipt,sibling=None):
+    """Rebind cached independently verified measurement to terminal source.
+
+    Ingestion already authenticated the original cohort and receipt. The
+    cached proof must bind the same exact hashes, never a different attempt.
+    """
+    from pathlib import Path
+    root=Path(root)
+    arm={k:receipt[k] for k in ("tool_id","cohort","alias","input_sha256",
+                                "source_commit","adapter_commit","image_sha256")}
+    if (sidecar.sched.receipt_id(arm)!=identifier or receipt["outcome"]!="success"
+            or case.get("source_commit")!=arm["source_commit"]
+            or case.get("adapter_commit")!=arm["adapter_commit"]):
+        raise ValueError("cached metric receipt identity differs")
+    source=sidecar.source_binding(case["cohort"],case["canonical_alias"],tool,
+        receipt["image_sha256"],receipt["input_sha256"],receipt["output_sha256"],
+        sidecar.sha(sidecar.sched.receipt_path(root,arm)))
+    if (proof["source"]!=source or not _identity(case,tool,source)
+            or proof["implementation"]!=sidecar.code_identity()):
+        raise ValueError("cached metric source or implementation differs")
+    folder=root/"outputs"/(tool+"-"+arm["alias"])
+    seal=folder/"terminal_evidence.json"
+    seal_pin=sidecar.sha(seal) if seal.is_file() else None
+    if proof["terminal_seal_sha256"]!=seal_pin:
+        raise ValueError("cached metric seal differs")
+    if proof["sibling_registry_sha256"] is not None:
+        if sibling is None or sibling.digest!=proof["sibling_registry_sha256"]:
+            raise ValueError("cached sibling registry pin differs")
+    else:
+        sibling=None
+    for stage,(status,pins,_,provenance) in sidecar.source_stages(folder,source,Config(),sibling).items():
+        record=proof["stages"][stage]
+        if (status,pins,provenance)!=(record["status"],record["source_sha256"],record["provenance"]):
+            raise ValueError("cached consensus source differs")
+    return attach_proof(case,tool,proof)

@@ -86,9 +86,7 @@ def stage_result(pairs, cfg, covered, covered_pin, uncovered=None,
                  uncovered_pin=None, uncovered_kind=None):
     """Every stage is independently evaluated on the identical input sample."""
     covered_seqs = read_stage(covered,covered_pin,uncovered=False)
-    stages = {"native":{"status":"unavailable","source_sha256":{},
-                        "provenance":"no_execution_pinned_native_fasta","report":None},
-              "covered":{"status":"measured","source_sha256":{"conseq.csv":covered_pin},
+    stages = {"covered":{"status":"measured","source_sha256":{"conseq.csv":covered_pin},
                          "provenance":"execution_pinned",
                          "report":oracle.evaluate(covered_seqs,pairs,cfg)},
               "uncovered":{"status":"unavailable","source_sha256":{},

@@ -37,16 +37,21 @@ def check_mapping_snapshot(site, report):
     catalog_keys = set(snapshot.get("metric_catalog", {}))
     from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS, REVISION
     from .metric_catalog_read import catalog as read_catalog
+    from .metric_catalog_read import explanations as read_explanations
+    from .current_mapping import catalog
+    current_catalog = catalog()
+    old_read_catalog = read_catalog(legacy=True)
+    legacy_full = set(CATALOG) | set(old_read_catalog)
     previous_full = set(CATALOG) - set(read_catalog())
     uncovered_keys = previous_full - set(WEIGHT_DIAGNOSTICS)
     previous_keys = uncovered_keys - set(DIAGNOSTICS)
     legacy_keys = previous_keys - set(kernel_catalog())
     if run and run.get("weighted_alignment_revision"):
-        allowed_catalogs = (previous_full, set(CATALOG))
+        allowed_catalogs = (previous_full, set(CATALOG), legacy_full)
     elif run and run.get("alignment_revision") == REVISION:
-        allowed_catalogs = (uncovered_keys, previous_full, set(CATALOG))
+        allowed_catalogs = (uncovered_keys, previous_full, set(CATALOG), legacy_full)
     else:
-        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, previous_full, set(CATALOG))
+        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, previous_full, set(CATALOG), legacy_full)
     if (snapshot.get("schema") != DIAGNOSTIC_SCHEMA
             or run is None
             or run.get("hxb2_truth_verified") is not True
@@ -62,21 +67,31 @@ def check_mapping_snapshot(site, report):
             or not set(snapshot.get("tools", {})) <= set(run["tools"])
             or catalog_keys not in allowed_catalogs):
         raise ValueError("unverified or incomplete diagnostic snapshot")
+    legacy_info = {**INFO, **read_explanations(legacy=True)}
+    legacy_labels = {**CATALOG, **old_read_catalog}
+    semantic = any("category" in v or "competitive" in v
+                   for v in snapshot["metric_catalog"].values())
+    if semantic and snapshot["metric_catalog"] != current_catalog:
+        raise ValueError("incomplete or inconsistent semantic metric catalogue")
     for metric in catalog_keys:
-        label, unit = CATALOG[metric]
-        if snapshot["metric_catalog"][metric] != {
-                "label": label, "unit": unit, "description": INFO[metric][0],
-                "denominator": INFO[metric][1], "stage": INFO[metric][2],
-                "suggested_direction": INFO[metric][3]}:
-            raise ValueError("diagnostic unit or label drift")
+        label, unit = legacy_labels[metric]
+        info = legacy_info[metric]
+        old = {"label": label, "unit": unit, "description": info[0],
+               "denominator": info[1], "stage": info[2], "suggested_direction": info[3]}
+        actual = snapshot["metric_catalog"][metric]
+        if actual != old and actual != current_catalog.get(metric):
+            raise ValueError("diagnostic unit, category or label drift")
     if snapshot["cases_measured"] == 0:
         if re.search(r"/workspace/|/home/|\.fastq|patient[-_]?id",
                      source.read_text(), re.IGNORECASE):
             raise ValueError("private identifiers leaked into mapping data")
         from .current_mapping import missing_arm
         expected = missing_arm()
-        expected["values"] = {k: v for k, v in expected["values"].items() if k in catalog_keys}
-        expected["unavailable"] = [k for k in expected["unavailable"] if k in catalog_keys]
+        ordered = list(CATALOG)
+        if catalog_keys == legacy_full:
+            ordered = [k for k in CATALOG if k not in read_catalog()] + list(old_read_catalog)
+        expected["values"] = {k: None for k in ordered if k in catalog_keys}
+        expected["unavailable"] = [k for k in ordered if k in catalog_keys]
         for name, arm in snapshot["tools"].items():
             if arm != expected:
                 raise ValueError(f"{name}: missing mapping case must be null")

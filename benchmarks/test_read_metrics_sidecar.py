@@ -7,7 +7,6 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from benchmarks.read_metrics_oracle import Config, rc
-from benchmarks.retained_artifacts import RetentionGateError
 from benchmarks.assembler_bench import px_cohort_scheduler as sched
 from benchmarks.assembler_bench import read_metrics_sidecar as sidecar
 from benchmarks.assembler_bench import read_metrics_publication as pub
@@ -68,7 +67,7 @@ class ReadMetricSidecarTest(unittest.TestCase):
         values = sidecar.public_values(report)
         self.assertEqual(values["covered_read_kmer_recall"],1)
         self.assertIsNone(values["uncovered_read_kmer_recall"])
-        self.assertIsNone(values["native_read_kmer_recall"])
+        self.assertNotIn("native_read_kmer_recall",values)
         self.assertEqual(report["sampling"]["sampled_pairs"],45)
         self.assertNotIn(str(self.tmp.name),json.dumps(report))
         self.assertNotIn(self.genome,json.dumps(report))
@@ -81,7 +80,7 @@ class ReadMetricSidecarTest(unittest.TestCase):
             self.assertEqual(report["stages"][stage]["report"]["values"]["read_kmer_recall"],1)
         self.assertEqual(sidecar.verify(report,self.root,self.identifier,*self.reads,self.cfg),
                          sidecar.public_values(report))
-        report["stages"]["native"]["report"]["values"]["read_kmer_recall"] = .1
+        report["stages"]["covered"]["report"]["values"]["read_kmer_recall"] = .1
         with self.assertRaises(ValueError):
             sidecar.verify(report,self.root,self.identifier,*self.reads,self.cfg)
 
@@ -143,11 +142,12 @@ class ReadMetricSidecarTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.collect()
 
-    def test_changed_sealed_native_rejected(self):
+    def test_native_fasta_never_evaluated(self):
         self.seal()
+        before = self.collect()
         (self.folder/"assembly_0"/"contigs.fasta").write_text(">x\nACGT\n")
-        with self.assertRaises(RetentionGateError):
-            self.collect()
+        self.assertEqual(before,self.collect())
+        self.assertEqual(set(before["stages"]),{"covered","uncovered"})
 
     def test_verified_empty_uncovered_not_missing(self):
         self.uncovered.write_text(
@@ -156,6 +156,43 @@ class ReadMetricSidecarTest(unittest.TestCase):
         report = self.collect()
         self.assertEqual(report["stages"]["uncovered"]["status"],"measured")
         self.assertEqual(sidecar.public_values(report)["uncovered_read_kmer_recall"],0)
+
+    def test_sibling_provenance_and_cached_attachment(self):
+        from benchmarks.assembler_bench import uncovered_extended as extended
+        from copy import deepcopy
+        # No execution seal. A verified retained-sibling registry binds the
+        # exact same receipt and both final consensus tables instead.
+        self.assertFalse((self.folder/"terminal_evidence.json").exists())
+        report=self.collect()
+        source=report["source"]
+        entry={"source":source,"archive_provenance":"retained_sibling_snapshot",
+               "rescore":{"covered":{"output_sha256":source["covered_sha256"]},
+                          "uncovered":{"output_sha256":sidecar.sha(self.uncovered)}}}
+        registry=Path(self.tmp.name)/"sibling.json"
+        registry.write_text(json.dumps({"schema":extended.SCHEMA,"method":extended.METHOD,
+            "low_coverage_method":extended.LOW_COVERAGE_METHOD,
+            "entries":{extended.token("synthetic","H001","test"):entry}}))
+        sibling=sidecar.SiblingRegistry(registry,sidecar.sha(registry))
+        report=sidecar.collect(self.root,self.identifier,*self.reads,sibling=sibling)
+        proof=pub.make_proof(report)
+        self.assertEqual(proof["stages"]["uncovered"]["provenance"],"retained_sibling_snapshot")
+        self.assertIsNone(proof["terminal_seal_sha256"])
+        self.assertEqual(proof["sibling_registry_sha256"],sidecar.sha(registry))
+        case={"cohort":"synthetic","canonical_alias":"H001","outcome":"success",
+              "image_sha256":self.arm["image_sha256"],"input_sha256":self.arm["input_sha256"],
+              "output_sha256":sidecar.sha(self.covered),"source_commit":self.arm["source_commit"],
+              "adapter_commit":self.arm["adapter_commit"]}
+        receipt=sched.verify_receipt(self.root,self.arm)
+        self.assertTrue(pub.attach_cached(case,"test",proof,self.root,self.identifier,receipt,sibling))
+        self.assertFalse(pub.attach_cached(case,"test",proof,self.root,self.identifier,receipt,sibling))
+        self.assertFalse(any(k.startswith("native_") for k in case["diagnostics"]))
+        wrong=deepcopy(proof)
+        wrong["source"]["covered_sha256"]="0"*64
+        with self.assertRaises(ValueError):
+            pub.attach_cached(case,"test",wrong,self.root,self.identifier,receipt,sibling)
+        self.uncovered.write_text(self.uncovered.read_text()+"\n")
+        with self.assertRaises(ValueError):
+            pub.attach_cached(case,"test",proof,self.root,self.identifier,receipt,sibling)
 
 
 if __name__ == "__main__":

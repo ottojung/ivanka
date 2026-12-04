@@ -526,3 +526,33 @@ footer{margin-top:25px}
   #psiInfoButton{min-height:35px;padding:3px 8px}
   .info-dialog{padding:14px}
 }
+
+/* A single sticky stack keeps all four independent control regions together. */
+.selector-stack{position:sticky;top:0;z-index:12;display:grid;gap:10px;background:var(--bg);padding:0 0 10px;margin:14px 0 4px}
+.selector-region{min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:10px 12px;box-shadow:0 5px 10px #060a1030}
+.metric-region,.direction-region{display:flex;flex-direction:column;gap:7px}
+.selector-region label,.selector-region .meta-label{color:var(--muted);font-size:11px;letter-spacing:.09em;margin:0}
+.metric-choice{display:flex;align-items:stretch;gap:8px}
+.selector-region select:not([hidden]){min-width:0;width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;min-height:42px;cursor:pointer;font-size:13px}
+.selector-region select:focus-visible{outline:2px solid var(--cyan)}
+.metric-choice select{flex:1}
+.metric-choice .metric-info-button{flex:none}
+.selector-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.selector-row .mode-switch{width:100%}
+.selector-row .mode-switch button{flex:1;min-width:0}
+.selector-stack .psi-view-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.selector-stack #exponentMode{flex:1;min-width:0;font-size:12px;margin:0}
+.selector-stack #psiInfoButton{margin-left:auto}
+@media(max-width:650px){
+  .selector-stack{gap:7px;padding-bottom:7px}
+  .selector-region{padding:8px}
+  .selector-row{gap:7px}
+  .selector-row .mode-switch button{padding:5px 3px}
+  .selector-region select:not([hidden]){padding:7px 5px}
+  .selector-stack #exponentMode{order:1;flex-basis:100%}
+  .selector-stack .exponent-buttons{flex:1;min-width:0}
+  .selector-stack .exponent-buttons button{flex:1;min-width:0;padding:6px 5px}
+}
+/* Avoid a large sticky header consuming short/mobile viewports. */
+@media(max-height:620px){.selector-stack{position:relative;top:auto}}
+.selector-row .mode-control>.meta-label{display:block}

@@ -7,6 +7,7 @@ The production service must be explicitly switched after live preflight.
 """
 import argparse
 import os
+import stat
 from pathlib import Path
 import subprocess
 import tempfile
@@ -39,9 +40,22 @@ def cache_revision(root):
     return tuple((info.st_dev,info.st_ino,info.st_mtime_ns) for info in infos)
 
 
-def wait_after_cycle(root,before,result):
-    """Wake early for verified cache additions; failures retain full backoff."""
-    if result or root is None or before is None:
+def receipt_revision(path):
+    """Atomic index replacement is a wake-up hint, never receipt evidence."""
+    if path is None:
+        return None
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        return None
+    return (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size)
+
+
+def wait_after_cycle(root,before,result,*,receipt_index=None,receipt_before=None):
+    """Wake early for evidence changes; failures retain full backoff."""
+    if result or (before is None and receipt_before is None):
         time.sleep(IDLE_SECONDS)
         return
     start=time.monotonic()
@@ -49,9 +63,13 @@ def wait_after_cycle(root,before,result):
         elapsed=time.monotonic()-start
         if elapsed>=IDLE_SECONDS:
             return
-        if elapsed>=MIN_CYCLE_GAP_SECONDS and cache_revision(root)!=before:
-            print("NEUTRAL_PUBLICATION_CACHE_WAKE",flush=True)
-            return
+        if elapsed>=MIN_CYCLE_GAP_SECONDS:
+            if before is not None and cache_revision(root)!=before:
+                print("NEUTRAL_PUBLICATION_CACHE_WAKE",flush=True)
+                return
+            if receipt_before is not None and receipt_revision(receipt_index)!=receipt_before:
+                print("NEUTRAL_PUBLICATION_RECEIPT_WAKE",flush=True)
+                return
         time.sleep(min(CACHE_POLL_SECONDS,IDLE_SECONDS-elapsed))
 
 
@@ -60,15 +78,22 @@ def main():
     parser.add_argument("--script", required=True, type=Path)
     parser.add_argument("--stage-parent", required=True, type=Path)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--receipt-index", type=Path,
+                        default=os.environ.get("PX_RECEIPT_INDEX"))
     args = parser.parse_args()
     cache=os.environ.get("AUTOMATIC_READ_METRICS_CACHE")
     root=Path(cache) if cache else None
     while True:
         before=cache_revision(root)
-        result = cycle(args.script, args.stage_parent)
+        receipt_before=receipt_revision(args.receipt_index)
+        started=time.monotonic()
+        result=cycle(args.script,args.stage_parent)
+        print("NEUTRAL_PUBLICATION_CYCLE",f"rc={result}",
+              f"elapsed_seconds={time.monotonic()-started:.1f}",flush=True)
         if args.once:
             raise SystemExit(result)
-        wait_after_cycle(root,before,result)
+        wait_after_cycle(root,before,result,receipt_index=args.receipt_index,
+                         receipt_before=receipt_before)
 
 
 if __name__ == "__main__":

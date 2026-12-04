@@ -36,3 +36,35 @@ class BranchServiceLivenessTests(unittest.TestCase):
                 patch.object(service,"cache_revision",return_value=("old",)):
             service.wait_after_cycle(Path("/unused"),("old",),0)
         self.assertEqual([c.args[0] for c in sleep.call_args_list],[10,10])
+
+    def test_atomic_receipt_replacement_wakes_without_metric_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            index=Path(directory)/"index.json"
+            index.write_text('{"entries":{}}')
+            before=service.receipt_revision(index)
+            replacement=index.with_suffix(".next")
+            replacement.write_text('{"entries":{"arm":"receipt"}}')
+            replacement.replace(index)
+            self.assertNotEqual(before,service.receipt_revision(index))
+            with patch.object(service.time,"monotonic",side_effect=[0,0,10,20,30]), \
+                    patch.object(service.time,"sleep") as sleep, patch("builtins.print") as log:
+                service.wait_after_cycle(None,None,0,receipt_index=index,receipt_before=before)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list],[10,10,10])
+            log.assert_called_once_with("NEUTRAL_PUBLICATION_RECEIPT_WAKE",flush=True)
+
+    def test_failed_cycle_never_wakes_early_on_receipts(self):
+        with patch.object(service.time,"sleep") as sleep, \
+                patch.object(service,"receipt_revision") as revision:
+            service.wait_after_cycle(None,None,1,receipt_index=Path("/unused"),
+                                     receipt_before=("old",))
+        revision.assert_not_called()
+        sleep.assert_called_once_with(300)
+
+    def test_receipt_revision_refuses_symlink_and_missing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            index=Path(directory)/"index.json"
+            self.assertIsNone(service.receipt_revision(index))
+            target=Path(directory)/"target"
+            target.write_text("{}")
+            index.symlink_to(target)
+            self.assertIsNone(service.receipt_revision(index))

@@ -92,6 +92,33 @@ def terminal_summary_valid(result, case):
         return False
 
 
+# These errors are invariant across the cases of one pinned campaign.
+# This classification controls submission only; it is not measurement evidence.
+GLOBAL_PREFLIGHT_ERRORS = (
+    "copy-overlay admission pin mismatch:",
+    "reviewed guard pin mismatch:",
+    "exact frozen comparator image absent from shared store",
+    "exact PX local image absent from shared store",
+    "portable artifact plan pin mismatch:",
+    "portable postbuild receipt pin mismatch:",
+)
+
+
+def global_preflight_refusal(log):
+    """Extract only recognized campaign-wide failures, never input errors."""
+    with Path(log).open("rb") as stream:
+        stream.seek(0, 2)
+        stream.seek(max(0, stream.tell() - 16384))
+        for line in reversed(stream.read().decode("utf-8", "replace").splitlines()):
+            marker = ": error: gate failed closed: "
+            if marker in line:
+                reason = line.split(marker, 1)[1]
+                return next((prefix for prefix in GLOBAL_PREFLIGHT_ERRORS
+                             if reason == prefix or (prefix.endswith(":")
+                                                     and reason.startswith(prefix))), None)
+    return None
+
+
 def run_one(a, case, contract, *, attempt=0):
     home = a.out / case
     if attempt:
@@ -129,8 +156,13 @@ def run_one(a, case, contract, *, attempt=0):
         preflight = subprocess.run(base + ["--check", "--out", str(check)],
                                    stdout=log, stderr=subprocess.STDOUT)
         if preflight.returncode:
-            return {"case": case, "status": "preflight_refused",
-                    "returncode": preflight.returncode}
+            reason = global_preflight_refusal(home / "controller.log")
+            row = {"case": case, "status": ("global_preflight_refused" if reason
+                                             else "preflight_refused"),
+                   "returncode": preflight.returncode}
+            if reason:
+                row["global_preflight_reason"] = reason
+            return row
         doc = check_manifest(check / "prepared_manifest.json", case=case,
                              image=a.image, commit=a.commit, owner=owner,
                              contract=contract, grant=grant,
@@ -298,7 +330,8 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                 index = pending.pop(future)
                 row = future.result()
                 ready[index] = row
-                if row["status"] in ("controller_storage_error", "controller_unsealed"):
+                if row["status"] in ("controller_storage_error", "controller_unsealed",
+                                     "global_preflight_refused"):
                     stopped = True
             refill()
             while emit_index in ready:

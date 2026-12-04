@@ -144,6 +144,41 @@ class CampaignTests(unittest.TestCase):
                          ["not_launched_after_failure", "not_launched_after_failure"])
 
 
+    def test_only_campaign_wide_preflight_refusals_stop_new_submissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "controller.log"
+            for reason in campaign.GLOBAL_PREFLIGHT_ERRORS:
+                log.write_text("runner.py: error: gate failed closed: " + reason
+                               + (" copy_overlay" if reason.endswith(":") else "") + "\n")
+                self.assertEqual(campaign.global_preflight_refusal(log), reason)
+            log.write_text("runner.py: error: gate failed closed: missing read file\n")
+            self.assertIsNone(campaign.global_preflight_refusal(log))
+        launched = []
+        def worker(case):
+            launched.append(case)
+            status = "preflight_refused" if case == "a" else "global_preflight_refused"
+            return {"case":case, "status":status, "returncode":2}
+        rows = list(campaign.run_many(["a","b","c"], 1, worker))
+        self.assertEqual(launched, ["a","b"])
+        self.assertEqual(rows[-1]["status"], "not_launched_after_infrastructure_error")
+
+    def test_global_preflight_refusal_does_not_cancel_peer(self):
+        barrier = threading.Barrier(2, timeout=3)
+        released = threading.Event()
+        def worker(case):
+            barrier.wait()
+            if case == "a":
+                return {"case":case,"status":"global_preflight_refused","returncode":2}
+            if not released.wait(3):
+                raise RuntimeError("peer was not allowed to complete")
+            return {"case":case,"status":"controller_terminal","returncode":0}
+        rows = campaign.run_many(["a","b","c"],2,worker)
+        self.assertEqual(next(rows)["status"],"global_preflight_refused")
+        released.set()
+        tail = list(rows)
+        self.assertEqual(tail[0]["status"],"controller_terminal")
+        self.assertEqual(tail[1]["status"],"not_launched_after_infrastructure_error")
+
     def test_actual_storage_failure_does_not_launch_remaining_cohort(self):
         import errno
         # Single-slot deterministic check that no subsequent work is launched.

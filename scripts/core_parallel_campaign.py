@@ -346,9 +346,9 @@ def main(argv=None):
             or (a.calibration_plan is not None and sha(a.calibration_plan) != a.calibration_plan_sha256)):
         p.error("exact calibration plan and digest required")
     if a.calibration_rival is not None:
-        from benchmarks.expanded.calibration_rival import RIVALS, ATTESTATION_SHA256
+        from benchmarks.expanded.calibration_rival import RIVALS, attestation_identity
         if (a.calibration_plan is None or a.calibration_rival not in RIVALS
-                or a.receipt_sha256 != ATTESTATION_SHA256):
+                or a.receipt_sha256 != attestation_identity(a.calibration_rival)[1]):
             p.error("frozen rival requires a pinned calibration-only request")
     if (not 0 <= a.admission_wait_seconds <= 86400
             or (a.admission_wait_seconds and (a.calibration_plan is None or not a.armed))):

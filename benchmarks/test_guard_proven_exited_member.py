@@ -1,0 +1,105 @@
+"""Adversarial tests for exact non-anchor exit evidence and missing RSS."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fail_closed_guard import proc, tree, startup, watch
+from fail_closed_guard.errors import GuardExceeded
+
+CID = "a"*64
+PROOF = {"cid":CID,"container_removed":True,"fresh_absence_check":True}
+
+
+def record(pid, **changes):
+    value = {"pid":pid,"ppid":1 if pid==100 else 100,"pgid":100,
+             "starttime":pid+10,"pid_ns":55,"state":"S","rss":1024,
+             "cmdline_sha":"b"*64,"cgroup":"0::/unit",
+             "structural_unavailable":False,"exit_proven":False}
+    value.update(changes)
+    return value
+
+
+class ExitedMemberTests(unittest.TestCase):
+    def test_same_snapshot_exact_exited_child_and_measured_anchor(self):
+        table = {100:record(100),101:record(101,rss=None,state="Z",exit_proven=True)}
+        self.assertEqual(tree.rss_bytes(table,{100,101},anchor_pid=100),1024)
+        for changes in (
+                {"exit_proven":False},{"state":"R"},{"pid":102},
+                {"starttime":None},{"pid_ns":None},{"ppid":None},
+                {"structural_unavailable":True},{"stat_second_error":"identity_changed"},
+                {"status_error":"PermissionError"}):
+            with self.subTest(changes=changes):
+                bad = dict(table)
+                bad[101] = {**bad[101],**changes}
+                with self.assertRaises(GuardExceeded) as caught:
+                    tree.rss_bytes(bad,{100,101},anchor_pid=100)
+                self.assertEqual(caught.exception.reason,"measurement_unavailable")
+                self.assertEqual(caught.exception.measurement_detail["pid"],101)
+        with self.assertRaises(GuardExceeded):
+            tree.rss_bytes(table,{100,101})
+        with self.assertRaises(GuardExceeded):
+            tree.rss_bytes(table,{100,101,102},anchor_pid=100)
+
+    def test_exited_anchor_is_not_a_zero_measurement(self):
+        for rss in (None,0):
+            table = {100:record(100,rss=rss,state="Z",exit_proven=True),
+                     101:record(101)}
+            with self.assertRaises(GuardExceeded) as caught:
+                tree.rss_bytes(table,{100,101},anchor_pid=100)
+            self.assertEqual(caught.exception.measurement_detail["scope"],"anchor")
+
+    def test_real_readable_values_still_summed(self):
+        table = {100:record(100,rss=100),101:record(101,rss=200)}
+        self.assertEqual(tree.rss_bytes(table,{100,101},anchor_pid=100),300)
+        for value in (-1,False,2.5):
+            table[101]["rss"]=value
+            with self.assertRaises(GuardExceeded):
+                tree.rss_bytes(table,{100,101},anchor_pid=100)
+
+    def test_proc_second_stat_proves_only_exact_same_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry=Path(tmp)/"101"
+            (entry/"ns").mkdir(parents=True)
+            (entry/"ns/pid").touch()
+            (entry/"cmdline").write_bytes(b"worker")
+            (entry/"status").write_text("State:\tZ (zombie)\n")
+            (entry/"cgroup").write_text("0::/unit\n")
+            first=("R",100,100,111)
+            for second,expected in ((("Z",100,100,111),True),
+                                    (("X",100,100,111),True),
+                                    (("R",100,100,111),False),
+                                    (("Z",100,100,112),False),
+                                    (FileNotFoundError(),False)):
+                with self.subTest(second=second), patch.object(proc,"_stat",side_effect=[first,second]):
+                    r=proc._record(entry)
+                    self.assertEqual(r["exit_proven"],expected)
+                    self.assertIsNone(r["rss"])
+                    if second == ("Z",100,100,112):
+                        self.assertTrue(r["structural_unavailable"])
+                        self.assertEqual(r["stat_second_error"],"identity_changed")
+            (entry/"status").write_text("VmRSS: 123 kB\n")
+            with patch.object(proc,"_stat",return_value=first) as stat:
+                r=proc._record(entry)
+                self.assertEqual(stat.call_count,1)
+                self.assertEqual(r["rss"],123*1024)
+                self.assertFalse(r["exit_proven"])
+
+    def test_failed_sample_keeps_member_and_attestation_reasons(self):
+        a=record(100)
+        bound=startup.bind(CID,100,a)
+        bad={100:a,101:record(101,rss=None,state="Z",exit_proven=False)}
+        def fail_exit():
+            raise GuardExceeded("identity_lost")
+        with self.assertRaises(GuardExceeded) as caught:
+            watch.watch_bound(bound,limit=10000,wall_seconds=10,running=lambda:True,
+                              snapshot=lambda:bad,measure=lambda:None,
+                              stop=lambda _:PROOF,attest_exit=fail_exit,strict_proof=True)
+        self.assertEqual(caught.exception.reason,"identity_lost")
+        gap=caught.exception.guard_result["sample_gap"]
+        self.assertEqual(gap["trigger"],"measurement_unavailable")
+        self.assertEqual(gap["measurement_detail"]["pid"],101)
+        self.assertEqual(gap["unproven_missing_rss"],1)
+        self.assertEqual(gap["attestation_error"],"identity_lost")
+        self.assertIsNone(caught.exception.guard_result["peak_rss"])
+        self.assertEqual(caught.exception.guard_result["teardown"],PROOF)

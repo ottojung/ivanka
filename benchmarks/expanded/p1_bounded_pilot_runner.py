@@ -1584,6 +1584,9 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
             "heartbeat": "guard_owned_real_emitter",
         },
     }
+    observation = ((guard_result or {}).get("result") or {}).get("rss_reread_observations")
+    if observation is not None:
+        row["guard"]["rss_reread_observations"] = observation
     if calibration_binding is not None:
         row["calibration"] = calibration_binding
     atomic_json(dest / "case.json", row)

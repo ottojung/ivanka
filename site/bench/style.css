@@ -500,3 +500,29 @@ footer{margin-top:25px}
 #discardedEdges{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}
 .discarded-edge{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:6px 9px;cursor:pointer;font-size:12px}
 .discarded-edge[aria-pressed="true"]{border-color:var(--cyan)}
+
+/* Keep the final collapsible section clear of the viewport edge. */
+.site-shell{padding-bottom:48px}
+#psiInfoButton{flex:none;margin-left:auto}
+.info-dialog{width:min(730px,95vw);max-height:85dvh;overflow:auto;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:var(--shadow)}
+.info-dialog::backdrop{background:#030910bb}
+.info-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.info-dialog h2{margin:0;font-size:21px;letter-spacing:-.02em}
+.info-dialog h3{font-size:15px;margin:20px 0 5px}
+.info-dialog p,.psi-help-definitions{font-size:14px;line-height:1.65}
+.info-dialog p{margin:8px 0}
+.psi-formula{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px;padding:14px 8px;background:var(--elev);border-radius:8px;font-family:Georgia,serif;font-size:20px}
+.psi-fraction{display:inline-flex;flex-direction:column;text-align:center;line-height:1.1}
+.psi-fraction>span:first-child{border-bottom:1px solid currentColor;padding:0 5px 2px}
+.psi-sum{position:relative;font-size:35px;line-height:1.5;margin:0 17px 0 3px}
+.psi-sum sup,.psi-sum sub{position:absolute;font-size:11px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.psi-sum sup{top:-3px}.psi-sum sub{bottom:-3px}
+.psi-help-definitions{display:grid;grid-template-columns:38px 1fr;gap:8px 12px;margin:10px 0}
+.psi-help-definitions dt{font-weight:650;color:var(--cyan)}
+.psi-help-definitions dd{margin:0}
+@media(max-width:650px){
+  .site-shell{padding-bottom:32px}
+  .sticky-exponent-controls #exponentMode{order:1}
+  #psiInfoButton{min-height:35px;padding:3px 8px}
+  .info-dialog{padding:14px}
+}

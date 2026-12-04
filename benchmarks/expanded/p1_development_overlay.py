@@ -11,7 +11,6 @@ import json
 from pathlib import Path
 import re
 import stat
-import subprocess
 from types import SimpleNamespace
 
 from benchmarks.fail_closed_guard import binding

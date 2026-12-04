@@ -370,6 +370,28 @@ def _receipt(path, state):
         os.fsync(stream.fileno())
 
 
+def sample_running_group(handle, bound, snapshot):
+    """Sample only a live child; never turn a failed live sample into zero RSS.
+
+    The direct child may exit after the loop's prior poll or during /proc
+    collection. A second poll reaps it. A failed sample can only be resolved
+    as natural completion if a fresh, structurally complete snapshot proves
+    the exact group absent. Later image, deadline and teardown verification
+    remain mandatory.
+    """
+    if handle.poll() is not None:
+        return None
+    table = snapshot()
+    try:
+        return watchdog.verify_group_bound(bound, table)
+    except GuardExceeded as exc:
+        if (exc.reason in ("measurement_unavailable", "identity_lost")
+                and handle.poll() is not None
+                and watchdog.group_absence_proven(bound, snapshot())):
+            return None
+        raise
+
+
 def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
         reserve_bytes=1024**3, wall_seconds=watchdog.DEFAULT_WALL_SECONDS,
         rss_limit=watchdog.RSS_LIMIT, snapshot=None, command=None, usage=None,
@@ -469,9 +491,10 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
                     raise GuardExceeded("wall_limit")
                 emitter.refresh()
                 nap(INTERVAL)
-                table = take()
                 bound = watchdog.bound_from_lease(root, ident, pinned)
-                observed = watchdog.verify_group_bound(bound, table)
+                observed = sample_running_group(handle, bound, take)
+                if observed is None:
+                    break
                 state["peak_rss"] = max(state["peak_rss"] or 0,
                                         observed["rss"])
                 if observed["rss"] > limit:
@@ -519,6 +542,9 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
                 try:
                     bound = watchdog.bound_from_lease(root, ident, pinned)
                     if bound.get("state") == "bound_group":
+                        # Reap a naturally completed direct child before
+                        # asking the exact-group teardown to prove absence.
+                        handle.poll()
                         proof = _teardown(
                             bound, pinned=pinned, graphroot=graphroot,
                             snapshot=take, sleep=nap, monotonic=mono,
@@ -527,6 +553,13 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
                         watchdog.append_group_evidence(
                             root, ident, reason=reason, result="fail_closed",
                             proof=proof)
+                        # A failed build still owns a lease. Close only after
+                        # the same group and orphan teardown proof required
+                        # for success. This preserves the failed outcome and
+                        # lets the terminal STOP consumer unblock PX.
+                        lease.release(root, ident, owner=owner, proof=proof)
+                        state.update(lease_state="released", teardown=proof,
+                                     exit_code=handle.poll())
                     else:
                         watchdog.blocked_evidence(
                             root, ident, reason, "no_exact_group_bound")

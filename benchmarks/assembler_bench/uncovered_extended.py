@@ -156,10 +156,16 @@ def jobs(root, site, real_data, synthetic_data, remap_registry, panel, prior_ent
         manifest, truth = truth_inputs(cohort, alias)
         job = (token(cohort, alias, tool), source, folder, receipt_path,
                case["score"], manifest, truth, panel)
+        require(job[0] not in indexed, "duplicate indexed extended source")
         indexed[job[0]] = job
-        yield job
-    yield from legacy.jobs(root, assemblers, real_data, synthetic_data, synthetic,
-                           physical, truth_inputs, panel, indexed, prior_entries)
+    # A fully checked historical correction can retain its legacy identity
+    # instead of the byte-identical, independently executed canonical arm.
+    legacy_items = list(legacy.jobs(root, assemblers, real_data, synthetic_data, synthetic,
+                                   physical, truth_inputs, panel, indexed, prior_entries))
+    legacy_tokens = {j[0] for j in legacy_items}
+    require(len(legacy_tokens) == len(legacy_items), "duplicate legacy extended source")
+    yield from (j for t, j in indexed.items() if t not in legacy_tokens)
+    yield from legacy_items
     physical.verify_unchanged()
     synthetic_binding.verify_unchanged()
 

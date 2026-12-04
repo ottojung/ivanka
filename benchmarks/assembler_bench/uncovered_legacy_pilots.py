@@ -10,7 +10,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from benchmarks.uncovered_consensus import read_final
+from benchmarks.uncovered_consensus import read_final, _single_sample_collation
+from benchmarks.compressed_tables import find_table, logical_digest
 from benchmarks.expanded.score import score_sequences
 from .current_exact import require, sha
 from .current_inputs import PHYSICAL_MANIFEST
@@ -59,6 +60,22 @@ def check_correction(cohort, alias, tool, proof, covered):
 
 def _within(path, root):
     return path.is_file() and path.resolve() == path and path.is_relative_to(root)
+
+
+def _matches_table(path, folder, digest):
+    """Verify logical table bytes, including lossless retained compression."""
+    return (path.resolve() == path and path.is_relative_to(folder)
+            and find_table(path) is not None and logical_digest(path)[0] == digest)
+
+
+def _historical_scratch_matches(folder, digest):
+    """Require the exact old scratch digest and full single-sample collation."""
+    candidates = [p for p in (folder / "scratch/conseq.csv", folder / "scratch_conseq.csv")
+                  if p.exists() or p.is_symlink()]
+    return bool(candidates) and all(
+        _within(p, folder) and sha(p) == digest
+        and _single_sample_collation((folder / "conseq.csv").read_bytes(), p.read_bytes())
+        for p in candidates)
 
 
 def _matching(root, pattern, digest):
@@ -116,9 +133,9 @@ def inspect(root, item, case):
             "legacy launcher/log proof differs")
     folders = [p for p in root.glob(pattern)
                if p.is_dir() and p.resolve() == p and p.is_relative_to(root)
-               and _within(p / "conseq.csv", root) and _within(p / "nuc.csv", root)
+               and _within(p / "conseq.csv", root)
                and sha(p / "conseq.csv") == arm["conseq_sha256"]
-               and sha(p / "nuc.csv") == arm["nuc_sha256"]]
+               and _matches_table(p / "nuc.csv", p, arm["nuc_sha256"])]
     require(len(folders) == 1, "missing or ambiguous retained legacy pilot outputs")
     folder = folders[0]
     # For the one older unicycler pilot, the public output digest refers to
@@ -126,8 +143,7 @@ def inspect(root, item, case):
     if case.get("output_sha256") not in (None, arm["conseq_sha256"]):
         require((tool, alias) == ("unicycler", "H192")
                 and case["output_sha256"] == CORRECTION["historical_scratch_output_sha256"]
-                and _within(folder / "scratch/conseq.csv", root)
-                and sha(folder / "scratch/conseq.csv") == case["output_sha256"],
+                and _historical_scratch_matches(folder, case["output_sha256"]),
                 "legacy public output digest differs")
         require(read_final(folder, uncovered=False)["sha256"] == arm["conseq_sha256"],
                 "legacy collation differs")
@@ -267,6 +283,23 @@ def verify_wrong_truth(source, folder, manifest, truth_path, result):
     return dict(CORRECTION)
 
 
+def verify_corrected_indexed(source, folder, case, current, current_folder, current_score, prior):
+    """Keep only the exact previously verified correction when executions collide."""
+    require(all(current[k] == source[k] for k in ("image_sha256", "reads", "covered_sha256"))
+            and read_final(current_folder)["sha256"] == read_final(folder)["sha256"],
+            "indexed and legacy pilot identities differ")
+    require(isinstance(prior, dict)
+            and hashlib.sha256(json.dumps(prior, sort_keys=True,
+                separators=(",", ":")).encode()).hexdigest() == H192_VERIFIED_ENTRY_SHA256
+            and prior["source"] == source
+            and check_correction(source["cohort"], source["alias"], source["tool"],
+                prior["rescore"]["legacy_covered_truth_correction"],
+                current_score) == case["score"]
+            and prior["rescore"]["uncovered"]["output_sha256"] ==
+                read_final(current_folder)["sha256"],
+            "corrected pilot and canonical observation differ")
+
+
 def jobs(root, assemblers, real_data, synthetic_data, synthetic, physical, truth_inputs, panel, indexed, prior_entries=None):
     """Yield only the seven specifically attested legacy observations."""
     require(sha(Path(real_data) / "manifest.tsv") == PHYSICAL_MANIFEST,
@@ -307,14 +340,22 @@ def jobs(root, assemblers, real_data, synthetic_data, synthetic, physical, truth
                 require(case.get(mate) is None or case[mate] == source["reads"],
                         "legacy public read pair differs")
         if t in indexed:
-            # Two adopted pilots have a genuine indexed counterpart. Do
-            # not double count or replace it; establish exact equivalence.
+            # An indexed observation may share exact scientific bytes with
+            # an earlier pilot. Do not mix execution receipts or metrics.
             _, current, current_folder, _, current_score, _, _, _ = indexed[t]
-            require(all(current[k] == source[k] for k in
-                        ("image_sha256", "reads", "covered_sha256"))
-                    and current_score == case["score"]
-                    and read_final(current_folder)["sha256"] == read_final(folder)["sha256"],
-                    "indexed and legacy pilot identities differ")
-            continue
+            if (tool, alias) == ("unicycler", "H192"):
+                # Keep the historically corrected pilot as the published
+                # observation. A separately sealed canonical rerun agrees
+                # with the corrected, not the wrong-truth, covered score.
+                verify_corrected_indexed(source, folder, case, current,
+                                         current_folder, current_score,
+                                         (prior_entries or {}).get(t))
+            else:
+                require(all(current[k] == source[k] for k in
+                            ("image_sha256", "reads", "covered_sha256"))
+                        and current_score == case["score"]
+                        and read_final(current_folder)["sha256"] == read_final(folder)["sha256"],
+                        "indexed and legacy pilot identities differ")
+                continue
         manifest, truth = truth_inputs(cohort, alias)
         yield (t, source, folder, receipt, case["score"], manifest, truth, panel)

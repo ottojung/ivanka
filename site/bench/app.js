@@ -362,16 +362,20 @@ function drawDiagnostics() {
   const info=metricInfo();
   const ranking=BenchRanks.summary(state.run,state.diagnostics,
     state.metric,state.direction);
-  el("diagnosticExplanation").innerHTML=
+  const panel=el("diagnosticExplanation");
+  const wasOpen=panel.dataset.metric===state.metric&&panel.querySelector("details")?.open;
+  panel.dataset.metric=state.metric;
+  panel.innerHTML=
     '<div class="metric-explanation-head"><h3>'+esc(info.label)+'</h3>'+
     '<span>'+esc(info.unit)+'</span></div>'+
     '<p>'+esc(info.description)+'</p>'+
-    '<dl><dt>Stage</dt><dd>'+esc(info.stage)+'</dd>'+
-    '<dt>Unit</dt><dd>'+esc(info.unit)+'</dd>'+
-    '<dt>Calculation / basis</dt><dd>'+esc(info.denominator)+'</dd>'+
-    '<dt>Observed cases</dt><dd>'+ranking.reduce((n,r)=>
-      n+Number(r.observed>0),0)+' of '+ranking.length+
-    ' assemblers have measurements in this run</dd></dl>';
+    '<p class="subtle">'+ranking.reduce((n,r)=>n+Number(r.observed>0),0)+' of '+ranking.length+
+    ' assemblers have measurements in this run.</p>'+
+    '<details class="metric-method"'+(wasOpen?' open':'')+'><summary>How is this calculated?</summary>'+
+    (info.method?'<p>'+esc(info.method)+'</p>':'')+
+    '<dl><dt>Calculation / basis</dt><dd>'+esc(info.denominator)+'</dd>'+
+    '<dt>Source</dt><dd>'+esc(info.stage)+'</dd>'+
+    '<dt>Unit</dt><dd>'+esc(info.unit)+'</dd></dl></details>';
 }
 
 function drawTable() {

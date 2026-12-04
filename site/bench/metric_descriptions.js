@@ -179,7 +179,141 @@ const BenchMetricDescriptions = (() => {
     "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."
   ]
 });
-  function get(key) {return core[key]||entries[key]||null;}
+  // The first paragraph answers a biological or practical question. Technical
+  // definitions above are retained verbatim, behind the method disclosure.
+  const plain = {
+    score: "How much of the virus did the method reconstruct, and how closely does that DNA match a comparison sequence? Longer matching stretches earn more points; mismatches and gaps lose points. Even bases supported by just one read can contribute. For laboratory-generated samples we know the original DNA; for patient samples we can only compare with known viral references.",
+    historical_score: "How closely did the reconstructed DNA match the comparison sequences in this archived benchmark? Only bases retained by the older coverage filter were scored. Higher scores indicate longer, closer matches. Compare these results only with scores using the same historical scoring rules.",
+    seconds: "How long did it take to process one sample? This includes reconstructing the DNA and MiCall's subsequent processing, not just the assembly program. Lower means a faster result.",
+    covered_alignment_score: "How much well-supported viral DNA did the method reconstruct, and how closely does it match a comparison sequence? Only bases meeting MiCall's 100-read minimum depth contribute. Higher scores reward longer, closer matches. Patient samples are compared with known viral references; laboratory-generated samples are compared with their actual starting sequences.",
+    weighted_covered_alignment_score: "How well does the method reconstruct well-supported viral DNA compared with the other methods on the same sample? The score scales the covered alignment to a common range from 0 to 1 and gives less weight to samples that even the best of six comparison methods struggle to reconstruct from the reads. Higher is better; 1 is the maximum, not necessarily a perfectly reconstructed genome.",
+    unmapped_to_covered_fraction: "Approximately what share of the sequencing data is missing from the well-supported reconstructed DNA? Reads that cannot be placed and reads supporting poorly covered positions both contribute to this estimate. Lower means more of the data is represented; this is not an exact count of individual missing reads.",
+    minimum_unmapped_to_covered_fraction: "How much sequencing data is left out even by the best of six comparison methods on this sample, according to the estimated missing-read fraction? A high value suggests the sample is difficult to reconstruct. The same number is used for every method on that sample; it is not a ranking of assemblers.",
+    uncovered_final_acgt_bases: "How many definite DNA letters (A, C, G or T) does the final result contain when even one supporting read is enough? More letters may mean more reconstructed DNA, but repeated sequences also contribute to the total.",
+    covered_final_acgt_bases: "How many definite DNA letters remain in the final result when each reported base needs at least 100 supporting reads? This measures the amount of well-supported DNA reported, including any repeated sequence.",
+    low_coverage_acgt_bases: "How many definite DNA letters disappear when the minimum number of supporting reads is raised from one to 100? These letters may still be correct, but there is not enough sequencing evidence to retain them under the stricter rule.",
+    low_coverage_acgt_fraction: "What share of the reported DNA letters is removed by the stricter coverage filter? For example, 0.20 means that 20% of the definite letters reported with one or more supporting reads do not survive the 100-read filter.",
+    average_read_depth: "On average, how many reads support each reported DNA position? Greater depth means more sequencing evidence at the positions that are reported. It does not tell us how much of the original virus is missing.",
+    total_read_depth: "How much sequencing support is there across the reported DNA? Add the read depth at every reported position. A read spanning 100 positions can contribute 100 to this total, so longer or repeated sequences can increase it.",
+    average_concordance: "How closely does the reconstructed DNA agree with the viral reference used by MiCall, on average across its reported coverage positions? A high value means a closer reference match, not necessarily a more accurate reconstruction of a patient virus.",
+    reference_bases_ge_100: "How many reported DNA positions are supported by at least 100 reads? A larger count can indicate more well-supported sequence, but repeated or overlapping positions can count separately.",
+    records: "How many read-placement records were produced when MiCall tried to locate the reads in the assembled DNA? A single read can produce more than one record when it matches several places or is split into pieces.",
+    primary_mapped: "How many reads have a main reported placement on the assembled DNA? Each end of a paired read counts separately. More mapped reads can indicate more sequence support, but do not prove the assembly is correct.",
+    primary_unmapped: "How many reads could not be placed on the assembled DNA? A high count may indicate missing sequence, sequencing errors or reads from something other than the target virus.",
+    primary_mapped_fraction: "What proportion of the reads could be placed on the assembled DNA? A value of 0.90 means nine out of ten main read records were mapped. A high proportion does not guarantee correct placement.",
+    secondary: "How often does MiCall report an alternative place where a read could match, in addition to its main placement? Many alternatives may indicate repeated DNA, redundant assembly or genuinely similar viral variants.",
+    supplementary: "How many additional pieces of split read alignments are reported? A read that cannot align as one continuous stretch may have its pieces placed separately. This can reflect biological differences or problems with the reconstruction.",
+    duplicates: "How many mapped reads were marked as duplicates by the processing software? These are duplicate labels assigned by the software, not a direct count of how many original DNA molecules were sequenced.",
+    read_bases: "How many DNA letters are present in all reads with a main mapped placement, including letters at their unaligned ends? This counts letters rather than reads or distinct positions of the virus.",
+    aligned_read_bases: "How many letters in the reads could be lined up with positions in the assembled DNA? Both matching and mismatching letters count. Letters that cannot be lined up, including inserted letters, do not.",
+    inserted_bases: "How many extra letters do the reads contain compared with the DNA sequence they are aligned to? Such differences may be real biological variation, sequencing errors or errors in the reconstruction.",
+    deleted_reference_bases: "How many positions in the assembled DNA are skipped when aligning the reads? A read can be missing letters relative to the assembly because of real biological variation, sequencing errors or assembly errors.",
+    mean_known_mapq: "How confident is the mapping software, on average, that it has placed each read in the right location? Higher values indicate greater reported confidence. This measures confidence in location, not confidence in each DNA letter.",
+    mapq_zero: "How many mapped reads have a placement confidence score of zero? These are reads for which the software reports no confidence in the chosen location, often because several locations look equally plausible.",
+    mapq_unknown: "How many mapped reads have no reported placement confidence? The software found a location for them but did not provide a confidence score. Unknown confidence is not the same as zero confidence.",
+    soft_clipped_reads: "How many mapped reads have at least one end that does not line up with the assembled DNA? A read may match in its middle but have an unmatched tail. This can indicate missing sequence, adapter DNA or sequencing errors.",
+    soft_clip_events: "How many unmatched read ends were recorded during mapping? A read with an unmatched beginning and end contributes two clipping events. This measures how frequently parts of mapped reads are left out.",
+    soft_clipped_bases: "How many DNA letters at the ends of mapped reads were left unaligned? Unlike the number of clipped reads, this measures how much sequence was left out.",
+    clipped_read_fraction: "What share of mapped reads have at least one unaligned end? A value of 0.10 means one in ten mapped reads has a clipped end. Lower usually means the reads fit more completely into the assembled DNA.",
+    soft_clipped_bases_per_1000_read_bases: "For every 1,000 DNA letters in mapped reads, how many letters at the ends are left unaligned? This lets us compare clipping even when the number or length of mapped reads differs.",
+    soft_clip_events_per_1000_primary_mapped: "For every 1,000 mapped reads, how many unmatched read ends are recorded? Both ends of the same read can be clipped, so the value may exceed 1,000.",
+    soft_clip_length_max: "How long is the longest unmatched end of any mapped read? A large value means at least one read has a substantial unaligned tail. It says nothing about how common this is.",
+    mean_soft_clip_event_length: "When a read end fails to align, how many letters are left out on average? A high value means the clipped portions tend to be long. Reads with no clipping are not included in this average.",
+    nuc_soft_clips_count: "How much read clipping does MiCall record at positions along its reconstructed DNA? The counts are added across distinct reported positions, so this is different from simply counting unmatched read ends.",
+    unique_aligned_fragments: "How many distinct original DNA fragments have at least one accepted read placement? Each fragment is represented by a pair of sequencing reads. Multiple placements of the same fragment do not increase the count.",
+    mapped_fragments: "How many original pairs of sequencing reads were reported as mapped during MiCall's remapping step? A fragment counts once by its shared read name, rather than once for each read end.",
+    multimap_capped_pairs: "How many read pairs have so many possible placements that the mapping software reaches its reporting limit? These reads may match additional locations that are not reported. A high count suggests substantial ambiguity.",
+    multimap_oversized_pairs: "How many read pairs were excluded from the multiple-placement analysis because they had too many alignment records? A high number means some mapping evidence is not included in the coverage analysis.",
+    region_concordance_mean: "Across all reported viral regions, how closely does the reconstructed DNA match the references? Each region has equal weight, even when regions differ in length or sequencing support. A high value is not proof of patient-genome accuracy.",
+    region_concordance_covered_mean: "How closely does the reconstructed DNA match references in regions where there is some sequencing support? Each supported region has equal weight. Regions with no coverage are excluded, so a high value does not imply complete reconstruction.",
+    final_contig_count: "How many separate stretches of assembled DNA are reported? These stretches are called contigs. Many contigs may indicate a fragmented result, but a sample containing several viral variants may legitimately need several sequences.",
+    final_contig_total_bases: "How many DNA letters are in all the assembled stretches added together? A longer total can mean more reconstructed DNA or simply more overlapping and repeated sequence.",
+    final_contig_unknown_count: "How many assembled DNA stretches could MiCall not associate with a known reference? They may be unrelated DNA, unusual viral sequences or difficult-to-classify results. An unknown label does not establish an error.",
+    final_contig_exact_duplicates: "How many assembled DNA stretches are identical copies of another reported stretch? If exactly the same sequence appears three times, two copies count as duplicates. Repeated output may add unnecessary processing work.",
+    final_contig_31mer_redundancy_fraction: "How much of the assembled DNA consists of repeated short stretches of 31 letters? A high fraction means more repeated sequence, either within a contig or across contigs. Different viral variants can legitimately share DNA.",
+    stitched_contig_count: "How many assembled DNA stretches remain after MiCall tries to join compatible overlapping pieces? Joining pieces can reduce fragmentation, but the count alone does not tell us whether the joins are correct.",
+    unstitched_contig_count: "How many separate assembled DNA pieces were reported before MiCall tried to join overlapping pieces? This describes the amount of fragmentation at that stage, not the number of viruses.",
+    peak_ram_observed_mib: "What was the largest observed amount of RAM occupied by the running programs during MiCall processing? Memory was checked once per second, so brief peaks can be missed and shared memory can be counted more than once.",
+    observed_launcher_group_peak_rss_mib: "How much RAM was observed in the programs that started the benchmark? These older measurements do not include the actual assembly and MiCall processes inside the container, so they cannot be used as total pipeline memory usage.",
+    nuc_q15_mean_depth: "On average, how many reads support each reported DNA position after low-quality base calls are excluded? This includes reported positions with no support. More depth means more evidence at the reported positions.",
+    nuc_q15_total_depth: "How much sequencing support is recorded across all reported DNA positions after low-quality base calls are excluded? A read contributes at each position it covers, so this total grows with both depth and sequence length.",
+    nuc_q15_positions_covered: "How many reported DNA positions have at least one supporting read after low-quality base calls are excluded? This measures the extent of observed support, not how much of the full viral genome has been recovered.",
+    nuc_q15_covered_fraction: "What fraction of the reported DNA positions have at least one supporting read after low-quality base calls are excluded? A value of 1 means every reported position is supported, not that the full virus was recovered.",
+    exact_uncovered_bases: "How many positions in the selected reconstructed DNA stretch have no support from a read that matches exactly, letter for letter? Even correct DNA can lack exact matches because reads contain sequencing errors or coverage is sparse.",
+    exact_uncovered_fraction: "What share of positions in the selected reconstructed DNA stretch have no exactly matching read covering them? A value of 0.20 means one fifth of those positions have no exact read support.",
+    exact_uncovered_overlapped_bases: "How many positions in the selected reconstructed DNA stretch have no support from the middle of an exactly matching read? The first and last 70 letters of each read are ignored for this measurement."
+  };
+  for (const side of ["left","right"]) {
+    plain[side+"_clip_events"]="How many mapped reads have an unaligned "+side+" end in the alignment record? This counts clipping at that end alone, rather than at either end of the read.";
+    plain[side+"_clipped_bases"]="How many DNA letters at the "+side+" ends of mapped alignment records are left unaligned? This measures the amount of clipping at that end rather than the number of affected reads.";
+  }
+  for (const mode of ["max","avg"]) for (const stat of ["mean","total"]) {
+    const what=stat==="mean"?"How much read-pair support does a reported DNA position have on average?":"How much read-pair support is recorded across all reported DNA positions added together?";
+    plain["multimap_"+mode+"_depth_"+stat]=what+" When a fragment fits several locations, "+(mode==="max"?"each position it could support receives full credit for that fragment.":"its support is shared across its possible placements instead of giving full credit to every location.");
+  }
+  const plainExact = {
+    length:"How long is the longest final DNA sequence retained by MiCall's coverage filter? This counts all its letters, even positions with no exact read support.",
+    mean:"On average, how many exactly matching reads cover each position of the longest retained DNA sequence? Positions with no support count as zero.",
+    median:"What is the middle read depth across the longest retained DNA sequence? Roughly half its positions have no more support than this number and half have no less.",
+    minimum:"What is the least read support found at any position of the longest retained DNA sequence? A value of zero means at least one position has no exactly matching read covering it.",
+    maximum:"What is the greatest read support found at any position of the longest retained DNA sequence? An unusually high depth can reflect repeated DNA or uneven sequencing as well as strong support.",
+    zero_count:"How many positions of the longest retained DNA sequence have no exactly matching read covering them? Such gaps may reflect weak support, sequencing errors or missing reads.",
+    zero_fraction:"What share of the longest retained DNA sequence has no exactly matching read covering it? A value of 0.05 means 5% of its positions have no exact read support.",
+    longest_zero_run:"How long is the longest uninterrupted stretch of the longest retained DNA sequence without exact read support? A long gap may indicate an entire poorly supported region.",
+    supported_bases:"How many positions in the longest retained DNA sequence are covered by at least one exactly matching read? This counts positions with evidence, not how much of the original virus has been recovered."
+  };
+  for (const n of [1,3,10,100]) plainExact["breadth_ge_"+n]="What share of the longest retained DNA sequence has at least "+n+" exactly matching read placement"+(n===1?"":"s")+" covering each position? This describes support across the reconstructed DNA, not completeness of the original virus.";
+  for (const n of [10,25,50,75,90]) plainExact["p"+n]="What read depth is found at the "+n+"% point when all positions of the longest retained DNA sequence are sorted from least to most supported? Approximately "+n+"% of positions have that much support or less.";
+  for (const track of ["exact_coverage","exact_coverage_overlapped"]) {
+    for (const [key,meaning] of Object.entries(plainExact)) {
+      const scope=key==="length"?"":track.endsWith("_overlapped")?" Only the middle of each matching read contributes; the first and last 70 letters are ignored.":" A read must match without any differences; every matching location counts.";
+      plain[track+"_"+key]=meaning+scope;
+    }
+  }
+  const plainKernel={
+    instructions_user:"How many instructions did the CPU finish executing in the benchmark's own programs, outside the operating system? This is a measure of computational work, not how many seconds the run took.",
+    instructions_kernel:"How many CPU instructions did the operating system execute on behalf of the benchmark? This includes work such as managing files and memory, separate from the benchmark programs themselves.",
+    instructions_total:"How much computational work was performed during the entire MiCall run? This counts completed CPU instructions in both the programs and the operating system. Fewer instructions can indicate less work on the same computer.",
+    cycles:"How many processor clock cycles were consumed by the benchmark? Work on several processor cores counts separately. The number depends on the processor and is not the same as elapsed time.",
+    cache_misses:"How often did the CPU need data that was not available in its fast memory cache? These misses can slow down computation, though the count depends on the computer hardware.",
+    branch_misses:"How often did the processor incorrectly predict which part of the program it would execute next? Incorrect predictions can waste processing time; they are not errors in the reconstructed DNA.",
+    peak_memory_mib:"What was the greatest amount of memory used by the benchmark at one time, as measured by the operating system? It includes memory used for programs, file caching and related system work. Lower means a smaller peak memory footprint.",
+    peak_swap_mib:"What was the greatest amount of memory moved out of RAM into swap space for the benchmark? High swap usage can indicate pressure on available RAM. This is separate from peak RAM usage.",
+    peak_tasks:"What was the largest number of processes and threads running or existing at the same time during the benchmark? This describes the amount of concurrent work, not its speed.",
+    cpu_seconds:"How many seconds of processor work did the benchmark use in total? If two processor cores work for one second each, that is two CPU seconds even though only one real second passes.",
+    user_cpu_seconds:"How many seconds did processors spend executing the benchmark's own programs? Time spent waiting for input or output is not included. Work on several cores counts separately.",
+    system_cpu_seconds:"How many seconds did processors spend executing operating-system work on behalf of the benchmark, such as file and memory operations? Work on several cores counts separately.",
+    pgfault:"How often did a program access a memory page that required help from the operating system? Many of these events are normal and are resolved immediately without reading from storage.",
+    pgmajfault:"How often did a program access a memory page that had to be fetched through an input/output operation? These events can slow the run and may reflect memory pressure or file access.",
+    oom:"How often did the benchmark reach a memory-allocation failure under its memory limit? Such an event can occur without a program being stopped.",
+    oom_kill:"How many processes were stopped by the operating system because of memory exhaustion? This indicates that insufficient available memory prevented some work from continuing."
+  };
+  for (const op of ["r","w"]) for (const kind of ["bytes","ios"]) {
+    plainKernel["io_top_"+op+kind]="How "+(kind==="bytes"?"much data":"many storage requests")+" did the benchmark "+(op==="r"?"read":"write")+"? The operating system counts work at the top recorded storage layer to avoid counting the same operation again at lower layers. This need not equal actual physical disk activity.";
+  }
+  for (const resource of ["cpu","memory","io"]) for (const mode of ["some","full"]) {
+    const what={cpu:"processor time",memory:"memory resources",io:"input or output operations"}[resource];
+    plainKernel[resource+"_pressure_"+mode+"_seconds"]="For how long was "+(mode==="some"?"at least one":"every active")+" benchmark task held up waiting for "+what+"? This can reflect competition with other work on the computer as well as the benchmark's own resource needs.";
+  }
+  for (const [key,meaning] of Object.entries(plainKernel)) plain["kernel_"+key]=meaning;
+  const readMeaning = {
+    seeded_mean_pair_nll_upper_bound:"How well could the reconstructed DNA explain the sequencing reads that were actually observed? Imagine taking fragments from the reconstructed sequences and sequencing their ends, allowing for mistakes made by the sequencer. The more likely that process is to produce the observed reads, the lower this score. It is an approximate, reference-independent measure of how well the reconstruction explains the reads, not the probability that the reconstruction is correct.",
+    read_kmer_recall:"How much of the DNA seen in the sequencing reads was recovered in the final reconstruction? We look for short stretches of 31 consecutive DNA letters that occur reliably in the reads. If 90% of these distinct stretches appear in the reconstructed DNA, recall is 0.90. Higher means less reliable read evidence was left out.",
+    read_kmer_precision:"How much of the reconstructed DNA is supported by the sequencing reads? We take the distinct stretches of 31 consecutive DNA letters in the reconstruction and check whether they occur reliably in the reads. Precision of 0.90 means 90% have this support. Higher is better, though correct DNA can lack support in a limited read sample.",
+    read_supported_continuity_nt:"How long are the uninterrupted stretches of reconstructed DNA that the sequencing reads support? We look for consecutive overlapping short DNA stretches whose connections are also seen in the reads. Longer supported stretches increase this score; missing stretches contribute zero. High continuity is evidence of local reconstruction, not proof that an entire viral genome is correct.",
+    paired_read_consistency:"How often do the two reads sequenced from opposite ends of the same DNA fragment fit together on one reconstructed DNA sequence? They should face each other and be separated by a plausible fragment length. A value of 0.80 means 80% of sampled pairs have at least one compatible placement. Higher means more pairs agree with the reconstruction."
+  };
+  for (const stage of ["covered","uncovered"]) {
+    const scope=stage==="covered"?" This version uses the final DNA retained by MiCall's 100-read minimum depth filter.":" This version also includes final DNA supported by as few as one read.";
+    for (const [key,meaning] of Object.entries(readMeaning)) plain[stage+"_"+key]=meaning+scope;
+  }
+  // Fail loudly during development rather than silently fall back to jargon.
+  function get(key) {
+    const technical=core[key]||entries[key];
+    if(!technical)return null;
+    if(!plain[key])throw new Error("Missing reader explanation: "+key);
+    return [plain[key],technical[1],technical[0]];
+  }
   return {get,keys:()=>Object.keys(entries)};
 })();
 if (typeof module!=="undefined") module.exports=BenchMetricDescriptions;

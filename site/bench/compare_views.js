@@ -52,7 +52,7 @@ const BenchViews = (() => {
         require("./metric_descriptions.js")).get(track+"_supported_bases");
       rows.push({key:track+"_supported_bases",info:{
         label:label+" supported bases (derived)",unit:"bases",
-        description:copy[0],denominator:copy[1]},
+        description:copy[0],denominator:copy[1],method:copy[2]},
         first:supported("first"),second:supported("second")});
     }
     return [...groups].filter(([,rows])=>rows.length).map(([stage,rows])=>({stage,rows}));
@@ -100,12 +100,15 @@ const BenchViews = (() => {
       resourceStopNotes(run,alias,a,b)+failedAttemptNotes(run,snapshot,alias,a,b)+
       groups.map(g=>'<section class="sample-metric-group"><h3>'+safe(g.stage)+
         '</h3><table class="sample-metric-table"><thead><tr>'+
-        '<th>Metric and calculation</th><th'+(b?' class="assembler-blue"':'')+'>'+safe(label(run,a))+
+        '<th>Metric</th><th'+(b?' class="assembler-blue"':'')+'>'+safe(label(run,a))+
         '</th>'+(b?'<th class="assembler-red">'+safe(label(run,b))+'</th>':'')+'</tr></thead><tbody>'+
         g.rows.map(row=>'<tr><td><details><summary>'+safe(row.info.label)+(row.info.competitive===false?" (context only)":"")+
-          '</summary><p>'+safe(row.info.description)+'</p><p><strong>Basis:</strong> '+
-          safe(row.info.denominator)+'</p>'+(row.info.stage?'<p><strong>Source:</strong> '+
-          safe(row.info.stage)+'</p>':'')+'</details><small>'+safe(row.info.unit)+
+          '</summary><p>'+safe(row.info.description)+'</p>'+
+          '<details class="metric-method"><summary>How is this calculated?</summary>'+
+          (row.info.method?'<p>'+safe(row.info.method)+'</p>':'')+
+          '<p><strong>Basis:</strong> '+safe(row.info.denominator)+'</p>'+
+          (row.info.stage?'<p><strong>Source:</strong> '+safe(row.info.stage)+'</p>':'')+
+          '</details></details><small>'+safe(row.info.unit)+
           '</small></td><td class="number">'+value(row.first)+'</td>'+
           (b?'<td class="number">'+value(row.second)+'</td>':'')+'</tr>').join("")+
         '</tbody></table></section>').join("");

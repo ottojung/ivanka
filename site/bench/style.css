@@ -360,3 +360,10 @@ section.dominance,section.diagnostics{margin-top:61px}
   .sticky-metric-controls>label{min-width:0;max-width:none}
   .subject-panel>summary #subjectsCount{float:none;display:block;margin-left:17px}
 }
+
+/* Reader explanations remain visible; implementation details are opt-in. */
+.metric-method{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+.metric-method summary{cursor:pointer;color:var(--cyan);font-size:13px;font-weight:600}
+.metric-method p{font-size:13px;line-height:1.6;color:var(--muted)}
+.sample-metric-table details>p{color:var(--text);line-height:1.5}
+.sample-metric-table .metric-method{margin:6px 0;padding-top:6px}

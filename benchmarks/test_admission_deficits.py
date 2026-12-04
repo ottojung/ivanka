@@ -1,4 +1,6 @@
 import random
+import sys
+from unittest.mock import patch
 import unittest
 
 from benchmarks.expanded.admission_deficits import near_miss
@@ -29,3 +31,10 @@ class AdmissionDeficitsTests(unittest.TestCase):
         row = near_miss(self.truth, ["N" * 200, ""])
         self.assertEqual(row, {"best_called_at_identity": None,
                                "best_identity_at_length": None, "witness": False})
+
+    def test_canonical_biopython_fallback(self):
+        with patch.dict(sys.modules, {"parasail": None}):
+            row = near_miss(self.truth, [self.truth[:184]])
+            self.assertEqual(row["best_called_at_identity"]["called"], 184)
+            self.assertEqual(row["best_called_at_identity"]["alignment_backend"], "biopython")
+            self.assertFalse(row["witness"])

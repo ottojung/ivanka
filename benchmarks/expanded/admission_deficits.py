@@ -20,10 +20,13 @@ SCHEMA = "ivanka.synthetic.admission-deficits.v1"
 
 def near_miss(truth, sequences):
     """Report both threshold axes; don't combine two different consensuses."""
-    import parasail
+    try:
+        import parasail
+    except ImportError:
+        parasail = None
     if not truth or set(truth) - admission.BASES:
         raise ValueError("invalid generating truth")
-    matrix = parasail.matrix_create("ACGTNX", 1, -1)
+    matrix = parasail.matrix_create("ACGTNX", 1, -1) if parasail else None
     best_called = best_identity = None
     for index, raw in enumerate(sequences):
         # Neither threshold axis is attainable with fewer than half of the
@@ -33,18 +36,30 @@ def near_miss(truth, sequences):
         normalized = "".join(c if c in admission.BASES else "X" for c in raw)
         for orientation, seq in (("forward", normalized),
                                  ("reverse", reverse_complement(normalized))):
-            result = parasail.sg_qx_trace_striped_16(seq, truth, 2, 1, matrix)
-            if result.saturated:
-                result = parasail.sg_qx_trace_striped_32(seq, truth, 2, 1, matrix)
-            if result.saturated:
-                raise ValueError("saturated diagnostic traceback")
-            query, ref = result.traceback.query, result.traceback.ref
+            if parasail:
+                result = parasail.sg_qx_trace_striped_16(seq, truth, 2, 1, matrix)
+                if result.saturated:
+                    result = parasail.sg_qx_trace_striped_32(seq, truth, 2, 1, matrix)
+                if result.saturated:
+                    raise ValueError("saturated diagnostic traceback")
+                query, ref = result.traceback.query, result.traceback.ref
+            else:
+                from Bio.Align import PairwiseAligner
+                aligner = PairwiseAligner(mode="global", match_score=1, mismatch_score=-1,
+                                          open_gap_score=-2, extend_gap_score=-1)
+                aligner.open_left_insertion_score = 0
+                aligner.extend_left_insertion_score = 0
+                aligner.open_right_insertion_score = 0
+                aligner.extend_right_insertion_score = 0
+                alignment = aligner.align(truth, seq)[0]
+                ref, query = str(alignment[0]), str(alignment[1])
             if query.replace("-", "") != seq:
                 raise ValueError("diagnostic traceback differs")
             counts = admission.aligned_counts(truth, query, ref)
             value = {**counts, "consensus_index": index, "orientation": orientation,
                      "consensus_sha256": admission.digest(raw.encode()),
                      "trace_sha256": admission.digest((query + "\n" + ref).encode()),
+                     "alignment_backend": "parasail_1.3.4" if parasail else "biopython",
                      "meets": admission.meets(**counts)}
             if (2 * counts["matches"] >= counts["columns"]
                     and (best_called is None

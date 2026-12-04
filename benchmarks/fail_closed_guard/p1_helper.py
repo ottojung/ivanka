@@ -29,7 +29,7 @@ def observe(bound, snapshot=None):
     else:
         pid = identity.locate(bound["fingerprint"], table)
     group = tree.members(table, pid, bound["fingerprint"])
-    return tree.rss_bytes(table, group)
+    return tree.rss_bytes(table, group, anchor_pid=pid)
 
 
 def check_reserve(path, reserve_bytes, *, usage=None):

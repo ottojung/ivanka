@@ -21,6 +21,7 @@ from .current_exact import binding, key
 from .current_runs import fork_provenance
 
 SCHEMA = "ivanka.read-metrics-core-archive.v1"
+BATCH_SCHEMA = "ivanka.read-metrics-core-archive-batch.v1"
 METHOD = "core-archived-stage-v1"
 
 
@@ -365,26 +366,55 @@ class CoreArchive:
             return self._synthetic(alias,tool)
         raise ValueError("unknown canonical alias")
 
-    def collect(self,alias,tool,cfg=oracle.Config()):
-        sources = self.sources(alias,tool)
-        source,evidence,paths,covered,uncovered,uncovered_pin,kind = sources
-        pins = {"R1":sha(paths[0]),"R2":sha(paths[1])}
-        require(pins==source["reads"],"actual original pair differs from witness")
+    def collect_many(self, alias, tools, cfg=oracle.Config()):
+        """Collect one case's arms from one bounded original-pair sample.
+
+        The complete source identity of every arm is checked before and
+        after evaluation. Results are not returned if any source changed.
+        No read sequences or sample cache escape this call.
+        """
+        tools = tuple(tools)
+        require(bool(tools) and len(tools) == len(set(tools)),
+                "empty or duplicate archived assembler roster")
+        require(len(tools) <= len(self.images) + 1,
+                "archived assembler roster exceeds bounded tool count")
+        sources = {tool: self.sources(alias, tool) for tool in tools}
+        first = sources[tools[0]]
+        paths = first[2]
+        pins = {"R1": sha(paths[0]), "R2": sha(paths[1])}
+        for tool, (source, _, mates, _, _, _, _) in sources.items():
+            require(source["tool"] == tool and source["alias"] == alias
+                    and source["cohort"] == first[0]["cohort"]
+                    and mates == paths and source["reads"] == pins,
+                    "archive arms do not share the exact original input")
+        require(self._global_pins() == self.global_pins,
+                "archive global pins changed before evaluation")
         implementation = code_identity()
-        pairs,total = oracle.original_pair_sample(*paths,cfg.max_pairs)
-        stages = stage_result(pairs,cfg,covered,source["covered_sha256"],
-                              uncovered,uncovered_pin,kind)
-        require(self._global_pins()==self.global_pins
-                and self.sources(alias,tool)==sources
-                and pins=={"R1":sha(paths[0]),"R2":sha(paths[1])}
-                and sha(covered)==source["covered_sha256"]
-                and (uncovered is None or sha(uncovered)==uncovered_pin)
-                and code_identity()==implementation,
-                "archive inputs changed during evaluation")
-        return {"schema":SCHEMA,"method":METHOD,"source":source,"archive":evidence,
-                "global_pins":self.global_pins,"implementation":implementation,
-                "config":asdict(cfg),"sampling":{"method":"bottom-k",
-                "original_pair_count":total,"sampled_pairs":len(pairs)},"stages":stages}
+        pairs, total = oracle.original_pair_sample(*paths, cfg.max_pairs)
+        reports = {}
+        for tool, (source, evidence, _, covered, uncovered, uncovered_pin, kind) in sources.items():
+            stages = stage_result(pairs, cfg, covered, source["covered_sha256"],
+                                  uncovered, uncovered_pin, kind)
+            reports[tool] = {
+                "schema": SCHEMA, "method": METHOD, "source": source,
+                "archive": evidence, "global_pins": self.global_pins,
+                "implementation": implementation, "config": asdict(cfg),
+                "sampling": {"method": "bottom-k", "original_pair_count": total,
+                             "sampled_pairs": len(pairs)}, "stages": stages}
+        for tool, bound in sources.items():
+            source, _, _, covered, uncovered, uncovered_pin, _ = bound
+            require(self.sources(alias, tool) == bound
+                    and sha(covered) == source["covered_sha256"]
+                    and (uncovered is None or sha(uncovered) == uncovered_pin),
+                    "archive arm changed during grouped evaluation")
+        require(self._global_pins() == self.global_pins
+                and pins == {"R1": sha(paths[0]), "R2": sha(paths[1])}
+                and code_identity() == implementation,
+                "archive inputs changed during grouped evaluation")
+        return reports
+
+    def collect(self, alias, tool, cfg=oracle.Config()):
+        return self.collect_many(alias, (tool,), cfg)[tool]
 
 
 def arguments(parser):
@@ -404,16 +434,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     arguments(parser)
     parser.add_argument("--alias",required=True)
-    parser.add_argument("--tool",required=True)
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--tool")
+    choice.add_argument("--tools", help="comma-separated distinct tools for one original case")
     parser.add_argument("--out",type=Path,required=True)
     args = vars(parser.parse_args())
-    alias,tool,out = (args.pop(k) for k in ("alias","tool","out"))
+    alias,tool,tools,out = (args.pop(k) for k in ("alias","tool","tools","out"))
     archive = CoreArchive(**args)
     for root in (archive.real_root,archive.real_data,archive.synthetic_root,
                  archive.synthetic_data,archive.retries,archive.remap_root):
         if root and out.resolve().is_relative_to(root):
             raise ValueError("sidecar must be outside original roots")
-    report = archive.collect(alias,tool)
+    if tools is None:
+        report = archive.collect(alias, tool)
+    else:
+        names = tools.split(",")
+        reports = archive.collect_many(alias, names)
+        report = {"schema": BATCH_SCHEMA, "alias": alias,
+                  "tools": names, "reports": [reports[t] for t in names]}
     with out.open("x") as stream:
         json.dump(report,stream,sort_keys=True,allow_nan=False)
         stream.write("\n")

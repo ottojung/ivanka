@@ -76,3 +76,23 @@ fails the RSS assertion; after the fix all 65 focused tests pass.
   scheduler launch was touched; all probes use temp dirs and injected
   read-only inspect answers. This is source-level GO for review only, not a
   merge, deploy or qualification claim.
+
+## December 4 controller sampler amendment
+
+A bound physical pilot may observe a child between its stat and status
+reads, with no VmRSS available. A single process-state field is not enough
+to omit that observation. The canonical sampler now reads stat again only
+when VmRSS is missing, verifies the same PID and starttime and a final
+kernel exit state, and retains both structural errors and the exit proof.
+
+Only a positively proven exited **non-anchor** member may contribute no
+resident pages. The independently identified anchor itself must retain
+measured RSS; missing table members, PID reuse, unreadable live members,
+structural ambiguity, and an exited anchor still fail closed. The first
+failed sample's structural details survive a later exact-CID natural-exit
+attestation failure. No missing measurement becomes a measured zero and
+no existing terminal receipt is rewritten.
+
+The prospective controller checks the exact new sampler, tree, watcher,
+helper, build and watchdog source bytes. The separately pinned live PX
+observer is not reidentified or redeployed by this source amendment.

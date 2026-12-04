@@ -371,3 +371,19 @@ per family and a 2,000,000 seeded-candidate budget:
 
 Reproduce with `python -m benchmarks.read_metrics_insert_calibration
 CASE_DIR ... --max-pairs 500`.
+
+### Bounded grouped archival collection
+
+For several successful arms of the same original case, replace `--tool`
+with `--tools ivanka,iva,abyss,...`. The collector authenticates every
+arm and verifies that the original mate paths and hashes are identical,
+then performs one bounded bottom-k sample of the original reads. It
+evaluates each stage separately using exactly the existing v1 evaluator
+and checks all source bindings, retained bytes and implementation hashes
+again before returning any reports. The output is a roster-bound batch
+JSON file; the registry builder accepts it alongside ordinary single-arm
+sidecars through the same `--sidecar` option. Independent recomputation
+also groups reports by original case. No read sequence, read identifier
+or cached sample is written to disk. A mismatched arm refuses the group;
+the operator must explicitly choose a valid roster. The scientific
+configuration and metric semantics are unchanged.

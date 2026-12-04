@@ -20,7 +20,7 @@ def rss(table, binding):
     """Builds share the host PID namespace: use identity + PPID descendants."""
     pid = identity.locate(binding["fingerprint"], table,
                           bound_pid=binding.get("pid"))
-    return tree.rss_bytes(table, tree.descendants(table, pid))
+    return tree.rss_bytes(table, tree.descendants(table, pid), anchor_pid=pid)
 
 
 def stop_group(binding, proc_handle, timeout=5):

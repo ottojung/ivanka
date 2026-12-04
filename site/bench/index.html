@@ -26,41 +26,33 @@
         <span><b>ASSEMBLER BENCH</b><small>MiCall · comparative evaluation</small></span>
       </a>
       <nav aria-label="Resources">
-        <a href="./data/runs.json">Data</a>
+        <a href="https://github.com/ottojung/ivanka/tree/benchmark-data">Data</a>
         <a href="https://github.com/ottojung/ivanka/blob/main/docs/intents/007-assembler-bench.md">Method</a>
         <a href="https://github.com/ottojung/ivanka/blob/main/docs/intents/008-hxb2-synthetic-truth.md">Truth policy</a>
       </nav>
     </header>
     <main>
-      <section class="intro">
-        <h1>Assembler <em>Bench</em></h1>
-        <p class="lede">Compare the assemblers in the selected cohort as integrated in MiCall. Explore alignment, runtime, mapping quality and pairwise Ψ dominance across the measured samples. <span id="rosterNote" class="subtle"></span></p>
-        <div class="global-notice" id="globalNotice" role="status">Loading benchmark summaries…</div>
-        <p class="subtle" id="resourcePolicyNotice">Resource limits are measured execution facts: the current configuration allows at most 40 minutes and 4 GB per arm. Arms recorded under earlier limits keep their original measured values and configuration. The host cannot currently enforce a kernel-level 4-GB cgroup for these runs; an external process-memory guard is used. <a href="./data/resource-policy.json">Inspect the measured resource evidence</a>.</p>
-      </section>
+      <header class="bench-intro">
+        <p>Genome assembly reconstructs longer DNA sequences from short sequencing reads. This benchmark compares assemblers within MiCall, a viral sequencing analysis pipeline, using clinical samples and simulated viral reads with known source sequences. Explore reconstruction quality, read support, runtime and memory use. Total ranks assemblers by their mean measured values; Pairwise compares their results on shared cases.</p>
+      </header>
       <section class="run-controls" aria-label="Select a benchmark run">
         <div>
-          <label for="runSelect">BENCHMARK RUN</label>
-          <select id="runSelect" disabled><option>Loading cohorts…</option></select>
+          <label for="runSelect">DATASET</label>
+          <select id="runSelect" disabled><option>Loading datasets…</option></select>
         </div>
-        <div class="run-stamp">
-          <span class="meta-label">COHORT</span><strong id="runCohort">—</strong>
-        </div>
-        <div class="run-stamp">
-          <span class="meta-label">COVERAGE</span><strong id="runStatus">—</strong>
+        <div class="dataset-status">
+          <strong id="runStatus">—</strong>
+          <small id="runCohort"></small>
+          <details id="benchmarkStatus"><summary>Benchmark status</summary>
+            <div id="globalNotice" role="status">Loading benchmark summaries…</div>
+            <p class="subtle" id="resourcePolicyNotice"><a href="https://github.com/ottojung/ivanka/tree/benchmark-data">Resource policy and execution evidence</a>.</p>
+          </details>
         </div>
       </section>
-      <section class="overview" aria-label="Run overview">
-        <div class="section-heading"><div><span class="overline">01 / OVERVIEW</span><h2>At a glance</h2></div><span class="date" id="runDate">—</span></div>
-        <p class="run-description" id="runDescription"></p>
-        <div class="metric-grid" id="metricCards"></div>
-      </section>
+      <p class="load-error" id="loadError" role="alert" hidden></p>
       <div class="metric-workspace" id="metricWorkspace">
-      <div class="section-heading comparison-mode-heading">
-        <div><span class="overline">02 / COMPARISONS</span><h2>Compare assemblers</h2></div>
-      </div>
           <div class="single-metric-controls sticky-metric-controls" id="metricControls">
-            <div class="mode-control"><span class="meta-label">MODE</span>
+            <div class="mode-control"><span class="meta-label">VIEW</span>
               <div class="mode-switch" role="group" aria-label="Comparison mode">
                 <button type="button" id="totalMode" aria-pressed="true">Total</button>
                 <button type="button" id="pairwiseMode" aria-pressed="false">Pairwise</button>
@@ -69,15 +61,15 @@
             <label for="diagnosticMetric">METRIC
               <select id="diagnosticMetric" aria-label="Select any single metric"></select>
             </label>
-            <label for="singleDirection">ORDER VALUES
+            <button id="metricInfoButton" class="outline-button metric-info-button" type="button" aria-label="About selected metric" title="Metric definition">ⓘ</button>
+            <label for="singleDirection">DIRECTION
               <select id="singleDirection" aria-label="Order metric values">
-                <option value="higher">Highest first</option>
-                <option value="lower">Lowest first</option>
+                <option value="higher">Higher is better</option>
+                <option value="lower">Lower is better</option>
               </select>
             </label>
           </div>
       <section class="compare" id="totalPanel" aria-label="Total order">
-        <h3 class="mode-heading">Total order</h3>
         <p class="subtle" id="comparisonContext"></p>
         <div class="plot" id="comparisonChart" aria-live="polite"></div>
         <section class="distribution-panel" id="distributionPanel"
@@ -91,10 +83,9 @@
         </section>
       </section>
       <section class="dominance" id="pairwisePanel" aria-label="Pairwise signed-power PSI dominance" hidden>
-        <h3 class="mode-heading">Ψ dominance matrix</h3>
           <div class="psi-view-controls sticky-exponent-controls" id="exponentControls">
-            <label for="psiExponent">Ψ EXPONENT r
-              <select id="psiExponent" aria-label="Ψ exponent or all-exponent dominance">
+            <label for="psiExponent" aria-hidden="true">Ψ(r)
+              <select id="psiExponent" hidden aria-label="Ψ exponent or all-exponent dominance">
                 <option value="all">All</option>
                 <option value="0">0</option>
                 <option value="1" selected>1</option>
@@ -102,43 +93,45 @@
                 <option value="Infinity">∞</option>
               </select>
             </label>
+            <div class="exponent-buttons" role="group" aria-label="Ψ exponent">
+              <button type="button" data-exponent="all" title="Strict dominance for all r ≥ 0">All</button>
+              <button type="button" data-exponent="0" title="Mean sign">0</button>
+              <button type="button" data-exponent="1" title="Mean paired difference">1</button>
+              <button type="button" data-exponent="2" title="Mean signed squared difference">2</button>
+              <button type="button" data-exponent="Infinity" title="Eventual sign, not the literal limit">∞</button>
+            </div>
             <span id="exponentMode" class="subtle" role="status"></span>
           </div>
-        <p class="subtle">The metric and order above control all numerical comparisons. Select a matrix cell to choose the blue row and red column assemblers.</p>
         <details class="subject-panel" id="additionalRequirements">
-          <summary>Additional requirements for dominance <span id="subjectsCount" role="status">0 selected</span></summary>
-          <p class="subtle">Each checked metric adds an independent strict all-r Ψ requirement alongside the primary metric. Checking any requirement switches the matrix to dominance verdicts; clear them to restore numeric values.</p>
+          <summary>Additional metrics <span id="subjectsCount" role="status">0 selected</span></summary>
+          <p class="subtle">Require strict dominance on every selected metric. Adding a metric switches the matrix to all-r verdicts.</p>
           <div class="subject-header">
-            <label for="subjectSearch">FIND REQUIREMENT<input id="subjectSearch" type="search" placeholder="Clips, coverage, concordance…" autocomplete="off"></label>
+            <label for="subjectSearch">SEARCH METRICS<input id="subjectSearch" type="search" placeholder="Clips, coverage, concordance…" autocomplete="off"></label>
             <div class="subject-buttons"><button type="button" id="selectSubjects">Select all</button><button type="button" id="clearSubjects">Clear</button></div>
           </div>
-          <fieldset id="dominanceSubjects" class="subject-list"><legend>Additional dominance requirements</legend></fieldset>
-          <p class="hint">Choose whether higher or lower is preferable for diagnostic metrics without an obvious direction.</p>
+          <fieldset id="dominanceSubjects" class="subject-list"><legend>Additional metrics</legend></fieldset>
         </details>
         <p class="subtle" id="dominanceContext"></p>
         <p class="dominance-key" id="dominanceLegend" aria-label="Matrix legend">
-          <strong class="legend-yes">Blue YES</strong> row dominates · <strong class="legend-no">Red NO</strong> column dominates · <strong>NO</strong> row refuted without a proven column win · <strong>—</strong> unresolved.
-          Results use the available paired cases; select a cell for details.
+          <strong class="legend-yes">YES</strong> row dominates · <strong class="legend-no">NO</strong> column dominates · NO (neutral) row refuted · — unresolved
         </p>
         <p class="dominance-key" id="momentLegend" hidden>
-          <strong class="legend-yes">Blue +</strong> row advantage ·
-          <strong class="legend-no">Red −</strong> row disadvantage ·
-          <strong>0</strong> tie · <strong>—</strong> no comparison.
-          Ψ(0) is mean sign, Ψ(1) is mean difference, and Ψ(2) is mean signed squared difference; <span class="infinity-symbol">∞</span> shows the eventual sign, not the literal limit.
+          <strong class="legend-yes">+</strong> row advantage · <strong class="legend-no">−</strong> column advantage · 0 tie · — unavailable
         </p>
         <div class="table-scroll" id="dominanceMatrix"></div>
         <aside id="dominanceDetails" class="detail-panel" aria-live="polite"></aside>
       </section>
-      <div class="selected-metric-review"><div class="metric-explanation" id="diagnosticExplanation" role="region" aria-live="polite"></div></div>
-      <section class="samples" aria-label="Individual results">
-        <div class="section-heading"><div><span class="overline">03 / CASE-LEVEL VALUES</span><h2>Inspect the cases</h2></div><button class="outline-button" id="exportCsv" type="button">Export visible CSV</button></div>
+      <dialog id="metricInfoDialog" aria-label="Metric definition"><div class="metric-dialog-head"><button class="outline-button" id="metricInfoClose" type="button">Close</button></div><div class="metric-explanation" id="diagnosticExplanation" role="region" aria-live="polite"></div></dialog>
+      <section class="samples" aria-label="Individual results" hidden>
+        <details id="caseDetails"><summary>Cases <span id="caseSummaryCount"></span></summary>
+        <div class="case-toolbar"><button class="outline-button" id="exportCsv" type="button">Export filtered CSV</button></div>
         <p class="subtle" id="caseContext">Select an assembler in the ranking above.</p>
         <div class="filters">
-          <div><label for="search">FIND SAMPLE OR FAMILY</label><input id="search" placeholder="Search S-H001, R-R001, clonal…" autocomplete="off"></div>
+          <div><label for="search">SEARCH CASES</label><input id="search" placeholder="Search S-H001, R-R001, clonal…" autocomplete="off"></div>
           <div id="pairwiseFilter" hidden><label for="outcomeFilter">OUTCOME</label><select id="outcomeFilter">
             <option value="all">All outcomes</option><option value="win">Assembler Blue wins</option>
             <option value="loss">Assembler Red wins</option><option value="tie">Ties</option>
-            <option value="failure">Assembler failures</option>
+            <option value="failure">Assembler failures</option><option value="unavailable">Unavailable</option>
             <option value="floor">Below 90% best-rival floor</option>
           </select></div>
           <div id="totalFilter"><label for="measurementFilter">MEASUREMENT</label><select id="measurementFilter"><option value="all">All cases</option><option value="available">Measured</option><option value="unavailable">Unavailable</option><option value="failure">Assembler failures</option></select></div>
@@ -152,12 +145,17 @@
             <tbody id="resultRows"></tbody>
           </table>
         </div>
-        <div class="table-footer"><span id="resultCount"></span><span>Click a row for details</span></div>
+        <div class="table-footer"><span id="resultCount"></span><div class="case-pages"><button id="casePrev" class="outline-button" type="button">Previous</button><span id="casePage"></span><button id="caseNext" class="outline-button" type="button">Next</button></div></div>
+        </details>
+      </section>
+      <section class="mathematical-evidence" id="mathematicalEvidence" aria-label="Mathematical evidence" hidden>
+        <details id="proofDetails"><summary>Mathematical evidence</summary>
+        <div id="proofContent"></div></details>
       </section>
       </div>
       <section class="provenance" aria-label="Provenance">
-        <div class="section-heading"><div><span class="overline">04 / REPRODUCIBILITY</span><h2>Trace the evidence</h2></div></div>
-        <div id="provenanceContent"></div>
+        <details id="provenanceDetails"><summary>Provenance</summary>
+        <div id="provenanceContent"></div></details>
       </section>
     </main>
     <dialog id="sampleDialog" aria-labelledby="sampleDialogTitle">
@@ -171,7 +169,6 @@
       </div>
     </dialog>
     <footer>
-      <span><b>ASSEMBLER BENCH</b> · MiCall comparisons</span>
       <span>MiCall benchmark results · No patient-level data</span>
       <a href="https://github.com/ottojung/ivanka/blob/main/docs/intents/README.md">All binding intents</a>
     </footer>

@@ -11,7 +11,7 @@ const BenchViews = (() => {
     return run?.tool_labels?.[id]||run?.tool_names?.[id]||
       ({iva:"IVA",ivanka:"Ivanka",megahit:"MEGAHIT",
         haploflow:"Haploflow",abyss:"ABySS",spades:"SPAdes",
-        velvet:"Velvet"})[id]||tool;
+        velvet:"Velvet"})[id]||id.replace(/[_-]+/g," ").replace(/\b[a-z]/g,c=>c.toUpperCase());
   };
   // Missing measurements remain N/A and are never plotted as zero.
   const value=x=>Number.isFinite(x)?x.toLocaleString("en",{
@@ -113,7 +113,20 @@ const BenchViews = (() => {
           (b?'<td class="number">'+value(row.second)+'</td>':'')+'</tr>').join("")+
         '</tbody></table></section>').join("");
   }
-  function plotMetric(run,snapshot,subject,a,b) {
+  function measuredCount(run,snapshot,key,tool) {
+    return measured(run,snapshot,key,tool).reduce((n,row)=>n+Math.min(400,row.weight),0);
+  }
+  function pairCoverage(run,snapshot,subject,a,b,entry) {
+    const key=keyFor(subject.key);
+    const nA=measuredCount(run,snapshot,key,a), nB=measuredCount(run,snapshot,key,b);
+    const expected=entry?.expected??run.expected_sample_count??run.sample_count;
+    const paired=entry?.paired??ranks.pairs(run,snapshot,key,subject.direction,a,b)
+      .filter(row=>Number.isFinite(row.delta)).length;
+    return '<p class="pair-coverage"><span class="series-key series-a">'+safe(label(run,a))+
+      '</span> · '+nA+' measured; <span class="series-key series-b">'+safe(label(run,b))+
+      '</span> · '+nB+' measured'+(Number.isFinite(expected)?' · '+paired+'/'+expected+' comparable cases':'')+'</p>';
+  }
+  function plotMetric(run,snapshot,subject,a,b,showCoverage=true) {
     const key=keyFor(subject.key);
     const info=ranks.definition(key,snapshot?.metric_catalog,run);
     if(!info)return '<p>Metric definition unavailable: '+safe(subject.key)+'</p>';
@@ -121,16 +134,10 @@ const BenchViews = (() => {
     const expand=rows=>rows.flatMap(row=>Array.from({length:Math.min(
       400,row.weight)},()=>row.value));
     const comparison=density.compare(expand(first),expand(second));
-    const title='<h4>'+safe(info.label)+' <small>('+safe(info.unit)+')</small></h4>';
     const nA=comparison.first.n,nB=comparison.second.n;
-    const common=new Set(first.map(x=>x.id));
-    const shared=second.filter(x=>common.has(x.id)).length;
-    const legend='<p class="distribution-legend"><span class="series-key series-a">'+
-      safe(label(run,a))+'</span> · '+nA+' measured; '+
-      '<span class="series-key series-b">'+safe(label(run,b))+'</span> · '+nB+
-      ' measured. '+shared+' matched case IDs; missing runs are excluded individually.</p>';
-    if(!comparison.pooled.n)return '<article class="matrix-plot">'+title+
-      '<p class="hint">No recorded values for either assembler.</p>'+legend+'</article>';
+    const legend=showCoverage?pairCoverage(run,snapshot,subject,a,b):"";
+    if(!comparison.pooled.n)return '<article class="matrix-plot" aria-label="'+safe(info.label)+'">'+legend+
+      '<p class="hint">No recorded values for either assembler.</p></article>';
     const left=64,right=700,top=13,bottom=208;
     const [low,high]=comparison.pooled.range;
     const x=v=>left+(v-low)/(high-low)*(right-left);
@@ -179,27 +186,27 @@ const BenchViews = (() => {
     const ticks=[low,(low+high)/2,high].map(t=>
       '<text x="'+x(t).toFixed(2)+'" y="230" text-anchor="middle">'+
       safe(value(t))+'</text>').join("");
-    const summary='<p class="distribution-legend">Histograms: overlaid relative frequency '+
-      'per unit, with identical bin edges and axes; taller bars behind shorter bars. Curves: Gaussian KDE '+
-      '(absent for constant or single-value series). Values are independently '+
-      'normalized within each assembler.</p>';
-    return '<article class="matrix-plot">'+title+
-      '<svg viewBox="0 0 735 245" role="img" aria-label="'+
+    const yTicks=[0,peak].map(t=>
+      '<text x="57" y="'+(y(t)+3).toFixed(2)+'" text-anchor="end">'+
+      safe(value(t))+'</text>').join("");
+    const axes='<text x="12" y="111" text-anchor="middle" transform="rotate(-90 12 111)">Probability density</text>'+
+      '<text x="382" y="249" text-anchor="middle">'+safe(info.unit)+'</text>';
+    return '<article class="matrix-plot" aria-label="'+safe(info.label)+'">'+legend+
+      '<svg viewBox="0 0 735 260" role="img" aria-label="'+
       safe(info.label+', '+label(run,a)+' and '+label(run,b)+' histogram and KDE')+'">'+
       '<line class="distribution-axis" x1="'+left+'" x2="'+right+
       '" y1="'+bottom+'" y2="'+bottom+'"></line>'+
       bars+
       curve(comparison.first,"series-a")+curve(comparison.second,"series-b")+
-      hints+ticks+'</svg>'+legend+summary+'</article>';
+      hints+ticks+yTicks+axes+'</svg></article>';
   }
-  function matrixPlots(run,snapshot,subjects,a,b) {
+  function matrixPlots(run,snapshot,subjects,a,b,entries=[],showMetric=false) {
     return '<section class="matrix-distributions" aria-label="Per-metric comparison plots">'+
-      '<h3>Distributions · '+safe(label(run,a))+' versus '+safe(label(run,b))+'</h3>'+
-      '<p class="hint">Each selected metric has its own axis and units. '+
-      'These distributions describe available observations; Ψ dominance is '+
-      'computed separately from paired differences.</p>'+
-      subjects.map(s=>plotMetric(run,snapshot,s,a,b)).join("")+'</section>';
+      subjects.map(s=>'<div class="metric-pair">'+
+        (showMetric||subjects.length>1?'<h4 class="metric-pair-label">'+safe(s.label)+'</h4>':"")+
+        pairCoverage(run,snapshot,s,a,b,entries.find(e=>e.key===s.key))+
+        plotMetric(run,snapshot,s,a,b,false)+'</div>').join("")+'</section>';
   }
-  return {sampleGroups,sampleTable,plotMetric,matrixPlots};
+  return {sampleGroups,sampleTable,plotMetric,matrixPlots,pairCoverage};
 })();
 if(typeof module!=="undefined")module.exports=BenchViews;

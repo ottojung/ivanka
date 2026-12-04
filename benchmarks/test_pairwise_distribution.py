@@ -60,5 +60,39 @@ assert.ok(plot().includes("No recorded values for either assembler."));
         subprocess.run(["node", "-e", script, str(SITE)], check=True)
 
 
+    def test_raw_distributions_are_independent_of_exponent(self):
+        script = r"""
+const assert=require("node:assert/strict");
+const path=require("node:path"),site=process.argv[1];
+const views=require(path.join(site,"compare_views.js"));
+const psi=require(path.join(site,"subjects.js"));
+const run={cohort:"real",sample_count:6,tools:["a","b"],samples:[
+  {alias:"1",score:{a:4,b:1}},{alias:"2",score:{a:1,b:3}},
+  {alias:"3",score:{a:4,b:4}},{alias:"4",score:{a:8,b:1}},
+  {alias:"5",score:{a:2}},{alias:"6",score:{b:9}}]};
+const subject={key:"alignment",direction:"higher",label:"Alignment"};
+const entry={key:"alignment",paired:4,expected:6};
+const charts=[0,1,2,Infinity,"all"].map(r=>{
+  psi.casePsi(3,r);
+  return views.matrixPlots(run,{},[subject],"a","b",[entry]);
+});
+assert.equal(new Set(charts).size,1);
+const html=charts[0];
+assert.ok(html.includes("5 measured")&&html.includes("4/6 comparable cases"));
+assert.equal((html.match(/class="pair-coverage"/g)||[]).length,1);
+assert.ok(html.indexOf('class="pair-coverage"')<html.indexOf("<svg"));
+assert.ok(html.includes("distribution-kde series-a"));
+assert.ok(html.includes("distribution-kde series-b"));
+assert.ok(!html.includes("Raw metric distributions"));
+assert.ok(!html.includes("certified"));
+assert.ok(!html.includes("psi-contributions"));
+assert.ok(!html.includes("<h4>"));
+assert.equal((html.match(/<text x="57"/g)||[]).length,2);
+assert.ok(views.matrixPlots(run,{},[subject],"a","b",[entry],true)
+  .includes('<h4 class="metric-pair-label">Alignment</h4>'));
+"""
+        subprocess.run(["node", "-e", script, str(SITE)], check=True)
+
+
 if __name__ == "__main__":
     unittest.main()

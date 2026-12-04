@@ -35,7 +35,7 @@
     </header>
     <main>
       <header class="bench-intro">
-        <p>Genome assembly reconstructs longer DNA sequences from short sequencing reads. This benchmark compares assemblers within MiCall, a viral sequencing analysis pipeline, using clinical samples and simulated viral reads with known source sequences. Explore reconstruction quality, read support, runtime and memory use. Total summarizes the overall order; Pairwise compares assemblers on shared cases.</p>
+        <p>Genome assembly reconstructs longer DNA sequences from short sequencing reads. This benchmark compares assemblers within MiCall, a viral sequencing analysis pipeline, using clinical samples and simulated viral reads with known source sequences. Explore reconstruction quality, read support, runtime and memory use. Order summarizes the overall order; Pairwise compares assemblers on shared cases.</p>
       </header>
       <section class="run-controls" aria-label="Select a benchmark run">
         <div>
@@ -56,7 +56,7 @@
           <div class="single-metric-controls sticky-metric-controls" id="metricControls">
             <div class="mode-control"><span class="meta-label">VIEW</span>
               <div class="mode-switch" role="group" aria-label="Comparison mode">
-                <button type="button" id="totalMode" aria-pressed="true">Total</button>
+                <button type="button" id="totalMode" aria-pressed="true">Order</button>
                 <button type="button" id="pairwiseMode" aria-pressed="false">Pairwise</button>
               </div>
             </div>
@@ -90,7 +90,7 @@
             </div>
             <span id="exponentMode" class="subtle" role="status"></span>
           </div>
-      <section class="compare" id="totalPanel" aria-label="Total order">
+      <section class="compare" id="totalPanel" aria-label="Assembler order">
         <p class="subtle" id="comparisonContext"></p>
         <div class="plot" id="comparisonChart" aria-live="polite"></div>
         <section class="distribution-panel" id="distributionPanel"

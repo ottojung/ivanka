@@ -48,3 +48,61 @@ class CollateralWatchdogTests(unittest.TestCase):
         events[2]["proof"]["fresh_absence_check"]=True
         events[3]["owner"]="foreign"
         self.assertIsNone(c.correlate(row,events,[incident]))
+
+    def test_reviewed_retry_requires_exact_incident_and_preserves_original(self):
+        from pathlib import Path
+        import json
+        import tempfile
+        from unittest.mock import patch
+        from benchmarks.expanded.p1_full464_controller import sha256
+        from benchmarks.test_p0_physical_evidence import case, IMAGE, COMMIT
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp).resolve()
+            failed=case()
+            failed["guard"]["status"]="fail_closed"
+            failed["result"].update(status="failed", error="watchdog_failed",
+                guard_error="watchdog_failed", score=None, exit_code=None, returncode=None)
+            good=case()
+            good["guard"]["teardown"]["cid"]="1"*64
+            def write_batch(name,row):
+                b=root/name; folder=b/row["case_id"]; folder.mkdir(parents=True)
+                (folder/"case.json").write_text(json.dumps(row))
+                (b/"results.jsonl").write_text(json.dumps(row)+"\n")
+                ids=[row["case_id"]]
+                (b/"prepared_manifest.json").write_text(json.dumps({
+                    "candidate_image":IMAGE,"candidate_source_commit":COMMIT,"explicit_case_list":ids}))
+                (b/"summary.json").write_text(json.dumps({"spawned":True,
+                    "prepared_manifest_sha256":sha256(b/"prepared_manifest.json"),
+                    "cases_completed":ids,"cases_selected":ids}))
+                return b
+            first=write_batch("first",failed)
+            retry=write_batch("retry",good)
+            proof={"alias":"R001","batch":str(first),
+                "case_sha256":sha256(first/failed["case_id"]/"case.json"),
+                "input_sha256":failed["input_sha256"],"own_cid":"f"*64,
+                "historical_marker_observed_directly":False,"launch_authorized":False}
+            doc={"proposals":[proof],"schema":c.SCHEMA}
+            incident=root/"incident.json";incident.write_text(json.dumps(doc))
+            rows=[{"id":"R001","input_sha256":failed["input_sha256"],
+                   "results":{"ivanka":failed["result"]}}]
+            kwargs=dict(incident=incident,incident_sha=sha256(incident),snapshot=root,
+                lease_sha="2"*64,watchdog_sha="3"*64,reviewer="operator",
+                retries=[(retry,sha256(retry/"results.jsonl"))],
+                scorer=lambda _:(21,"e"*64))
+            with patch.object(c,"proposals",return_value=doc) as reproduce:
+                rec,audit=c.recover_reviewed(rows,[first],IMAGE,COMMIT,**kwargs)
+                self.assertEqual(rec[0]["results"]["ivanka"],good["result"])
+                self.assertEqual(rows[0]["results"]["ivanka"],failed["result"])
+                self.assertFalse(audit[0]["historical_marker_observed_directly"])
+                self.assertEqual(audit[0]["reviewer"],"operator")
+                reproduce.assert_called_once()
+                for changes in ({"reviewer":""},{"incident_sha":"0"*64},
+                                {"retries":kwargs["retries"]*2},
+                                {"retries":[(retry,"0"*64)]}):
+                    with self.assertRaises(ValueError):
+                        c.recover_reviewed(rows,[first],IMAGE,COMMIT,**{**kwargs,**changes})
+                with self.assertRaises(ValueError):
+                    c.recover_reviewed(rows,[],IMAGE,COMMIT,**kwargs)
+            with patch.object(c,"proposals",return_value={"proposals":[]}):
+                with self.assertRaisesRegex(ValueError,"reproduction differs"):
+                    c.recover_reviewed(rows,[first],IMAGE,COMMIT,**kwargs)

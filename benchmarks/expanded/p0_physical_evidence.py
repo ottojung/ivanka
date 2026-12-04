@@ -322,6 +322,11 @@ def main():
     parser.add_argument("--infrastructure-retry", action="append", nargs=2, default=[],
                         metavar=("BATCH","RESULTS_SHA256"),
                         help="exact successful recovery of a missing staged input")
+    parser.add_argument("--collateral-incident", nargs=5, default=None,
+                        metavar=("PROPOSAL", "PROPOSAL_SHA256", "SNAPSHOT", "LEASE_SHA256", "WATCHDOG_SHA256"))
+    parser.add_argument("--collateral-reviewer", default=None)
+    parser.add_argument("--collateral-retry", action="append", nargs=2, default=[],
+                        metavar=("BATCH","RESULTS_SHA256"))
     parser.add_argument("--image", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--weight-registry", type=Path)
@@ -343,11 +348,22 @@ def main():
     infrastructure = [p for p in all_failures if p["reason"] != "identity_lost"]
     rows, input_recovered = recover_failures(rows, infrastructure,
         args.infrastructure_retry, args.image, args.commit, include_missing_inputs=True)
+    collateral_recovered = []
+    if any((args.collateral_incident, args.collateral_reviewer, args.collateral_retry)):
+        if not all((args.collateral_incident, args.collateral_reviewer, args.collateral_retry)):
+            parser.error("collateral recovery requires explicit pinned incident, review and retry")
+        from .p0_watchdog_collateral import recover_reviewed
+        incident, incident_sha, snapshot, lease_sha, watchdog_sha = args.collateral_incident
+        rows, collateral_recovered = recover_reviewed(
+            rows, batches, args.image, args.commit, incident=incident, incident_sha=incident_sha,
+            snapshot=snapshot, lease_sha=lease_sha, watchdog_sha=watchdog_sha,
+            reviewer=args.collateral_reviewer, retries=args.collateral_retry)
     report = evaluate(rows, weight_registry=registry)
     report.update(identity_failure_retry_proposals=plan,
                   identity_failure_recoveries=recovered,
                   missing_input_retry_proposals=infrastructure,
-                  missing_input_recoveries=input_recovered)
+                  missing_input_recoveries=input_recovered,
+                  reviewed_collateral_recoveries=collateral_recovered)
     report.update(candidate_image=args.image, candidate_source_commit=args.commit,
                   baseline_sha256=args.baseline_sha256,
                   campaign_pins=[dict(root=r, sha256=s) for r,s in args.campaign],

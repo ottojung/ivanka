@@ -98,7 +98,9 @@ def correlate(row, events, observations):
             "launch_authorized":False}
 
 
-def proposals(batches,image,commit,snapshot,lease_sha,watchdog_sha):
+def proposals(batches,image,commit,snapshot,lease_sha,watchdog_sha,*,scorer=None):
+    from .p1_physical_score import score_final_max
+    scorer = scorer or score_final_max
     snapshot=Path(snapshot)
     paths={lease.path(snapshot):lease_sha,watchdog.evidence_path(snapshot):watchdog_sha}
     def check():
@@ -110,7 +112,7 @@ def proposals(batches,image,commit,snapshot,lease_sha,watchdog_sha):
     seen=set()
     for batch in batches:
         batch=Path(batch)
-        for alias,fingerprint,arm in batch_rows(batch,image,commit):
+        for alias,fingerprint,arm in batch_rows(batch,image,commit,scorer=scorer):
             if alias in seen:
                 raise ValueError("duplicate candidate alias")
             seen.add(alias)
@@ -127,6 +129,63 @@ def proposals(batches,image,commit,snapshot,lease_sha,watchdog_sha):
             "lease_journal_sha256":lease_sha,"watchdog_journal_sha256":watchdog_sha,
             "maximum_close_lag_seconds":MAX_CLOSE_LAG_SECONDS,
             "proposals":result,"qualification_claim":False}
+
+
+
+def recover_reviewed(rows, batches, image, commit, *, incident, incident_sha,
+                     snapshot, lease_sha, watchdog_sha, reviewer, retries,
+                     scorer=None):
+    """Explicitly review one correlated incident before accepting a retry.
+
+    The original marker was not captured. Correlation is not a direct
+    observation; the caller must choose this distinct, pinned incident
+    route instead of silently broadening identity-loss recovery.
+    """
+    from .p0_physical_evidence import read_json, batch_rows
+    from .p1_physical_score import score_final_max
+    from .gate_metrics import successful
+    scorer = scorer or score_final_max
+    incident = Path(incident)
+    if (not isinstance(reviewer, str) or not reviewer.strip()
+            or incident.resolve() != incident or sha256(incident) != incident_sha):
+        raise ValueError("explicit collateral incident review and digest required")
+    declared = read_json(incident)
+    selected = [Path(p["batch"]) for p in declared["proposals"]]
+    if (not selected or len(set(selected)) != len(selected)
+            or not set(selected) <= {Path(b).resolve() for b in batches}):
+        raise ValueError("collateral incident is not bound to original measured batches")
+    actual = proposals(selected, image, commit, snapshot, lease_sha, watchdog_sha,
+                       scorer=scorer)
+    if actual != declared or sha256(incident) != incident_sha:
+        raise ValueError("collateral incident reproduction differs")
+    approved = {p["alias"]: p for p in actual["proposals"]}
+    by_alias = {row["id"]: row for row in rows}
+    recovered = []
+    for batch, pin in retries:
+        batch = Path(batch)
+        if batch.resolve() != batch or sha256(batch/"results.jsonl") != pin:
+            raise ValueError("collateral retry ledger differs")
+        measured = list(batch_rows(batch, image, commit, scorer=scorer))
+        if len(measured) != 1:
+            raise ValueError("collateral retry must be a singleton")
+        alias, fingerprint, arm = measured[0]
+        proof = approved.pop(alias, None)
+        if proof is None or alias not in by_alias:
+            raise ValueError("collateral retry lacks a reviewed original incident")
+        old = by_alias[alias]
+        original = list(batch_rows(Path(proof["batch"]), image, commit, scorer=scorer))
+        if (len(original) != 1 or original[0][2] != old["results"]["ivanka"]
+                or fingerprint != proof["input_sha256"]
+                or fingerprint != old["input_sha256"] or not successful(arm)):
+            raise ValueError("collateral retry is not a successful same-input recovery")
+        p = batch/("physical-canary-"+alias)/"case.json"
+        if read_json(p)["guard"]["teardown"]["cid"] == proof["own_cid"]:
+            raise ValueError("collateral retry reused original container")
+        by_alias[alias] = {**old, "results": {**old["results"], "ivanka": arm}}
+        recovered.append({**proof, "reviewer": reviewer, "incident_sha256": incident_sha,
+                          "retry_batch": str(batch), "retry_ledger_sha256": pin,
+                          "retry_case_sha256": sha256(p)})
+    return [by_alias[k] for k in sorted(by_alias)], recovered
 
 
 def main():

@@ -1,4 +1,6 @@
-use super::Entry;
+use super::{circle, island, tiling, Entry, Reads, K};
+mod primary;
+pub(super) use primary::select;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 

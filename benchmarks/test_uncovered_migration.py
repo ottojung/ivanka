@@ -140,6 +140,23 @@ class LegacyCorrectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             monotone(new, bad)
 
+    def test_canonical_collision_keeps_corrected_pilot_separate(self):
+        from copy import deepcopy
+        from benchmarks.assembler_bench.px_cohort_ingest import _corrected_pilot_collision
+        report = self.registry.migrate({"runs": [deepcopy(self.run)]})
+        item = self.evidence["assemblers"][0]
+        for key in ("source_commit", "adapter_commit", "image_sha256"):
+            item[key] = "a"
+        proof = self.proof
+        case = dict(self.case, score=proof["corrected_covered_score"],
+                    input_sha256=proof["canonical_input_sha256"],
+                    output_sha256=proof["covered_output_sha256"],
+                    source_commit="a", adapter_commit="a", image_sha256="a")
+        self.assertTrue(_corrected_pilot_collision(report, item, case))
+        for key in ("score", "input_sha256", "output_sha256", "image_sha256"):
+            self.assertFalse(_corrected_pilot_collision(report, item, dict(case, **{key: None})))
+        self.assertFalse(_corrected_pilot_collision(report, item, dict(case, canonical_alias="H193")))
+
     def test_wrong_alias_and_evidence_are_rejected(self):
         from copy import deepcopy
         from benchmarks.assembler_bench.uncovered_legacy_pilots import check_correction

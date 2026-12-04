@@ -6,6 +6,7 @@ is mandatory before committing a proof to the durable private cache.
 import argparse
 from collections import defaultdict
 import json
+import hashlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 import signal
@@ -161,9 +162,11 @@ def wait_for_queue(cache,revision,retry_at,stopping=lambda:False):
 
 
 def queue_progress(cache,jobs):
-    pending=sum(cache.needs_measurement(job) for job in jobs)
+    states=sorted((job["token"],cache.needs_measurement(job)) for job in jobs)
+    pending=sum(needed for _,needed in states)
+    identity=hashlib.sha256(json.dumps(states,separators=(",",":")).encode()).hexdigest()
     return dict(queued=len(jobs),pending_compute=pending,
-                cached_awaiting_publication=len(jobs)-pending)
+                cached_awaiting_publication=len(jobs)-pending,queue_state_sha256=identity)
 
 
 def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False,limit=None,

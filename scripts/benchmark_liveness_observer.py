@@ -113,6 +113,13 @@ def collect(index, publisher, worker, previous, now):
         names = ("queued", "pending_compute", "cached_awaiting_publication")
         if any(type(counts.get(name)) is not int or counts[name] < 0 for name in names):
             raise ValueError("invalid queue counts")
+        if counts["pending_compute"] + counts["cached_awaiting_publication"] != counts["queued"]:
+            raise ValueError("inconsistent queue counts")
+        if "queue_state_sha256" in counts:
+            digest = counts["queue_state_sha256"]
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError("invalid queue state digest")
+            names += ("queue_state_sha256",)
         prior = previous.get("metrics", {})
         key = tuple(counts[name] for name in names)
         unchanged = all(prior.get(name) == value for name, value in zip(names, key))

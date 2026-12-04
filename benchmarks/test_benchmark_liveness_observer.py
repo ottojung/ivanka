@@ -75,6 +75,28 @@ class ObserverTests(unittest.TestCase):
             third = observer.collect(index, publisher, worker, second, 2702)
             self.assertNotIn("metric_coverage_no_observed_progress", third["warnings"])
 
+    def test_queue_identity_progress_at_constant_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            def state(digest):
+                worker.write_text("READ_METRICS_QUEUE_PROGRESS " + json.dumps({
+                    "queued": 2, "pending_compute": 1, "cached_awaiting_publication": 1,
+                    "queue_state_sha256": digest}) + "\n")
+            state("a" * 64)
+            first = observer.collect(index, publisher, worker, {}, 0)
+            state("b" * 64)
+            second = observer.collect(index, publisher, worker, first, 901)
+            self.assertNotIn("metrics_no_observed_progress", second["warnings"])
+            third = observer.collect(index, publisher, worker, second, 1802)
+            self.assertIn("metrics_no_observed_progress", third["warnings"])
+            state("invalid")
+            self.assertIn("worker_log: ValueError",
+                          observer.collect(index, publisher, worker, third, 1803)["errors"])
+
     def test_missing_sources_not_claimed_healthy(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing"

@@ -103,3 +103,32 @@ class ExitedMemberTests(unittest.TestCase):
         self.assertEqual(gap["attestation_error"],"identity_lost")
         self.assertIsNone(caught.exception.guard_result["peak_rss"])
         self.assertEqual(caught.exception.guard_result["teardown"],PROOF)
+
+    def test_missing_live_rss_reread_requires_positive_same_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = Path(tmp)/"101"
+            (entry/"ns").mkdir(parents=True)
+            (entry/"ns/pid").touch()
+            (entry/"cmdline").write_bytes(b"worker")
+            (entry/"cgroup").write_text("0::/unit\n")
+            first = ("R",100,100,111)
+            for rss,third,expected in (
+                (123*1024,first,123*1024),
+                (None,first,None),(0,first,None),
+                (123*1024,("R",100,100,112),None),
+                (123*1024,("Z",100,100,111),None),
+                (123*1024,("R",99,100,111),None),
+                (123*1024,FileNotFoundError(),None)):
+                with self.subTest(rss=rss,third=third), patch.object(proc,"_stat",side_effect=[first,first,third]), patch.object(proc,"_status_rss",side_effect=[None,rss]) as read:
+                    r = proc._record(entry)
+                    self.assertEqual(r["rss"],expected)
+                    self.assertFalse(r["exit_proven"])
+                    self.assertEqual(read.call_count,2)
+                    if expected is None:
+                        with self.assertRaises(GuardExceeded):
+                            tree.rss_bytes({100:record(100),101:r},{100,101},anchor_pid=100)
+                    else:
+                        self.assertEqual(tree.rss_bytes({100:record(100),101:r},{100,101},anchor_pid=100),1024+expected)
+            with patch.object(proc,"_stat",side_effect=[first,first]), patch.object(proc,"_status_rss",side_effect=PermissionError) as read:
+                self.assertIsNone(proc._record(entry)["rss"])
+                self.assertEqual(read.call_count,1)

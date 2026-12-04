@@ -155,7 +155,15 @@ def values(proof):
             and sample["method"]=="bottom-k" and type(n) is int and type(total) is int
             and total>=0 and n==min(total,Config().max_pairs),
             "invalid archived original pair sample")
-    require(set(proof["stages"])==set(sidecar.STAGES),"incomplete archive stages")
+    # Historical published proofs contain a strictly unavailable native
+    # sentinel. Preserve those exact proofs; never compute/publish native values.
+    stages=set(proof["stages"])
+    require(stages in (set(sidecar.STAGES),set(sidecar.STAGES)|{"native"}),
+            "incomplete archive stages")
+    if "native" in stages:
+        require(proof["stages"]["native"]=={
+            "status":"unavailable","source_sha256":{},"provenance":"no_execution_pinned_native_fasta",
+            "counts":{},"values":{}}, "historical native sentinel must be unavailable")
     result={}
     for stage,record in proof["stages"].items():
         require(set(record)=={"status","source_sha256","provenance","counts","values"},
@@ -196,6 +204,8 @@ def values(proof):
 
 def validate_row(run,row,tool,proof):
     data = values(proof)
+    require(not (px.RETIRED_NATIVE & row.get("diagnostics",{}).get(tool,{}).keys()),
+            "native assembly read metrics are not benchmark measurements")
     src,archive = proof["source"],proof["archive"]
     cohort,alias=run["cohort"],row["alias"]
     if cohort=="combined":
@@ -246,6 +256,7 @@ def validate_report(report):
                     "unknown archive read-metric tool")
             for tool in run["tools"]:
                 diag=row.get("diagnostics",{}).get(tool,{})
+                require(not (px.RETIRED_NATIVE & diag.keys()),"retired native read metrics in public sample")
                 px_proof=row.get("measurement_evidence",{}).get(tool,{}).get(px.KEY)
                 if tool in proofs:
                     require(px_proof is None,"duplicate archive/PX metric proof")
@@ -264,6 +275,17 @@ def validate_report(report):
         require(canonical_rows==combined,"combined archive read metrics differ from source cohort")
 
 
+def compatible_archive_implementation(old, current):
+    # These two exact archived collector revisions had identical scientific
+    # algorithms and source binding; only the unavailable native sentinel
+    # and the separate PX native branch have been retired. No arbitrary
+    # collector hashes are accepted for immutable previously verified proofs.
+    prior = {**current,
+             "core_archive":"bf39b22fe3c6d76cb08b1871b37122df52cd15649bde8b3efa07913cc7faa03c",
+             "benchmarks.assembler_bench.read_metrics_sidecar":"ba2f1df586af500c7636d35c12806a63ca42fd733ee32623ff13f8a57da49dff"}
+    return old == current or old == prior
+
+
 def verify_sources(proof,archive):
     """Rebind every exact original input and output, without rescoring."""
     src=proof["source"]
@@ -272,7 +294,7 @@ def verify_sources(proof,archive):
     require(src==actual and proof["archive"]==evidence
             and proof["global_pins"]==archive.global_pins
             and archive._global_pins()==archive.global_pins
-            and proof["implementation"]==core.code_identity()
+            and compatible_archive_implementation(proof["implementation"],core.code_identity())
             and src["reads"]=={"R1":core.sha(paths[0]),"R2":core.sha(paths[1])}
             and core.sha(covered)==src["covered_sha256"],
             "archive registry no longer binds original sources")
@@ -309,7 +331,7 @@ def build(archive, reports):
 
 
 class Registry:
-    def __init__(self,path,expected,archive):
+    def __init__(self,path,expected,archive,cache=None):
         raw=Path(path).read_bytes()
         require(is_sha(expected) and hashlib.sha256(raw).hexdigest()==expected,
                 "archive metric registry digest differs")
@@ -317,7 +339,12 @@ class Registry:
         require(set(document)=={"schema","entries"} and document["schema"]==SCHEMA
                 and isinstance(document["entries"],dict) and document["entries"],
                 "invalid archive metric registry")
-        self.entries=document["entries"]
+        self.entries=dict(document["entries"])
+        if cache is not None:
+            for token,proof in cache.entries("archive").items():
+                require(token not in self.entries or self.entries[token]==proof,
+                        "automatic archive cache would replace prior proof")
+                self.entries[token]=proof
         for token,proof in self.entries.items():
             values(proof)
             require(token==identity(proof["source"]),"archive metric registry identity differs")

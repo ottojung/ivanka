@@ -109,18 +109,20 @@ function classify(row) {
 function metricOptions() {
   const select=el("diagnosticMetric");
   const catalog=state.diagnostics?.metric_catalog||{};
-  const options=[["weighted_covered_alignment_score","Weighted covered alignment (MiCall)"],
-    ["covered_alignment_score","Covered alignment (MiCall)"],
-    ["score",BenchRanks.definition("score",catalog,state.run).label],
-    ["seconds","MiCall runtime"],...Object.entries(catalog).filter(([key])=>
-      key!=="covered_alignment_score"&&key!=="weighted_covered_alignment_score").map(([key,value])=>[key,value.label])]
-    .filter(([key])=>BenchRanks.definition(key,catalog,state.run));
-  if(select.options.length!==options.length || [...select.options].some(
-      (option,i)=>option.value!==options[i]?.[0]||option.textContent!==options[i]?.[1])) {
-    select.innerHTML=options.map(([key,label])=>'<option value="'+esc(key)+
-      '">'+esc(label)+'</option>').join("");
+  const keys=["weighted_covered_alignment_score","covered_alignment_score","score","seconds",
+    ...Object.keys(catalog)].filter((k,i,a)=>a.indexOf(k)===i);
+  const groups=new Map(BenchRanks.categories.map(g=>[g,[]]));
+  for(const key of keys) {
+    const info=BenchRanks.definition(key,catalog,state.run);
+    if(info?.competitive)groups.get(info.category).push([key,info.label]);
   }
-  if(!BenchRanks.definition(state.metric,catalog,state.run)){state.metric="score";state.direction="higher";}
+  const markup=[...groups].filter(([,items])=>items.length).map(([group,items])=>
+    '<optgroup label="'+esc(group)+'">'+items.map(([key,label])=>
+      '<option value="'+esc(key)+'">'+esc(label)+'</option>').join("")+'</optgroup>').join("");
+  if(select.dataset.metricMarkup!==markup){select.innerHTML=markup;select.dataset.metricMarkup=markup;}
+  if(!BenchRanks.definition(state.metric,catalog,state.run)?.competitive){
+    state.metric="score";state.direction="higher";
+  }
   select.value=state.metric;
   const order=el("singleDirection");
   order.value=state.direction;
@@ -507,22 +509,19 @@ function drawProvenance() {
 
 function drawSubjectControls() {
   const catalog=state.diagnostics?.metric_catalog||{};
-  const groups=new Map([["Core measurements",
-    [["alignment","score"],["runtime","seconds"]].map(([key,metric])=>{
-      const info=BenchRanks.definition(metric,catalog,state.run);
-      return {key,label:info.label,direction:info.direction,description:info.description};
-    })]]);
-  for(const [key,definition] of Object.entries(catalog)) {
-    const info=BenchRanks.definition(key,catalog,state.run);
-    const group=definition.stage||"Other diagnostics";
-    if(!groups.has(group))groups.set(group,[]);
-    groups.get(group).push({key,label:info.label,direction:info.direction,
+  const groups=new Map(BenchRanks.categories.map(g=>[g,[]]));
+  const keys=[["alignment","score"],["runtime","seconds"],
+    ...Object.keys(catalog).map(k=>[k,k])];
+  for(const [key,metric] of keys) {
+    const info=BenchRanks.definition(metric,catalog,state.run);
+    if(!info?.competitive)continue;
+    groups.get(info.category).push({key,label:info.label,direction:info.direction,
       description:info.description});
   }
   const chosen=new Map([...el("dominanceSubjects").querySelectorAll("input:checked")]
     .map(node=>[node.value,node.closest(".subject-option")
       .querySelector("select")?.value]));
-  el("dominanceSubjects").innerHTML='<legend>Additional dominance requirements</legend>'+[...groups].map(([group,items])=>
+  el("dominanceSubjects").innerHTML='<legend>Additional dominance requirements</legend>'+[...groups].filter(([,items])=>items.length).map(([group,items])=>
     '<div class="subject-group" data-subject-group="'+esc(group)+'">'+
     '<h3>'+esc(group)+'</h3><div class="subject-options">'+
     items.map(subject=>{

@@ -80,6 +80,19 @@ if [ -n "$ARCHIVE_READ_METRICS_EXTENDED_REGISTRY" ] && [ -z "$REMAP_PUBLICATION_
     echo "Archive extended registry requires canonical remap configuration" >&2
     exit 3
 fi
+# Optional continuously collected, independently verified final-consensus
+# metrics. Queue publication and cache ingestion are part of every cycle;
+# a separately supervised low-priority worker processes the durable queue.
+AUTOMATIC_READ_METRICS_CACHE=${AUTOMATIC_READ_METRICS_CACHE:-}
+READ_METRICS_SIBLING_REGISTRY=${READ_METRICS_SIBLING_REGISTRY:-}
+READ_METRICS_SIBLING_SHA256=${READ_METRICS_SIBLING_SHA256:-}
+registry_pair "$READ_METRICS_SIBLING_REGISTRY" "$READ_METRICS_SIBLING_SHA256" "read metrics sibling registry"
+if [ -n "$AUTOMATIC_READ_METRICS_CACHE" ] && [ -z "$VERIFIED_ARCHIVE_READ_METRICS_REGISTRY" ]; then
+    echo "Automatic metrics require pinned archive registry"; exit 3
+fi
+if [ -z "$AUTOMATIC_READ_METRICS_CACHE" ] && [ -n "$READ_METRICS_SIBLING_REGISTRY" ]; then
+    echo "Sibling metrics require automatic cache"; exit 3
+fi
 PX_STORAGE_CONF="$PX_ROOT/storage.conf"
 export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
@@ -163,8 +176,15 @@ while :; do
     # Ingest newly immutable PX cohort case receipts (score, diagnostics,
     # failures, peak RAM) before republishing; read-only on PX state.
     if [ -f "$PX_ROOT/receipts/index.json" ]; then
+      set --
+      if [ -n "$AUTOMATIC_READ_METRICS_CACHE" ]; then
+        set -- --automatic-read-metrics-cache "$AUTOMATIC_READ_METRICS_CACHE"
+        if [ -n "$READ_METRICS_SIBLING_REGISTRY" ]; then
+          set -- "$@" --read-metrics-sibling-registry "$READ_METRICS_SIBLING_REGISTRY" --read-metrics-sibling-sha256 "$READ_METRICS_SIBLING_SHA256"
+        fi
+      fi
       PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
-        benchmarks.assembler_bench.px_cohort_ingest \
+        benchmarks.assembler_bench.px_cohort_ingest "$@" \
         --site "$PUBLISH_SITE" --root "$PX_ROOT" \
         --real-data "$REAL_DATA" --registry "$PX_REGISTRY" \
         --handoff-dir "$PX_ROOT/handoff" $PX_IDENTITY_ARGS
@@ -232,6 +252,9 @@ while :; do
         set -- "$@" --archive-read-metrics-extended-registry "$ARCHIVE_READ_METRICS_EXTENDED_REGISTRY" --archive-read-metrics-extended-sha256 "$ARCHIVE_READ_METRICS_EXTENDED_SHA256"
       fi
     fi
+    if [ -n "$AUTOMATIC_READ_METRICS_CACHE" ]; then
+      set -- "$@" --automatic-read-metrics-cache "$AUTOMATIC_READ_METRICS_CACHE"
+    fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \
       --site "$PUBLISH_SITE" \
@@ -268,6 +291,10 @@ while :; do
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m benchmarks.assembler_bench.branch_data publish \
       --site "$PUBLISH_SITE" --prior "$PRIOR"
     echo "NEUTRAL_DATA_BRANCH_VERIFIED $(date -u +%FT%TZ)"
+    if [ -n "$AUTOMATIC_READ_METRICS_CACHE" ]; then
+      PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m benchmarks.assembler_bench.read_metrics_worker schedule \
+        --site "$PUBLISH_SITE" --cache "$AUTOMATIC_READ_METRICS_CACHE"
+    fi
     if [ -n "${new_registry:-}" ]; then
       printf '%s %s\n' "$VERIFIED_EXTENDED_UNCOVERED_SHA256" "$new_registry" > "$pointer.pending"
       mv "$pointer.pending" "$pointer"

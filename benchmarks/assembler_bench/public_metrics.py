@@ -4,7 +4,6 @@ import math
 from pathlib import Path
 
 from .sam_metrics import public_diagnostics
-from .metric_explanations import INFO
 from .metric_catalog_exact import catalog as exact_catalog
 from .metric_catalog_kernel import catalog as kernel_catalog
 from .metric_catalog_micall import catalog as micall_catalog
@@ -105,6 +104,7 @@ def checked_snapshot(source, public):
             "unavailable": [key for key in CATALOG if
                             values.get(key) is None],
         }
+    from .current_mapping import catalog
     return {"schema": SCHEMA, "run_id": preview["id"],
             "sample_alias": chosen["alias"], "status": "INCOMPLETE",
             "cases_measured": 1, "expected_cases": preview["expected_sample_count"],
@@ -112,11 +112,7 @@ def checked_snapshot(source, public):
             "note": ("One fully verified completed example only; not a "
                      "400-case cohort or seven-way qualification. Current "
                      "image fork-commit provenance is not yet verified."),
-            "metric_catalog": {
-                key: {"label": label, "unit": unit, "description": INFO[key][0],
-                      "denominator": INFO[key][1], "stage": INFO[key][2],
-                      "suggested_direction": INFO[key][3]}
-                for key, (label, unit) in CATALOG.items()},
+            "metric_catalog": catalog(),
             "tools": metrics}
 
 

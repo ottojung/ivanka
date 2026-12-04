@@ -22,13 +22,13 @@ const BenchViews = (() => {
   }
   function sampleGroups(run,snapshot,alias,a,b) {
     const catalog=snapshot?.metric_catalog||{};
-    const groups=new Map();
+    const groups=new Map(ranks.categories.map(g=>[g,[]]));
     for(const key of ["score","seconds",...Object.keys(catalog).sort()]) {
       const info=ranks.definition(key,catalog,run);
       if(!info)continue;
       const first=measured(run,snapshot,key,a).find(x=>x.id===alias);
       const second=b?measured(run,snapshot,key,b).find(x=>x.id===alias):null;
-      const stage=key==="score"||key==="seconds"?"Core measurements":info.stage;
+      const stage=info.category;
       if(!groups.has(stage))groups.set(stage,[]);
       groups.get(stage).push({key,info,first:first?.value??null,
         second:second?.value??null});
@@ -39,7 +39,7 @@ const BenchViews = (() => {
       ["exact_coverage_overlapped","Exact interior read"]]) {
       const length=track+"_length",zeros=track+"_zero_count";
       if(!catalog[length]||!catalog[zeros])continue;
-      const stage=catalog[length].stage;
+      const stage=ranks.definition(length,catalog,run)?.category;
       if(!groups.has(stage))continue;
       const rows=groups.get(stage);
       const supported=side=>{
@@ -55,7 +55,7 @@ const BenchViews = (() => {
         description:copy[0],denominator:copy[1]},
         first:supported("first"),second:supported("second")});
     }
-    return [...groups].map(([stage,rows])=>({stage,rows}));
+    return [...groups].filter(([,rows])=>rows.length).map(([stage,rows])=>({stage,rows}));
   }
   function resourceStopNotes(run,alias,a,b) {
     const sample=(run.samples||[]).find(s=>s.alias===alias);
@@ -102,9 +102,10 @@ const BenchViews = (() => {
         '</h3><table class="sample-metric-table"><thead><tr>'+
         '<th>Metric and calculation</th><th'+(b?' class="assembler-blue"':'')+'>'+safe(label(run,a))+
         '</th>'+(b?'<th class="assembler-red">'+safe(label(run,b))+'</th>':'')+'</tr></thead><tbody>'+
-        g.rows.map(row=>'<tr><td><details><summary>'+safe(row.info.label)+
+        g.rows.map(row=>'<tr><td><details><summary>'+safe(row.info.label)+(row.info.competitive===false?" (context only)":"")+
           '</summary><p>'+safe(row.info.description)+'</p><p><strong>Basis:</strong> '+
-          safe(row.info.denominator)+'</p></details><small>'+safe(row.info.unit)+
+          safe(row.info.denominator)+'</p>'+(row.info.stage?'<p><strong>Source:</strong> '+
+          safe(row.info.stage)+'</p>':'')+'</details><small>'+safe(row.info.unit)+
           '</small></td><td class="number">'+value(row.first)+'</td>'+
           (b?'<td class="number">'+value(row.second)+'</td>':'')+'</tr>').join("")+
         '</tbody></table></section>').join("");

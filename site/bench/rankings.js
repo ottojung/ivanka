@@ -4,6 +4,7 @@
 const BenchRanks = (() => {
   const descriptions=typeof BenchMetricDescriptions!=="undefined"
     ?BenchMetricDescriptions:require("./metric_descriptions.js");
+  const taxonomy=typeof BenchMetricCategories!=="undefined"?BenchMetricCategories:require("./metric_categories.js");
   const CORE={
     score:{label:"Uncovered alignment (MiCall)",unit:"alignment points",direction:"higher",stage:"Final MiCall consensus"},
     seconds:{label:"MiCall runtime",unit:"seconds",direction:"lower",stage:"Integrated MiCall execution"}
@@ -13,11 +14,14 @@ const BenchRanks = (() => {
   function definition(key,catalog,run) {
     const historical=key==="score"&&run&&run.alignment_revision!=="uncovered_whole_seed_max_v1";
     const x=CORE[key]||catalog?.[key];
-    if(!x)return null;
+    if(!x||!taxonomy.category[key])return null;
     const copy=descriptions.get(historical?"historical_score":key);
+    // A signed snapshot may predate the semantic names; use the same
+    // final-only labels during the rollout instead of exposing native variants.
+    const finalLabel=taxonomy.finalLabels[key]||x.label;
     return {label:historical?"Historical covered alignment (MiCall)":
-      key==="covered_alignment_score"?"Covered alignment (MiCall)":x.label,
-      unit:x.unit,stage:x.stage,direction:x.direction||x.suggested_direction||"unspecified",
+      key==="covered_alignment_score"?"Covered alignment (MiCall)":finalLabel,
+      unit:x.unit,stage:x.stage,category:taxonomy.category[key],competitive:!taxonomy.context.has(key),direction:x.direction||x.suggested_direction||"unspecified",
       description:copy?.[0]||x.description,denominator:copy?.[1]||x.denominator};
   }
   function measurements(run,snapshot,key,tool) {
@@ -110,6 +114,6 @@ const BenchRanks = (() => {
         detail:row.detail,unavailable:!available};
     });
   }
-  return {CORE,isCore,definition,measurements,summary,pairs,cases,barGeometry};
+  return {CORE,isCore,definition,categories:taxonomy.order,measurements,summary,pairs,cases,barGeometry};
 })();
 if(typeof module!=="undefined")module.exports=BenchRanks;

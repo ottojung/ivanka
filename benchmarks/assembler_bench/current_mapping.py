@@ -4,13 +4,15 @@ import re
 
 from .public_metrics import CATALOG, SCHEMA
 from .metric_explanations import INFO
+from .metric_categories import CATEGORY, CONTEXT
 
 
 def catalog():
     return {
         key: {"label": label, "unit": unit, "description": INFO[key][0],
               "denominator": INFO[key][1], "stage": INFO[key][2],
-              "suggested_direction": INFO[key][3]}
+              "suggested_direction": INFO[key][3], "category": CATEGORY[key],
+              "competitive": key not in CONTEXT}
         for key, (label, unit) in CATALOG.items()}
 
 

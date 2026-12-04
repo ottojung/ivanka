@@ -419,3 +419,45 @@ The public projection must pass full evidence, monotonicity, and privacy
 validation before the ordinary signed data-branch push. Enabling this
 source code does not by itself configure the running service or publish
 new measurements.
+
+### Final consensus only, semantic categories and automatic collection
+
+The public benchmark has ten reference-independent metric keys: the five
+metrics for covered (100×) and uncovered (1×) final whole-seed MAX MiCall
+consensuses. Native contig FASTA is never an input to these benchmark
+measurements. Existing signed archive proofs with the historical, entirely
+unavailable native sentinel are accepted unchanged; no native value or key
+is published in the current catalogue.
+
+Metric categories describe meaning (Reference agreement, Reconstruction
+quality, Read agreement, Coverage and depth, Contig structure, Resource
+usage). The precise source and stage remain in metric descriptions. The
+shared sample weight is visible as context, not an independent ranking or
+dominance subject. Category coverage and the generated browser mapping must
+agree with the complete catalogue.
+
+The automatic path uses the ordinary neutral publisher and a supervised
+low-priority worker, not additional timed benchmark executions. Set
+`AUTOMATIC_READ_METRICS_CACHE` to a private owner-only directory, retaining
+the pinned archive-registry configuration. Set the optional
+`READ_METRICS_SIBLING_REGISTRY` and `READ_METRICS_SIBLING_SHA256` pair for
+historical PX uncovered outputs that lack execution seals but have a
+verified retained-sibling readback. Run
+`python -m benchmarks.assembler_bench.read_metrics_worker run --help`
+for the frozen source configuration; the worker must use the same archive
+and sibling pins as the publisher. Use a bounded number of low-priority
+processes, separately supervised from the benchmark workers.
+
+After each successful signed data-branch publication the publisher
+automatically writes the work queue for all newly eligible successful
+canonical arms not yet measured, including the backfill. The worker
+groups original pairs by case, independently computes each group twice,
+checks exact input and final-consensus hashes and receipts, and atomically
+creates immutable digest-bound aggregate proofs. The next publication
+rebinds these proofs to the corresponding current public source before
+joining values. It never copies native contigs, read sequences, FASTQ paths
+or sample names into public data. Pending/unavailable results remain
+missing, not zero. Unsealed new PX arms wait for a verified final sibling;
+historical sibling provenance is distinguished from execution-pinned
+provenance. A refused job cannot prevent other cases from being measured.
+No manual per-case sidecar command or manual registry update is required.

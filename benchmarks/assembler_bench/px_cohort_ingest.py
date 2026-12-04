@@ -794,7 +794,8 @@ def _corrected_pilot_collision(report, item, case):
 
 
 def ingest(report, evidence, root, real_data, registry_path=None,
-           handoff_dir=None, read_metrics_manifest=None):
+           handoff_dir=None, read_metrics_manifest=None, read_metrics_cache=None,
+           read_metrics_sibling=None):
     """Return updated evidence and report with genuine cohort receipts joined."""
     if evidence.get("schema") != EVIDENCE_SCHEMA:
         raise ValueError("unsupported assembler evidence schema")
@@ -889,9 +890,28 @@ def ingest(report, evidence, root, real_data, registry_path=None,
         if case is None:
             continue
         cases = assemblers[tool].setdefault("cases", [])
-        if not reconcile_case(cases, case, root, receipt, assembler=assemblers[tool]):
-            continue
-        added.append((tool, case["cohort"], case["canonical_alias"]))
+        changed = reconcile_case(cases, case, root, receipt, assembler=assemblers[tool])
+        if read_metrics_cache is not None and case["outcome"]=="success":
+            from .read_metrics_publication import attach_cached, KEY as READ_KEY
+            token = case["cohort"]+":"+case["canonical_alias"]+":"+tool
+            proof = read_metrics_cache.get("px",token)
+            if proof is not None:
+                matches = [c for c in cases if (c.get("cohort"),c.get("canonical_alias"))==
+                           (case["cohort"],case["canonical_alias"])]
+                if len(matches)!=1:
+                    raise ValueError("cached read metrics need one attested public arm")
+                target=matches[0]
+                # A new cache refusal must not block unrelated publication.
+                # A previously attached proof remains immutable; never erase it.
+                try:
+                    changed = attach_cached(target,tool,proof,root,name,receipt,
+                                            read_metrics_sibling) or changed
+                except (ValueError,OSError,KeyError,TypeError) as exc:
+                    if READ_KEY in target:
+                        raise
+                    logging.warning("PX read metric cache refused %s: %s",name,type(exc).__name__)
+        if changed:
+            added.append((tool, case["cohort"], case["canonical_alias"]))
     if read_metrics_manifest is not None:
         from .read_metrics_publication import attach
         entries = _load(read_metrics_manifest)
@@ -919,6 +939,8 @@ def ingest(report, evidence, root, real_data, registry_path=None,
                 added.append((tool,*bound))
     bindings.verify_unchanged()
     synthetic_bindings.verify_unchanged()
+    if read_metrics_sibling is not None:
+        read_metrics_sibling.check()
     assert_clean_object(result)
     merged, joined = merge_evidence(report, result)
     return result, merged, added, joined
@@ -968,7 +990,8 @@ def _replace_changed_json(source, destination):
 
 
 def publish(site, root, real_data, registry_path=None, handoff_dir=None,
-            identity_evidence=None, read_metrics_manifest=None):
+            identity_evidence=None, read_metrics_manifest=None, read_metrics_cache=None,
+            read_metrics_sibling=None):
     """Atomically update evidence and runs.json after full-site validation."""
     from .site_build import validate_public_site
     from . import run_storage
@@ -977,7 +1000,7 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
     report = run_storage.read(site)
     updated, merged, added, joined = ingest(
         report, evidence, root, real_data, registry_path, handoff_dir,
-        read_metrics_manifest)
+        read_metrics_manifest, read_metrics_cache, read_metrics_sibling)
     validate_publication(merged, updated)
     if merged != report or updated != evidence:
         merged["published_at"] = datetime.now(timezone.utc).isoformat()
@@ -1022,6 +1045,9 @@ def main():
     parser.add_argument("--identity-preflight", type=Path)
     parser.add_argument("--identity-receipts", type=Path)
     parser.add_argument("--read-metrics-manifest", type=Path)
+    parser.add_argument("--automatic-read-metrics-cache",type=Path)
+    parser.add_argument("--read-metrics-sibling-registry",type=Path)
+    parser.add_argument("--read-metrics-sibling-sha256")
     args = parser.parse_args()
     identity = None
     if args.identity_preflight or args.identity_receipts:
@@ -1031,9 +1057,20 @@ def main():
                          "--identity-receipts --registry")
         identity = {"preflight": args.identity_preflight,
                     "receipts": args.identity_receipts}
+    cache=sibling=None
+    if bool(args.read_metrics_sibling_registry)!=bool(args.read_metrics_sibling_sha256):
+        parser.error("read metric sibling registry requires path and digest")
+    if args.automatic_read_metrics_cache:
+        from .read_metrics_cache import Cache
+        from .read_metrics_sidecar import SiblingRegistry
+        cache=Cache(args.automatic_read_metrics_cache)
+        if args.read_metrics_sibling_registry:
+            sibling=SiblingRegistry(args.read_metrics_sibling_registry,args.read_metrics_sibling_sha256)
+    elif args.read_metrics_sibling_registry:
+        parser.error("read metric sibling registry requires automatic cache")
     _, _, added = publish(args.site, args.root, args.real_data,
                           args.registry, args.handoff_dir, identity,
-                          args.read_metrics_manifest)
+                          args.read_metrics_manifest,cache,sibling)
     print("PX_COHORT_INGESTED", len(added), added)
 
 

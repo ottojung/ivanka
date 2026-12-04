@@ -332,3 +332,42 @@ H138 uncovered changes ranged from -0.0147 to +0.0010 nats/pair.
 The uncovered assembler order was unchanged in both cases. This
 checks practical evaluation of retained assemblies but remains too
 small to establish better assembly discrimination.
+
+### Experimental insert-bin cross-fitting
+
+The separate schema `read-metrics-insert-crossfit-experimental-v1` fits
+both contig abundance and insert-length bin probabilities. The priors
+factor as the product of independent categorical distributions. Each
+component is uniform over feasible inward fragments in its bin and both
+orientations; an infeasible component emits uniform independent noise.
+The explicit fixed noise mixture is unchanged. Seed truncation preserves
+an upper bound on mean negative log likelihood at the fitted parameters.
+Six fixed near-equal contiguous bins partition the configured inclusive
+insert range; the bins are not adapted to candidate assemblies.
+
+Two deterministic folds fit on disjoint original-pair samples and score
+only the held-out fold. MAP EM uses independent symmetric Dirichlet
+priors (alpha=2), a maximum of 100 iterations, and reports convergence.
+Factorized fitting is not convex; convergence does not certify a global
+optimum. The same-model uniform and abundance-only controls are reported
+separately. Exact duplicates are deduplicated, and work, pair, component,
+and matrix-cell budgets remain explicit.
+
+Calibration on 29 frozen synthetic seed-009 families, 500 original pairs
+per family and a 2,000,000 seeded-candidate budget:
+
+* All 182 control evaluations measured; all joint fits converged.
+* Joint fitting reduced held-out mean NLL for the true assembly in all
+  29 families compared with the same-model abundance-only fit (median
+  reduction 1.1201, range 0.7703 to 1.7720).
+* Truth beat 10% deletion and 1% substitution in 29/29, and omitted
+  variant in 8/8. Exact duplicates tied in 29/29. Rotation: 28 wins,
+  one tie. Fragmentation: 27 wins, two losses (coverage hole and GC
+  dropout). The latter counts match the same-model abundance-only fit.
+* A lower held-out loss does not prove better assembly discrimination.
+  Candidate-specific insert fitting may compensate for assembly defects.
+  This experiment is not the public v1 metric, a selection rule, or a
+  qualification gate.
+
+Reproduce with `python -m benchmarks.read_metrics_insert_calibration
+CASE_DIR ... --max-pairs 500`.

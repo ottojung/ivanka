@@ -266,14 +266,18 @@ section.dominance,section.diagnostics{margin-top:61px}
 .matrix-plot h4 small{font-weight:400;color:var(--muted)}
 .matrix-plot svg{display:block;width:100%;height:auto;max-height:310px}
 .matrix-plot svg text{font-size:11px;fill:var(--muted)}
-.matrix-plot .distribution-bin.series-a{fill:var(--cyan);opacity:.85}
-.matrix-plot .distribution-bin.series-b{fill:var(--amber);opacity:.85}
-.matrix-plot .distribution-kde.series-a{stroke:var(--cyan)}
-.matrix-plot .distribution-kde.series-b{stroke:var(--amber);stroke-dasharray:8 5}
+.matrix-plot .distribution-bin.series-a{fill:var(--blue);opacity:.85}
+.matrix-plot .distribution-bin.series-b{fill:var(--red);opacity:.85}
+.matrix-plot .distribution-kde-outline{fill:none;stroke:#000;stroke-width:5;
+  stroke-linejoin:round;stroke-linecap:round}
+.matrix-plot .distribution-kde.series-a{stroke:var(--blue)}
+.matrix-plot .distribution-kde.series-b{stroke:var(--red)}
+.matrix-plot .distribution-kde{stroke-linecap:round}
+.matrix-plot .distribution-bin-hit{fill:transparent;pointer-events:all}
 .matrix-plot .distribution-legend{margin-top:8px;line-height:1.5}
 .series-key{font-weight:700}
-.series-key.series-a{color:var(--cyan)}
-.series-key.series-b{color:var(--amber)}
+.series-key.series-a{color:var(--blue)}
+.series-key.series-b{color:var(--red)}
 @media(max-width:600px){
   .sample-dialog-content{padding:0 12px 15px}
   .sample-dialog-header h2{font-size:17px}

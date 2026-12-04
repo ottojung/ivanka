@@ -142,25 +142,40 @@ const BenchViews = (() => {
     // Bars share their complete bin interval; render taller bars behind shorter.
     const bins=comparison.first.bins.length
       ?comparison.first.bins:comparison.second.bins;
-    const bars=bins.map((sourceBin,index)=>{
+    const binPairs=bins.map((sourceBin,index)=>{
       const empty={...sourceBin,count:0,density:0};
-      const firstBin=comparison.first.bins[index]||empty;
-      const secondBin=comparison.second.bins[index]||empty;
-      const draw=(bin,series,tool)=>'<rect class="distribution-bin '+series+
+      return [comparison.first.bins[index]||empty,
+        comparison.second.bins[index]||empty];
+    });
+    const bars=binPairs.map(([firstBin,secondBin])=>{
+      const draw=(bin,series)=>'<rect class="distribution-bin '+series+
         '" x="'+(x(bin.from)+.5).toFixed(2)+'" y="'+
         y(bin.density).toFixed(2)+'" width="'+
         Math.max(0,x(bin.to)-x(bin.from)-1).toFixed(2)+
         '" height="'+Math.max(0,bottom-y(bin.density)).toFixed(2)+
-        '"><title>'+safe(label(run,tool))+': '+bin.count+' values, '+
-        value(bin.from)+' to '+value(bin.to)+'</title></rect>';
-      const first=draw(firstBin,"series-a",a);
-      const second=draw(secondBin,"series-b",b);
+        '"></rect>';
+      const first=draw(firstBin,"series-a");
+      const second=draw(secondBin,"series-b");
       return firstBin.density>=secondBin.density?first+second:second+first;
     }).join("");
-    const curve=(model,series)=>model.curve.length
-      ?'<path class="distribution-kde '+series+'" d="'+model.curve.map((p,i)=>
-        (i?"L":"M")+x(p.x).toFixed(2)+","+y(p.y).toFixed(2)).join(" ")+'"></path>'
-      :"";
+    // A single transparent, full-height target per shared x-bin means
+    // the native tooltip never depends on bar height or KDE overlap.
+    const binHint=(bin,tool,n)=>safe(label(run,tool))+': '+
+      (n?bin.count+' values (density '+value(bin.density)+')':"N/A (no recorded values)");
+    const hints=binPairs.map(([firstBin,secondBin])=>
+      '<rect class="distribution-bin-hit" x="'+x(firstBin.from).toFixed(2)+
+      '" y="'+top+'" width="'+(x(firstBin.to)-x(firstBin.from)).toFixed(2)+
+      '" height="'+(bottom-top)+'"><title>'+
+      value(firstBin.from)+' to '+value(firstBin.to)+'\n'+
+      binHint(firstBin,a,nA)+'\n'+binHint(secondBin,b,nB)+'</title></rect>'
+    ).join("");
+    const curve=(model,series)=>{
+      if(!model.curve.length)return "";
+      const path=model.curve.map((p,i)=>
+        (i?"L":"M")+x(p.x).toFixed(2)+","+y(p.y).toFixed(2)).join(" ");
+      return '<path class="distribution-kde-outline" d="'+path+'"></path>'+
+        '<path class="distribution-kde '+series+'" d="'+path+'"></path>';
+    };
     const ticks=[low,(low+high)/2,high].map(t=>
       '<text x="'+x(t).toFixed(2)+'" y="230" text-anchor="middle">'+
       safe(value(t))+'</text>').join("");
@@ -175,7 +190,7 @@ const BenchViews = (() => {
       '" y1="'+bottom+'" y2="'+bottom+'"></line>'+
       bars+
       curve(comparison.first,"series-a")+curve(comparison.second,"series-b")+
-      ticks+'</svg>'+legend+summary+'</article>';
+      hints+ticks+'</svg>'+legend+summary+'</article>';
   }
   function matrixPlots(run,snapshot,subjects,a,b) {
     return '<section class="matrix-distributions" aria-label="Per-metric comparison plots">'+

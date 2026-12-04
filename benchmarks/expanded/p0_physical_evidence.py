@@ -311,12 +311,8 @@ def evaluate(rows, *, weight_registry=None):
         result["p0_pass"] = not errors and result["gate"]["pass"]
     return result
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", required=True, type=Path)
-    parser.add_argument("--baseline-sha256", required=True)
-    parser.add_argument("--batch", action="append", default=[], type=Path)
-    parser.add_argument("--campaign", action="append", nargs=2, default=[], metavar=("ROOT","SHA256"))
+def add_recovery_arguments(parser):
+    """Use the same explicit recovery arguments in every physical readback."""
     parser.add_argument("--identity-retry", action="append", nargs=2, default=[],
                         metavar=("BATCH","RESULTS_SHA256"))
     parser.add_argument("--infrastructure-retry", action="append", nargs=2, default=[],
@@ -327,20 +323,10 @@ def main():
     parser.add_argument("--collateral-reviewer", default=None)
     parser.add_argument("--collateral-retry", action="append", nargs=2, default=[],
                         metavar=("BATCH","RESULTS_SHA256"))
-    parser.add_argument("--image", required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument("--weight-registry", type=Path)
-    parser.add_argument("--weight-registry-sha256")
-    parser.add_argument("--output", required=True, type=Path)
-    args = parser.parse_args()
-    from benchmarks.weighted_alignment import WeightRegistry
-    registry = WeightRegistry.optional(args.weight_registry, args.weight_registry_sha256)
-    batches = list(args.batch)
-    for root, pin in args.campaign:
-        batches.extend(campaign_batches(Path(root), pin, args.image, args.commit))
-    if not batches:
-        parser.error("no completed physical batches")
-    rows = join(args.baseline, args.baseline_sha256, batches, args.image, args.commit)
+
+
+def recover_readback(rows, batches, args, parser):
+    """Revalidate the original and recovered receipts, never infer a retry."""
     all_failures = failure_retry_plan(batches, args.image, args.commit, include_missing_inputs=True)
     plan = [p for p in all_failures if p["reason"] == "identity_lost"]
     rows, recovered = recover_identity_failures(rows, plan, args.identity_retry,
@@ -358,12 +344,37 @@ def main():
             rows, batches, args.image, args.commit, incident=incident, incident_sha=incident_sha,
             snapshot=snapshot, lease_sha=lease_sha, watchdog_sha=watchdog_sha,
             reviewer=args.collateral_reviewer, retries=args.collateral_retry)
+    return rows, dict(identity_failure_retry_proposals=plan,
+                      identity_failure_recoveries=recovered,
+                      missing_input_retry_proposals=infrastructure,
+                      missing_input_recoveries=input_recovered,
+                      reviewed_collateral_recoveries=collateral_recovered)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", required=True, type=Path)
+    parser.add_argument("--baseline-sha256", required=True)
+    parser.add_argument("--batch", action="append", default=[], type=Path)
+    parser.add_argument("--campaign", action="append", nargs=2, default=[], metavar=("ROOT","SHA256"))
+    add_recovery_arguments(parser)
+    parser.add_argument("--image", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--weight-registry", type=Path)
+    parser.add_argument("--weight-registry-sha256")
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    from benchmarks.weighted_alignment import WeightRegistry
+    registry = WeightRegistry.optional(args.weight_registry, args.weight_registry_sha256)
+    batches = list(args.batch)
+    for root, pin in args.campaign:
+        batches.extend(campaign_batches(Path(root), pin, args.image, args.commit))
+    if not batches:
+        parser.error("no completed physical batches")
+    rows = join(args.baseline, args.baseline_sha256, batches, args.image, args.commit)
+    rows, recovery = recover_readback(rows, batches, args, parser)
     report = evaluate(rows, weight_registry=registry)
-    report.update(identity_failure_retry_proposals=plan,
-                  identity_failure_recoveries=recovered,
-                  missing_input_retry_proposals=infrastructure,
-                  missing_input_recoveries=input_recovered,
-                  reviewed_collateral_recoveries=collateral_recovered)
+    report.update(recovery)
     report.update(candidate_image=args.image, candidate_source_commit=args.commit,
                   baseline_sha256=args.baseline_sha256,
                   campaign_pins=[dict(root=r, sha256=s) for r,s in args.campaign],

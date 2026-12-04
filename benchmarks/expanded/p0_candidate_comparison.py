@@ -17,7 +17,7 @@ from benchmarks.weighted_alignment import (
     weighted_difference,
 )
 from .p0_physical_evidence import (
-    ROSTER, campaign_batches, identity_failure_retry_plan, join, recover_identity_failures,
+    ROSTER, add_recovery_arguments, campaign_batches, join, recover_readback,
     read_json,
 )
 from .p1_full464_controller import sha256
@@ -113,14 +113,13 @@ def main():
         p.add_argument("--"+name,required=True)
     p.add_argument("--batch",action="append",default=[],type=Path)
     p.add_argument("--campaign",action="append",default=[],nargs=2,metavar=("ROOT","SHA256"))
-    p.add_argument("--identity-retry",action="append",default=[],nargs=2,metavar=("BATCH","RESULTS_SHA256"))
+    add_recovery_arguments(p)
     a=p.parse_args()
     batches=list(a.batch)
     for root,pin in a.campaign:
         batches.extend(campaign_batches(Path(root),pin,a.image,a.commit))
     current=join(a.baseline,a.baseline_sha256,batches,a.image,a.commit)
-    retries=identity_failure_retry_plan(batches,a.image,a.commit)
-    current,recovered=recover_identity_failures(current,retries,a.identity_retry,a.image,a.commit)
+    current,recovery=recover_readback(current,batches,a,p)
     registry=WeightRegistry(a.weight_registry,a.weight_registry_sha256)
     current=registry.attach_rows(current)
     plan,index=archive_index(a.archive,a.archive_plan_sha256,a.frozen,
@@ -130,7 +129,7 @@ def main():
                   archived_image=plan["candidate_image_id"],archived_commit=plan["candidate_rust_commit"],
                   archive_plan_sha256=a.archive_plan_sha256,baseline_sha256=a.baseline_sha256,
                   weight_registry_sha256=a.weight_registry_sha256,
-                  identity_failure_recoveries=recovered)
+                  **recovery)
     with a.out.open("x") as f:
         json.dump(report,f,indent=2,sort_keys=True);f.write("\n")
     print("P0_PAIRED_DIAGNOSTIC",report["paired"],"wins",report["wins"],

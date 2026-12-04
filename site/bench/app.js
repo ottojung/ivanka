@@ -454,8 +454,7 @@ function drawProvenance() {
         '<td>'+esc(branch)+'</td><td>'+commit+
         '</td><td class="code-hash"'+tip+'>'+
         (esc(imageId)||"Not recorded")+'</td></tr>';
-    }).join("")+'</tbody></table></div>'+
-    '<p class="hint">Container image IDs are resolved by exact receipt identity from source-bound inventories or attested actual-ID evidence. Build evidence rows have no measured cases.</p></section>':
+    }).join("")+'</tbody></table></div></section>':
     '<p class="hint">Assembler build details unavailable.</p>';
   el("provenanceContent").innerHTML='<div class="provenance-box"><dl>'+fields.map(([k,v])=>
     '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+
@@ -604,7 +603,6 @@ function syncPsiControls(numeric, additional) {
 function drawDominance() {
   const holder=el("dominanceMatrix"), details=el("dominanceDetails");
   const oldPair=[state.firstTool,state.tool];
-  const oldProofOpen=details.querySelector(".pair-proof")?.open;
   const oldExtraOpen=details.querySelector(".extra-plots")?.open;
   details.classList.add("is-empty");
   const report=state.run.dominance_matrix||{};
@@ -660,6 +658,8 @@ function drawDominance() {
           infinityMarkup(esc(label))+'</span></button></td>';
       }).join("")+'</tr>').join("")+'</tbody></table>';
   details.textContent="";details.hidden=true;
+  el("mathematicalEvidence").hidden=true;
+  el("proofContent").textContent="";
   holder.querySelectorAll("button[data-dominates-a]").forEach(button=>{
     button.addEventListener("click",()=>{
       details.classList.remove("is-empty");details.hidden=false;
@@ -670,17 +670,14 @@ function drawDominance() {
       const reverse=BenchSubjects.evaluate(report,b,a,selected,snapshot,state.run);
       const samePair=state.firstTool===a&&state.tool===b;
       const sameOld=oldPair[0]===a&&oldPair[1]===b;
-      const wasProofOpen=samePair&&(details.querySelector(".pair-proof")?.open??(sameOld&&oldProofOpen));
       const wasExtraOpen=samePair&&(details.querySelector(".extra-plots")?.open??(sameOld&&oldExtraOpen));
-      if(!samePair){el("caseDetails").open=false;state.casePage=0;}
-      details.innerHTML='<h3><span class="assembler-blue">'+toolLabelHtml(a)+
-        '</span> <span class="subtle">vs</span> <span class="assembler-red">'+toolLabelHtml(b)+
-        '</span></h3>'+BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b,result.entries)+
+      if(!samePair){el("caseDetails").open=false;el("proofDetails").open=false;state.casePage=0;}
+      details.innerHTML=BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b,result.entries)+
         (additional.length?'<details class="extra-plots"'+(wasExtraOpen?' open':'')+
           '><summary>Additional distributions ('+additional.length+')</summary>'+
-          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,result.entries,true)+'</details>':'')+
-        '<details class="pair-proof"'+(wasProofOpen?' open':'')+'><summary>Mathematical evidence</summary>'+
-        proofMarkup(result,reverse,a,b)+'</details>';
+          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,result.entries,true)+'</details>':'');
+      el("proofContent").innerHTML=proofMarkup(result,reverse,a,b);
+      el("mathematicalEvidence").hidden=false;
       state.firstTool=a;state.tool=b;
       drawTable();syncUrl();
     });
@@ -688,6 +685,7 @@ function drawDominance() {
   const active=[...holder.querySelectorAll("button[data-dominates-a]")].find(
     button=>button.dataset.dominatesA===state.firstTool&&button.dataset.dominatesB===state.tool);
   if(active)active.click();
+  else el("proofDetails").open=false;
 }
 
 function drawMode() {
@@ -698,7 +696,11 @@ function drawMode() {
   el("pairwiseMode").setAttribute("aria-pressed",String(!total));
   el("totalFilter").hidden=!total;
   el("pairwiseFilter").hidden=total;
-  if(total)drawCompare();else drawDominance();
+  if(total){
+    el("mathematicalEvidence").hidden=true;
+    el("proofDetails").open=false;
+    drawCompare();
+  }else drawDominance();
   drawTable();
 }
 function switchMode(mode) {

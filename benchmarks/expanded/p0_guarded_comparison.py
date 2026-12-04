@@ -122,6 +122,8 @@ def main():
     a = p.parse_args()
     if a.image == a.experiment_image or a.commit == a.experiment_commit:
         p.error("distinct candidate identities required")
+    direct_pins = [[str(path.resolve()), hashlib.sha256((path/"results.jsonl").read_bytes()).hexdigest()]
+                   for path in a.batch]
     incumbent_batches = list(a.batch)
     for root, pin in a.campaign:
         incumbent_batches.extend(campaign_batches(Path(root), pin, a.image, a.commit))
@@ -159,7 +161,11 @@ def main():
             retries=a.experiment_identity_retry)
     registry = WeightRegistry(a.weight_registry, a.weight_registry_sha256)
     report = compare(registry.attach_rows(experiment), registry.attach_rows(incumbent))
-    report.update(incumbent_image=a.image, incumbent_commit=a.commit,
+    if any(hashlib.sha256((Path(path)/"results.jsonl").read_bytes()).hexdigest()!=pin
+           for path,pin in direct_pins):
+        raise ValueError("direct incumbent batch changed during paired readback")
+    report.update(incumbent_batch_pins=direct_pins,
+                  incumbent_image=a.image, incumbent_commit=a.commit,
                   experiment_image=a.experiment_image, experiment_commit=a.experiment_commit,
                   baseline_sha256=a.baseline_sha256,
                   weight_registry_sha256=a.weight_registry_sha256,

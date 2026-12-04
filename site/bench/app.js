@@ -44,7 +44,8 @@ function na(value,digits=5) {
 const state = {data:null,run:null,metric:"weighted_covered_alignment_score",firstTool:null,tool:null,
   sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,assemblerEvidence:null,
   direction:"higher",psiExponent:"1",mode:"total",
-  totalTool:null,distributionTool:null};
+  totalTool:null,distributionTool:null,casePage:0};
+const CASE_PAGE_SIZE=50;
 
 function metricInfo() {
   return BenchRanks.definition(state.metric,state.diagnostics?.metric_catalog,state.run);
@@ -133,11 +134,6 @@ function preferredDirection(key) {
   return suggested==="lower"?"lower":"higher";
 }
 
-function card(title,value,note) {
-  return '<article class="metric-card"><div class="meta-label">'+esc(title)+'</div>'+
-    '<div class="metric-value">'+esc(value)+'</div><div class="metric-note">'+esc(note)+'</div></article>';
-}
-
 function syncUrl() {
   if(!state.run)return;
   const params=new URLSearchParams();
@@ -156,72 +152,29 @@ function syncUrl() {
   history.replaceState(null,"","?"+params.toString());
 }
 
-function coverageStatus(run) {
-  const progress=run.tool_progress||{};
-  const tools=Array.isArray(run.tools)?run.tools:[];
-  let expected=0,finished=0,failed=0;
-  for(const tool of tools) {
-    const p=progress[tool]||{};
-    expected+=Number(p.expected||run.expected_sample_count||run.sample_count||0);
-    finished+=Number(p.finished||0);
-    failed+=Number(p.failed||0);
-  }
-  if(!expected) {
-    const samples=Array.isArray(run.samples)?run.samples.length:0;
-    return {text:samples? samples+" cases":"No measurements", cls:"status-neutral"};
-  }
-  const text=finished+"/"+expected+" measured";
-  const cls=finished>=expected?"status-complete":finished>0?"status-partial":"status-neutral";
-  return {text:failed?text+" · "+failed+" failed":text, cls};
-}
-
 function drawOverview() {
-  const run=state.run,previous=!!run.archive;
-  const cohortLabel=run.cohort==="combined"?"Combined cohort":
-    run.cohort==="real"?"Physical cohort":
-    run.cohort==="synthetic"?"Synthetic cohort":
-    (run.cohort_label||String(run.cohort||"Cohort"));
-  const descriptions={
-    synthetic:"Final MiCall MAX sequences scored by local alignment to their HXB2-derived generating truth; runtime measured in-container.",
-    real:"Final MiCall MAX sequences scored against the fixed HIV/HCV reference panel; runtime measured in-container.",
-    combined:"Physical and synthetic MiCall scores and runtimes combined without changing the per-case measurements."
-  };
+  const run=state.run;
+  const progress=BenchOverview.counts(run);
+  const totals=run.tools.reduce((acc,tool)=>{
+    const p=progress[tool]||{};
+    acc.expected+=Number(p.expected||run.expected_sample_count||run.sample_count||0);
+    acc.finished+=Number(p.finished||0);
+    acc.failed+=Number(p.failed||0);
+    return acc;
+  },{expected:0,finished:0,failed:0});
   el("runSelect").value=run.id;
-  el("runCohort").textContent=cohortLabel;
-  const cov=coverageStatus(run);
-  el("runStatus").textContent=previous?"Historical · "+cov.text:cov.text;
-  el("runStatus").className=previous?"status-neutral":cov.cls;
-  el("runDate").textContent=run.date||"—";
-  const rosterNote=el("rosterNote");
-  if(rosterNote)rosterNote.textContent=run.tools.length+" assemblers in this cohort.";
-  el("runDescription").textContent=(run.description||descriptions[run.cohort]||
-    "Alignment and independently timed execution measurements for the selected cohort.")+
-    (run.alignment_revision==="uncovered_whole_seed_max_v1"
-      ?" Covered alignment uses final MAX consensus with the 100× cutoff. Uncovered alignment uses minimum depth 1. Weighted covered alignment multiplies the sample-normalized covered score by the fraction explained by the best of the six fixed comparison assemblers."
-      :" Historical covered alignment; not directly comparable to unfiltered alignment.");
+  const status=el("runStatus");
+  status.textContent=(totals.finished<totals.expected?"Incomplete":"Complete")+
+    " · "+totals.finished+"/"+totals.expected+" executions"+
+    (totals.failed?" · "+totals.failed+" failed":"");
+  status.className=totals.finished<totals.expected?"status-partial":"status-neutral";
+  el("runCohort").textContent=(run.expected_sample_count||run.sample_count)+
+    " cases · "+run.tools.length+" assemblers";
   const note=BenchOverview.notice(state.data,run);
-  const notice=el("globalNotice");
-  notice.hidden=!note;
-  if(note) {
-    const published=state.data.published_at;
-    notice.textContent=note+(published
-      ?" · Data published "+new Date(published).toLocaleString()+".":"");
-  }
-  const overview=BenchOverview.summary(run,state.diagnostics);
-  const lead=overview.alignmentLeader,fast=overview.runtimeLeader;
-  el("metricCards").innerHTML=
-    card(run.weighted_alignment_revision?"Highest mean weighted covered alignment":run.alignment_revision==="uncovered_whole_seed_max_v1"?
-      "Highest mean uncovered alignment":"Highest mean historical alignment",lead?fmt(lead.mean,1)+" points":"—",
-      lead?toolLabel(lead.tool):"No alignment measurements")+
-    card("Lowest mean runtime",fast?fmt(fast.mean,1)+" s":"—",
-      fast?toolLabel(fast.tool):"No runtime measurements")+
-    card(run.weighted_alignment_revision?"Median weighted covered alignment":run.alignment_revision==="uncovered_whole_seed_max_v1"?
-      "Median uncovered alignment":"Median historical alignment",overview.medianAlignment===null?"—":
-      fmt(overview.medianAlignment,1)+" points",
-      "Across recorded final MAX alignments (see score revision)")+
-    card("Median MiCall runtime",overview.medianRuntime===null?"—":
-      fmt(overview.medianRuntime,1)+" s",
-      "Across recorded in-container durations");
+  const published=state.data.published_at;
+  el("globalNotice").textContent=(note||"No outstanding scheduled work reported.")+
+    (published?" Updated "+new Date(published).toLocaleString()+".":"");
+  el("benchmarkStatus").hidden=false;
 }
 
 function drawCompare() {
@@ -230,9 +183,7 @@ function drawCompare() {
     state.metric,state.direction);
   const valid=ranking.filter(x=>x.mean!==null);
   const cap=Math.max(Number.MIN_VALUE,...valid.map(x=>Math.abs(x.mean)));
-  const label=state.direction==="lower"?"Lowest first":"Highest first";
-  el("comparisonContext").textContent=info.label+" · "+label+
-    " · average across measured cases ("+info.unit+").";
+  el("comparisonContext").textContent="Mean ("+info.unit+")";
   el("comparisonChart").innerHTML=ranking.map(row=>{
     const incomplete=BenchOverview.coverage(state.run,row.tool,row.observed);
     const geometry=BenchRanks.barGeometry(row.mean,cap);
@@ -247,10 +198,10 @@ function drawCompare() {
     '<span class="bar-value">'+(row.mean===null?"—":metricValue(row.mean,5))+'</span>'+
     '<span class="bar-count">'+esc(incomplete)+'</span>'+
     '</button>';
-  }).join("")+
-    '<p class="plot-caption">Select an assembler to view its distribution and individual cases.</p>';
+  }).join("");
   el("comparisonChart").querySelectorAll("button[data-tool]").forEach(button=>
     button.addEventListener("click",()=>{
+      if(state.totalTool!==button.dataset.tool){el("caseDetails").open=false;state.casePage=0;}
       state.totalTool=button.dataset.tool;
       state.distributionTool=state.totalTool;
       drawCompare();drawTable();syncUrl();
@@ -316,10 +267,8 @@ function drawDistribution() {
     Array.from({length:Math.min(400,row.weight)},()=>row.value));
   const result=BenchDistribution.model(values);
   const label=toolLabel(tool);
-  el("distributionTitle").textContent=label+" · "+info.label;
-  el("distributionSummary").textContent=result.n+
-    " measured cases · "+info.unit+
-    (result.n?" · range "+metricValue(result.min,4)+"–"+metricValue(result.max,4):"");
+  el("distributionTitle").textContent=label;
+  el("distributionSummary").textContent="";
   panel.hidden=false;
   drawExactProfiles(tool);
   document.querySelectorAll("#comparisonChart button[data-tool]").forEach(
@@ -353,9 +302,8 @@ function drawDistribution() {
     esc(label+" "+info.label+" histogram and kernel density estimate")+'">'+
     '<line x1="'+left+'" x2="'+right+'" y1="'+bottom+'" y2="'+bottom+
     '" class="distribution-axis"/>'+bars+density+ticks+
-    '</svg><p class="distribution-legend">Histogram · '+
-    (result.curve.length?"Gaussian KDE":"KDE unavailable for constant or single-case values")+
-    '</p>';
+    '<text x="15" y="117" transform="rotate(-90 15 117)" text-anchor="middle">Probability density</text>'+
+    '<text x="385" y="258" text-anchor="middle">'+esc(info.unit)+'</text></svg>';
 }
 
 function drawDiagnostics() {
@@ -390,16 +338,20 @@ function drawTable() {
   el("firstColumn").innerHTML=(chosen?toolLabelHtml(total?state.totalTool:state.firstTool):"Assembler")+' <span>↕</span>';
   el("secondColumn").innerHTML=(chosen&&!total?toolLabelHtml(state.tool):"Assembler")+' <span>↕</span>';
   el("psiColumn").innerHTML='Ψ('+infinityMarkup(esc(exponent))+') <span>↕</span>';
-  el("caseContext").innerHTML=total?
-    (chosen?esc(toolLabel(state.totalTool)+" · "+info.label+" ("+info.unit+")"):
-      "Select an assembler in the ranking above."):
-    chosen?esc(info.label+" · "+state.direction+" preferred · ")+
-    (r==="all"?"Single-case strict all-r verdict (YES, NO, or tie).":
-      "Each case contributes sign(p) × |p|"+(r===Infinity?" as r → "+infinityMarkup("∞")+" (eventual sign).":'<sup>'+esc(r)+'</sup>.'))+
-    (selectedSubjects().length?" Additional requirements affect the matrix only.":""):
-    "Choose a pair in the matrix above.";
+  const section=el("caseDetails").closest("section");
+  section.hidden=!chosen;
+  el("caseContext").textContent="";
   el("exportCsv").disabled=!chosen;
-  el("resultRows").innerHTML=rows.map(row=>{
+  const all=caseRows().length;
+  el("caseSummaryCount").textContent=chosen?"("+all+")":"";
+  const pages=Math.max(1,Math.ceil(rows.length/CASE_PAGE_SIZE));
+  state.casePage=Math.min(state.casePage,pages-1);
+  el("casePrev").disabled=state.casePage===0;
+  el("caseNext").disabled=state.casePage>=pages-1;
+  el("casePage").textContent=(state.casePage+1)+" / "+pages;
+  const start=state.casePage*CASE_PAGE_SIZE;
+  const pageRows=rows.slice(start,start+CASE_PAGE_SIZE);
+  el("resultRows").innerHTML=pageRows.map(row=>{
     const tone=row.psi>0?"assembler-blue":row.psi<0?"assembler-red":"neutral";
     const value=row.psi===null?"N/A":r==="all"?
       (row.psi>0?"YES":row.psi<0?"NO":"0"):fmtPsi(row.psi);
@@ -410,9 +362,8 @@ function drawTable() {
       (total?'':'<td class="number">'+na(row.rival)+(Number.isFinite(row.rival)?suffix:"")+'</td>'+
       '<td class="number '+tone+'">'+infinityMarkup(esc(value))+'</td>')+'</tr>';
   }).join("")||'<tr><td colspan="'+(total?2:4)+'">'+(chosen?"No matching measurements.":total?"Select an assembler in the ranking.":"Select an assembler pair in the matrix.")+'</td></tr>';
-  el("resultCount").textContent=chosen?rows.length+" visible of "+
-    caseRows().length+
-    " available case/family records for "+info.label:total?"No assembler selected":"No pair selected";
+  el("resultCount").textContent=chosen?
+    (rows.length?(start+1)+"–"+(start+pageRows.length)+" of "+rows.length:"0 results"):"";
   el("resultsTable").querySelectorAll("tr[data-alias]").forEach(node=>{
     const show=()=>showDetail(rows.find(row=>row.id===node.dataset.alias));
     node.addEventListener("click",show);
@@ -616,9 +567,12 @@ function syncPsiControls(numeric, additional) {
   el("psiExponent").value=state.psiExponent;
   el("dominanceLegend").hidden=numeric;
   el("momentLegend").hidden=!numeric;
+  document.querySelectorAll("[data-exponent]").forEach(button=>{
+    button.setAttribute("aria-pressed",String(button.dataset.exponent===state.psiExponent));
+  });
   el("exponentMode").textContent=additional?
-    "Matrix: strict all-r dominance with additional requirements. Exponent still controls the case table.":
-    state.psiExponent==="all"?"Matrix: strict all-r dominance.":"Matrix and cases: selected Ψ exponent.";
+    "Matrix: all-r on every selected metric.":({all:"Strict dominance",0:"Mean sign",
+    1:"Mean paired difference",2:"Mean signed squared difference",Infinity:"Eventual sign"})[state.psiExponent];
 }
 function drawDominance() {
   const holder=el("dominanceMatrix"), details=el("dominanceDetails");
@@ -638,20 +592,7 @@ function drawDominance() {
     ?state.diagnostics:null;
   const r=numeric?Number(state.psiExponent):null;
   const exponentLabel=r===Infinity?"∞":r;
-  const context=numeric
-    ?"Ψ("+exponentLabel+") · "+chosen.label+" ("+chosen.direction+"): "+
-      (r===0?"mean sign difference (dimensionless)":
-       r===1?"mean paired advantage ("+(
-         chosen.key==="runtime"?"seconds":chosen.key==="alignment"
-           ?"alignment units": "chosen metric units")+")":
-       r===Infinity?"eventual sign as r tends to infinity (largest uncancelled absolute paired difference)":
-       "mean signed squared advantage (metric units squared)")+
-      "."
-    :selected.length+" metrics: "+
-      selected.map(s=>s.label+" ("+s.direction+")").join("; ")+
-      ". Row dominates column when strict Ψ(r)>0 for every real r≥0 "+
-      "on all selected metrics; missing measurements remain unresolved.";
-  el("dominanceContext").innerHTML=infinityMarkup(esc(context));
+  el("dominanceContext").textContent="";
   holder.innerHTML='<table class="psi-matrix" style="--matrix-columns:'+matrixTools.length+'"><thead><tr><th>BLUE ↓ / RED →</th>'+
     matrixTools.map(tool=>'<th scope="col">'+toolLabelHtml(tool)+'</th>').join("")+
     '</tr></thead><tbody>'+
@@ -688,10 +629,10 @@ function drawDominance() {
           esc(a)+' versus '+esc(b)+': '+esc(meaning)+'"><span class="dom-verdict">'+
           infinityMarkup(esc(label))+'</span></button></td>';
       }).join("")+'</tr>').join("")+'</tbody></table>';
-  details.textContent="Select a cell to inspect Ψ values and paired-case evidence.";
+  details.textContent="";details.hidden=true;
   holder.querySelectorAll("button[data-dominates-a]").forEach(button=>{
     button.addEventListener("click",()=>{
-      details.classList.remove("is-empty");
+      details.classList.remove("is-empty");details.hidden=false;
       holder.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
       button.setAttribute("aria-pressed","true");
       const a=button.dataset.dominatesA,b=button.dataset.dominatesB;
@@ -700,31 +641,41 @@ function drawDominance() {
       const complete=BenchSubjects.verdict(result.status);
       const reverseVerdict=BenchSubjects.observedVerdict(
         BenchSubjects.evaluate(report,b,a,selected,snapshot,state.run));
-      const winner=BenchSubjects.winner(verdict,reverseVerdict);
-      const numericEntry=numeric?result.entries.find(
-        entry=>entry.key===chosen.key):null;
-      const number=numeric?BenchSubjects.moment(numericEntry,r,{run:state.run,snapshot,a,b}):null;
-      const momentDetails=numeric?'<p>Displayed Ψ('+infinityMarkup(esc(exponentLabel))+') on '+
-        esc(chosen.label)+': <strong>'+infinityMarkup(esc(fmtPsi(number.value)))+
-        '</strong> · '+number.paired+'/'+number.expected+
-        ' paired cases.</p>':'';
-      details.innerHTML='<h3>'+toolLabelHtml(a)+' versus '+
-        toolLabelHtml(b)+' · '+selected.length+
-        ' selected subjects</h3>'+momentDetails+
-        (!numeric?'<p>Matrix result: <strong>'+
-          esc(winner>0?toolLabel(a)+" dominates":winner<0?toolLabel(b)+" dominates":
-            "Neither direction demonstrated dominance")+
-          '</strong>. Column evidence: '+esc(reverseVerdict.explanation)+'.</p>':'')+
-        '<p>Observed paired-subset dominance (row versus column): <strong>'+
-        esc(verdict.label)+'</strong> — '+esc(verdict.explanation)+
-        ' · '+esc(verdict.scope)+'. Full-cohort status: <strong>'+
-        esc(complete.label)+'</strong>.</p>'+
+      const entry=result.entries.find(item=>item.key===chosen.key);
+      const observed=entry?.observed;
+      const comparable=entry?.paired??0, expected=entry?.expected??0;
+      const wins=observed?.gains,losses=observed?.losses,ties=observed?.ties;
+      const outcomes=[wins,ties,losses];
+      const hasCounts=outcomes.every(x=>Number.isFinite(x)&&x>=0)&&
+        wins+ties+losses>0;
+      const total=hasCounts?wins+ties+losses:1;
+      const outcomeBar=hasCounts?'<div class="pair-outcomes">'+
+        '<div class="outcome-track" aria-hidden="true">'+outcomes.map((n,i)=>
+          '<span class="outcome-'+i+'" style="width:'+(100*n/total)+'%"></span>').join("")+
+        '</div><div class="outcome-labels"><span class="assembler-blue">'+wins+
+        ' wins</span><span>'+ties+' ties</span><span class="assembler-red">'+losses+
+        ' wins</span></div></div>':"";
+      const wasProofOpen=state.firstTool===a&&state.tool===b&&details.querySelector(".pair-proof")?.open;
+      const wasExtraOpen=state.firstTool===a&&state.tool===b&&details.querySelector(".extra-plots")?.open;
+      if(state.firstTool!==a||state.tool!==b){el("caseDetails").open=false;state.casePage=0;}
+      details.innerHTML='<h3><span class="assembler-blue">'+toolLabelHtml(a)+
+        '</span> <span class="subtle">vs</span> <span class="assembler-red">'+toolLabelHtml(b)+
+        '</span></h3><p class="pair-coverage">'+comparable+'/'+expected+' comparable cases'+
+        (comparable<expected?' · full cohort not certified':'')+'</p>'+outcomeBar+
+        BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b)+
+        (additional.length?'<details class="extra-plots"'+(wasExtraOpen?' open':'')+
+          '><summary>Additional distributions ('+additional.length+')</summary>'+
+          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b)+'</details>':'')+
+        '<details class="pair-proof"'+(wasProofOpen?' open':'')+'><summary>Mathematical evidence</summary>'+
+        '<p>Observed paired-subset dominance: <strong>'+esc(verdict.label)+'</strong> — '+
+        esc(verdict.explanation)+' · '+esc(verdict.scope)+
+        '. Full-cohort status: <strong>'+esc(complete.label)+'</strong>.</p>'+
+        (!numeric?'<p>Column evidence: '+esc(reverseVerdict.explanation)+'.</p>':'')+
         '<div class="criterion-results">'+result.entries.map(item=>
           '<article><strong>'+esc(item.label)+'</strong>'+
           '<span>'+esc(item.direction)+" · "+esc(item.status)+
-          " · "+item.paired+"/"+item.expected+" samples</span>"+
-          '<p>'+esc(proofDescription(item))+'</p></article>').join("")+'</div>'+BenchViews.matrixPlots(
-          state.run,state.diagnostics,selected,a,b);
+          " · "+item.paired+"/"+item.expected+" cases</span>"+
+          '<p>'+esc(proofDescription(item))+'</p></article>').join("")+'</div></details>';
       state.firstTool=a;state.tool=b;
       drawTable();syncUrl();
     });
@@ -749,6 +700,7 @@ function switchMode(mode) {
   if(mode===state.mode||!state.run)return;
   const pinned=el("metricControls").getBoundingClientRect().top<=0;
   state.mode=mode;
+  el("caseDetails").open=false;state.casePage=0;
   state.sort="id";state.reverse=false;
   el("sampleDialog").close();
   drawMode();syncUrl();
@@ -759,8 +711,8 @@ function render() {
   const run=state.run;
   const roster=Array.isArray(run.tools)?run.tools:[];
   if(!roster.length) {
-    el("globalNotice").hidden=false;
-    el("globalNotice").textContent="Selected cohort declares no assembler roster.";
+    el("loadError").hidden=false;
+    el("loadError").textContent="Selected dataset has no assembler roster.";
     return;
   }
   if(!roster.includes(state.firstTool)||!roster.includes(state.tool)||
@@ -809,7 +761,16 @@ function exportCsv() {
 function bind() {
   el("totalMode").addEventListener("click",()=>switchMode("total"));
   el("pairwiseMode").addEventListener("click",()=>switchMode("pairwise"));
-  el("measurementFilter").addEventListener("change",drawTable);
+  const refreshCases=()=>{state.casePage=0;drawTable();};
+  el("measurementFilter").addEventListener("change",refreshCases);
+  el("casePrev").addEventListener("click",()=>{state.casePage--;drawTable();});
+  el("caseNext").addEventListener("click",()=>{state.casePage++;drawTable();});
+  el("metricInfoButton").addEventListener("click",()=>el("metricInfoDialog").showModal());
+  el("metricInfoClose").addEventListener("click",()=>el("metricInfoDialog").close());
+  document.querySelectorAll("[data-exponent]").forEach(button=>button.addEventListener("click",()=>{
+    el("psiExponent").value=button.dataset.exponent;
+    el("psiExponent").dispatchEvent(new Event("change"));
+  }));
   el("sampleDialogClose").addEventListener("click",()=>el("sampleDialog").close());
   el("distributionClose").addEventListener("click",()=>{
     state.distributionTool=null;
@@ -818,6 +779,7 @@ function bind() {
   el("runSelect").addEventListener("change",()=>{
     state.run=state.data.runs.find((r)=>r.id===el("runSelect").value);
     state.firstTool=null;state.tool=null;state.totalTool=null;state.distributionTool=null;
+    el("caseDetails").open=false;state.casePage=0;
     el("search").value="";
     el("outcomeFilter").value="all";
     el("measurementFilter").value="all";
@@ -849,13 +811,13 @@ function bind() {
       .forEach(node=>{node.checked=false;});
     drawDominance();drawTable();syncSubjectCount();syncUrl();
   });
-  el("outcomeFilter").addEventListener("change",drawTable);
-  el("search").addEventListener("input",()=>{drawTable();syncUrl();});
+  el("outcomeFilter").addEventListener("change",refreshCases);
+  el("search").addEventListener("input",()=>{refreshCases();syncUrl();});
   el("exportCsv").addEventListener("click",exportCsv);
   document.querySelectorAll("th button[data-sort]").forEach((button)=>
     button.addEventListener("click",()=>{
       state.reverse=state.sort===button.dataset.sort?!state.reverse:false;
-      state.sort=button.dataset.sort;drawTable();
+      state.sort=button.dataset.sort;refreshCases();
     }));
 }
 
@@ -923,7 +885,8 @@ async function main() {
     }
     render();
   } catch(error) {
-    el("globalNotice").textContent="Couldn't load the results: "+error.message;
+    el("loadError").hidden=false;
+    el("loadError").textContent="Couldn't load the results: "+error.message;
   }
 }
 main();

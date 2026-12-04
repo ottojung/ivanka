@@ -70,10 +70,10 @@ def validate_frontend(site=SITE):
         raise ValueError("benchmark overview cannot be an execution dashboard")
     if ('src="./overview.js"' not in html
             or not (source / "overview.js").is_file()
-            or "BenchOverview.summary(" not in js
+            or "BenchOverview.counts(" not in js
             or "BenchOverview.notice(" not in js
             or "BenchOverview.coverage(" not in js):
-        raise ValueError("missing results-based overview or minimal top notice")
+        raise ValueError("missing execution counts or dataset status")
     if ('id="comparatorProgress"' in html
             or (source / "comparator-progress.js").exists()
             or (source / "data/comparator-progress.json").exists()):

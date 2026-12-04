@@ -371,3 +371,67 @@ section.dominance,section.diagnostics{margin-top:61px}
 .metric-method p{font-size:13px;line-height:1.6;color:var(--muted)}
 .sample-metric-table details>p{color:var(--text);line-height:1.5}
 .sample-metric-table .metric-method{margin:6px 0;padding-top:6px}
+
+/* Comparison-first interface. Explanations and evidence have one home. */
+.topbar{height:66px}
+.run-controls{margin:20px 0 14px;padding:14px 16px;grid-template-columns:minmax(250px,1.35fr) minmax(0,1fr);align-items:start}
+.run-controls select{min-height:40px;padding:8px 10px}
+.dataset-status{align-self:center;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:13px}
+.dataset-status small{color:var(--muted)}
+.dataset-status details{font-size:12px;color:var(--muted)}
+.dataset-status details summary{cursor:pointer;color:var(--cyan)}
+#globalNotice{margin-top:6px;overflow-wrap:anywhere;line-height:1.6}
+#resourcePolicyNotice{font-size:12px;margin:5px 0}
+.load-error{border-left:3px solid var(--red);padding:12px;color:var(--red)}
+.metric-info-button{padding:7px 12px;min-height:42px;font-size:18px}
+#comparisonContext{margin:8px 0;font-size:12px}
+.compare .plot{padding:12px 16px}
+.compare .bar-line{margin:3px 0;padding:5px 6px;min-height:30px}
+.compare .bar-track{height:12px}
+#dominanceContext:empty,#caseContext:empty,#distributionSummary:empty{display:none}
+.sticky-exponent-controls{align-items:center}
+.sticky-exponent-controls label{display:block;min-width:auto}
+.exponent-buttons{display:flex;gap:3px;border:1px solid var(--border);border-radius:7px;padding:3px}
+.exponent-buttons button{border:0;border-radius:4px;background:transparent;color:var(--muted);min-width:35px;padding:6px 10px;cursor:pointer}
+.exponent-buttons button[aria-pressed="true"]{background:var(--elev);color:var(--cyan);font-weight:700}
+.exponent-buttons button:focus-visible{outline:2px solid var(--cyan)}
+.subject-panel:not([open]){padding:8px 12px;margin-bottom:10px}
+#dominanceDetails{padding:16px 20px}
+#dominanceDetails h3{font-size:18px;margin:0 0 4px}
+.assembler-blue{color:var(--blue)}
+.assembler-red{color:var(--red)}
+#dominanceDetails .pair-coverage{margin:0 0 12px;font-size:12px}
+.pair-outcomes{margin:12px 0}
+.outcome-track{display:flex;height:12px;overflow:hidden;border-radius:4px}
+.outcome-0{background:var(--blue)}
+.outcome-1{background:#64748b}
+.outcome-2{background:var(--red)}
+.outcome-labels{display:flex;justify-content:space-between;margin-top:4px;font-size:12px;color:var(--muted)}
+.matrix-distributions{margin:10px 0;padding:0;border-top:0}
+.matrix-plot{border:0;padding:0;margin:12px 0;background:transparent}
+.matrix-plot h4{font-size:13px;color:var(--muted);margin-bottom:4px}
+.matrix-plot .distribution-legend{text-align:center;margin-top:4px}
+.pair-proof,.extra-plots{border-top:1px solid var(--border);margin-top:12px;padding-top:12px}
+.pair-proof summary,.extra-plots summary,.samples summary,.provenance summary{cursor:pointer;font-weight:650}
+section.samples,section.provenance{margin-top:18px}
+.samples>details,.provenance>details{border:1px solid var(--border);border-radius:9px;padding:12px 16px;background:var(--surface)}
+#caseSummaryCount{font-weight:400;color:var(--muted)}
+.case-toolbar{display:flex;justify-content:flex-end;margin:12px 0}
+.case-pages{display:flex;align-items:center;gap:10px}
+.case-pages button{padding:5px 10px}
+button:disabled{opacity:.45;cursor:default}
+#metricInfoDialog{width:min(690px,95vw);max-height:85vh;overflow:auto;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+#metricInfoDialog::backdrop{background:#030910bb}
+.metric-dialog-head{display:flex;justify-content:flex-end}
+#metricInfoDialog .metric-explanation{border:0;margin:0;padding:8px}
+footer{margin-top:25px}
+@media(max-width:650px){
+  .run-controls{grid-template-columns:1fr;margin-top:12px}
+  .run-controls>div:first-child{grid-column:auto}
+  .sticky-metric-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .metric-info-button{padding:5px 9px}
+  .sticky-exponent-controls{flex-wrap:wrap}
+  .sticky-exponent-controls #exponentMode{flex-basis:100%}
+  .case-toolbar{justify-content:flex-start}
+  .case-pages{justify-content:space-between}
+}

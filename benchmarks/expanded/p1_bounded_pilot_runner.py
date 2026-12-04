@@ -385,7 +385,7 @@ COPY_OVERLAY_ADMISSION_DIGESTS = {
     "copy_overlay_helper": ("fail_closed_guard/copy_overlay_helper.py",
                             "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5"),
     "build": ("fail_closed_guard/build.py",
-              "4d01b152b5970b14d9084b1137af5c776b5b742fe257509c69038207c3a64119"),
+              "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "watchdog_cli": ("fail_closed_guard/watchdog_cli.py",
                      "0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d"),
 }
@@ -412,6 +412,7 @@ def verify_copy_overlay_admission_pins(bench_dir=None):
         got[name] = actual
     return {"merge": COPY_OVERLAY_ADMISSION_MERGE,
             "pr_head": COPY_OVERLAY_ADMISSION_PR_HEAD, "digests": got,
+            "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False, "build_executed": False}
 
 

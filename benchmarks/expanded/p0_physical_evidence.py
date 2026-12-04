@@ -324,6 +324,10 @@ def add_recovery_arguments(parser):
     parser.add_argument("--collateral-retry", action="append", nargs=2, default=[],
                         metavar=("BATCH","RESULTS_SHA256"))
 
+    parser.add_argument("--scratch-incident", nargs=2, default=None, metavar=("PROPOSAL", "SHA256"))
+    parser.add_argument("--scratch-reviewer", default=None)
+    parser.add_argument("--scratch-retry", nargs=2, default=None, metavar=("BATCH", "RESULTS_SHA256"))
+
 
 def recover_readback(rows, batches, args, parser):
     """Revalidate the original and recovered receipts, never infer a retry."""
@@ -344,11 +348,20 @@ def recover_readback(rows, batches, args, parser):
             rows, batches, args.image, args.commit, incident=incident, incident_sha=incident_sha,
             snapshot=snapshot, lease_sha=lease_sha, watchdog_sha=watchdog_sha,
             reviewer=args.collateral_reviewer, retries=args.collateral_retry)
+    scratch_recovered = []
+    if any((args.scratch_incident, args.scratch_reviewer, args.scratch_retry)):
+        if not all((args.scratch_incident, args.scratch_reviewer, args.scratch_retry)):
+            parser.error("scratch recovery requires explicit pinned incident, review and retry")
+        from .p0_scratch_loss import recover_reviewed
+        incident, pin = args.scratch_incident
+        rows, scratch_recovered = recover_reviewed(rows, batches, args.image, args.commit,
+            incident=incident, incident_sha=pin, reviewer=args.scratch_reviewer, retry=args.scratch_retry)
     return rows, dict(identity_failure_retry_proposals=plan,
                       identity_failure_recoveries=recovered,
                       missing_input_retry_proposals=infrastructure,
                       missing_input_recoveries=input_recovered,
-                      reviewed_collateral_recoveries=collateral_recovered)
+                      reviewed_collateral_recoveries=collateral_recovered,
+                      reviewed_scratch_loss_recoveries=scratch_recovered)
 
 
 def main():

@@ -77,6 +77,8 @@ def proven_exited_member(pid, record, anchor_pid):
         return False
     if record.get("pidfd_exit_proven") is True:
         return (bool(record.get("cgroup")) and record.get("stat_first_error") is None
+                and record.get("rss_reread") not in ("identity_changed", "PermissionError")
+                and (record.get("missing_rss_stat") or {}).get("status") not in ("identity_changed", "PermissionError")
                 and record.get("stat_second_error") in (None, "FileNotFoundError", "ProcessLookupError")
                 and record.get("status_error") in (None, "FileNotFoundError", "ProcessLookupError"))
     return (record.get("exit_proven") is True and record.get("state") in EXIT_STATES

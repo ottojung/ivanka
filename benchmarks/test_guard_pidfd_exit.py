@@ -51,7 +51,10 @@ class PidfdExitTests(unittest.TestCase):
         with patch.object(pidfd_exit, "exited", return_value=True):
             self.assertTrue(pidfd_exit.prove(12, {"rss":None, "structural_unavailable":False, "stat_second_error":"FileNotFoundError"}))
             for change in ({"rss":1024}, {"stat_second_error":"identity_changed"},
-                           {"structural_unavailable":True},{"status_error":"PermissionError"}):
+                           {"structural_unavailable":True},{"status_error":"PermissionError"},
+                           {"rss_reread":"identity_changed"},
+                           {"missing_rss_stat":{"status":"identity_changed"}},
+                           {"missing_rss_stat":{"status":"PermissionError"}}):
                 self.assertFalse(pidfd_exit.prove(12, {"rss":None, "structural_unavailable":False, **change}))
             self.assertFalse(pidfd_exit.prove(None, {"rss":None,"structural_unavailable":False}))
         with patch.object(pidfd_exit, "exited", return_value=False):
@@ -64,7 +67,10 @@ class PidfdExitTests(unittest.TestCase):
         self.assertEqual(tree.rss_bytes({100:a, 101:b},{100,101},anchor_pid=100),1024)
         for change in ({"pidfd_exit_proven":False},{"cgroup":None},
                        {"stat_second_error":"identity_changed"},{"status_error":"PermissionError"},
-                       {"structural_unavailable":True},{"pid":102}):
+                       {"structural_unavailable":True},{"pid":102},
+                       {"rss_reread":"identity_changed"},
+                       {"missing_rss_stat":{"status":"identity_changed"}},
+                       {"missing_rss_stat":{"status":"PermissionError"}}):
             with self.assertRaises(GuardExceeded):
                 tree.rss_bytes({100:a,101:{**b,**change}},{100,101},anchor_pid=100)
         with self.assertRaises(GuardExceeded):

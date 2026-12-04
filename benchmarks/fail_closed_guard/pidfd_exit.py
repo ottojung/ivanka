@@ -77,4 +77,6 @@ def prove(fd, record):
             and record.get("stat_first_error") is None
             and record.get("stat_second_error") in (None, "FileNotFoundError", "ProcessLookupError")
             and record.get("status_error") in (None, "FileNotFoundError", "ProcessLookupError")
+            and record.get("rss_reread") not in ("identity_changed", "PermissionError")
+            and (record.get("missing_rss_stat") or {}).get("status") not in ("identity_changed", "PermissionError")
             and record.get("structural_unavailable") is False and exited(fd))

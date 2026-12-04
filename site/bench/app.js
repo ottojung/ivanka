@@ -46,6 +46,9 @@ const state = {data:null,run:null,metric:"weighted_covered_alignment_score",firs
   direction:"higher",psiExponent:"1",mode:"total",
   totalTool:null,distributionTool:null,casePage:0};
 const CASE_PAGE_SIZE=50;
+// Per-view selections are independent, and survive a Ψ-only redraw.
+const distributionWindows=new Map();
+function rangeKey(...parts){return JSON.stringify([state.run.id,...parts]);}
 
 function metricInfo() {
   return BenchRanks.definition(state.metric,state.diagnostics?.metric_catalog,state.run);
@@ -273,10 +276,21 @@ function drawDistribution() {
   drawExactProfiles(tool);
   document.querySelectorAll("#comparisonChart button[data-tool]").forEach(
     button=>button.setAttribute("aria-pressed",String(button.dataset.tool===state.totalTool)));
+  const holder=el("distributionChart");
   if(!result.n) {
-    el("distributionChart").textContent="No measurements for this assembler.";
+    holder.textContent="No measurements for this assembler.";
     return;
   }
+  const key=rangeKey("total",state.metric,tool);
+  holder.innerHTML='<div class="range-chart"></div><div class="range-host"></div>';
+  const chart=holder.querySelector(".range-chart");
+  const render=range=>drawTotalHistogram(chart,BenchDistribution.windowModel(values,result,range),info,label,result.n);
+  render(distributionWindows.get(key)||null);
+  BenchRange.mount(holder.querySelector(".range-host"),[result],render,distributionWindows.get(key),
+    range=>{if(range)distributionWindows.set(key,range);else distributionWindows.delete(key);});
+}
+
+function drawTotalHistogram(holder,result,info,label,total) {
   const left=65,right=705,top=14,bottom=220;
   const height=bottom-top, width=right-left;
   const maxDensity=Math.max(1e-12,
@@ -290,14 +304,15 @@ function drawDistribution() {
     '" width="'+Math.max(0,x(bin.to)-x(bin.from)-.75).toFixed(2)+
     '" height="'+Math.max(0,bottom-y(bin.density)).toFixed(2)+
     '" class="distribution-bin"><title>'+bin.count+
-    ' cases · '+metricValue(bin.from,4)+' to '+metricValue(bin.to,4)+'</title></rect>').join("");
+    ' cases · '+BenchRange.format(bin.from)+' to '+BenchRange.format(bin.to)+'</title></rect>').join("");
   const density=result.curve.length?
     '<path class="distribution-kde" d="'+result.curve.map((p,i)=>
       (i?"L":"M")+x(p.x).toFixed(2)+","+y(p.y).toFixed(2)).join(" ")+'"></path>':"";
   const ticks=[min,(min+max)/2,max].map(v=>
     '<text x="'+x(v).toFixed(2)+'" y="243" text-anchor="middle">'+
-    esc(metricValue(v,4))+'</text>').join("");
-  el("distributionChart").innerHTML=
+    esc(BenchRange.format(v))+'</text>').join("");
+  holder.innerHTML=
+    (result.n<total?'<p class="range-count">'+result.n+'/'+total+' values in range</p>':'')+
     '<svg viewBox="0 0 735 263" role="img" aria-label="'+
     esc(label+" "+info.label+" histogram and kernel density estimate")+'">'+
     '<line x1="'+left+'" x2="'+right+'" y1="'+bottom+'" y2="'+bottom+
@@ -676,6 +691,8 @@ function drawDominance() {
         (additional.length?'<details class="extra-plots"'+(wasExtraOpen?' open':'')+
           '><summary>Additional distributions ('+additional.length+')</summary>'+
           BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,result.entries,true)+'</details>':'');
+      BenchViews.bindRanges(details,state.run,state.diagnostics,selected,a,b,
+        subject=>rangeKey("pairwise",subject.key,a,b),distributionWindows);
       el("proofContent").innerHTML=proofMarkup(result,reverse,a,b);
       el("mathematicalEvidence").hidden=false;
       state.firstTool=a;state.tool=b;
@@ -784,6 +801,7 @@ function bind() {
     el("distributionPanel").hidden=true;
   });
   el("runSelect").addEventListener("change",()=>{
+    distributionWindows.clear();
     state.run=state.data.runs.find((r)=>r.id===el("runSelect").value);
     state.firstTool=null;state.tool=null;state.totalTool=null;state.distributionTool=null;
     el("caseDetails").open=false;state.casePage=0;

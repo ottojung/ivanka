@@ -93,6 +93,42 @@ assert.ok(views.matrixPlots(run,{},[subject],"a","b",[entry],true)
 """
         subprocess.run(["node", "-e", script, str(SITE)], check=True)
 
+    def test_window_rebins_and_excludes_outside_values(self):
+        script = r"""
+const assert=require("node:assert/strict");
+const path=require("node:path"),site=process.argv[1];
+const d=require(path.join(site,"distribution.js"));
+const a=Array.from({length:100},(_,i)=>i),b=a.map(x=>x+.25);
+const full=d.compare(a,b),n=full.pooled.bins.length;
+const range=[20,40], zoom=d.windowCompare(a,b,full,range);
+assert.equal(zoom.first.n,21);
+assert.equal(zoom.second.n,20);
+assert.equal(zoom.pooled.n,41);
+for(const series of [zoom.first,zoom.second,zoom.pooled]){
+  assert.equal(series.bins.length,n);
+  assert.equal(series.bins[0].from,20);
+  assert.ok(Math.abs(series.bins.at(-1).to-40)<1e-10);
+  assert.equal(series.bins.reduce((sum,b)=>sum+b.count,0),series.n);
+  assert.ok(Math.abs(series.bins.reduce((sum,b)=>sum+b.density*(b.to-b.from),0)-1)<1e-10);
+}
+assert.deepEqual(zoom.first.bins.map(x=>x.from),zoom.second.bins.map(x=>x.from));
+assert.ok(zoom.first.bandwidth<full.first.bandwidth);
+const empty=d.windowCompare(a,b,full,[1000,1001]);
+assert.equal(empty.pooled.n,0);
+assert.equal(empty.first.bins.length,n);
+assert.ok(empty.first.bins.every(b=>b.count===0&&b.density===0));
+const one=d.windowCompare(a,b,full,[0,.1]);
+assert.equal(one.first.n,1);
+assert.equal(one.second.n,0);
+assert.equal(one.second.bins.length,n);
+assert.equal(one.first.curve.length,0);
+assert.equal(d.windowCompare(a,b,full,null),full);
+const single=d.model(a);
+assert.equal(d.windowModel(a,single,range).bins.length,single.bins.length);
+assert.throws(()=>d.windowModel(a,single,[1,1]),RangeError);
+"""
+        subprocess.run(["node", "-e", script, str(SITE)], check=True)
+
 
 if __name__ == "__main__":
     unittest.main()

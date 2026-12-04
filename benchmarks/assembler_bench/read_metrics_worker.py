@@ -82,25 +82,41 @@ def measure_px(archive,root,sibling,cache,group):
         cache.put("px",proof)
 
 
-def initialize(options,cache_root,px_root,sibling_path,sibling_pin):
+def initialize(options,cache_root,px_root,sibling_path,sibling_pin,versions_dir):
     global STATE
     archive=core.CoreArchive(**options)
     cache=Cache(cache_root)
     root=Path(px_root)
     sibling=px.SiblingRegistry(sibling_path,sibling_pin) if sibling_path else None
-    STATE=archive,cache,root,sibling
+    from .read_metrics_registry_versions import Versions
+    versions=Versions(versions_dir) if versions_dir else None
+    STATE=archive,cache,root,sibling,versions
 
 
 def process_group(group):
-    archive,cache,root,sibling=STATE
+    archive,cache,root,sibling,versions=STATE
     result=[]
     for kind in ("archive","px"):
-        jobs=[j for j in group if j["kind"]==kind and cache.get(kind,j["token"]) is None]
+        jobs=[j for j in group if j["kind"]==kind and cache.needs_measurement(j)]
         if not jobs:
             continue
         def measure(subset, kind=kind):
             if kind=="archive":
-                measure_archive(archive,cache,subset)
+                remap=[j for j in subset if j["tool"]=="micall-remap"]
+                others=[j for j in subset if j["tool"]!="micall-remap"]
+                selected=archive
+                if versions is not None and remap:
+                    pin=versions.latest()
+                    if pin is not None and remap[0]["token"] not in archive.extended:
+                        candidate=versions.archive(archive,pin)
+                        if remap[0]["token"] in candidate.extended:
+                            selected=candidate
+                if selected is archive:
+                    measure_archive(archive,cache,subset)
+                else:
+                    if others:
+                        measure_archive(archive,cache,others)
+                    measure_archive(selected,cache,remap)
             else:
                 measure_px(archive,root,sibling,cache,subset)
         try:
@@ -109,7 +125,7 @@ def process_group(group):
             # One unavailable historical artifact must not block the other
             # independently authenticated tools of the same case.
             for j in jobs:
-                if cache.get(kind,j["token"]) is not None:
+                if not cache.needs_measurement(j):
                     continue
                 try:
                     measure([j])
@@ -124,12 +140,12 @@ def process_group(group):
 def grouped(cache,attempted):
     groups=defaultdict(list)
     for j in cache.jobs():
-        if j["token"] not in attempted and not cache.exists(j["kind"],j["token"]):
+        if j["token"] not in attempted and cache.needs_measurement(j):
             groups[(j["cohort"],j["alias"])].append(j)
     return list(groups.values())
 
 
-def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False,limit=None):
+def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False,limit=None,versions_dir=None):
     require(1<=workers<=4,"read metric workers must be bounded")
     require(bool(sibling_path)==bool(sibling_pin),"sibling registry requires path and digest")
     cache=Cache(cache_root)
@@ -139,7 +155,7 @@ def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False
     attempted=set()
     completed=0
     with ProcessPoolExecutor(max_workers=workers,initializer=initialize,
-            initargs=(options,cache.root,px_root,sibling_path,sibling_pin)) as pool:
+            initargs=(options,cache.root,px_root,sibling_path,sibling_pin,versions_dir)) as pool:
         while True:
             groups=grouped(cache,attempted)
             if not groups:
@@ -176,6 +192,7 @@ def main():
     worker.add_argument("--sibling-registry",type=Path)
     worker.add_argument("--sibling-sha256")
     worker.add_argument("--workers",type=int,default=2)
+    worker.add_argument("--registry-versions",type=Path)
     worker.add_argument("--once",action="store_true")
     worker.add_argument("--limit",type=int)
     a=vars(p.parse_args())
@@ -186,7 +203,8 @@ def main():
     else:
         keys=("cache","px_root","sibling_registry","sibling_sha256","workers","once","limit")
         cache,root,sibling,pin,workers,once,limit=(a.pop(k) for k in keys)
-        run(a,cache,root,sibling,pin,workers,once=once,limit=limit)
+        versions=a.pop("registry_versions")
+        run(a,cache,root,sibling,pin,workers,once=once,limit=limit,versions_dir=versions)
 
 
 if __name__=="__main__":

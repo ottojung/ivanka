@@ -254,6 +254,9 @@ while :; do
     fi
     if [ -n "$AUTOMATIC_READ_METRICS_CACHE" ]; then
       set -- "$@" --automatic-read-metrics-cache "$AUTOMATIC_READ_METRICS_CACHE"
+      if [ -n "${EXTENDED_UNCOVERED_REFRESH_DIR:-}" ]; then
+        set -- "$@" --automatic-read-metrics-registry-versions "$EXTENDED_UNCOVERED_REFRESH_DIR"
+      fi
     fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \

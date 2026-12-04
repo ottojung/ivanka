@@ -48,15 +48,14 @@ def private_directory(path):
 class Cache:
     def __init__(self,root):
         self.root=private_directory(root)
-        for kind in KINDS:
+        for kind in (*KINDS, "archive-upgrades"):
             private_directory(self.root/kind)
 
     def path(self,kind,name):
         require(kind in KINDS and TOKEN.fullmatch(name),"invalid metric cache path")
         return self.root/kind/(name+".json")
 
-    def get(self,kind,name):
-        path=self.path(kind,name)
+    def _read(self,path,kind,name):
         if not path.exists() and not path.is_symlink():
             return None
         require(path.resolve()==path and path.is_file() and path.stat().st_uid==os.getuid()
@@ -70,9 +69,29 @@ class Cache:
                 "invalid metric cache proof")
         return doc["proof"]
 
+    def get(self,kind,name):
+        base=self._read(self.path(kind,name),kind,name)
+        if kind=="archive":
+            upgrade=self._read(self.root/"archive-upgrades"/(name+".json"),kind,name)
+            if upgrade is not None:
+                from .read_metrics_archive_publication import is_uncovered_completion
+                require(base is not None and is_uncovered_completion(base,upgrade),
+                        "invalid archive cache upgrade")
+                return upgrade
+        return base
+
     def put(self,kind,proof):
         name=token(proof["source"])
         path=self.path(kind,name)
+        previous=self.get(kind,name)
+        if previous is not None:
+            if previous==proof:
+                return False
+            from .read_metrics_archive_publication import is_uncovered_completion
+            require(kind=="archive" and is_uncovered_completion(previous,proof),
+                    "immutable metric cache proof differs")
+            # Keep the historical partial proof, even after filling the missing stage.
+            path=self.root/"archive-upgrades"/(name+".json")
         doc={"schema":SCHEMA,"kind":kind,"token":name,"proof":proof,"proof_sha256":digest(proof)}
         fd,tmp=tempfile.mkstemp(prefix=".verified-",dir=path.parent)
         temporary=Path(tmp)
@@ -100,6 +119,14 @@ class Cache:
         if p.is_symlink():
             raise ValueError("symlinked metric cache file")
         return p.is_file()
+
+    def needs_measurement(self,job):
+        kind,name=job["kind"],job["token"]
+        if not self.exists(kind,name):
+            return True
+        if kind=="archive" and job["tool"]=="micall-remap":
+            return self.get(kind,name)["stages"]["uncovered"]["status"]=="unavailable"
+        return False
 
     def entries(self,kind):
         require(kind in KINDS,"invalid cache kind")
@@ -153,7 +180,9 @@ def jobs_from_site(site):
                 base={"cohort":cohort,"alias":alias,"tool":tool}
                 base.update(token=token(base),covered_score=covered)
                 if tool in (*ROSTER,TOOL_ID):
-                    if tool in row.get(ARCHIVE,{}):
+                    proof=row.get(ARCHIVE,{}).get(tool)
+                    if proof is not None and not (tool==TOOL_ID and
+                            proof["stages"]["uncovered"]["status"]=="unavailable"):
                         continue
                     jobs.append({**base,"kind":"archive","image_sha256":run["images"][tool]})
                 else:

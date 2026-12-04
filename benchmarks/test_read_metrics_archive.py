@@ -72,6 +72,47 @@ class ArchivedReadMetricTests(unittest.TestCase):
         registry.entries={"real:R001:ivanka":self.proof}
         return registry
 
+    def test_remap_uncovered_completion_preserves_exact_prior(self):
+        from benchmarks.assembler_bench.read_metrics_cache import Cache
+        report=deepcopy(self.report)
+        report["source"].update(tool=pub.REMAP,image_sha256=pub.REMAP_IMAGE)
+        report["archive"]={"kind":"remap_receipt","covered_score":100.,
+                           "source_commit":pub.REMAP_COMMIT,"receipt_sha256":"1"*64,
+                           "plan_sha256":"2"*64,"original_input_manifest_sha256":"3"*64}
+        partial=deepcopy(report)
+        partial["stages"]=core.stage_result(self.pairs,Config(),self.covered,self.pin)
+        old=pub.make_proof(partial)
+        report["global_pins"]["extended_registry"]="f"*64
+        report["archive"]["uncovered_registry_sha256"]="f"*64
+        report["stages"]["uncovered"]["provenance"]="retained_sibling_snapshot"
+        new=pub.make_proof(report)
+        self.assertTrue(pub.is_uncovered_completion(old,new))
+        self.assertFalse(pub.is_uncovered_completion(new,old))
+        wrong=deepcopy(new)
+        wrong["source"]["receipt_file_sha256"]="0"*64
+        self.assertFalse(pub.is_uncovered_completion(old,wrong))
+        wrong=deepcopy(new)
+        wrong["archive"]["covered_score"]=99.
+        self.assertFalse(pub.is_uncovered_completion(old,wrong))
+        wrong=deepcopy(new)
+        wrong["global_pins"]["synthetic_run_manifest"]="e"*64
+        self.assertFalse(pub.is_uncovered_completion(old,wrong))
+        wrong=deepcopy(new)
+        wrong["stages"]["covered"]["values"]["seeded_mean_pair_nll_upper_bound"]+=1
+        self.assertFalse(pub.is_uncovered_completion(old,wrong))
+        cache=Cache(self.root/"cache")
+        self.assertTrue(cache.put("archive",old))
+        token=pub.identity(old["source"])
+        initial=cache.path("archive",token).read_bytes()
+        self.assertTrue(cache.needs_measurement({"kind":"archive","token":token,"tool":pub.REMAP}))
+        self.assertTrue(cache.put("archive",new))
+        self.assertEqual(cache.get("archive",token),new)
+        self.assertEqual(cache.path("archive",token).read_bytes(),initial)
+        self.assertFalse(cache.needs_measurement({"kind":"archive","token":token,"tool":pub.REMAP}))
+        self.assertFalse(cache.put("archive",new))
+        with self.assertRaises(ValueError):
+            cache.put("archive",old)
+
     def test_measured_and_absent_stages(self):
         v=pub.values(self.proof)
         self.assertEqual(v["covered_read_kmer_recall"],1)

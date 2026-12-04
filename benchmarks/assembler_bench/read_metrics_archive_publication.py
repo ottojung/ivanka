@@ -202,6 +202,41 @@ def values(proof):
     return result
 
 
+def is_uncovered_completion(old, new):
+    """Only add independently verified uncovered evidence to a partial remap.
+
+    Every previously measured number, source, sample, covered stage and
+    scientific implementation remains unchanged. Historical proof bytes
+    are retained by the cache. Never permit a measured-stage replacement.
+    """
+    if old == new:
+        return True
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return False
+    try:
+        values(old)
+        values(new)
+        if (old["source"]["tool"] != REMAP
+                or old["stages"]["uncovered"]["status"] != "unavailable"
+                or new["stages"]["uncovered"]["status"] != "measured"
+                or old["stages"]["covered"] != new["stages"]["covered"]):
+            return False
+        for key in ("schema", "source", "implementation", "config", "sampling"):
+            if old[key] != new[key]:
+                return False
+        if ({k:v for k,v in old["global_pins"].items() if k!="extended_registry"}
+                != {k:v for k,v in new["global_pins"].items() if k!="extended_registry"}):
+            return False
+        if any(new["archive"].get(k)!=v for k,v in old["archive"].items()):
+            return False
+        if set(new["archive"])-set(old["archive"])-{
+                "uncovered_registry_sha256","terminal_seal_sha256"}:
+            return False
+        return True
+    except (ValueError,KeyError,TypeError):
+        return False
+
+
 def validate_row(run,row,tool,proof):
     data = values(proof)
     require(not (px.RETIRED_NATIVE & row.get("diagnostics",{}).get(tool,{}).keys()),
@@ -331,7 +366,7 @@ def build(archive, reports):
 
 
 class Registry:
-    def __init__(self,path,expected,archive,cache=None):
+    def __init__(self,path,expected,archive,cache=None,versions=None):
         raw=Path(path).read_bytes()
         require(is_sha(expected) and hashlib.sha256(raw).hexdigest()==expected,
                 "archive metric registry digest differs")
@@ -342,13 +377,26 @@ class Registry:
         self.entries=dict(document["entries"])
         if cache is not None:
             for token,proof in cache.entries("archive").items():
-                require(token not in self.entries or self.entries[token]==proof,
+                require(token not in self.entries or is_uncovered_completion(self.entries[token],proof),
                         "automatic archive cache would replace prior proof")
                 self.entries[token]=proof
+        # Group by registry digest: content-addressed snapshots are retained
+        # and verified against the exact version used to collect each proof.
+        groups={}
         for token,proof in self.entries.items():
             values(proof)
             require(token==identity(proof["source"]),"archive metric registry identity differs")
-            verify_sources(proof,archive)
+            pin=proof["global_pins"]["extended_registry"]
+            require(pin==archive.global_pins["extended_registry"] or (
+                versions is not None and proof["source"]["tool"]==REMAP),
+                "unexpected archive registry version")
+            groups.setdefault(pin,[]).append(proof)
+        for pin,proofs in groups.items():
+            selected=archive if pin==archive.global_pins["extended_registry"] else versions.archive(archive,pin)
+            for proof in proofs:
+                verify_sources(proof,selected)
+        if versions is not None:
+            versions.check()
 
     def apply(self,report):
         """Preflight every join before mutating any public row."""
@@ -367,7 +415,7 @@ class Registry:
                     seen.add(token)
                     diag=row.get("diagnostics",{}).get(tool,{})
                     old=row.get(KEY,{}).get(tool)
-                    require(old is None or old==proof,"published archive proof changed")
+                    require(old is None or is_uncovered_completion(old,proof),"published archive proof changed")
                     if old is None:
                         require(not (METRICS & diag.keys()),"unbound archive metrics already present")
                     updated={**diag,**values(proof)}

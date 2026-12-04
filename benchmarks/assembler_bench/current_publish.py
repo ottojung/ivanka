@@ -171,18 +171,22 @@ def monotone(prior,current, *, migrate_alignment=False):
                     for key, value in original.items():
                         if key.startswith("exact_coverage_") and published.get(key) != value:
                             raise ValueError("previously verified exact coverage metric changed")
-                from .read_metrics_archive_publication import KEY as ARCHIVE_KEY
+                from .read_metrics_archive_publication import KEY as ARCHIVE_KEY, is_uncovered_completion
                 from .read_metrics_publication import KEY as PX_READ_KEY, METRICS as READ_KEYS
                 prior_read = row.get(ARCHIVE_KEY, {}).get(tool)
                 new_read = newer.get(ARCHIVE_KEY, {}).get(tool)
                 prior_px = row.get("measurement_evidence", {}).get(tool, {}).get(PX_READ_KEY)
                 new_px = newer.get("measurement_evidence", {}).get(tool, {}).get(PX_READ_KEY)
                 if prior_read is not None or prior_px is not None:
-                    if ((prior_read is not None and new_read != prior_read)
+                    completion=(prior_read is not None and new_read != prior_read
+                                and is_uncovered_completion(prior_read,new_read))
+                    keys=READ_KEYS if not completion else {
+                        k for k in READ_KEYS if not k.startswith("uncovered_")}
+                    if ((prior_read is not None and new_read != prior_read and not completion)
                             or (prior_px is not None and new_px != prior_px)
                             or any(row.get("diagnostics", {}).get(tool, {}).get(k)
                                    != newer.get("diagnostics", {}).get(tool, {}).get(k)
-                                   for k in READ_KEYS)):
+                                   for k in keys)):
                         raise ValueError("previously verified read metric changed or disappeared")
                 old_seconds = row.get("seconds", {}).get(tool)
                 if old_seconds is not None and newer.get("seconds", {}).get(
@@ -389,6 +393,7 @@ def main():
     parser.add_argument("--verified-weight-registry", type=Path)
     parser.add_argument("--verified-weight-sha256")
     parser.add_argument("--automatic-read-metrics-cache",type=Path)
+    parser.add_argument("--automatic-read-metrics-registry-versions",type=Path)
     parser.add_argument("--verified-archive-read-metrics-registry",type=Path)
     parser.add_argument("--verified-archive-read-metrics-sha256")
     # Archive readback may use an older pinned retained-sibling registry than
@@ -442,8 +447,12 @@ def main():
         if args.automatic_read_metrics_cache:
             from .read_metrics_cache import Cache
             cache=Cache(args.automatic_read_metrics_cache)
+        versions=None
+        if args.automatic_read_metrics_registry_versions:
+            from .read_metrics_registry_versions import Versions
+            versions=Versions(args.automatic_read_metrics_registry_versions)
         archive_read_metrics=Registry(args.verified_archive_read_metrics_registry,
-                                      args.verified_archive_read_metrics_sha256,archive,cache)
+                                      args.verified_archive_read_metrics_sha256,archive,cache,versions)
     images=json.loads(Path(args.images).read_text())
     px_images=None
     if args.px_identity_inventory:

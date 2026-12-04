@@ -13,3 +13,11 @@ pub(super) fn write(path: &str, entries: &[Entry]) -> io::Result<()> {
     }
     output.flush()
 }
+
+pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::Statistics) {
+    eprintln!(
+        "IVANKA_READ_BACKED_SELECTION native {} selected [{}] covered_31mers [{}] supporting_pairs [{}] read_support_products [{}]",
+        count, chosen, statistics.coverage[chosen], statistics.pairs[chosen],
+        statistics.coverage[chosen] * statistics.pairs[chosen]
+    );
+}

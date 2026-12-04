@@ -22,7 +22,9 @@ pub(super) fn write(path: &str, contigs: &[Vec<u8>], reads: &Reads) -> io::Resul
     let hits = index::build(contigs);
     let statistics = scoring::count(contigs, reads, &hits);
     let chosen = ranking::best_with_pairs(contigs, reads, &statistics);
-    let repaired = circle::repair(&contigs[chosen], &statistics.depth[chosen], reads)
+    let exact = circle::repair(&contigs[chosen], &statistics.depth[chosen], reads);
+    let paired = exact.is_none();
+    let repaired = exact
         .or_else(|| circle::repair_redundant(&contigs[chosen], &statistics.depth[chosen], reads));
     let (sequence, depth): (&[u8], &[u32]) = match &repaired {
         Some((seq, depths)) => (seq, depths),
@@ -42,13 +44,10 @@ pub(super) fn write(path: &str, contigs: &[Vec<u8>], reads: &Reads) -> io::Resul
         sequence,
         reads,
         contigs[chosen].len(),
+        paired,
     );
     ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
-    eprintln!(
-        "IVANKA_READ_BACKED_SELECTION native {} selected [{}] covered_31mers [{}] supporting_pairs [{}] read_support_products [{}]",
-        contigs.len(), chosen, statistics.coverage[chosen], statistics.pairs[chosen],
-        statistics.coverage[chosen] * statistics.pairs[chosen]
-    );
+    output::report(contigs.len(), chosen, &statistics);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

@@ -606,7 +606,6 @@ function drawDominance() {
   const oldPair=[state.firstTool,state.tool];
   const oldProofOpen=details.querySelector(".pair-proof")?.open;
   const oldExtraOpen=details.querySelector(".extra-plots")?.open;
-  const oldRawOpen=details.querySelector(".metric-pair .raw-plots")?.open;
   details.classList.add("is-empty");
   const report=state.run.dominance_matrix||{};
   const additional=selectedSubjects();
@@ -673,17 +672,15 @@ function drawDominance() {
       const sameOld=oldPair[0]===a&&oldPair[1]===b;
       const wasProofOpen=samePair&&(details.querySelector(".pair-proof")?.open??(sameOld&&oldProofOpen));
       const wasExtraOpen=samePair&&(details.querySelector(".extra-plots")?.open??(sameOld&&oldExtraOpen));
-      const wasRawOpen=samePair&&(details.querySelector(".metric-pair .raw-plots")?.open??(sameOld&&oldRawOpen));
       if(!samePair){el("caseDetails").open=false;state.casePage=0;}
       details.innerHTML='<h3><span class="assembler-blue">'+toolLabelHtml(a)+
         '</span> <span class="subtle">vs</span> <span class="assembler-red">'+toolLabelHtml(b)+
-        '</span></h3>'+BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b,state.psiExponent,result.entries)+
+        '</span></h3>'+BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b,result.entries)+
         (additional.length?'<details class="extra-plots"'+(wasExtraOpen?' open':'')+
           '><summary>Additional distributions ('+additional.length+')</summary>'+
-          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,state.psiExponent,result.entries,true)+'</details>':'')+
+          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,result.entries)+'</details>':'')+
         '<details class="pair-proof"'+(wasProofOpen?' open':'')+'><summary>Mathematical evidence</summary>'+
         proofMarkup(result,reverse,a,b)+'</details>';
-      if(wasRawOpen)details.querySelector(".metric-pair .raw-plots").open=true;
       state.firstTool=a;state.tool=b;
       drawTable();syncUrl();
     });

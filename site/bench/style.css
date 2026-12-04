@@ -439,11 +439,6 @@ footer{margin-top:25px}
 .bench-intro{margin:24px 0 14px}
 .bench-intro h1{font-size:clamp(30px,4vw,42px);letter-spacing:-.045em;margin:0 0 5px;line-height:1.15}
 .bench-intro p{font-size:14px;color:var(--muted);margin:0;max-width:720px}
-.matrix-plot .distribution-bin.series-tie{fill:#64748b;opacity:.9}
-.matrix-plot .tail-marker{stroke:var(--text);stroke-width:1.5;pointer-events:none}
-.plot-note{font-size:12px;color:var(--muted);margin:4px 0 8px}
-.raw-plots{margin-top:8px}
-.raw-plots>summary{font-size:13px;cursor:pointer;color:var(--muted)}
 .metric-pair+.metric-pair{border-top:1px solid var(--border);margin-top:16px;padding-top:12px}
 .proof-definition{font-size:13px;color:var(--muted)}
 .proof-metrics{display:grid;gap:12px;margin-top:12px}

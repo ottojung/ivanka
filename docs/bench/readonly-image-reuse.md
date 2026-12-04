@@ -52,3 +52,7 @@ absent and their evidence is preserved. Never delete the archived source as
 part of consumer cleanup. If a transfer is genuinely necessary, explicitly
 budget for it and retire the disposable archive after verified import and
 receipt sealing rather than retaining an extra copy.
+
+### Shared-store transition planning
+
+`python -m benchmarks.readonly_store_transition --conf /absolute/storage.conf --conf-sha256 OLD_SHA256 --source /absolute/archive --namespace /absolute/isolated --attestation /absolute/frozen-attestation.json --attestation-sha256 ATTESTATION_SHA256 --out /absolute/new-plan-directory` generates a proposed configuration and a plan, not a deployment. The isolated namespace must already have passed read-only image-store preflight. The planner checks every frozen assembler ID, preserves the live graphroot, runroot and driver, and rejects changed source metadata, overlapping roots and unexpected options. Before applying any plan, drain active arms, protect the archive from mutation/pruning, review and repin all storage-config consumers and watchdog identities, and verify the exact image roster again. No plan authorizes execution.

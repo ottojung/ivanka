@@ -22,13 +22,11 @@ fn rolling_index_matches_full_windows() {
             }
         }
         let actual = build_index(&[seq])
-            .into_iter()
+            .iter()
             .map(|(k, v)| {
                 (
                     k,
-                    v.into_iter()
-                        .map(|hit| (hit.read, hit.pos))
-                        .collect::<Vec<_>>(),
+                    v.iter().map(|hit| (hit.read, hit.pos)).collect::<Vec<_>>(),
                 )
             })
             .collect::<HashMap<_, _>>();

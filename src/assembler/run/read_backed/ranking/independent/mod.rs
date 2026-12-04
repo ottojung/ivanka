@@ -1,13 +1,12 @@
-//! Add only independently explained original sequence pairs; preserve primary output.
+//! Retain independently witnessed paths without inferring shared genome membership.
 mod choice;
-mod compatibility;
 mod evidence;
 #[cfg(test)]
 mod identity_tests;
 mod placement;
 #[cfg(test)]
 mod tests;
-use super::{encode, rolling_canonical_kmers, Entry, Reads, Statistics, K};
+use super::{encode, Entry, Reads, Statistics, K};
 
 pub(in super::super) fn append(
     output: &mut Vec<Entry>,
@@ -19,15 +18,11 @@ pub(in super::super) fn append(
     if contigs.len() < 2 || contigs.len() > 16 || output.len() != 1 {
         return;
     }
-    let shared = compatibility::Keys::new(&output[0].1);
     let eligible = contigs
         .iter()
         .enumerate()
         .map(|(i, seq)| {
-            i == primary
-                || (seq.len() >= 500
-                    && stats.coverage[i] * 5 >= (seq.len() - K + 1) * 4
-                    && shared.compatible(seq))
+            i == primary || (seq.len() >= 500 && stats.coverage[i] * 5 >= (seq.len() - K + 1) * 4)
         })
         .collect::<Vec<_>>();
     if eligible.iter().filter(|&&yes| yes).count() < 2 {

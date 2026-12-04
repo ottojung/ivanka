@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Read-only operational progress observer; never qualifies data or controls workers."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import time
+
+TAIL_BYTES = 1024 * 1024
+PX_STALE = 60 * 60
+PUBLICATION_STALE = 45 * 60
+METRICS_STALE = 15 * 60
+
+
+def tail(path):
+    with path.open("rb") as stream:
+        stream.seek(0, 2)
+        stream.seek(max(0, stream.tell() - TAIL_BYTES))
+        return stream.read().decode("utf-8", errors="replace").splitlines()
+
+
+def latest(lines, prefix):
+    return next((line[len(prefix):].strip() for line in reversed(lines)
+                 if line.startswith(prefix)), None)
+
+
+def collect(index, publisher, worker, previous, now):
+    observations = {}
+    errors = []
+    try:
+        raw = index.read_bytes()
+        entries = json.loads(raw)["entries"]
+        if not isinstance(entries, dict):
+            raise ValueError("invalid receipt index entries")
+        digest = hashlib.sha256(raw).hexdigest()
+        prior = previous.get("px", {})
+        observations["px"] = {
+            "observed_index_entries": len(entries), "index_sha256": digest,
+            "last_change_epoch": prior.get("last_change_epoch", now)
+            if prior.get("index_sha256") == digest else now,
+        }
+    except (OSError, ValueError, KeyError) as exc:
+        errors.append(f"receipt_index: {type(exc).__name__}")
+    try:
+        lines = tail(publisher)
+        sha = latest(lines, "VERIFIED_BENCHMARK_DATA_BRANCH ")
+        timestamp = latest(lines, "NEUTRAL_DATA_BRANCH_VERIFIED ")
+        if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha) or not timestamp:
+            raise ValueError("publication marker unavailable")
+        prior = previous.get("publication", {})
+        observations["publication"] = {
+            "reported_verified_sha": sha, "reported_verified_utc": timestamp,
+            "last_change_epoch": prior.get("last_change_epoch", now)
+            if prior.get("reported_verified_sha") == sha else now,
+        }
+    except (OSError, ValueError) as exc:
+        errors.append(f"publisher_log: {type(exc).__name__}")
+    try:
+        report = latest(tail(worker), "READ_METRICS_QUEUE_PROGRESS ")
+        if report is None:
+            raise ValueError("worker progress marker unavailable")
+        counts = json.loads(report)
+        names = ("queued", "pending_compute", "cached_awaiting_publication")
+        if any(type(counts.get(name)) is not int or counts[name] < 0 for name in names):
+            raise ValueError("invalid queue counts")
+        prior = previous.get("metrics", {})
+        key = tuple(counts[name] for name in names)
+        unchanged = all(prior.get(name) == value for name, value in zip(names, key))
+        observations["metrics"] = {
+            **{name: counts[name] for name in names},
+            "last_change_epoch": prior.get("last_change_epoch", now) if unchanged else now,
+        }
+    except (OSError, ValueError, TypeError) as exc:
+        errors.append(f"worker_log: {type(exc).__name__}")
+    warnings = []
+    for kind, limit in (("px", PX_STALE), ("publication", PUBLICATION_STALE),
+                        ("metrics", METRICS_STALE)):
+        observation = observations.get(kind)
+        if not observation:
+            continue
+        age = max(0, now - observation["last_change_epoch"])
+        observation["unchanged_seconds"] = age
+        if kind == "metrics" and observation["pending_compute"] == 0:
+            continue
+        if age >= limit:
+            warnings.append(kind + "_no_observed_progress")
+    return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
+            "qualification_claim": False}
+
+
+def read_previous(path):
+    try:
+        value = json.loads(path.read_text())
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_status(path, data):
+    temporary = path.with_name(path.name + ".new")
+    temporary.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
+    os.replace(temporary, path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("index", "publisher", "worker", "status"):
+        parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    while True:
+        prior = read_previous(args.status)
+        report = collect(args.index, args.publisher, args.worker, prior, int(time.time()))
+        write_status(args.status, report)
+        if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
+            print(json.dumps(report, sort_keys=True), flush=True)
+        if args.once:
+            return
+        time.sleep(60)
+
+
+if __name__ == "__main__":
+    main()

@@ -81,3 +81,58 @@ class PublicEvidenceTests(unittest.TestCase):
             clock.write_text('{"timing_origin":"micall_in_container_monotonic_v1",'
                              '"seconds":3,"exit_code":0}')
             self.assertIsNone(evidence.timing_proof(receipt, plan, paths["H001"]))
+
+
+class AdoptedRemapEvidenceTests(unittest.TestCase):
+    def test_exact_historical_completion_and_rejection(self):
+        from unittest.mock import patch
+        from assembler_bench import read_metrics_core as core, remap_runner as runner
+        logical = "74dd39a2a2724a9f700b7fa7edf81c1233352e2ba3d6b2561327b8e33136b4f3"
+        covered_pin = "b981c636227dc2d7ab4dd677cbd845325c683a42ecf8eca4917bc40a995b179e"
+        reads = {"R1": "a"*64, "R2": "b"*64}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()/"remap"
+            path = root/"attempts/remap015ycf/plan.json"
+            retained = Path(tmp).resolve()/"original"
+            covered = retained/"conseq.csv"
+            receipt_path = root/"receipts/R001.json"
+            receipt = {"alias":"R001","cohort":"real","status":"measured",
+                       "receipt_sha256":logical,"score":1005.0,"seconds":551.166761992,
+                       "image":{"id":runner.IMAGE_ID},"source":{"commit":runner.SOURCE_COMMIT},
+                       "inputs":{"read_sha256":reads,"paired_input_sha256":"c"*64},
+                       "outputs":{"conseq_csv_sha256":covered_pin,"final_max_path_retained":str(covered)}}
+            previous = {"canonical_alias":"R001","cohort":"real","outcome":"success",
+                        "original_receipt_sha256":logical,"image_sha256":runner.IMAGE_ID,
+                        "source_commit":runner.SOURCE_COMMIT,"score":receipt["score"],
+                        "runtime_seconds":receipt["seconds"],"read_sha256":reads,
+                        "paired_input_sha256":"c"*64,"peak_ram_observed_mib":296.742188}
+            files={"receipt_files":{"R001":core.LEGACY_REMAP_RECEIPT},
+                   "plan_files":{"R001":core.LEGACY_REMAP_PLAN}}
+            original = copy.deepcopy(previous)
+            receipt_path.parent.mkdir(parents=True)
+            receipt_path.write_text(json.dumps(receipt))
+            def contained(base, relative):
+                return base/relative
+            with patch.object(core,"contained_file",side_effect=contained), \
+                 patch.object(core,"remap_attempt_folder",return_value=retained) as bound, \
+                 patch.object(core,"sha",return_value=covered_pin):
+                fixed=evidence.complete_adopted_r001(previous,receipt,files,path)
+                bound.assert_called_once_with(root,"R001","real",receipt_path,covered)
+                self.assertEqual(previous,original)
+                self.assertEqual(fixed["historical_original_receipt_sha256"],logical)
+                self.assertEqual(fixed["original_receipt_sha256"],core.LEGACY_REMAP_RECEIPT)
+                self.assertEqual(fixed["output_sha256"],covered_pin)
+                self.assertEqual(evidence.complete_adopted_r001(fixed,receipt,files,path),fixed)
+                for key in ("original_receipt_sha256","read_sha256","score","runtime_seconds","image_sha256"):
+                    with self.subTest(key=key), self.assertRaisesRegex(ValueError,"identity differs"):
+                        evidence.complete_adopted_r001({**previous,key:None},receipt,files,path)
+                with self.assertRaisesRegex(ValueError,"identity differs"):
+                    evidence.complete_adopted_r001(previous,receipt,
+                        {**files,"receipt_files":{"R001":"0"*64}},path)
+                with self.assertRaisesRegex(ValueError,"plan path differs"):
+                    evidence.complete_adopted_r001(previous,receipt,files,path.with_name("other.json"))
+            with patch.object(core,"contained_file",side_effect=contained), \
+                 patch.object(core,"remap_attempt_folder",return_value=retained), \
+                 patch.object(core,"sha",return_value="0"*64):
+                with self.assertRaisesRegex(ValueError,"consensus differs"):
+                    evidence.complete_adopted_r001(previous,receipt,files,path)

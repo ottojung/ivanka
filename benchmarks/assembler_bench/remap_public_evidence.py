@@ -5,6 +5,7 @@ the canonical publication loader. Timing additionally requires the retained
 clock bytes and the exact timer source actually mounted by that plan.
 """
 from copy import deepcopy
+import json
 from pathlib import Path
 
 from . import px_ram_semantics as ram, px_timing_semantics as timing
@@ -99,6 +100,57 @@ def _observations(report, alias, cohort):
                 break
 
 
+def complete_adopted_r001(previous, receipt, files, plan_path):
+    """Complete the exact historical base-image R001 receipt projection.
+
+    Its old original_receipt_sha256 field held the declared JSON digest,
+    not the hash of the receipt file. Preserve that historical field value
+    separately and bind the covered bytes to the adopted original attempt.
+    No score, runtime, RAM, image, or original read identity may change.
+    """
+    from . import read_metrics_core as core
+    from . import remap_runner as runner
+    logical = "74dd39a2a2724a9f700b7fa7edf81c1233352e2ba3d6b2561327b8e33136b4f3"
+    covered_pin = "b981c636227dc2d7ab4dd677cbd845325c683a42ecf8eca4917bc40a995b179e"
+    if (receipt.get("alias"), receipt.get("cohort")) != ("R001", "real"):
+        return previous
+    if previous.get("output_sha256") is not None:
+        return previous
+    if (previous.get("original_receipt_sha256") != logical
+            or previous.get("receipt_sha256", logical) != logical
+            or receipt.get("receipt_sha256") != logical
+            or receipt.get("status") != "measured"
+            or previous.get("image_sha256") != runner.IMAGE_ID
+            or previous.get("source_commit") != runner.SOURCE_COMMIT
+            or receipt["image"]["id"] != runner.IMAGE_ID
+            or receipt["source"]["commit"] != runner.SOURCE_COMMIT
+            or previous.get("canonical_alias") != "R001"
+            or previous.get("cohort") != "real"
+            or previous.get("score") != receipt["score"]
+            or previous.get("runtime_seconds") != receipt["seconds"]
+            or previous.get("read_sha256") != receipt["inputs"]["read_sha256"]
+            or previous.get("paired_input_sha256") != receipt["inputs"]["paired_input_sha256"]
+            or previous.get("outcome") != "success"
+            or files["receipt_files"]["R001"] != core.LEGACY_REMAP_RECEIPT
+            or files["plan_files"]["R001"] != core.LEGACY_REMAP_PLAN
+            or receipt["outputs"]["conseq_csv_sha256"] != covered_pin):
+        raise ValueError("historical R001 publication identity differs")
+    plan_path = Path(plan_path)
+    root = plan_path.parent.parent.parent
+    if plan_path != root/"attempts/remap015ycf/plan.json":
+        raise ValueError("historical R001 adopted plan path differs")
+    receipt_path = core.contained_file(root, "receipts/R001.json")
+    covered = Path(receipt["outputs"]["final_max_path_retained"])
+    folder = core.remap_attempt_folder(root, "R001", "real", receipt_path, covered)
+    if (json.loads(receipt_path.read_bytes()) != receipt
+            or covered != core.contained_file(folder, "conseq.csv")
+            or core.sha(covered) != covered_pin):
+        raise ValueError("historical R001 retained consensus differs")
+    return {**previous, "historical_original_receipt_sha256":logical,
+            "original_receipt_sha256":core.LEGACY_REMAP_RECEIPT,
+            "output_sha256":covered_pin}
+
+
 def attach_case_evidence(report, evidence, deliveries, manifest, files, plan_paths):
     """Populate both evidence asset and roster from the same accepted receipts."""
     item = next(a for a in evidence["assemblers"] if a["id"] == TOOL_ID)
@@ -125,7 +177,8 @@ def attach_case_evidence(report, evidence, deliveries, manifest, files, plan_pat
                             or previous["read_sha256"] != receipt["inputs"]["read_sha256"]
                             or previous["image_sha256"] != receipt["image"]["id"]):
                         raise ValueError("existing remap case conflicts with receipt")
-                    case = previous
+                    case = complete_adopted_r001(previous, receipt, files, plan_paths[alias])
+                    cases[alias] = case
                 else:
                     case = _case(receipt, plan, plan_paths[alias], manifest, files, diag)
                     if case is None:

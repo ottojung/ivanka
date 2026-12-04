@@ -59,6 +59,27 @@ const BenchDistribution = (() => {
     const shared={range:pooled.range,bins:pooled.bins.length};
     return {pooled,first:model(first,shared),second:model(second,shared)};
   }
-  return {model,compare};
+  // Zoom is a conditional distribution, not a crop of previously computed
+  // bins. Keep a common bin grid and the full-view bin count.
+  function windowModel(numbers,full,range) {
+    if(!range)return full;
+    const [low,high]=range;
+    if(!Number.isFinite(low)||!Number.isFinite(high)||low>=high)
+      throw new RangeError("Invalid distribution window");
+    const values=numbers.filter(v=>finite(v)&&v>=low&&v<=high);
+    const bins=full.bins.length||1;
+    const result=model(values,{range,bins});
+    if(result.n)return result;
+    return {...result,range,bins:Array.from({length:bins},(_,i)=>({
+      from:low+(high-low)*i/bins,to:low+(high-low)*(i+1)/bins,
+      count:0,density:0}))};
+  }
+  function windowCompare(first,second,full,range) {
+    if(!range)return full;
+    const grid=full.pooled;
+    return {pooled:windowModel([...first,...second],grid,range),
+      first:windowModel(first,grid,range),second:windowModel(second,grid,range)};
+  }
+  return {model,compare,windowModel,windowCompare};
 })();
 if(typeof module!=="undefined")module.exports=BenchDistribution;

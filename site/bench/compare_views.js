@@ -126,18 +126,25 @@ const BenchViews = (() => {
       '</span> · '+nA+' measured; <span class="series-key series-b">'+safe(label(run,b))+
       '</span> · '+nB+' measured'+(Number.isFinite(expected)?' · '+paired+'/'+expected+' comparable cases':'')+'</p>';
   }
-  function plotMetric(run,snapshot,subject,a,b,showCoverage=true) {
+  function plotData(run,snapshot,subject,a,b) {
     const key=keyFor(subject.key);
     const info=ranks.definition(key,snapshot?.metric_catalog,run);
-    if(!info)return '<p>Metric definition unavailable: '+safe(subject.key)+'</p>';
-    const first=measured(run,snapshot,key,a),second=measured(run,snapshot,key,b);
     const expand=rows=>rows.flatMap(row=>Array.from({length:Math.min(
       400,row.weight)},()=>row.value));
-    const comparison=density.compare(expand(first),expand(second));
-    const nA=comparison.first.n,nB=comparison.second.n;
+    const first=expand(measured(run,snapshot,key,a)),second=expand(measured(run,snapshot,key,b));
+    return {info,first,second,full:density.compare(first,second)};
+  }
+  function plotMetric(run,snapshot,subject,a,b,showCoverage=true) {
+    const data=plotData(run,snapshot,subject,a,b),info=data.info;
+    if(!info)return '<p>Metric definition unavailable: '+safe(subject.key)+'</p>';
     const legend=showCoverage?pairCoverage(run,snapshot,subject,a,b):"";
-    if(!comparison.pooled.n)return '<article class="matrix-plot" aria-label="'+safe(info.label)+'">'+legend+
-      '<p class="hint">No recorded values for either assembler.</p></article>';
+    return '<article class="matrix-plot" aria-label="'+safe(info.label)+'">'+legend+
+      '<div class="range-chart">'+drawPairHistogram(run,a,b,data.full,data.full,info)+'</div>'+
+      (data.full.pooled.n?'<div class="range-host"></div>':'')+'</article>';
+  }
+  function drawPairHistogram(run,a,b,comparison,full,info) {
+    const nA=comparison.first.n,nB=comparison.second.n;
+    if(!full.pooled.n)return '<p class="hint">No recorded values for either assembler.</p>';
     const left=64,right=700,top=13,bottom=208;
     const [low,high]=comparison.pooled.range;
     const x=v=>left+(v-low)/(high-low)*(right-left);
@@ -174,7 +181,7 @@ const BenchViews = (() => {
       '" y="'+top+'" width="'+(x(firstBin.to)-x(firstBin.from)).toFixed(2)+
       '" height="'+(bottom-top)+'"><title>'+
       value(firstBin.from)+' to '+value(firstBin.to)+'\n'+
-      binHint(firstBin,a,nA)+'\n'+binHint(secondBin,b,nB)+'</title></rect>'
+      binHint(firstBin,a,full.first.n)+'\n'+binHint(secondBin,b,full.second.n)+'</title></rect>'
     ).join("");
     const curve=(model,series)=>{
       if(!model.curve.length)return "";
@@ -191,14 +198,17 @@ const BenchViews = (() => {
       safe(value(t))+'</text>').join("");
     const axes='<text x="12" y="111" text-anchor="middle" transform="rotate(-90 12 111)">Probability density</text>'+
       '<text x="382" y="249" text-anchor="middle">'+safe(info.unit)+'</text>';
-    return '<article class="matrix-plot" aria-label="'+safe(info.label)+'">'+legend+
+    return (nA!==full.first.n||nB!==full.second.n?
+      '<p class="range-count"><span class="assembler-blue">'+safe(label(run,a))+' '+nA+'/'+full.first.n+
+      '</span> · <span class="assembler-red">'+safe(label(run,b))+' '+nB+'/'+full.second.n+
+      '</span> values in range</p>':'')+
       '<svg viewBox="0 0 735 260" role="img" aria-label="'+
       safe(info.label+', '+label(run,a)+' and '+label(run,b)+' histogram and KDE')+'">'+
       '<line class="distribution-axis" x1="'+left+'" x2="'+right+
       '" y1="'+bottom+'" y2="'+bottom+'"></line>'+
       bars+
       curve(comparison.first,"series-a")+curve(comparison.second,"series-b")+
-      hints+ticks+yTicks+axes+'</svg></article>';
+      hints+ticks+yTicks+axes+'</svg>';
   }
   function matrixPlots(run,snapshot,subjects,a,b,entries=[],showMetric=false) {
     return '<section class="matrix-distributions" aria-label="Per-metric comparison plots">'+
@@ -207,6 +217,20 @@ const BenchViews = (() => {
         pairCoverage(run,snapshot,s,a,b,entries.find(e=>e.key===s.key))+
         plotMetric(run,snapshot,s,a,b,false)+'</div>').join("")+'</section>';
   }
-  return {sampleGroups,sampleTable,plotMetric,matrixPlots,pairCoverage};
+  function bindRanges(holder,run,snapshot,subjects,a,b,keyForSubject,windows) {
+    const nodes=holder.querySelectorAll(".metric-pair");
+    subjects.forEach((subject,i)=>{
+      const node=nodes[i],host=node?.querySelector(".range-host");
+      if(!host)return;
+      const chart=node.querySelector(".range-chart"),data=plotData(run,snapshot,subject,a,b);
+      const key=keyForSubject(subject),initial=windows.get(key);
+      const render=range=>{chart.innerHTML=drawPairHistogram(run,a,b,
+        density.windowCompare(data.first,data.second,data.full,range),data.full,data.info);};
+      render(initial||null);
+      BenchRange.mount(host,[data.full.pooled,data.full.first,data.full.second],render,initial,
+        range=>{if(range)windows.set(key,range);else windows.delete(key);});
+    });
+  }
+  return {sampleGroups,sampleTable,plotMetric,matrixPlots,pairCoverage,bindRanges};
 })();
 if(typeof module!=="undefined")module.exports=BenchViews;

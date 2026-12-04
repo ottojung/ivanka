@@ -73,6 +73,6 @@ class TestCalibration(unittest.TestCase):
                              ["witnessed", "replacement_witnessed", "calibrate"])
             self.assertEqual(sum(r["status"] == "calibrate" for r in result["rows"]), 462)
             self.assertEqual(result["selection_sha256"], "f"*64)
-            rows[1]["replacement"]["truths"][0]["called"] = 94
+            rows[1]["replacement"]["truths"][0]["called"] = 89
             with self.assertRaisesRegex(ValueError, "invalid selection replacement"):
                 audit()

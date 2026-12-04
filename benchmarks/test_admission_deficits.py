@@ -12,11 +12,14 @@ class AdmissionDeficitsTests(unittest.TestCase):
         self.truth = "".join(rng.choice("ACGT") for _ in range(200))
 
     def test_complete_and_short_consensus_are_distinguished(self):
-        row = near_miss(self.truth, [self.truth[:184]])
+        row = near_miss(self.truth, [self.truth[:179]])
         self.assertFalse(row["witness"])
-        self.assertEqual(row["best_called_at_identity"]["called"], 184)
+        self.assertEqual(row["best_called_at_identity"]["called"], 179)
         self.assertIsNone(row["best_identity_at_length"])
-        row = near_miss(self.truth, [self.truth[:184], self.truth])
+        admitted = near_miss(self.truth, [self.truth[:180]])
+        self.assertTrue(admitted["witness"])
+        self.assertEqual(admitted["best_identity_at_length"]["called"], 180)
+        row = near_miss(self.truth, [self.truth[:179], self.truth])
         self.assertTrue(row["witness"])
         self.assertEqual(row["best_called_at_identity"]["called"], 200)
         self.assertEqual(row["best_identity_at_length"]["matches"], 200)
@@ -34,7 +37,7 @@ class AdmissionDeficitsTests(unittest.TestCase):
 
     def test_canonical_biopython_fallback(self):
         with patch.dict(sys.modules, {"parasail": None}):
-            row = near_miss(self.truth, [self.truth[:184]])
-            self.assertEqual(row["best_called_at_identity"]["called"], 184)
+            row = near_miss(self.truth, [self.truth[:179]])
+            self.assertEqual(row["best_called_at_identity"]["called"], 179)
             self.assertEqual(row["best_called_at_identity"]["alignment_backend"], "biopython")
             self.assertFalse(row["witness"])

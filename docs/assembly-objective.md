@@ -52,7 +52,7 @@ zero UM is valid and missing UM is undefined. No new alignment floor. RAM uses c
 rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
 for exact rules and missingness semantics. P1 instead requires strict all-r
 dominance on unweighted covered C and a per-sample 90%-of-best-original-rival combined C floor. Synthetic admission requires one of the
-17 assemblers, excluding remap, to reconstruct >=95% of the length of every
+17 assemblers, excluding remap, to reconstruct >=90% of the length of every
 generating truth with >=50% similarity on the same alignment for each truth.
 The witness must be the same assembler for the entire sample. Calibration
 candidates do not replace original rows until independently witnessed. The older

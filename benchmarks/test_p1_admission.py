@@ -11,23 +11,27 @@ from benchmarks.expanded.adapters import ASSEMBLERS
 
 class AdmissionTests(unittest.TestCase):
     def test_exact_thresholds(self):
-        self.assertTrue(a.meets(100,95,50,100))
-        self.assertFalse(a.meets(100,94,94,100))
+        self.assertTrue(a.meets(100,90,50,100))
+        self.assertFalse(a.meets(100,89,89,100))
         self.assertFalse(a.meets(100,100,49,100))
         self.assertFalse(a.meets(100,100,50,101))
         self.assertFalse(a.meets(100,101,100,100))
         self.assertFalse(a.meets(100,100,100,99))
         self.assertFalse(a.meets(0,0,0,0))
+        self.assertTrue(a.meets(9719,9085,9085,9719))
+        self.assertFalse(a.meets(9719,8451,8451,9719))
+        self.assertTrue(a.meets(101,91,91,101))
+        self.assertFalse(a.meets(101,90,90,101))
 
     def test_alignment_counts_and_no_fragment_pooling(self):
         self.assertEqual(a.aligned_counts("ACGT","AC-GT","ACG-T"),
                          {"length":4,"called":3,"matches":3,"columns":5})
         truth = "ACGT"*25
         self.assertIsNone(a.best_witness(truth,["ACGT"*15,"ACGT"*10]))
-        self.assertIsNone(a.best_witness(truth,["ACGT"*23+"XXXXXXX"]))
+        self.assertIsNone(a.best_witness(truth,["ACGT"*22+"XXXXXXX"]))
         self.assertIsNotNone(a.best_witness(truth,["TT"+truth+"GG"]))
-        self.assertIsNotNone(a.best_witness(truth,["ACGT"*23+"ACG"]))
-        self.assertIsNone(a.best_witness(truth,["ACGT"*23+"AC"]))
+        self.assertIsNotNone(a.best_witness(truth,["ACGT"*22+"AC"]))
+        self.assertIsNone(a.best_witness(truth,["ACGT"*22+"A"]))
 
     def test_roster(self):
         p=Path(__file__).parent/"assembler_bench/exploratory_candidates.json"
@@ -37,7 +41,7 @@ class AdmissionTests(unittest.TestCase):
     def test_same_assembler_all_truths_and_digest_bound(self):
         panel=[{"length":100,"truth_sha256":x*64} for x in ("a","b")]
         def witness(p):
-            return {**p,"called":95,"matches":50,"columns":100,
+            return {**p,"called":90,"matches":50,"columns":100,
                     "consensus_sha256":"c"*64,"trace_sha256":"d"*64}
         entry={"input_sha256":"e"*64,"truth_file_sha256":"f"*64,
                "truth_panel":panel,"witnesses":{}}
@@ -116,12 +120,13 @@ class P1BoundsTests(unittest.TestCase):
             data={"schema":a.SCHEMA,"method":a.METHOD,"cohort_sha256":"c"*64,
                   "cases":{"sample":{"input_sha256":"e"*64,"truth_file_sha256":"f"*64,
                   "truth_panel":panel,"witnesses":{"skesa":{"image_sha256":"3"*64,
-                  "output_sha256":"4"*64,"receipt_sha256":"5"*64,"truths":[dict(panel[0],called=95,
+                  "output_sha256":"4"*64,"receipt_sha256":"5"*64,"truths":[dict(panel[0],called=90,
                   matches=50,columns=100,consensus_sha256="6"*64,trace_sha256="7"*64)]}}}}}
             p=Path(tmp)/"witness.json";p.write_text(json.dumps(data))
             registry=a.AdmissionRegistry(p,a.digest(p.read_bytes()))
             report=summarize_gate([row],admission_registry=registry,**options)
             self.assertTrue(report["pass"],report["errors"])
+            self.assertEqual(report["synthetic_admission_length"], .90)
             self.assertEqual(report["synthetic_admission_witnesses"],{"sample":["skesa"]})
             self.assertEqual(report["comparisons"]["synthetic"]["iva"]["score_pairs"],1)
             self.assertFalse(report["release_gate_pass"])

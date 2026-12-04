@@ -311,3 +311,14 @@ component and did not change. These results establish a bounded
 proof of concept, not biological validity or improvement in assembler
 rankings. In particular, this metric alone still sometimes favors
 fragmentation. It must not be a qualification gate.
+
+A second pilot evaluated 15 actual synthetic archived arms (H006 and
+H138, 30 covered/uncovered stages), rebinding original mates, stage
+bytes and receipts before and after the evaluation. All were measured.
+The 15 covered outputs each had one unique component, so abundance
+fitting made no material difference. All seven H006 uncovered outputs
+had two components and fitted NLL fell by 0.431–0.687 nats/pair.
+H138 uncovered changes ranged from -0.0147 to +0.0010 nats/pair.
+The uncovered assembler order was unchanged in both cases. This
+checks practical evaluation of retained assemblies but remains too
+small to establish better assembly discrimination.

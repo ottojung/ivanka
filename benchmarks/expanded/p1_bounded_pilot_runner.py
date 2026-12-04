@@ -1580,10 +1580,18 @@ def run_case(*, case_id, role, case_dir, destination, image, commit, timer,
             "heartbeat": "guard_owned_real_emitter",
         },
     }
+    row["guard"].update(retained_guard_diagnostics(guard_result))
     if calibration_binding is not None:
         row["calibration"] = calibration_binding
     atomic_json(dest / "case.json", row)
     return row
+
+
+def retained_guard_diagnostics(guard_result):
+    """Preserve watchdog diagnostics without changing its verdict or scoring."""
+    result = (guard_result or {}).get("result") or {}
+    return {key: result[key] for key in ("sample_gap", "rss_reread_observations")
+            if result.get(key) is not None}
 
 
 def _public_diagnostics(dest):

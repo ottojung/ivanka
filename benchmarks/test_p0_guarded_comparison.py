@@ -76,3 +76,20 @@ class GuardedComparisonTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     g.review_identity_retries(rows,[original],"a"*64,"e"*40,**args)
                 self.assertEqual(recover.call_count,1)
+
+    def test_private_gate_evaluates_each_roster_independently(self):
+        old=[row("R001",120)]
+        new=[row("R001",200)]
+        registry=object()
+        with patch.object(g,"evaluate",side_effect=[{"p0_pass":False},{"p0_pass":True}]) as evaluator:
+            result=g.gate_reports(old,new,registry,paired_sha="a"*64,baseline_sha="b"*64,
+                weight_sha="c"*64,incumbent_identity=("d"*64,"e"*40),
+                experiment_identity=("f"*64,"1"*40))
+        self.assertEqual(result["paired_report_sha256"],"a"*64)
+        self.assertFalse(result["incumbent"]["p0_pass"])
+        self.assertTrue(result["experiment"]["p0_pass"])
+        self.assertEqual(result["experiment"]["candidate_image"],"f"*64)
+        self.assertEqual(evaluator.call_args_list[0].args,(old,))
+        self.assertEqual(evaluator.call_args_list[1].args,(new,))
+        self.assertEqual(evaluator.call_args_list[0].kwargs,{"weight_registry":registry})
+        self.assertEqual(evaluator.call_args_list[1].kwargs,{"weight_registry":registry})

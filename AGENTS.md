@@ -79,6 +79,18 @@ MiCall, RAM rules, provenance, abundance and reference blindness stay frozen.
 Track implementation and calibration in Antonina issue
 `uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the first qualification gate; develop calibration concurrently.
 
+## Verified development checkpoint — December 4, 2026 UTC
+
+The numerical P0 gate is now demonstrated by the exact promoted PR807
+candidate on all 198 physical samples, with strict all-real-r alignment
+dominance against all six frozen rivals and no per-sample errors.
+Comparable seven-way RAM remains deferred to P3; this is not full
+qualification. See [the pinned numerical P0 readback](docs/bench/p0-numerical-pass-20261204.md).
+Following the existing founder order, advance P1 while preserving this
+P0 evidence and continuing ordinary PX work. The earlier P0-reopen
+instructions explain the historical priority, not a requirement to
+repeat an already demonstrated numerical pass.
+
 ## Main is the current best established assembler
 
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka

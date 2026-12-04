@@ -61,3 +61,21 @@ PX must continue unattended under the shared resource pool throughout.
 Staff calibration/gate work independently of P0, preserve genuine results,
 and share execution capacity with ongoing physical and PX campaigns. Do not
 claim P1 qualification prematurely.
+
+### 2026-12-04: frozen PX images for calibration-only admission
+
+The calibration comparator route now recognizes a separately pinned PX image
+attestation. Nine existing PX images have exact registry, receipt, native
+source, adapter, image-label and store identity evidence. Unicycler retains
+both the source-bound manifest digest and the independently resolved local
+image ID; they are not interchangeable. The attestation digest is
+`3d6fb4ad3b5bddc8badedc2a0c73cd0b826fc159e1c6f3b219cd3f3a2e8f7848`.
+SAVAGE's historical image label does not match its roster identifier; this
+route does not authorize a SAVAGE-specific calibration. Its existing ordinary
+PX results remain eligible under the unchanged admission policy.
+
+The route requires an explicit calibrated-input plan and exact source/image
+pins. Independent readback rebinds the archived attestation and checks the
+entire prepared image contract before re-evaluating the retained output.
+Selection preserves the PX identity alongside its qualifying truth evidence.
+Neither original-seven qualification nor ordinary PX publication changes.

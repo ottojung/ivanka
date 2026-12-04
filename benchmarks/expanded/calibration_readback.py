@@ -8,8 +8,7 @@ import json
 import math
 from pathlib import Path
 
-from benchmarks.weighted_alignment import ROSTER
-from .p1_admission import assess
+from .p1_admission import ROSTER, assess
 from benchmarks.uncovered_scoring import evaluate
 from . import calibration_execution as execution
 from . import calibration_rival as rivals
@@ -38,11 +37,7 @@ def campaign_identity(campaign, *, tool, source, image, plan_sha, receipt_sha):
     selected = campaign["explicit_case_list"]
     require(selected and len(selected) == len(set(selected)), "empty or duplicate campaign roster")
     if tool != "ivanka":
-        require(receipt_sha == rivals.ATTESTATION_SHA256, "unattested comparator campaign")
-        att = rivals.pinned(rivals.ATTESTATION, rivals.ATTESTATION_SHA256)
-        row = att["images"][tool]
-        require(row["image_sha256"] == image and row["source_commit"] == source,
-                "frozen comparator identity differs")
+        rivals.verify_attested_identity(tool,image,source,digest=receipt_sha)
     return selected
 
 
@@ -76,11 +71,17 @@ def check_prepared(home, campaign, case, plan, *, tool):
             "execution manifest does not bind calibrated input and tool")
     if binding is not None:
         c = manifest["candidate_image_contract"]
-        require(c["kind"] == "frozen_calibration_comparator" and c["tool"] == tool
-                and c["attestation_sha256"] == campaign["receipt_sha256"]
-                and c["source_commit"] == campaign["candidate_source_commit"]
-                and manifest["added_layer_evidence"] is None,
-                "frozen comparator contract differs")
+        if tool in rivals.PX_TOOLS:
+            expected = rivals.verify_attested_identity(tool,campaign["candidate_image"],
+                campaign["candidate_source_commit"],digest=campaign["receipt_sha256"])
+            require(c == expected and manifest["added_layer_evidence"] is None,
+                    "PX calibration comparator contract differs")
+        else:
+            require(c["kind"] == "frozen_calibration_comparator" and c["tool"] == tool
+                    and c["attestation_sha256"] == campaign["receipt_sha256"]
+                    and c["source_commit"] == campaign["candidate_source_commit"]
+                    and manifest["added_layer_evidence"] is None,
+                    "frozen comparator contract differs")
     return binding
 
 
@@ -127,6 +128,9 @@ def verify_attempt(home, campaign, case, plan, *, tool, timer=Path(DEFAULT_TIMER
               "plan_sha256": plan["plan_sha256"], "depth": entry["background_target_x"],
               "case_sha256": sha256(folder / "case.json"),
               "terminal_sha256": sha256(sealed_path), "evidence_root": str(folder.resolve())}
+    if tool in rivals.PX_TOOLS:
+        contract = rivals.verify_attested_identity(tool,image,source,digest=campaign["receipt_sha256"])
+        record["px_identity"] = rivals.px_witness_identity(contract)
     if result["status"] != "success":
         return {**record, "status": "failed", "error": result.get("error")}
     require(sha256(timer) == PINS["inside_container_timing.py"], "timer pin differs")
@@ -207,7 +211,7 @@ def main():
     p.add_argument("--plan", type=Path, required=True)
     p.add_argument("--plan-sha256", required=True)
     p.add_argument("--parent", type=Path, default=Path(DEFAULT_DATA))
-    p.add_argument("--tool", choices=ROSTER, required=True)
+    p.add_argument("--tool", choices=("ivanka",*rivals.RIVALS), required=True)
     p.add_argument("--source", required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--receipt-sha256", required=True)

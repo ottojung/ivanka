@@ -70,7 +70,18 @@ def replacement(record, original, parent_hashes):
     if (type(record["depth"]) is not int or record["depth"] <= 0
             or record["case"] != f'{record["parent"]}-bg{record["depth"]}'):
         raise ValueError("invalid calibrated case recipe")
-    return {"case": record["case"],"depth": record["depth"],
+    identity = {}
+    from . import calibration_rival as rivals
+    if tool in rivals.PX_TOOLS:
+        contract = rivals.verify_attested_identity(
+            tool, record["image"], record["source_commit"],
+            digest=record["px_identity"]["attestation_sha256"])
+        if record["px_identity"] != rivals.px_witness_identity(contract):
+            raise ValueError("PX replacement identity differs")
+        identity = {"px_identity": record["px_identity"]}
+    elif tool not in ("ivanka", *rivals.ORIGINAL_RIVALS):
+        raise ValueError("unattested replacement comparator")
+    return {**identity, "case": record["case"],"depth": record["depth"],
             "input_sha256": input_fingerprint(hashes), "sha256":hashes,
             "candidate_manifest_sha256":record["candidate_manifest_sha256"],
             "plan_sha256":record["plan_sha256"],"tool":tool,

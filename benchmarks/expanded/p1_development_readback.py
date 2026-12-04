@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 from benchmarks.fail_closed_guard import lease, teardown
+from benchmarks.weighted_alignment import covered_arm
+from .gate_metrics import successful
 from . import p1_development_overlay as d
 
 
@@ -88,8 +90,8 @@ def verify(plan_path, pin):
     for field in ("score", "per_truth", "final_dominant", "uncovered_alignment", "timing"):
         d.require(result[field] == measured[field], "independent score differs: " + field)
     rows, _ = d.r.load_frozen(frozen, d.r.PINS["phase-synthetic464/results.jsonl"], known)
-    rivals = [arm["score"] for name, arm in rows[plan["case"]]["results"].items()
-              if name != "ivanka" and arm["status"] == "success"]
+    rivals = [arm["score"] for name, raw in rows[plan["case"]]["results"].items()
+              if name != "ivanka" and successful(arm := covered_arm(raw, "synthetic"))]
     return {"schema": "ivanka.p1.development-readback.v1", "qualification_claim": False,
             "case": plan["case"], "source_commit": plan["source_commit"],
             "artifact_sha256": plan["artifact_sha256"], "plan_sha256": pin,

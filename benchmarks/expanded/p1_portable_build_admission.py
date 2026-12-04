@@ -107,7 +107,7 @@ def stage_context(out, row):
     os.chmod(target, 0o755)
     manifest = context / "Containerfile"
     manifest.write_text(copy_overlay.CONTAINERFILE.format(
-        base="sha256:" + runner.PARENT_IMAGE))
+        base=copy_overlay.normalize_digest(runner.PARENT_IMAGE)))
     os.chmod(manifest, 0o400)
     # The guard itself seals a private copy read-only before exec; this
     # staging namespace stays writable so the owner can audit/rebuild it.

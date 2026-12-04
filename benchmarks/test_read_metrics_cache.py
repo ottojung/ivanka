@@ -109,6 +109,12 @@ class MetricCacheTests(unittest.TestCase):
             w.wait_for_queue(self.cache,revision,15)
             self.assertEqual([a.args[0] for a in sleep.call_args_list],[10,5])
 
+    def test_stop_interrupts_idle_wait(self):
+        self.cache.queue([])
+        with patch.object(w.time,"sleep") as sleep:
+            w.wait_for_queue(self.cache,self.cache.queue_revision(),100,lambda:True)
+            sleep.assert_not_called()
+
     def test_queue_revision_rejects_symlink(self):
         (self.cache.root/"queue.json").symlink_to(self.root/"missing")
         with self.assertRaisesRegex(ValueError,"unsafe metric queue"):

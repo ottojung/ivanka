@@ -268,3 +268,46 @@ remap. All 18 sidecars were independently reproduced, and an isolated
 full website snapshot passed all eight validation groups with the
 original scores, timings, and failures unchanged. No live publication,
 qualification rule, or benchmark scheduling change was made.
+
+
+### Experimental cross-fitted abundance model
+
+The separate `benchmarks.read_metrics_crossfit` CLI accepts
+`--assembly`, `--reads1`, `--reads2`, and `--max-pairs`.
+It does not replace the v1 public metric. Each canonical unique contig
+is a normalized inward-fragment component, conditional on read lengths;
+an infeasible component emits uniform noise rather than changing the
+mixture weights per pair. The fixed independent noise fraction remains
+0.01. The seed-truncated component marginal uses the full fragment
+normalizer, so its held-out negative log likelihood is an upper bound
+at the fitted weights, not the exact maximum likelihood. There is no
+fitted insert-size distribution yet.
+
+The common bottom-k hash-ranked sample is split by alternating ranks.
+Each fold's contig weights are fitted by MAP EM on the opposite fold,
+with a symmetric Dirichlet prior (alpha=2), at most 100 iterations and
+absolute weight convergence tolerance 1e-8. Results include held-out
+mean NLL, uniform-weight NLL under the same component model, fold
+counts and convergence. Exact reverse-complement duplicates collapse
+before fitting. Empty assemblies emit uniform noise, and a sample
+with fewer than two pairs or exhausted work budget is not measured.
+The experiment caps components at 128 and the likelihood matrix at
+128,000 cells, in addition to the existing read/assembly/candidate caps.
+
+Synthetic calibration:
+
+    python3 -m benchmarks.read_metrics_crossfit_calibration --max-pairs 500 \
+      "$SYNTHETIC_ROOT"/*-s009
+
+Across all 29 seed-009 families, 182 controls/truths were measured;
+every fitted fold converged. Correct truth was preferred over 1%
+substitution (29/29), 10% deletion (29/29), omitted variant (8/8),
+rotation (28/29, one tie), and fragmentation (25/29, four losses).
+All 29 duplicate controls tied. The same-model uniform baseline had
+the same control rankings at 500 pairs. For seven of eight multi-strain
+truths fitting reduced held-out NLL by 0.063–0.530 nats/pair; the equal
+strains case increased by 0.0068. The other 21 truths each have one
+component and did not change. These results establish a bounded
+proof of concept, not biological validity or improvement in assembler
+rankings. In particular, this metric alone still sometimes favors
+fragmentation. It must not be a qualification gate.

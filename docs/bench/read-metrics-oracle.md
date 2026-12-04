@@ -387,3 +387,35 @@ also groups reports by original case. No read sequence, read identifier
 or cached sample is written to disk. A mismatched arm refuses the group;
 the operator must explicitly choose a valid roster. The scientific
 configuration and metric semantics are unchanged.
+
+### Incremental registry and publisher operation
+
+To extend an independently verified registry, pass `--prior` and
+`--prior-sha256` to the archive registry builder, along with the new
+single-arm or grouped sidecars. The prior exact sources are rebound and
+each new sidecar is independently recomputed. The builder rejects any
+replacement of an existing proof; the new file is created exclusively,
+outside the original benchmark roots. Preserve both registry files and
+their digests. Reusing a prior registry is not a claim that a missing
+or unverified arm was measured.
+
+The neutral data-branch publisher accepts the following optional paired
+environment settings. All paths and SHA-256 values are coordinator-owned:
+
+* `VERIFIED_ARCHIVE_READ_METRICS_REGISTRY` and
+  `VERIFIED_ARCHIVE_READ_METRICS_SHA256`
+* `ARCHIVE_READ_METRICS_UNCOVERED_REGISTRY` and
+  `ARCHIVE_READ_METRICS_UNCOVERED_SHA256`
+* `ARCHIVE_READ_METRICS_EXTENDED_REGISTRY` and
+  `ARCHIVE_READ_METRICS_EXTENDED_SHA256`
+
+The last two pairs bind the historical original and remap sibling-readback
+registries used for the metric proof, independently of the live
+uncovered-alignment registries. The original archive pair can be omitted
+for compatibility when the same pinned original registry is used by both.
+An incomplete pair, orphan sibling configuration, or an extended
+archive without the canonical remap configuration refuses to start.
+The public projection must pass full evidence, monotonicity, and privacy
+validation before the ordinary signed data-branch push. Enabling this
+source code does not by itself configure the running service or publish
+new measurements.

@@ -367,6 +367,26 @@ class Registry:
         return len(seen)
 
 
+def extend(archive, reports, prior_path=None, prior_sha256=None):
+    """Append independently recomputed observations without replacing a proof.
+
+    The prior registry must still rebind every exact retained source. Only
+    new sidecars are rescored; neither a changed proof nor a changed prior
+    digest is accepted. Publication still independently validates the entire
+    resulting registry before attachment.
+    """
+    require(bool(prior_path) == bool(prior_sha256),
+            "prior archive registry requires path and digest")
+    prior = Registry(prior_path, prior_sha256, archive) if prior_path else None
+    fresh = build(archive, reports)
+    entries = dict(prior.entries) if prior else {}
+    for token, proof in fresh["entries"].items():
+        require(token not in entries or entries[token] == proof,
+                "archive metric extension would replace a verified observation")
+        entries[token] = proof
+    return {"schema": SCHEMA, "entries": entries}
+
+
 def read_reports(path):
     """Expand a single-arm report or an explicitly roster-bound batch."""
     document = json.loads(Path(path).read_bytes())
@@ -392,15 +412,17 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     core.arguments(parser)
     parser.add_argument("--sidecar",type=Path,action="append",required=True)
+    parser.add_argument("--prior",type=Path)
+    parser.add_argument("--prior-sha256")
     parser.add_argument("--out",type=Path,required=True)
     args=vars(parser.parse_args())
-    paths,out=(args.pop(k) for k in ("sidecar","out"))
+    paths,out,prior,pin=(args.pop(k) for k in ("sidecar","out","prior","prior_sha256"))
     archive=core.CoreArchive(**args)
     for root in (archive.real_root,archive.real_data,archive.synthetic_root,
                  archive.synthetic_data,archive.retries,archive.remap_root):
         if root and out.resolve().is_relative_to(root):
             raise ValueError("registry must be outside original roots")
-    document=build(archive,[r for p in paths for r in read_reports(p)])
+    document=extend(archive,[r for p in paths for r in read_reports(p)],prior,pin)
     with out.open("x") as stream:
         stream.write(canonical(document).decode()+"\n")
     print("ARCHIVE_READ_METRICS_REGISTRY",len(document["entries"]),core.sha(out))

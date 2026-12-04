@@ -290,6 +290,36 @@ class ArchivedReadMetricTests(unittest.TestCase):
         path.write_text(json.dumps(self.report))
         self.assertEqual(pub.read_reports(path),[self.report])
 
+    def test_extension_preserves_verified_proofs_and_checks_prior(self):
+        prior = self.root/"prior.json"
+        prior.write_text(json.dumps({"schema":pub.SCHEMA,
+                                     "entries":{"real:R001:ivanka":self.proof}}))
+        pin = core.sha(prior)
+        archive = Mock()
+        archive.sources.return_value=(self.source,self.archive,self.reads,self.covered,
+                    self.uncovered,self.uncovered_pin,"execution_pinned")
+        archive.global_pins=self.pins
+        archive._global_pins.return_value=self.pins
+        other=deepcopy(self.report)
+        other["source"]["tool"]="iva"
+        other["source"]["image_sha256"]="e"*64
+        archive.collect_many.return_value={"iva":other}
+        new=pub.extend(archive,[other],prior,pin)
+        self.assertEqual(new["entries"]["real:R001:ivanka"],self.proof)
+        self.assertEqual(new["entries"]["real:R001:iva"],pub.make_proof(other))
+        archive.collect_many.assert_called_once_with("R001",["iva"])
+        self.assertEqual(core.sha(prior),pin)
+        with self.assertRaisesRegex(ValueError,"digest"):
+            pub.extend(archive,[other],prior,"0"*64)
+        with self.assertRaisesRegex(ValueError,"path and digest"):
+            pub.extend(archive,[other],prior,None)
+        changed=deepcopy(self.report)
+        changed["archive"]["covered_score"]=99
+        archive.collect_many.return_value={"ivanka":changed}
+        with self.assertRaisesRegex(ValueError,"replace"):
+            pub.extend(archive,[changed],prior,pin)
+        self.assertEqual(core.sha(prior),pin)
+
 
 if __name__=="__main__":
     unittest.main()

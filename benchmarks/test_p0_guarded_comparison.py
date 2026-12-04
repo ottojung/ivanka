@@ -1,3 +1,7 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -40,3 +44,35 @@ class GuardedComparisonTests(unittest.TestCase):
             g.compare([a], [dict(a, input_sha256="c" * 64)])
         with self.assertRaisesRegex(ValueError, "input or frozen rivals"):
             g.compare([a], [dict(a, results={**a["results"], "iva": {}})])
+
+    def test_experiment_retry_requires_exact_pinned_original_and_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            original=root/"failed"
+            retry=root/"retry"
+            path=root/"proposal.json"
+            proof={"alias":"R001","batch":str(original),"input_sha256":"b"*64,
+                   "case_sha256":"c"*64,"cid":"d"*64,"reason":"identity_lost"}
+            doc={"schema":g.IDENTITY_REVIEW_SCHEMA,"image":"a"*64,"commit":"e"*40,
+                 "proposals":[proof]}
+            path.write_text(json.dumps(doc))
+            pin=hashlib.sha256(path.read_bytes()).hexdigest()
+            rows=[row("R001",10)]
+            args=dict(proposal=path,proposal_sha=pin,reviewer="operator",
+                      retries=[(retry,"f"*64)])
+            with patch.object(g,"identity_failure_retry_plan",return_value=[proof]) as plan, patch.object(g,"recover_identity_failures",return_value=(rows,[proof])) as recover:
+                got, evidence=g.review_identity_retries(rows,[original],"a"*64,"e"*40,**args)
+                self.assertEqual(got,rows)
+                self.assertFalse(evidence[0]["historical_cause_proven"])
+                self.assertEqual(evidence[0]["proposal_sha256"],pin)
+                plan.assert_called_once_with([original],"a"*64,"e"*40)
+                recover.assert_called_once_with(rows,[proof],args["retries"],"a"*64,"e"*40)
+                for change in ({"reviewer":" "},{"proposal_sha":"0"*64}):
+                    with self.assertRaises(ValueError):
+                        g.review_identity_retries(rows,[original],"a"*64,"e"*40,**{**args,**change})
+                with self.assertRaises(ValueError):
+                    g.review_identity_retries(rows,[retry],"a"*64,"e"*40,**args)
+                plan.return_value=[{**proof,"cid":"1"*64}]
+                with self.assertRaises(ValueError):
+                    g.review_identity_retries(rows,[original],"a"*64,"e"*40,**args)
+                self.assertEqual(recover.call_count,1)

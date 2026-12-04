@@ -1,0 +1,104 @@
+"""Read-only paired physical diagnostic for two independently guarded candidates."""
+
+import argparse
+import json
+from pathlib import Path
+
+from benchmarks.psi_acceptance import summarize
+from benchmarks.weighted_alignment import WeightRegistry, covered_arm
+from .gate_metrics import successful
+from .p0_candidate_comparison import compare_one
+from .p0_physical_evidence import (
+    ROSTER, add_recovery_arguments, campaign_batches, join, recover_readback,
+)
+
+SCHEMA = "ivanka.p0.paired-guarded-diagnostic.v1"
+
+
+def indexed(rows):
+    result = {r["id"]: r for r in rows}
+    if len(result) != len(rows) or not set(result) <= ROSTER:
+        raise ValueError("invalid physical comparison roster")
+    return result
+
+
+def compare(experiment, incumbent):
+    """Never treat absent or unsuccessful observations as zero scores."""
+    old = indexed(incumbent)
+    rows = []
+    for alias, row in sorted(indexed(experiment).items()):
+        other = old.get(alias)
+        if other is None:
+            rows.append({"id": alias, "status": "incumbent_missing"})
+            continue
+        if (row["input_sha256"] != other["input_sha256"]
+                or {k: v for k, v in row["results"].items() if k != "ivanka"}
+                != {k: v for k, v in other["results"].items() if k != "ivanka"}):
+            raise ValueError("paired input or frozen rivals differ")
+        arm = covered_arm(other["results"]["ivanka"], "real")
+        if not successful(arm):
+            rows.append({"id": alias, "status": "incumbent_not_success"})
+            continue
+        result = compare_one(row, {
+            "read_fingerprint": other["input_sha256"],
+            "score": arm["score"],
+            "conseq_sha256": arm["output_sha256"]["conseq.csv"],
+        })
+        if result["status"] == "paired":
+            result["experiment_covered"] = result.pop("current_covered")
+            result["incumbent_covered"] = result.pop("archived_covered")
+        elif result["status"] == "current_not_success":
+            result["status"] = "experiment_not_success"
+        rows.append(result)
+    pairs = [r["delta"] for r in rows if r["status"] == "paired"]
+    return {"schema": SCHEMA, "experiment_observed": len(experiment),
+            "incumbent_observed": len(incumbent), "paired": len(pairs),
+            "wins": sum(d > 0 for d in pairs), "losses": sum(d < 0 for d in pairs),
+            "ties": sum(d == 0 for d in pairs),
+            "psi": summarize(pairs, interval_certificate=True) if pairs else None,
+            "cohort_complete": len(pairs) == len(ROSTER),
+            "qualification_claim": False, "rows": rows}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("baseline", "weight-registry", "out"):
+        p.add_argument("--" + name, required=True, type=Path)
+    for name in ("baseline-sha256", "weight-registry-sha256", "image", "commit",
+                 "experiment-image", "experiment-commit"):
+        p.add_argument("--" + name, required=True)
+    p.add_argument("--batch", action="append", default=[], type=Path)
+    p.add_argument("--campaign", action="append", default=[], nargs=2)
+    p.add_argument("--experiment-campaign", action="append", required=True, nargs=2)
+    add_recovery_arguments(p)
+    a = p.parse_args()
+    if a.image == a.experiment_image or a.commit == a.experiment_commit:
+        p.error("distinct candidate identities required")
+    incumbent_batches = list(a.batch)
+    for root, pin in a.campaign:
+        incumbent_batches.extend(campaign_batches(Path(root), pin, a.image, a.commit))
+    experiment_batches = []
+    for root, pin in a.experiment_campaign:
+        experiment_batches.extend(campaign_batches(
+            Path(root), pin, a.experiment_image, a.experiment_commit))
+    incumbent = join(a.baseline, a.baseline_sha256, incumbent_batches, a.image, a.commit)
+    incumbent, recovery = recover_readback(incumbent, incumbent_batches, a, p)
+    experiment = join(a.baseline, a.baseline_sha256, experiment_batches,
+                      a.experiment_image, a.experiment_commit)
+    registry = WeightRegistry(a.weight_registry, a.weight_registry_sha256)
+    report = compare(registry.attach_rows(experiment), registry.attach_rows(incumbent))
+    report.update(incumbent_image=a.image, incumbent_commit=a.commit,
+                  experiment_image=a.experiment_image, experiment_commit=a.experiment_commit,
+                  baseline_sha256=a.baseline_sha256,
+                  weight_registry_sha256=a.weight_registry_sha256,
+                  incumbent_campaign_pins=a.campaign,
+                  experiment_campaign_pins=a.experiment_campaign, **recovery)
+    with a.out.open("x") as f:
+        json.dump(report, f, indent=2, sort_keys=True)
+        f.write("\n")
+    print("P0_GUARDED_PAIRED", report["paired"], "wins", report["wins"],
+          "losses", report["losses"], "ties", report["ties"])
+
+
+if __name__ == "__main__":
+    main()

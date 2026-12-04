@@ -305,17 +305,30 @@ REVIEWED_GUARD_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
 # its exact source commit separately from the original guard lineage. It
 # does not amend the independently pinned PX deployment or claim live readiness.
 GUARD_DIAGNOSTIC_AMENDMENT = "7623b9add869b3d28d9515e9f2743a6ad5710b9d"
+# The non-anchor exited-member sampler is a separately reviewed source
+# amendment. The deployed observer still has its own immutable identity.
+GUARD_EXITED_MEMBER_AMENDMENT = "cdd8f75db3729b3f11015c9b899c274f23604935"
 REVIEWED_GUARD_DIGESTS = {
+    "watchdog": ("fail_closed_guard/watchdog.py",
+                     "a35a5f4fec6ada1c30295f7c196e565f3134b3a7eb86bf687930c0e314110894"),
+    "build": ("fail_closed_guard/build.py",
+                     "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
+    "errors": ("fail_closed_guard/errors.py",
+                     "4052b8542eb05aeff74544f1688a4bf8115a68da9542e790c1229199bc33b26b"),
+    "tree": ("fail_closed_guard/tree.py",
+                     "877a6919312ad7d24e1342fc6292ea07b2e695f5eab1949ad8b434807eef4bfe"),
+    "proc": ("fail_closed_guard/proc.py",
+                     "b8f16747a557b8eb6d93ca0a1a4c4282ef2103647e947dd3b76b229985418cc1"),
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
-              "1c0201873051034387be568f632df511a40bc3245f511c1fe1027839b211a60a"),
+              "edd49ec33ae55401860a2114f145dd1f24b510a96cce169d06ba90567dd4ec97"),
     "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
                           "bc738ca590bc4d703a2440a6626570132dff9f8f05b1ea602685ec2683d34510"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
                 "59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",
-                  "6b50c7f226aa55389efa91104f18b38b23d0bd0d2d0bbf6b4f4e3545c4ffbf3a"),
+                  "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
                    "dc18b64e0f076e34c645a47a96fb7400a9a47cf8c4629bfdd6e720106a1125c2"),
 }
@@ -354,6 +367,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
         got[name] = actual
     return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
+            "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}
 
 

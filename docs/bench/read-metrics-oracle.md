@@ -1,0 +1,127 @@
+# Original-read assembly diagnostics (experimental v1)
+
+These are reference-independent optimization diagnostics, not Ivanka's
+qualification gates. They use the same original paired FASTQ input for every
+assembler. They do not select a viral reference, invoke/modify MiCall, or
+look at truth while scoring. A known truth can be scored as a candidate in
+a separate synthetic calibration experiment.
+
+## Measurements
+
+* **K-mer recall**: |R ∩ A| / |R|. R is the set of distinct canonical ACGT
+  k-mers observed in at least min_pairs original pairs, with every base
+  meeting the configured Phred threshold. Each read pair contributes at
+  most once to a word, even if both mates overlap or the word repeats.
+  A is the set of distinct canonical ACGT k-mers in the candidate assembly.
+  Missing reliable read words (empty R) make recall unavailable.
+* **K-mer precision**: |R ∩ A| / |A|. Empty R or A makes this unavailable.
+  This measures read support, not the probability that a reconstructed
+  base is correct: a true word in a low-depth region can lack support.
+  The count of observed-but-below-threshold assembly words is also reported.
+* **Read-supported continuity (nt)**: break each candidate sequence into
+  runs of reliable k-mers linked by reliable (k+1)-mers in the same read.
+  For each distinct reliable read word, find the longest such contiguous
+  window containing it with no repeated canonical word; use zero for an
+  unreconstructed word. Average these lengths over R. This rewards local
+  continuity and completeness without counting overlapping contigs or
+  exact duplicates multiple times or rewarding repeat padding.
+  It is conservative in genuine repeats and does not establish long-range
+  phasing across locally supported links. It is not N50 or genome length.
+* **Paired-read consistency**: fraction of all sampled original pairs
+  with at least one inward-facing placement on the same candidate contig,
+  within the configured inclusive fragment-length range. Each mate may
+  differ by up to min(seed_blocks, mate_length)-1 substitutions (ambiguous
+  characters count as nonmatches); no gaps, trimming, or soft-clipping.
+  Exhaustive enumeration within that tolerance is guaranteed by partitioning
+  each mate into disjoint seed blocks, at least one of which must match
+  exactly. Alternative compatible placements count only once per pair;
+  the fraction with more than one compatible placement is a separate
+  ambiguity diagnostic. The exact-match variant is reported separately.
+  Unmapped and ambiguous-read pairs remain in the denominator.
+* **Probabilistic likelihood**: mean negative log marginal probability
+  (nats per original pair, lower is better). Conditional on the observed
+  read lengths, first choose a distinct viable contig uniformly, then a
+  fragment uniformly among its allowed insert lengths and start positions,
+  then one of its two DNA orientations uniformly. The quality-dependent
+  substitution emission probability for a called ACGT base is 1-e for
+  a match and e/3 for a mismatch, with e=10^(-Q/10) and Q clamped to
+  [2,60]. An ambiguous expected base emits a uniform ACGT call; ambiguous
+  observed N positions are marginalized (condition on the missing mask).
+  Each read pair also has a fixed noise probability (default .01) with
+  independent uniform called bases. Empty/nonviable assemblies use the
+  pure-noise model. The exact oracle sums over all placements in log space.
+  The scalable seeded score omits fragment placements without at least
+  one exact ACGT seed per mate, but keeps the full model normalizer. Its
+  negative log likelihood is therefore an **upper bound** on the exact
+  model's negative log likelihood, not an exact whole-experiment likelihood.
+  With no seeded placements the noise component still supplies a finite
+  score. This simple model does not learn variant abundance, coverage bias,
+  insert distributions, indels, adapters or PCR duplication. The uniform
+  viable-contig mixture is a deliberate baseline; it must be validated
+  and improved before any qualification use. Exact reverse-complement
+  duplicate contigs are collapsed before scoring.
+
+## Sampling and limits
+
+The default CLI uses deterministic bottom-k SHA-256 sampling of normalized
+original pair IDs, with a fixed domain separator and a record-order tie
+breaker; it scans the entire synchronized input stream once, retaining only
+the sampled pairs in RAM. A prefix sample is explicitly opt-in for rapid
+local experiments and is not equivalent to bottom-k. Both mates always
+remain together. Output includes sampling method, original count when known,
+sample count, exact configuration, algorithm schema, and aggregate counts.
+No read names, sequences, qualities, or individual placements are emitted.
+Input files and large temporary alignment artifacts are never copied.
+
+Budgets are deliberately fail-closed: a unique-window or assembly size
+overflow refuses the evaluation; a likelihood work-budget overflow makes
+the whole corresponding likelihood unavailable (not a partial average).
+Seeded candidate-budget exhaustion also makes tolerant consistency and
+ambiguity unavailable. An empty valid assembly is different from an absent
+assembly file, and an empty reliable read set is different from zero recall.
+
+Example (experimental standalone command):
+```sh
+python3 -m benchmarks.read_metrics_oracle \
+  --assembly contigs.fasta --reads1 R1.fastq.gz --reads2 R2.fastq.gz \
+  --max-pairs 1000
+```
+
+The default parameters (31-mers, Q15, three supporting pairs, 100–600 nt
+inserts, four seed blocks, 1000 sampled pairs) are **not yet a frozen
+production policy**. In particular, long-insert libraries and small
+abundance fractions need calibration. Neither exact nor seeded likelihood
+includes an insert-size distribution or fitted abundance beyond the
+explicit uniform model. Do not silently interpret scores as biological
+truth or compare differently configured evaluations.
+
+The synthetic calibration command uses existing generating sequences as
+positive and damaged controls and reports only aggregate metrics:
+```sh
+python3 -m benchmarks.read_metrics_calibration --max-pairs 500 CASE_DIR ...
+```
+
+## Integration contract
+
+Measure native assembly FASTA and final whole-seed MAX consensus separately;
+retain the distinction between covered (100x) and uncovered (1x) final
+consensus. Never substitute a MiCall unstitched table for native FASTA
+without identifying it as a different stage. Missing source artifacts
+remain unavailable. For publication, bind original mate hashes, stage source
+hash, evaluator implementation/schema/config, and run identity. Use a
+separate immutable sidecar rather than rewriting terminal receipts or
+historical metrics. Only aggregate counts/values enter public snapshots.
+Do not deploy until the provenance and stage selection paths have been
+reviewed and a common sampling/insert policy validated across methods.
+
+## Related methods
+
+* Merqury (Rhie et al., Genome Biology 2020):
+  https://doi.org/10.1186/s13059-020-02134-9
+* REAPR (Hunt et al., Genome Biology 2013):
+  https://doi.org/10.1186/gb-2013-14-5-r47
+* ALE (Clark et al., Bioinformatics 2013):
+  https://doi.org/10.1093/bioinformatics/bts723
+
+These are design precedents, not claims that this prototype implements
+the same statistical estimators or software.

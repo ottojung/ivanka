@@ -404,7 +404,7 @@ def verify_group_bound(bound, table):
                if item.get("pgid") == pgid}
     members.update(tree.descendants(table, pid))
     return {"pid": pid, "pgid": pgid,
-            "rss": tree.rss_bytes(table, members), "members": len(members),
+            "rss": tree.rss_bytes(table, members, anchor_pid=pid), "members": len(members),
             "identity": startup.observation(anchor, table)}
 
 
@@ -545,7 +545,7 @@ def verify_bound(bound, env, table, *, heartbeat_record=None, wall=None,
             raise
         observation = None
     group = tree.members(table, found, tuple(finger))
-    observed = {"pid": found, "rss": tree.rss_bytes(table, group),
+    observed = {"pid": found, "rss": tree.rss_bytes(table, group, anchor_pid=found),
                 "members": len(group), "identity": observation}
     if diagnosis is not None:
         observed["sample_diagnostic"] = diagnosis
@@ -856,6 +856,8 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
         result = "fail_closed"
         if getattr(exc, "sample_diagnostic", None) is not None:
             observations.setdefault("binding_sample", exc.sample_diagnostic)
+        if exc.measurement_detail is not None:
+            observations["measurement_detail"] = exc.measurement_detail
     except Exception as exc:
         # Inspection, journal or fsync failures are not clean observations.
         failure = GuardExceeded("inspection_unavailable")

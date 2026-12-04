@@ -280,20 +280,20 @@ def continuity(contigs, reliable, links, k):
     for seq in contigs:
         run = []
         previous = -2
-        def finish():
+        def finish(run):
             if run:
                 nonredundant_run(run,k,best)
                 run.clear()
         for i, word in windows(seq, k):
             if word not in reliable:
-                finish()
+                finish(run)
                 previous = -2
                 continue
             if i != previous+1 or canonical(seq[i-1:i+k]) not in links:
-                finish()
+                finish(run)
             run.append(word)
             previous = i
-        finish()
+        finish(run)
     return sum(best.values()) / len(reliable) if reliable else None
 
 

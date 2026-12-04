@@ -4,6 +4,7 @@ mod evidence;
 #[cfg(test)]
 mod identity_tests;
 mod placement;
+mod report;
 #[cfg(test)]
 mod tests;
 use super::{encode, Entry, Reads, Statistics, K};
@@ -25,10 +26,12 @@ pub(in super::super) fn append(
             i == primary || (seq.len() >= 500 && stats.coverage[i] * 5 >= (seq.len() - K + 1) * 4)
         })
         .collect::<Vec<_>>();
+    report::eligibility(contigs, stats, &eligible, primary);
     if eligible.iter().filter(|&&yes| yes).count() < 2 {
         return;
     }
     let masks = evidence::masks(contigs, reads, &eligible, Some((primary, &output[0].1)));
+    report::support(&masks, &eligible, primary);
     if !choice::primary_supported(&masks, primary) {
         return;
     }

@@ -134,10 +134,9 @@ const BenchViews = (() => {
     const expand=rows=>rows.flatMap(row=>Array.from({length:Math.min(
       400,row.weight)},()=>row.value));
     const comparison=density.compare(expand(first),expand(second));
-    const title='<h4>'+safe(info.label)+'</h4>';
     const nA=comparison.first.n,nB=comparison.second.n;
     const legend=showCoverage?pairCoverage(run,snapshot,subject,a,b):"";
-    if(!comparison.pooled.n)return '<article class="matrix-plot">'+title+legend+
+    if(!comparison.pooled.n)return '<article class="matrix-plot" aria-label="'+safe(info.label)+'">'+legend+
       '<p class="hint">No recorded values for either assembler.</p></article>';
     const left=64,right=700,top=13,bottom=208;
     const [low,high]=comparison.pooled.range;
@@ -187,12 +186,12 @@ const BenchViews = (() => {
     const ticks=[low,(low+high)/2,high].map(t=>
       '<text x="'+x(t).toFixed(2)+'" y="230" text-anchor="middle">'+
       safe(value(t))+'</text>').join("");
-    const yTicks=[0,peak/2,peak].map(t=>
+    const yTicks=[0,peak].map(t=>
       '<text x="57" y="'+(y(t)+3).toFixed(2)+'" text-anchor="end">'+
       safe(value(t))+'</text>').join("");
     const axes='<text x="12" y="111" text-anchor="middle" transform="rotate(-90 12 111)">Probability density</text>'+
       '<text x="382" y="249" text-anchor="middle">'+safe(info.unit)+'</text>';
-    return '<article class="matrix-plot">'+title+legend+
+    return '<article class="matrix-plot" aria-label="'+safe(info.label)+'">'+legend+
       '<svg viewBox="0 0 735 260" role="img" aria-label="'+
       safe(info.label+', '+label(run,a)+' and '+label(run,b)+' histogram and KDE')+'">'+
       '<line class="distribution-axis" x1="'+left+'" x2="'+right+
@@ -201,9 +200,10 @@ const BenchViews = (() => {
       curve(comparison.first,"series-a")+curve(comparison.second,"series-b")+
       hints+ticks+yTicks+axes+'</svg></article>';
   }
-  function matrixPlots(run,snapshot,subjects,a,b,entries=[]) {
+  function matrixPlots(run,snapshot,subjects,a,b,entries=[],showMetric=false) {
     return '<section class="matrix-distributions" aria-label="Per-metric comparison plots">'+
       subjects.map(s=>'<div class="metric-pair">'+
+        (showMetric||subjects.length>1?'<h4 class="metric-pair-label">'+safe(s.label)+'</h4>':"")+
         pairCoverage(run,snapshot,s,a,b,entries.find(e=>e.key===s.key))+
         plotMetric(run,snapshot,s,a,b,false)+'</div>').join("")+'</section>';
   }

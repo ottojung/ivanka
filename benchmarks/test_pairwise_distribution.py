@@ -86,6 +86,10 @@ assert.ok(html.includes("distribution-kde series-b"));
 assert.ok(!html.includes("Raw metric distributions"));
 assert.ok(!html.includes("certified"));
 assert.ok(!html.includes("psi-contributions"));
+assert.ok(!html.includes("<h4>"));
+assert.equal((html.match(/<text x="57"/g)||[]).length,2);
+assert.ok(views.matrixPlots(run,{},[subject],"a","b",[entry],true)
+  .includes('<h4 class="metric-pair-label">Alignment</h4>'));
 """
         subprocess.run(["node", "-e", script, str(SITE)], check=True)
 

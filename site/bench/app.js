@@ -678,7 +678,7 @@ function drawDominance() {
         '</span></h3>'+BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b,result.entries)+
         (additional.length?'<details class="extra-plots"'+(wasExtraOpen?' open':'')+
           '><summary>Additional distributions ('+additional.length+')</summary>'+
-          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,result.entries)+'</details>':'')+
+          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,result.entries,true)+'</details>':'')+
         '<details class="pair-proof"'+(wasProofOpen?' open':'')+'><summary>Mathematical evidence</summary>'+
         proofMarkup(result,reverse,a,b)+'</details>';
       state.firstTool=a;state.tool=b;

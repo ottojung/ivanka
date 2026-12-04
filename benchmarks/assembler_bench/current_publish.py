@@ -329,6 +329,36 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     return True
 
 
+def archive_registry_options(args, parser):
+    """Keep archive readback pins independent of changing live registries."""
+    registry = (args.verified_archive_read_metrics_registry,
+                args.verified_archive_read_metrics_sha256)
+    original = (args.archive_read_metrics_uncovered_registry,
+                args.archive_read_metrics_uncovered_sha256)
+    extended = (args.archive_read_metrics_extended_registry,
+                args.archive_read_metrics_extended_sha256)
+    for name, pair in (("archive read metrics", registry),
+                       ("archive uncovered", original),
+                       ("archive extended uncovered", extended)):
+        if bool(pair[0]) != bool(pair[1]):
+            parser.error(name + " requires registry and digest")
+    if not registry[0]:
+        if any(original) or any(extended):
+            parser.error("archive uncovered pins require archive read metrics")
+        return None
+    if not args.synthetic_data or not args.synthetic_runner:
+        parser.error("archive read metrics require the current v6 sources")
+    if extended[0] and not args.remap_root:
+        parser.error("archive extended uncovered pins require remap root")
+    # The old CLI implicitly inherited the original uncovered registry.
+    # Retain compatibility, but allow a separately pinned historical readback.
+    if not original[0]:
+        original = (args.verified_uncovered_registry,
+                    args.verified_uncovered_sha256)
+    return dict(uncovered_registry=original[0], uncovered_sha256=original[1],
+                extended_registry=extended[0], extended_sha256=extended[1])
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ("site","synthetic","real","real-data","runner",
@@ -362,9 +392,12 @@ def main():
     parser.add_argument("--verified-archive-read-metrics-sha256")
     # Archive readback may use an older pinned retained-sibling registry than
     # the live uncovered publisher. Keep their configuration independent.
+    parser.add_argument("--archive-read-metrics-uncovered-registry",type=Path)
+    parser.add_argument("--archive-read-metrics-uncovered-sha256")
     parser.add_argument("--archive-read-metrics-extended-registry",type=Path)
     parser.add_argument("--archive-read-metrics-extended-sha256")
     args=parser.parse_args()
+    archive_options=archive_registry_options(args,parser)
     if bool(args.verified_exact_registry) != bool(args.verified_exact_sha256):
         parser.error("provide both verified exact coverage registry and digest")
     coverage = None
@@ -392,11 +425,7 @@ def main():
                                       args.verified_uncovered_sha256,
                                       args.real_data, args.synthetic_data, coverage, extended, weights)
     archive_read_metrics=None
-    if bool(args.verified_archive_read_metrics_registry)!=bool(args.verified_archive_read_metrics_sha256):
-        parser.error("archive read metrics require registry and digest")
-    if args.verified_archive_read_metrics_registry:
-        if not args.synthetic_data or not args.synthetic_runner:
-            parser.error("archive read metrics require the current v6 sources")
+    if archive_options is not None:
         from .read_metrics_core import CoreArchive
         from .read_metrics_archive_publication import Registry
         archive=CoreArchive(real_root=args.real,real_data=args.real_data,
@@ -405,11 +434,7 @@ def main():
             synthetic_runner=args.synthetic_runner,images=args.images,
             attestation=args.attestation,physical_witness=args.physical_witness,
             physical_attestation=args.physical_attestation,
-            uncovered_registry=args.verified_uncovered_registry,
-            uncovered_sha256=args.verified_uncovered_sha256,
-            remap_root=args.remap_root,
-            extended_registry=args.archive_read_metrics_extended_registry,
-            extended_sha256=args.archive_read_metrics_extended_sha256)
+            remap_root=args.remap_root, **archive_options)
         archive_read_metrics=Registry(args.verified_archive_read_metrics_registry,
                                       args.verified_archive_read_metrics_sha256,archive)
     images=json.loads(Path(args.images).read_text())

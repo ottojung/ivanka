@@ -53,6 +53,33 @@ if { [ -n "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" ] && [ -z "$VERIFIED_EXTENDED_
     echo "Incomplete extended uncovered alignment registry configuration" >&2
     exit 3
 fi
+# The archived read metric registry is independently recomputed and
+# digest-pinned. Its historical sibling-readback sources must not follow
+# the live extended registry's rolling pointer.
+VERIFIED_ARCHIVE_READ_METRICS_REGISTRY=${VERIFIED_ARCHIVE_READ_METRICS_REGISTRY:-}
+VERIFIED_ARCHIVE_READ_METRICS_SHA256=${VERIFIED_ARCHIVE_READ_METRICS_SHA256:-}
+ARCHIVE_READ_METRICS_UNCOVERED_REGISTRY=${ARCHIVE_READ_METRICS_UNCOVERED_REGISTRY:-}
+ARCHIVE_READ_METRICS_UNCOVERED_SHA256=${ARCHIVE_READ_METRICS_UNCOVERED_SHA256:-}
+ARCHIVE_READ_METRICS_EXTENDED_REGISTRY=${ARCHIVE_READ_METRICS_EXTENDED_REGISTRY:-}
+ARCHIVE_READ_METRICS_EXTENDED_SHA256=${ARCHIVE_READ_METRICS_EXTENDED_SHA256:-}
+registry_pair() {
+    if { [ -n "$1" ] && [ -z "$2" ]; } || { [ -z "$1" ] && [ -n "$2" ]; }; then
+        echo "Incomplete $3 configuration" >&2
+        exit 3
+    fi
+}
+registry_pair "$VERIFIED_ARCHIVE_READ_METRICS_REGISTRY" "$VERIFIED_ARCHIVE_READ_METRICS_SHA256" "archive read metrics registry"
+registry_pair "$ARCHIVE_READ_METRICS_UNCOVERED_REGISTRY" "$ARCHIVE_READ_METRICS_UNCOVERED_SHA256" "archive uncovered registry"
+registry_pair "$ARCHIVE_READ_METRICS_EXTENDED_REGISTRY" "$ARCHIVE_READ_METRICS_EXTENDED_SHA256" "archive extended registry"
+if [ -z "$VERIFIED_ARCHIVE_READ_METRICS_REGISTRY" ] &&
+   { [ -n "$ARCHIVE_READ_METRICS_UNCOVERED_REGISTRY" ] || [ -n "$ARCHIVE_READ_METRICS_EXTENDED_REGISTRY" ]; }; then
+    echo "Archive sibling registry requires archive read metrics registry" >&2
+    exit 3
+fi
+if [ -n "$ARCHIVE_READ_METRICS_EXTENDED_REGISTRY" ] && [ -z "$REMAP_PUBLICATION_REGISTRY" ]; then
+    echo "Archive extended registry requires canonical remap configuration" >&2
+    exit 3
+fi
 PX_STORAGE_CONF="$PX_ROOT/storage.conf"
 export PX_STORAGE_CONF
 REAL_DATA=/workspace/denovo-example-io-1
@@ -195,6 +222,15 @@ while :; do
     fi
     if [ -n "$VERIFIED_WEIGHT_REGISTRY" ]; then
       set -- "$@" --verified-weight-registry "$VERIFIED_WEIGHT_REGISTRY" --verified-weight-sha256 "$VERIFIED_WEIGHT_SHA256"
+    fi
+    if [ -n "$VERIFIED_ARCHIVE_READ_METRICS_REGISTRY" ]; then
+      set -- "$@" --verified-archive-read-metrics-registry "$VERIFIED_ARCHIVE_READ_METRICS_REGISTRY" --verified-archive-read-metrics-sha256 "$VERIFIED_ARCHIVE_READ_METRICS_SHA256"
+      if [ -n "$ARCHIVE_READ_METRICS_UNCOVERED_REGISTRY" ]; then
+        set -- "$@" --archive-read-metrics-uncovered-registry "$ARCHIVE_READ_METRICS_UNCOVERED_REGISTRY" --archive-read-metrics-uncovered-sha256 "$ARCHIVE_READ_METRICS_UNCOVERED_SHA256"
+      fi
+      if [ -n "$ARCHIVE_READ_METRICS_EXTENDED_REGISTRY" ]; then
+        set -- "$@" --archive-read-metrics-extended-registry "$ARCHIVE_READ_METRICS_EXTENDED_REGISTRY" --archive-read-metrics-extended-sha256 "$ARCHIVE_READ_METRICS_EXTENDED_SHA256"
+      fi
     fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \

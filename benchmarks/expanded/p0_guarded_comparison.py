@@ -71,6 +71,11 @@ def main():
     p.add_argument("--campaign", action="append", default=[], nargs=2)
     p.add_argument("--experiment-campaign", action="append", required=True, nargs=2)
     add_recovery_arguments(p)
+    p.add_argument("--experiment-rss-collateral-incident", nargs=5, default=None,
+                   metavar=("PROPOSAL", "PROPOSAL_SHA256", "SNAPSHOT", "LEASE_SHA256", "WATCHDOG_SHA256"))
+    p.add_argument("--experiment-rss-collateral-reviewer", default=None)
+    p.add_argument("--experiment-rss-collateral-retry", action="append", nargs=2, default=[],
+                   metavar=("BATCH", "RESULTS_SHA256"))
     a = p.parse_args()
     if a.image == a.experiment_image or a.commit == a.experiment_commit:
         p.error("distinct candidate identities required")
@@ -85,6 +90,19 @@ def main():
     incumbent, recovery = recover_readback(incumbent, incumbent_batches, a, p)
     experiment = join(a.baseline, a.baseline_sha256, experiment_batches,
                       a.experiment_image, a.experiment_commit)
+    experiment_recovery = []
+    if any((a.experiment_rss_collateral_incident, a.experiment_rss_collateral_reviewer,
+            a.experiment_rss_collateral_retry)):
+        if not all((a.experiment_rss_collateral_incident, a.experiment_rss_collateral_reviewer,
+                    a.experiment_rss_collateral_retry)):
+            p.error("experimental RSS collateral recovery requires pinned incident, review and retry")
+        from .p0_rss_collateral import recover_reviewed
+        incident, pin, snapshot, lease_sha, watchdog_sha = a.experiment_rss_collateral_incident
+        experiment, experiment_recovery = recover_reviewed(
+            experiment, experiment_batches, a.experiment_image, a.experiment_commit,
+            incident=incident, incident_sha=pin, snapshot=snapshot, lease_sha=lease_sha,
+            watchdog_sha=watchdog_sha, reviewer=a.experiment_rss_collateral_reviewer,
+            retries=a.experiment_rss_collateral_retry)
     registry = WeightRegistry(a.weight_registry, a.weight_registry_sha256)
     report = compare(registry.attach_rows(experiment), registry.attach_rows(incumbent))
     report.update(incumbent_image=a.image, incumbent_commit=a.commit,
@@ -92,7 +110,8 @@ def main():
                   baseline_sha256=a.baseline_sha256,
                   weight_registry_sha256=a.weight_registry_sha256,
                   incumbent_campaign_pins=a.campaign,
-                  experiment_campaign_pins=a.experiment_campaign, **recovery)
+                  experiment_campaign_pins=a.experiment_campaign,
+                  experiment_reviewed_rss_collateral_recoveries=experiment_recovery, **recovery)
     with a.out.open("x") as f:
         json.dump(report, f, indent=2, sort_keys=True)
         f.write("\n")

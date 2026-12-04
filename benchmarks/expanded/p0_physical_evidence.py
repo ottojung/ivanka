@@ -333,6 +333,12 @@ def add_recovery_arguments(parser):
     parser.add_argument("--exited-member-reviewer", default=None)
     parser.add_argument("--exited-member-retry", nargs=2, default=None, metavar=("BATCH", "RESULTS_SHA256"))
 
+    parser.add_argument("--rss-collateral-incident", nargs=5, default=None,
+                        metavar=("PROPOSAL", "PROPOSAL_SHA256", "SNAPSHOT", "LEASE_SHA256", "WATCHDOG_SHA256"))
+    parser.add_argument("--rss-collateral-reviewer", default=None)
+    parser.add_argument("--rss-collateral-retry", action="append", nargs=2, default=[],
+                        metavar=("BATCH", "RESULTS_SHA256"))
+
 
 def recover_readback(rows, batches, args, parser):
     """Revalidate the original and recovered receipts, never infer a retry."""
@@ -371,13 +377,24 @@ def recover_readback(rows, batches, args, parser):
             rows, batches, args.image, args.commit, incident=incident, incident_sha=pin,
             snapshot=snapshot, lease_sha=lease_sha, watchdog_sha=watchdog_sha,
             reviewer=args.exited_member_reviewer, retry=args.exited_member_retry)
+    rss_recovered = []
+    if any((args.rss_collateral_incident, args.rss_collateral_reviewer, args.rss_collateral_retry)):
+        if not all((args.rss_collateral_incident, args.rss_collateral_reviewer, args.rss_collateral_retry)):
+            parser.error("RSS collateral recovery requires pinned incident, review and retry")
+        from .p0_rss_collateral import recover_reviewed
+        incident, pin, snapshot, lease_sha, watchdog_sha = args.rss_collateral_incident
+        rows, rss_recovered = recover_reviewed(
+            rows, batches, args.image, args.commit, incident=incident, incident_sha=pin,
+            snapshot=snapshot, lease_sha=lease_sha, watchdog_sha=watchdog_sha,
+            reviewer=args.rss_collateral_reviewer, retries=args.rss_collateral_retry)
     return rows, dict(identity_failure_retry_proposals=plan,
                       identity_failure_recoveries=recovered,
                       missing_input_retry_proposals=infrastructure,
                       missing_input_recoveries=input_recovered,
                       reviewed_collateral_recoveries=collateral_recovered,
                       reviewed_scratch_loss_recoveries=scratch_recovered,
-                      reviewed_exited_member_recoveries=exited_recovered)
+                      reviewed_exited_member_recoveries=exited_recovered,
+                      reviewed_rss_collateral_recoveries=rss_recovered)
 
 
 def main():

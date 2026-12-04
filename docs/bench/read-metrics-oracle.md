@@ -163,3 +163,50 @@ source-binding adapters; do not claim they were measured by this PX
 collector. The generic standalone FASTA evaluator remains usable for
 scientific experiments with their outputs. The read-metric policy
 and sampling sizes are experimental, not qualification thresholds.
+
+### Initial held-out calibration (2026-12-04)
+
+The initial eight seed-000 synthetic cases exposed false poor pair scores
+on adapter-tail and long-insert libraries. A fixed 12-base adapter-prefix
+trim and widening the candidate-independent insert window to 100–800 nt
+improved truth paired consistency from 0 to .998 on the adapter-tail
+case and from .722 to .996 on the long-insert case (500 sampled pairs).
+
+Held-out evaluation used seed 009 from each of the 29 frozen synthetic
+scenario families, 194–1,000 original pairs per case. Reproduction:
+
+    python3 -m benchmarks.read_metrics_calibration --max-pairs 1000 \
+      "$SYNTHETIC_ROOT"/*-s009
+
+The calibration CLI disables the exhaustive likelihood and uses a
+two-million seeded candidate budget; its other settings match the
+prototype defaults. These are control comparisons, not assembler
+rankings. For each control, the number below is the count of cases
+where the true sequence(s) were strictly preferred:
+
+| Metric | 1% substitutions | 10% deletion | Fragmentation | Omitted variant |
+|---|---:|---:|---:|---:|
+| Seeded NLL upper bound | 29/29 | 29/29 | 27/29 | 8/8 |
+| K-mer recall | 29/29 | 29/29 | 0/29 | 8/8 |
+| K-mer precision | 29/29 | 26/29 | 0/29 | 1/8 |
+| Read-supported continuity | 29/29 | 29/29 | 27/29 | 8/8 |
+| Paired-read consistency | 29/29 | 29/29 | 27/29 | 8/8 |
+
+Exact reverse-complement duplicate addition tied on every metric in
+all 29 cases. Fragmentation tied on both k-mer metrics in all 29.
+Continuity and paired consistency tied in the other two fragmentation
+cases; seeded NLL preferred the fragments in those two cases. Precision
+preferred the omitted-variant assembly in seven of eight comparisons.
+Perfect truth precision ranged from .215 to 1 (median .993), indicating
+that sparse read support must not be mistaken for evidence of an error.
+A complete correct genome can lack local linkage evidence at a coverage
+hole. Do not use any metric alone as proof of correctness.
+
+A receipt-bound pilot of Fermi-lite, synthetic H006, measured 1,000 of
+10,000 original read pairs. Covered and uncovered final stages both
+passed the provenance checks. Native evidence was unavailable, not
+zero. Covered/uncovered recall were .9847/1; continuity 9298.8/9573.3 nt;
+pair consistency .976/.998; seeded NLL 26.009/18.272 nats per pair.
+The independent attachment reproduced all ten values, preserved the
+existing case measurements, and passed the public evidence validator.
+No live publication or scheduler change was made.

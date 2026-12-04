@@ -1,4 +1,4 @@
-"""Read-independent reference-free diagnostic catalogue, by exact output stage."""
+"""Reference-independent original-read diagnostic catalogue, by exact output stage."""
 STAGES = (
     ("native", "Native assembly", "Native assembly FASTA"),
     ("covered", "Covered final", "MiCall whole-seed MAX at 100×"),

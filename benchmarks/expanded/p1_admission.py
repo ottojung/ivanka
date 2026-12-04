@@ -20,6 +20,13 @@ ROSTER = frozenset((
 ))
 SHA = re.compile(r"[0-9a-f]{64}")
 BASES = frozenset("ACGT")
+MIN_LENGTH_NUMERATOR = 9
+MIN_LENGTH_DENOMINATOR = 10
+MIN_LENGTH_FRACTION = MIN_LENGTH_NUMERATOR / MIN_LENGTH_DENOMINATOR
+
+
+def meets_length(length, called):
+    return MIN_LENGTH_DENOMINATOR * called >= MIN_LENGTH_NUMERATOR * length
 
 
 def digest(data):
@@ -30,7 +37,7 @@ def meets(length, called, matches, columns):
     """Exact integer bounds; gaps and unresolved symbols never count as calls."""
     return (all(type(x) is int for x in (length, called, matches, columns))
             and 0 < length and 0 <= matches <= called <= length
-            and columns >= length and 20 * called >= 19 * length
+            and columns >= length and meets_length(length, called)
             and 2 * matches >= columns)
 
 
@@ -59,7 +66,7 @@ def best_witness(truth, sequences):
     if not truth or set(truth) - BASES:
         raise ValueError("admission requires unambiguous generating truth")
     for index, seq in enumerate(sequences):
-        if 20 * sum(c in BASES for c in seq) < 19 * len(truth):
+        if not meets_length(len(truth), sum(c in BASES for c in seq)):
             continue
         seq = "".join(c if c in BASES else "X" for c in seq)
         for orientation, q in (("forward",seq),("reverse",reverse_complement(seq))):

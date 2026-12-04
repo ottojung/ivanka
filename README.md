@@ -60,7 +60,7 @@ admission thresholds; independent cleanup and actual I/O error handling remain.
 The historical 198-case IVA pass and sealed 464-case candidate do not
 establish current qualification. Preserve both original cohorts and their
 measurements; any calibrated synthetic replacements require actual integrated
-witnesses from one of 17 assemblers demonstrating >=95% reconstructed length
+witnesses from one of 17 assemblers demonstrating >=90% reconstructed length
 and >=50% similarity for every generating truth. P1 uses unweighted covered
 alignment with strict all-r Psi against the original six rivals. Main retains the best established
 assembler; no mixed-source cohort claim.

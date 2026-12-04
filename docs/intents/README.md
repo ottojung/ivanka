@@ -9,7 +9,7 @@ P0 numerical pass, then P2 and P3; PX backfills in parallel. Intent 021
 uses weighted covered alignment for P0, unweighted covered alignment for P1,
 and complete seven-assembler RAM rows. Missing evidence is deferred to P3;
 no incomplete row is a victory or a numerical RAM failure. Synthetic admission
-requires a single witness among the 17 assemblers with >=95% reconstructed
+requires a single witness among the 17 assemblers with >=90% reconstructed
 length and >=50% similarity for each generating truth. The Rust-only, default-invocation, enhanced benchmark, public Assembler
 Bench, HXB2-derived synthetic-truth, tool-neutral evaluation, comprehensive diagnostics, soft clipping,
 exact coverage, all-pairs Ψ, fork-only MiCall source, and dedicated per-assembler branch/image

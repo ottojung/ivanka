@@ -1,8 +1,12 @@
 # P1 covered-alignment and synthetic admission implementation plan
 
 Binding policy: [Intent 021](../intents/021-alignment-ram-qualification.md),
-founder correction December 3, 2026. P0 remains current; no P0 alignment
+founder corrections December 3–4, 2026. P0 remains current; no P0 alignment
 floors. This plan is not evidence of an implementation or a phase pass.
+
+The December 4 founder correction reduces admission length from 95% to 90%;
+previously witnessed alignments remain eligible. Re-audit previously unwitnessed
+original cases before scheduling more calibration. Preserve historical receipts.
 
 ## Acceptance predicates
 
@@ -15,7 +19,7 @@ floors. This plan is not evidence of an implementation or a phase pass.
   No worst-rival or individual-truth floor. Missing UM cannot block P1.
 - Synthetic admission: existential over exactly the original seven and ten
   registered PX assemblers, never remap. One assembler must witness both
-  >=95% reconstructed truth length and >=50% nucleotide identity on the same
+  >=90% reconstructed truth length and >=50% nucleotide identity on the same
   covered MAX alignment for each generating truth independently, including
   minority truths; no averaging, cross-assembler pooling, gap padding or
   inferred coverage. See Intent 021 for the exact operational definition.
@@ -45,7 +49,7 @@ floors. This plan is not evidence of an implementation or a phase pass.
    admission witnesses outside the seven-tool qualifying matrix. Fail closed
    for any missing case witness. Update guarded readback, calibration and
    status/report paths; keep P0 and RAM code/results intact.
-5. Regression tests: exact 95%/50% inclusivity; gap/unknown/repeated-fragment
+5. Regression tests: exact 90%/50% inclusivity; gap/unknown/repeated-fragment
    padding fails; one assembler must witness every truth; PX can admit but
    cannot alter Psi/RAM rivals; remap cannot admit; low-abundance truths
    included in admission only; missing UM does not affect P1; no hidden old

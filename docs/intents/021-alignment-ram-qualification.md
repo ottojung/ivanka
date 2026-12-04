@@ -53,12 +53,16 @@ sample. This is a combined covered-score floor, not a worst-rival or
 individual-truth floor. No P0 alignment floor. RAM and missingness rules are
 unchanged; missing UM is irrelevant to P1.
 
-**P1 synthetic admission (separate from Ivanka qualification):** for every
+**P1 synthetic admission (separate from Ivanka qualification; founder correction December 4, 2026):** for every
 synthetic sample there must exist ONE of the 17 assemblers (the original
 seven including Ivanka, plus the ten PX assemblers) with source-attested
 covered integrated output demonstrating both:
-- at least 95% of each generating truth's length is reconstructed;
+- at least 90% of each generating truth's length is reconstructed;
 - at least 50% nucleotide similarity on that same reconstruction.
+
+The previous 95% length threshold is superseded by 90% to avoid excluding
+otherwise reconstructible genomes with collapsed terminal repeats (including
+HIV LTRs). Identity remains 50%; no change to P1 scoring or dominance.
 
 If a sample contains multiple generating sequences, the same assembler
 must meet both thresholds for each sequence separately, not an average
@@ -70,7 +74,7 @@ qualifying dominance or RAM rival.
 
 Operational interpretation: use a truth-global / consensus-semiglobal affine
 alignment (+1 match, -1 mismatch, -2 gap open, -1 gap extension) of a single
-covered final MAX consensus to each truth in either orientation; require at least 95%
+covered final MAX consensus to each truth in either orientation; require at least 90%
 of truth positions to have an aligned called A/C/G/T base, and at least
 50% exact nucleotide identity over the alignment columns (including
 internal indel columns and unresolved bases as nonmatches). Both bounds

@@ -66,7 +66,7 @@ def near_miss(truth, sequences):
                          or (counts["called"], counts["matches"]) >
                          (best_called["called"], best_called["matches"]))):
                 best_called = value
-            if (20 * counts["called"] >= 19 * counts["length"]
+            if (admission.meets_length(counts["length"], counts["called"])
                     and (best_identity is None
                          or counts["matches"] * best_identity["columns"] >
                          best_identity["matches"] * counts["columns"])):

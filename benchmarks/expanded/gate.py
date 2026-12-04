@@ -80,7 +80,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
     canonical = (real_count == 198 and synthetic_seeds == 16
                  and tuple(families) == ACTIVE_FAMILIES)
     from benchmarks.weighted_alignment import METHOD, covered_arm, summarize_candidate
-    from .p1_admission import METHOD as ADMISSION_METHOD
+    from .p1_admission import METHOD as ADMISSION_METHOD, MIN_LENGTH_FRACTION
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
                if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
     report = {"alignment_revision": ("historical_covered" if historical_covered else
@@ -92,7 +92,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
               "families_expected": list(families), "errors": [],
               "comparisons": {}, "per_case": {},
               **({"worst_case_floor": SCORE_FLOOR} if historical_covered else
-                 {"synthetic_admission_method": ADMISSION_METHOD, "synthetic_admission_length": .95,
+                 {"synthetic_admission_method": ADMISSION_METHOD, "synthetic_admission_length": MIN_LENGTH_FRACTION,
                   "synthetic_admission_similarity": .50, "synthetic_alignment_floor": .90}),
               "score_origins": origins,
               "ram_origin": "whole_container_sampled_rss_bytes",

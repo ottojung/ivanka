@@ -95,11 +95,19 @@ class MetricCacheTests(unittest.TestCase):
             w.wait_for_queue(self.cache,original,100)
             sleep.assert_not_called()
         self.assertEqual(w.grouped(self.cache,{self.name}),[])
-        self.assertEqual(w.queue_progress(self.cache,[job]),
+        before=w.queue_progress(self.cache,[job])
+        self.assertEqual({k:v for k,v in before.items() if k!="queue_state_sha256"},
                          dict(queued=1,pending_compute=1,cached_awaiting_publication=0))
         self.cache.put("archive",self.proof)
-        self.assertEqual(w.queue_progress(self.cache,[job]),
+        after=w.queue_progress(self.cache,[job])
+        self.assertEqual({k:v for k,v in after.items() if k!="queue_state_sha256"},
                          dict(queued=1,pending_compute=0,cached_awaiting_publication=1))
+        self.assertNotEqual(before["queue_state_sha256"],after["queue_state_sha256"])
+        self.assertEqual(after,w.queue_progress(self.cache,[job]))
+        other={**job,"token":"different"}
+        with patch.object(self.cache,"needs_measurement",return_value=False):
+            self.assertNotEqual(after["queue_state_sha256"],
+                                w.queue_progress(self.cache,[other])["queue_state_sha256"])
 
     def test_idle_poll_has_bounded_retry_deadline(self):
         self.cache.queue([])

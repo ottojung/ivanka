@@ -520,7 +520,7 @@ function selectedSubjects() {
 }
 function syncSubjectCount() {
   const total=selectedSubjects().length;
-  el("subjectsCount").textContent=total+" additional requirement"+(total===1?"":"s")+" selected";
+  el("subjectsCount").textContent=total+" selected";
 }
 function filterSubjects() {
   const query=el("subjectSearch").value.trim().toLowerCase();
@@ -536,32 +536,59 @@ function filterSubjects() {
   });
   syncSubjectCount();
 }
-function proofDescription(entry) {
-  const observed=entry.observed;
-  const partial=observed&&Number.isFinite(observed.mean_delta)
-    ? "Observed "+entry.paired+" paired cases: "+
-      observed.gains+" gains, "+observed.losses+" losses, "+
-      observed.ties+" ties; mean advantage "+
-      fmt(observed.mean_delta,6)+". " : "";
-  const subset=entry.subset;
-  const subsetText=subset?.proof?
-    "Observed paired-subset strict all-r Ψ: "+
-    (subset.status==="dominates"?"DOMINATES":"DOES NOT DOMINATE")+
-    (subset.proof.kind==="exact-single-observation"?
-      " (exact one-case sign "+subset.proof.sign+"). ":
-      " (Ψ(0) "+fmt(subset.proof.psi0,5)+
-      ", Ψ(1) "+fmt(subset.proof.psi1,5)+
-      ", Ψ(2) "+fmt(subset.proof.psi2,5)+"). "):
-    "No observed-subset proof available. ";
-  if(entry.proof) {
-    const p=entry.proof;
-    return partial+"Independently verified Ψ(0) "+fmt(p.psi0,5)+
-      ", Ψ(1) "+fmt(p.psi1,5)+", Ψ(2) "+fmt(p.psi2,5)+
-      (p.negative_witness_r===undefined?"":"; counterexample r="+
-        fmt(p.negative_witness_r,5));
+function pairProofStatus(entry) {
+  if(!entry?.paired)return "No paired data";
+  const status=["dominates","does-not-dominate","unresolved"].includes(entry.status)?
+    entry.status:entry.subset?.status;
+  return ({dominates:"Yes","does-not-dominate":"No",unresolved:"Undetermined"})[status]||"Undetermined";
+}
+function proofReason(entry) {
+  if(!entry?.paired)return "No comparable measurements.";
+  const proof=entry.proof||entry.subset?.proof;
+  const status=pairProofStatus(entry);
+  if(!proof)return "No all-r result available.";
+  if(proof.kind==="exact-single-observation")
+    return proof.sign>0?"The single difference is positive.":"The single difference is nonpositive.";
+  if(status==="Yes"){
+    if(entry.observed?.losses===0&&entry.observed?.gains>0)
+      return "All differences are nonnegative, with at least one positive.";
+    if(proof.certificate==="normalized_monotone_interval_bounds")
+      return "Interval bounds establish Ψ(r) > 0 for every r ≥ 0.";
+    if(proof.positive_all_nonnegative===true)
+      return "The all-r test establishes Ψ(r) > 0 for every r ≥ 0.";
+    return "Strict positivity for all r ≥ 0.";
   }
-  return partial+subsetText+
-    (entry.reason||"Full-cohort proof unresolved");
+  if(status==="No"){
+    const witness=proof.negative_witness_r;
+    if(Number.isFinite(witness))return "Nonpositive Ψ at r = "+fmt(witness,6)+".";
+    const failed=[0,1,2].find(r=>Number.isFinite(proof["psi"+r])&&proof["psi"+r]<=0);
+    if(failed!==undefined)return "Ψ("+failed+") = "+fmtPsi(proof["psi"+failed])+" ≤ 0.";
+    if(Array.isArray(proof.zeros_nonnegative)&&proof.zeros_nonnegative.length)
+      return "Ψ equals zero at r = "+proof.zeros_nonnegative.slice(0,4).map(r=>fmt(r,6)).join(", ")+".";
+    if(proof.psi_at_positive_infinity==="-inf"||
+       (typeof proof.psi_at_positive_infinity==="number"&&proof.psi_at_positive_infinity<0))
+      return "Ψ is negative for sufficiently large r.";
+    return "The all-r test found a nonpositive value.";
+  }
+  return "The available test does not establish or refute strict positivity.";
+}
+function proofMarkup(result,reverse,a,b) {
+  return '<p class="proof-definition">A dominates B when Ψ(r) &gt; 0 for every real r ≥ 0, using their comparable cases.</p>'+
+    '<div class="proof-metrics">'+result.entries.map((entry,i)=>{
+      const other=reverse.entries[i],statusA=pairProofStatus(entry),statusB=pairProofStatus(other);
+      const row=(tool,status,e,color)=>'<tr><th scope="row" class="'+color+'">'+
+        toolLabelHtml(tool)+'</th><td>'+esc(status)+'</td><td>'+esc(proofReason(e))+'</td></tr>';
+      const moments=[0,1,2].filter(r=>String(r)!==state.psiExponent).map(r=>{
+        const moment=BenchSubjects.moment(entry,r,{run:state.run,snapshot:state.diagnostics,a,b});
+        return '<div><dt>Ψ('+r+')</dt><dd>'+infinityMarkup(esc(fmtPsi(moment.value)))+'</dd></div>';
+      }).join("");
+      return '<section class="proof-metric"><h4>'+esc(entry.label)+'</h4>'+
+        (i?'<p class="subtle">'+(entry.paired||0)+'/'+(entry.expected??"—")+' comparable cases</p>':'')+
+        '<table class="proof-table"><thead><tr><th>Assembler</th><th>Dominates</th><th>Reason</th></tr></thead><tbody>'+
+        row(a,statusA,entry,"assembler-blue")+row(b,statusB,other,"assembler-red")+
+        '</tbody></table>'+(moments?'<div class="proof-moment-row"><span class="subtle">'+toolLabelHtml(a)+' advantage:</span>'+
+        '<dl class="proof-moments" aria-label="Other Ψ values for '+esc(toolLabel(a))+'">'+moments+'</dl></div>':'')+'</section>';
+    }).join("")+'</div>';
 }
 function syncPsiControls(numeric, additional) {
   el("psiExponent").value=state.psiExponent;
@@ -576,6 +603,10 @@ function syncPsiControls(numeric, additional) {
 }
 function drawDominance() {
   const holder=el("dominanceMatrix"), details=el("dominanceDetails");
+  const oldPair=[state.firstTool,state.tool];
+  const oldProofOpen=details.querySelector(".pair-proof")?.open;
+  const oldExtraOpen=details.querySelector(".extra-plots")?.open;
+  const oldRawOpen=details.querySelector(".metric-pair .raw-plots")?.open;
   details.classList.add("is-empty");
   const report=state.run.dominance_matrix||{};
   const additional=selectedSubjects();
@@ -620,7 +651,7 @@ function drawDominance() {
           (winner>0?a+" dominates "+b:winner<0?b+" dominates "+a:
           verdict.label==="NO"?"Row dominance refuted; column dominance not established":
       "Neither direction demonstrated strict dominance on all selected metrics")+
-          " · Row: "+verdict.explanation+" · Column: "+reverse.explanation;
+          " · On available pairs — row: "+verdict.label+"; column: "+reverse.label;
         return '<td class="'+esc(style)+'"><button type="button" data-dominates-a="'+
           esc(a)+'" data-dominates-b="'+esc(b)+'" aria-pressed="'+
           (a===state.firstTool&&b===state.tool)+'" title="'+
@@ -637,45 +668,22 @@ function drawDominance() {
       button.setAttribute("aria-pressed","true");
       const a=button.dataset.dominatesA,b=button.dataset.dominatesB;
       const result=BenchSubjects.evaluate(report,a,b,selected,snapshot,state.run);
-      const verdict=BenchSubjects.observedVerdict(result);
-      const complete=BenchSubjects.verdict(result.status);
-      const reverseVerdict=BenchSubjects.observedVerdict(
-        BenchSubjects.evaluate(report,b,a,selected,snapshot,state.run));
-      const entry=result.entries.find(item=>item.key===chosen.key);
-      const observed=entry?.observed;
-      const comparable=entry?.paired??0, expected=entry?.expected??0;
-      const wins=observed?.gains,losses=observed?.losses,ties=observed?.ties;
-      const outcomes=[wins,ties,losses];
-      const hasCounts=outcomes.every(x=>Number.isFinite(x)&&x>=0)&&
-        wins+ties+losses>0;
-      const total=hasCounts?wins+ties+losses:1;
-      const outcomeBar=hasCounts?'<div class="pair-outcomes">'+
-        '<div class="outcome-track" aria-hidden="true">'+outcomes.map((n,i)=>
-          '<span class="outcome-'+i+'" style="width:'+(100*n/total)+'%"></span>').join("")+
-        '</div><div class="outcome-labels"><span class="assembler-blue">'+wins+
-        ' wins</span><span>'+ties+' ties</span><span class="assembler-red">'+losses+
-        ' wins</span></div></div>':"";
-      const wasProofOpen=state.firstTool===a&&state.tool===b&&details.querySelector(".pair-proof")?.open;
-      const wasExtraOpen=state.firstTool===a&&state.tool===b&&details.querySelector(".extra-plots")?.open;
-      if(state.firstTool!==a||state.tool!==b){el("caseDetails").open=false;state.casePage=0;}
+      const reverse=BenchSubjects.evaluate(report,b,a,selected,snapshot,state.run);
+      const samePair=state.firstTool===a&&state.tool===b;
+      const sameOld=oldPair[0]===a&&oldPair[1]===b;
+      const wasProofOpen=samePair&&(details.querySelector(".pair-proof")?.open??(sameOld&&oldProofOpen));
+      const wasExtraOpen=samePair&&(details.querySelector(".extra-plots")?.open??(sameOld&&oldExtraOpen));
+      const wasRawOpen=samePair&&(details.querySelector(".metric-pair .raw-plots")?.open??(sameOld&&oldRawOpen));
+      if(!samePair){el("caseDetails").open=false;state.casePage=0;}
       details.innerHTML='<h3><span class="assembler-blue">'+toolLabelHtml(a)+
         '</span> <span class="subtle">vs</span> <span class="assembler-red">'+toolLabelHtml(b)+
-        '</span></h3><p class="pair-coverage">'+comparable+'/'+expected+' comparable cases'+
-        (comparable<expected?' · full cohort not certified':'')+'</p>'+outcomeBar+
-        BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b)+
+        '</span></h3>'+BenchViews.matrixPlots(state.run,state.diagnostics,[chosen],a,b,state.psiExponent,result.entries)+
         (additional.length?'<details class="extra-plots"'+(wasExtraOpen?' open':'')+
           '><summary>Additional distributions ('+additional.length+')</summary>'+
-          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b)+'</details>':'')+
+          BenchViews.matrixPlots(state.run,state.diagnostics,additional,a,b,state.psiExponent,result.entries,true)+'</details>':'')+
         '<details class="pair-proof"'+(wasProofOpen?' open':'')+'><summary>Mathematical evidence</summary>'+
-        '<p>Observed paired-subset dominance: <strong>'+esc(verdict.label)+'</strong> — '+
-        esc(verdict.explanation)+' · '+esc(verdict.scope)+
-        '. Full-cohort status: <strong>'+esc(complete.label)+'</strong>.</p>'+
-        (!numeric?'<p>Column evidence: '+esc(reverseVerdict.explanation)+'.</p>':'')+
-        '<div class="criterion-results">'+result.entries.map(item=>
-          '<article><strong>'+esc(item.label)+'</strong>'+
-          '<span>'+esc(item.direction)+" · "+esc(item.status)+
-          " · "+item.paired+"/"+item.expected+" cases</span>"+
-          '<p>'+esc(proofDescription(item))+'</p></article>').join("")+'</div></details>';
+        proofMarkup(result,reverse,a,b)+'</details>';
+      if(wasRawOpen)details.querySelector(".metric-pair .raw-plots").open=true;
       state.firstTool=a;state.tool=b;
       drawTable();syncUrl();
     });

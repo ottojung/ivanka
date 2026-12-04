@@ -435,3 +435,36 @@ footer{margin-top:25px}
   .case-toolbar{justify-content:flex-start}
   .case-pages{justify-content:space-between}
 }
+
+.bench-intro{margin:24px 0 14px}
+.bench-intro h1{font-size:clamp(30px,4vw,42px);letter-spacing:-.045em;margin:0 0 5px;line-height:1.15}
+.bench-intro p{font-size:14px;color:var(--muted);margin:0;max-width:720px}
+.matrix-plot .distribution-bin.series-tie{fill:#64748b;opacity:.9}
+.matrix-plot .tail-marker{stroke:var(--text);stroke-width:1.5;pointer-events:none}
+.plot-note{font-size:12px;color:var(--muted);margin:4px 0 8px}
+.raw-plots{margin-top:8px}
+.raw-plots>summary{font-size:13px;cursor:pointer;color:var(--muted)}
+.metric-pair+.metric-pair{border-top:1px solid var(--border);margin-top:16px;padding-top:12px}
+.proof-definition{font-size:13px;color:var(--muted)}
+.proof-metrics{display:grid;gap:12px;margin-top:12px}
+.proof-metric{border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}
+.proof-metric h4{margin:0 0 8px;font-size:14px}
+.proof-table{min-width:0;width:100%;table-layout:fixed}
+.proof-table th,.proof-table td{padding:8px 9px;vertical-align:top;text-align:left;overflow-wrap:anywhere}
+.proof-table th:first-child{width:24%}
+.proof-table th:nth-child(2){width:20%}
+.proof-table tbody th{background:transparent;font-size:13px}
+.proof-table tbody tr{cursor:default}
+.proof-table tbody tr:hover{background:transparent}
+.proof-table tbody td:nth-child(2){font-weight:650}
+.proof-moments{display:flex;flex-wrap:wrap;gap:14px;margin:12px 0 0}
+.proof-moments div{display:flex;align-items:baseline;gap:6px;font-size:12px}
+.proof-moments dt{color:var(--muted)}
+.proof-moments dd{margin:0;font-variant-numeric:tabular-nums}
+@media(max-width:650px){
+  .sticky-metric-controls{grid-template-columns:minmax(0,1.3fr) auto minmax(0,1fr)}
+  .proof-table th,.proof-table td{padding:6px 5px;font-size:11px}
+}
+.proof-moment-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:12px;margin-top:12px}
+.proof-moment-row>.subtle{font-size:12px}
+.proof-moment-row .proof-moments{margin:0}

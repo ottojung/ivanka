@@ -113,8 +113,9 @@ def validate_frontend(site=SITE):
     if "function cellText(" in js:
         raise ValueError("dominance cells must not replace proof with numeric scores")
     if (any(name not in js for name in
-            ("BenchSubjects.observedVerdict(result)", "esc(verdict.label)",
-             "BenchSubjects.verdict(result.status)",
+            ("BenchSubjects.observedVerdict(result)", "verdict.label",
+             "function pairProofStatus(", "function proofMarkup(",
+             "proofMarkup(result,reverse,a,b)",
              "BenchSubjects.evidence(result)", 'class="dom-verdict"',
              "evidence.description", 'esc(label)')) or
             any(name not in subjects for name in

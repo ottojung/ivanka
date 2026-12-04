@@ -2,7 +2,7 @@ name: Assembler Bench Pages
 
 on:
   push:
-    branches: [main, preview/bench-information-design]
+    branches: [main]
     paths:
       - "site/bench/**"
       - "benchmarks/assembler_bench/**"
@@ -31,30 +31,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
-        if: github.ref == 'refs/heads/preview/bench-information-design'
-        with:
-          ref: main
-          path: production
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       # Production evidence is validated by the signed data-branch publisher.
       # Pages builds source only, independently of data publication.
       - name: Build reproducible project-path static site
-        run: |
-          if [ "${GITHUB_REF}" = refs/heads/preview/bench-information-design ]; then
-            python -m benchmarks.assembler_bench.site_build --output _preview
-            (cd production && python -m benchmarks.assembler_bench.site_build --output ../_site)
-            mv _preview/bench _site/bench-preview
-            test -f _site/bench-preview/index.html
-            test ! -e _site/bench-preview/data
-            for asset in production/site/bench/*; do
-              if [ -f "$asset" ]; then cmp "$asset" "_site/bench/${asset##*/}"; fi
-            done
-          else
-            python -m benchmarks.assembler_bench.site_build --output _site
-          fi
+        run: python -m benchmarks.assembler_bench.site_build --output _site
       - name: Confirm expected project subpath and no Jekyll rewriting
         run: |
           test -f _site/.nojekyll
@@ -70,7 +53,7 @@ jobs:
   deploy:
     name: Publish verified /bench/ on GitHub Pages
     needs: build
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/preview/bench-information-design') && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

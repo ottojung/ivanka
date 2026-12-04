@@ -606,13 +606,13 @@ function proofMarkup(result,reverse,a,b) {
 }
 function syncPsiControls(numeric, additional) {
   el("psiExponent").value=state.psiExponent;
-  el("dominanceLegend").hidden=numeric;
-  el("momentLegend").hidden=!numeric;
+  el("dominanceLegend").hidden=state.mode==="transitive"||numeric;
+  el("momentLegend").hidden=state.mode==="transitive"||!numeric;
   document.querySelectorAll("[data-exponent]").forEach(button=>{
     button.setAttribute("aria-pressed",String(button.dataset.exponent===state.psiExponent));
   });
   el("exponentMode").textContent=additional?
-    "Matrix: all-r on every selected metric.":({all:"Strict dominance",0:"Mean sign",
+    "All-r on every selected metric.":({all:"Strict dominance",0:"Mean sign",
     1:"Mean paired difference",2:"Mean signed squared difference",Infinity:"Eventual sign"})[state.psiExponent];
 }
 function drawDominance() {
@@ -636,7 +636,10 @@ function drawDominance() {
   const r=numeric?Number(state.psiExponent):null;
   const exponentLabel=r===Infinity?"∞":r;
   el("dominanceContext").textContent="";
-  holder.innerHTML='<table class="psi-matrix" style="--matrix-columns:'+matrixTools.length+'"><thead><tr><th>BLUE ↓ / RED →</th>'+
+  const transitive=state.mode==="transitive";
+  holder.hidden=transitive;
+  el("transitivePanel").hidden=!transitive;
+  if(!transitive)holder.innerHTML='<table class="psi-matrix" style="--matrix-columns:'+matrixTools.length+'"><thead><tr><th>BLUE ↓ / RED →</th>'+
     matrixTools.map(tool=>'<th scope="col">'+toolLabelHtml(tool)+'</th>').join("")+
     '</tr></thead><tbody>'+
     matrixTools.map(a=>'<tr><th scope="row">'+toolLabelHtml(a)+'</th>'+
@@ -672,13 +675,37 @@ function drawDominance() {
           esc(a)+' versus '+esc(b)+': '+esc(meaning)+'"><span class="dom-verdict">'+
           infinityMarkup(esc(label))+'</span></button></td>';
       }).join("")+'</tr>').join("")+'</tbody></table>';
+  const graphHolder=el("transitiveGraph"),discardedHolder=el("discardedEdges");
+  if(transitive){
+    const candidates=[];
+    for(const a of state.run.tools)for(const b of state.run.tools){
+      if(a===b)continue;
+      const result=BenchSubjects.evaluate(report,a,b,selected,snapshot,state.run);
+      const entry=result.entries.find(e=>e.key===chosen.key);
+      const moment=numeric?BenchSubjects.moment(entry,r,{run:state.run,snapshot,a,b}):null;
+      const wins=numeric?moment?.value>0:BenchSubjects.winner(BenchSubjects.observedVerdict(result),
+        BenchSubjects.observedVerdict(BenchSubjects.evaluate(report,b,a,selected,snapshot,state.run)))>0;
+      if(wins)candidates.push({from:a,to:b,strength:numeric?moment.value:1,
+        value:numeric?moment.value:null,paired:entry?.paired||0});
+    }
+    const graph=BenchTransitive.order(state.run.tools,candidates);
+    graphHolder.innerHTML=BenchTransitive.markup(graph,toolLabel,fmtPsi,numeric,[state.firstTool,state.tool]);
+    el("transitiveEmpty").hidden=graph.edges.length>0;
+    el("discardedComparisons").hidden=!graph.discarded.length;
+    el("discardedCount").textContent="("+graph.discarded.length+")";
+    discardedHolder.innerHTML=graph.discarded.map(e=>'<button class="discarded-edge" type="button" data-dominates-a="'+esc(e.from)+
+      '" data-dominates-b="'+esc(e.to)+'" aria-pressed="'+(state.firstTool===e.from&&state.tool===e.to)+'">'+
+      toolLabelHtml(e.from)+' → '+toolLabelHtml(e.to)+(numeric?' · '+infinityMarkup(esc(fmtPsi(e.value))):"")+'</button>').join("");
+  }
+  const roots=transitive?[graphHolder,discardedHolder]:[holder];
   details.textContent="";details.hidden=true;
   el("mathematicalEvidence").hidden=true;
   el("proofContent").textContent="";
-  holder.querySelectorAll("button[data-dominates-a]").forEach(button=>{
+  const targets=roots.flatMap(root=>[...root.querySelectorAll("[data-dominates-a]")]);
+  targets.forEach(button=>{
     button.addEventListener("click",()=>{
       details.classList.remove("is-empty");details.hidden=false;
-      holder.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
+      targets.forEach(target=>target.setAttribute("aria-pressed","false"));
       button.setAttribute("aria-pressed","true");
       const a=button.dataset.dominatesA,b=button.dataset.dominatesB;
       const result=BenchSubjects.evaluate(report,a,b,selected,snapshot,state.run);
@@ -698,11 +725,18 @@ function drawDominance() {
       state.firstTool=a;state.tool=b;
       drawTable();syncUrl();
     });
+    if(button.namespaceURI==="http://www.w3.org/2000/svg"){
+      button.addEventListener("keydown",event=>{
+        if(event.key==="Enter"||event.key===" "){event.preventDefault();button.dispatchEvent(new Event("click"));}
+      });
+    }
   });
-  const active=[...holder.querySelectorAll("button[data-dominates-a]")].find(
-    button=>button.dataset.dominatesA===state.firstTool&&button.dataset.dominatesB===state.tool);
-  if(active)active.click();
-  else el("proofDetails").open=false;
+  const active=targets.find(button=>button.dataset.dominatesA===state.firstTool&&button.dataset.dominatesB===state.tool);
+  if(active)active.dispatchEvent(new Event("click"));
+  else {
+    el("proofDetails").open=false;
+    if(transitive){state.firstTool=null;state.tool=null;el("caseDetails").open=false;state.casePage=0;}
+  }
 }
 
 function drawMode() {
@@ -710,7 +744,8 @@ function drawMode() {
   el("totalPanel").hidden=!total;
   el("pairwisePanel").hidden=total;
   el("totalMode").setAttribute("aria-pressed",String(total));
-  el("pairwiseMode").setAttribute("aria-pressed",String(!total));
+  el("pairwiseMode").setAttribute("aria-pressed",String(state.mode==="pairwise"));
+  el("transitiveMode").setAttribute("aria-pressed",String(state.mode==="transitive"));
   el("totalFilter").hidden=!total;
   el("pairwiseFilter").hidden=total;
   if(total){
@@ -785,6 +820,7 @@ function exportCsv() {
 function bind() {
   el("totalMode").addEventListener("click",()=>switchMode("total"));
   el("pairwiseMode").addEventListener("click",()=>switchMode("pairwise"));
+  el("transitiveMode").addEventListener("click",()=>switchMode("transitive"));
   const refreshCases=()=>{state.casePage=0;drawTable();};
   el("measurementFilter").addEventListener("change",refreshCases);
   el("casePrev").addEventListener("click",()=>{state.casePage--;drawTable();});
@@ -882,7 +918,7 @@ async function main() {
       requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score"):requested;
     state.direction=["higher","lower"].includes(params.get("order"))
       ?params.get("order"):preferredDirection(state.metric);
-    state.mode=params.get("mode")==="pairwise"||(!params.has("mode")&&
+    state.mode=params.get("mode")==="transitive"?"transitive":params.get("mode")==="pairwise"||(!params.has("mode")&&
       (params.has("first")||params.has("psi_r")||params.has("psi_metric")))?"pairwise":"total";
     state.totalTool=params.get("assembler");
     state.distributionTool=state.totalTool;

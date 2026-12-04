@@ -480,3 +480,25 @@ footer{margin-top:25px}
 .range-handle:focus-visible{outline:none;stroke:var(--text);stroke-width:2;vector-effect:non-scaling-stroke}
 .range-count{font-size:12px;color:var(--muted);margin:0;text-align:center}
 @media(max-width:650px){.range-control{width:100%}}
+
+/* Transitive order: identical rank spacing, no magnitude-driven geometry. */
+.transitive-graph{overflow:auto;max-width:100%;border:1px solid var(--border);border-radius:9px;background:var(--surface);margin:12px 0}
+.transitive-svg{display:block;margin:0 auto;max-width:none}
+.transitive-node rect{fill:var(--elev);stroke:var(--border);stroke-width:1.5}
+.transitive-node.isolated rect{stroke-dasharray:4 3}
+.transitive-node text{fill:var(--text);font-size:13px;font-weight:600;pointer-events:none}
+.transitive-edge{cursor:pointer;outline:none}
+.transitive-edge-line{fill:none;stroke:var(--muted);stroke-width:1.5}
+#transitiveArrow path{fill:var(--muted)}
+.transitive-hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke}
+.transitive-edge-label{fill:var(--text);stroke:var(--surface);stroke-width:5;paint-order:stroke fill;font-size:12px;pointer-events:none;font-variant-numeric:tabular-nums}
+.transitive-edge:hover .transitive-edge-line,.transitive-edge:focus-visible .transitive-edge-line,.transitive-edge[aria-pressed="true"] .transitive-edge-line{stroke:var(--cyan);stroke-width:3}
+.transitive-edge:hover .transitive-edge-label,.transitive-edge:focus-visible .transitive-edge-label,.transitive-edge[aria-pressed="true"] .transitive-edge-label{fill:var(--cyan)}
+.transitive-method{font-size:12px;color:var(--muted);margin:8px 0}
+.transitive-method summary{cursor:pointer}
+.transitive-method p{max-width:950px;line-height:1.65}
+#discardedEdges{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}
+.discarded-edge{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:6px 9px;cursor:pointer;font-size:12px}
+.discarded-edge[aria-pressed="true"]{border-color:var(--cyan)}
+.mode-switch button{padding-inline:12px}
+@media(max-width:650px){.mode-switch button{padding-inline:8px}}

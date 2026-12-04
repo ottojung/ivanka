@@ -25,7 +25,7 @@ SECRET = re.compile(r"/workspace/|/home/|_R[12]_[0-9]{3}|"
 
 def validate_frontend(site=SITE):
     source = Path(site)
-    required = ("index.html", "style.css", "subjects.js",
+    required = ("index.html", "style.css", "subjects.js", "transitive.js",
                 "metric_descriptions.js", "metric_categories.js", "rankings.js", "distribution.js", "distribution_range.js", "compare_views.js",
                 "overview.js", "app.js", "version_history.js", "branch_data.js")
     if any(not (source / name).is_file() for name in required):
@@ -47,7 +47,8 @@ def validate_frontend(site=SITE):
                  'id="diagnosticExplanation"',
                  'id="singleDirection"', 'id="psiExponent"',
                  'id="exponentControls"', 'id="momentLegend"',
-                 'id="totalMode"', 'id="pairwiseMode"',
+                 'id="totalMode"', 'id="pairwiseMode"', 'id="transitiveMode"',
+                 'src="./transitive.js"', 'id="transitiveGraph"',
                  'id="totalPanel"', 'id="pairwisePanel"',
                  'id="additionalRequirements"', 'id="measurementFilter"',
                  ):

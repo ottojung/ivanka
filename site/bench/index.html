@@ -35,7 +35,7 @@
     </header>
     <main>
       <header class="bench-intro">
-        <p>Genome assembly reconstructs longer DNA sequences from short sequencing reads. This benchmark compares assemblers within MiCall, a viral sequencing analysis pipeline, using clinical samples and simulated viral reads with known source sequences. Explore reconstruction quality, read support, runtime and memory use. Total ranks assemblers by their mean measured values; Pairwise compares their results on shared cases; Transitive derives a consistent order from those comparisons.</p>
+        <p>Genome assembly reconstructs longer DNA sequences from short sequencing reads. This benchmark compares assemblers within MiCall, a viral sequencing analysis pipeline, using clinical samples and simulated viral reads with known source sequences. Explore reconstruction quality, read support, runtime and memory use. Total summarizes the overall order; Pairwise compares assemblers on shared cases.</p>
       </header>
       <section class="run-controls" aria-label="Select a benchmark run">
         <div>
@@ -58,7 +58,6 @@
               <div class="mode-switch" role="group" aria-label="Comparison mode">
                 <button type="button" id="totalMode" aria-pressed="true">Total</button>
                 <button type="button" id="pairwiseMode" aria-pressed="false">Pairwise</button>
-                <button type="button" id="transitiveMode" aria-pressed="false">Transitive</button>
               </div>
             </div>
             <label for="diagnosticMetric">METRIC
@@ -72,20 +71,6 @@
               </select>
             </label>
           </div>
-      <section class="compare" id="totalPanel" aria-label="Total order">
-        <p class="subtle" id="comparisonContext"></p>
-        <div class="plot" id="comparisonChart" aria-live="polite"></div>
-        <section class="distribution-panel" id="distributionPanel"
-                 aria-label="Selected assembler metric distribution" hidden>
-          <div class="distribution-head"><h3 id="distributionTitle"></h3>
-            <button id="distributionClose" type="button" aria-label="Close distribution">Close</button>
-          </div>
-          <p id="distributionSummary" class="subtle"></p>
-          <div id="distributionChart" class="distribution-chart"></div>
-          <div id="exactProfileChart" class="distribution-chart" hidden></div>
-        </section>
-      </section>
-      <section class="dominance" id="pairwisePanel" aria-label="Pairwise signed-power PSI dominance" hidden>
           <div class="psi-view-controls sticky-exponent-controls" id="exponentControls">
             <label for="psiExponent" aria-hidden="true">Ψ(r)
               <select id="psiExponent" hidden aria-label="Ψ exponent or all-exponent dominance">
@@ -105,6 +90,20 @@
             </div>
             <span id="exponentMode" class="subtle" role="status"></span>
           </div>
+      <section class="compare" id="totalPanel" aria-label="Total order">
+        <p class="subtle" id="comparisonContext"></p>
+        <div class="plot" id="comparisonChart" aria-live="polite"></div>
+        <section class="distribution-panel" id="distributionPanel"
+                 aria-label="Selected assembler metric distribution" hidden>
+          <div class="distribution-head"><h3 id="distributionTitle"></h3>
+            <button id="distributionClose" type="button" aria-label="Close distribution">Close</button>
+          </div>
+          <p id="distributionSummary" class="subtle"></p>
+          <div id="distributionChart" class="distribution-chart"></div>
+          <div id="exactProfileChart" class="distribution-chart" hidden></div>
+        </section>
+      </section>
+      <section class="dominance" id="pairwisePanel" aria-label="Pairwise comparison evidence" hidden>
         <details class="subject-panel" id="additionalRequirements">
           <summary>Additional metrics <span id="subjectsCount" role="status">0 selected</span></summary>
           <p class="subtle">Require strict dominance on every selected metric. Adding a metric switches comparisons to all-r verdicts.</p>

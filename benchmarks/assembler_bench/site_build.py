@@ -47,7 +47,7 @@ def validate_frontend(site=SITE):
                  'id="diagnosticExplanation"',
                  'id="singleDirection"', 'id="psiExponent"',
                  'id="exponentControls"', 'id="momentLegend"',
-                 'id="totalMode"', 'id="pairwiseMode"', 'id="transitiveMode"',
+                 'id="totalMode"', 'id="pairwiseMode"',
                  'src="./transitive.js"', 'id="transitiveGraph"',
                  'id="totalPanel"', 'id="pairwisePanel"',
                  'id="additionalRequirements"', 'id="measurementFilter"',

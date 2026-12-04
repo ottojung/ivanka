@@ -45,6 +45,11 @@ const inf=t.order(nodes,[edge("a","b",Infinity),edge("b","a",Infinity)]);
 assert.equal(inf.edges.length,0);
 assert.equal(inf.discarded.length,2);
 assert.ok(!/NaN|undefined/.test(html));
+const list=t.list(result,nodes.map((tool,i)=>({tool,mean:i,observed:12,rank:99})));
+assert.deepEqual(list.map(row=>[row.tool,row.rank,row.mean]),[
+  ["a",1,0],["b",2,1],["d",2,3],["c",3,2],["e",null,4]]);
+assert.deepEqual(t.list(noEvidence,nodes.map(tool=>({tool}))).map(row=>row.rank),
+  [null,null,null,null,null]);
 const positions=t.layout(result.nodes,result.edges);
 for(const e of result.edges)assert.ok(positions.pts.get(e.from).y<positions.pts.get(e.to).y);
 // Numeric magnitudes never affect graph coordinates.

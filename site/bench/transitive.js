@@ -49,10 +49,7 @@ const BenchTransitive=(()=>{
     return {nodes:[...nodes],edges,retained,discarded};
   }
 
-  /* Uniform rank separation and node spacing, independent of edge weight.
-   * Barycentric sweeps reduce crossings. Longer rank-spanning links can
-   * occur in a non-graded poset. Keep disconnected vertices visible. */
-  function layout(nodes,edges) {
+  function layers(nodes,edges) {
     const out=adjacency(nodes,edges),inc=new Map(nodes.map(n=>[n,[]]));
     for(const e of edges)inc.get(e.to).push(e.from);
     const degree=new Map(nodes.map(n=>[n,inc.get(n).length]));
@@ -66,6 +63,22 @@ const BenchTransitive=(()=>{
       }
     }
     if(queue.length!==nodes.length)throw new Error("Transitive graph contains a cycle");
+    return {out,inc,rank};
+  }
+  // Same level does not mean equal performance, and different levels need
+  // not be comparable. Give isolated vertices no ordinal rank.
+  function list(graph,rows) {
+    const {out,inc,rank}=layers(graph.nodes,graph.edges);
+    const level=row=>out.get(row.tool).length||inc.get(row.tool).length?rank.get(row.tool)+1:null;
+    return rows.map(row=>({...row,rank:level(row)})).sort((a,b)=>
+      (a.rank??Infinity)-(b.rank??Infinity)||a.tool.localeCompare(b.tool));
+  }
+
+  /* Uniform rank separation and node spacing, independent of edge weight.
+   * Barycentric sweeps reduce crossings. Longer rank-spanning links can
+   * occur in a non-graded poset. Keep disconnected vertices visible. */
+  function layout(nodes,edges) {
+    const {out,inc,rank}=layers(nodes,edges);
     const connected=nodes.filter(n=>out.get(n).length||inc.get(n).length);
     const isolated=nodes.filter(n=>!out.get(n).length&&!inc.get(n).length);
     const levels=[];
@@ -128,6 +141,6 @@ const BenchTransitive=(()=>{
       '" width="'+width+'" height="'+height+'"><defs><marker id="transitiveArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z"/></marker></defs>'+
       arrows+vertices+'</svg>';
   }
-  return {order,reduce,reachable,adjacency,layout,markup};
+  return {order,reduce,reachable,adjacency,layers,list,layout,markup};
 })();
 if(typeof module!=="undefined")module.exports=BenchTransitive;

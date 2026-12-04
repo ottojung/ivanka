@@ -60,8 +60,14 @@ function primarySubject() {
 function caseExponent() {
   return state.psiExponent==="all"?"all":Number(state.psiExponent);
 }
+function isTotalList() {
+  return state.mode==="total"&&["0","1","2"].includes(state.psiExponent);
+}
+function isTotalGraph() {
+  return state.mode==="total"&&!isTotalList();
+}
 function caseRows() {
-  if(state.mode==="total")return state.totalTool?
+  if(isTotalList())return state.totalTool?
     BenchRanks.cases(state.run,state.diagnostics,state.metric,state.totalTool):[];
   if(!state.firstTool||!state.tool)return [];
   return BenchRanks.pairs(state.run,state.diagnostics,state.metric,
@@ -70,7 +76,7 @@ function caseRows() {
 }
 function currentRows() {
   const query=el("search").value.trim().toLowerCase();
-  const total=state.mode==="total";
+  const total=isTotalList();
   const outcome=el(total?"measurementFilter":"outcomeFilter").value;
   const rows=caseRows().filter(row=>{
     if(!row.id.toLowerCase().includes(query) &&
@@ -180,20 +186,43 @@ function drawOverview() {
   el("benchmarkStatus").hidden=false;
 }
 
+function comparisonGraph(selected,numeric,r) {
+  const report=state.run.dominance_matrix||{};
+  const snapshot=state.diagnostics?.run_id===state.run.id?state.diagnostics:null;
+  const chosen=selected[0],candidates=[];
+  for(const a of state.run.tools)for(const b of state.run.tools){
+    if(a===b)continue;
+    const result=BenchSubjects.evaluate(report,a,b,selected,snapshot,state.run);
+    const entry=result.entries.find(e=>e.key===chosen.key);
+    const moment=numeric?BenchSubjects.moment(entry,r,{run:state.run,snapshot,a,b}):null;
+    const wins=numeric?moment?.value>0:BenchSubjects.winner(BenchSubjects.observedVerdict(result),
+      BenchSubjects.observedVerdict(BenchSubjects.evaluate(report,b,a,selected,snapshot,state.run)))>0;
+    if(wins)candidates.push({from:a,to:b,strength:numeric?moment.value:1,
+      value:numeric?moment.value:null,paired:entry?.paired||0});
+  }
+  return BenchTransitive.order(state.run.tools,candidates);
+}
 function drawCompare() {
   const info=metricInfo();
-  const ranking=BenchRanks.summary(state.run,state.diagnostics,
-    state.metric,state.direction);
+  const means=BenchRanks.summary(state.run,state.diagnostics,state.metric,state.direction);
+  const paired=state.psiExponent!=="1";
+  const graph=paired?comparisonGraph([primarySubject()],true,Number(state.psiExponent)):null;
+  const ranking=paired?BenchTransitive.list(graph,means):means;
   const valid=ranking.filter(x=>x.mean!==null);
   const cap=Math.max(Number.MIN_VALUE,...valid.map(x=>Math.abs(x.mean)));
-  el("comparisonContext").textContent="Mean ("+info.unit+")";
+  el("comparisonContext").textContent=paired?
+    "Mean ("+info.unit+") · ordered by Ψ("+state.psiExponent+")":
+    "Mean ("+info.unit+")";
+  el("comparisonContext").title=paired?
+    "Rank numbers are levels in the retained comparison graph. Equal levels do not imply equal performance; different levels need not be comparable. Unconnected assemblers have no rank. Bars show untransformed means.":"";
+
   el("comparisonChart").innerHTML=ranking.map(row=>{
     const incomplete=BenchOverview.coverage(state.run,row.tool,row.observed);
     const geometry=BenchRanks.barGeometry(row.mean,cap);
     return '<button type="button" class="bar-line rank-trigger" data-tool="'+
     esc(row.tool)+'" aria-pressed="'+(row.tool===state.totalTool)+'" aria-label="Show '+esc(toolLabel(row.tool))+
     ' '+esc(info.label)+' distribution">'+
-    '<span class="bar-name">'+row.rank+'. '+
+    '<span class="bar-name">'+(row.rank??'—')+'. '+
     toolLabelHtml(row.tool)+'</span>'+
     '<span class="bar-track"><span class="bar-fill '+
     (row.tool===state.totalTool?"":"other")+'" style="left:'+
@@ -342,7 +371,7 @@ function drawDiagnostics() {
 }
 
 function drawTable() {
-  const rows=currentRows(),total=state.mode==="total";
+  const rows=currentRows(),total=isTotalList();
   const info=metricInfo(),r=caseExponent();
   const exponent=r===Infinity?"∞":r==="all"?"All":String(r);
   const suffix=info?.unit==="seconds"?" s":"";
@@ -391,7 +420,7 @@ function drawTable() {
 function showDetail(row) {
   if(!row)return;
   const dialog=el("sampleDialog"),detail=row.detail;
-  const a=state.mode==="total"?state.totalTool:state.firstTool,b=state.mode==="total"?null:state.tool;
+  const a=isTotalList()?state.totalTool:state.firstTool,b=isTotalList()?null:state.tool;
   el("sampleDialogTitle").textContent=row.id+" · All recorded metrics";
   const failures=Array.isArray(detail?.failures)?detail.failures:Object.keys(detail?.failures||{}).filter(key=>detail.failures[key]>0);
   const provenance=detail?.family?" · Family: "+detail.family:"";
@@ -511,11 +540,11 @@ function drawSubjectControls() {
   ).join("");
   el("dominanceSubjects").querySelectorAll("input[type=checkbox]").forEach(node=>
     node.addEventListener("change",()=>{
-      drawDominance();drawTable();syncSubjectCount();syncUrl();
+      drawMode();syncSubjectCount();syncUrl();
     }));
   el("dominanceSubjects").querySelectorAll("select").forEach(node=>
     node.addEventListener("change",()=>{
-      drawDominance();drawTable();syncUrl();
+      drawMode();syncUrl();
     }));
   filterSubjects();
 }
@@ -606,8 +635,8 @@ function proofMarkup(result,reverse,a,b) {
 }
 function syncPsiControls(numeric, additional) {
   el("psiExponent").value=state.psiExponent;
-  el("dominanceLegend").hidden=state.mode==="transitive"||numeric;
-  el("momentLegend").hidden=state.mode==="transitive"||!numeric;
+  el("dominanceLegend").hidden=state.mode!=="pairwise"||numeric;
+  el("momentLegend").hidden=state.mode!=="pairwise"||!numeric;
   document.querySelectorAll("[data-exponent]").forEach(button=>{
     button.setAttribute("aria-pressed",String(button.dataset.exponent===state.psiExponent));
   });
@@ -636,7 +665,7 @@ function drawDominance() {
   const r=numeric?Number(state.psiExponent):null;
   const exponentLabel=r===Infinity?"∞":r;
   el("dominanceContext").textContent="";
-  const transitive=state.mode==="transitive";
+  const transitive=isTotalGraph();
   holder.hidden=transitive;
   el("transitivePanel").hidden=!transitive;
   if(!transitive)holder.innerHTML='<table class="psi-matrix" style="--matrix-columns:'+matrixTools.length+'"><thead><tr><th>BLUE ↓ / RED →</th>'+
@@ -677,18 +706,7 @@ function drawDominance() {
       }).join("")+'</tr>').join("")+'</tbody></table>';
   const graphHolder=el("transitiveGraph"),discardedHolder=el("discardedEdges");
   if(transitive){
-    const candidates=[];
-    for(const a of state.run.tools)for(const b of state.run.tools){
-      if(a===b)continue;
-      const result=BenchSubjects.evaluate(report,a,b,selected,snapshot,state.run);
-      const entry=result.entries.find(e=>e.key===chosen.key);
-      const moment=numeric?BenchSubjects.moment(entry,r,{run:state.run,snapshot,a,b}):null;
-      const wins=numeric?moment?.value>0:BenchSubjects.winner(BenchSubjects.observedVerdict(result),
-        BenchSubjects.observedVerdict(BenchSubjects.evaluate(report,b,a,selected,snapshot,state.run)))>0;
-      if(wins)candidates.push({from:a,to:b,strength:numeric?moment.value:1,
-        value:numeric?moment.value:null,paired:entry?.paired||0});
-    }
-    const graph=BenchTransitive.order(state.run.tools,candidates);
+    const graph=comparisonGraph(selected,numeric,r);
     graphHolder.innerHTML=BenchTransitive.markup(graph,toolLabel,fmtPsi,numeric,[state.firstTool,state.tool]);
     el("transitiveEmpty").hidden=graph.edges.length>0;
     el("discardedComparisons").hidden=!graph.discarded.length;
@@ -740,15 +758,15 @@ function drawDominance() {
 }
 
 function drawMode() {
-  const total=state.mode==="total";
-  el("totalPanel").hidden=!total;
-  el("pairwisePanel").hidden=total;
-  el("totalMode").setAttribute("aria-pressed",String(total));
+  const list=isTotalList();
+  el("totalPanel").hidden=!list;
+  el("pairwisePanel").hidden=list;
+  el("totalMode").setAttribute("aria-pressed",String(state.mode==="total"));
   el("pairwiseMode").setAttribute("aria-pressed",String(state.mode==="pairwise"));
-  el("transitiveMode").setAttribute("aria-pressed",String(state.mode==="transitive"));
-  el("totalFilter").hidden=!total;
-  el("pairwiseFilter").hidden=total;
-  if(total){
+  el("totalFilter").hidden=!list;
+  el("pairwiseFilter").hidden=list;
+  if(list){
+    syncPsiControls(true,0);
     el("mathematicalEvidence").hidden=true;
     el("proofDetails").open=false;
     drawCompare();
@@ -795,7 +813,7 @@ function render() {
    published run or separate file, are ordinary roster members in that cohort. */
 
 function exportCsv() {
-  const info=metricInfo(),r=caseExponent(),total=state.mode==="total";
+  const info=metricInfo(),r=caseExponent(),total=isTotalList();
   if(total?!state.totalTool:!state.firstTool||!state.tool)return;
   const header=total?["alias",state.totalTool+"_"+state.metric,"metric_unit"]:
     ["alias",state.firstTool+"_"+state.metric,state.tool+"_"+state.metric,
@@ -820,7 +838,6 @@ function exportCsv() {
 function bind() {
   el("totalMode").addEventListener("click",()=>switchMode("total"));
   el("pairwiseMode").addEventListener("click",()=>switchMode("pairwise"));
-  el("transitiveMode").addEventListener("click",()=>switchMode("transitive"));
   const refreshCases=()=>{state.casePage=0;drawTable();};
   el("measurementFilter").addEventListener("change",refreshCases);
   el("casePrev").addEventListener("click",()=>{state.casePage--;drawTable();});
@@ -858,19 +875,25 @@ function bind() {
     render();
   });
   el("psiExponent").addEventListener("change",()=>{
+    const wasList=isTotalList();
     state.psiExponent=el("psiExponent").value;
-    drawDominance();drawTable();syncUrl();
+    if(wasList!==isTotalList()){
+      el("caseDetails").open=false;el("proofDetails").open=false;state.casePage=0;
+      state.sort="id";state.reverse=false;
+      el("sampleDialog").close();
+    }
+    drawMode();syncUrl();
   });
   el("subjectSearch").addEventListener("input",filterSubjects);
   el("selectSubjects").addEventListener("click",()=>{
     el("dominanceSubjects").querySelectorAll("input[type=checkbox]")
       .forEach(node=>{if(!node.disabled)node.checked=true;});
-    drawDominance();drawTable();syncSubjectCount();syncUrl();
+    drawMode();syncSubjectCount();syncUrl();
   });
   el("clearSubjects").addEventListener("click",()=>{
     el("dominanceSubjects").querySelectorAll("input[type=checkbox]")
       .forEach(node=>{node.checked=false;});
-    drawDominance();drawTable();syncSubjectCount();syncUrl();
+    drawMode();syncSubjectCount();syncUrl();
   });
   el("outcomeFilter").addEventListener("change",refreshCases);
   el("search").addEventListener("input",()=>{refreshCases();syncUrl();});
@@ -918,7 +941,7 @@ async function main() {
       requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score"):requested;
     state.direction=["higher","lower"].includes(params.get("order"))
       ?params.get("order"):preferredDirection(state.metric);
-    state.mode=params.get("mode")==="transitive"?"transitive":params.get("mode")==="pairwise"||(!params.has("mode")&&
+    state.mode=params.get("mode")==="pairwise"||(!params.has("mode")&&
       (params.has("first")||params.has("psi_r")||params.has("psi_metric")))?"pairwise":"total";
     state.totalTool=params.get("assembler");
     state.distributionTool=state.totalTool;

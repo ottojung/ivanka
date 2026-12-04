@@ -500,5 +500,3 @@ footer{margin-top:25px}
 #discardedEdges{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}
 .discarded-edge{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:6px 9px;cursor:pointer;font-size:12px}
 .discarded-edge[aria-pressed="true"]{border-color:var(--cyan)}
-.mode-switch button{padding-inline:12px}
-@media(max-width:650px){.mode-switch button{padding-inline:8px}}

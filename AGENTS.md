@@ -127,6 +127,10 @@ Alpha.8 is the signed December 4 numerical P0 source checkpoint
 (`dab46923ab98aa92f664d9d79a45008d959af43e`), with the same assembler
 source as the exact measured PR807 candidate. Advance P1 while preserving
 the P0 checkpoint; the tag is not a production release.
+The current development champion incorporates PR #845 (exact measured source
+`0c623dd657388d657a13bf440580f1e513ecce60`). See the
+[promotion evidence and limitations](docs/bench/p1-development-champion-20261204.md).
+This is not a second P0 gate evaluation or a P1 pass.
 Review stale stacked PRs and close or supersede only proven incorporated or
 abandoned proposals, preserving their branches, provenance and negative results.
 

@@ -156,3 +156,36 @@ class ExitedMemberTests(unittest.TestCase):
                     self.assertIsNone(r["rss"])
                     self.assertTrue(r["structural_unavailable"])
                     self.assertEqual(r["rss_reread"],"identity_changed")
+
+    def test_successful_receipt_counts_only_complete_verified_rereads(self):
+        a=record(100)
+        bound=startup.bind(CID,100,a)
+        good={100:a,101:record(101,rss=2048,rss_reread="positive_same_identity"),
+              102:record(102,rss=None,state="Z",exit_proven=True),
+              200:record(200,pid_ns=999,ppid=1,rss_reread="positive_same_identity")}
+        good2={**good,101:record(101,rss=2048)}
+        tables=iter([good,good2])
+        states=iter([True,True,False])
+        result=watch.watch_bound(bound,limit=10000,wall_seconds=10,running=lambda:next(states),
+                  snapshot=lambda:next(tables),measure=lambda:None,stop=lambda _:PROOF,
+                  sleep=lambda _:None,strict_proof=True)
+        self.assertEqual(result["rss_reread_observations"],{
+            "complete_tree_samples":2,
+            "tree_samples_with_positive_reread":1,
+            "positive_reread_member_observations":1,
+            "max_reread_members_in_one_sample":1})
+        self.assertEqual(result["peak_rss"],3072)
+
+        incomplete={**good,103:record(103,rss=None)}
+        tables=iter([good,incomplete])
+        def fail_exit():
+            raise GuardExceeded("identity_lost")
+        with self.assertRaises(GuardExceeded) as caught:
+            watch.watch_bound(bound,limit=10000,wall_seconds=10,running=lambda:True,
+                  snapshot=lambda:next(tables),measure=lambda:None,stop=lambda _:PROOF,
+                  sleep=lambda _:None,strict_proof=True,attest_exit=fail_exit)
+        self.assertEqual(caught.exception.guard_result["rss_reread_observations"],{
+            "complete_tree_samples":1,
+            "tree_samples_with_positive_reread":1,
+            "positive_reread_member_observations":1,
+            "max_reread_members_in_one_sample":1})

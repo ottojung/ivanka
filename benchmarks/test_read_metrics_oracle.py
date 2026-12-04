@@ -7,7 +7,8 @@ from pathlib import Path
 from dataclasses import replace
 
 from benchmarks.read_metrics_oracle import (Config, evaluate, rc, fragment_count, pair_nll,
-                                            seeded_pair_stats, nonredundant_run, bounded_fasta)
+                                            seeded_pair_stats, nonredundant_run, bounded_fasta,
+                                            original_pair_sample, trim_adapter, ADAPTERS)
 
 
 class ReadMetricsOracleTests(unittest.TestCase):
@@ -173,6 +174,43 @@ class ReadMetricsOracleTests(unittest.TestCase):
         x = self.score([g],pairs,cfg)
         y = self.score([g*5],pairs,cfg)
         self.assertEqual(x["read_supported_continuity_nt"],y["read_supported_continuity_nt"])
+
+    def test_candidate_independent_adapter_trimming(self):
+        tail = ADAPTERS[0][:18]
+        read = ("CGTACGTA"+tail, "I"*26)
+        self.assertEqual(trim_adapter(read,12), ("CGTACGTA","I"*8))
+        self.assertEqual(trim_adapter(read,0),read)
+        interior = ("C"+tail+"TTTT", "I"*23)
+        self.assertEqual(trim_adapter(interior,12),interior)
+        cfg = replace(self.cfg, adapter_trim_min=12)
+        pairs = [((a+tail,aq+"I"*18),(b+tail,bq+"I"*18))
+                 for (a,aq),(b,bq) in self.pairs]
+        observed = evaluate([self.genome],pairs,cfg)
+        self.assertEqual(observed["values"],self.score([self.genome]))
+        self.assertEqual(observed["counts"]["adapter_trimmed_mates"],2*len(pairs))
+
+    def test_bottom_k_original_pairs(self):
+        with TemporaryDirectory() as tmp:
+            a,b = Path(tmp)/"R1.fastq",Path(tmp)/"R2.fastq"
+            def write(path,mate,reverse=False):
+                ids = list(range(20))
+                if reverse:
+                    ids.reverse()
+                path.write_text("".join(
+                    f"@id{i}/{mate}\n{self.genome[i:i+10]}\n+\nIIIIIIIIII\n"
+                    for i in ids))
+            write(a,1)
+            write(b,2)
+            sampled,total = original_pair_sample(a,b,5)
+            self.assertEqual(total,20)
+            self.assertEqual(len(sampled),5)
+            self.assertEqual(original_pair_sample(a,b,5),(sampled,20))
+            write(a,1,True)
+            write(b,2,True)
+            self.assertEqual(original_pair_sample(a,b,5),(sampled,20))
+            write(b,2)
+            with self.assertRaises(ValueError):
+                original_pair_sample(a,b,5)
 
     def test_pair_geometry_rejects_improper_inserts(self):
         cfg = replace(self.cfg, insert_min=60,insert_max=60)

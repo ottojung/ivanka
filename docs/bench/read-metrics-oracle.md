@@ -87,10 +87,10 @@ python3 -m benchmarks.read_metrics_oracle \
   --max-pairs 1000
 ```
 
-The default parameters (31-mers, Q15, three supporting pairs, 100–600 nt
-inserts, four seed blocks, 1000 sampled pairs) are **not yet a frozen
+The default parameters (31-mers, Q15, three supporting pairs, 100–800 nt
+inserts, four seed blocks, 1000 sampled pairs, exact terminal adapter trim of at least 12 nt) are **not yet a frozen
 production policy**. In particular, long-insert libraries and small
-abundance fractions need calibration. Neither exact nor seeded likelihood
+abundance fractions need calibration. Adapter trimming uses only fixed standard Illumina adapter prefixes at the read end, never the candidate or truth; it is not a general adapter aligner. Neither exact nor seeded likelihood
 includes an insert-size distribution or fitted abundance beyond the
 explicit uniform model. Do not silently interpret scores as biological
 truth or compare differently configured evaluations.
@@ -125,3 +125,41 @@ reviewed and a common sampling/insert policy validated across methods.
 
 These are design precedents, not claims that this prototype implements
 the same statistical estimators or software.
+
+### Receipt-bound collection and staged publication
+
+For a completed indexed PX receipt, the explicit collector checks the
+original R1/R2 hashes, successful receipt, exact covered consensus hash
+and execution seal before scoring. Native FASTA is used only when listed
+in a verified native-output manifest; uncovered MAX requires a verified
+terminal seal. Legacy missing/unsealed stages remain unavailable. Both
+mates, the receipt, stage files, seal, and evaluator code are checked
+again after computation. Do not run this command on an active arm.
+
+    PYTHONPATH=.:benchmarks python3 -m benchmarks.assembler_bench.read_metrics_sidecar \
+      --root PX_ROOT --receipt-id RECEIPT_ID \
+      --reads1 ORIGINAL_R1 --reads2 ORIGINAL_R2 --out NEW_SIDECAR_JSON
+
+The private sidecar is separate from the benchmark root and cannot
+overwrite an existing sidecar. It includes the exact configuration,
+sample count, code hashes and receipt/stage hashes, but no sequences,
+read identifiers, or input paths.
+
+An explicit optional --read-metrics-manifest on
+benchmarks.assembler_bench.px_cohort_ingest accepts a private JSON array
+of objects with receipt_id, sidecar, reads1, reads2. It independently
+recomputes the sidecar at the standard default configuration and only
+adds the five diagnostic measurements per stage to an existing
+identity-matching successful PX case. A changed result is rejected,
+not overwritten. The website catalogue labels each stage separately and
+offers the direction, units, denominator and limitations. The existing
+public snapshot validator checks joined diagnostic/proof consistency.
+No qualification rule or live scheduling policy changes.
+
+This is deliberately opt-in: first validate the entire staged site,
+then obtain review and deployment authorization. The canonical seven
+and remap have other receipt formats and still require their own
+source-binding adapters; do not claim they were measured by this PX
+collector. The generic standalone FASTA evaluator remains usable for
+scientific experiments with their outputs. The read-metric policy
+and sampling sizes are experimental, not qualification thresholds.

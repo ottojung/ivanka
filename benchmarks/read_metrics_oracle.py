@@ -17,7 +17,10 @@ from benchmarks.snv_q15_fastq import iter_original_pairs
 
 DNA = frozenset("ACGT")
 COMPLEMENT = str.maketrans("ACGTN", "TGCAN")
-AMBIGUOUS = str.maketrans({c: "N" for c in "RYSWKMBDHV"})
+AMBIGUOUS = str.maketrans({c: "N" for c in "RYSWKMBDHVX-"})
+# Standard Illumina adapter sequences, independent of candidate or truth.
+ADAPTERS = ("AGATCGGAAGAGCACACGTCTGAACTCCAGTCA",
+            "AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT")
 
 
 def rc(seq):
@@ -48,12 +51,13 @@ class Config:
     min_q: int = 15
     min_pairs: int = 3
     insert_min: int = 100
-    insert_max: int = 600
+    insert_max: int = 800
     noise: float = .01
     max_pairs: int = 1000
     max_unique_windows: int = 500000
     max_assembly_bases: int = 1000000
     likelihood_base_budget: int = 2000000
+    adapter_trim_min: int = 12
     seed_blocks: int = 4
     seeded_candidate_budget: int = 1000000
 
@@ -63,6 +67,7 @@ class Config:
                 and 0 < self.noise < 1 and self.max_pairs >= 1
                 and self.max_unique_windows >= 1 and self.max_assembly_bases >= 1
                 and self.likelihood_base_budget >= 0 and self.seed_blocks >= 1
+                and (self.adapter_trim_min == 0 or self.adapter_trim_min >= 12)
                 and self.seeded_candidate_budget >= 0):
             raise ValueError("invalid read metric configuration")
 
@@ -297,6 +302,21 @@ def continuity(contigs, reliable, links, k):
     return sum(best.values()) / len(reliable) if reliable else None
 
 
+def trim_adapter(read, minimum):
+    """Trim a terminal exact prefix of a fixed technical adapter.
+
+    No internal matching, candidate-dependent clipping, or fuzzy trimming.
+    Return the original read when no qualifying tail exists.
+    """
+    seq,qual = read
+    if minimum:
+        for length in range(min(len(seq)-1,max(map(len,ADAPTERS))),minimum-1,-1):
+            tail = seq[-length:]
+            if any(adapter.startswith(tail) for adapter in ADAPTERS):
+                return seq[:-length],qual[:-length]
+    return read
+
+
 def evaluate(contigs, pairs, cfg=Config()):
     """Pairs yield ((sequence, ASCII Phred+33), (sequence, ASCII Phred+33))."""
     seqs = []
@@ -313,7 +333,7 @@ def evaluate(contigs, pairs, cfg=Config()):
     unique = sorted(set(seqs))
     oriented = sorted(set(unique) | {rc(s) for s in unique})
     kcounts, lcounts = Counter(), Counter()
-    n = consistent = tolerant = ambiguous = 0
+    n = consistent = tolerant = ambiguous = trimmed_mates = 0
     work = 0
     nll = 0.
     likelihood_available = True
@@ -328,6 +348,9 @@ def evaluate(contigs, pairs, cfg=Config()):
                     not 33 <= ord(q) <= 126 for q in qual):
                 raise ValueError("invalid paired read")
         n += 1
+        ltrim, rtrim = trim_adapter(left,cfg.adapter_trim_min), trim_adapter(right,cfg.adapter_trim_min)
+        trimmed_mates += (ltrim != left) + (rtrim != right)
+        left, right = ltrim, rtrim
         for width, counter in ((cfg.k,kcounts),(cfg.k+1,lcounts)):
             words = {word for seq,qual in (left,right)
                      for _,word in windows(seq,width,qual,cfg.min_q)}
@@ -357,7 +380,7 @@ def evaluate(contigs, pairs, cfg=Config()):
     return {
         "schema": "read-metrics-oracle-v1",
         "config": asdict(cfg),
-        "counts": {"pairs":n,"compatible_pairs":consistent,
+        "counts": {"pairs":n,"compatible_pairs":consistent,"adapter_trimmed_mates":trimmed_mates,
                    "reliable_kmers":len(reliable),"assembly_kmers":len(assembly),
                    "shared_kmers":common,"reliable_links":len(links),
                    "assembly_kmers_observed_below_threshold":len((assembly & set(kcounts)) - reliable),

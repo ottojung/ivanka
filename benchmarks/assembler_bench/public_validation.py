@@ -81,6 +81,8 @@ def check_evidence(evidence):
             check_version(version)
             old_images.add(previous)
         for case in item.get("cases", []):
+            from .read_metrics_publication import validate as validate_read_metrics
+            validate_read_metrics(case, item["id"])
             from . import px_distinct_pilot_failure as distinct
             distinct.validate(case, item.get("pilot", {}).get("pilot_receipt_sha256"))
             if "failed_attempt_kernel" in case:
@@ -168,6 +170,8 @@ def check_joined_measurements(run, evidence):
             if (correction is None and "input_sha256" in case and
                     item.get("input_sha256") != case["input_sha256"]):
                 raise ValueError("joined source pair hash mismatch")
+            if item.get("read_metrics_evidence") != case.get("read_metrics_evidence"):
+                raise ValueError("joined read metric evidence differs")
             if item.get("failed_attempt_kernel") != case.get("failed_attempt_kernel"):
                 raise ValueError("joined failed-attempt kernel observation differs")
             from .px_distinct_pilot_failure import KEY

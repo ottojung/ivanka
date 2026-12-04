@@ -835,7 +835,28 @@ function exportCsv() {
   URL.revokeObjectURL(href);
 }
 
+// Native dialog backdrops retarget pointer events to the dialog itself.
+// Check coordinates too, so clicking internal padding is not dismissal.
+function bindBackdropDismiss(dialog) {
+  const outside=event=>{
+    const rect=dialog.getBoundingClientRect();
+    return event.target===dialog&&(event.clientX<rect.left||event.clientX>=rect.right||
+      event.clientY<rect.top||event.clientY>=rect.bottom);
+  };
+  let startedOutside=false;
+  dialog.addEventListener("pointerdown",event=>{startedOutside=outside(event);});
+  dialog.addEventListener("pointercancel",()=>{startedOutside=false;});
+  dialog.addEventListener("click",event=>{
+    if(startedOutside&&outside(event)&&dialog.open)dialog.close();
+    startedOutside=false;
+  });
+  dialog.addEventListener("close",()=>{startedOutside=false;});
+}
+
 function bind() {
+  document.querySelectorAll("dialog").forEach(bindBackdropDismiss);
+  el("psiInfoButton").addEventListener("click",()=>el("psiInfoDialog").showModal());
+  el("psiInfoClose").addEventListener("click",()=>el("psiInfoDialog").close());
   el("totalMode").addEventListener("click",()=>switchMode("total"));
   el("pairwiseMode").addEventListener("click",()=>switchMode("pairwise"));
   const refreshCases=()=>{state.casePage=0;drawTable();};

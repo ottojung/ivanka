@@ -89,6 +89,7 @@
               <button type="button" data-exponent="Infinity" title="Eventual sign, not the literal limit">∞</button>
             </div>
             <span id="exponentMode" class="subtle" role="status"></span>
+            <button type="button" class="outline-button metric-info-button" id="psiInfoButton" aria-label="About the Ψ function" title="About Ψ">ⓘ</button>
           </div>
       <section class="compare" id="totalPanel" aria-label="Assembler order">
         <p class="subtle" id="comparisonContext"></p>
@@ -132,6 +133,27 @@
         <aside id="dominanceDetails" class="detail-panel" aria-live="polite"></aside>
       </section>
       <dialog id="metricInfoDialog" aria-label="Metric definition"><div class="metric-dialog-head"><button class="outline-button" id="metricInfoClose" type="button">Close</button></div><div class="metric-explanation" id="diagnosticExplanation" role="region" aria-live="polite"></div></dialog>
+      <dialog id="psiInfoDialog" class="info-dialog" aria-labelledby="psiInfoTitle">
+        <header class="info-dialog-head"><h2 id="psiInfoTitle">The Ψ function</h2><button class="outline-button" id="psiInfoClose" type="button">Close</button></header>
+        <p>Ψ (Psi) summarizes how two assemblers compare on the same cases. A single average can hide whether an assembler wins frequently by a little or rarely by a lot. Changing the exponent <i>r</i> lets us examine both frequency and magnitude of advantages.</p>
+        <h3>Definition</h3>
+        <p>For each of the <i>n</i> comparable cases, let <i>p</i><sub>i</sub> be the signed metric difference, positive when assembler A performs better than B under the selected direction. For a higher-is-better metric this is A − B; for a lower-is-better metric it is B − A. Metric-specific paired differences follow the selected metric's definition.</p>
+        <div class="psi-formula" aria-label="Psi of r equals one over n times the sum from i equals one to n of sign of p i times absolute p i to the power r, for r greater than or equal to zero">
+          <span>Ψ(r) =</span><span class="psi-fraction"><span>1</span><span>n</span></span><span class="psi-sum">∑<sup>n</sup><sub>i=1</sub></span><span>sign(p<sub>i</sub>) |p<sub>i</sub>|<sup>r</sup>,</span><span>r ≥ 0</span>
+        </div>
+        <p>Positive Ψ favors A, negative Ψ favors B, and zero indicates a balance at that exponent. Tied cases contribute zero, including at r = 0. Cases without both measurements are excluded.</p>
+        <h3>Choosing an exponent</h3>
+        <dl class="psi-help-definitions">
+          <dt>0</dt><dd>Mean sign: the fraction of wins minus the fraction of losses, regardless of magnitude.</dd>
+          <dt>1</dt><dd>Mean signed difference: the average paired advantage in the metric's original units.</dd>
+          <dt>2</dt><dd>Mean signed squared difference: larger advantages and disadvantages receive more weight.</dd>
+          <dt>∞</dt><dd>Eventual sign: for sufficiently large r, the largest absolute differences that do not cancel determine the winner. The ±∞ symbols indicate this sign, not a literal numerical limit.</dd>
+          <dt>All</dt><dd>Strict dominance: Ψ(r) is positive for every real r ≥ 0. This requires mathematical evidence, not just checking a few exponents.</dd>
+        </dl>
+        <h3>Why it matters</h3>
+        <p>Suppose A wins by 1 on two cases but loses by 3 on another. Ψ(0) = 1/3 favors A, whereas Ψ(1) = −1/3 and Ψ(2) = −7/3 favor B. Neither strictly dominates the other. The function makes this trade-off explicit.</p>
+        <p>Pairwise displays these comparisons directly. Order shows the individual metric means at r = 1, transitive comparison ranks at r = 0 and 2, and partial-order graphs for All and ∞. Pairwise comparisons may use different sets of available cases; an inferred ordering is not a proof of superiority on unmeasured cases.</p>
+      </dialog>
       <section class="samples" aria-label="Individual results" hidden>
         <details id="caseDetails"><summary>Cases <span id="caseSummaryCount"></span></summary>
         <div class="case-toolbar"><button class="outline-button" id="exportCsv" type="button">Export filtered CSV</button></div>

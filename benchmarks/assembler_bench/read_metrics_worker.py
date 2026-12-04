@@ -8,6 +8,7 @@ from collections import defaultdict
 import json
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+import signal
 import time
 
 from . import read_metrics_core as core
@@ -150,9 +151,9 @@ QUEUE_POLL_SECONDS = 10
 RETRY_SECONDS = 300
 
 
-def wait_for_queue(cache,revision,retry_at):
-    """Wake on a queue replacement without retrying unavailable arms early."""
-    while cache.queue_revision()==revision:
+def wait_for_queue(cache,revision,retry_at,stopping=lambda:False):
+    """Wake on a new queue or shutdown without retrying unavailable arms early."""
+    while not stopping() and cache.queue_revision()==revision:
         remaining=retry_at-time.monotonic()
         if remaining<=0:
             return
@@ -165,7 +166,8 @@ def queue_progress(cache,jobs):
                 cached_awaiting_publication=len(jobs)-pending)
 
 
-def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False,limit=None,versions_dir=None):
+def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False,limit=None,
+        versions_dir=None,stopping=lambda:False):
     require(1<=workers<=4,"read metric workers must be bounded")
     require(bool(sibling_path)==bool(sibling_pin),"sibling registry requires path and digest")
     cache=Cache(cache_root)
@@ -177,7 +179,7 @@ def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False
     completed=0
     with ProcessPoolExecutor(max_workers=workers,initializer=initialize,
             initargs=(options,cache.root,px_root,sibling_path,sibling_pin,versions_dir)) as pool:
-        while True:
+        while not stopping():
             if time.monotonic()>=retry_at:
                 attempted.clear()
                 retry_at=time.monotonic()+RETRY_SECONDS
@@ -189,8 +191,10 @@ def run(options,cache_root,px_root,sibling_path,sibling_pin,workers,*,once=False
                       json.dumps(queue_progress(cache,cache.jobs()),sort_keys=True),flush=True)
                 if once:
                     return
-                wait_for_queue(cache,revision,retry_at)
+                wait_for_queue(cache,revision,retry_at,stopping)
                 continue
+            if stopping():
+                break
             batch=groups[:workers]
             if limit is not None:
                 batch=batch[:limit-completed]
@@ -234,7 +238,19 @@ def main():
         keys=("cache","px_root","sibling_registry","sibling_sha256","workers","once","limit")
         cache,root,sibling,pin,workers,once,limit=(a.pop(k) for k in keys)
         versions=a.pop("registry_versions")
-        run(a,cache,root,sibling,pin,workers,once=once,limit=limit,versions_dir=versions)
+        # s6 sends SIGTERM to the supervisor process, not its pool children.
+        # Finish current computations and exit the pool context to release
+        # every inherited descriptor, including the external flock.
+        stopping=False
+        def stop(_signum,_frame):
+            nonlocal stopping
+            stopping=True
+        previous=signal.signal(signal.SIGTERM,stop)
+        try:
+            run(a,cache,root,sibling,pin,workers,once=once,limit=limit,
+                versions_dir=versions,stopping=lambda:stopping)
+        finally:
+            signal.signal(signal.SIGTERM,previous)
 
 
 if __name__=="__main__":

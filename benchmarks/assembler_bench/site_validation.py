@@ -36,15 +36,17 @@ def check_mapping_snapshot(site, report):
     # the exact old catalogue or the full new one, never partial old metrics.
     catalog_keys = set(snapshot.get("metric_catalog", {}))
     from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS, REVISION
-    uncovered_keys = set(CATALOG) - set(WEIGHT_DIAGNOSTICS)
+    from .metric_catalog_read import catalog as read_catalog
+    previous_full = set(CATALOG) - set(read_catalog())
+    uncovered_keys = previous_full - set(WEIGHT_DIAGNOSTICS)
     previous_keys = uncovered_keys - set(DIAGNOSTICS)
     legacy_keys = previous_keys - set(kernel_catalog())
     if run and run.get("weighted_alignment_revision"):
-        allowed_catalogs = (set(CATALOG),)
+        allowed_catalogs = (previous_full, set(CATALOG))
     elif run and run.get("alignment_revision") == REVISION:
-        allowed_catalogs = (uncovered_keys, set(CATALOG))
+        allowed_catalogs = (uncovered_keys, previous_full, set(CATALOG))
     else:
-        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, set(CATALOG))
+        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, previous_full, set(CATALOG))
     if (snapshot.get("schema") != DIAGNOSTIC_SCHEMA
             or run is None
             or run.get("hxb2_truth_verified") is not True

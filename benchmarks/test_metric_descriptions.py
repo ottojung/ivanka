@@ -6,12 +6,17 @@ import subprocess
 import unittest
 
 from benchmarks.assembler_bench.current_mapping import catalog
+from benchmarks.assembler_bench.public_vocabulary import find_tokens
 
 SITE = Path(__file__).resolve().parents[1] / "site" / "bench"
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
 class MetricDescriptionsTests(unittest.TestCase):
+    def test_catalog_uses_neutral_public_vocabulary(self):
+        self.assertEqual(find_tokens(json.dumps(catalog())), [])
+        self.assertEqual(find_tokens((SITE / "metric_descriptions.js").read_text()), [])
+
     def test_complete_display_catalog_and_consistent_views(self):
         script = """
 const assert = require('node:assert/strict');

@@ -81,6 +81,8 @@ def check_evidence(evidence):
             check_version(version)
             old_images.add(previous)
         for case in item.get("cases", []):
+            from .read_metrics_publication import validate as validate_read_metrics
+            validate_read_metrics(case, item["id"])
             from . import px_distinct_pilot_failure as distinct
             distinct.validate(case, item.get("pilot", {}).get("pilot_receipt_sha256"))
             if "failed_attempt_kernel" in case:
@@ -125,6 +127,10 @@ def check_joined_measurements(run, evidence):
         if (run.get("cohort") == "combined" and isinstance(alias, str)
                 and alias.startswith(("R-R", "S-H"))):
             source_alias = alias[2:]
+        for tool, item in sample.get("measurement_evidence", {}).items():
+            if item.get("read_metrics_evidence") is not None:
+                if tool not in sample.get("score", {}) or (tool, source_alias) not in cases:
+                    raise ValueError("joined read metric lacks an attested case")
         for tool in sample.get("score", {}):
             key = (tool, source_alias)
             case = cases.get(key)
@@ -168,14 +174,19 @@ def check_joined_measurements(run, evidence):
             if (correction is None and "input_sha256" in case and
                     item.get("input_sha256") != case["input_sha256"]):
                 raise ValueError("joined source pair hash mismatch")
+            if item.get("read_metrics_evidence") != case.get("read_metrics_evidence"):
+                raise ValueError("joined read metric evidence differs")
             if item.get("failed_attempt_kernel") != case.get("failed_attempt_kernel"):
                 raise ValueError("joined failed-attempt kernel observation differs")
             from .px_distinct_pilot_failure import KEY
             if item.get(KEY) != case.get(KEY):
                 raise ValueError("joined distinct pilot failure differs")
+            from .read_metrics_archive_publication import KEY as ARCHIVE_KEY, METRICS as READ_KEYS
+            archive_proof = sample.get(ARCHIVE_KEY, {}).get(tool)
             if ("diagnostics" in case and case["diagnostics"] and
                     {k: v for k, v in sample.get("diagnostics", {}).get(tool, {}).items()
-                     if not migrated or k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS} != case["diagnostics"]):
+                     if (archive_proof is None or k not in READ_KEYS)
+                     and (not migrated or k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS)} != case["diagnostics"]):
                 raise ValueError("joined diagnostic metrics differ")
             if ("peak_ram_observed_mib" in case and
                     item.get("peak_ram_observed_mib") !=
@@ -298,6 +309,8 @@ def check_public_site(site):
         raise ValueError("unsupported public result schema")
     assert_clean_object(report)
     check_evidence(evidence)
+    from .read_metrics_archive_publication import validate_report as validate_archive_read_metrics
+    validate_archive_read_metrics(report)
     joined = {}
     declared = {item["id"]: item for item in evidence["assemblers"]}
     for run in report["runs"]:

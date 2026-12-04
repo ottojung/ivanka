@@ -171,6 +171,19 @@ def monotone(prior,current, *, migrate_alignment=False):
                     for key, value in original.items():
                         if key.startswith("exact_coverage_") and published.get(key) != value:
                             raise ValueError("previously verified exact coverage metric changed")
+                from .read_metrics_archive_publication import KEY as ARCHIVE_KEY
+                from .read_metrics_publication import KEY as PX_READ_KEY, METRICS as READ_KEYS
+                prior_read = row.get(ARCHIVE_KEY, {}).get(tool)
+                new_read = newer.get(ARCHIVE_KEY, {}).get(tool)
+                prior_px = row.get("measurement_evidence", {}).get(tool, {}).get(PX_READ_KEY)
+                new_px = newer.get("measurement_evidence", {}).get(tool, {}).get(PX_READ_KEY)
+                if prior_read is not None or prior_px is not None:
+                    if ((prior_read is not None and new_read != prior_read)
+                            or (prior_px is not None and new_px != prior_px)
+                            or any(row.get("diagnostics", {}).get(tool, {}).get(k)
+                                   != newer.get("diagnostics", {}).get(tool, {}).get(k)
+                                   for k in READ_KEYS)):
+                        raise ValueError("previously verified read metric changed or disappeared")
                 old_seconds = row.get("seconds", {}).get(tool)
                 if old_seconds is not None and newer.get("seconds", {}).get(
                         tool) != old_seconds:
@@ -198,7 +211,7 @@ def monotone(prior,current, *, migrate_alignment=False):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None):
     site=Path(site)
     if uncovered is not None:
         coverage = uncovered
@@ -254,6 +267,8 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             px_images=px_images)
     if uncovered is not None:
         generated = uncovered.migrate(generated, evidence=evidence)
+    if archive_read_metrics is not None:
+        archive_read_metrics.apply(generated)
     from . import run_storage
     old=run_storage.read(site)
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
@@ -314,6 +329,36 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     return True
 
 
+def archive_registry_options(args, parser):
+    """Keep archive readback pins independent of changing live registries."""
+    registry = (args.verified_archive_read_metrics_registry,
+                args.verified_archive_read_metrics_sha256)
+    original = (args.archive_read_metrics_uncovered_registry,
+                args.archive_read_metrics_uncovered_sha256)
+    extended = (args.archive_read_metrics_extended_registry,
+                args.archive_read_metrics_extended_sha256)
+    for name, pair in (("archive read metrics", registry),
+                       ("archive uncovered", original),
+                       ("archive extended uncovered", extended)):
+        if bool(pair[0]) != bool(pair[1]):
+            parser.error(name + " requires registry and digest")
+    if not registry[0]:
+        if any(original) or any(extended):
+            parser.error("archive uncovered pins require archive read metrics")
+        return None
+    if not args.synthetic_data or not args.synthetic_runner:
+        parser.error("archive read metrics require the current v6 sources")
+    if extended[0] and not args.remap_root:
+        parser.error("archive extended uncovered pins require remap root")
+    # The old CLI implicitly inherited the original uncovered registry.
+    # Retain compatibility, but allow a separately pinned historical readback.
+    if not original[0]:
+        original = (args.verified_uncovered_registry,
+                    args.verified_uncovered_sha256)
+    return dict(uncovered_registry=original[0], uncovered_sha256=original[1],
+                extended_registry=extended[0], extended_sha256=extended[1])
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ("site","synthetic","real","real-data","runner",
@@ -343,7 +388,16 @@ def main():
     parser.add_argument("--extended-uncovered-root", type=Path)
     parser.add_argument("--verified-weight-registry", type=Path)
     parser.add_argument("--verified-weight-sha256")
+    parser.add_argument("--verified-archive-read-metrics-registry",type=Path)
+    parser.add_argument("--verified-archive-read-metrics-sha256")
+    # Archive readback may use an older pinned retained-sibling registry than
+    # the live uncovered publisher. Keep their configuration independent.
+    parser.add_argument("--archive-read-metrics-uncovered-registry",type=Path)
+    parser.add_argument("--archive-read-metrics-uncovered-sha256")
+    parser.add_argument("--archive-read-metrics-extended-registry",type=Path)
+    parser.add_argument("--archive-read-metrics-extended-sha256")
     args=parser.parse_args()
+    archive_options=archive_registry_options(args,parser)
     if bool(args.verified_exact_registry) != bool(args.verified_exact_sha256):
         parser.error("provide both verified exact coverage registry and digest")
     coverage = None
@@ -370,6 +424,19 @@ def main():
         uncovered = UncoveredRegistry(args.verified_uncovered_registry,
                                       args.verified_uncovered_sha256,
                                       args.real_data, args.synthetic_data, coverage, extended, weights)
+    archive_read_metrics=None
+    if archive_options is not None:
+        from .read_metrics_core import CoreArchive
+        from .read_metrics_archive_publication import Registry
+        archive=CoreArchive(real_root=args.real,real_data=args.real_data,
+            real_runner=args.runner,retries=args.real_retries,
+            synthetic_root=args.synthetic,synthetic_data=args.synthetic_data,
+            synthetic_runner=args.synthetic_runner,images=args.images,
+            attestation=args.attestation,physical_witness=args.physical_witness,
+            physical_attestation=args.physical_attestation,
+            remap_root=args.remap_root, **archive_options)
+        archive_read_metrics=Registry(args.verified_archive_read_metrics_registry,
+                                      args.verified_archive_read_metrics_sha256,archive)
     images=json.loads(Path(args.images).read_text())
     px_images=None
     if args.px_identity_inventory:
@@ -383,7 +450,8 @@ def main():
            resources=args.resources,real_retries=args.real_retries,
            synthetic_data=args.synthetic_data,
            synthetic_runner=args.synthetic_runner,px_images=px_images,
-           remap_root=args.remap_root,remap_registry=args.remap_registry,coverage=coverage,uncovered=uncovered)
+           remap_root=args.remap_root,remap_registry=args.remap_registry,coverage=coverage,uncovered=uncovered,
+           archive_read_metrics=archive_read_metrics)
 
 
 if __name__=="__main__":

@@ -4,6 +4,7 @@ Preference describes a *conventional* direction, not biological certainty.
 Users must choose a direction when constructing diagnostic dominance tests.
 """
 from .metric_catalog_exact import explanations as exact_explanations
+from .metric_catalog_read import explanations as read_explanations
 from .metric_catalog_kernel import explanations as kernel_explanations
 from .metric_catalog_micall import explanations as micall_explanations
 from .metric_catalog_micall import stage
@@ -167,3 +168,5 @@ INFO.update({
     "low_coverage_acgt_bases": ("Unfiltered A/C/G/T count minus 100×-filtered A/C/G/T count. Includes masked or trimmed calls, not ambiguous symbols or X.", "Paired whole-seed MAX reports; not an independent read-depth measurement.", "Final MiCall coverage", "lower"),
     "low_coverage_acgt_fraction": ("Fraction of unambiguous unfiltered calls suppressed by the 100× cutoff.", "Suppressed calls / unfiltered A/C/G/T calls; unavailable for zero denominator.", "Final MiCall coverage", "lower"),
 })
+
+INFO.update(read_explanations())

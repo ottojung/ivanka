@@ -794,7 +794,7 @@ def _corrected_pilot_collision(report, item, case):
 
 
 def ingest(report, evidence, root, real_data, registry_path=None,
-           handoff_dir=None):
+           handoff_dir=None, read_metrics_manifest=None):
     """Return updated evidence and report with genuine cohort receipts joined."""
     if evidence.get("schema") != EVIDENCE_SCHEMA:
         raise ValueError("unsupported assembler evidence schema")
@@ -892,6 +892,31 @@ def ingest(report, evidence, root, real_data, registry_path=None,
         if not reconcile_case(cases, case, root, receipt, assembler=assemblers[tool]):
             continue
         added.append((tool, case["cohort"], case["canonical_alias"]))
+    if read_metrics_manifest is not None:
+        from .read_metrics_publication import attach
+        entries = _load(read_metrics_manifest)
+        if not isinstance(entries,list):
+            raise ValueError("read metrics manifest must be an array")
+        seen = set()
+        for entry in entries:
+            if set(entry) != {"receipt_id","sidecar","reads1","reads2"}:
+                raise ValueError("invalid read metrics manifest entry")
+            name = entry["receipt_id"]
+            if name in seen or name not in receipts:
+                raise ValueError("duplicate or unknown read metric receipt")
+            seen.add(name)
+            receipt = receipts[name]
+            tool = receipt["tool_id"]
+            if tool not in assemblers:
+                raise ValueError("read metrics tool absent from evidence")
+            bound = _canonical_alias(receipt,real_data,bindings,synthetic_bindings)
+            cases = [case for case in assemblers[tool].get("cases",[])
+                     if (case.get("cohort"),case.get("canonical_alias")) == bound]
+            if len(cases) != 1:
+                raise ValueError("read metrics require one existing published case")
+            if attach(cases[0],tool,_load(entry["sidecar"]),root,name,
+                      entry["reads1"],entry["reads2"]):
+                added.append((tool,*bound))
     bindings.verify_unchanged()
     synthetic_bindings.verify_unchanged()
     assert_clean_object(result)
@@ -943,7 +968,7 @@ def _replace_changed_json(source, destination):
 
 
 def publish(site, root, real_data, registry_path=None, handoff_dir=None,
-            identity_evidence=None):
+            identity_evidence=None, read_metrics_manifest=None):
     """Atomically update evidence and runs.json after full-site validation."""
     from .site_build import validate_public_site
     from . import run_storage
@@ -951,7 +976,8 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
     evidence = _load(site / "data/assembler-evidence.json")
     report = run_storage.read(site)
     updated, merged, added, joined = ingest(
-        report, evidence, root, real_data, registry_path, handoff_dir)
+        report, evidence, root, real_data, registry_path, handoff_dir,
+        read_metrics_manifest)
     validate_publication(merged, updated)
     if merged != report or updated != evidence:
         merged["published_at"] = datetime.now(timezone.utc).isoformat()
@@ -970,7 +996,7 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
                        separators=(",", ":")) + "\n")
         run_storage.write_bytes(staged, (
             json.dumps(merged, sort_keys=True, separators=(",", ":")) + "\n").encode())
-        assets = ["assembler-evidence.json"]
+        assets = ["assembler-evidence.json", "mapping-diagnostics.json"]
         if identity_evidence:
             if not registry_path:
                 raise ValueError("identity import needs the pinned registry")
@@ -995,6 +1021,7 @@ def main():
     parser.add_argument("--handoff-dir", type=Path)
     parser.add_argument("--identity-preflight", type=Path)
     parser.add_argument("--identity-receipts", type=Path)
+    parser.add_argument("--read-metrics-manifest", type=Path)
     args = parser.parse_args()
     identity = None
     if args.identity_preflight or args.identity_receipts:
@@ -1005,7 +1032,8 @@ def main():
         identity = {"preflight": args.identity_preflight,
                     "receipts": args.identity_receipts}
     _, _, added = publish(args.site, args.root, args.real_data,
-                          args.registry, args.handoff_dir, identity)
+                          args.registry, args.handoff_dir, identity,
+                          args.read_metrics_manifest)
     print("PX_COHORT_INGESTED", len(added), added)
 
 

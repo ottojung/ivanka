@@ -53,43 +53,50 @@
       </section>
       <p class="load-error" id="loadError" role="alert" hidden></p>
       <div class="metric-workspace" id="metricWorkspace">
-          <div class="single-metric-controls sticky-metric-controls" id="metricControls">
-            <div class="mode-control"><span class="meta-label">VIEW</span>
-              <div class="mode-switch" role="group" aria-label="Comparison mode">
-                <button type="button" id="totalMode" aria-pressed="true">Order</button>
-                <button type="button" id="pairwiseMode" aria-pressed="false">Pairwise</button>
+          <div class="selector-stack" id="metricControls">
+            <section class="selector-region metric-region" aria-labelledby="metricLabel">
+              <label id="metricLabel" for="diagnosticMetric">METRIC</label>
+              <div class="metric-choice">
+                <select id="diagnosticMetric" aria-label="Select any single metric"></select>
+                <button id="metricInfoButton" class="outline-button metric-info-button" type="button" aria-label="About selected metric" title="Metric definition">ⓘ</button>
               </div>
+            </section>
+            <div class="psi-view-controls selector-region" id="exponentControls">
+              <label for="psiExponent" aria-hidden="true">Ψ(r)
+                <select id="psiExponent" hidden aria-label="Ψ exponent or all-exponent dominance">
+                  <option value="all">All</option>
+                  <option value="0">0</option>
+                  <option value="1" selected>1</option>
+                  <option value="2">2</option>
+                  <option value="Infinity">∞</option>
+                </select>
+              </label>
+              <div class="exponent-buttons" role="group" aria-label="Ψ exponent">
+                <button type="button" data-exponent="all" title="Strict dominance for all r ≥ 0">All</button>
+                <button type="button" data-exponent="0" title="Mean sign">0</button>
+                <button type="button" data-exponent="1" title="Mean paired difference">1</button>
+                <button type="button" data-exponent="2" title="Mean signed squared difference">2</button>
+                <button type="button" data-exponent="Infinity" title="Eventual sign, not the literal limit">∞</button>
+              </div>
+              <span id="exponentMode" class="subtle" role="status"></span>
+              <button type="button" class="outline-button metric-info-button" id="psiInfoButton" aria-label="About the Ψ function" title="About Ψ">ⓘ</button>
             </div>
-            <label for="diagnosticMetric">METRIC
-              <select id="diagnosticMetric" aria-label="Select any single metric"></select>
-            </label>
-            <button id="metricInfoButton" class="outline-button metric-info-button" type="button" aria-label="About selected metric" title="Metric definition">ⓘ</button>
-            <label for="singleDirection">DIRECTION
-              <select id="singleDirection" aria-label="Order metric values">
-                <option value="higher">Higher is better</option>
-                <option value="lower">Lower is better</option>
-              </select>
-            </label>
-          </div>
-          <div class="psi-view-controls sticky-exponent-controls" id="exponentControls">
-            <label for="psiExponent" aria-hidden="true">Ψ(r)
-              <select id="psiExponent" hidden aria-label="Ψ exponent or all-exponent dominance">
-                <option value="all">All</option>
-                <option value="0">0</option>
-                <option value="1" selected>1</option>
-                <option value="2">2</option>
-                <option value="Infinity">∞</option>
-              </select>
-            </label>
-            <div class="exponent-buttons" role="group" aria-label="Ψ exponent">
-              <button type="button" data-exponent="all" title="Strict dominance for all r ≥ 0">All</button>
-              <button type="button" data-exponent="0" title="Mean sign">0</button>
-              <button type="button" data-exponent="1" title="Mean paired difference">1</button>
-              <button type="button" data-exponent="2" title="Mean signed squared difference">2</button>
-              <button type="button" data-exponent="Infinity" title="Eventual sign, not the literal limit">∞</button>
+            <div class="selector-row">
+              <section class="selector-region mode-control" aria-labelledby="viewLabel">
+                <span class="meta-label" id="viewLabel">VIEW</span>
+                <div class="mode-switch" role="group" aria-label="Comparison mode">
+                  <button type="button" id="totalMode" aria-pressed="true">Order</button>
+                  <button type="button" id="pairwiseMode" aria-pressed="false">Pairwise</button>
+                </div>
+              </section>
+              <section class="selector-region direction-region" aria-labelledby="directionLabel">
+                <label id="directionLabel" for="singleDirection">DIRECTION</label>
+                <select id="singleDirection" aria-label="Order metric values">
+                  <option value="higher">Higher is better</option>
+                  <option value="lower">Lower is better</option>
+                </select>
+              </section>
             </div>
-            <span id="exponentMode" class="subtle" role="status"></span>
-            <button type="button" class="outline-button metric-info-button" id="psiInfoButton" aria-label="About the Ψ function" title="About Ψ">ⓘ</button>
           </div>
       <section class="compare" id="totalPanel" aria-label="Assembler order">
         <p class="subtle" id="comparisonContext"></p>

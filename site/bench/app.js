@@ -934,10 +934,6 @@ function runOptions() {
 }
 async function main() {
   bind();
-  const bar=el("metricControls"),workspace=el("metricWorkspace");
-  const resize=()=>workspace.style.setProperty("--metric-bar-height",bar.getBoundingClientRect().height+"px");
-  new ResizeObserver(resize).observe(bar);
-  resize();
   try {
     const snapshot=await BenchBranchData.load();
     state.data=await snapshot.get("runs.json");

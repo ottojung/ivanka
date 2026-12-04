@@ -221,9 +221,14 @@ def is_uncovered_completion(old, new):
                 or new["stages"]["uncovered"]["status"] != "measured"
                 or old["stages"]["covered"] != new["stages"]["covered"]):
             return False
-        for key in ("schema", "source", "implementation", "config", "sampling"):
+        for key in ("schema", "source", "config", "sampling"):
             if old[key] != new[key]:
                 return False
+        if (old["implementation"] != new["implementation"]
+                and (new["implementation"]!=core.code_identity()
+                     or not compatible_archive_implementation(old["implementation"],
+                                                              new["implementation"]))):
+            return False
         if ({k:v for k,v in old["global_pins"].items() if k!="extended_registry"}
                 != {k:v for k,v in new["global_pins"].items() if k!="extended_registry"}):
             return False
@@ -318,7 +323,11 @@ def compatible_archive_implementation(old, current):
     prior = {**current,
              "core_archive":"bf39b22fe3c6d76cb08b1871b37122df52cd15649bde8b3efa07913cc7faa03c",
              "benchmarks.assembler_bench.read_metrics_sidecar":"ba2f1df586af500c7636d35c12806a63ca42fd733ee32623ff13f8a57da49dff"}
-    return old == current or old == prior
+    # Exact preceding final-consensus-only collector. The new revision
+    # merely authenticates the previously adopted R001 historical location.
+    final_only = {**current,
+                  "core_archive":"c2de2e7eec0c59d29e5d5417955ae814d24a641d38d09325bc0a8051d4a4c84a"}
+    return old in (current, prior, final_only)
 
 
 def verify_sources(proof,archive):

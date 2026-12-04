@@ -59,6 +59,34 @@ def contained_file(root, relative):
     return p
 
 
+# One already-adopted historical remap run predates the canonical attempts
+# layout. Match the exact independently published receipt and copied plan.
+LEGACY_REMAP_R001 = Path("/workspace/YCFluvWKhAem0xYTtXHk3v-r001-remap015ycf-attempt")
+LEGACY_REMAP_RECEIPT = "5672e4984bca3a394be1baa2a130211a084905a86aa6a67f98e823dcf21185de"
+LEGACY_REMAP_PLAN = "bbd995f4bd7e62af127d73188e09eafe4ce2182539a33ff1bed2963ae56bc61a"
+
+
+def remap_attempt_folder(root, alias, cohort, receipt_path, covered):
+    folder = covered.parent
+    require(folder.resolve()==folder and folder.is_dir(),
+            "unsafe remap attempt folder")
+    if folder.parent == root/"attempts":
+        return folder
+    require(alias=="R001" and cohort=="real" and folder==LEGACY_REMAP_R001,
+            "remap output is outside the canonical attempt root")
+    adopted_plan=contained_file(root,"attempts/remap015ycf/plan.json")
+    original_plan=contained_file(folder,"plan.json")
+    original_receipt=contained_file(folder,"receipt.json")
+    require(sha(receipt_path)==LEGACY_REMAP_RECEIPT
+            and sha(original_receipt)==LEGACY_REMAP_RECEIPT
+            and sha(original_plan)==LEGACY_REMAP_PLAN
+            and sha(adopted_plan)==LEGACY_REMAP_PLAN
+            and original_receipt.read_bytes()==receipt_path.read_bytes()
+            and original_plan.read_bytes()==adopted_plan.read_bytes(),
+            "historical adopted remap evidence differs")
+    return folder
+
+
 def read_stage(path, expected, *, uncovered):
     """Read exactly the pinned table bytes, never choose the best copy."""
     raw = Path(path).read_bytes()
@@ -285,9 +313,7 @@ class CoreArchive:
         rows = runner.build_rows([receipt],run_id=receipt["run_id"],cohort=cohort)
         display.validate_rows(rows)
         covered = Path(receipt["outputs"]["final_max_path_retained"])
-        folder = covered.parent
-        require(folder.parent==root/"attempts" and folder.resolve()==folder,
-                "remap output is outside the canonical attempt root")
+        folder = remap_attempt_folder(root,alias,cohort,receipt_path,covered)
         require(covered==contained_file(folder,"conseq.csv"),
                 "remap covered path is not canonical")
         local = contained_file(folder,"receipt.json")

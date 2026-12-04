@@ -132,3 +132,27 @@ class ExitedMemberTests(unittest.TestCase):
             with patch.object(proc,"_stat",side_effect=[first,first]), patch.object(proc,"_status_rss",side_effect=PermissionError) as read:
                 self.assertIsNone(proc._record(entry)["rss"])
                 self.assertEqual(read.call_count,1)
+
+    def test_missing_live_rss_reread_rejects_changed_namespace_or_cgroup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = Path(tmp)/"101"
+            (entry/"ns").mkdir(parents=True)
+            (entry/"ns/pid").touch()
+            (entry/"cmdline").write_bytes(b"worker")
+            (entry/"cgroup").write_text("0::/unit\n")
+            first = ("R",100,100,111)
+            for change in ("namespace","cgroup"):
+                (entry/"cgroup").write_text("0::/unit\n")
+                def reread(change=change):
+                    if change == "namespace":
+                        (entry/"ns/pid").rename(entry/"ns/old")
+                        (entry/"ns/pid").touch()
+                    else:
+                        (entry/"cgroup").write_text("0::/other\n")
+                    return 123*1024
+                reads = iter([lambda:None,reread])
+                with self.subTest(change=change), patch.object(proc,"_stat",side_effect=[first,first,first]), patch.object(proc,"_status_rss",side_effect=lambda _, reads=reads:next(reads)()):
+                    r = proc._record(entry)
+                    self.assertIsNone(r["rss"])
+                    self.assertTrue(r["structural_unavailable"])
+                    self.assertEqual(r["rss_reread"],"identity_changed")

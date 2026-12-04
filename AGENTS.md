@@ -29,8 +29,8 @@ Before accepting an assignment or launching a run, fetch the current default
 branch and read its latest AGENTS.md and Intent 021. Do not use a stale
 worktree or historical board comment as policy authority.
 
-**Founder override, December 3, 2026: parallel development.** P0 is
-reopened and remains the first qualification gate. P0/P1/P2/P3 acceptance
+**Historical founder override, December 3, 2026: parallel development.** P0 was
+reopened and remained the first qualification gate until the December 4 numerical pass below. P0/P1/P2/P3 acceptance
 order is unchanged, but independent work must proceed concurrently:
 prioritize high-impact unmeasured physical cases for strict all-r Psi,
 advance synthetic cohort calibration and witness acquisition, maintain PX
@@ -91,6 +91,14 @@ P0 evidence and continuing ordinary PX work. The earlier P0-reopen
 instructions explain the historical priority, not a requirement to
 repeat an already demonstrated numerical pass.
 
+**Founder priority, December 4:** ensure unattended PX and automatic
+new-measurement collection/publication liveness. Track real terminal receipt
+and independently verified signed-snapshot progress, not merely process
+uptime. Repair concrete stalls and maintain automatic recovery; never weaken
+the guard, invent unavailable measurements, or interrupt active benchmark
+arms to force a progress signal. Keep the scientific P1 work active in
+parallel. See Antonina issue `6OOON8wW7uVmwUblvp5G9t-moderate`.
+
 ## Main is the current best established assembler
 
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka
@@ -109,13 +117,16 @@ improvement. Prefer the best defensible coherent source, never a per-sample
 maximum assembled from different versions. Integrate source without
 overwriting newer infrastructure; preserve exact benchmark source/image
 provenance and old tags. Do not recover missing P3 RAM solely to promote a development improvement.
-P0 is independently reopened by the founder override above. Revert a demonstrated regression or
-replace the champion with a better evidenced source promptly.
+Preserve the demonstrated December 4 P0 numerical pass. Revert a demonstrated
+regression or replace the champion with a better evidenced source promptly.
 
 Alpha.7 (exact source 7dbdbaefb1155f634a760034287cc9d480099bf9)
 is the initial established champion: physical-198 milestone, no claim of
 P1 or full production qualification. Historical P1 experiments are retained; synthetic cohort preparation and actual admission-witness runs proceed alongside P0.
-Advance main as applicable P0 evidence supports it.
+Alpha.8 is the signed December 4 numerical P0 source checkpoint
+(`dab46923ab98aa92f664d9d79a45008d959af43e`), with the same assembler
+source as the exact measured PR807 candidate. Advance P1 while preserving
+the P0 checkpoint; the tag is not a production release.
 Review stale stacked PRs and close or supersede only proven incorporated or
 abandoned proposals, preserving their branches, provenance and negative results.
 

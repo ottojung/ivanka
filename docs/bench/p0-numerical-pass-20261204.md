@@ -6,6 +6,12 @@ claim of complete evidence or a production release.
 
 ## Immutable identity
 
+- Signed source checkpoint: [v0.1.0-alpha.8](https://github.com/ottojung/ivanka/tree/v0.1.0-alpha.8),
+  tag object `5b79639dc412347713f65016bcbd305927a10bad`, target
+  `dab46923ab98aa92f664d9d79a45008d959af43e`. The tagged main tree's Rust
+  source, Cargo files, build script, source lints and Rust tests match the
+  exact measured candidate. The tag is a numerical P0 milestone only.
+
 - Candidate source: `35a59e3d97706b5c436f9cd285b6ed3af94800f9` (PR #807).
 - Frozen-MiCall candidate image:
   `3762d4067b9aa6c7dd9968860be7a90b22fceca9b5c67527bb34a7ea0b0c90e6`.

@@ -136,6 +136,17 @@ class Cache:
         require(len({j["token"] for j in jobs})==len(jobs),"duplicate metric job")
         run_storage.atomic_write(self.root/"queue.json",encode({"schema":QUEUE,"jobs":jobs})+b"\n")
 
+    def queue_revision(self):
+        """Cheap notification for a newly replaced durable queue; not a proof."""
+        path=self.root/"queue.json"
+        try:
+            info=path.lstat()
+        except FileNotFoundError:
+            return None
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid()
+                and not info.st_mode&0o022,"unsafe metric queue")
+        return (info.st_dev,info.st_ino,info.st_mtime_ns,info.st_size)
+
     def jobs(self):
         path=self.root/"queue.json"
         if not path.exists():
@@ -154,8 +165,8 @@ def successful(value):
     return type(value) in (float,int) and math.isfinite(value) and value>=0
 
 
-def jobs_from_site(site):
-    """Schedule only successful public arms, without exporting read paths."""
+def jobs_from_site(site, *, progress=None):
+    """Schedule successful public arms and optionally count their proof stages."""
     from benchmarks.weighted_alignment import ROSTER
     from .read_metrics_archive_publication import KEY as ARCHIVE
     from .read_metrics_publication import KEY as PX
@@ -166,6 +177,10 @@ def jobs_from_site(site):
     cases={(item["id"],c["cohort"],c["canonical_alias"]):c
            for item in evidence["assemblers"] for c in item.get("cases",[])}
     jobs=[]
+    if progress is not None:
+        progress.update({kind:dict(successful=0,covered_measured=0,
+                                   uncovered_measured=0,unbound=0)
+                         for kind in KINDS})
     for run in report["runs"]:
         cohort=run["cohort"]
         if cohort not in ("real","synthetic"):
@@ -179,18 +194,29 @@ def jobs_from_site(site):
                     continue
                 base={"cohort":cohort,"alias":alias,"tool":tool}
                 base.update(token=token(base),covered_score=covered)
-                if tool in (*ROSTER,TOOL_ID):
-                    proof=row.get(ARCHIVE,{}).get(tool)
+                is_archive=tool in (*ROSTER,TOOL_ID)
+                kind="archive" if is_archive else "px"
+                case=cases.get((tool,cohort,alias))
+                proof=(row.get(ARCHIVE,{}).get(tool) if is_archive
+                       else case.get(PX) if case else None)
+                if progress is not None:
+                    counts=progress[kind]
+                    counts["successful"]+=1
+                    for stage in ("covered","uncovered"):
+                        if proof and proof.get("stages",{}).get(stage,{}).get("status")=="measured":
+                            counts[stage+"_measured"]+=1
+                if is_archive:
                     if proof is not None and not (tool==TOOL_ID and
                             proof["stages"]["uncovered"]["status"]=="unavailable"):
                         continue
                     jobs.append({**base,"kind":"archive","image_sha256":run["images"][tool]})
                 else:
-                    case=cases.get((tool,cohort,alias))
-                    if not case or case.get("outcome")!="success" or case.get(PX):
-                        continue
                     pins=("source_commit","adapter_commit","image_sha256","input_sha256","output_sha256")
-                    if any(k not in case for k in pins):
+                    if not case or case.get("outcome")!="success" or any(k not in case for k in pins):
+                        if progress is not None:
+                            progress[kind]["unbound"]+=1
+                        continue
+                    if case.get(PX):
                         continue
                     jobs.append({**base,"kind":"px",**{k:case[k] for k in pins}})
     # Hash order does not select on a scientific metric or assembler quality.

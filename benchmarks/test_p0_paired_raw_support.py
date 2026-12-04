@@ -45,3 +45,24 @@ class P0PairedRawSupportTests(unittest.TestCase):
                 witness[1]["sha256"]="0"*64
                 with self.assertRaisesRegex(ValueError,"original read evidence"):
                     check()
+
+    def test_explicit_original_source_without_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            hashes={"reads/R1.fastq.gz":"a"*64,"reads/R2.fastq.gz":"b"*64}
+            case="physical-canary-R001"
+            spec=root/"spec.json"
+            spec.write_text(json.dumps({"cases":{case:{
+                "reads_dir":str(root),"r1":"original1.gz","r2":"original2.gz",
+                "r1_sha256":"a"*64,"r2_sha256":"b"*64}}}))
+            pin=r.sha256(spec)
+            paths,source=r.read_paths(root,case,hashes,physical_spec=spec,spec_sha256=pin)
+            self.assertEqual(paths,[root/"original1.gz",root/"original2.gz"])
+            self.assertEqual(source,{"kind":"pinned_original_spec","sha256":pin})
+            with self.assertRaisesRegex(ValueError,"supplied together"):
+                r.read_paths(root,case,hashes,physical_spec=spec)
+            with self.assertRaisesRegex(ValueError,"pin differs"):
+                r.read_paths(root,case,hashes,physical_spec=spec,spec_sha256="0"*64)
+            with self.assertRaisesRegex(ValueError,"original read evidence"):
+                r.read_paths(root,case,dict(hashes,**{"reads/R1.fastq.gz":"c"*64}),
+                             physical_spec=spec,spec_sha256=pin)

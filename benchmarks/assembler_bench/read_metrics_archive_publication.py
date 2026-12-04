@@ -16,6 +16,7 @@ from benchmarks.weighted_alignment import EVIDENCE as WEIGHT_EVIDENCE, validate_
 from . import read_metrics_core as core
 from . import read_metrics_sidecar as sidecar
 from . import read_metrics_publication as px
+from . import read_metrics_policy as policy
 from .current_inputs import PHYSICAL_MANIFEST
 from .current_inputs_v6 import COHORT_SHA
 from .remap_runner import TOOL_ID as REMAP, IMAGE_ID as REMAP_IMAGE, SOURCE_COMMIT as REMAP_COMMIT
@@ -31,8 +32,7 @@ PIN_KEYS = frozenset(("images","image_attestation","physical_witness","physical_
                       "uncovered_registry","extended_registry"))
 SOURCE_KEYS = frozenset(("cohort","alias","tool","image_sha256","reads",
                          "covered_sha256","receipt_file_sha256"))
-COUNT_KEYS = ("pairs","reliable_kmers","assembly_kmers","shared_kmers",
-              "tolerant_compatible_pairs")
+COUNT_KEYS = policy.COUNT_KEYS
 
 
 def require(condition,message):
@@ -101,6 +101,7 @@ def values(proof):
     require(set(proof["implementation"])==set(core.code_identity())
             and all(is_sha(v) for v in proof["implementation"].values()),
             "invalid archive metric implementation hashes")
+    policy.require_implementation(proof["implementation"], proof["config"])
     score = archive.get("covered_score")
     require(type(score) in (int,float) and math.isfinite(score) and score>=0
             and isinstance(archive.get("source_commit"),str)
@@ -183,18 +184,7 @@ def values(proof):
             require(record["provenance"]=="execution_pinned"
                     and expected_kind!="frozen_synthetic_execution",
                     "archive uncovered provenance is overstated")
-        require(all(type(counts[k]) is int and counts[k]>=0 for k in COUNT_KEYS[:-1])
-                and counts["pairs"]==n
-                and counts["shared_kmers"]<=min(counts["reliable_kmers"],counts["assembly_kmers"])
-                and (counts["tolerant_compatible_pairs"] is None or (
-                    type(counts["tolerant_compatible_pairs"]) is int
-                    and 0<=counts["tolerant_compatible_pairs"]<=n)),
-                "archive metric count denominator differs")
-        r,a,c,p=(counts[k] for k in COUNT_KEYS[1:])
-        require(measured["read_kmer_recall"]==(c/r if r else None)
-                and measured["read_kmer_precision"]==(c/a if r and a else None)
-                and measured["paired_read_consistency"]==(p/n if p is not None and n else None),
-                "archive metric fraction differs from counts")
+        policy.validate_counts(counts, measured, n)
         for name,value in measured.items():
             if value is None:
                 continue

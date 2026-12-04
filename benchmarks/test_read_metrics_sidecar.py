@@ -100,6 +100,23 @@ class ReadMetricSidecarTest(unittest.TestCase):
         self.assertEqual(case["diagnostics"]["original"],5)
         self.assertEqual(case["diagnostics"]["covered_paired_read_consistency"],0)
         pub.validate(case,"test")
+        from copy import deepcopy
+        from benchmarks.assembler_bench.read_metrics_policy import SCIENCE
+        for key in SCIENCE:
+            wrong=deepcopy(case)
+            wrong[pub.KEY]["implementation"][key]="0"*64
+            with self.assertRaisesRegex(ValueError,"scientific implementation"):
+                pub.validate(wrong,"test")
+        for key in ("pairs","shared_kmers","tolerant_compatible_pairs"):
+            wrong=deepcopy(case)
+            wrong[pub.KEY]["stages"]["covered"]["counts"][key]=9999
+            with self.assertRaises(ValueError):
+                pub.validate(wrong,"test")
+        wrong=deepcopy(case)
+        wrong[pub.KEY]["stages"]["covered"]["values"]["seeded_mean_pair_nll_upper_bound"]=None
+        wrong["diagnostics"].pop("covered_seeded_mean_pair_nll_upper_bound",None)
+        with self.assertRaisesRegex(ValueError,"missingness"):
+            pub.validate(wrong,"test")
         self.assertFalse(pub.attach(case,"test",report,self.root,self.identifier,*self.reads))
         with self.assertRaises(ValueError):
             pub.validate(case,"other")

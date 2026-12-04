@@ -156,6 +156,16 @@ offers the direction, units, denominator and limitations. The existing
 public snapshot validator checks joined diagnostic/proof consistency.
 No qualification rule or live scheduling policy changes.
 
+The v1 public keys share one explicitly digest-pinned scientific evaluator,
+original-pair sampler and whole-seed consensus parser. Both PX and archive
+proofs bind the common default policy and include the sampled-pair and
+distinct-word counts. Validation recomputes recall, precision and pairing
+fractions, and checks likelihood/continuity missingness against their
+denominators. A scientific implementation change requires a reviewed
+policy revision; provenance-only adapters may evolve without relabeling
+the underlying comparison. This contract does not prevent separate
+standalone research with other configurations or models.
+
 This is deliberately opt-in: first validate the entire staged site,
 then obtain review and deployment authorization. The canonical seven
 and remap have other receipt formats; use the dedicated archival

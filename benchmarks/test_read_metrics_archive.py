@@ -108,6 +108,10 @@ class ArchivedReadMetricTests(unittest.TestCase):
             lambda p:p["archive"].update(original_checkpoint_sha256="f"*64),
             lambda p:p["sampling"].update(sampled_pairs=19),
             lambda p:p["config"].update(k=5),
+            lambda p:p["implementation"].update({"benchmarks.read_metrics_oracle":"0"*64}),
+            lambda p:p["stages"]["covered"]["values"].update(seeded_mean_pair_nll_upper_bound=None),
+            lambda p:p["stages"]["covered"]["values"].update(read_supported_continuity_nt=None),
+
         ):
             p=deepcopy(self.proof)
             mutation(p)

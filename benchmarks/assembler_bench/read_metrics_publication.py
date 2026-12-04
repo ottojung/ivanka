@@ -12,6 +12,7 @@ import re
 from benchmarks.read_metrics_oracle import Config
 from . import metric_catalog_read as catalog
 from . import read_metrics_sidecar as sidecar
+from . import read_metrics_policy as policy
 
 KEY = "read_metrics_evidence"
 SHA = re.compile(r"[0-9a-f]{64}")
@@ -57,6 +58,7 @@ def validate(case, tool):
                 not SHA.fullmatch(proof["terminal_seal_sha256"]))
             or set(proof["stages"]) != set(sidecar.STAGES)):
         raise ValueError("read metric proof does not match public case/policy")
+    policy.require_implementation(proof["implementation"], proof["config"])
     sample = proof["sampling"]
     n = sample.get("sampled_pairs")
     total = sample.get("original_pair_count")
@@ -67,11 +69,11 @@ def validate(case, tool):
         raise ValueError("invalid original pair sample")
     checked = {}
     for stage, record in proof["stages"].items():
-        if set(record) != {"status","source_sha256","values"}:
+        if set(record) != {"status","source_sha256","counts","values"}:
             raise ValueError("invalid read metric stage")
-        pins, measured = record["source_sha256"], record["values"]
+        pins, measured, counts = record["source_sha256"], record["values"], record["counts"]
         if record["status"] == "unavailable":
-            if pins or measured:
+            if pins or measured or counts:
                 raise ValueError("unavailable read metric stage carries evidence")
             continue
         if (record["status"] != "measured" or not pins
@@ -88,6 +90,7 @@ def validate(case, tool):
         if stage == "native" and any(not re.fullmatch(
                 r"assembly_[A-Za-z0-9_.-]+/contigs\.fasta", k) for k in pins):
             raise ValueError("invalid native stage evidence")
+        policy.validate_counts(counts, measured, n)
         for key,val in measured.items():
             if val is None:
                 continue
@@ -112,6 +115,8 @@ def attach(case, tool, report, root, identifier, reads1, reads2):
     proof["sidecar_sha256"] = digest(report)
     proof["stages"] = {
         stage:{"status":r["status"],"source_sha256":r["source_sha256"],
+               "counts":{k:r["report"]["counts"][k] for k in policy.COUNT_KEYS}
+                        if r["status"] == "measured" else {},
                "values":{k:r["report"]["values"][k] for k in sidecar.PUBLIC_VALUES}
                         if r["status"] == "measured" else {}}
         for stage,r in report["stages"].items()}

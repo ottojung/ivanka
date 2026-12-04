@@ -309,6 +309,7 @@ GUARD_DIAGNOSTIC_AMENDMENT = "7623b9add869b3d28d9515e9f2743a6ad5710b9d"
 # amendment. The deployed observer still has its own immutable identity.
 GUARD_EXITED_MEMBER_AMENDMENT = "cdd8f75db3729b3f11015c9b899c274f23604935"
 GUARD_RSS_REREAD_AMENDMENT = "d7caf05471b68f240ba9e0aa7a2f5022bf0ddd71"
+GUARD_RSS_REREAD_OBSERVATION_AMENDMENT = "f63d4867324b6d6a2d83dad8db0bf8bdf56b4f88"
 REVIEWED_GUARD_DIGESTS = {
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "a35a5f4fec6ada1c30295f7c196e565f3134b3a7eb86bf687930c0e314110894"),
@@ -323,7 +324,7 @@ REVIEWED_GUARD_DIGESTS = {
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
-              "edd49ec33ae55401860a2114f145dd1f24b510a96cce169d06ba90567dd4ec97"),
+              "59605452ec26db7df956d1a61c532227c53dca1539e0c30a2c2d140002b39ec9"),
     "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
                           "bc738ca590bc4d703a2440a6626570132dff9f8f05b1ea602685ec2683d34510"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
@@ -370,6 +371,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
         "rss_reread_amendment": GUARD_RSS_REREAD_AMENDMENT,
+        "rss_reread_observation_amendment": GUARD_RSS_REREAD_OBSERVATION_AMENDMENT,
             "prospective": True, "deployed": False}
 
 

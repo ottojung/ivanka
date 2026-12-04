@@ -208,7 +208,7 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                     phase = "membership"
                     group = tree.members(table, pid, binding["fingerprint"])
                     phase = "rss"
-                    used = tree.rss_bytes(table, group)
+                    used = tree.rss_bytes(table, group, anchor_pid=pid)
                 else:
                     phase = "injected_rss"
                     used = rss_fn(table, binding)
@@ -222,7 +222,14 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                                   "non_zombie_missing_rss": sum(
                                       table.get(p, {}).get("rss") is None
                                       and table.get(p, {}).get("state") != tree.ZOMBIE_STATE
+                                      for p in group),
+                                  "unproven_missing_rss": sum(
+                                      table.get(p, {}).get("rss") is None
+                                      and not tree.proven_exited_member(
+                                          p, table.get(p, {}), binding.get("pid"))
                                       for p in group)}
+                    if exc.measurement_detail is not None:
+                        sample_gap["measurement_detail"] = exc.measurement_detail
                     if binding.get("stable"):
                         sample_gap["anchor"] = startup.observation(binding, table)
                     if attest_exit is not None:

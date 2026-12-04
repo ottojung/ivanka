@@ -1,8 +1,9 @@
 """Namespace-complete membership and conservative RSS summation."""
 from .errors import GuardExceeded
+from .proc import EXIT_STATES
 
-# /proc/<pid>/stat field 3. A zombie has already released its resident pages;
-# only a state positively read as Z may contribute a zero RSS observation.
+# Historical diagnostic field: a proven exited member is now validated
+# by the stronger two-stat proof, not its state alone.
 ZOMBIE_STATE = "Z"
 
 
@@ -45,29 +46,70 @@ def members(table, anchor_pid, finger=None):
     return group
 
 
-def rss_bytes(table, pids):
-    """Conservative sum: only a proven zombie may contribute zero RSS.
+def failure_detail(pid, record, scope):
+    """Structural-only evidence, never process arguments or read contents."""
+    if record is None:
+        return {"scope": scope, "pid": pid, "record_present": False}
+    return {"scope": scope, "pid": pid, "record_present": True,
+            "pid_field": record.get("pid"), "ppid": record.get("ppid"),
+            "pgid": record.get("pgid"), "starttime": record.get("starttime"),
+            "state": record.get("state"), "exit_proven": record.get("exit_proven"),
+            "rss_present": record.get("rss") is not None,
+            "stat_first_error": record.get("stat_first_error"),
+            "stat_second_error": record.get("stat_second_error"),
+            "status_error": record.get("status_error"),
+            "pid_ns_present": record.get("pid_ns") is not None,
+            "identity_hash_present": record.get("cmdline_sha") is not None,
+            "structural_unavailable": record.get("structural_unavailable")}
 
-    A null RSS from ``proc.snapshot`` is a measurement gap, not a zero-byte
-    reading, and still fails closed. The sole exception is a member whose
-    ``state`` was actually read from /proc stat as ``Z``: a zombie has no
-    resident pages, so counting it as zero neither hides live memory nor
-    admits a fabricated observation. A live, unreadable, or ambiguous member
-    (missing/unknown state) keeps the whole sample ``measurement_unavailable``.
+
+def proven_exited_member(pid, record, anchor_pid):
+    """Two stat reads proved exit of this exact, non-anchor process."""
+    return (anchor_pid is not None and pid != anchor_pid
+            and record.get("pid") == pid and record.get("rss") is None
+            and record.get("exit_proven") is True and record.get("state") in EXIT_STATES
+            and record.get("structural_unavailable") is False
+            and type(record.get("starttime")) is int and record["starttime"] > 0
+            and record.get("pid_ns") is not None and record.get("ppid") is not None
+            and all(record.get(k) is None for k in
+                    ("stat_first_error", "stat_second_error", "status_error")))
+
+
+def rss_bytes(table, pids, *, anchor_pid=None):
+    """Conservative sum over a complete same-snapshot member roster.
+
+    A caller that has verified the exact anchor identity may omit only a
+    non-anchor child with two matching stat reads proving exit. The anchor
+    itself must have measured RSS. Missing entries, unproven zombies, live
+    unreadable members and structurally ambiguous records fail closed.
     """
+    pids = set(pids)
+    if anchor_pid is not None:
+        anchor = table.get(anchor_pid)
+        if (anchor_pid not in pids or anchor is None
+                or anchor.get("rss") is None or anchor.get("state") in EXIT_STATES):
+            raise GuardExceeded("measurement_unavailable",
+                                measurement_detail=failure_detail(anchor_pid, anchor, "anchor"))
     total = 0
     measured = False
-    for pid in pids:
+    for pid in sorted(pids):
         record = table.get(pid)
-        if record is None:
-            continue
+        if (record is None or record.get("pid", pid) != pid
+                or record.get("structural_unavailable") is True):
+            raise GuardExceeded("measurement_unavailable",
+                                measurement_detail=failure_detail(pid, record, "member"))
         value = record.get("rss")
         if value is None:
-            if record.get("state") != ZOMBIE_STATE:
-                raise GuardExceeded("measurement_unavailable")
-            value = 0
+            if proven_exited_member(pid, record, anchor_pid):
+                continue
+            raise GuardExceeded("measurement_unavailable",
+                                measurement_detail=failure_detail(pid, record, "member"))
+        if type(value) is not int or value < 0:
+            raise GuardExceeded("measurement_unavailable",
+                                measurement_detail=failure_detail(pid, record, "member"))
         total += value
         measured = True
     if not measured:
-        raise GuardExceeded("measurement_unavailable")
+        raise GuardExceeded("measurement_unavailable",
+                            measurement_detail={"scope": "member", "empty_sample": True})
     return total

@@ -41,7 +41,7 @@ jobs:
       - name: Python lint (imports, correctness, closure capture)
         run: ruff check --select E4,E9,F,B006,B018,B023 benchmarks
       - name: Image version selection regression tests
-        run: node tests/contract/image_version_selection.js
+        run: node tests/website/image_version_selection.js
       - name: Canonical Python regression suite (fast, no private data)
         env:
           PYTHONPATH: benchmarks

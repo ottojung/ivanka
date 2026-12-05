@@ -281,7 +281,12 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
     records = [matrix[n] for n in sorted(matrix)]
     summary = {
         "schema": "ivanka.p1.guarded-synthetic-readback.v1",
-        "alignment_revision": "historical_covered" if historical_covered or not evaluate else "hybrid_raw_multitruth_final_v1",
+        # Non-evaluating reconstruction is the immutable pre-migration batch
+        # receipt contract. Do not relabel it: selected-lane readers compare
+        # the complete reconstructed summary with the sealed original.
+        "alignment_revision": ("historical_covered" if historical_covered else
+                               "hybrid_raw_multitruth_final_v1" if evaluate else
+                               "covered_unweighted_p1_v1"),
         "candidate_source_commit": source, "candidate_image": image,
         "cohort_sha256": PINS["cohort.json"], "frozen_results_sha256": frozen_hash,
         "attempted": len(records), "successful": sum(

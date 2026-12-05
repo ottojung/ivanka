@@ -24,6 +24,26 @@ def hash_file(path):
 
 
 class ReadbackTests(unittest.TestCase):
+    def test_non_evaluating_summary_preserves_sealed_legacy_revision(self):
+        # Lane receipts are exact documents, not just score matrices.
+        # Deriving hybrid metrics later must not change their legacy identity.
+        roster = [{"id": f"case-{i}", "sha256": {}} for i in range(464)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with (patch.object(r, "sha256", return_value=r.PINS["cohort.json"]),
+                  patch.object(r, "read", return_value={"cases": roster}),
+                  patch.object(r, "load_frozen", return_value=({}, FROZEN)),
+                  patch.object(r, "sample_progress", return_value={}) as progress):
+                _, old = r.collect([], SOURCE, IMAGE, data=root, evaluate=False)
+                self.assertEqual(old["alignment_revision"], "covered_unweighted_p1_v1")
+                self.assertFalse(progress.call_args.kwargs["project"])
+                _, historical = r.collect([], SOURCE, IMAGE, data=root,
+                                          evaluate=False, historical_covered=True)
+                self.assertEqual(historical["alignment_revision"], "historical_covered")
+                _, active = r.collect([], SOURCE, IMAGE, data=root)
+                self.assertEqual(active["alignment_revision"], "hybrid_raw_multitruth_final_v1")
+                self.assertTrue(progress.call_args.kwargs["project"])
+
     def test_exact_prefix_mixed_image_and_summary_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

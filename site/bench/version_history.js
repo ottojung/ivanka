@@ -5,8 +5,6 @@ const BenchVersionHistory = (() => {
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const finite = value => typeof value==="number" && Number.isFinite(value);
-  const number = value => finite(value) ? value.toLocaleString("en", {
-    maximumFractionDigits:6}) : "N/A";
   const copy = value => JSON.parse(JSON.stringify(value));
   const belongs = (c, run) => run.cohort==="combined" || c.cohort===run.cohort;
   const alias = (c, run) => (run.cohort==="combined" ?
@@ -190,33 +188,58 @@ const BenchVersionHistory = (() => {
     }
     return run;
   }
-  function render(entries, selected) {
-    if(!entries.length)return "";
-    return '<section><h3>Assembler image versions</h3>'+
-      '<p class="hint">Add or remove versions independently. Multiple versions of one assembler can be compared side by side. Missing measurements stay missing. Changed inputs have separate sample rows.</p>'+
-      entries.map(v=>{
-        const measured=v.cases.filter(c=>c.outcome==="success").length;
-        const state=selected.includes(v.id);
-        const description=v.base?"Original published version":v.overlay?"Development overlay":v.preferred?"Preferred measured version":"Other measured version";
-        return '<details class="version-history"><summary><label><input type="checkbox" data-version="'+esc(v.id)+'" '+(state?'checked':'')+
-          '> '+esc(label(v))+'</label> · '+esc(description)+
-          (v.base?"":" · "+measured+"/"+v.cases.length+" successful")+'</summary>'+
-          '<p class="hint">Container image ID: <code>'+esc(v.actual||"Not recorded")+
-          '</code> · '+(v.overlay?'Artifact: ':'Receipt: ')+'<code>'+esc(v.overlay?v.provenance.artifact_sha256:v.identity)+'</code> · Source commit: <code>'+esc(v.source_commit||"Not recorded")+'</code></p>'+
-          (v.cases.length?'<div class="table-scroll"><table class="dedicated-table"><thead><tr><th>Sample</th><th>Outcome</th><th>Covered alignment</th><th>Runtime (s)</th></tr></thead><tbody>'+
-            v.cases.map(c=>'<tr><th scope="row">'+esc(c.canonical_alias)+'</th><td>'+esc(c.outcome)+'</td><td>'+
-              number(c.covered_score??c.score)+'</td><td>'+number(c.runtime_seconds)+'</td></tr>').join("")+
-            '</tbody></table></div>':"")+
-          (v.attempts?.length?'<h4>Additional observations of the same version</h4>'+
-            '<p class="hint">The first verified observation is used for comparison; distinct attempts remain visible here.</p>'+
-            '<div class="table-scroll"><table class="dedicated-table"><thead><tr><th>Sample</th><th>Outcome</th><th>Covered alignment</th><th>Runtime (s)</th></tr></thead><tbody>'+
-            v.attempts.map(c=>'<tr><td>'+esc(c.canonical_alias)+'</td><td>'+esc(c.outcome)+'</td><td>'+number(c.covered_score)+'</td><td>'+number(c.runtime_seconds)+'</td></tr>').join("")+
-            '</tbody></table></div>':"")+
-          (v.pilots?.length?'<h4>Previous pilot observations (separate timing method)</h4>'+
-            '<div class="table-scroll"><table class="dedicated-table"><thead><tr><th>Sample</th><th>Alignment</th><th>Launcher wall time (s)</th></tr></thead><tbody>'+
-            v.pilots.map(c=>'<tr><td>'+esc(c.canonical_alias)+'</td><td>'+number(c.score)+'</td><td>'+number(c.launcher_seconds)+'</td></tr>').join("")+
-            '</tbody></table></div>':"")+'</details>';
-      }).join("")+'</section>';
+  function render(entries, selected, base={}, imageIds={}) {
+    if(!entries.length)return '<p class="hint">Assembler build details unavailable.</p>';
+    const inventory=base.micall_fork_provenance?.images||{};
+    const roster=new Map((base.roster||[]).map(item=>[item.id,item]));
+    const identities=imageIds?.identities||{}, builds=imageIds?.builds||{};
+    const resolveId=receipt=>identities[receipt]?.status==="verified"?
+      identities[receipt].container_image_id:null;
+    const counts=new Map(), names=new Map();
+    for(const v of entries)counts.set(v.tool,(counts.get(v.tool)||0)+1);
+    for(const v of entries){
+      const name=counts.get(v.tool)>1?label(v):v.name;
+      names.set(name,(names.get(name)||0)+1);
+    }
+    // Keep all builds visible, including unchecked entries. Group versions
+    // under the same assembler without changing comparison membership.
+    const ordered=(base.tools||[...new Set(entries.map(v=>v.tool))])
+      .flatMap(tool=>entries.filter(v=>v.tool===tool));
+    return '<section class="dedicated-builds"><h3>Assembler builds</h3>'+
+      '<div class="table-scroll provenance-scroll"><table class="dedicated-table"><thead><tr>'+
+      '<th scope="col">Include</th><th scope="col">Assembler</th><th scope="col">Branch</th>'+
+      '<th scope="col">Commit</th><th scope="col">Container image ID</th></tr></thead><tbody>'+
+      ordered.map(v=>{
+        let name=counts.get(v.tool)>1?label(v):v.name;
+        if(names.get(name)>1)name+="-"+(v.identity||v.id).slice(0,12);
+        const p=v.provenance||{};
+        const commit=v.source_commit||p.source_commit||p.adapter_commit;
+        const link=p.source_url||(commit&&/^[a-f0-9]{40}$/.test(commit)?
+          "https://github.com/ottojung/"+(v.tool==="ivanka"&&!v.base&&!v.legacy?
+            "ivanka":"MiCall")+"/tree/"+commit:null);
+        const branch=p.source_branch||(v.base&&inventory[v.tool]?
+          "Common source commit (not dedicated)":"—");
+        const build=v.base?builds[v.tool]:null;
+        const measured=(roster.get(v.tool)?.cases||[]).length>0;
+        // Build-only provenance is only a fallback for the base entry.
+        const buildReceipt=build?.status==="build-only"&&!measured&&
+          resolveId(build.image_sha256)===build.container_image_id?
+          build.image_sha256:null;
+        const receipt=v.identity||buildReceipt;
+        const imageId=(v.base||v.legacy?resolveId(receipt):v.actual)||"Not recorded";
+        const buildOnly=buildReceipt&&receipt===buildReceipt?
+          ' <span class="build-only-note">build evidence</span>':"";
+        const overlay=v.overlay?' <span class="build-only-note">Development overlay</span>':"";
+        const tip=receipt?' title="Receipt identity (SHA256): '+esc(receipt)+'"':"";
+        return '<tr><td class="build-selection"><input type="checkbox" data-version="'+
+          esc(v.id)+'" aria-label="Include '+esc(name)+' in comparison"'+
+          (selected.includes(v.id)?' checked':'')+'></td><th scope="row">'+esc(name)+
+          buildOnly+overlay+'</th><td>'+esc(branch)+'</td><td>'+
+          (commit?(link?'<a target="_blank" rel="noopener noreferrer" href="'+esc(link)+
+            '">'+esc(commit)+'</a>':esc(commit)):"—")+'</td><td class="code-hash"'+tip+'>'+
+          esc(imageId)+(v.overlay?'<br><small>Mounted binary: '+esc(p.artifact_sha256)+'</small>':"")+
+          '</td></tr>';
+      }).join("")+'</tbody></table></div></section>';
   }
   return {catalog,defaults,project,render};
 })();

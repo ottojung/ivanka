@@ -38,5 +38,22 @@ assert.equal(run.samples[0].score[id],undefined);
 const removed=V.project(run,entries,[id]);
 assert.equal(removed.samples[0].score.ivanka,undefined);
 assert.equal(removed.micall_fork_provenance.images[id].container_image_id,next);
-assert.ok(V.render(entries,[id]).includes('data-version="'+id+'" checked'));
+const builds=V.render(entries,[id],run,{identities:{
+  [image]:{status:"verified",container_image_id:"d".repeat(64)},
+  [old]:{status:"verified",container_image_id:"e".repeat(64)}
+}});
+assert.equal((builds.match(/<table\b/g)||[]).length,1);
+assert.ok(builds.includes("<h3>Assembler builds</h3>"));
+assert.ok(!builds.includes("Assembler image versions"));
+assert.ok(!builds.includes("successful")&&!builds.includes("completed"));
+assert.equal((builds.match(/type="checkbox"/g)||[]).length,entries.length);
+assert.match(builds,new RegExp('data-version="'+id+'"[^>]* checked>'));
+assert.doesNotMatch(builds,new RegExp('data-version="'+previous+'"[^>]* checked>'));
+assert.ok(builds.includes("Ivanka-v1-12-gaaaaaaa"));
+assert.ok(builds.includes("d".repeat(64)));
+assert.ok(builds.includes("e".repeat(64)));
+assert.ok(builds.includes(next));
+const empty=V.render(entries,[],run);
+assert.ok(!empty.includes(" checked>"));
+assert.equal((empty.match(/type="checkbox"/g)||[]).length,entries.length);
 console.log("IMAGE_VERSION_SELECTION_TESTS_OK");

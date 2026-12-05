@@ -191,6 +191,14 @@ def stage(branch, source, destination, prior):
     shutil.copytree(source, destination, ignore=shutil.ignore_patterns("data"))
     restore(frame, destination)
     validate_public_site(destination)
+    # The restored signed view is valid for the prior snapshot only. A
+    # disposable staging transaction regenerates it after all joins.
+    evidence_path=destination/"data/assembler-evidence.json"
+    evidence=json.loads(evidence_path.read_bytes())
+    if isinstance(evidence.get("mixture_alignment"),dict) and "canonical" in evidence["mixture_alignment"]:
+        del evidence["mixture_alignment"]["canonical"]
+        from .version_publication import encode
+        run_storage.atomic_write(evidence_path,encode(evidence))
     prior.write_text((sha or "absent")+"\n")
 
 
@@ -214,9 +222,10 @@ def main():
             from .version_publication import DEFAULT, apply
             if DEFAULT.is_dir():
                 apply(args.site, DEFAULT)
-                if (DEFAULT/"mixture-base.json").is_file():
-                    from .mixture_publication import apply as apply_mixtures
-                    apply_mixtures(args.site, DEFAULT, DEFAULT/"mixture-base.json")
+            evidence=json.loads((args.site/"data/assembler-evidence.json").read_bytes())
+            if (DEFAULT/"mixture-base.json").is_file() or "mixture_alignment" in evidence:
+                from .mixture_publication import apply as apply_mixtures
+                apply_mixtures(args.site, DEFAULT, DEFAULT/"mixture-base.json")
             sha = branch.publish(prepare(args.site), expected)
             print("VERIFIED_BENCHMARK_DATA_BRANCH", sha, flush=True)
 

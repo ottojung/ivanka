@@ -125,7 +125,11 @@ const BenchVersionHistory = (() => {
     const active=entries.filter(v=>selected.includes(v.id));
     const run=copy(base), ids=active.map(v=>v.id);
     const originals=new Set(base.tools);
+    const executed=new Map((base.samples||[]).map(row=>[row.alias,new Set(base.tools.filter(t=>
+      row.failures?.includes(t)||finite(row.score?.[t])||finite(row.seconds?.[t])||
+      finite(row.diagnostics?.[t]?.covered_alignment_score)))]));
     const mixed=mixtureEnabled(base,mixtures);
+    const canonical=mixed?mixtures.canonical?.views?.[base.id]:null;
     // Recalculate every affected original arm before selecting versions.
     // This also supplies a coherent sample scale for weighted scores.
     if(mixed){
@@ -178,6 +182,8 @@ const BenchVersionHistory = (() => {
         rows.set(key,row);run.samples.push(row);
       }
       const row=rows.get(key);
+      if(!executed.has(key))executed.set(key,new Set());
+      executed.get(key).add(v.id);
       row.score??={};row.seconds??={};row.diagnostics??={};row.exact_profiles??={};row.failures??=[];
       const failed=c.outcome==="failure";
       const ds={...c.diagnostics};
@@ -201,20 +207,36 @@ const BenchVersionHistory = (() => {
     }
     const extra=mixed||active.some(v=>!v.base||v.cases.length);
     for(const row of run.samples){
+      const derived=canonical?.rows?.[row.alias];
+      if(canonical){
+        if(!derived)throw new Error("Missing canonical alignment row");
+        for(const tool of ids){
+          if(row.failures?.includes(tool))continue;
+          const values=derived.values[tool];
+          row.score??={};row.diagnostics??={};
+          row.score[tool]=finite(values?.[0])?values[0]:null;
+          const d=row.diagnostics[tool]??={};
+          if(finite(values?.[1]))d.covered_alignment_score=values[1];
+          else delete d.covered_alignment_score;
+        }
+      }
       for(const key of ["score","seconds","diagnostics","exact_profiles","measurement_evidence",
         "recovery","truth_recovery","covered_truth_recovery"]){
         if(row[key])for(const tool of Object.keys(row[key]))if(!ids.includes(tool))delete row[key][tool];
       }
       row.failures=(row.failures||[]).filter(t=>ids.includes(t));
-      row.outcome=row.failures.length?"failure":ids.some(t=>finite(row.score?.[t])||
-        finite(row.diagnostics?.[t]?.covered_alignment_score))?"success":"pending";
+      row.execution_observed=ids.filter(t=>executed.get(row.alias)?.has(t));
+      if(row.mixture_alignment_status)for(const t of Object.keys(row.mixture_alignment_status))
+        if(!ids.includes(t))delete row.mixture_alignment_status[t];
+        else if(!row.execution_observed.includes(t))row.mixture_alignment_status[t]="pending";
+      row.outcome=row.failures.length?"failure":row.execution_observed.length?"success":"pending";
       if(extra){
         // One shared weight only when the canonical original rivals have an
         // attested minimum. Recompute scale across the selected versions.
         const baseRow=base.samples.find(s=>s.alias===row.alias);
-        const minimum=baseRow&&Object.values(baseRow.diagnostics||{})
+        const minimum=derived?derived.minimum:baseRow&&Object.values(baseRow.diagnostics||{})
           .find(d=>finite(d.minimum_unmapped_to_covered_fraction))?.minimum_unmapped_to_covered_fraction;
-        const scale=Math.max(100,...Object.values(baseRow?.diagnostics||{})
+        const scale=Math.max(100,derived?.base_scale||100,...Object.values(baseRow?.diagnostics||{})
           .map(d=>d.covered_alignment_score).filter(finite),
           ...ids.map(t=>row.diagnostics?.[t]?.covered_alignment_score).filter(finite));
         row.version_scale=scale;
@@ -223,7 +245,7 @@ const BenchVersionHistory = (() => {
           delete d.weighted_covered_alignment_score;
           if(finite(minimum)&&finite(d.covered_alignment_score)){
             d.minimum_unmapped_to_covered_fraction=minimum;
-            d.weighted_covered_alignment_score=(1-minimum)*d.covered_alignment_score/scale;
+            d.weighted_covered_alignment_score=(1-minimum)*(d.covered_alignment_score/scale);
           }
         }
       }
@@ -238,8 +260,7 @@ const BenchVersionHistory = (() => {
     run.expected_sample_count=run.samples.length;
     run.tool_progress=Object.fromEntries(active.map(v=>[v.id,{
       expected:run.samples.length,
-      finished:run.samples.filter(r=>r.failures.includes(v.id)||finite(r.score?.[v.id])||
-        finite(r.diagnostics?.[v.id]?.covered_alignment_score)).length,
+      finished:run.samples.filter(r=>r.execution_observed?.includes(v.id)).length,
       failed:run.samples.filter(r=>r.failures.includes(v.id)).length}]));
     if(extra){
       // Preserve immutable precomputed proofs only for unchanged comparisons
@@ -254,6 +275,7 @@ const BenchVersionHistory = (() => {
       }
       run.dominance_matrix={expected_samples:run.samples.length,tools:ids,metrics};
       run.dynamic_versions=true;
+      if(canonical)run.canonical_alignment_certificates=canonical.metrics;
     }
     return run;
   }

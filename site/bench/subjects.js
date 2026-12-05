@@ -3,6 +3,23 @@
    cohort certification. A one-case source-validated diagnostic has an exact
    sign proof; no averaged score is ever misrepresented as signed-power Ψ. */
 const BenchSubjects = (() => {
+  // Interpret each finite JS number's exact decimal spelling, as the
+  // backend signed-power solver does. No rounded floating-point zero test.
+  function exactMomentSigns(values) {
+    const parts=values.map(v=>{
+      const [m,e="0"]=String(v).split("e");
+      const [whole,frac=""]=m.split(".");
+      return [BigInt(whole+frac),Number(e)-frac.length];
+    });
+    const minimum=Math.min(...parts.map(x=>x[1]));
+    let first=0n,second=0n;
+    for(const [m,e] of parts){
+      const v=m*10n**BigInt(e-minimum);
+      first+=v;second+=v*(v<0n?-v:v);
+    }
+    return [first>0n?1:first<0n?-1:0,second>0n?1:second<0n?-1:0];
+  }
+
   function pairedDiagnostics(run,snapshot,subject,direction,a,b,expected) {
     if(!run || typeof BenchRanks==="undefined" || !run.samples?.length)
       return null;
@@ -17,8 +34,15 @@ const BenchSubjects = (() => {
     const psi0=(gains-losses)/n;
     const psi1=differences.reduce((sum,v)=>sum+v,0)/n;
     const psi2=differences.reduce((sum,v)=>sum+v*Math.abs(v),0)/n;
-    const positive=losses===0 && gains>0;
-    const refuted=gains===0 || psi0<=0 || psi1<=0 || psi2<=0;
+    const signedCounts=new Map();
+    for(const d of differences)if(d)signedCounts.set(Math.abs(d),(signedCounts.get(Math.abs(d))||0)+Math.sign(d));
+    let tail=0,tailOK=psi0>0;
+    const ordered=[...signedCounts].filter(v=>v[1]!==0).sort((a,b)=>b[0]-a[0]);
+    for(const [,count] of ordered){tail+=count;if(tail<0)tailOK=false;}
+    const positive=tailOK;
+    const [moment1,moment2]=exactMomentSigns(differences);
+    const refuted=gains===0 || psi0<=0 || (ordered.length&&ordered[0][1]<0) ||
+      moment1<=0 || moment2<=0;
     const status=positive?"dominates":
       refuted?"does-not-dominate":"unresolved";
     return {
@@ -27,11 +51,32 @@ const BenchSubjects = (() => {
       subset:{status,proof:{
         kind:"observed-paired-signed-powers",sample_count:n,
         psi0,psi1,psi2,
-        ...(positive?{sign:1}:refuted?{sign:-1}:{})}},
-      reason:positive?"All measured differences are nonnegative, some positive":
+        ...(positive?{sign:1,certificate:"exact_nonnegative_tail_counts"}:refuted?{sign:-1}:{})}},
+      reason:positive?"Every signed magnitude tail count is nonnegative, with a positive total":
         refuted?"Observed paired-subset Ψ has a nonpositive witness":
         "Observed mixed differences need a strict all-r proof",
     };
+  }
+
+  function canonicalProof(run,snapshot,subject,direction,a,b,expected) {
+    if(!run?.canonical_alignment_certificates || typeof BenchRanks==="undefined")return null;
+    if(!["alignment","covered_alignment_score","weighted_covered_alignment_score"].includes(subject))return null;
+    const key=subject==="alignment"?"alignment":"diagnostic:"+subject+":higher";
+    const [first,second]=direction==="lower"?[b,a]:[a,b];
+    const entries=run.canonical_alignment_certificates[key]?.[first]?.[second]||[];
+    if(!entries.length)return null;
+    const metric=subject==="alignment"?"score":subject;
+    const counts=new Map();
+    for(const r of BenchRanks.pairs(run,snapshot,metric,direction,a,b))
+      if(Number.isFinite(r.delta))counts.set(r.delta,(counts.get(r.delta)||0)+1);
+    const vector=[...counts].sort((a,b)=>a[0]-b[0]);
+    const match=entries.find(c=>c.vector.length===vector.length&&
+      c.vector.every((v,i)=>v[0]===vector[i][0]&&v[1]===vector[i][1]));
+    if(!match)return null;
+    const proof=match.proof,n=vector.reduce((s,v)=>s+v[1],0);
+    return {status:"incomplete",paired:n,expected,proof:null,
+      observed:proof?{gains:proof.gains,losses:proof.losses,ties:proof.ties,mean_delta:proof.psi1}:null,
+      subset:{status:match.status,proof}};
   }
 
   function criterion(report, a, b, subject, direction, snapshot, run) {
@@ -49,6 +94,8 @@ const BenchSubjects = (() => {
     const entry = flipped?report.metrics?.[key]?.[b]?.[a]:
       report.metrics?.[key]?.[a]?.[b];
     if (entry) return entry;
+    const exact=canonicalProof(run,snapshot,subject,direction,a,b,report.expected_samples);
+    if(exact)return exact;
     if(run?.dynamic_versions || (subject!=="alignment" && subject!=="runtime")) {
       const paired=pairedDiagnostics(
         run,snapshot,subject,direction,a,b,report.expected_samples);
@@ -245,6 +292,6 @@ const BenchSubjects = (() => {
     }));
     return {status:conjunction(entries), entries};
   }
-  return {criterion,conjunction,evaluate,verdict,observedVerdict,evidence,moment,winner,tailSign,casePsi};
+  return {criterion,conjunction,evaluate,verdict,observedVerdict,evidence,moment,winner,tailSign,casePsi,exactMomentSigns};
 })();
 if (typeof module !== "undefined") module.exports = BenchSubjects;

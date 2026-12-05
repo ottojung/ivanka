@@ -263,9 +263,17 @@ def apply(site, registry, base_path):
                         and value["alias"]==c["canonical_alias"],"version mixture binding differs")
                 require(prior["versions"].get(k,value)==value,"version mixture changed")
                 prior["versions"][k]=value
+    # Derived views are regenerated from the final transaction's exact
+    # receipt roster. Never preserve a stale certificate through a join.
+    prior.pop("canonical",None)
     validate(prior)
     evidence["mixture_alignment"]=prior
+    from .mixture_canonical import build
+    identities=json.loads((Path(site)/"data/container-image-ids.json").read_bytes())["identities"]
+    prior["canonical"]=build(run_storage.read(site),evidence,identities)
     run_storage.atomic_write(path,encode(evidence))
+    print("MIXTURE_CANONICAL_READY",len(prior["base"]),len(prior["versions"]),
+          {name:len(v["rows"]) for name,v in prior["canonical"]["views"].items()},flush=True)
 
 
 def validate(doc):

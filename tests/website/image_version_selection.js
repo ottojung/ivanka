@@ -113,3 +113,24 @@ assert.equal(mixed.samples[0].score.ivanka,8);
 const nr=V.project(mixed,V.catalog(versions,mixed),[id],mx);
 assert.equal(nr.samples[0].score[id],null);
 console.log("MIXTURE_PROJECTION_TESTS_OK");
+
+// An exact backend certificate is reusable only for the same difference
+// multiset, including ties. Arbitrary version selection must not reuse an
+// incompatible weighted scale or a stale MAX proof.
+global.BenchRanks=ranks;
+const S=require("../../site/bench/subjects.js");
+assert.deepEqual(S.exactMomentSigns([0.1,0.2,-0.3]),[0,-1]);
+const proof={gains:1,losses:0,ties:1,psi0:0.5,psi1:0.5,psi2:0.5,
+  positive_all_nonnegative:true,certificate:"exact_nonnegative_tail_counts"};
+const cr={...run,dynamic_versions:true,canonical_alignment_certificates:{alignment:{
+  ivanka:{spades:[{vector:[[0,1],[1,1]],status:"dominates",proof}]}}}};
+cr.samples=JSON.parse(JSON.stringify(run.samples));
+cr.samples[1].score.spades=8;
+let ce=S.criterion({expected_samples:2,metrics:{}},"ivanka","spades","alignment","higher",null,cr);
+assert.deepEqual(ce.subset.proof,proof);
+cr.samples[1].score.spades=9;
+ce=S.criterion({expected_samples:2,metrics:{}},"ivanka","spades","alignment","higher",null,cr);
+assert.notDeepEqual(ce.subset.proof,proof);
+assert.equal(ce.subset.status,"does-not-dominate");
+assert.equal(mr.tool_progress.spades.finished,2); // execution != score availability
+console.log("EXACT_CERTIFICATE_BINDING_TESTS_OK");

@@ -46,3 +46,18 @@ class FrozenRivalRestoreTests(unittest.TestCase):
                 r.transfer(row,{}, {},p,p)
                 self.assertEqual(run.call_count,3)
                 self.assertTrue((p/"iva.json").is_file())
+
+    def test_local_store_copy_uses_exact_local_source(self):
+        row={"tool":"iva","image":"a"*64,"source_commit":"b"*40}
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            with patch.object(r,"identity",return_value={"id":"a"}), \
+                 patch.object(r,"inspect",return_value=(125,"")), \
+                 patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=1)) as run:
+                r.transfer(row,{}, {},p,p,method="local-store")
+                self.assertEqual(run.call_count,2)
+                args=run.call_args_list[1].args[0]
+                self.assertEqual(args[:4],["podman","pull","--retry","0"])
+                self.assertTrue(args[4].startswith("containers-storage:[overlay@"))
+                self.assertTrue(args[4].endswith("]"+row["image"]))
+                self.assertTrue((p/"iva.json").is_file())

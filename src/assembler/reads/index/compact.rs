@@ -37,7 +37,7 @@ pub(in crate::assembler::reads) fn build_index(seqs: &[Vec<u8>]) -> ReadIndex {
             .expect("read index size overflow");
         bucket.len = 0;
     }
-    index.hits = vec![Hit { read: 0, pos: 0 }; total];
+    index.hits = vec![Hit::new(0, 0); total];
     // Revisit in the original order so every bucket has exactly the same
     // ordered hits as the old Vec-per-key representation.
     visit_hits(seqs, |key, hit| {

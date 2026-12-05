@@ -7,7 +7,7 @@ fn internal_seed_overhang_can_extend() {
     read.extend_from_slice(seed);
     read.extend_from_slice(b"TTAACCGG");
     let mut index = HashMap::new();
-    index.insert(encode(seed).unwrap(), vec![Hit { read: 0, pos: 40 }]);
+    index.insert(encode(seed).unwrap(), vec![Hit::new(0, 40)]);
     let max_read_len = read.len();
     let reads = Reads {
         seqs: vec![read],

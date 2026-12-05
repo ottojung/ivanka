@@ -27,7 +27,9 @@ fn rolling_index_matches_full_windows() {
             .map(|(k, v)| {
                 (
                     k,
-                    v.iter().map(|hit| (hit.read, hit.pos)).collect::<Vec<_>>(),
+                    v.iter()
+                        .map(|hit| (hit.read(), hit.pos()))
+                        .collect::<Vec<_>>(),
                 )
             })
             .collect::<HashMap<_, _>>();

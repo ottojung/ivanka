@@ -21,26 +21,14 @@ pub(super) fn visit_hits(seqs: &[Vec<u8>], mut visit: impl FnMut(u64, Hit)) {
             let key = rolling_index(seq, pos, previous);
             previous = key;
             if let Some(kmer) = key {
-                visit(
-                    kmer,
-                    Hit {
-                        read: idx as u32,
-                        pos: pos as u16,
-                    },
-                );
+                visit(kmer, Hit::new(idx as u32, pos as u16));
             }
         }
         // The terminal anchor may already be on the sampled grid.
         let terminal = seq.len() - K;
         if !terminal.is_multiple_of(INDEX_STEP) {
             if let Some(kmer) = encode(&seq[terminal..]) {
-                visit(
-                    kmer,
-                    Hit {
-                        read: idx as u32,
-                        pos: terminal as u16,
-                    },
-                );
+                visit(kmer, Hit::new(idx as u32, terminal as u16));
             }
         }
     }

@@ -8,11 +8,7 @@ fn bitset_deduplicates_orientations_and_handles_odd_read_count() {
     let mut index = std::collections::HashMap::new();
     index.insert(
         encode(&contig[..K]).unwrap(),
-        vec![
-            Hit { read: 0, pos: 0 },
-            Hit { read: 1, pos: 0 },
-            Hit { read: 2, pos: 0 },
-        ],
+        vec![Hit::new(0, 0), Hit::new(1, 0), Hit::new(2, 0)],
     );
     let reads = Reads {
         seqs: vec![read.clone(), read.clone(), read],

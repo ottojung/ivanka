@@ -8,7 +8,7 @@ from benchmarks.assembler_bench import read_metrics_cache as c
 from benchmarks.assembler_bench import read_metrics_worker as w
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.assembler_bench import read_metrics_publication as px
-from benchmarks.assembler_bench import run_storage
+from benchmarks.assembler_bench import run_storage, metric_catalog_read, read_metrics_sidecar
 
 
 class MetricCacheTests(unittest.TestCase):
@@ -63,8 +63,9 @@ class MetricCacheTests(unittest.TestCase):
         progress={}
         jobs=c.jobs_from_site(site,progress=progress)
         self.assertEqual(progress, {
-            "archive":dict(successful=1,covered_measured=0,uncovered_measured=0,unbound=0),
-            "px":dict(successful=1,covered_measured=0,uncovered_measured=0,unbound=0)})
+            kind:dict(successful=1,covered_measured=0,uncovered_measured=0,unbound=0,
+                      defined_values=dict.fromkeys(metric_catalog_read.catalog(),0))
+            for kind in c.KINDS})
         self.assertEqual({j["tool"] for j in jobs},{"ivanka","minia"})
         self.assertEqual(next(j for j in jobs if j["tool"]=="ivanka")["covered_score"],4)
         self.cache.queue(jobs)
@@ -72,8 +73,10 @@ class MetricCacheTests(unittest.TestCase):
         self.assertEqual(w.grouped(self.cache,set()),[jobs])
         with self.assertRaises(ValueError):
             self.cache.queue(jobs+jobs)
-        proof={"stages":{"covered":{"status":"measured"},
-                         "uncovered":{"status":"measured"}}}
+        values=dict.fromkeys(read_metrics_sidecar.PUBLIC_VALUES,0.0)
+        values["read_kmer_precision"]=None
+        proof={"stages":{"covered":{"status":"measured","values":values},
+                         "uncovered":{"status":"measured","values":values}}}
         row[archive.KEY]={"ivanka":proof}
         case[px.KEY]=proof
         run_storage.write_bytes(site,json.dumps(report).encode())
@@ -83,6 +86,14 @@ class MetricCacheTests(unittest.TestCase):
         for kind in c.KINDS:
             self.assertEqual(progress[kind]["covered_measured"],1)
             self.assertEqual(progress[kind]["uncovered_measured"],1)
+            self.assertEqual(progress[kind]["defined_values"],{
+                key:int(not key.endswith("_read_kmer_precision"))
+                for key in metric_catalog_read.catalog()})
+        # No value is silently inferred from a measured stage with a missing key.
+        values.pop("read_kmer_recall")
+        run_storage.write_bytes(site,json.dumps(report).encode())
+        with self.assertRaisesRegex(ValueError,"incomplete measured-stage"):
+            c.jobs_from_site(site,progress={})
 
     def test_queue_replacement_wakes_worker_without_early_retry(self):
         self.assertIsNone(self.cache.queue_revision())

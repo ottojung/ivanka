@@ -1,0 +1,186 @@
+"""Prospective immutable journal frontier for a newly acquired lease.
+
+A damaged historical line must not be deleted or silently parsed as success.
+A fresh lease can instead bind an exact pre-acquisition byte frontier. This
+module validates that prefix and every post-frontier observation. It never
+modifies the journal, issues readiness or authorizes a worker. Existing
+unbound or reused leases retain strict historical readback.
+"""
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+
+from .errors import GuardExceeded
+
+SCHEMA = "ivanka.watchdog-acquisition-frontier.v1"
+EVENT_SCHEMA = "ivanka.watchdog-evidence.v1"
+EVIDENCE_NAME = ".watchdog-evidence.jsonl"
+CID = re.compile(r"[0-9a-f]{64}\Z")
+
+
+def require(ok):
+    if not ok:
+        raise GuardExceeded("journal_unreadable")
+
+
+def raw_journal(root):
+    path = Path(root) / EVIDENCE_NAME
+    if not path.exists() and not path.is_symlink():
+        return b""
+    try:
+        require(not path.is_symlink() and path.is_file())
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as stream:
+            fcntl.flock(stream, fcntl.LOCK_SH)
+            return stream.read()
+    except OSError as exc:
+        raise GuardExceeded("journal_unavailable") from exc
+
+
+def cursor(root):
+    raw = raw_journal(root)
+    # Do not place an acquisition frontier inside a torn unfinished line.
+    require(not raw or raw.endswith(b"\n"))
+    return {"schema": SCHEMA, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def complete(line):
+    try:
+        row = json.loads(line)
+    except (ValueError, UnicodeError) as exc:
+        raise GuardExceeded("journal_unreadable") from exc
+    require(isinstance(row, dict) and row.get("schema") == EVENT_SCHEMA)
+    return row
+
+
+def canonical(row):
+    return json.dumps(row, sort_keys=True, default=str).encode()
+
+
+def _time(value):
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def historical_failure(line, events):
+    """Recognize only the two exact durable failure-prefix shapes.
+
+    The returned marker is explicitly a failed, partial observation. An
+    absent worker identity stays unknown. The complete appended event is
+    retained independently; raw bytes remain authoritative.
+    """
+    # Canonical record was truncated after result, at the beginning of the
+    # next key; a later full canonical record was appended to the same line.
+    marker = b', "result": "fail_closed", "'
+    cut = line.find(marker)
+    require(cut >= 0)
+    end = cut + len(marker)
+    tail = line[end:]
+    split = tail.find(b'{"action": ')
+    require(split in (0, 1))
+    key_prefix = tail[:split]
+    require(key_prefix in (b"", b"r"))
+    prefix = line[:end-3] + b"}"
+    try:
+        partial = json.loads(prefix)
+    except (ValueError, UnicodeError) as exc:
+        raise GuardExceeded("journal_unreadable") from exc
+    require(set(partial) == {"action", "at_utc", "cid", "cid_source", "durable_start",
+                             "enforcement", "kernel_enforcement", "lease_state",
+                             "observations", "process_group", "reason", "result"}
+            and canonical(partial) == prefix and _time(partial.get("at_utc"))
+            and partial.get("result") == "fail_closed"
+            and partial.get("reason") == "inspection_unavailable"
+            and partial.get("enforcement") == "userspace_observed"
+            and partial.get("kernel_enforcement") is False
+            and partial.get("process_group") is None)
+    following = complete(tail[split:])
+    require(canonical(following) == tail[split:]
+            and _time(following.get("at_utc"))
+            and following["at_utc"] >= partial["at_utc"])
+    cid = partial.get("cid")
+    worker = None
+    if (partial.get("action") == "teardown" and partial.get("lease_state") == "bound"
+            and isinstance(cid, str) and CID.fullmatch(cid)
+            and partial.get("cid_source") == "journal"
+            and isinstance(partial.get("observations"), dict)
+            and _time(partial.get("durable_start"))
+            and key_prefix == b"r"):
+        from . import lease
+        owners = {e.get("lease") for e in events if e.get("cid") == cid}
+        require(len(owners) == 1 and None not in owners)
+        worker = owners.pop()
+        scoped = [e for e in events if e.get("lease") == worker]
+        close = lease.latest(scoped).get(worker, {})
+        require(close.get("state") == "reconciled" and close.get("reason") == "proven_absent"
+                and close.get("cid") == cid and _time(close.get("at_utc"))
+                and any(e.get("mode") == "pilot" and e.get("state") == "active"
+                        and e.get("cid") == cid and _time(e.get("at_utc"))
+                        and e["at_utc"] == partial["durable_start"]
+                        and e["at_utc"] <= partial["at_utc"] <= close["at_utc"] for e in scoped))
+    else:
+        require(partial.get("action") == "none" and partial.get("lease_state") == "absent"
+                and cid is None and partial.get("cid_source") is None
+                and partial.get("durable_start") is None and partial.get("observations") == {}
+                and key_prefix == b"")
+    return ({"schema": EVENT_SCHEMA, "worker": worker, "result": "fail_closed",
+             "reason": "interrupted_evidence_write", "action": partial["action"],
+             "at_utc": partial["at_utc"], "cid": cid,
+             "raw_line_sha256": hashlib.sha256(line).hexdigest(),
+             "recovered_from_partial_write": True,
+             "unattributed": worker is None}, following)
+
+
+def read_bound(root, ident, *, events, strict_reader, legacy_recover):
+    """Return all exact events, accepting old damage only before a bound cursor."""
+    scoped = [e for e in events if e.get("lease") == str(ident)]
+    initial = [e for e in scoped if e.get("state") == "active"
+               and e.get("pid") is None and e.get("helper") is not True]
+    if len(initial) != 1 or not initial[0].get("watchdog_acquisition_frontier"):
+        return strict_reader(root)
+    first = initial[0]
+    bound = first["watchdog_acquisition_frontier"]
+    require(bound.get("schema") == SCHEMA and type(bound.get("bytes")) is int
+            and bound["bytes"] >= 0 and isinstance(bound.get("sha256"), str)
+            and CID.fullmatch(bound["sha256"]))
+    require(scoped[0] == first and _time(first.get("at_utc"))
+            and all(e.get("owner", e.get("lease")) == first.get("owner", first.get("lease"))
+                    for e in scoped)
+            and all(e.get("at_utc") == first["at_utc"] for e in scoped
+                    if e.get("state") == "active"))
+    cids = {e.get("cid") for e in scoped if isinstance(e.get("cid"), str)}
+    raw = raw_journal(root)
+    offset = bound["bytes"]
+    require(offset <= len(raw) and (offset == 0 or raw[offset-1:offset] == b"\n")
+            and hashlib.sha256(raw[:offset]).hexdigest() == bound["sha256"])
+    require(not raw or raw.endswith(b"\n"))
+    rows = []
+    for line in raw[:offset].splitlines():
+        if not line.strip():
+            continue
+        try:
+            parts = [complete(line)]
+        except GuardExceeded:
+            try:
+                parts = legacy_recover(root, line.decode("utf-8"))
+            except (GuardExceeded, UnicodeError):
+                parts = historical_failure(line, events)
+        for event in parts:
+            if event.get("recovered_from_partial_write"):
+                # Old anonymous failure remains explicit. A fresh lease
+                # cannot use it as success, and its timestamp cannot overlap.
+                require(_time(event.get("at_utc")) and event["at_utc"] < first["at_utc"])
+                require(event.get("worker") != str(ident) and event.get("cid") not in cids)
+            if event.get("worker") == str(ident) or event.get("cid") in cids:
+                # No fresh-acquisition shortcut for an identity that already
+                # had a watchdog observation or blocked admission.
+                raise GuardExceeded("journal_unreadable")
+            rows.append(event)
+    for line in raw[offset:].splitlines():
+        if line.strip():
+            # Any later damage, even apparently recoverable, fails closed.
+            rows.append(complete(line))
+    return rows

@@ -692,7 +692,7 @@ def verify_copy_overlay_lease(root, ident, *, plan_sha, base_layers,
     root = Path(root or SHARED_PX_BOUNDARY["worker_root"])
     try:
         events = lease.events(root)
-        fail_closed = [event for event in watchdog.read_evidence(root)
+        fail_closed = [event for event in watchdog.read_evidence_for_lease(root, ident)
                        if event.get("worker") == ident
                        and event.get("result") == "fail_closed"]
     except GuardExceeded as exc:

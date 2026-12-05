@@ -125,10 +125,13 @@ def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None):
     if cid is not None and (not isinstance(cid, str) or
                             not binding.CID.fullmatch(cid)):
         raise GuardExceeded("invalid_lease")
+    from . import watchdog_frontier
+    frontier = watchdog_frontier.cursor(root)
     event = {"schema": SCHEMA, "lease": str(ident), "owner": str(owner or ident),
              "state": "active", "mode": mode, "cid": cid,
              "cidfile": str(cidfile) if cidfile is not None else None,
-             "pid": None, "fingerprint": None, "at_utc": time.time()}
+             "pid": None, "fingerprint": None, "at_utc": time.time(),
+             "watchdog_acquisition_frontier": frontier}
     append(root, event)
     return event
 

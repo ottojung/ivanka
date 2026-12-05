@@ -144,6 +144,13 @@ def read_evidence(root):
     return table
 
 
+def read_evidence_for_lease(root, ident):
+    """Preserve strict legacy readback; verify any new acquisition frontier."""
+    from . import watchdog_frontier
+    return watchdog_frontier.read_bound(root, ident, events=lease.events(root),
+        strict_reader=read_evidence, legacy_recover=_recover_torn_teardown)
+
+
 pin_env = store.pin_env
 verify_namespace = store.verify_namespace
 

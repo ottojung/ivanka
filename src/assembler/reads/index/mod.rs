@@ -11,8 +11,11 @@ use rolling::rolling_index;
 
 /// Index sparsely sampled read windows and include the terminal window.
 /// A terminal anchor is added only when it is absent from the sampling grid.
-pub(super) fn visit_hits(seqs: &[Vec<u8>], mut visit: impl FnMut(u64, Hit)) {
-    for (idx, seq) in seqs.iter().enumerate() {
+pub(super) fn visit_hits<'a>(
+    seqs: impl IntoIterator<Item = &'a [u8]>,
+    mut visit: impl FnMut(u64, Hit),
+) {
+    for (idx, seq) in seqs.into_iter().enumerate() {
         if seq.len() < K || seq.len() > u16::MAX as usize {
             continue;
         }

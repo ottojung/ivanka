@@ -8,7 +8,7 @@ fn additive_fill_uses_only_free_slots() {
     covered.extend_from_slice(&a[..50]);
     let mut contigs = vec![covered.clone()];
     let mut data = reads();
-    data.seqs = repeated_fragment(&a, 30);
+    data.seqs = repeated_fragment(&a, 30).into();
     data.seqs.extend(repeated_fragment(&b, 16));
     assert_eq!(
         super::super::retain(&mut contigs, &data, 16, None, 1).unwrap(),
@@ -24,7 +24,7 @@ fn additive_fill_respects_cap() {
     let a = sequence(60, 4);
     let b = sequence(60, 5);
     let mut data = reads();
-    data.seqs = repeated_fragment(&a, 20);
+    data.seqs = repeated_fragment(&a, 20).into();
     data.seqs.extend(repeated_fragment(&b, 20));
     let mut contigs = vec![sequence(120, 1)];
     assert_eq!(

@@ -1,4 +1,6 @@
-use super::{count_sampled_seed_kmers, io, mate_headers, rc, read_open, FastqSeqReader, HashMap};
+use super::{
+    count_sampled_seed_kmers, io, mate_headers, rc, read_open, FastqSeqReader, HashMap, ReadStore,
+};
 /// Load mates together, rejecting unequal counts or mismatched identities.
 /// Each original read is followed by its reverse complement in the index.
 /// Seed-depth sampling is bounded independently of the number of indexed pairs.
@@ -9,7 +11,7 @@ pub(super) fn parse_pairs(
 ) -> io::Result<super::LoadedPairs> {
     let mut r1 = FastqSeqReader::new(read_open(fq1)?);
     let mut r2 = FastqSeqReader::new(read_open(fq2)?);
-    let mut seqs = Vec::new();
+    let mut seqs = ReadStore::default();
     let mut seed_counts = HashMap::new();
     let mut pairs = 0usize;
     loop {
@@ -39,8 +41,8 @@ pub(super) fn parse_pairs(
                 count_sampled_seed_kmers(&read, &mut seed_counts);
             }
             let reverse = rc(&read);
-            seqs.push(read);
-            seqs.push(reverse);
+            seqs.push(&read);
+            seqs.push(&reverse);
         }
         pairs += 1;
         if pairs.is_multiple_of(1000000) {

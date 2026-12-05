@@ -6,9 +6,12 @@ fn protected_seed_is_unchanged_but_nonseed_can_be_extended() {
     let second = sequence(270, 31);
     let other = sequence(60, 81);
     let mut reads = fixtures::paired_library(&first, 20);
-    reads
-        .seqs
-        .extend(fixtures::paired_library(&second, 20).seqs);
+    reads.seqs.extend(
+        fixtures::paired_library(&second, 20)
+            .seqs
+            .iter()
+            .map(<[u8]>::to_vec),
+    );
     fixtures::add(&mut reads, &other, 200, 20);
     let seed = first[..150].to_vec();
     let mut contigs = vec![seed.clone(), second[..150].to_vec()];

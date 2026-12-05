@@ -46,7 +46,7 @@ impl<'a> Index<'a> {
         a <= b && b + right_rc.len() - a <= 2000
     }
 
-    pub(super) fn paired(&self, pair: &[Vec<u8>]) -> bool {
-        self.inward(&pair[0], &pair[3]) ^ self.inward(&pair[2], &pair[1])
+    pub(super) fn paired(&self, pair: &[&[u8]]) -> bool {
+        self.inward(pair[0], pair[3]) ^ self.inward(pair[2], pair[1])
     }
 }

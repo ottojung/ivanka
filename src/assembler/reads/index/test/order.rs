@@ -2,7 +2,7 @@ use super::{build_index, encode, generator, HashMap, INDEX_STEP, K};
 
 #[test]
 fn arena_preserves_every_bucket_order_across_reads() {
-    let reads = vec![
+    let reads = [
         vec![b'A'; 43],
         generator::sequence(251),
         vec![b'A'; 44],
@@ -29,7 +29,7 @@ fn arena_preserves_every_bucket_order_across_reads() {
             }
         }
     }
-    let actual = build_index(&reads);
+    let actual = build_index(reads.iter().map(Vec::as_slice));
     assert_eq!(actual.len(), expected.len());
     for (key, ordered) in expected {
         let hits = actual.get(&key).unwrap();

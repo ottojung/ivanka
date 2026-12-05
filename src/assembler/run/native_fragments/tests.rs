@@ -15,7 +15,7 @@ pub(super) fn sequence(len: usize, seed: u64) -> Vec<u8> {
 
 pub(super) fn reads() -> Reads {
     Reads {
-        seqs: Vec::new(),
+        seqs: Default::default(),
         index: Default::default(),
         seed_counts: Default::default(),
         max_read_len: 60,
@@ -38,7 +38,7 @@ fn retains_distinct_read_supported_region() {
     let fragment = sequence(60, 2);
     let mut contigs = vec![sequence(240, 1)];
     let mut data = reads();
-    data.seqs = repeated_fragment(&fragment, 20);
+    data.seqs = repeated_fragment(&fragment, 20).into();
     assert_eq!(super::retain(&mut contigs, &data, 16, None, 1).unwrap(), 1);
     assert_eq!(contigs[1], fragment, "retained contig is one observed read");
 }

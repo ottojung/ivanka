@@ -6,7 +6,8 @@ use super::types::Reads;
 use std::collections::HashMap;
 use std::io;
 
-type LoadedPairs = (Vec<Vec<u8>>, HashMap<u64, u32>, usize);
+use super::types::ReadStore;
+type LoadedPairs = (ReadStore, HashMap<u64, u32>, usize);
 mod pairs;
 mod seed_counts;
 mod validate;
@@ -19,8 +20,8 @@ impl Reads {
             pairs,
             seqs.len()
         );
-        let max_read_len = seqs.iter().map(Vec::len).max().unwrap_or(0);
-        let index = build_index(&seqs);
+        let max_read_len = seqs.iter().map(<[u8]>::len).max().unwrap_or(0);
+        let index = build_index(seqs.iter());
         eprintln!(
             "index built: {} keys, {} distinct sampled seed kmers",
             index.len(),

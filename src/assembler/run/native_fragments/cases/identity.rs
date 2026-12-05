@@ -5,7 +5,7 @@ use super::{reads, sequence};
 fn identical_mates_within_a_pair_count_once() {
     let fragment = sequence(60, 2);
     let mut data = reads();
-    data.seqs = paired(&fragment, &fragment, 1000);
+    data.seqs = paired(&fragment, &fragment, 1000).into();
     assert!(super::super::support::ranked(&data).is_empty());
 }
 
@@ -14,7 +14,7 @@ fn reverse_complement_mates_share_one_identity() {
     let fragment = sequence(60, 2);
     let mate = rc(&fragment);
     let mut data = reads();
-    data.seqs = paired(&fragment, &mate, 1000);
+    data.seqs = paired(&fragment, &mate, 1000).into();
     assert!(super::super::support::ranked(&data).is_empty());
 }
 

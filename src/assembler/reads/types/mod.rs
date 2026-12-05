@@ -1,6 +1,8 @@
+mod store;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+pub(crate) use store::ReadStore;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Hit {
     pub(crate) read: u32,
@@ -12,7 +14,7 @@ pub(crate) type OverhangCache = RefCell<HashMap<Vec<u8>, Rc<ReadOverhangs>>>;
 
 pub(crate) struct Reads {
     // Each read and its reverse complement have different index IDs.
-    pub(crate) seqs: Vec<Vec<u8>>,
+    pub(crate) seqs: ReadStore,
     pub(crate) index: super::index::ReadIndex,
     pub(crate) seed_counts: HashMap<u64, u32>,
     pub(crate) max_read_len: usize,

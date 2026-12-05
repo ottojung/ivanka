@@ -6,8 +6,8 @@ fn exact_suffix_cache_matches_fresh_query() {
     read.extend_from_slice(b"AG");
     let reads = Reads {
         max_read_len: read.len(),
-        seqs: vec![read.clone()],
-        index: super::build_index(&[read]),
+        seqs: vec![read.clone()].into(),
+        index: super::build_index([read].iter().map(Vec::as_slice)),
         seed_counts: Default::default(),
         overhang_cache: Default::default(),
         overlength_rejections: Default::default(),
@@ -25,7 +25,7 @@ fn exact_suffix_cache_matches_fresh_query() {
 fn short_sequences_have_distinct_keys_and_cache_stays_bounded() {
     let reads = Reads {
         max_read_len: 300,
-        seqs: Vec::new(),
+        seqs: Default::default(),
         index: Default::default(),
         seed_counts: Default::default(),
         overhang_cache: Default::default(),

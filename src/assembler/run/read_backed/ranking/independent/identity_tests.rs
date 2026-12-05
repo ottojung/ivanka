@@ -38,7 +38,7 @@ fn duplicates_and_mate_swaps_are_one_original_sequence_pair() {
         seqs.extend(pair(c, &d));
     }
     let reads = Reads {
-        seqs,
+        seqs: seqs.into(),
         index: Default::default(),
         seed_counts: Default::default(),
         max_read_len: 60,

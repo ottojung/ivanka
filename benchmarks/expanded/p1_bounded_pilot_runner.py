@@ -313,11 +313,14 @@ GUARD_RSS_REREAD_AMENDMENT = "a04058bf7708312335168c2d83869fe888a06713"
 # Exact prospective acquisition-frontier source amendment; a new live
 # deployment must separately attest the executing checkout and idle cutover.
 GUARD_ACQUISITION_FRONTIER_AMENDMENT = "b21ea39773c441f5b712d95e62b477ee3ab0838b"
+# Clean COPY discovery/release proof is independently bound to its exact
+# source amendment; historical releases and live readiness remain separate.
+GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
 REVIEWED_GUARD_DIGESTS = {
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "54082fb9c79d9993f50a92d09078883df37cccd6dc0eabd3945144141d26271b"),
     "lease": ("fail_closed_guard/lease.py", "82460a1f5aeed2dd5bcabf3c97e844c727b8806745e64ce488614322d46970e5"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "b4f9cdd9003bd529d0a45f6473063953f3475e33150a0153949df741a1bbb0f4"),
+                     "6964c3155f18cee15e36aa48fcb6c064cdd56164486605360c0059d935344da6"),
     "build": ("fail_closed_guard/build.py",
                      "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "errors": ("fail_closed_guard/errors.py",
@@ -376,6 +379,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
             "rss_reread_amendment": GUARD_RSS_REREAD_AMENDMENT,
             "acquisition_frontier_amendment": GUARD_ACQUISITION_FRONTIER_AMENDMENT,
+            "copy_release_amendment": GUARD_COPY_RELEASE_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}
 

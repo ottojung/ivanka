@@ -105,7 +105,7 @@ const BenchRanks = (() => {
         const ds=row.detail.diagnostics;
         const c=ds[first]?.covered_alignment_score, d=ds[second]?.covered_alignment_score;
         const minimum=ds[first]?.minimum_unmapped_to_covered_fraction;
-        const scale=Math.max(100,...run.tools.filter(t=>!row.detail.failures?.includes(t))
+        const scale=row.detail.version_scale??Math.max(100,...run.tools.filter(t=>!row.detail.failures?.includes(t))
           .map(t=>ds[t]?.covered_alignment_score).filter(finite));
         if(finite(c)&&finite(d)&&finite(minimum)&&minimum===ds[second]?.minimum_unmapped_to_covered_fraction)
           delta=(1-minimum)*((direction==="lower"?d-c:c-d)/scale);

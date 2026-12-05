@@ -1,0 +1,42 @@
+"use strict";
+const assert=require("node:assert/strict");
+const V=require("../../site/bench/version_history.js");
+const ranks=require("../../site/bench/rankings.js");
+const image="1".repeat(64),next="2".repeat(64),old="3".repeat(64);
+const run={id:"synthetic",cohort:"synthetic",hxb2_truth_verified:true,
+  alignment_revision:"uncovered_whole_seed_max_v1",tools:["ivanka","spades"],
+  sample_count:2,expected_sample_count:2,roster:[
+    {id:"ivanka",name:"Ivanka",provenance:{image_sha256:image},cases:[]},
+    {id:"spades",name:"SPAdes",provenance:{},cases:[]}],
+  samples:["H001","H002"].map(alias=>({alias,score:{ivanka:8,spades:7},
+    seconds:{ivanka:1,spades:2},diagnostics:{ivanka:{covered_alignment_score:9},
+      spades:{covered_alignment_score:8,minimum_unmapped_to_covered_fraction:0.1}},failures:[]}))};
+const c=(alias,variant=false)=>({cohort:"synthetic",canonical_alias:alias,
+  outcome:"success",covered_score:10,uncovered_score:11,runtime_seconds:1,
+  diagnostics:{covered_alignment_score:10},...(variant?{input_variant:"4".repeat(64)}:{})});
+const versions={assemblers:[{id:"ivanka",previous_versions:[{image_sha256:old,
+  source_commit:"b".repeat(40),cases:[{cohort:"synthetic",canonical_alias:"H001",
+    outcome:"success",score:6,runtime_seconds:null}]}]}],image_versions:[
+  {tool:"ivanka",identity:next,container_image_id:next,kind:"image",preferred:true,
+    source_commit:"a".repeat(40),git_describe:"v1-12-gaaaaaaa",source_epoch:2,
+    cases:[c("H001"),c("H002-4444444444444444",true)]}]};
+const entries=V.catalog(versions,run), id="ivanka--"+next,previous="ivanka--"+old;
+assert.deepEqual(V.defaults(entries,run),[id,"spades"]);
+const combined=V.project(run,entries,["ivanka",id,"spades",previous]);
+assert.equal(combined.tools.length,4);
+assert.equal(combined.tool_labels[id],"Ivanka-v1-12-gaaaaaaa");
+assert.equal(combined.samples.length,3);
+assert.equal(combined.samples[1].score[id],undefined);
+assert.equal(combined.samples[2].score.ivanka,undefined);
+assert.equal(combined.samples[2].score.spades,undefined);
+assert.equal(combined.samples[0].score[previous],null);
+assert.equal(combined.samples[0].diagnostics[previous].covered_alignment_score,6);
+assert.equal(ranks.pairs(combined,null,"covered_alignment_score","higher","ivanka",id)
+  .filter(r=>!r.unavailable).length,1);
+assert.equal(run.samples.length,2);
+assert.equal(run.samples[0].score[id],undefined);
+const removed=V.project(run,entries,[id]);
+assert.equal(removed.samples[0].score.ivanka,undefined);
+assert.equal(removed.micall_fork_provenance.images[id].container_image_id,next);
+assert.ok(V.render(entries,[id]).includes('data-version="'+id+'" checked'));
+console.log("IMAGE_VERSION_SELECTION_TESTS_OK");

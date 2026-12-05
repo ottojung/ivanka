@@ -42,6 +42,7 @@ class CampaignTests(unittest.TestCase):
             row=c.run_entry(entry,Path(temp),wait_seconds=1,
                             admission=lambda *a,**k:True,grant=lambda _:"slot",
                             spawn=lambda *a,**k:SimpleNamespace(returncode=0),
+                            retire=lambda *_:{"policy_verified":True},
                             verify=lambda *_:{"schema":"ivanka.p1.development-readback.v1",
                                 "qualification_claim":False,"plan_sha256":"b"*64,
                                 "score":100,"ratio_to_best_rival":1})

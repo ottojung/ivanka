@@ -19,6 +19,7 @@ BASE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BASE), str(BASE/"benchmarks")]
 from benchmarks.expanded import p1_development_overlay as d  # noqa: E402
 from benchmarks.expanded import p1_development_readback as readback  # noqa: E402
+from benchmarks.expanded import p1_development_retention as retention  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool  # noqa: E402
 from scripts.core_parallel_campaign import capacity_hint, run_many  # noqa: E402
 
@@ -86,7 +87,8 @@ def issue(entry):
 
 
 def run_entry(entry, evidence, *, wait_seconds, spawn=subprocess.run,
-              admission=wait_ready, grant=issue, verify=readback.verify, drain=lambda:False):
+              admission=wait_ready, grant=issue, verify=readback.verify,
+              retire=retention.retire, drain=lambda:False):
     plan = entry["plan"]
     case = plan["owner"]
     folder = evidence/case
@@ -115,6 +117,8 @@ def run_entry(entry, evidence, *, wait_seconds, spawn=subprocess.run,
                   "diagnostic readback identity differs")
         p = folder/"readback.json"
         resource_pool._create(p, measured)
+        report = retire(entry["path"], entry["sha256"])
+        resource_pool._create(folder/"retention.json", report)
         return {**result,"status":"controller_terminal","returncode":0,
                 "readback_sha256":d.r.sha256(p),"readback_path":str(p),
                 "score":measured["score"],"ratio_to_best_rival":measured["ratio_to_best_rival"]}

@@ -66,3 +66,41 @@ proves difficult positive cases via outward-rounded dyadic power bounds at
 strictly positive; a separate decreasing negative-tail bound certifies the
 remaining infinite interval. Failed proof attempts are unresolved. Public
 validation reconstructs the canonical rows and certificates independently.
+
+## Evidence verification and sensitivity
+
+Future guarded synthetic receipts bind the logical SHA-256 of the final
+nucleotide and insertion tables before scratch retirement. Development
+diagnostics bind the same two files and independently recheck them.
+Existing receipts remain unchanged; newly derived scores check the exact
+retained table hashes even on a cache hit. Covered-only evidence can be
+published without waiting for uncovered evidence, and subsequently acquire
+the latter without changing an existing covered result.
+
+Independent audit on the 2026-12-05 signed snapshot (397debf492d6):
+636 baseline/archived measurements reproduced the 10% cutoff scores exactly.
+Changing only the nucleotide cutoff (keeping reported insertion strings
+fixed at 10%) gave these mean score differences, on the 0–10,000 scale:
+
+| Nucleotide cutoff | Covered difference | Uncovered difference |
+|---|---:|---:|
+| 5% | +43.16 | +53.61 |
+| 10% | 0 | 0 |
+| 15% | -76.71 | -86.14 |
+| 20% | -151.55 | -168.94 |
+
+These are sensitivity measurements, not a recommendation to maximize the
+observed score by tuning the cutoff. The defined 10% cutoff is unchanged.
+Across the same arms, 347 had positive low-depth insertion-count markers
+without a corresponding retained 10% insertion sequence (1,520 unique
+arm/coordinate markers; 171 coincided with an expected insertion anchor).
+Counts alone cannot certify an insertion's identity or sequence; no
+speculative credit is assigned. This is a limitation of the frozen
+MiCall reports, not evidence of 1,520 missing correct insertions.
+
+An independent oracle on all 48 related truth pairs reconstructed both
+projected truth strings exactly. Ideal count evidence and expected insertion
+allele sets scored 10,000/10,000 in every case. Single-haplotype-only evidence
+scored at most 9,286.67, and universal five-allele core ambiguity at most
+43.21 (with ideal insertion evidence). This verifies discrimination on the
+actual cohort, not only short unit-test fixtures.

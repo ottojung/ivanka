@@ -20,3 +20,27 @@ impl FromIterator<(u64, Vec<Hit>)> for ReadIndex {
         index
     }
 }
+
+#[test]
+fn packed_hit_retains_full_id_and_position_ranges() {
+    assert_eq!(std::mem::size_of::<Hit>(), 6);
+    let hits = [
+        Hit { read: 0, pos: 0 },
+        Hit {
+            read: u32::MAX,
+            pos: u16::MAX,
+        },
+        Hit {
+            read: 0x1234_abcd,
+            pos: 0x9abc,
+        },
+    ];
+    let index: ReadIndex = [(17, hits.to_vec())].into_iter().collect();
+    let got: Vec<_> = index
+        .get(&17)
+        .unwrap()
+        .iter()
+        .map(|h| (h.read, h.pos))
+        .collect();
+    assert_eq!(got, [(0, 0), (u32::MAX, u16::MAX), (0x1234_abcd, 0x9abc)]);
+}

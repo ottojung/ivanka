@@ -66,8 +66,60 @@ def existing_record(entry, chosen, contract):
     return result,proof
 
 
-def completed_lane(doc, root, pin):
-    """Yield only sealed batches; a partial final batch remains pending."""
+def partial_batch(doc, b, path, index):
+    """Read terminal attempts only; never create a batch receipt or resume work."""
+    camp_path=path/"campaign.json"
+    if not camp_path.is_file():
+        return None
+    camp=queue.pinned(camp_path,sha256(camp_path))
+    require(camp.get("schema")=="ivanka.core.parallel-campaign.v1"
+            and camp["owner"]==f'{doc["owner"]}-{index:04d}'
+            and camp["armed"] is True
+            and camp["candidate_image"]==b["image"]
+            and camp["candidate_source_commit"]==b["source"]
+            and camp["runner_sha256"]==b["runner_sha256"]
+            and camp["receipt_sha256"]==b["receipt_sha256"]
+            and camp["explicit_case_list"]==b["cases"],
+            "partial campaign identity drift")
+    terminals=[]
+    for case in b["cases"]:
+        home=path/case
+        if not home.is_dir():
+            continue
+        require(not home.is_symlink(),"symlink attempt root")
+        attempts=[home,*sorted(home.glob("retry-*"))]
+        valid=[]
+        for attempt in attempts:
+            require(not attempt.is_symlink(),"symlink attempt root")
+            result=attempt/"result"
+            if queue.core.terminal_summary_valid(result,case):
+                valid.append(attempt)
+        require(len(valid)<=1,"duplicate terminal attempt")
+        if valid:
+            terminals.append((case,valid[0]))
+    if not terminals:
+        return None
+    if b["kind"]=="original":
+        records,summary=original.collect([str(h/"result") for _,h in terminals],
+                                         b["source"],b["image"],evaluate=False)
+        require({r["id"] for r in records}=={c for c,_ in terminals},
+                "partial original readback roster differs")
+        return {"records":records,"summary":summary}
+    calibration.campaign_identity(camp,tool=b["tool"],source=b["source"],
+        image=b["image"],plan_sha=b["plan_sha256"],receipt_sha=b["receipt_sha256"])
+    records=[]
+    for case,home in terminals:
+        plan=calibration.execution.load_plan(Path(b["plan_path"]),b["plan_sha256"],
+                                             Path(original.DEFAULT_DATA),[case])
+        record=calibration.verify_attempt(home,camp,case,plan,tool=b["tool"])
+        require(record is not None and record["status"] in ("verified","failed"),
+                "terminal replacement not independently verified")
+        records.append(record)
+    return {"records":records}
+
+
+def completed_lane(doc, root, pin, *, include_partial=False):
+    """Yield sealed batches and optionally a separate live terminal snapshot."""
     root=Path(root)
     if not root.exists():
         return
@@ -82,6 +134,10 @@ def completed_lane(doc, root, pin):
             require(not any((root/f"receipt-{j:04d}.json").exists()
                             for j in range(index+1,len(doc["batches"]))),
                     "lane receipt gap")
+            if include_partial:
+                measured=partial_batch(doc,b,path,index)
+                if measured is not None:
+                    yield b,path,{**measured,"unsealed_batch":True}
             break
         r=queue.pinned(receipt,sha256(receipt))
         require(r=={"schema":queue.RECEIPT,"plan_sha256":pin,"batch":index,
@@ -143,7 +199,7 @@ def progress(inv, rows, resources=None):
             "sample_progress":original.sample_progress(compared,resources)}
 
 
-def collect(spec):
+def collect(spec, *, include_partial=False):
     require(spec["schema"]==SCHEMA and spec["qualification_claim"] is False,
             "invalid selected readback request")
     inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
@@ -175,12 +231,16 @@ def collect(spec):
             require(rec["tool"]==tool,"prior report tool differs")
             choice=choices[rec["case"]]
             replacement_record(rec,choice,candidate if tool=="ivanka" else contracts[tool],arms)
+    partial=[]
     for lane in spec["lanes"]:
         doc=queue.pinned(lane["plan_path"],lane["plan_sha256"])
         require(doc["inventory_path"]==spec["inventory_path"] and
                 doc["inventory_sha256"]==spec["inventory_sha256"],"lane inventory differs")
         queue.validate(doc,inv)
-        for b,path,report in completed_lane(doc,Path(lane["out"]),lane["plan_sha256"]):
+        for b,path,report in completed_lane(doc,Path(lane["out"]),lane["plan_sha256"],
+                                             include_partial=include_partial):
+            if report.get("unsealed_batch"):
+                partial.append({"path":str(path),"tool":b["tool"],"arms":len(report["records"])})
             tool=b["tool"]
             contract=candidate if tool=="ivanka" else contracts[tool]
             require(b["source"]==contract["source"] and b["image"]==contract["image"],
@@ -200,6 +260,7 @@ def collect(spec):
     from assembler_bench.resource_peak import load
     rows=build_rows(inv,originals,arms,frozen)
     report=progress(inv,rows,load(Path(original.DEFAULT_RESOURCES)))
+    report["unsealed_batch_snapshots"]=partial
     return rows,report
 
 
@@ -208,9 +269,11 @@ def main():
     p.add_argument("--spec",type=Path,required=True)
     p.add_argument("--spec-sha256",required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--include-partial",action="store_true",
+                   help="Include individually verified terminal runs in an unsealed batch")
     a=p.parse_args()
     spec=queue.pinned(a.spec,a.spec_sha256)
-    rows,report=collect(spec)
+    rows,report=collect(spec,include_partial=a.include_partial)
     a.out.mkdir(mode=0o700)
     (a.out/"matrix.jsonl").write_text("".join(json.dumps(r,sort_keys=True)+"\n" for r in rows))
     (a.out/"summary.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")

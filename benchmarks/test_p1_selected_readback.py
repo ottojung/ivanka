@@ -1,4 +1,7 @@
 import unittest
+import json
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 from benchmarks.expanded import p1_selected_readback as r
 
@@ -31,3 +34,31 @@ class SelectedReadbackTests(unittest.TestCase):
         r.add(arms,("a","iva"),{"status":"failed"},{})
         with self.assertRaisesRegex(ValueError,"duplicate"):
             r.add(arms,("a","iva"),{"status":"success"},{})
+
+
+    def test_partial_snapshot_only_reads_terminal_attempts(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t)
+            b={"kind":"original","tool":"ivanka","source":"a"*40,"image":"b"*64,
+               "runner_sha256":"c"*64,"receipt_sha256":"d"*64,"cases":["a","b"]}
+            campaign={"schema":"ivanka.core.parallel-campaign.v1","owner":"x-0000",
+                      "armed":True,"candidate_image":b["image"],
+                      "candidate_source_commit":b["source"],
+                      "runner_sha256":b["runner_sha256"],
+                      "receipt_sha256":b["receipt_sha256"],"explicit_case_list":b["cases"]}
+            (root/"campaign.json").write_text(json.dumps(campaign))
+            (root/"a/result").mkdir(parents=True)
+            (root/"b/result").mkdir(parents=True)
+            with patch.object(r.queue.core,"terminal_summary_valid",side_effect=lambda path,case:case=="a"), patch.object(r.original,"collect",return_value=([{"id":"a"}],{})) as collect:
+                result=r.partial_batch({"owner":"x"},b,root,0)
+                self.assertEqual(result["records"],[{"id":"a"}])
+                collect.assert_called_once_with([str(root/"a/result")],b["source"],b["image"],evaluate=False)
+            self.assertFalse((root/"receipt-0000.json").exists())
+            (root/"a/retry-0001/result").mkdir(parents=True)
+            with patch.object(r.queue.core,"terminal_summary_valid",return_value=True):
+                with self.assertRaisesRegex(ValueError,"duplicate terminal"):
+                    r.partial_batch({"owner":"x"},b,root,0)
+            campaign["candidate_image"]="e"*64
+            (root/"campaign.json").write_text(json.dumps(campaign))
+            with self.assertRaisesRegex(ValueError,"identity drift"):
+                r.partial_batch({"owner":"x"},b,root,0)

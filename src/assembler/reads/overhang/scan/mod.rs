@@ -19,8 +19,7 @@ impl Reads {
             .len()
             .saturating_sub(self.max_read_len.saturating_sub(1));
         // Two orientations share one bit per original FASTQ read.
-        let read_count = self.seqs.len().div_ceil(2);
-        let mut used = vec![0u64; read_count.div_ceil(64)];
+        let mut used = vec![0u64; self.seqs.len().div_ceil(2).div_ceil(64)];
         let mut ext = Vec::new();
         let mut ids = Vec::new();
         let mut previous = None;
@@ -38,14 +37,15 @@ impl Reads {
                 continue;
             }
             for hit in hits {
-                let original = hit.read / 2;
+                let original = hit.read() / 2;
                 let word = original as usize / 64;
                 let bit = 1u64 << (original as usize % 64);
                 if used[word] & bit != 0 {
                     continue;
                 }
-                let read = &self.seqs[hit.read as usize];
-                let Some(extension) = match_hit::matching_suffix(contig, read, q, hit.pos as usize)
+                let read = &self.seqs[hit.read() as usize];
+                let Some(extension) =
+                    match_hit::matching_suffix(contig, read, q, usize::from(hit.pos()))
                 else {
                     continue;
                 };

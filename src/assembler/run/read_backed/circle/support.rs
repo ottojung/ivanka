@@ -15,10 +15,10 @@ pub(super) fn present(window: &[u8], reads: &Reads) -> bool {
             continue;
         };
         for hit in hits {
-            let Some(start) = usize::from(hit.pos).checked_sub(offset) else {
+            let Some(start) = usize::from(hit.pos()).checked_sub(offset) else {
                 continue;
             };
-            if reads.seqs[hit.read as usize].get(start..start + SPAN) == Some(window) {
+            if reads.seqs[hit.read() as usize].get(start..start + SPAN) == Some(window) {
                 return true;
             }
         }

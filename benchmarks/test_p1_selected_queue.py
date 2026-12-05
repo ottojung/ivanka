@@ -28,6 +28,21 @@ class LaneTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"roster"):
                 q.validate(d,inv)
 
+    def test_prelaunch_wait_is_bounded_and_pinned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d,inv=self.fixture(Path(tmp))
+            b=d["batches"][0]
+            cmd=q.command(d,b,Path(tmp)/"out",Path(tmp),0)
+            self.assertEqual(cmd[cmd.index("--original-admission-wait-seconds")+1],"600")
+            d["admission_wait_seconds"]=1800
+            q.validate(d,inv)
+            cmd=q.command(d,b,Path(tmp)/"out",Path(tmp),0)
+            self.assertEqual(cmd[cmd.index("--original-admission-wait-seconds")+1],"1800")
+            for wait in (0,3601,True,600.5):
+                d["admission_wait_seconds"]=wait
+                with self.assertRaisesRegex(ValueError,"prelaunch wait"):
+                    q.validate(d,inv)
+
     def test_unsealed_prior_batch_blocks_without_retry(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);d,_=self.fixture(p)

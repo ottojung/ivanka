@@ -295,6 +295,22 @@ while :; do
       echo "RESOURCE_POLICY_SOURCE_DRIFT"; exit 3
     fi
 
+    # Founder-requested mixture score migration is a derived registry, not
+    # a mutation of the execution receipts. Reuse exact bound previous values;
+    # new/missing evidence never receives a legacy MAX fallback.
+    if [ -n "$VERIFIED_UNCOVERED_REGISTRY" ] && [ -n "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" ]; then
+      MIXTURE_REGISTRY=/workspace/ivanka-version-publication-registry
+      if [ -d "$MIXTURE_REGISTRY" ]; then
+        PYTHONPATH="$REPO:$REPO/benchmarks" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+          nice -n 15 "$PY" -m benchmarks.assembler_bench.mixture_publication \
+          --site "$PUBLISH_SITE" --core "$VERIFIED_UNCOVERED_REGISTRY" \
+          --core-pin "$VERIFIED_UNCOVERED_SHA256" \
+          --extended "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" \
+          --extended-pin "$VERIFIED_EXTENDED_UNCOVERED_SHA256" \
+          --out "$MIXTURE_REGISTRY/mixture-base.json" --workers 3
+      fi
+    fi
+
     # Full public evidence and vocabulary validation precede the signed data-branch push.
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m benchmarks.assembler_bench.branch_data publish \
       --site "$PUBLISH_SITE" --prior "$PRIOR"

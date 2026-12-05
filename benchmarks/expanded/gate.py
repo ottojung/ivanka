@@ -81,12 +81,21 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                  and tuple(families) == ACTIVE_FAMILIES)
     from benchmarks.weighted_alignment import METHOD, covered_arm, summarize_candidate
     from .p1_admission import METHOD as ADMISSION_METHOD, MIN_LENGTH_FRACTION
+    from .p1_mixture_readback import project_rows, ORIGIN
+    from benchmarks.mixture_alignment import RELATED
+    # Historical callers and noncanonical fixtures retain the old contract.
+    # Canonical synthetic qualification derives the new score from source
+    # evidence after verifying the original MAX receipt.
+    use_mixtures=canonical and not historical_covered and "synthetic" in cohorts
+    if use_mixtures:
+        records=project_rows(records)
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
                if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
     report = {"alignment_revision": ("historical_covered" if historical_covered else
+                                     ORIGIN if use_mixtures and cohorts==("synthetic",) else
                                      "covered_unweighted_p1_v1" if cohorts == ("synthetic",) else METHOD),
               "alignment_revisions": {c: ("historical_covered" if historical_covered else
-                                           METHOD if c == "real" else "covered_unweighted_p1_v1") for c in cohorts},
+                                           METHOD if c == "real" else ORIGIN if use_mixtures else "covered_unweighted_p1_v1") for c in cohorts},
               "schema": "ivanka.expanded.seven_way.v4", "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
@@ -160,6 +169,8 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                      and row.get("truth_validation", {}).get("schema")
                      == "ivanka.mixed_viral_truth_validation.v4")
             expected_origin = (MULTITRUTH_SCORE_ORIGIN if multi else SCORE_ORIGINS[cohort]) if historical_covered else origins[cohort]
+            if use_mixtures and cohort=="synthetic" and row.get("family") in RELATED:
+                expected_origin=ORIGIN
             if not historical_covered:
                 try:
                     values = {t: covered_arm(a, cohort) for t, a in values.items()}
@@ -178,6 +189,8 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                     and arm.get("score") is None
                     and arm.get("score_origin") == expected_origin
                     and isinstance(arm.get("alignment_unavailable"), str))
+                if missing_alignment and expected_origin==ORIGIN:
+                    errors.append(f"{name}:{tool}:mixture_alignment_unavailable")
                 if arm.get("status") != "success" and not missing_alignment:
                     continue
                 digest = arm.get("sha256")

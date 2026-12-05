@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install test and lint dependencies
-        run: python -m pip install ruff==0.14.4 biopython==1.88 numpy==2.5.4
+        run: python -m pip install ruff==0.14.4 biopython==1.88 numpy==2.5.4 -r benchmarks/requirements-acceleration.txt
       - name: Keep generated benchmark data out of source history
         run: test -z "$(git ls-files -- site/bench/data/)"
       - name: Python lint (imports, correctness, closure capture)

@@ -134,3 +134,25 @@ qualifying rivals absent an explicit roster change. Historical IVA-only and
 runtime qualification tools/reports are historical, not current pass claims.
 The private current evaluator is benchmarks/expanded/gate.py; the P1
 controller uses the same metric implementation.
+
+**Founder correction, December 5, 2026 — mixture-aware alignment.**
+For related synthetic HIV inputs with two qualifying truths (each nominally
+at least 15%), replace MAX-only alignment with the versioned
+`hxb2_count_mixture_jaccard_v1` derived score. Compare supported unphased
+allele sets, including deletion, in homologous pinned HXB2 coordinates.
+Use Q15 counts, at least 10% observed allele support and depth 100 or 1 for
+covered or uncovered respectively. Use Jaccard substitution (2J-1),
+affine gaps (-2/-1), and normalize the best contiguous coordinate-aligned
+segment by the truth-profile nucleotide length (10,000 maximum).
+Insertion evidence is limited to retained 10% insertion strings; uncovered
+low-depth insertion sequence is not inferred. No double counting overlapping
+regions. Physical, single-qualifying-truth and unrelated-virus scores remain
+numerically unchanged. Do not interpret unphased sets as phased haplotypes.
+
+The P1 unweighted covered floor and paired Ψ comparisons now use this
+score, as does the covered normalization for other derived comparisons.
+Retain immutable historical MAX receipts and source hashes; publish the
+new derivation separately. Missing mixture evidence is unavailable, not a
+MAX-only fallback or a zero. The separate admission witness, RAM, execution
+resource policy, reference blindness, and frozen MiCall remain unchanged.
+See [mixture evaluation](../bench/mixture-aware-alignment-20261205.md).

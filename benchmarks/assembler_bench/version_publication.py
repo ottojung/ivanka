@@ -168,7 +168,7 @@ def synthetic_rescore(arm, data):
     return doc
 
 
-def selected_versions(req, spec):
+def selected_versions(req, spec, *, mixture_registry=None):
     from benchmarks.expanded import p1_selected_readback as rb
     from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
     rows,_=rb.collect(spec,include_partial=True,report_missing_existing=True)
@@ -199,8 +199,15 @@ def selected_versions(req, spec):
             v=groups[tool]
             proof=digest(encode(arm))
             rescore=synthetic_rescore(arm,data) if arm["status"]=="success" else None
-            v["cases"].append(case(alias,family,"synthetic",row["input_sha256"],arm,
-                                   proof,variant=variant,rescore=rescore))
+            item=case(alias,family,"synthetic",row["input_sha256"],arm,
+                      proof,variant=variant,rescore=rescore)
+            v["cases"].append(item)
+            if mixture_registry is not None and rescore is not None:
+                from .mixture_publication import version_score
+                mounts=[x.removesuffix(":/results:rw") for x in arm.get("argv",[])
+                        if x.endswith(":/results:rw")]
+                if len(mounts)==1:
+                    version_score(mixture_registry,v,item,Path(mounts[0]),data,rescore)
     return list(groups.values())
 
 
@@ -226,7 +233,7 @@ def physical_pair_versions(req, doc):
     return result
 
 
-def overlay_versions(req, doc):
+def overlay_versions(req, doc, *, mixture_registry=None):
     from benchmarks.expanded import p1_development_readback as rb
     from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
     from benchmarks.expanded import p1_development_overlay as d
@@ -263,8 +270,12 @@ def overlay_versions(req, doc):
         if key not in groups:
             groups[key]=version("ivanka",key[0],plan["base_image"],artifact=key[1])
         v=groups[key]
-        v["cases"].append(case(alias,family,"synthetic",fingerprint,arm,
-                               proof["diagnostic_sha256"],variant=variant,rescore=rescore))
+        item=case(alias,family,"synthetic",fingerprint,arm,
+                  proof["diagnostic_sha256"],variant=variant,rescore=rescore)
+        v["cases"].append(item)
+        if mixture_registry is not None:
+            from .mixture_publication import version_score
+            version_score(mixture_registry,v,item,root/"outputs",data,rescore)
     return list(groups.values())
 
 
@@ -377,7 +388,8 @@ def _collect(registry, *, request=None):
             doc=pinned(req["path"],req["sha256"])
             adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
                      "overlay":overlay_versions}[req["kind"]]
-            values=adapter(req,doc)
+            values=(adapter(req,doc,mixture_registry=registry)
+                    if req["kind"] in ("selected","overlay") else adapter(req,doc))
             validate(values)
             target=ready/path.name
             prior=json.loads(target.read_bytes()) if target.exists() else []

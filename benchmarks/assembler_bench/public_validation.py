@@ -37,6 +37,9 @@ def check_evidence(evidence):
     assert_clean_object(evidence)
     from .version_publication import validate as validate_versions
     validate_versions(evidence.get("image_versions", []))
+    if "mixture_alignment" in evidence:
+        from .mixture_publication import validate
+        validate(evidence["mixture_alignment"])
     seen = set()
     for name, entry in evidence["cohorts"].items():
         if not isinstance(entry, dict) or not name:

@@ -85,3 +85,31 @@ const empty=V.render(entries,[],run);
 assert.ok(!empty.includes(" checked>"));
 assert.equal((empty.match(/type="checkbox"/g)||[]).length,entries.length);
 console.log("IMAGE_VERSION_SELECTION_TESTS_OK");
+
+// Reprojection must replace both alignment axes and invalidate old proofs,
+// never retain a MAX fallback on a related mixture with missing evidence.
+const mixed=JSON.parse(JSON.stringify(run));
+mixed.samples[0].family="equal_strains";
+mixed.samples[1].family="single";
+mixed.samples[0].unmapped_to_covered_evidence={
+  ivanka:{image_sha256:image,conseq_sha256:"a".repeat(64)},
+  spades:{image_sha256:old,conseq_sha256:"b".repeat(64)}};
+mixed.dominance_matrix={tools:mixed.tools,metrics:{alignment:{stale:true},
+  "diagnostic:covered_alignment_score:higher":{stale:true},runtime:{}}};
+const mx={revision:"hxb2_count_mixture_jaccard_v1",base:{
+  ["H001:ivanka:"+image+":"+"a".repeat(64)]:{
+    alias:"H001",tool:"ivanka",image_sha256:image,covered_sha256:"a".repeat(64),
+    covered:{score:123},uncovered:{score:456}}},versions:{}};
+const mr=V.project(mixed,V.catalog(versions,mixed),["ivanka","spades"],mx);
+assert.equal(mr.samples[0].score.ivanka,456);
+assert.equal(mr.samples[0].diagnostics.ivanka.covered_alignment_score,123);
+assert.equal(mr.samples[0].score.spades,null);
+assert.equal(mr.samples[0].diagnostics.spades.covered_alignment_score,undefined);
+assert.equal(mr.samples[1].score.ivanka,8);
+assert.equal(mr.dominance_matrix.metrics.alignment,undefined);
+assert.equal(mr.dominance_matrix.metrics["diagnostic:covered_alignment_score:higher"],undefined);
+assert.ok(Math.abs(mr.samples[0].diagnostics.ivanka.weighted_covered_alignment_score-0.9)<1e-12);
+assert.equal(mixed.samples[0].score.ivanka,8);
+const nr=V.project(mixed,V.catalog(versions,mixed),[id],mx);
+assert.equal(nr.samples[0].score[id],null);
+console.log("MIXTURE_PROJECTION_TESTS_OK");

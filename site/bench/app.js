@@ -813,7 +813,7 @@ function selectRun(base, requested=null) {
   state.selectedVersions=requested===null?BenchVersionHistory.defaults(state.versions,base):
     [...new Set(requested)].filter(id=>valid.has(id));
   if(!state.selectedVersions.length)state.selectedVersions=BenchVersionHistory.defaults(state.versions,base);
-  state.run=BenchVersionHistory.project(base,state.versions,state.selectedVersions);
+  state.run=BenchVersionHistory.project(base,state.versions,state.selectedVersions,state.assemblerEvidence?.mixture_alignment);
 }
 function bind() {
   el("provenanceContent").addEventListener("change",event=>{
@@ -825,7 +825,7 @@ function bind() {
     if(!selection.size){box.checked=true;return;}
     distributionWindows.clear();
     state.selectedVersions=[...selection];
-    state.run=BenchVersionHistory.project(state.baseRun,state.versions,state.selectedVersions);
+    state.run=BenchVersionHistory.project(state.baseRun,state.versions,state.selectedVersions,state.assemblerEvidence?.mixture_alignment);
     state.casePage=0;
     render();
   });
@@ -931,7 +931,7 @@ async function main() {
       params.has("versions")?params.get("versions").split(","):null);
     const requested=params.get("metric")||params.get("diagnostic")||params.get("psi_metric");
     state.metric=requested==="runtime"?"seconds":
-      requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score"):requested;
+      requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.cohort==="synthetic"&&state.run.alignment_revision==="hxb2_count_mixture_jaccard_v1"?"covered_alignment_score":state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score"):requested;
     state.direction=["higher","lower"].includes(params.get("order"))
       ?params.get("order"):preferredDirection(state.metric);
     state.mode=params.get("mode")==="pairwise"||(!params.has("mode")&&

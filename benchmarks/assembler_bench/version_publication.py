@@ -351,14 +351,23 @@ def merge(before, after):
     return result
 
 
-def collect(registry, *, request=None):
+def _collect(registry, *, request=None):
     registry=Path(registry);ready=registry/"ready";ready.mkdir(exist_ok=True)
     paths=sorted((registry/"requests").glob("*.json"))
-    # Cheap immutable sources first, so large live readbacks cannot delay all
-    # historical versions. An individual source error preserves prior values.
+    # First publication must not wait behind repeated scans of established
+    # versions. Within each group retain cheap-before-expensive ordering.
+    # Older ready files go first, so each established request gets revisited.
     def order(path):
-        try:return (json.loads(path.read_bytes()).get("kind")=="selected",path.name)
-        except (ValueError,OSError):return (True,path.name)
+        target=ready/path.name
+        try:
+            age=target.stat().st_mtime_ns
+        except FileNotFoundError:
+            age=-1
+        try:
+            large=json.loads(path.read_bytes()).get("kind")=="selected"
+        except (ValueError,OSError):
+            large=True
+        return (age!=-1,large,age,path.name)
     paths.sort(key=order)
     for path in paths:
         if request is not None and path.stem!=request:continue
@@ -377,6 +386,13 @@ def collect(registry, *, request=None):
             print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
         except Exception as exc:
             print("VERSION_SOURCE_ERROR",path.stem,type(exc).__name__,str(exc)[:500],flush=True)
+
+
+def collect(registry, *, request=None):
+    from .alignment_replay import exact_alignment_replay_cache
+    with exact_alignment_replay_cache() as cache_info:
+        _collect(registry,request=request)
+        print("VERSION_ALIGNMENT_REPLAY_CACHE",cache_info(),flush=True)
 
 
 def apply(site, registry):

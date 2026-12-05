@@ -7,16 +7,18 @@ the child keeps its structural identity (ppid, starttime, pid_ns) so
 ``measurement_unavailable`` instead of silently dropping a large-RSS member.
 
 Only a missing VmRSS triggers additional stat reads. An otherwise readable
-live task may be sampled once more within the same snapshot, with its exact
+live task may receive at most two additional reads in the same snapshot, with its exact
 starttime and PID namespace rechecked before accepting the measurement.
 A null VmRSS may be skipped only when the exact task is proven exited.
 A live unreadable VmRSS is never converted to zero.
 """
 import hashlib
 import os
+import time
 from pathlib import Path
 
 EXIT_STATES = frozenset(("Z", "X", "x"))
+RSS_FINAL_REREAD_DELAY_SECONDS = 0.001
 
 
 def _stat(entry):
@@ -38,7 +40,7 @@ def _rss(entry):
 
 
 def _reread_missing_rss(entry, record, first):
-    """One same-task observation, never retry or discard the whole snapshot.
+    """One same-task observation; return true only for another clean live gap.
 
     Called only after successful status and matching live stat reads. The
     final identity check precedes acceptance of any new RSS or exit proof.
@@ -61,6 +63,7 @@ def _reread_missing_rss(entry, record, first):
     record["state"] = final[0]
     record["rss"] = rss
     record["exit_proven"] = rss is None and final[0] in EXIT_STATES
+    return rss is None and final[0] not in EXIT_STATES
 
 
 def _record(entry):
@@ -71,7 +74,7 @@ def _record(entry):
     measurement gap, not an identity gap, and is handled by ``tree.rss_bytes``.
     ``exit_proven`` requires matching starttime and a final Z/X/x state.
     Readable RSS records pay no extra stat read; a missing field may trigger
-    one bounded, identity-checked reread.
+    at most two bounded, identity-checked rereads.
     """
     pid = int(entry.name)
     record = {"pid": pid, "ppid": None, "pgid": None,
@@ -123,7 +126,11 @@ def _record(entry):
                     and record["status_error"] is None)
                 if (second[0] not in EXIT_STATES and record["pid_ns"] is not None
                         and record["status_error"] is None):
-                    _reread_missing_rss(entry, record, first)
+                    if _reread_missing_rss(entry, record, first):
+                        # A single short yield covers a narrow live-to-exit gap.
+                        # A third missing value or any error remains fatal.
+                        time.sleep(RSS_FINAL_REREAD_DELAY_SECONDS)
+                        _reread_missing_rss(entry, record, first)
         except (OSError, ValueError, IndexError) as exc:
             # Diagnostic only. No error class is an exit proof; a later probe
             # may not skip a live or ambiguous RSS observation.

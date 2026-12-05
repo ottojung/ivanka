@@ -71,7 +71,7 @@ class ExitedMemberTests(unittest.TestCase):
                                     (("R",100,100,111),False),
                                     (("Z",100,100,112),False),
                                     (FileNotFoundError(),False)):
-                with self.subTest(second=second), patch.object(proc,"_stat",side_effect=[first,second,second]):
+                with self.subTest(second=second), patch.object(proc,"_stat",side_effect=[first,second,second,second]):
                     r=proc._record(entry)
                     self.assertEqual(r["exit_proven"],expected)
                     self.assertIsNone(r["rss"])
@@ -105,10 +105,10 @@ class ExitedMemberTests(unittest.TestCase):
             ]
             for rss,final,want,exit_proven,structural in cases:
                 with self.subTest(rss=rss,final=final), \
-                     patch.object(proc,"_stat",side_effect=[live,live,final]), \
-                     patch.object(proc,"_rss",side_effect=[None,rss]) as probe:
+                     patch.object(proc,"_stat",side_effect=[live,live,final,final]), \
+                     patch.object(proc,"_rss",side_effect=[None,rss,rss]) as probe:
                     r=proc._record(entry)
-                    self.assertEqual(probe.call_count,2)
+                    self.assertEqual(probe.call_count,3 if rss is None and final == live else 2)
                     self.assertEqual(r["rss"],want)
                     self.assertEqual(r["exit_proven"],exit_proven)
                     self.assertEqual(r["structural_unavailable"],structural)
@@ -135,6 +135,34 @@ class ExitedMemberTests(unittest.TestCase):
                 self.assertEqual(probe.call_count,1)
                 self.assertIsNone(r["rss"])
                 self.assertFalse(r["exit_proven"])
+
+    def test_bounded_final_reread_does_not_accept_ambiguous_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry=Path(tmp)/"101"
+            (entry/"ns").mkdir(parents=True)
+            (entry/"ns/pid").touch()
+            (entry/"cmdline").write_bytes(b"worker")
+            (entry/"cgroup").write_text("0::/unit\n")
+            live=("R",100,100,111)
+            for rss, final, want, exited in (
+                    (8192,live,8192,False),
+                    (None,("Z",100,100,111),None,True),
+                    (None,live,None,False),
+                    (8192,("R",100,100,112),None,False),
+                    (8192,FileNotFoundError(),None,False),
+                    (PermissionError(),live,None,False)):
+                with self.subTest(rss=rss,final=final), \
+                     patch.object(proc,"_stat",side_effect=[live,live,live,final]), \
+                     patch.object(proc,"_rss",side_effect=[None,None,rss]) as probe, \
+                     patch.object(proc.time,"sleep") as delay:
+                    r=proc._record(entry)
+                    self.assertEqual(probe.call_count,3)
+                    delay.assert_called_once_with(proc.RSS_FINAL_REREAD_DELAY_SECONDS)
+                    self.assertEqual(r["rss"],want)
+                    self.assertEqual(r["exit_proven"],exited)
+                    if want is None and not exited:
+                        with self.assertRaises(GuardExceeded):
+                            tree.rss_bytes({100:record(100),101:r},{100,101},anchor_pid=100)
 
     def test_failed_sample_keeps_member_and_attestation_reasons(self):
         a=record(100)

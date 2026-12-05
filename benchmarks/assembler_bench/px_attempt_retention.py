@@ -1,10 +1,10 @@
 """Retire only rebuildable reads/mappings of superseded PX failures.
 
 Dry run by default. Apply requires the existing exclusive worker lock or
-explicit per-arm parallel archival, and a fresh exact-CID absence probe.
-The default storage mode keeps each retired file as a proven, reversible zstd pair at its original
-logical path; delete mode is an explicit operator choice. Never touch an
-orphan, an ambiguous log, an unresolved infrastructure failure or a
+exact per-arm parallel retirement, and a fresh exact-CID absence probe.
+Delete regenerable scratch by default. Reversible zstd archival is an explicit
+operator exception for a named, scientifically justified retention purpose.
+Never touch an orphan, ambiguous log, unresolved infrastructure failure or
 scientific file.
 """
 import argparse
@@ -646,7 +646,7 @@ def _lock(root):
 
 
 def retire(root, *, apply=False, only=None, dead=_observed_dead,
-           mode=ARCHIVE_MODE):
+           mode=DELETE_MODE):
     root = Path(root).resolve(strict=True)
     if not apply:
         return _scan(root, apply=False, only=only, dead=dead, mode=mode)
@@ -656,18 +656,19 @@ def retire(root, *, apply=False, only=None, dead=_observed_dead,
         return _scan(root, apply=True, only=only, dead=dead, mode=mode)
 
 
-def retire_parallel(root, *, only, dead=_observed_dead):
-    """Archive one exact superseded attempt without stopping unrelated arms.
+def retire_parallel(root, *, only, dead=_observed_dead, mode=DELETE_MODE):
+    """Retire one exact superseded attempt without stopping unrelated arms.
 
-    This mode is reversible only. The dispatcher uses the same exact arm
-    lock before the shared worker barrier; legacy writers and registry
+    The dispatcher uses the same exact arm lock before the shared worker barrier; legacy writers and registry
     mutations still require the exclusive barrier. Yield to a pending
     foreground maintenance request between logical files.
     """
     root = Path(root).resolve(strict=True)
+    if mode not in MODES:
+        raise ValueError("unknown storage mode")
     match = ARCHIVE.fullmatch(only or "")
     if not match:
-        raise ValueError("parallel archival requires one exact attempt name")
+        raise ValueError("parallel retirement requires one exact attempt name")
     tool, alias = match.groups()
     cohort = "physical" if alias.startswith("PX-R") else "synthetic"
     key = f"px:{tool}-{cohort}-{alias}"
@@ -699,7 +700,7 @@ def retire_parallel(root, *, only, dead=_observed_dead):
             if claim.exists() or claim.is_symlink():
                 raise ValueError("target has an outstanding resource claim")
             return _scan(root, apply=True, only=only, dead=dead,
-                         mode=ARCHIVE_MODE, yield_requested=maintenance_requested)
+                         mode=mode, yield_requested=maintenance_requested)
 
 
 def _restore_entries(archive, evidence, root):
@@ -802,16 +803,16 @@ def main():
     parser.add_argument("--root", required=True)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--only", help="one exact attempt archive name")
-    parser.add_argument("--mode", choices=sorted(MODES), default=ARCHIVE_MODE)
+    parser.add_argument("--mode", choices=sorted(MODES), default=DELETE_MODE)
     parser.add_argument("--parallel", action="store_true",
-                        help="archive one exact superseded attempt under its shared-worker barrier")
+                        help="retire one exact superseded attempt under its shared-worker barrier")
     parser.add_argument("--restore", action="store_true",
                         help="rebuild archived scratch at its original path")
     args = parser.parse_args()
     if args.parallel:
-        if not args.apply or args.restore or args.mode != ARCHIVE_MODE or not args.only:
-            parser.error("--parallel requires --apply --only and archive mode")
-        print(json.dumps(retire_parallel(args.root, only=args.only), indent=2))
+        if not args.apply or args.restore or not args.only:
+            parser.error("--parallel requires --apply --only")
+        print(json.dumps(retire_parallel(args.root, only=args.only, mode=args.mode), indent=2))
     elif args.restore:
         print(json.dumps(restore(args.root, only=args.only), indent=2))
     else:

@@ -320,6 +320,11 @@ results; avoid retaining regenerable build and transfer intermediates.
   when the test does not need them. Never use a shared target directory for
   concurrent unrelated builds, or change production/benchmark build flags
   merely to save space.
+- Founder clarification (December 5): no historical run is entitled to
+  permanent storage by default. Record an explicit remaining purpose for
+  retained runs; remove obsolete, proven-inactive run trees completely
+  when no original input, live reference, or immutable evidence dependency
+  remains. Scratch archives are exceptional, never automatic.
 - Retain necessary binaries, receipts, logs and scientific outputs outside any
   disposable cache. Before retiring a cache or transfer artifact, prove it
   is regenerable, no live process uses it, and no unique evidence is lost;

@@ -265,7 +265,7 @@ def run(doc, plan_sha, slot):
         record.update(scored)
         record["mount_proof_sha256"] = r.sha256(out/"mount-proof.json")
         record["output_sha256"] = {name:r.sha256(results/name) for name in
-                                  ("conseq.csv","conseq_all.csv","timing.json","podman.log")}
+                                  ("conseq.csv","conseq_all.csv","timing.json","podman.log","nuc.csv","insertions.csv")}
     except GuardExceeded as exc:
         record.update(error=exc.reason, guard_error=exc.reason,
                       guard_result=exc.guard_result, teardown=exc.teardown)

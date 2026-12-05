@@ -168,6 +168,31 @@ def synthetic_rescore(arm, data):
     return doc
 
 
+def mixture_table_pins(folder, covered, *, source_hashes=None, diagnostic_sha256=None):
+    """Use table pins only from a verified terminal seal for this arm."""
+    path=folder/"terminal_evidence.json"
+    if not path.exists() and not path.is_symlink():
+        return {}
+    require(path.is_file() and not path.is_symlink()
+            and (folder/"terminal_evidence.json.sha256").read_text().strip()==digest(path.read_bytes()),
+            "mixture terminal seal differs")
+    seal=json.loads(path.read_bytes())
+    require(seal.get("sealed") is True and seal.get("schema")=="ivanka.retention.terminal.v1",
+            "invalid mixture terminal seal")
+    sources=seal["source_hashes"]
+    if source_hashes is not None:
+        require(sources==source_hashes,"mixture terminal source differs")
+    elif diagnostic_sha256 is not None:
+        require(sources.get("diagnostic_sha256")==diagnostic_sha256,
+                "mixture diagnostic source differs")
+    else:
+        raise ValueError("missing mixture terminal binding")
+    outputs=seal["metrics"]["outputs"]
+    require(outputs["conseq.csv"]["sha256"]==covered,"mixture terminal consensus differs")
+    return {name:outputs[name]["sha256"] for name in ("nuc.csv","insertions.csv")
+            if outputs.get(name,{}).get("sha256") is not None}
+
+
 def selected_versions(req, spec, *, mixture_registry=None):
     from benchmarks.expanded import p1_selected_readback as rb
     from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
@@ -202,12 +227,16 @@ def selected_versions(req, spec, *, mixture_registry=None):
             item=case(alias,family,"synthetic",row["input_sha256"],arm,
                       proof,variant=variant,rescore=rescore)
             v["cases"].append(item)
-            if mixture_registry is not None and rescore is not None:
+            if mixture_registry is not None and arm["status"]=="success":
                 from .mixture_publication import version_score
                 mounts=[x.removesuffix(":/results:rw") for x in arm.get("argv",[])
                         if x.endswith(":/results:rw")]
                 if len(mounts)==1:
-                    version_score(mixture_registry,v,item,Path(mounts[0]),data,rescore)
+                    folder=Path(mounts[0])
+                    covered=arm["final_dominant"]["conseq_csv_sha256"]
+                    pins=mixture_table_pins(folder,covered,source_hashes=arm["source_hashes"])
+                    version_score(mixture_registry,v,item,folder,data,rescore,
+                                  covered_pin=covered,table_pins=pins)
     return list(groups.values())
 
 
@@ -275,7 +304,15 @@ def overlay_versions(req, doc, *, mixture_registry=None):
         v["cases"].append(item)
         if mixture_registry is not None:
             from .mixture_publication import version_score
-            version_score(mixture_registry,v,item,root/"outputs",data,rescore)
+            folder=root/"outputs"
+            pins=mixture_table_pins(folder,rescore["covered"]["output_sha256"],
+                                   diagnostic_sha256=proof["diagnostic_sha256"])
+            for name in ("nuc.csv","insertions.csv"):
+                pin=proof["output_sha256"].get(name)
+                if pin is not None:
+                    require(pins.get(name,pin)==pin,"diagnostic mixture table pin differs")
+                    pins[name]=pin
+            version_score(mixture_registry,v,item,folder,data,rescore,table_pins=pins)
     return list(groups.values())
 
 

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 
+from benchmarks.compressed_tables import find_table, logical_digest
 from benchmarks.fail_closed_guard.binding import CID
 from benchmarks.fail_closed_guard.teardown import valid_proof, _inspected
 from benchmarks.retained_artifacts import (
@@ -79,6 +80,12 @@ def retain_terminal(folder, row, env, *, inspect=_inspected):
         if rescore is not None:
             final = rescore["uncovered"]
             outputs[final["source_output"]] = {"sha256": final["output_sha256"]}
+        # Mixture-aware evaluation also consumes these tables. Bind their
+        # exact logical bytes at the first terminal seal, before retention.
+        for name in ("nuc.csv", "insertions.csv"):
+            table = find_table(folder / name, folder / "scratch" / name)
+            if table is not None:
+                outputs[name] = {"sha256": logical_digest(table)[0]}
         evidence = {"metrics": {"outputs": outputs}}
     elif result.get("status") == "failed":
         evidence = {"failure": {"error": result.get("error"),

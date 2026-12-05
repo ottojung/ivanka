@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from benchmarks import mixture_alignment as m
-from benchmarks.compressed_tables import TableError
+from benchmarks.compressed_tables import TableError, logical_digest
 from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA, PINS, input_fingerprint
 from . import run_storage
 from .current_exact import key, TOOLS
@@ -53,8 +53,13 @@ def sealed_pins(folder, receipt_digest, covered):
 
 
 def work(job):
-    k, binding, folder, data, manifest, pins = job
+    k, binding, folder, data, manifest, pins, *cached = job
     try:
+        if cached:
+            prev,=cached
+            for name, field in (("nuc.csv","nuc_sha256"),("insertions.csv","insertions_sha256")):
+                require(logical_digest(folder/name)[0]==prev[field],"cached mixture table drift: "+name)
+            return k,prev,None
         truth = data/manifest["hidden_truth_file"]
         result = m.evaluate(folder, manifest, truth, **pins)
         return k, {**binding, **result}, None
@@ -185,12 +190,15 @@ def collect_base(site, core_path, core_pin, ext_path, ext_pin, out, workers):
             if (prev is not None and all(prev.get(a)==b for a,b in binding.items())
                     and prev["truth_sha256"]==manifest["sha256"][manifest["hidden_truth_file"]]
                     and (prev.get("uncovered") or {}).get("output_sha256")==pins["uncovered_pin"]
-                    and (pins["nuc_pin"] is None or prev["nuc_sha256"]==pins["nuc_pin"])):
-                entries[k]=prev
+                    and (pins["nuc_pin"] is None or prev["nuc_sha256"]==pins["nuc_pin"])
+                    and (pins["insertion_pin"] is None or prev["insertions_sha256"]==pins["insertion_pin"])):
+                # Re-hash retained bytes, including unsealed historical siblings.
+                # No cache can silently bless changed table content.
+                todo.append((*job,prev))
             else:
                 todo.append(job)
         jobs=todo
-        print("MIXTURE_BASE_REUSED",len(entries),flush=True)
+        print("MIXTURE_BASE_RECHECK",sum(len(j)==7 for j in jobs),flush=True)
     with ProcessPoolExecutor(max_workers=workers) as pool:
         for k,result,error in pool.map(work,jobs,chunksize=1):
             if error:
@@ -201,8 +209,8 @@ def collect_base(site, core_path, core_pin, ext_path, ext_pin, out, workers):
     print("MIXTURE_BASE_COMPLETE",len(entries),len(failures),Counter(failures.values()),flush=True)
 
 
-def version_score(registry, v, case, folder, data, rescore):
-    if case.get("family") not in m.RELATED or case["outcome"]!="success" or rescore is None:
+def version_score(registry, v, case, folder, data, rescore, *, covered_pin=None, table_pins=None):
+    if case.get("family") not in m.RELATED or case["outcome"]!="success":
         return
     k=case["evidence_sha256"]
     target=Path(registry)/"mixture"/(k+".json")
@@ -210,23 +218,38 @@ def version_score(registry, v, case, folder, data, rescore):
     binding={"tool":v["tool"],"identity":v["identity"],"alias":case["canonical_alias"],"input_sha256":case["input_sha256"],"evidence_sha256":k}
     manifest=json.loads((data/"manifest.json").read_bytes())
     try:
+        covered_pin=(rescore["covered"]["output_sha256"] if rescore is not None else covered_pin)
+        uncovered_pin=rescore["uncovered"]["output_sha256"] if rescore is not None else None
+        require(covered_pin is not None,"covered source pin unavailable")
+        table_pins=table_pins or {}
+        prior=None
         if target.is_file():
             prior=json.loads(target.read_bytes())
             require(all(prior.get(a)==b for a,b in binding.items())
                     and prior["revision"]==m.REVISION
-                    and prior["covered"]["output_sha256"]==rescore["covered"]["output_sha256"]
-                    and prior["uncovered"]["output_sha256"]==rescore["uncovered"]["output_sha256"]
+                    and prior["covered"]["output_sha256"]==covered_pin
+                    and (prior["uncovered"] is None or uncovered_pin is None
+                         or prior["uncovered"]["output_sha256"]==uncovered_pin)
                     and prior["truth_sha256"]==manifest["sha256"][manifest["hidden_truth_file"]],
                     "cached mixture binding differs")
-            return
+            for name, field in (("nuc.csv","nuc_sha256"),("insertions.csv","insertions_sha256")):
+                pin=table_pins.get(name)
+                require(pin is None or pin==prior[field],"sealed mixture table binding differs")
+                require(logical_digest(folder/name)[0]==prior[field],"cached mixture table drift: "+name)
+            if prior["uncovered"] is not None or uncovered_pin is None:
+                return
         result=m.evaluate(folder,manifest,data/manifest["hidden_truth_file"],
-                          covered_pin=rescore["covered"]["output_sha256"],
-                          uncovered_pin=rescore["uncovered"]["output_sha256"])
+                          covered_pin=covered_pin,uncovered_pin=uncovered_pin,
+                          nuc_pin=table_pins.get("nuc.csv"),insertion_pin=table_pins.get("insertions.csv"))
         value={**binding,**result}
+        if prior is not None:
+            # Do not retrospectively relabel old sibling snapshots as sealed.
+            for field in ("nuc_provenance","insertion_provenance"):
+                value[field]=prior[field]
+            value=merge_measurement(prior,value)
         if target.exists():
-            require(json.loads(target.read_bytes())==value,"mixture evidence drift")
-        else:
-            run_storage.atomic_write(target,encode(value))
+            value=merge_measurement(json.loads(target.read_bytes()),value)
+        run_storage.atomic_write(target,encode(value))
     except (OSError,ValueError,KeyError,TypeError,TableError) as exc:
         print("MIXTURE_VERSION_UNAVAILABLE",k,str(exc)[:120],flush=True)
 
@@ -261,8 +284,7 @@ def apply(site, registry, base_path):
                 require(value["revision"]==m.REVISION and value["evidence_sha256"]==k and value["tool"]==v["tool"]
                         and value["identity"]==v["identity"] and value["input_sha256"]==c["input_sha256"]
                         and value["alias"]==c["canonical_alias"],"version mixture binding differs")
-                require(prior["versions"].get(k,value)==value,"version mixture changed")
-                prior["versions"][k]=value
+                prior["versions"][k]=merge_measurement(prior["versions"].get(k),value)
     # Derived views are regenerated from the final transaction's exact
     # receipt roster. Never preserve a stale certificate through a join.
     prior.pop("canonical",None)

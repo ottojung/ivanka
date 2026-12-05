@@ -92,6 +92,22 @@ class SyntheticRetentionTests(unittest.TestCase):
                 self.assertEqual("metrics" in sealed, success)
                 self.assertEqual("failure" in sealed, not success)
 
+    def test_seal_mixture_tables_before_retention(self):
+        from benchmarks.compressed_tables import logical_digest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = self.fixture(root)
+            (root / "scratch/nuc.csv").write_text("coverage,seed\n100,HIV\n")
+            (root / "insertions.csv").write_text("seed,insertion\nHIV,AC\n")
+            hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in
+                      (("nuc.csv", root / "scratch/nuc.csv"), ("insertions.csv", root / "insertions.csv"))}
+            result = c.retain_terminal(root, row, {}, inspect=lambda *_: False)
+            self.assertTrue(result["retired"])
+            sealed = json.loads((root / "terminal_evidence.json").read_text())
+            for name, pin in hashes.items():
+                self.assertEqual(sealed["metrics"]["outputs"][name]["sha256"], pin)
+                self.assertEqual(logical_digest(root / name)[0], pin)
+
     def test_live_cid_missing_proof_and_corrupt_score_preserve_scratch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

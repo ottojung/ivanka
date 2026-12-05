@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import re
+import time
 
 from .errors import GuardExceeded
 
@@ -45,6 +46,24 @@ def cursor(root):
     raw = raw_journal(root)
     # Do not place an acquisition frontier inside a torn unfinished line.
     require(not raw or raw.endswith(b"\n"))
+    # Unknown corruption is an admission failure, not a reason to waste a
+    # benchmark attempt and discover the same failure at finalization.
+    # A snapshot may be extended after this read; any later damage remains
+    # strictly rejected by read_bound.
+    from . import lease, watchdog
+    events = None
+    now = time.time()
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        try:
+            complete(line)
+        except GuardExceeded:
+            if events is None:
+                events = lease.events(root)
+            for row in recover(root, line, events, watchdog._recover_torn_teardown):
+                if row.get("recovered_from_partial_write"):
+                    require(_time(row.get("at_utc")) and row["at_utc"] < now)
     return {"schema": SCHEMA, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
 
@@ -134,6 +153,14 @@ def historical_failure(line, events):
              "unattributed": worker is None}, following)
 
 
+def recover(root, line, events, legacy_recover):
+    """Read a torn prefix, never accept an arbitrary malformed record."""
+    try:
+        return legacy_recover(root, line.decode("utf-8"))
+    except (GuardExceeded, UnicodeError):
+        return historical_failure(line, events)
+
+
 def read_bound(root, ident, *, events, strict_reader, legacy_recover):
     """Return all exact events, accepting old damage only before a bound cursor."""
     scoped = [e for e in events if e.get("lease") == str(ident)]
@@ -143,7 +170,8 @@ def read_bound(root, ident, *, events, strict_reader, legacy_recover):
         return strict_reader(root)
     first = initial[0]
     bound = first["watchdog_acquisition_frontier"]
-    require(bound.get("schema") == SCHEMA and type(bound.get("bytes")) is int
+    require(isinstance(bound, dict)
+            and bound.get("schema") == SCHEMA and type(bound.get("bytes")) is int
             and bound["bytes"] >= 0 and isinstance(bound.get("sha256"), str)
             and CID.fullmatch(bound["sha256"]))
     require(scoped[0] == first and _time(first.get("at_utc"))
@@ -164,10 +192,7 @@ def read_bound(root, ident, *, events, strict_reader, legacy_recover):
         try:
             parts = [complete(line)]
         except GuardExceeded:
-            try:
-                parts = legacy_recover(root, line.decode("utf-8"))
-            except (GuardExceeded, UnicodeError):
-                parts = historical_failure(line, events)
+            parts = recover(root, line, events, legacy_recover)
         for event in parts:
             if event.get("recovered_from_partial_write"):
                 # Old anonymous failure remains explicit. A fresh lease

@@ -77,9 +77,19 @@ class FrontierTests(unittest.TestCase):
 
     def test_unrecognized_damage_rejected(self):
         self.path.write_bytes(b"unrecognized corrupt line\n")
-        self.acquire()
         with self.assertRaises(GuardExceeded):
-            watchdog.read_evidence_for_lease(self.root, "new")
+            self.acquire()
+        self.assertEqual(lease.events(self.root), [])
+
+    def test_future_partial_failure_blocks_acquisition(self):
+        import time
+        self.partial["at_utc"] = time.time() + 3600
+        self.follow["at_utc"] = self.partial["at_utc"] + 1
+        self.path.write_bytes(f.canonical(self.partial)[:-1] + b', "' +
+                              f.canonical(self.follow) + b"\n")
+        with self.assertRaises(GuardExceeded):
+            self.acquire()
+        self.assertEqual(lease.events(self.root), [])
 
     def test_partial_last_line_blocks_cursor(self):
         self.path.write_bytes(b'{"unfinished":')

@@ -82,7 +82,8 @@ def retain_terminal(folder, row, env, *, inspect=_inspected):
             outputs[final["source_output"]] = {"sha256": final["output_sha256"]}
         # Mixture-aware evaluation also consumes these tables. Bind their
         # exact logical bytes at the first terminal seal, before retention.
-        for name in ("nuc.csv", "insertions.csv"):
+        from benchmarks.retention_policy import UNSTITCHED_SCORING
+        for name in ("nuc.csv", "insertions.csv", *sorted(UNSTITCHED_SCORING)):
             table = find_table(folder / name, folder / "scratch" / name)
             if table is not None:
                 outputs[name] = {"sha256": logical_digest(table)[0]}

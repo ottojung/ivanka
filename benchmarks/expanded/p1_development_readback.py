@@ -80,7 +80,9 @@ def verify(plan_path, pin):
               and boundary["shared"] is True, "not shared guard evidence")
     validate_lease(lease.events(boundary["lease_root"]), result["guard"], proof, plan["owner"])
     expected_outputs = {"conseq.csv", "conseq_all.csv", "timing.json", "podman.log"}
-    d.require(set(result["output_sha256"]) in (expected_outputs,
+    from benchmarks.retention_policy import UNSTITCHED_SCORING
+    observed=set(result["output_sha256"])
+    d.require((observed-UNSTITCHED_SCORING) in (expected_outputs,
                  expected_outputs | {"nuc.csv", "insertions.csv"}), "output evidence differs")
     for name, digest in result["output_sha256"].items():
         d.require(d.r.sha256(d.regular_path(root/"outputs"/name)) == digest,

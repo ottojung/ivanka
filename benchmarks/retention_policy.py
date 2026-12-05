@@ -13,7 +13,15 @@ POLICY = "ivanka.benchmark.retained-files.v1"
 # contig burden, depth, clips, concordance and exact coverage. Alignment and
 # P0 weighting use conseq*, nuc and remap_counts. remap_conseq is also consumed
 # by the shared-unphased observation tools.
-TABLES = frozenset("""
+# Minimum pre-stitch evidence for the multi-truth evaluation. Do not
+# retain read-level SAM/aligned files, FASTQs, graphs or indices.
+UNSTITCHED_SCORING = frozenset((
+    "unstitched_conseq.csv", "unstitched_conseq_all.csv",
+    "unstitched_nuc.csv", "unstitched_nuc_details.csv",
+    "unstitched_insertions.csv", "unstitched_remap_conseq.csv",
+    "unstitched_remap_counts.csv",
+))
+TABLES = UNSTITCHED_SCORING | frozenset("""
 conseq.csv conseq_all.csv contigs.csv unstitched_contigs.csv stitched_contigs.csv
 genome_coverage.csv genome_concordance.csv remap_counts.csv coverage_summary.csv
 concordance.csv nuc.csv amino.csv insertions.csv coverage_scores.csv

@@ -266,6 +266,10 @@ def run(doc, plan_sha, slot):
         record["mount_proof_sha256"] = r.sha256(out/"mount-proof.json")
         record["output_sha256"] = {name:r.sha256(results/name) for name in
                                   ("conseq.csv","conseq_all.csv","timing.json","podman.log","nuc.csv","insertions.csv")}
+        from benchmarks.retention_policy import UNSTITCHED_SCORING
+        for name in sorted(UNSTITCHED_SCORING):
+            if (results/name).is_file():
+                record["output_sha256"][name]=r.sha256(results/name)
     except GuardExceeded as exc:
         record.update(error=exc.reason, guard_error=exc.reason,
                       guard_result=exc.guard_result, teardown=exc.teardown)

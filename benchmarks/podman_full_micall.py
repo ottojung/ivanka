@@ -34,12 +34,17 @@ RESULTS = Path(os.environ.get("IVANKA_PODMAN_RESULTS", "/workspace/ivanka-podman
 IVA_BASELINE_CACHE = Path(os.environ.get("IVANKA_IVA_BASELINE_CACHE", "/workspace/ivanka-iva-baseline-cache"))
 IVA_IMAGE = os.environ.get("IVANKA_IVA_IMAGE", "localhost/ivanka-micall-iva:base")
 IVANKA_IMAGE = os.environ.get("IVANKA_IVANKA_IMAGE", "localhost/ivanka-micall-ivanka:seeded")
+try:
+    from benchmarks.retention_policy import UNSTITCHED_SCORING
+except ImportError:
+    from retention_policy import UNSTITCHED_SCORING
+
 OUTPUT_NAMES = ("conseq.csv", "conseq_all.csv", "contigs.csv", "unstitched_contigs.csv",
                 "stitched_contigs.csv", "genome_coverage.csv", "genome_concordance.csv",
                 "remap_counts.csv", "coverage_summary.csv", "concordance.csv",
                 "nuc.csv", "amino.csv", "insertions.csv", "coverage_scores.csv",
                 "multimap_depth.csv", "unique_aligned_fragments.csv",
-                "exact_coverage.csv", "clipping.csv")
+                "exact_coverage.csv", "clipping.csv") + tuple(sorted(UNSTITCHED_SCORING))
 
 
 def sha(path):

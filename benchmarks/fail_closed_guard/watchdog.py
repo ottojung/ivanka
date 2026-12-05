@@ -713,6 +713,79 @@ def released_pilot_proof(root, worker, cid, env):
     return lease.latest(lease.events(root)).get(ident) == closed
 
 
+
+def released_copy_proof(root, worker, env, graphroot, snapshot):
+    """Resolve only the exact, clean, naturally exited COPY discovery race.
+
+    No signal, reclaim, lease change or readiness grant. A non-empty store
+    baseline or any cleanup removal stays outside this narrow proof path.
+    Earlier fail-closed observations remain valid and are never rewritten.
+    """
+    ident = str(worker)
+    events = lease.events(root)
+    scoped = [e for e in events if e.get("lease") == ident]
+    if len(scoped) != 3:
+        return False
+    acquire, bound, closed = scoped
+    if (any(lease._owner_of(e) != ident or e.get("cid") is not None for e in scoped)
+            or acquire.get("state") != "active" or acquire.get("mode") != "copy_overlay"
+            or acquire.get("pid") is not None or acquire.get("helper") is True
+            or bound.get("state") != "active" or bound.get("mode") != "copy_overlay"
+            or bound.get("helper") is not True or closed.get("state") != "released"
+            or lease.latest(events).get(ident) != closed):
+        return False
+    start, end = acquire.get("at_utc"), closed.get("at_utc")
+    pid, finger = bound.get("pid"), bound.get("fingerprint")
+    if (type(start) not in (int, float) or type(end) not in (int, float)
+            or not math.isfinite(start) or not math.isfinite(end) or end < start
+            or bound.get("at_utc") != start
+            or type(pid) is not int or pid <= 0 or bound.get("pgid") != pid
+            or not isinstance(finger, list) or len(finger) not in (2, 3)
+            or any(type(v) is not int or v <= 0 for v in finger[:2])
+            or len(finger) == 3 and not binding.CID.fullmatch(str(finger[2]))):
+        return False
+    base, plan, conf_sha = (bound.get(k) for k in
+                            ("base_image", "plan_sha256", "storage_conf_sha256"))
+    layers = bound.get("base_layers")
+    if (any(not isinstance(v, str) or not binding.CID.fullmatch(v)
+            for v in (base, plan, conf_sha))
+            or not isinstance(layers, list) or not layers
+            or any(not isinstance(v, str) or not binding.CID.fullmatch(v) for v in layers)
+            or bound.get("graphroot") != str(graphroot) or bound.get("baseline_ids") != []):
+        return False
+    proof = closed.get("proof")
+    if (not isinstance(proof, dict) or proof.get("process_group") != pid
+            or proof.get("method") != "verified_exact_group"
+            or proof.get("pre_exited") is not True or proof.get("stopped") is not True
+            or proof.get("kernel_enforcement") is not False):
+        return False
+    cleanup = proof.get("orphan_cleanup")
+    if (not isinstance(cleanup, dict) or cleanup.get("method") != "exact_full_id_base_proof"
+            or cleanup.get("graphroot") != str(graphroot) or cleanup.get("expected_base") != base
+            or cleanup.get("expected_name") != orphans.base_working_name(base)
+            or cleanup.get("baseline_ids") != [] or cleanup.get("removed") != []
+            or cleanup.get("fresh_absence_check") is not True
+            or cleanup.get("kernel_enforcement") is not False):
+        return False
+    try:
+        conf = Path(env.get("CONTAINERS_STORAGE_CONF", ""))
+        if conf.is_symlink() or not conf.is_file() or hashlib.sha256(conf.read_bytes()).hexdigest() != conf_sha:
+            return False
+        table = snapshot()
+        if pid in table or not group_absence_proven(bound, table):
+            return False
+        # Fresh read-only observation of the exact same empty store namespace.
+        if orphans.capture_baseline(env, graphroot) != {}:
+            return False
+        table = snapshot()
+        if pid in table or not group_absence_proven(bound, table):
+            return False
+    except (GuardExceeded, OSError, ValueError):
+        return False
+    after = lease.events(root)
+    return [e for e in after if e.get("lease") == ident] == scoped and lease.latest(after).get(ident) == closed
+
+
 def contained_limit(reason, bound, action, namespace_ok):
     """A proven per-container limit enforcement is not observer failure.
 
@@ -798,6 +871,16 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
                     "worker": str(worker), "cid": bound["cid"],
                     "lease_state": "released", "enforcement": "userspace_observed",
                     "kernel_enforcement": False}
+
+        if (namespace_ok and bound["state"] == "released" and bound.get("cid") is None
+                and released_copy_proof(root, worker, pinned, graphroot, take)):
+            reason = "copy_lease_released_before_observation"
+            event = _evidence(root, worker, reason=reason, result="released", bound=bound,
+                              observations={"fresh_exact_group_absence": True,
+                                            "fresh_empty_store_baseline": True},
+                              action=action, rss_limit=rss_limit)
+            append_evidence(root, event)
+            return event
 
         start = bound.get("durable_start")
         if start is None:

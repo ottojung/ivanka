@@ -1,0 +1,90 @@
+"""COPY release is neutral only after fresh exact group and store proof."""
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fail_closed_guard import lease, watchdog
+from fail_closed_guard.errors import GuardExceeded
+
+
+class CopyReleaseTests(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = Path(t.name)
+        self.conf = self.root / "storage.conf"
+        self.conf.write_text("fixture")
+        self.env = {"CONTAINERS_STORAGE_CONF": str(self.conf)}
+        self.ident, self.base, self.graph = "copy-exact", "a"*64, "/fixture/store"
+        lease.acquire(self.root, self.ident, "copy_overlay", owner=self.ident)
+        lease.bind_group(self.root, self.ident, 17, 17, [11, 22], owner=self.ident,
+                         plan_sha256="b"*64, graphroot=self.graph, helper=True,
+                         base_image=self.base, base_layers=["c"*64],
+                         storage_conf_sha256=hashlib.sha256(self.conf.read_bytes()).hexdigest())
+        self.proof = {"process_group": 17, "method": "verified_exact_group",
+                      "pre_exited": True, "stopped": True, "kernel_enforcement": False,
+                      "orphan_cleanup": {"method": "exact_full_id_base_proof",
+                                         "graphroot": self.graph, "expected_base": self.base,
+                                         "expected_name": self.base[:12]+"-working-container",
+                                         "baseline_ids": [], "removed": [],
+                                         "fresh_absence_check": True, "kernel_enforcement": False}}
+        patches = [patch.object(watchdog, "pin_env", return_value=self.env),
+                   patch.object(watchdog, "verify_namespace", return_value=True),
+                   patch.object(watchdog.heartbeat, "withdraw"),
+                   patch.object(watchdog.heartbeat, "advertise"),
+                   patch.object(watchdog.orphans, "capture_baseline", return_value={})]
+        self.pin, self.namespace, self.withdraw, self.advertise, self.baseline = [p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+
+    def release(self):
+        lease.release(self.root, self.ident, owner=self.ident, proof=self.proof)
+
+    def observe(self, snapshot=lambda: {}):
+        return watchdog.check_once(self.root, self.ident, storage_conf=self.conf,
+                                   graphroot=self.graph, snapshot=snapshot)
+
+    def test_clean_race_is_neutral(self):
+        self.release()
+        self.assertEqual(self.observe()["result"], "released")
+        self.withdraw.assert_not_called()
+        self.advertise.assert_not_called()
+        self.baseline.assert_called_once_with(self.env, self.graph)
+        self.assertEqual(watchdog.read_evidence(self.root)[-1]["action"], "none")
+
+    def test_wrong_group_rejected(self):
+        self.proof["process_group"] = 99
+        self.release()
+        with self.assertRaises(GuardExceeded):
+            self.observe()
+
+    def test_reused_pid_or_live_group_rejected(self):
+        self.release()
+        for table in ({17: {"pgid": 55, "starttime": 90, "pid_ns": 91}},
+                      {23: {"pgid": 17, "starttime": 90, "pid_ns": 91}},
+                      {23: {"structural_unavailable": True}}):
+            with self.subTest(table=table), self.assertRaises(GuardExceeded):
+                self.observe(lambda: table)
+
+    def test_nonempty_store_rejected(self):
+        self.release()
+        self.baseline.return_value = {"foreign": {}}
+        with self.assertRaises(GuardExceeded):
+            self.observe()
+
+    def test_storage_drift_rejected(self):
+        self.release()
+        self.conf.write_text("changed")
+        with self.assertRaises(GuardExceeded):
+            self.observe()
+
+    def test_reactivated_identity_rejected(self):
+        self.release()
+        def changed(*_):
+            lease.acquire(self.root, self.ident, "copy_overlay", owner=self.ident)
+            return {}
+        self.baseline.side_effect = changed
+        with self.assertRaises(GuardExceeded):
+            self.observe()

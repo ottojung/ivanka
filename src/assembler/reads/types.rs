@@ -1,6 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+// The arena retains the entire u32 read ID and u16 position. C field
+// order and 2-byte alignment remove tail padding without truncation.
+// Consumers copy field values, never borrow potentially unaligned fields.
+#[repr(C, packed(2))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Hit {
     pub(crate) read: u32,

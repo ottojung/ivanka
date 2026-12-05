@@ -3,9 +3,16 @@ use super::{choice, placement::Index, Entry, Reads, Statistics, K};
 use std::collections::HashSet;
 mod classify;
 mod counts;
+mod emit;
 mod select;
 mod threshold;
-pub(super) use select::{choose, emit};
+pub(super) use emit::emit;
+pub(super) use select::choose;
+
+pub(super) struct Selected {
+    index: usize,
+    repair_cycle: bool,
+}
 
 fn disjoint(a: &[u8], b: &[u8]) -> bool {
     let words: HashSet<_> = a.windows(K).collect();
@@ -22,7 +29,7 @@ fn supplement(
     primary: usize,
     sequence: &[u8],
     masks: &[u16],
-) -> Option<usize> {
+) -> Option<Selected> {
     let mut others = (0..eligible.len()).filter(|&i| i != primary && eligible[i]);
     let i = others.next()?;
     if others.next().is_some()
@@ -37,5 +44,9 @@ fn supplement(
         return None;
     }
     let counts = classify::classify(sequence, &contigs[i], reads, masks.len(), placed, exact, i);
-    threshold::accepted(counts, masks.len(), placed * 3 < masks.len() * 2).then_some(i)
+    let repair_cycle = placed * 3 < masks.len() * 2;
+    threshold::accepted(counts, masks.len(), repair_cycle).then_some(Selected {
+        index: i,
+        repair_cycle,
+    })
 }

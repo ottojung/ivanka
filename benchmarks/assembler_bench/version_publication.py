@@ -1,0 +1,418 @@
+"""Register exact benchmark sources and publish their verified image versions.
+
+The live registry is private and append-only. The public projection exports
+only neutral numeric values, anonymous cohort aliases, exact identities and
+receipt digests. It never changes the canonical archive or invents scores.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+
+from . import run_storage
+from .public_metrics import CATALOG
+from .public_case_metrics import synthetic
+from .public_view import assert_clean_object
+from .site_build import SECRET
+
+DEFAULT = Path("/workspace/ivanka-version-publication-registry")
+HEX = re.compile(r"[0-9a-f]{64}\Z")
+COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+TOOL = re.compile(r"[a-z0-9_-]+\Z")
+ALIAS = re.compile(r"(?:R[0-9]{3}|H[0-9]{3})(?:-[0-9a-f]{16})?\Z")
+DESCRIBE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,119}\Z")
+SCHEMA = "ivanka.assembler-bench.image-version.v1"
+REQUEST = "ivanka.assembler-bench.version-source.v1"
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def encode(value):
+    return (json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n").encode()
+
+
+def pinned(path, pin):
+    path=Path(path)
+    require(path.is_absolute() and path.resolve()==path and path.is_file()
+            and not path.is_symlink() and HEX.fullmatch(pin),"invalid evidence path or pin")
+    raw=path.read_bytes()
+    require(digest(raw)==pin,"version source digest differs")
+    return json.loads(raw)
+
+
+def describe(source, tool):
+    require(COMMIT.fullmatch(source),"invalid source commit")
+    if tool=="ivanka":
+        try:
+            value=subprocess.check_output(["git","describe","--tags","--always",source],
+                                          text=True,stderr=subprocess.DEVNULL).strip()
+            if DESCRIBE.fullmatch(value):
+                return value
+        except (OSError,subprocess.SubprocessError):
+            pass
+    return source[:12]
+
+
+def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=None,
+             baseline_sha256=None):
+    doc=pinned(path,pin)
+    schemas={"selected":"ivanka.p1.selected-readback.v1",
+             "overlay":"ivanka.p1.development-campaign.v1",
+             "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1"}
+    require(kind in schemas and doc.get("schema")==schemas[kind],"unsupported version source")
+    require(type(preferred) is bool and (kind!="overlay" or not preferred),
+            "development overlay cannot be automatic default")
+    req={"schema":REQUEST,"kind":kind,"path":str(path),"sha256":pin,"preferred":preferred}
+    if kind=="physical-pair":
+        require(baseline is not None and HEX.fullmatch(baseline_sha256 or "")
+                and doc["baseline_sha256"]==baseline_sha256,"physical baseline pin required")
+        req.update(baseline=str(baseline),baseline_sha256=baseline_sha256)
+    registry=Path(registry)
+    require(registry.is_dir() and registry.resolve()==registry,"registry not installed")
+    folder=registry/"requests";folder.mkdir(exist_ok=True)
+    data=encode(req); target=folder/(digest(data)+".json")
+    if target.exists():
+        require(target.read_bytes()==data,"registry identity drift")
+    else:
+        run_storage.atomic_write(target,data)
+    print("VERSION_PUBLICATION_REGISTERED",target.stem,flush=True)
+    return target.stem
+
+
+def register_if_installed(kind, path, pin, **kwargs):
+    if DEFAULT.is_dir():
+        register(kind,path,pin,**kwargs)
+
+
+def canonical():
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA,PINS,input_fingerprint
+    root=Path(DEFAULT_DATA)
+    doc=pinned(root/"cohort.json",PINS["cohort.json"])
+    return {r["id"]:(f"H{i:03d}",input_fingerprint(r["sha256"]),r["id"].rsplit("-s",1)[0])
+            for i,r in enumerate(sorted(doc["cases"],key=lambda r:r["id"]),1)}
+
+
+def metric(value):
+    return type(value) in (int,float) and math.isfinite(value) and value>=0
+
+
+def version(tool, source, image, *, preferred=False, artifact=None):
+    epoch=0
+    if tool=="ivanka":
+        try:
+            epoch=int(subprocess.check_output(["git","show","-s","--format=%ct",source],
+                                              text=True,stderr=subprocess.DEVNULL))
+        except (OSError,ValueError,subprocess.SubprocessError):
+            pass
+    identity=image if artifact is None else digest(encode([image,artifact]))
+    return {"schema":SCHEMA,"tool":tool,"source_commit":source,
+            "git_describe":describe(source,tool),"source_epoch":epoch,"identity":identity,
+            "container_image_id":image,"kind":"image" if artifact is None else "overlay",
+            **({"artifact_sha256":artifact} if artifact is not None else {}),
+            "preferred":preferred,"cases":[]}
+
+
+def case(alias, family, cohort, fingerprint, arm, evidence, *, variant=False, rescore=None):
+    require(HEX.fullmatch(fingerprint) and HEX.fullmatch(evidence),"invalid case digest")
+    status=arm["status"]
+    require(status in ("success","failed"),"not a terminal observation")
+    success=status=="success"
+    row={"canonical_alias":alias+("-"+fingerprint[:16] if variant else ""),
+         "cohort":cohort,"input_sha256":fingerprint,"evidence_sha256":evidence,
+         "outcome":"success" if success else "failure",
+         "covered_score":None,"uncovered_score":None,"runtime_seconds":None,
+         "diagnostics":{}}
+    if family:row["family"]=family
+    if variant:row["input_variant"]=fingerprint
+    if not success:return row
+    require(metric(arm["score"]),"invalid covered score")
+    row["covered_score"]=arm["score"]
+    ds=synthetic(arm)
+    ds["covered_alignment_score"]=arm["score"]
+    if rescore is not None:
+        require(rescore["covered"]["score"]==arm["score"],"covered rescore differs")
+        row["uncovered_score"]=rescore["uncovered"]["score"]
+        ds.update(rescore["low_coverage"])
+    peak=arm.get("peak_sampled_rss_bytes")
+    if arm.get("ram_origin")=="whole_container_sampled_rss_bytes" and metric(peak):
+        ds["peak_ram_observed_mib"]=peak/1048576
+    if (arm.get("timing_origin")=="micall_in_container_monotonic_v1"
+            or arm.get("timing",{}).get("timing_origin")=="micall_in_container_monotonic_v1"):
+        if metric(arm.get("seconds")):row["runtime_seconds"]=arm["seconds"]
+    row["diagnostics"]={k:v for k,v in ds.items() if k in CATALOG and metric(v)}
+    return row
+
+
+def synthetic_rescore(arm, data):
+    # The selected readback has already verified the exact command and
+    # covered output. Recompute uncovered from the actual retained sibling.
+    from benchmarks.uncovered_scoring import evaluate
+    mounts=[x.removesuffix(":/results:rw") for x in arm.get("argv",[])
+            if x.endswith(":/results:rw")]
+    if len(mounts)!=1:return None
+    folder=Path(mounts[0])
+    if not (folder/"conseq_all.csv").is_file():return None
+    doc=evaluate(folder,manifest=json.loads((data/"manifest.json").read_text()),
+                 truth_path=data/"hidden-truth/haplotypes.fasta")
+    require(doc==arm.get("uncovered_alignment"),"uncovered source readback differs")
+    return doc
+
+
+def selected_versions(req, spec):
+    from benchmarks.expanded import p1_selected_readback as rb
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
+    rows,_=rb.collect(spec,include_partial=True,report_missing_existing=True)
+    aliases=canonical()
+    inv=pinned(spec["inventory_path"],spec["inventory_sha256"])
+    replacements={r["parent"]:r for r in inv["replacement_candidate_cases"]}
+    contracts=rb.selected.comparator_contracts()
+    contracts["ivanka"]=rb.candidate_contract(spec)
+    groups={}
+    for row in rows:
+        alias,original,family=aliases[row["id"]]
+        variant=bool(row.get("selected_input"))
+        if variant:
+            choice=replacements[row["id"]]
+            require(choice["input_sha256"]==row["input_sha256"]
+                    and choice["case"]==row["selected_input"],"replacement fingerprint drift")
+            data=Path(choice["candidate_root"])/choice["case"]
+        else:
+            require(row["input_sha256"]==original,"original input fingerprint drift")
+            data=Path(DEFAULT_DATA)/row["id"]
+        for tool,arm in row["results"].items():
+            if not variant and tool!="ivanka":continue  # immutable original rival archive
+            c=contracts[tool]
+            require(arm.get("sha256")==c["image"],"terminal image differs")
+            if tool not in groups:
+                groups[tool]=version(tool,c["source"],c["image"],
+                                     preferred=req["preferred"] and tool=="ivanka")
+            v=groups[tool]
+            proof=digest(encode(arm))
+            rescore=synthetic_rescore(arm,data) if arm["status"]=="success" else None
+            v["cases"].append(case(alias,family,"synthetic",row["input_sha256"],arm,
+                                   proof,variant=variant,rescore=rescore))
+    return list(groups.values())
+
+
+def physical_pair_versions(req, doc):
+    # This is the previously independently reviewed paired report, pinned
+    # by the source registration and its exact physical baseline matrix.
+    # No runtime or uncovered reading is present in that report.
+    path=Path(req["baseline"])
+    require(path.resolve()==path and digest(path.read_bytes())==req["baseline_sha256"]
+            ==doc["baseline_sha256"],"physical baseline differs")
+    baseline={r["id"]:r["input_sha256"] for r in map(json.loads,path.read_text().splitlines())}
+    require(set(baseline)=={f"R{i:03d}" for i in range(1,199)},"physical roster differs")
+    result=[]
+    for role in ("incumbent","experiment"):
+        v=version("ivanka",doc[role+"_commit"],doc[role+"_image"],
+                  preferred=req["preferred"] and role=="experiment")
+        for row in doc["rows"]:
+            if row["status"]!="paired":continue
+            arm={"status":"success","score":row[role+"_covered"]}
+            v["cases"].append(case(row["id"],None,"real",baseline[row["id"]],arm,
+                                     digest(encode([req["sha256"],role,row]))))
+        result.append(v)
+    return result
+
+
+def overlay_versions(req, doc):
+    from benchmarks.expanded import p1_development_readback as rb
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
+    from benchmarks.expanded import p1_development_overlay as d
+    aliases=canonical();groups={}
+    for item in doc["plans"]:
+        plan=pinned(item["path"],item["sha256"])
+        root=Path(plan["evidence_root"])
+        if not (root/"diagnostic.json").is_file():continue
+        result=rb.read(root/"diagnostic.json")
+        if result.get("status")!="success":continue # prelaunch refusals are not measurements
+        proof=rb.verify(item["path"],item["sha256"])
+        prepared=rb.read(root/"prepared.json")
+        calibration=prepared.get("calibration")
+        # The immutable calibration binding includes the canonical parent.
+        parent=plan["case"]
+        if calibration is not None:
+            parent=next((name for name in aliases if plan["case"].startswith(name+"-")),None)
+        require(parent in aliases,"unrecognized diagnostic input")
+        alias,original,family=aliases[parent]
+        fingerprint=prepared["input_sha256"]
+        variant=calibration is not None
+        require(variant or fingerprint==original,"diagnostic original reads differ")
+        data,_,_,_=d.case_binding(plan,Path(DEFAULT_DATA),Path(d.r.DEFAULT_FROZEN))
+        from benchmarks.uncovered_scoring import evaluate
+        rescore=evaluate(root/"outputs",manifest=json.loads((data/"manifest.json").read_text()),
+                         truth_path=data/"hidden-truth/haplotypes.fasta")
+        require(rescore==result["uncovered_alignment"],"diagnostic uncovered evidence differs")
+        guard=result["guard"]["result"]
+        arm={**result,"status":"success","seconds":result["timing"]["seconds"],
+             "peak_sampled_rss_bytes":guard.get("peak_rss"),
+             "ram_origin":"whole_container_sampled_rss_bytes" if guard.get("rss_sample_scope")
+                 =="whole_container_process_tree" else None}
+        key=(plan["source_commit"],plan["artifact_sha256"])
+        if key not in groups:
+            groups[key]=version("ivanka",key[0],plan["base_image"],artifact=key[1])
+        v=groups[key]
+        v["cases"].append(case(alias,family,"synthetic",fingerprint,arm,
+                               proof["diagnostic_sha256"],variant=variant,rescore=rescore))
+    return list(groups.values())
+
+
+def validate(versions):
+    require(isinstance(versions,list),"invalid image version inventory")
+    seen=set(); inputs={}
+    for v in versions:
+        require(set(v)<={"schema","tool","source_commit","git_describe","source_epoch",
+                         "identity","container_image_id","kind","artifact_sha256","preferred",
+                         "cases","other_attempts"} and
+                v["schema"]==SCHEMA and TOOL.fullmatch(v["tool"]) and
+                COMMIT.fullmatch(v["source_commit"]) and HEX.fullmatch(v["identity"]) and
+                HEX.fullmatch(v["container_image_id"]) and DESCRIBE.fullmatch(v["git_describe"])
+                and type(v["preferred"]) is bool
+                and type(v.get("source_epoch",0)) is int and v.get("source_epoch",0)>=0,
+                "invalid public version identity")
+        key=(v["tool"],v["identity"])
+        require(key not in seen,"duplicate public version");seen.add(key)
+        kind=v["kind"]
+        require((kind=="image" and v["identity"]==v["container_image_id"]) or
+                (kind=="overlay" and not v["preferred"] and HEX.fullmatch(v["artifact_sha256"])
+                 and v["identity"]==digest(encode([v["container_image_id"],v["artifact_sha256"]]))),
+                "invalid executable identity")
+        aliases=set()
+        for i,c in enumerate(v["cases"]+v.get("other_attempts",[])):
+            require(set(c)<={"canonical_alias","cohort","input_sha256","input_variant",
+                            "evidence_sha256","outcome","covered_score","uncovered_score",
+                            "runtime_seconds","diagnostics","family"},"unexpected public case field")
+            alias=c["canonical_alias"]; fp=c["input_sha256"]; cohort=c["cohort"]
+            require(ALIAS.fullmatch(alias) and HEX.fullmatch(fp) and HEX.fullmatch(c["evidence_sha256"])
+                    and cohort in ("real","synthetic") and alias.startswith("R" if cohort=="real" else "H"),
+                    "invalid public measurement binding")
+            require((c.get("input_variant")==fp and alias.endswith("-"+fp[:16]))
+                    if "-" in alias else "input_variant" not in c,"invalid input variant")
+            key=(cohort,alias)
+            require(inputs.get(key,fp)==fp,"mismatched public input")
+            if i<len(v["cases"]):
+                require(key not in aliases,"duplicate primary measurement")
+                aliases.add(key)
+            else:require(key in aliases,"additional attempt lacks primary measurement")
+            inputs[key]=fp
+            require(c["outcome"] in ("success","failure"),"invalid outcome")
+            metrics=[c[k] for k in ("covered_score","uncovered_score","runtime_seconds")]
+            require(all(x is None or metric(x) for x in metrics),"invalid numeric measurement")
+            ds=c["diagnostics"]
+            require(set(ds)<=set(CATALOG) and all(metric(x) for x in ds.values()),"invalid diagnostic")
+            if c["outcome"]=="failure":
+                require(all(x is None for x in metrics) and not ds,"failed arm carries values")
+            else:require(metric(c["covered_score"]) and ds.get("covered_alignment_score")==c["covered_score"],
+                         "missing covered measurement")
+    assert_clean_object(versions)
+    require(not SECRET.search(json.dumps(versions)),"private data in image versions")
+
+
+def merge(before, after):
+    """Append exact versions and measurements, never silently replace an arm."""
+    entries={(v["tool"],v["identity"]):v for v in before}
+    for v in after:
+        key=v["tool"],v["identity"]
+        if key not in entries:
+            entries[key]=v
+            continue
+        old=entries[key]
+        for k in ("source_commit","container_image_id","kind","artifact_sha256"):
+            require(old.get(k)==v.get(k),"version metadata conflict")
+        cases={(c["cohort"],c["canonical_alias"]):c for c in old["cases"]}
+        attempts={c["evidence_sha256"]:c for c in old.get("other_attempts",[])}
+        all_evidence={c["evidence_sha256"]:c for c in old["cases"]}|attempts
+        for c in v["cases"]+v.get("other_attempts",[]):
+            ck=c["cohort"],c["canonical_alias"]
+            evidence=c["evidence_sha256"]
+            if evidence in all_evidence:
+                require(all_evidence[evidence]==c,"immutable receipt measurement changed")
+            elif ck in cases:
+                require(cases[ck]["input_sha256"]==c["input_sha256"],"attempt input differs")
+                attempts[evidence]=c
+            else:cases[ck]=c
+            all_evidence[evidence]=c
+        entries[key]={**old,"preferred":old["preferred"] or v["preferred"],
+                      "source_epoch":v.get("source_epoch",old.get("source_epoch",0)),
+                      "cases":list(cases.values()),"other_attempts":list(attempts.values())}
+    result=list(entries.values())
+    validate(result)
+    return result
+
+
+def collect(registry, *, request=None):
+    registry=Path(registry);ready=registry/"ready";ready.mkdir(exist_ok=True)
+    paths=sorted((registry/"requests").glob("*.json"))
+    # Cheap immutable sources first, so large live readbacks cannot delay all
+    # historical versions. An individual source error preserves prior values.
+    def order(path):
+        try:return (json.loads(path.read_bytes()).get("kind")=="selected",path.name)
+        except (ValueError,OSError):return (True,path.name)
+    paths.sort(key=order)
+    for path in paths:
+        if request is not None and path.stem!=request:continue
+        try:
+            req=pinned(path,path.stem)
+            require(req["schema"]==REQUEST,"unknown version request")
+            doc=pinned(req["path"],req["sha256"])
+            adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
+                     "overlay":overlay_versions}[req["kind"]]
+            values=adapter(req,doc)
+            validate(values)
+            target=ready/path.name
+            prior=json.loads(target.read_bytes()) if target.exists() else []
+            result=merge(prior,values)
+            run_storage.atomic_write(target,encode(result))
+            print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
+        except Exception as exc:
+            print("VERSION_SOURCE_ERROR",path.stem,type(exc).__name__,str(exc)[:500],flush=True)
+
+
+def apply(site, registry):
+    path=Path(site)/"data/assembler-evidence.json"
+    evidence=json.loads(path.read_bytes())
+    versions=evidence.get("image_versions",[])
+    for ready in sorted((Path(registry)/"ready").glob("*.json")):
+        try:
+            request=pinned(Path(registry)/"requests"/ready.name,ready.stem)
+            require(request["schema"]==REQUEST,"unknown ready request")
+            require(ready.is_file() and not ready.is_symlink(),"unsafe ready file")
+            values=json.loads(ready.read_bytes());validate(values)
+            versions=merge(versions,values)
+        except (ValueError,KeyError,TypeError,OSError) as exc:
+            print("VERSION_PUBLICATION_CONFLICT",ready.stem,str(exc)[:400],flush=True)
+    evidence["image_versions"]=versions
+    validate(versions)
+    run_storage.atomic_write(path,encode(evidence))
+    print("VERSION_PUBLICATION_READY",len(versions),sum(len(v["cases"]) for v in versions),flush=True)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--registry",type=Path,default=DEFAULT)
+    sub=p.add_subparsers(dest="command",required=True)
+    r=sub.add_parser("register");r.add_argument("kind");r.add_argument("path",type=Path)
+    r.add_argument("sha256");r.add_argument("--preferred",action="store_true")
+    r.add_argument("--baseline",type=Path);r.add_argument("--baseline-sha256")
+    sub.add_parser("collect").add_argument("--request")
+    a=sub.add_parser("apply");a.add_argument("--site",type=Path,required=True)
+    args=p.parse_args()
+    if args.command=="register":
+        register(args.kind,args.path,args.sha256,registry=args.registry,preferred=args.preferred,
+                 baseline=args.baseline,baseline_sha256=args.baseline_sha256)
+    elif args.command=="collect":collect(args.registry,request=args.request)
+    else:apply(args.site,args.registry)
+
+
+if __name__=="__main__":main()

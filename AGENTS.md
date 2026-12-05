@@ -23,6 +23,22 @@ Publish generated website data only to the dedicated signed rolling
 source branch or merge the data branch into source. See
 [the data-branch contract](docs/bench/benchmark-data-branch.md).
 
+**Every measured version must be discoverable on the website.** Register each
+development, experimental or production execution source before launch; the
+read-only publication collector verifies terminal receipts and publishes
+versioned values automatically. The selected-candidate handoff and development
+campaign CLI register their sources automatically on Marceline-dev. For other
+supported sources use the registration CLI in
+[the version publication contract](docs/bench/image-version-publication.md).
+An experiment is not finished until the agent records its publication request
+ID and independently checks the signed snapshot for the exact source, image
+(or mounted binary), and measured case count. Explicitly report a publication
+blocker; never mark publication complete merely because a job is scheduled.
+Do not drop failed or missing evidence, invent a score, or copy a prior image's
+values. Native-only runs are not comparable integrated MiCall measurements;
+register their subsequent integrated executions, not native scores in disguise.
+
+
 ## Current work order (binding, December 1, 2026 UTC)
 
 Before accepting an assignment or launching a run, fetch the current default

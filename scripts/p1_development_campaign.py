@@ -153,6 +153,8 @@ def main(argv=None):
         return 0
     out.mkdir(mode=0o700)
     resource_pool._create(out/"campaign.json",record)
+    from benchmarks.assembler_bench.version_publication import register_if_installed
+    register_if_installed("overlay",args.manifest,args.manifest_sha256)
     entries = {p["plan"]["owner"]:p for p in plans}
     def drain():
         return (out/"DRAIN").exists() or (out/"DRAIN").is_symlink()

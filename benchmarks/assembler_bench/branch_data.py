@@ -211,6 +211,9 @@ def main():
             expected = args.prior.read_text().strip()
             if expected == "absent":
                 expected = None
+            from .version_publication import DEFAULT, apply
+            if DEFAULT.is_dir():
+                apply(args.site, DEFAULT)
             sha = branch.publish(prepare(args.site), expected)
             print("VERIFIED_BENCHMARK_DATA_BRANCH", sha, flush=True)
 

@@ -44,7 +44,7 @@ function na(value,digits=5) {
 const state = {data:null,run:null,metric:"weighted_covered_alignment_score",firstTool:null,tool:null,
   sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,assemblerEvidence:null,
   direction:"higher",psiExponent:"1",mode:"total",
-  totalTool:null,distributionTool:null,casePage:0};
+  totalTool:null,distributionTool:null,casePage:0,baseRun:null,versions:[],selectedVersions:[]};
 const CASE_PAGE_SIZE=50;
 // Per-view selections are independent, and survive a Ψ-only redraw.
 const distributionWindows=new Map();
@@ -147,6 +147,7 @@ function syncUrl() {
   if(!state.run)return;
   const params=new URLSearchParams();
   params.set("run",state.run.id);
+  params.set("versions",state.selectedVersions.join(","));
   params.set("mode",state.mode);
   if(state.totalTool)params.set("assembler",state.totalTool);
   params.set("metric",state.metric==="score"?"uncovered_alignment":
@@ -468,7 +469,7 @@ function drawProvenance() {
     r.tools.map(name=>{
       const provenance=roster.get(name)?.provenance||{};
       // Use the recorded source identity when no adapter commit is present.
-      const adapter=provenance.adapter_commit||provenance.source_commit;
+      const adapter=provenance.source_commit||provenance.adapter_commit;
       const build=builds[name];
       const item=inventory[name]||{
         source_branch:provenance.source_branch,
@@ -490,19 +491,20 @@ function drawProvenance() {
         resolveId(build.image_sha256)===build.container_image_id?
         build.image_sha256:null;
       const receipt=item.image_sha256||buildReceipt;
-      const imageId=resolveId(receipt);
+      const imageId=item.container_image_id||resolveId(receipt);
       const marker=buildReceipt&&!measured&&receipt===buildReceipt?
         ' <span class="build-only-note" title="Standalone build evidence; no measured cases in this cohort">build evidence</span>':"";
       const tip=receipt?' title="Receipt identity (SHA256): '+esc(receipt)+'"':"";
       return '<tr><th scope="row">'+toolLabelHtml(name)+marker+'</th>'+
         '<td>'+esc(branch)+'</td><td>'+commit+
         '</td><td class="code-hash"'+tip+'>'+
-        (esc(imageId)||"Not recorded")+'</td></tr>';
+        (esc(imageId)||"Not recorded")+(item.overlay?
+          '<br><small>Mounted binary: '+esc(item.artifact_sha256)+'</small>':"")+'</td></tr>';
     }).join("")+'</tbody></table></div></section>':
     '<p class="hint">Assembler build details unavailable.</p>';
   el("provenanceContent").innerHTML='<div class="provenance-box"><dl>'+fields.map(([k,v])=>
     '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+
-    '</dl></div>'+buildLinks+BenchVersionHistory.render(state.assemblerEvidence,r,identities);
+    '</dl></div>'+buildLinks+BenchVersionHistory.render(state.versions,state.selectedVersions);
 }
 
 function drawSubjectControls() {
@@ -853,7 +855,29 @@ function bindBackdropDismiss(dialog) {
   dialog.addEventListener("close",()=>{startedOutside=false;});
 }
 
+function selectRun(base, requested=null) {
+  state.baseRun=base;
+  state.versions=BenchVersionHistory.catalog(state.assemblerEvidence,base,state.imageIds?.identities);
+  const valid=new Set(state.versions.map(v=>v.id));
+  state.selectedVersions=requested===null?BenchVersionHistory.defaults(state.versions,base):
+    [...new Set(requested)].filter(id=>valid.has(id));
+  if(!state.selectedVersions.length)state.selectedVersions=BenchVersionHistory.defaults(state.versions,base);
+  state.run=BenchVersionHistory.project(base,state.versions,state.selectedVersions);
+}
 function bind() {
+  el("provenanceContent").addEventListener("change",event=>{
+    const box=event.target.closest("input[data-version]");
+    if(!box)return;
+    const selection=new Set(state.selectedVersions);
+    if(box.checked)selection.add(box.dataset.version);
+    else selection.delete(box.dataset.version);
+    if(!selection.size){box.checked=true;return;}
+    distributionWindows.clear();
+    state.selectedVersions=[...selection];
+    state.run=BenchVersionHistory.project(state.baseRun,state.versions,state.selectedVersions);
+    state.casePage=0;
+    render();
+  });
   document.querySelectorAll("dialog").forEach(bindBackdropDismiss);
   el("psiInfoButton").addEventListener("click",()=>el("psiInfoDialog").showModal());
   el("psiInfoClose").addEventListener("click",()=>el("psiInfoDialog").close());
@@ -876,7 +900,7 @@ function bind() {
   });
   el("runSelect").addEventListener("change",()=>{
     distributionWindows.clear();
-    state.run=state.data.runs.find((r)=>r.id===el("runSelect").value);
+    selectRun(state.data.runs.find((r)=>r.id===el("runSelect").value));
     state.firstTool=null;state.tool=null;state.totalTool=null;state.distributionTool=null;
     el("caseDetails").open=false;state.casePage=0;
     el("search").value="";
@@ -952,7 +976,8 @@ async function main() {
     const params=new URLSearchParams(location.search);
     const latest=state.data.runs.find(r=>r.cohort==="combined")||
       state.data.runs[0];
-    state.run=state.data.runs.find((r)=>r.id===params.get("run"))||latest;
+    selectRun(state.data.runs.find((r)=>r.id===params.get("run"))||latest,
+      params.has("versions")?params.get("versions").split(","):null);
     const requested=params.get("metric")||params.get("diagnostic")||params.get("psi_metric");
     state.metric=requested==="runtime"?"seconds":
       requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score"):requested;

@@ -195,12 +195,6 @@ const BenchVersionHistory = (() => {
     const identities=imageIds?.identities||{}, builds=imageIds?.builds||{};
     const resolveId=receipt=>identities[receipt]?.status==="verified"?
       identities[receipt].container_image_id:null;
-    const counts=new Map(), names=new Map();
-    for(const v of entries)counts.set(v.tool,(counts.get(v.tool)||0)+1);
-    for(const v of entries){
-      const name=counts.get(v.tool)>1?label(v):v.name;
-      names.set(name,(names.get(name)||0)+1);
-    }
     // Keep all builds visible, including unchecked entries. Group versions
     // under the same assembler without changing comparison membership.
     const ordered=(base.tools||[...new Set(entries.map(v=>v.tool))])
@@ -210,8 +204,7 @@ const BenchVersionHistory = (() => {
       '<th scope="col">Include</th><th scope="col">Assembler</th><th scope="col">Branch</th>'+
       '<th scope="col">Commit</th><th scope="col">Container image ID</th></tr></thead><tbody>'+
       ordered.map(v=>{
-        let name=counts.get(v.tool)>1?label(v):v.name;
-        if(names.get(name)>1)name+="-"+(v.identity||v.id).slice(0,12);
+        const name=v.name;
         const p=v.provenance||{};
         const commit=v.source_commit||p.source_commit||p.adapter_commit;
         const link=p.source_url||(commit&&/^[a-f0-9]{40}$/.test(commit)?
@@ -232,7 +225,7 @@ const BenchVersionHistory = (() => {
         const overlay=v.overlay?' <span class="build-only-note">Development overlay</span>':"";
         const tip=receipt?' title="Receipt identity (SHA256): '+esc(receipt)+'"':"";
         return '<tr><td class="build-selection"><input type="checkbox" data-version="'+
-          esc(v.id)+'" aria-label="Include '+esc(name)+' in comparison"'+
+          esc(v.id)+'" aria-label="Include '+esc(label(v))+' in comparison"'+
           (selected.includes(v.id)?' checked':'')+'></td><th scope="row">'+esc(name)+
           buildOnly+overlay+'</th><td>'+esc(branch)+'</td><td>'+
           (commit?(link?'<a target="_blank" rel="noopener noreferrer" href="'+esc(link)+

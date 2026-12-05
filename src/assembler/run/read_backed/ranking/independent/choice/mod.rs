@@ -1,3 +1,4 @@
+use super::{Entry, Statistics, K};
 // Condition on assignable original pairs only when most pairs are assignable.
 // This is an experimental abundance estimator, not a proof of abundance:
 // placement success may differ by genome, read error and contig length.
@@ -43,3 +44,6 @@ pub(super) fn primary_supported(masks: &[u16], primary: usize) -> bool {
     !masks.is_empty()
         && masks.iter().filter(|&&m| m == 1 << primary).count() * 100 >= masks.len() * 15
 }
+
+mod cover;
+pub(super) use cover::replace;

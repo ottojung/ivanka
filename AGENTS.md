@@ -147,9 +147,11 @@ Alpha.8 is the signed December 4 numerical P0 source checkpoint
 source as the exact measured PR807 candidate. Advance P1 while preserving
 the P0 checkpoint; the tag is not a production release.
 The current development champion retains the scoped disjoint-component
-membership and secondary-cycle repair and adds the ordered compact
-read-index (exact measured source `d004e1ee9e819ac94260859395badc8e4ba16c91`).
-See [compact promotion evidence](docs/bench/p1-compact-development-champion-20261205.md),
+membership, secondary-cycle repair, and ordered compact read-index and
+adds a joint original-pair cover fallback (exact measured source
+`1a5e4c53b91653d2b1c31701ded54c767048144d`).
+See [joint-cover promotion evidence](docs/bench/p1-pair-cover-development-champion-20261205.md),
+[compact promotion evidence](docs/bench/p1-compact-development-champion-20261205.md),
 [scoped promotion evidence](docs/bench/p1-scoped-development-champion-20261205.md)
 and [preceding combined champion](docs/bench/p1-combined-development-champion-20261205.md).
 This is not a second P0 gate evaluation or a P1 pass.

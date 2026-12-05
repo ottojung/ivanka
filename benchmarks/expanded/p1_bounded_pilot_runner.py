@@ -309,7 +309,7 @@ GUARD_DIAGNOSTIC_AMENDMENT = "7623b9add869b3d28d9515e9f2743a6ad5710b9d"
 # amendment. The deployed observer still has its own immutable identity.
 GUARD_EXITED_MEMBER_AMENDMENT = "cdd8f75db3729b3f11015c9b899c274f23604935"
 # Prospective same-task RSS reread source amendment; no deployed guard claim.
-GUARD_RSS_REREAD_AMENDMENT = "a04058bf7708312335168c2d83869fe888a06713"
+GUARD_RSS_REREAD_AMENDMENT = "11e41687d4a41eacbf9bd263006859073d65b9d9"
 REVIEWED_GUARD_DIGESTS = {
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "a35a5f4fec6ada1c30295f7c196e565f3134b3a7eb86bf687930c0e314110894"),
@@ -320,7 +320,7 @@ REVIEWED_GUARD_DIGESTS = {
     "tree": ("fail_closed_guard/tree.py",
                      "877a6919312ad7d24e1342fc6292ea07b2e695f5eab1949ad8b434807eef4bfe"),
     "proc": ("fail_closed_guard/proc.py",
-                     "da42e8cff8bebebacffba47d32366a97195500192766244b552fed59fd532821"),
+                     "a6e6907eb9d6468e698208ee356613bd351ca6ac6921d15e89a9522961384a0d"),
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",

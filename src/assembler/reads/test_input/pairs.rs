@@ -10,7 +10,7 @@ fn paired_reads_keep_original_and_reverse_complement_order() {
     std::fs::remove_file(a).unwrap();
     std::fs::remove_file(b).unwrap();
     assert_eq!(
-        reads.seqs,
+        reads.seqs.iter().collect::<Vec<_>>(),
         vec![
             b"AAGT".to_vec(),
             b"ACTT".to_vec(),

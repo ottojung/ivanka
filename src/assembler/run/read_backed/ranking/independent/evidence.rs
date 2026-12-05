@@ -25,13 +25,13 @@ pub(super) fn masks(
         })
         .collect();
     let mut distinct = HashMap::new();
-    for pair in reads.seqs.as_chunks::<4>().0.iter().take(80_000) {
-        let a = pair[0].as_slice().min(pair[1].as_slice());
-        let b = pair[2].as_slice().min(pair[3].as_slice());
+    for pair in reads.seqs.pairs().take(80_000) {
+        let a = pair[0].min(pair[1]);
+        let b = pair[2].min(pair[3]);
         let identity = (a.min(b), a.max(b));
         let mut mask = 0u16;
         for (i, index) in indexes.iter().enumerate() {
-            if index.as_ref().is_some_and(|idx| idx.paired(pair)) {
+            if index.as_ref().is_some_and(|idx| idx.paired(&pair)) {
                 mask |= 1 << i;
             }
         }

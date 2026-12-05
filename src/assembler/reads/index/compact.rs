@@ -24,9 +24,11 @@ impl ReadIndex {
     }
 }
 
-pub(in crate::assembler::reads) fn build_index(seqs: &[Vec<u8>]) -> ReadIndex {
+pub(in crate::assembler::reads) fn build_index<'a>(
+    seqs: impl IntoIterator<Item = &'a [u8]> + Clone,
+) -> ReadIndex {
     let mut index = ReadIndex::default();
-    visit_hits(seqs, |key, _| {
+    visit_hits(seqs.clone(), |key, _| {
         index.buckets.entry(key).or_default().len += 1
     });
     let mut total = 0usize;

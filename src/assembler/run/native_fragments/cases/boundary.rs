@@ -12,14 +12,14 @@ fn library(support_pairs: usize, total_pairs: usize, fragment: &[u8]) -> Vec<Vec
         data.seqs
             .extend([fragment.to_vec(), fragment.to_vec(), mate.clone(), mate]);
     }
-    data.seqs
+    data.seqs.iter().map(<[u8]>::to_vec).collect()
 }
 
 #[test]
 fn exactly_one_percent_of_distinct_pairs_is_eligible() {
     let fragment = sequence(60, 2);
     let mut data = reads();
-    data.seqs = library(15, 1500, &fragment);
+    data.seqs = library(15, 1500, &fragment).into();
     let ranked = super::super::support::ranked(&data);
     assert!(ranked
         .iter()
@@ -30,7 +30,7 @@ fn exactly_one_percent_of_distinct_pairs_is_eligible() {
 fn just_below_one_percent_of_distinct_pairs_is_ineligible() {
     let fragment = sequence(60, 2);
     let mut data = reads();
-    data.seqs = library(15, 1516, &fragment);
+    data.seqs = library(15, 1516, &fragment).into();
     let ranked = super::super::support::ranked(&data);
     assert!(!ranked
         .iter()
@@ -41,7 +41,7 @@ fn just_below_one_percent_of_distinct_pairs_is_ineligible() {
 fn denominator_includes_pairs_beyond_any_fixed_scan_cap() {
     let fragment = sequence(60, 2);
     let mut data = reads();
-    data.seqs = library(810, 80_810, &fragment);
+    data.seqs = library(810, 80_810, &fragment).into();
     let ranked = super::super::support::ranked(&data);
     assert!(ranked
         .iter()

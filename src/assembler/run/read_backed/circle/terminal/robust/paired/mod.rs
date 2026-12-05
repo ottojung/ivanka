@@ -29,9 +29,9 @@ pub(in super::super) fn next(sequence: &[u8], reads: &Reads) -> Option<[u8; CHUN
         if !chunk.iter().all(|b| b"ACGT".contains(b)) {
             continue;
         }
-        let p = reads.seqs.get(id / 2 * 4..id / 2 * 4 + 4)?;
-        let a = p[0].as_slice().min(p[1].as_slice());
-        let b = p[2].as_slice().min(p[3].as_slice());
+        let p = reads.seqs.pair(id / 2)?;
+        let a = p[0].min(p[1]);
+        let b = p[2].min(p[3]);
         let value = pairs.entry((a.min(b), a.max(b))).or_insert(Some(chunk));
         if let Some(old) = *value {
             if chunk.starts_with(old) {

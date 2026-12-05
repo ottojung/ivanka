@@ -15,7 +15,7 @@ fn bitset_deduplicates_orientations_and_handles_odd_read_count() {
         ],
     );
     let reads = Reads {
-        seqs: vec![read.clone(), read.clone(), read],
+        seqs: vec![read.clone(), read.clone(), read].into(),
         index: index.into_iter().collect(),
         max_read_len: 41,
         seed_counts: Default::default(),
@@ -34,11 +34,11 @@ fn terminal_index_dedup_preserves_repetitive_high_depth_overhangs() {
         seqs.push(vec![b'A'; 43]);
         seqs.push(vec![b'T'; 43]);
     }
-    let index = super::build_index(&seqs);
+    let index = super::build_index(seqs.iter().map(Vec::as_slice));
     let anchor = encode(&[b'A'; K]).unwrap();
     assert_eq!(index.get(&anchor).unwrap().len(), 40_000);
     let reads = Reads {
-        seqs,
+        seqs: seqs.into(),
         index,
         max_read_len: 43,
         seed_counts: Default::default(),

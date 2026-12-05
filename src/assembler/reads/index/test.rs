@@ -22,7 +22,7 @@ fn rolling_index_matches_full_windows() {
                 }
             }
         }
-        let actual = build_index(&[seq])
+        let actual = build_index([seq].iter().map(Vec::as_slice))
             .iter()
             .map(|(k, v)| {
                 (

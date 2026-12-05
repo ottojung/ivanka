@@ -42,3 +42,15 @@ class ObserverTests(unittest.TestCase):
             (p/"receipt-0000.json").write_text("{}")
             with self.assertRaises(FileNotFoundError):
                 o.lane_status(self.doc(),p,"pin",[],{},10,{"status":"clear"})
+
+    def test_disappearing_claim_controller_is_not_live(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            claims=o.resource_pool._directory(p)
+            claims.mkdir(parents=True)
+            (claims/"x.json").write_text(json.dumps({"controller":{"pid":123},
+                                                     "lease_owner":"lane-0000-a"}))
+            with patch.object(o.proc,"snapshot",return_value={}):
+                result=o.claim_owners(p)
+            self.assertEqual(result,[{"owner":"lane-0000-a","controller_live":False}])

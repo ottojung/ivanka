@@ -15,7 +15,8 @@ sys.path[:0] = [str(BASE), str(BASE/"benchmarks")]
 from scripts import p1_selected_queue as queue  # noqa: E402
 from scripts.benchmark_liveness_observer import read_previous, write_status  # noqa: E402
 from benchmarks.assembler_bench.build_drain_claim import observe  # noqa: E402
-from benchmarks.fail_closed_guard import heartbeat, resource_pool  # noqa: E402
+from benchmarks.fail_closed_guard import heartbeat, proc, resource_pool  # noqa: E402
+from benchmarks.fail_closed_guard.errors import GuardExceeded  # noqa: E402
 
 SCHEMA = "ivanka.p1.selected-liveness.v1"
 STALE = 45 * 60
@@ -23,11 +24,15 @@ STALE = 45 * 60
 
 def claim_owners(root):
     owners=[]
+    table=proc.snapshot()
     for p in sorted(resource_pool._directory(root).glob("*.json")):
         try:
             row=json.loads(p.read_bytes())
             ident=row["controller"]
-            live=heartbeat.identity(ident["pid"])==ident
+            try:
+                live=heartbeat.identity(ident["pid"],table)==ident
+            except GuardExceeded:
+                live=False
             owners.append({"owner":row["lease_owner"],"controller_live":live})
         except (OSError,ValueError,KeyError,TypeError):
             # Missing or transitioning claim is not a live-owner assertion.

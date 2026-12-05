@@ -29,10 +29,37 @@ class ObserverTests(unittest.TestCase):
             p=Path(t)/"queue"
             claims=[{"owner":"lane-0000-a","controller_live":True},
                     {"owner":"lane-0000-b","controller_live":False},
-                    {"owner":"other-0000-a","controller_live":True}]
+                    {"owner":"other-0000-a","controller_live":True},
+                    {"owner":"lane-successor-0000-a","controller_live":True},
+                    {"owner":"lane-0001-a","controller_live":True},
+                    {"owner":"lane-0000-c","controller_live":True}]
             result=o.lane_status(self.doc(),p,"pin",claims,{},10,{"status":"clear"})
             self.assertEqual(result["live_claims"],["lane-0000-a"])
             self.assertEqual(result["status"],"executing")
+
+    def test_clean_drain_is_not_blocked_or_a_live_successor(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"test-queue";p.mkdir()
+            (p/"lane.json").write_text(json.dumps({"schema":o.queue.SCHEMA,
+                "plan_sha256":"pin","owner":"lane","qualification_claim":False}))
+            (p/"DRAIN").touch()
+            marker=p.parent/"test-terminal"
+            marker.write_text("2\n")
+            claims=[{"owner":"lane-successor-0000-a","controller_live":True}]
+            r=o.lane_status(self.doc(),p,"pin",claims,{},10,{"status":"clear"})
+            self.assertEqual(r["status"],"drained")
+            self.assertEqual(r["live_claims"],[])
+            self.assertEqual(r["warnings"],[])
+            # An unsealed batch must not be called a clean drained boundary.
+            (p/"batch-0000").mkdir()
+            r=o.lane_status(self.doc(),p,"pin",claims,{},10,{"status":"clear"})
+            self.assertEqual(r["status"],"blocked")
+            marker.write_text("maintenance-timeout\n")
+            r=o.lane_status(self.doc(),p,"pin",claims,{},10,{"status":"clear"})
+            self.assertEqual(r["status"],"blocked")
+            (p.parent/"test-service-terminal").write_text("2\n")
+            with self.assertRaisesRegex(ValueError,"ambiguous"):
+                o.lane_status(self.doc(),p,"pin",claims,{},10,{"status":"clear"})
 
     def test_receipt_hash_drift_refused(self):
         with tempfile.TemporaryDirectory() as t:

@@ -40,6 +40,24 @@ def claim_owners(root):
     return owners
 
 
+def terminal_marker(root):
+    """Read the one terminal marker for either supported service naming convention."""
+    stem=root.name.removesuffix("-queue")
+    paths=[root.with_name(stem+suffix) for suffix in ("-service-terminal","-terminal")]
+    present=[p for p in paths if p.exists() or p.is_symlink()]
+    queue.require(len(present)<=1,"ambiguous service terminal marker")
+    if not present:
+        return None
+    path=present[0]
+    queue.require(path.is_file() and not path.is_symlink(),"invalid service terminal marker")
+    raw=path.read_text().strip()
+    if raw=="maintenance-timeout":
+        return raw
+    queue.require(raw.isascii() and raw.isdecimal() and len(raw)<=3,
+                  "invalid service return code")
+    return int(raw)
+
+
 def lane_status(doc, root, pin, claims, previous, now, maintenance):
     total=sum(len(b["cases"]) for b in doc["batches"])
     out={"planned_arms":total,"sealed_arms":0,"sealed_batches":0,
@@ -80,14 +98,25 @@ def lane_status(doc, root, pin, claims, previous, now, maintenance):
                     out["unsealed_terminal_controllers"]+=int(any(
                         queue.core.terminal_summary_valid(r,case) for r in results))
             break
-    prefix=doc["owner"]+"-"
-    out["live_claims"]=[c["owner"] for c in claims if c["owner"].startswith(prefix)
-                        and c["controller_live"]]
-    marker=root.with_name(root.name.removesuffix("-queue")+"-service-terminal")
-    if marker.is_file():
-        out["service_returncode"]=int(marker.read_text().strip())
+    # A successor may extend the predecessor's owner string. Match only
+    # exact campaign-and-case identities, not a shared textual prefix.
+    owners={f'{doc["owner"]}-{i:04d}-{case}'
+            for i,b in enumerate(doc["batches"]) for case in b["cases"]}
+    out["live_claims"]=sorted({c["owner"] for c in claims if c["owner"] in owners
+                              and c["controller_live"]})
+    code=terminal_marker(root)
+    if code is not None:
+        out["service_returncode"]=code
+    drain=root/"DRAIN"
+    out["drain_requested"]=drain.exists() or drain.is_symlink()
+    current=(root/f'batch-{out["current_batch"]:04d}') if "current_batch" in out else None
+    clean_boundary=(current is not None and root.exists()
+                    and not current.exists() and not current.is_symlink())
     if out["sealed_arms"]==total:
         out["status"]="complete"
+    elif (code==2 and out["drain_requested"] and not out["live_claims"]
+          and clean_boundary and "controller_batch_blocked" not in warnings):
+        out["status"]="drained"
     elif out.get("service_returncode",0)!=0 or "controller_batch_blocked" in warnings:
         out["status"]="blocked"
         warnings.append("lane_blocked")
@@ -115,11 +144,18 @@ def collect(spec, root, previous, now):
     claims=claim_owners(root)
     lanes={}
     errors=[]
+    seen_paths=set()
     for lane in spec["lanes"]:
         try:
             doc=queue.pinned(lane["plan_path"],lane["plan_sha256"])
+            queue.require(doc["inventory_path"]==spec["inventory_path"]
+                          and doc["inventory_sha256"]==spec["inventory_sha256"],
+                          "lane inventory differs")
             queue.validate(doc,inv)
             name=doc["owner"]
+            queue.require(name not in lanes and lane["out"] not in seen_paths,
+                          "duplicate lane identity")
+            seen_paths.add(lane["out"])
             lanes[name]=lane_status(doc,Path(lane["out"]),lane["plan_sha256"],claims,
                                     previous.get("lanes",{}).get(name,{}),now,maintenance)
         except (OSError,ValueError,KeyError,TypeError) as exc:

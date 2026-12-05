@@ -65,6 +65,25 @@ const BenchVersionHistory = (() => {
         describe:v.git_describe,source_epoch:v.source_epoch||0,provenance:v,cases,preferred:v.preferred===true,
         overlay:v.kind==="overlay",attempts:(v.other_attempts||[]).filter(c=>belongs(c,run))});
     }
+    // Naming describes the image, not the current selection or dataset.
+    // Use all published image versions, including those with no measurements
+    // for this cohort. Overlays are experiments, not new container images.
+    for(const tool of run.tools||[]){
+      const item=items.get(tool)||{};
+      const newest=(evidence?.image_versions||[]).filter(v=>
+        v.tool===tool&&v.kind==="image"&&v.cases?.length&&
+        (v.source_epoch>0||v.preferred===true))
+        .sort((a,b)=>(b.source_epoch||0)-(a.source_epoch||0)||
+          Number(b.preferred===true)-Number(a.preferred===true)||
+          b.identity.localeCompare(a.identity))[0];
+      const base=result.find(v=>v.tool===tool&&v.base);
+      const receipt=newest?.identity||item.image_sha256||base?.identity;
+      const actual=newest?.container_image_id||identities[receipt]?.container_image_id;
+      const current=result.find(v=>v.tool===tool&&!v.overlay&&
+        (receipt&&v.identity===receipt||actual&&v.actual===actual));
+      if(current)current.current=true;
+      else if(!receipt&&base)base.current=true;
+    }
     return result;
   }
   function defaults(entries,run) {
@@ -83,16 +102,19 @@ const BenchVersionHistory = (() => {
     const originals=new Set(base.tools);
     run.tools=ids;
     run.tool_labels={...run.tool_labels};
-    const counts=new Map();
-    for(const v of active)counts.set(v.tool,(counts.get(v.tool)||0)+1);
-    const labels=new Map();
-    for(const v of active){
-      const name=counts.get(v.tool)>1?label(v):v.name;
+    const labels=new Map(), names=new Map();
+    // Compute from the complete catalog, so toggling a version cannot rename
+    // any remaining entry. Only the current actual image gets a plain name.
+    for(const v of entries){
+      const name=v.current?v.name:label(v);
+      names.set(v.id,name);
       labels.set(name,(labels.get(name)||0)+1);
-      run.tool_labels[v.id]=name;
     }
-    for(const v of active)if(labels.get(run.tool_labels[v.id])>1)
-      run.tool_labels[v.id]+="-"+(v.identity||v.id).slice(0,12);
+    for(const v of active){
+      const name=names.get(v.id);
+      run.tool_labels[v.id]=!v.current&&labels.get(name)>1?
+        name+"-"+(v.identity||v.id).slice(0,12):name;
+    }
     run.roster=active.map(v=>v.base?
       (base.roster||[]).find(x=>x.id===v.id)||{id:v.id,name:v.name,provenance:{},cases:[]}:
       {id:v.id,name:v.name,status:"measured",cases:v.cases,

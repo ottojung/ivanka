@@ -46,3 +46,9 @@ abbreviation (or receipt identity) identifies the version. For dynamic
 comparison subsets where no signed all-real-exponent proof exists, the
 browser uses actual paired differences and reports a conservative observed
 verdict, not an invented complete-cohort proof.
+
+Only the newest published actual image of an assembler has its plain name in
+comparisons; older images and development overlays have a version suffix even
+when selected alone. Naming uses the entire published inventory (not the
+selected subset or cohort). The Assembler builds table always uses plain
+assembler names, with commits and image IDs in separate columns.

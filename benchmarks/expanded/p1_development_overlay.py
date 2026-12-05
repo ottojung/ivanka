@@ -29,6 +29,13 @@ FIELDS = {"schema", "base_image", "source_commit", "artifact_path",
           "artifact_sha256", "case", "owner", "evidence_root"}
 
 
+CALIBRATION_FIELDS = {"calibration_plan_path", "calibration_plan_sha256"}
+
+
+def valid_fields(doc):
+    return set(doc) in (FIELDS, FIELDS | CALIBRATION_FIELDS)
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -65,7 +72,7 @@ def load_plan(path, digest):
     require(isinstance(digest, str) and SHA.fullmatch(digest) and r.sha256(p) == digest,
             "development plan digest differs")
     doc = json.loads(p.read_bytes())
-    require(set(doc) == FIELDS and doc["schema"] == SCHEMA
+    require(valid_fields(doc) and doc["schema"] == SCHEMA
             and doc["base_image"] == r.PARENT_IMAGE
             and COMMIT.fullmatch(doc["source_commit"])
             and re.fullmatch(r"[a-zA-Z0-9_-]+", doc["case"])
@@ -75,6 +82,10 @@ def load_plan(path, digest):
     require(out.is_absolute() and out.resolve() == out and not out.exists(),
             "development evidence root must be a fresh canonical path")
     check_artifact(doc["artifact_path"], doc["artifact_sha256"])
+    if CALIBRATION_FIELDS <= set(doc):
+        require(SHA.fullmatch(doc["calibration_plan_sha256"])
+                and r.sha256(regular_path(doc["calibration_plan_path"]))
+                == doc["calibration_plan_sha256"], "calibration plan digest differs")
     return doc
 
 
@@ -112,9 +123,20 @@ def verify_mounts(info, *, cid, image, argv, artifact, digest, pid):
             "artifact_sha256": digest, "mounts": observed}
 
 
-def prepare(doc, plan_sha):
-    data, ledger, timer = map(Path, (r.DEFAULT_DATA, r.DEFAULT_FROZEN, r.DEFAULT_TIMER))
-    r.verify_pins(data, ledger, timer)
+def case_binding(doc, data, ledger):
+    """Return exact input identity; replacement reads never reuse parent scores."""
+    if CALIBRATION_FIELDS <= set(doc):
+        from .calibration_execution import load_plan
+        calibration = load_plan(regular_path(doc["calibration_plan_path"]),
+                                doc["calibration_plan_sha256"], data, [doc["case"]])
+        row = calibration["cases"][doc["case"]]
+        case_dir = Path(calibration["candidate_root"]) / doc["case"]
+        hashes = row["candidate_sha256"]
+        manifest_sha = row["candidate_manifest_sha256"]
+        require(r.sha256(regular_path(case_dir/"manifest.json")) == manifest_sha,
+                "calibration manifest differs")
+        verify_reads(case_dir, hashes)
+        return case_dir, hashes, manifest_sha, calibration
     known = {x["id"]: x["sha256"] for x in json.loads((data/"cohort.json").read_text())["cases"]}
     require(len(known) == 464 and doc["case"] in known, "noncanonical case")
     case_dir = data/doc["case"]
@@ -139,11 +161,22 @@ def prepare(doc, plan_sha):
                     and truth["length"] == len(truths[index])
                     and truth["truth_sha256"] == hashlib.sha256(truths[index].encode()).hexdigest(),
                     "frozen scored truth differs")
+    verify_reads(case_dir, hashes)
+    return case_dir, hashes, manifest_sha, None
+
+
+def verify_reads(case_dir, hashes):
     r.verify_case_hashes(case_dir, hashes)
     require(set((case_dir/"reads").iterdir()) == {case_dir/"reads/R1.fastq.gz",
                                                 case_dir/"reads/R2.fastq.gz"}
             and all(not p.is_symlink() for p in (case_dir/"reads").iterdir()),
             "unexpected read mount contents")
+
+
+def prepare(doc, plan_sha):
+    data, ledger, timer = map(Path, (r.DEFAULT_DATA, r.DEFAULT_FROZEN, r.DEFAULT_TIMER))
+    r.verify_pins(data, ledger, timer)
+    case_dir, hashes, manifest_sha, calibration = case_binding(doc, data, ledger)
     pins = r.verify_guard_source_pins(parallel=True)
     b = r.SHARED_PX_BOUNDARY
     storage = r.verify_px_store_binding(b["storage_conf"], expected_graphroot=b["graphroot"])
@@ -160,10 +193,13 @@ def prepare(doc, plan_sha):
     grants = {"source_commit": doc["source_commit"], "image": doc["base_image"],
               "cases_sha256": cases_sha, "owner": doc["owner"],
               "evidence_root": doc["evidence_root"], "parallel_contract": contract}
-    return {"schema": RESULT, "qualification_claim": False, "development_only": True,
+    prepared = {"schema": RESULT, "qualification_claim": False, "development_only": True,
             "plan_sha256": plan_sha, "plan": doc, "case_hashes": hashes,
             "input_sha256": r.input_fingerprint(hashes), "manifest_sha256": manifest_sha, "guard_pins": pins,
-            "shared_px_boundary": boundary, "operator_bindings": grants}, env, case_dir, timer
+            "shared_px_boundary": boundary, "operator_bindings": grants}
+    if calibration is not None:
+        prepared["calibration"] = calibration
+    return prepared, env, case_dir, timer
 
 
 def run(doc, plan_sha, slot):

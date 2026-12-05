@@ -49,3 +49,50 @@ class DevelopmentOverlayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"identity differs"):
             d.verify_mounts(info,cid="e"*64,image="b"*64,argv=argv,
                             artifact="/tmp/i",digest="c"*64,pid=123)
+
+    def test_calibration_fields_are_paired_and_pinned(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = Path(root)/"plan.json"
+            cal = Path(root)/"cal.json"
+            cal.write_text("{}")
+            doc = dict(schema=d.SCHEMA, base_image=d.r.PARENT_IMAGE, source_commit="a"*40,
+                       artifact_path=str(Path(root)/"sealed/ivanka"), artifact_sha256="b"*64,
+                       case="clonal-s000-bg180", owner="test-owner", evidence_root=str(Path(root)/"out"))
+            with patch.object(d,"check_artifact"):
+                for bad in ({**doc,"calibration_plan_path":str(cal)},
+                            {**doc,"calibration_plan_sha256":"c"*64},
+                            {**doc,"calibration_plan_path":str(cal),"calibration_plan_sha256":"c"*64}):
+                    p.write_text(json.dumps(bad))
+                    with self.assertRaises(ValueError):
+                        d.load_plan(p,d.r.sha256(p))
+                good = {**doc,"calibration_plan_path":str(cal),"calibration_plan_sha256":d.r.sha256(cal)}
+                p.write_text(json.dumps(good))
+                self.assertEqual(d.load_plan(p,d.r.sha256(p)),good)
+                cal.write_text('{"drift":true}')
+                with self.assertRaisesRegex(ValueError,"calibration plan digest differs"):
+                    d.load_plan(p,d.r.sha256(p))
+
+    def test_replacement_binding_uses_exact_candidate_not_parent(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            cal = root/"cal.json"
+            cal.write_text("{}")
+            candidate = root/"calibrated"/"clonal-s000-bg180"
+            candidate.mkdir(parents=True)
+            manifest = candidate/"manifest.json"
+            manifest.write_text("{}")
+            hashes = {"reads/R1.fastq.gz":"a"*64,"reads/R2.fastq.gz":"b"*64}
+            binding = {"candidate_root":str(candidate.parent),"cases":{
+                candidate.name:{"candidate_sha256":hashes,"candidate_manifest_sha256":d.r.sha256(manifest)}}}
+            doc = {"case":candidate.name,"calibration_plan_path":str(cal),
+                   "calibration_plan_sha256":d.r.sha256(cal)}
+            with patch("benchmarks.expanded.calibration_execution.load_plan",return_value=binding) as loader, \
+                 patch.object(d,"verify_reads") as verify, \
+                 patch.object(d.r,"load_frozen",side_effect=AssertionError("parent rival reuse")):
+                self.assertEqual(d.case_binding(doc,root/"parent",root/"ledger"),
+                                 (candidate,hashes,d.r.sha256(manifest),binding))
+                loader.assert_called_once_with(cal,d.r.sha256(cal),root/"parent",[candidate.name])
+                verify.assert_called_once_with(candidate,hashes)
+                manifest.write_text('{"changed":true}')
+                with self.assertRaisesRegex(ValueError,"calibration manifest differs"):
+                    d.case_binding(doc,root/"parent",root/"ledger")

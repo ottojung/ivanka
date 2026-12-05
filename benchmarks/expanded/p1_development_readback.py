@@ -36,7 +36,7 @@ def verify(plan_path, pin):
     plan_path = d.regular_path(plan_path)
     d.require(d.r.sha256(plan_path) == pin, "plan hash differs")
     plan = read(plan_path)
-    d.require(set(plan) == d.FIELDS and plan["schema"] == d.SCHEMA
+    d.require(d.valid_fields(plan) and plan["schema"] == d.SCHEMA
               and plan["base_image"] == d.r.PARENT_IMAGE, "invalid plan")
     root = Path(plan["evidence_root"])
     d.require(root.is_absolute() and root.resolve() == root, "invalid evidence root")
@@ -58,14 +58,12 @@ def verify(plan_path, pin):
     d.check_artifact(plan["artifact_path"], plan["artifact_sha256"])
     data, frozen, timer = map(Path, (d.r.DEFAULT_DATA, d.r.DEFAULT_FROZEN, d.r.DEFAULT_TIMER))
     d.r.verify_pins(data, frozen, timer)
-    known = {x["id"]: x["sha256"] for x in read(data/"cohort.json")["cases"]}
-    hashes = known[plan["case"]]
-    case = data/plan["case"]
+    case, hashes, manifest_sha, calibration = d.case_binding(plan, data, frozen)
     d.require(prepared["case_hashes"] == hashes
               and prepared["input_sha256"] == d.r.input_fingerprint(hashes)
-              and prepared["manifest_sha256"] == d.r.sha256(case/"manifest.json"),
+              and prepared["manifest_sha256"] == manifest_sha
+              and prepared.get("calibration") == calibration,
               "canonical input differs")
-    d.r.verify_case_hashes(case, hashes)
     argv = read(root/"argv.json")
     expected = d.command(plan, case, root/"outputs", timer,
                          argv[argv.index("--name")+1], argv[argv.index("--cidfile")+1],
@@ -89,10 +87,13 @@ def verify(plan_path, pin):
     measured = d.r.score_case(case, root/"outputs", {}, plan["base_image"])
     for field in ("score", "per_truth", "final_dominant", "uncovered_alignment", "timing"):
         d.require(result[field] == measured[field], "independent score differs: " + field)
-    rows, _ = d.r.load_frozen(frozen, d.r.PINS["phase-synthetic464/results.jsonl"], known)
-    rivals = [arm["score"] for name, raw in rows[plan["case"]]["results"].items()
-              if name != "ivanka" and successful(arm := covered_arm(raw, "synthetic"))]
-    return {"schema": "ivanka.p1.development-readback.v1", "qualification_claim": False,
+    rivals = []
+    if calibration is None:
+        known = {x["id"]: x["sha256"] for x in read(data/"cohort.json")["cases"]}
+        rows, _ = d.r.load_frozen(frozen, d.r.PINS["phase-synthetic464/results.jsonl"], known)
+        rivals = [arm["score"] for name, raw in rows[plan["case"]]["results"].items()
+                  if name != "ivanka" and successful(arm := covered_arm(raw, "synthetic"))]
+    report = {"schema": "ivanka.p1.development-readback.v1", "qualification_claim": False,
             "case": plan["case"], "source_commit": plan["source_commit"],
             "artifact_sha256": plan["artifact_sha256"], "plan_sha256": pin,
             "diagnostic_sha256": d.r.sha256(root/"diagnostic.json"),
@@ -100,6 +101,9 @@ def verify(plan_path, pin):
             "best_frozen_rival": max(rivals, default=None),
             "ratio_to_best_rival": measured["score"]/max(rivals) if rivals and max(rivals)>0 else None,
             "guard": result["guard"], "output_sha256": result["output_sha256"]}
+    if calibration is not None:
+        report["calibration"] = calibration
+    return report
 
 
 def main(argv=None):

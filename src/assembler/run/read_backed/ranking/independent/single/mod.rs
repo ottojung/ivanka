@@ -1,11 +1,18 @@
 //! Estimate disjoint component abundance using uniquely assignable individual mates.
 use super::{choice, placement::Index, Entry, Reads, Statistics, K};
 use std::collections::HashSet;
+mod classify;
 mod counts;
+mod emit;
 mod select;
 mod threshold;
-use counts::single_counts;
-pub(super) use select::{choose, emit};
+pub(super) use emit::emit;
+pub(super) use select::choose;
+
+pub(super) struct Selected {
+    index: usize,
+    repair_cycle: bool,
+}
 
 fn disjoint(a: &[u8], b: &[u8]) -> bool {
     let words: HashSet<_> = a.windows(K).collect();
@@ -22,7 +29,7 @@ fn supplement(
     primary: usize,
     sequence: &[u8],
     masks: &[u16],
-) -> Option<usize> {
+) -> Option<Selected> {
     let mut others = (0..eligible.len()).filter(|&i| i != primary && eligible[i]);
     let i = others.next()?;
     if others.next().is_some()
@@ -33,14 +40,13 @@ fn supplement(
     }
     let placed = masks.iter().filter(|&&m| m != 0).count();
     let exact = masks.iter().filter(|&&m| m == 1 << i).count();
-    if placed * 3 < masks.len() * 2 || exact < 100 || exact * 10 < placed {
+    if exact < 100 || exact * 10 < placed {
         return None;
     }
-    let counts = single_counts(&Index::new(sequence), &Index::new(&contigs[i]), reads);
-    let assigned = counts[1] + counts[2];
-    eprintln!("IVANKA_SINGLE_MATE component={i} complete={exact}/{placed} single={counts:?}");
-    (assigned * 3 >= masks.len() * 2
-        && counts[3] * 100 <= masks.len()
-        && threshold::near_boundary(counts[2], assigned))
-    .then_some(i)
+    let counts = classify::classify(sequence, &contigs[i], reads, masks.len(), placed, exact, i);
+    let repair_cycle = placed * 3 < masks.len() * 2;
+    threshold::accepted(counts, masks.len(), repair_cycle).then_some(Selected {
+        index: i,
+        repair_cycle,
+    })
 }

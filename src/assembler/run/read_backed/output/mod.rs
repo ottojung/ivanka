@@ -1,6 +1,8 @@
 use super::{circle, island, tiling, Entry, Reads, K};
 mod primary;
 pub(super) use primary::select;
+mod secondary;
+pub(super) use secondary::repair_secondary;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 

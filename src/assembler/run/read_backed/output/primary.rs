@@ -2,7 +2,7 @@
 //! recover a substantial independently observed terminal tract.
 use super::{circle, island, tiling, Entry, Reads, K};
 
-fn entries(
+pub(super) fn entries(
     index: usize,
     sequence: &[u8],
     depth: &[u32],

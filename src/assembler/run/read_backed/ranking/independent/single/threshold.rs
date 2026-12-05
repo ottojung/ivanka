@@ -9,23 +9,28 @@ pub(super) fn near_boundary(support: usize, total: usize) -> bool {
     deficit * deficit <= 9 * total as u64 * 15 * 85
 }
 
-#[cfg(test)]
-mod tests {
-    use super::near_boundary;
-
-    #[test]
-    fn boundary_uncertainty_decreases_with_sample_size() {
-        assert!(near_boundary(1500, 10000));
-        assert!(near_boundary(1423, 10000));
-        assert!(!near_boundary(1380, 10000));
-        assert!(!near_boundary(14230, 100000));
-    }
-
-    #[test]
-    fn never_accept_low_support_or_invalid_counts() {
-        assert!(!near_boundary(5, 100));
-        assert!(!near_boundary(11, 100));
-        assert!(!near_boundary(0, 0));
-        assert!(!near_boundary(101, 100));
-    }
+/// Keep the measured and missing-evidence counts separate. Only when almost
+/// all pairs are classified can a plausible near-boundary component be
+/// retained without assigning ambiguous pairs or claiming its true abundance.
+fn possible_boundary(counts: [usize; 4], total: usize) -> bool {
+    let [unknown, primary, other, _ambiguous] = counts;
+    total > 0
+        && (primary + other) * 100 >= total * 95
+        && other * 100 >= total * 12
+        && (other + unknown) * 100 >= total * 15
 }
+
+pub(super) fn accepted(counts: [usize; 4], total: usize, membership: bool) -> bool {
+    let assigned = counts[1] + counts[2];
+    if counts.iter().sum::<usize>() != total || assigned * 3 < total * 2 || counts[3] * 100 > total
+    {
+        return false;
+    }
+    if near_boundary(counts[2], assigned) {
+        return true;
+    }
+    membership && possible_boundary(counts, total)
+}
+
+#[cfg(test)]
+mod tests;

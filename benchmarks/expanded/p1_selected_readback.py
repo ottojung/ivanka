@@ -292,11 +292,24 @@ def main():
                    help="Include individually verified terminal runs in an unsealed batch")
     p.add_argument("--report-missing-existing",action="store_true",
                    help="Progress only: report wholly absent historical evidence as pending; never infer a result")
+    p.add_argument("--historical-max",action="store_true",help="Retain original MAX-only diagnostic summary")
     a=p.parse_args()
     spec=queue.pinned(a.spec,a.spec_sha256)
     rows,report=collect(spec,include_partial=a.include_partial,report_missing_existing=a.report_missing_existing)
     a.out.mkdir(mode=0o700)
     (a.out/"matrix.jsonl").write_text("".join(json.dumps(r,sort_keys=True)+"\n" for r in rows))
+    if not a.historical_max:
+        from .p1_mixture_readback import project_rows, ORIGIN
+        from assembler_bench.resource_peak import load
+        inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
+        derived=project_rows(rows,inventory=inv)
+        current=progress(inv,derived,load(Path(original.DEFAULT_RESOURCES)))
+        current.update(alignment_revision=ORIGIN,
+                       unsealed_batch_snapshots=report["unsealed_batch_snapshots"],
+                       missing_existing_evidence=report["missing_existing_evidence"])
+        (a.out/"historical-max-summary.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+        (a.out/"mixture-matrix.jsonl").write_text("".join(json.dumps(r,sort_keys=True)+"\n" for r in derived))
+        report=current
     (a.out/"summary.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     print("SELECTED_READBACK",report["candidate_observed"],len(report["pending"]),flush=True)
 

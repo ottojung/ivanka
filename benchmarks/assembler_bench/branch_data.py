@@ -214,6 +214,9 @@ def main():
             from .version_publication import DEFAULT, apply
             if DEFAULT.is_dir():
                 apply(args.site, DEFAULT)
+                if (DEFAULT/"mixture-base.json").is_file():
+                    from .mixture_publication import apply as apply_mixtures
+                    apply_mixtures(args.site, DEFAULT, DEFAULT/"mixture-base.json")
             sha = branch.publish(prepare(args.site), expected)
             print("VERIFIED_BENCHMARK_DATA_BRANCH", sha, flush=True)
 

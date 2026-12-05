@@ -87,7 +87,8 @@ class VersionPublicationTests(unittest.TestCase):
                 ids.append(v.register("selected",p,v.digest(p.read_bytes()),registry=root))
             (ready/(ids[0]+".json")).write_text("[]")
             calls=[]
-            def read(req,spec):
+            def read(req,spec,*,mixture_registry):
+                self.assertEqual(mixture_registry,root)
                 calls.append(spec["i"])
                 return []
             with patch.object(v,"selected_versions",side_effect=read):

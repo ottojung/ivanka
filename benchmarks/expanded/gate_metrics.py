@@ -102,6 +102,20 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
             deferred.append({"id": name, "rivals": missing, "ram": missing_ram,
                              "candidate_ram_missing": candidate_ram_missing})
         case_errors = []
+        row_multi=multi
+        if row.get("alignment_revision")=="hxb2_count_mixture_jaccard_v1":
+            from benchmarks.mixture_alignment import RELATED, REVISION
+            from benchmarks.weighted_alignment import covered_arm
+            truth_hashes=set()
+            for arm in values.values():
+                if successful(arm):
+                    if arm.get("score_origin")!=REVISION:
+                        raise ValueError("mixed MAX and mixture scores")
+                    covered_arm(arm,"synthetic")
+                    truth_hashes.add(arm["mixture_alignment"]["truth_sha256"])
+            if row.get("family") not in RELATED or len(truth_hashes)>1:
+                raise ValueError("mixture truth profile differs")
+            row_multi=False
         minimum, scores = None, {}
         if not successful(candidate):
             if execution_successful(candidate):
@@ -113,13 +127,13 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
                 deferred.append({"id": name, "all_failed_or_missing": True})
         else:
             if weighted:
-                case_errors.extend(weighted_bounds(name, candidate, rivals, multi=multi,
+                case_errors.extend(weighted_bounds(name, candidate, rivals, multi=row_multi,
                                                  competitors=competitors, ram_rivals=ram_rivals))
             elif p1:
-                case_errors.extend(p1_bounds(name, candidate, rivals, multi=multi,
+                case_errors.extend(p1_bounds(name, candidate, rivals, multi=row_multi,
                                            competitors=competitors, ram_rivals=ram_rivals))
             else:
-                case_errors.extend(sample_bounds(name, candidate, rivals, multi=multi,
+                case_errors.extend(sample_bounds(name, candidate, rivals, multi=row_multi,
                                                   competitors=competitors, ram_rivals=ram_rivals))
             if not rivals:
                 deferred.append({"id": name, "no_comparable_rivals": True})

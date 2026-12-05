@@ -96,10 +96,48 @@ const BenchVersionHistory = (() => {
     }
     return [...selected];
   }
-  function project(base, entries, selected) {
+  const MIXTURE_REVISION="hxb2_count_mixture_jaccard_v1";
+  const related=new Set(["equal_strains","minority_30pct","complex_mixture"]);
+  const mixtureEnabled=(run,mixtures)=>!run.archive&&
+    run.cohort!=="real"&&mixtures?.revision===MIXTURE_REVISION;
+  function baseMixture(row,tool,mixtures){
+    const ev=row.unmapped_to_covered_evidence?.[tool]||row.measurement_evidence?.[tool];
+    const image=ev?.image_sha256, output=ev?.conseq_sha256||ev?.output_sha256;
+    if(!image||!output)return null;
+    const alias=row.alias.replace(/^S-/,"");
+    const entry=mixtures.base?.[[alias,tool,image,output].join(":")];
+    return entry?.alias===alias&&entry?.tool===tool&&entry?.image_sha256===image&&
+      entry?.covered_sha256===output?entry:null;
+  }
+  function setMixture(row,tool,value){
+    row.score??={};row.diagnostics??={};
+    const ds=row.diagnostics[tool]??={};
+    row.score[tool]=finite(value?.uncovered?.score)?value.uncovered.score:null;
+    if(finite(value?.covered?.score))ds.covered_alignment_score=value.covered.score;
+    else delete ds.covered_alignment_score;
+    // Per-haplotype MAX recovery is not a claim about unphased mixtures.
+    if(row.truth_recovery)delete row.truth_recovery[tool];
+    if(row.covered_truth_recovery)delete row.covered_truth_recovery[tool];
+    row.mixture_alignment_status??={};
+    row.mixture_alignment_status[tool]=value?"measured":"unavailable";
+  }
+  function project(base, entries, selected, mixtures=null) {
     const active=entries.filter(v=>selected.includes(v.id));
     const run=copy(base), ids=active.map(v=>v.id);
     const originals=new Set(base.tools);
+    const mixed=mixtureEnabled(base,mixtures);
+    // Recalculate every affected original arm before selecting versions.
+    // This also supplies a coherent sample scale for weighted scores.
+    if(mixed){
+      base=copy(base);
+      for(const row of base.samples||[])if(related.has(row.family)){
+        for(const tool of base.tools)if(!row.failures?.includes(tool))
+          setMixture(row,tool,baseMixture(row,tool,mixtures));
+        delete row.floor_ok;
+      }
+      run.samples=copy(base.samples);
+      run.alignment_revision=MIXTURE_REVISION;
+    }
     run.tools=ids;
     run.tool_labels={...run.tool_labels};
     const labels=new Map(), names=new Map();
@@ -147,13 +185,21 @@ const BenchVersionHistory = (() => {
       if(!failed&&historical&&finite(c.score))ds.covered_alignment_score=c.score;
       // Old PX archive score is covered, not the current uncovered metric.
       row.score[v.id]=failed?null:(historical?
-        (run.alignment_revision==="uncovered_whole_seed_max_v1"?null:c.score):c.uncovered_score);
+        (["uncovered_whole_seed_max_v1",MIXTURE_REVISION].includes(run.alignment_revision)?null:c.score):c.uncovered_score);
       row.seconds[v.id]=failed?null:c.runtime_seconds;
       row.diagnostics[v.id]=failed?{}:ds;
       if(!failed&&c.exact_profile)row.exact_profiles[v.id]=c.exact_profile;
       if(failed)row.failures.push(v.id);
+      if(mixed&&related.has(row.family||c.family)&&!failed){
+        let value=mixtures.versions?.[c.evidence_sha256];
+        if(value&&(value.identity!==v.identity||value.tool!==v.tool||
+            value.input_sha256!==c.input_sha256||value.alias!==c.canonical_alias))value=null;
+        if(v.legacy&&c.output_sha256)
+          value=mixtures.base?.[[c.canonical_alias,v.tool,v.identity,c.output_sha256].join(":")];
+        setMixture(row,v.id,value);
+      }
     }
-    const extra=active.some(v=>!v.base||v.cases.length);
+    const extra=mixed||active.some(v=>!v.base||v.cases.length);
     for(const row of run.samples){
       for(const key of ["score","seconds","diagnostics","exact_profiles","measurement_evidence",
         "recovery","truth_recovery","covered_truth_recovery"]){
@@ -201,7 +247,8 @@ const BenchVersionHistory = (() => {
       const sameRows=base.samples.length===run.samples.length;
       const metrics={};
       if(sameRows)for(const [key,matrix] of Object.entries(base.dominance_matrix?.metrics||{})){
-        if(key.includes("weighted_covered_alignment_score"))continue;
+        if(key.includes("weighted_covered_alignment_score")||
+           (mixed&&(key==="alignment"||key.includes("covered_alignment_score"))))continue;
         metrics[key]=Object.fromEntries(Object.entries(matrix).filter(([a])=>originals.has(a)&&ids.includes(a))
           .map(([a,others])=>[a,Object.fromEntries(Object.entries(others).filter(([b])=>originals.has(b)&&ids.includes(b)))]));
       }

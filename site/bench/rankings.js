@@ -12,17 +12,20 @@ const BenchRanks = (() => {
   const finite = x => typeof x==="number"&&Number.isFinite(x);
   const isCore = key => key==="score"||key==="seconds";
   function definition(key,catalog,run) {
-    const historical=key==="score"&&run&&run.alignment_revision!=="uncovered_whole_seed_max_v1";
+    const historical=key==="score"&&run&&!["uncovered_whole_seed_max_v1","hxb2_count_mixture_jaccard_v1"].includes(run.alignment_revision);
     const x=CORE[key]||catalog?.[key];
     if(!x||!taxonomy.category[key])return null;
     const copy=descriptions.get(historical?"historical_score":key);
     // A signed snapshot may predate the semantic names; use the same
     // final-only labels during the rollout instead of exposing native variants.
     const finalLabel=taxonomy.finalLabels[key]||x.label;
+    const mixture=run?.alignment_revision==="hxb2_count_mixture_jaccard_v1"&&
+      ["score","covered_alignment_score","weighted_covered_alignment_score"].includes(key);
+    const mixtureNote=" For related synthetic HIV mixtures, the active score compares count-supported allele sets at homologous HXB2 positions using 2 × Jaccard similarity − 1, including deletion alleles; 10% minimum allele support, depth 100 (covered) or 1 (uncovered). Uncovered insertion identities are limited to reported covered insertions. Other cases retain the existing alignment rule.";
     return {label:historical?"Historical covered alignment (MiCall)":
       key==="covered_alignment_score"?"Covered alignment (MiCall)":finalLabel,
       unit:x.unit,stage:x.stage,category:taxonomy.category[key],competitive:!taxonomy.context.has(key),direction:x.direction||x.suggested_direction||"unspecified",
-      description:copy?.[0]||x.description,denominator:copy?.[1]||x.denominator,method:copy?.[2]||null};
+      description:(copy?.[0]||x.description)+(mixture?mixtureNote:""),denominator:copy?.[1]||x.denominator,method:copy?.[2]||null};
   }
   function measurements(run,snapshot,key,tool) {
     if (!isCore(key)) {

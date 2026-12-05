@@ -199,7 +199,8 @@ def sample_progress(records, resources=None, *, weighted=False, historical_cover
         if successful(candidate):
             from .gate_metrics import weighted_bounds
             bounds = sample_bounds if historical_covered else weighted_bounds if weighted else p1_bounds
-            errors = bounds(name, candidate, rivals, multi=True,
+            errors = bounds(name, candidate, rivals,
+                            multi=row.get("alignment_revision")!="hxb2_count_mixture_jaccard_v1",
                             competitors=BASELINES, ram_rivals=ram_rivals)
             if weighted:
                 try:

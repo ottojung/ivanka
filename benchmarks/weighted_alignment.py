@@ -201,6 +201,19 @@ def covered_arm(arm, cohort):
         return arm
     if arm.get("status") not in ("success", "alignment_unavailable"):
         return dict(arm)
+    if cohort=="synthetic" and arm.get("score_origin")=="hxb2_count_mixture_jaccard_v1":
+        from benchmarks.mixture_alignment import REVISION, HXB2_SHA
+        if arm["status"]=="alignment_unavailable" and arm.get("execution_status")=="success" and arm.get("score") is None:
+            return dict(arm)
+        proof=arm.get("mixture_alignment",{})
+        if (proof.get("revision")!=REVISION or proof.get("coordinate_sha256")!=HXB2_SHA
+                or proof.get("covered",{}).get("score")!=arm.get("score")
+                or proof.get("covered",{}).get("output_sha256")!=arm.get("final_dominant",{}).get("conseq_csv_sha256")):
+            raise ValueError("invalid mixture alignment evidence")
+        valid_alignment(arm["score"])
+        if arm["score"]>10000:
+            raise ValueError("mixture alignment exceeds truth profile")
+        return dict(arm)
     if arm.get("score_origin") == expected and arm.get("status") == "success":
         valid_alignment(arm["score"])
         return dict(arm)

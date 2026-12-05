@@ -39,7 +39,10 @@ def checked_match(chosen, witness, reports):
     matches=[r for r in reports if all(witness[k]==r.get(v) for k,v in fields.items())
              and r.get("parent")==chosen["parent"] and r.get("status")=="verified"
              and r.get("candidate_sha256")==chosen["candidate_sha256"]]
-    require(len(matches)==1,"chosen witness source absent or ambiguous")
+    # A progressive snapshot can repeat exactly the same immutable record.
+    # This is not a new measurement; never choose among different records.
+    require(matches and all(r==matches[0] for r in matches),
+            "chosen witness source absent or ambiguous")
     return matches[0]
 
 

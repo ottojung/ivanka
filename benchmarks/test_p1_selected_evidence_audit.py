@@ -30,7 +30,9 @@ class EvidenceAudit(unittest.TestCase):
 
     def test_no_substitution_or_duplicate(self):
         chosen,witness,row=self.fixture()
-        for rows in ([],[row,row],[{**row,"case_sha256":"other"}],[{**row,"status":"failed"}]):
+        self.assertEqual(a.checked_match(chosen,witness,[row,dict(row)]),row)
+        for rows in ([],[row,{**row,"source_commit":"other"}],
+                     [{**row,"case_sha256":"other"}],[{**row,"status":"failed"}]):
             with self.assertRaisesRegex(ValueError,"absent or ambiguous"):
                 a.checked_match(chosen,witness,rows)
         with self.assertRaisesRegex(ValueError,"exact input"):

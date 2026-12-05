@@ -37,9 +37,5 @@ fn supplement(
         return None;
     }
     let counts = classify::classify(sequence, &contigs[i], reads, masks.len(), placed, exact, i);
-    let assigned = counts[1] + counts[2];
-    (assigned * 3 >= masks.len() * 2
-        && counts[3] * 100 <= masks.len()
-        && threshold::near_boundary(counts[2], assigned))
-    .then_some(i)
+    threshold::accepted(counts, masks.len(), placed * 3 < masks.len() * 2).then_some(i)
 }

@@ -1,0 +1,58 @@
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from scripts import p1_development_campaign as c
+
+
+class CampaignTests(unittest.TestCase):
+    def test_duplicate_scientific_arm_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plans = []
+            for i in range(2):
+                p=root/f"plan{i}"
+                p.write_text("{}")
+                plans.append(dict(path=str(p),sha256=c.d.r.sha256(p)))
+            manifest=root/"manifest"
+            manifest.write_text(json.dumps({"schema":c.SCHEMA,"plans":plans}))
+            def fake(path, pin):
+                return {"source_commit":"a"*40,"artifact_sha256":"b"*64,"case":"same",
+                        "owner":path.stem,"evidence_root":str(root/path.stem)}
+            with patch.object(c.d,"load_plan",side_effect=fake), patch.object(c.d,"prepare",return_value=({},None,None,None)):
+                with self.assertRaisesRegex(ValueError,"duplicate scientific"):
+                    c.load_manifest(manifest,c.d.r.sha256(manifest))
+
+    def test_admission_wait_does_not_issue_grant(self):
+        with tempfile.TemporaryDirectory() as temp:
+            entry={"plan":{"owner":"owner","case":"case","source_commit":"a"*40},"sha256":"b"*64}
+            row=c.run_entry(entry,Path(temp),wait_seconds=1,
+                            admission=lambda *a,**k:False,
+                            grant=lambda _:self.fail("issued grant"))
+            self.assertEqual(row["status"],"controller_unsealed")
+            self.assertEqual(row["returncode"],2)
+
+    def test_success_requires_independent_readback(self):
+        with tempfile.TemporaryDirectory() as temp:
+            entry={"plan":{"owner":"owner","case":"case","source_commit":"a"*40},
+                   "sha256":"b"*64,"path":"/tmp/plan"}
+            row=c.run_entry(entry,Path(temp),wait_seconds=1,
+                            admission=lambda *a,**k:True,grant=lambda _:"slot",
+                            spawn=lambda *a,**k:SimpleNamespace(returncode=0),
+                            verify=lambda *_:{"schema":"ivanka.p1.development-readback.v1",
+                                "qualification_claim":False,"plan_sha256":"b"*64,
+                                "score":100,"ratio_to_best_rival":1})
+            self.assertEqual(row["status"],"controller_terminal")
+            self.assertEqual(c.d.r.sha256(Path(row["readback_path"])),row["readback_sha256"])
+
+    def test_stop_or_boundary_prevents_advisory_admission(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            for name in ("STOP","P1_BOUNDARY_CLAIM"):
+                p=root/name;p.write_text("hold")
+                with patch.object(c,"capacity_hint",side_effect=AssertionError("should not call")):
+                    self.assertFalse(c.ready(root))
+                p.unlink()

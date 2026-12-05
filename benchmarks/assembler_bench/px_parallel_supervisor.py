@@ -158,6 +158,26 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
         raise
 
 
+def retire_superseded_after_completion(supervisor, arm):
+    """Reclaim closed retry scratch after the worker releases its arm lock."""
+    if arm["tool_id"] == sched.REMAP_TOOL_ID:
+        return
+    from . import px_attempt_retention as retention
+    name = f"{arm['tool_id']}-{arm['alias']}.attempt-001"
+    if not (supervisor.root/"outputs"/"attempts"/name).is_dir():
+        return
+    try:
+        receipt = sched.verify_receipt(supervisor.root, arm)
+        if receipt is None or receipt.get("attempt") != 2:
+            return
+        report = retention.retire_parallel(supervisor.root, only=name)
+        if report["skipped"] or report.get("deferred"):
+            logging.warning("PX historical scratch retirement deferred: %s",
+                            report["skipped"])
+    except (GuardExceeded, OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+        logging.warning("PX historical scratch retirement deferred: %s", exc)
+
+
 def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
     """Drain on registry/maintenance changes; never cancel an active future.
 
@@ -260,6 +280,7 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                         arm = pending.pop(req.key)
                         if value == "finished":
                             completed.append(sched.receipt_id(arm))
+                            retire_superseded_after_completion(supervisor, arm)
                         progressed = True
                 if progressed:
                     # Defer retries needing the exclusive boundary until

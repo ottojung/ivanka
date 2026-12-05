@@ -86,6 +86,28 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(result["remaining"], 2)
             self.assertEqual(len(checkpoint.call_args.args[2]), 3)
 
+    def test_closed_retry_requests_deletion_not_archive(self):
+        from assembler_bench import px_attempt_retention as retention
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            supervisor = MagicMock()
+            supervisor.root = root
+            arm = {"tool_id": "minia", "alias": "PX-R001", "cohort": "physical"}
+            name = "minia-PX-R001.attempt-001"
+            (root / "outputs" / "attempts" / name).mkdir(parents=True)
+            with patch.object(sched, "verify_receipt", return_value={"attempt": 2}), \
+                 patch.object(retention, "retire_parallel",
+                              return_value={"skipped": []}) as retire:
+                parallel.retire_superseded_after_completion(supervisor, arm)
+                retire.assert_called_once_with(root, only=name)
+            with patch.object(sched, "verify_receipt", return_value={"attempt": 1}), \
+                 patch.object(retention, "retire_parallel") as retire:
+                parallel.retire_superseded_after_completion(supervisor, arm)
+                retire.assert_not_called()
+            with patch.object(sched, "verify_receipt", return_value={"attempt": 2}), \
+                 patch.object(retention, "retire_parallel", side_effect=OSError("busy")):
+                parallel.retire_superseded_after_completion(supervisor, arm)
+
     def test_all_deferred_does_not_spin_or_complete(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -288,11 +288,24 @@ class SupersededParallelArchiveTests(unittest.TestCase):
                     with resource_pool.locked(self.barrier, blocking=False):
                         pass
                 return True
-            result = self.proof.retire_parallel(self.root, only=self.name, dead=dead)
+            result = self.proof.retire_parallel(self.root, only=self.name, dead=dead, mode=self.proof.ARCHIVE_MODE)
         self.assertGreater(result["reclaimed_bytes"], 0)
         self.assertFalse(self.a.exists())
         self.assertEqual(codec.logical_digest(self.a, format=codec.SCRATCH_FORMAT), original)
         self.assertEqual(self.protected.read_bytes(), b"consensus")
+
+    def test_default_deletes_scratch_without_new_archive(self):
+        result = self.proof.retire_parallel(self.root, only=self.name,
+                                            dead=lambda *_: True)
+        self.assertEqual(result["mode"], self.proof.DELETE_MODE)
+        self.assertGreater(result["reclaimed_bytes"], 0)
+        for path in (self.a, self.b):
+            self.assertFalse(path.exists())
+            self.assertFalse(path.with_name(path.name+codec.ZST_SUFFIX).exists())
+            self.assertFalse(path.with_name(path.name+codec.META_SUFFIX).exists())
+        self.assertEqual(self.protected.read_bytes(), b"consensus")
+        self.assertEqual(self.proof.retire_parallel(
+            self.root, only=self.name, dead=lambda *_: True)["reclaimed_bytes"], 0)
 
     def test_refuses_pending_build_and_same_arm_claim(self):
         from fail_closed_guard.errors import GuardExceeded
@@ -325,13 +338,13 @@ class SupersededParallelArchiveTests(unittest.TestCase):
             marker.touch()
             return gained
         with patch.object(self.proof, "_archive_one", side_effect=archive_and_request):
-            first = self.proof.retire_parallel(self.root, only=self.name, dead=lambda *_: True)
+            first = self.proof.retire_parallel(self.root, only=self.name, dead=lambda *_: True, mode=self.proof.ARCHIVE_MODE)
         self.assertTrue(first["deferred"])
         self.assertGreater(first["reclaimed_bytes"], 0)
         self.assertFalse(self.a.exists())
         self.assertTrue(self.b.exists())
         marker.unlink()
-        second = self.proof.retire_parallel(self.root, only=self.name, dead=lambda *_: True)
+        second = self.proof.retire_parallel(self.root, only=self.name, dead=lambda *_: True, mode=self.proof.ARCHIVE_MODE)
         self.assertGreater(second["reclaimed_bytes"], 0)
         for p, expected in initial.items():
             self.assertFalse(p.exists())

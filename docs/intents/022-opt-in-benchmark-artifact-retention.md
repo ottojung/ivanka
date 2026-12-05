@@ -14,6 +14,27 @@ authorized by this intent. A live, unsealed or ambiguous execution is
 never disposable. An old immutable receipt that pins an otherwise unlisted
 file requires a separately verified migration, not a silent exception.
 
+## Founder clarification: December 5, 2026
+
+Storage retention requires a concrete purpose. A completed or failed
+execution must not leave a persistent working tree merely because it is
+historical, retryable, or difficult to classify. Retain the independently
+required results and minimal diagnostic/provenance records; delete all
+other regenerable artifacts once exact ownership is closed. Never create
+scratch archives by default, including superseded retries. Exceptions
+must record the exact dependency and why the data cannot be regenerated.
+An unowned, obsolete run with no remaining dependency should be removed
+as a whole once its identity, inactivity and absence of retained-input
+or evidence dependencies are verified. Unknown directories are not a
+license for a blind filesystem sweep: classify them and report the
+specific unresolved dependency or ownership proof. Do not treat that
+temporary refusal as a permanent retention purpose.
+
+Existing pinned evidence must not be silently invalidated. Retire an
+obsolete campaign's references explicitly before dropping its required
+artifacts. Keep immutable input datasets and active execution identities
+outside this policy.
+
 ## Metric dependency audit
 
 - Covered and uncovered alignment and synthetic truth admission: exact
@@ -47,8 +68,11 @@ file requires a separately verified migration, not a silent exception.
 Every policy expansion must name its scientific reader or immutable
 receipt dependency and include a regression test. Historical cleanup uses
 `python3 -m benchmarks.clean_run RUN_PATH --apply` (omit `--apply` for
-dry-run), with explicit refusals for unavailable proof. Never use this as
-a disk-space launch gate.
+dry-run), with explicit refusals for unavailable proof. A reviewed PX dry-run log can
+be supplied with `--reviewed-plan PATH --plan-sha256 DIGEST`. Only its nonempty
+planned terminal arms are eligible; file count and allocated bytes must still
+match while holding the existing worker barrier. Unknown or refused paths
+are not applied. Never use this as a disk-space launch gate.
 
 ## Scope guard
 

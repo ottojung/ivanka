@@ -40,15 +40,16 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def plan(tools):
+def plan(tools, method="oci-dir"):
     require(tools and len(set(tools)) == len(tools)
             and set(tools) <= set(rivals.ORIGINAL_RIVALS), "invalid frozen rival roster")
+    require(method in ("oci-dir","local-store"),"unknown transfer method")
     doc = rivals.pinned(rivals.ATTESTATION, rivals.ATTESTATION_SHA256)
     return {"schema": SCHEMA, "attestation_sha256": rivals.ATTESTATION_SHA256,
             "source_conf_sha256": sha(ARCHIVE_CONF), "target_conf_sha256": sha(LIVE_CONF),
             "images": [{"tool": t, "source_commit": doc["images"][t]["source_commit"],
                         "image": doc["images"][t]["image_sha256"]} for t in tools],
-            "qualification_claim": False}
+            "qualification_claim": False, **({"method": method} if method != "oci-dir" else {})}
 
 
 def environment(conf, directory):
@@ -77,7 +78,7 @@ def identity(env, row):
     return {"id": row["image"], "layers": json.loads(raw), "labels": json.loads(labels)}
 
 
-def transfer(row, source, target, directory, out, *, timeout=300):
+def transfer(row, source, target, directory, out, *, timeout=300, method="oci-dir"):
     """One local OCI copy; preserve source and evidence on any ambiguity."""
     original = identity(source,row)
     rc, raw = inspect(target,row["image"],"{{.Id}}")
@@ -88,13 +89,23 @@ def transfer(row, source, target, directory, out, *, timeout=300):
         # An inspect error alone is not proof of absence.
         p = subprocess.run(["podman","image","exists",row["image"]],env=target,timeout=60)
         require(p.returncode == 1, "cannot establish image absence")
-        archive = directory/"image.oci"
-        with (out/(row["tool"]+".save.log")).open("x") as f:
-            subprocess.run(["podman","save","--format","oci-dir","--output",str(archive),row["image"]],
-                           env=source,stdout=f,stderr=subprocess.STDOUT,check=True,timeout=timeout)
-        with (out/(row["tool"]+".load.log")).open("x") as f:
-            subprocess.run(["podman","pull","oci:"+str(archive)],
-                           env=target,stdout=f,stderr=subprocess.STDOUT,check=True,timeout=timeout)
+        if method == "local-store":
+            # The containers/image local-storage transport can reuse existing
+            # destination layers. Unlike an OCI directory export this does not
+            # require reading every shared archived layer into a new blob.
+            ref = ("containers-storage:[overlay@" + str(ARCHIVE_ROOT)
+                   + "+" + str(ARCHIVE_ROOT.parent/"run") + "]" + row["image"])
+            with (out/(row["tool"]+".direct.log")).open("x") as f:
+                subprocess.run(["podman","pull","--retry","0",ref],env=target,
+                               stdout=f,stderr=subprocess.STDOUT,check=True,timeout=timeout)
+        else:
+            archive = directory/"image.oci"
+            with (out/(row["tool"]+".save.log")).open("x") as f:
+                subprocess.run(["podman","save","--format","oci-dir","--output",str(archive),row["image"]],
+                               env=source,stdout=f,stderr=subprocess.STDOUT,check=True,timeout=timeout)
+            with (out/(row["tool"]+".load.log")).open("x") as f:
+                subprocess.run(["podman","pull","oci:"+str(archive)],
+                               env=target,stdout=f,stderr=subprocess.STDOUT,check=True,timeout=timeout)
     after = identity(target,row)
     require(after == original == identity(source,row),"image identity changed")
     result = {**row,"identity":after,"already_present":present,"verified":True,
@@ -104,7 +115,8 @@ def transfer(row, source, target, directory, out, *, timeout=300):
 
 
 def run(doc, out, *, wait_seconds):
-    require(doc == plan([r["tool"] for r in doc["images"]]),"restore plan drift")
+    method=doc.get("method","oci-dir")
+    require(doc == plan([r["tool"] for r in doc["images"]],method),"restore plan drift")
     pin = copy_overlay.plan_digest(doc)
     copy_overlay.require_px_root(ROOT)
     with tempfile.TemporaryDirectory(dir=out,prefix="transfer-") as name:
@@ -124,14 +136,14 @@ def run(doc, out, *, wait_seconds):
             with resource_pool.locked(ROOT/".global-worker.lock",blocking=False):
                 require(handoff.claims.read_claim(ROOT)==proof and not handoff.present(ROOT/"STOP"),
                         "maintenance ownership changed")
-                require(doc==plan([r["tool"] for r in doc["images"]]),"storage or attestation drift")
+                require(doc==plan([r["tool"] for r in doc["images"]],method),"storage or attestation drift")
                 # Every copy is local and bounded. Preserve all completed
                 # receipts; do not retry failed or ambiguous transfer here.
                 for row in doc["images"]:
-                    transfer(row,source,target,d,out)
+                    transfer(row,source,target,d,out,method=method)
                     if (d/"image.oci").exists():
                         shutil.rmtree(d/"image.oci")
-                require(doc==plan([r["tool"] for r in doc["images"]]),"configuration drift after copy")
+                require(doc==plan([r["tool"] for r in doc["images"]],method),"configuration drift after copy")
                 resource_pool._create(out/"complete.json",{"schema":SCHEMA,"plan_sha256":pin,
                     "verified":True,"qualification_claim":False,"images":doc["images"]})
         finally:
@@ -144,9 +156,10 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--plan-sha256")
     p.add_argument("--wait-seconds",type=int,default=1200)
+    p.add_argument("--method",choices=("oci-dir","local-store"),default="oci-dir")
     p.add_argument("--armed",action="store_true")
     a=p.parse_args()
-    doc=plan(a.tools.split(","))
+    doc=plan(a.tools.split(","),a.method)
     pin=copy_overlay.plan_digest(doc)
     require(1<=a.wait_seconds<=handoff.claims.MAX_DRAIN,"invalid drain deadline")
     if not a.armed:

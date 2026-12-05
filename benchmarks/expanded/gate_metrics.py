@@ -68,7 +68,7 @@ def ram_bounds(name, candidate, rivals, competitors):
     if complete_ram(candidate, rivals, competitors) and memories:
         if 7 * actual > 10 * min(memories):
             errors.append(f"{name}:ivanka_below_70pct_best_ram_efficiency")
-        if actual > max(memories):
+        if 100 * actual > 105 * max(memories):
             errors.append(f"{name}:ivanka_above_worst_competitor_ram")
     return errors
 

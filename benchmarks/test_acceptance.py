@@ -79,10 +79,30 @@ class AlignmentRamGateTests(unittest.TestCase):
     def test_worst_bounds_stronger_than_ratio(self):
         from expanded.gate_metrics import sample_bounds
         a = self.arm
-        errors = sample_bounds("s", a(95, 105), {"iva": a(100, 100),
+        errors = sample_bounds("s", a(95, 107), {"iva": a(100, 100),
                                "spades": a(99, 101)}, multi=False, competitors=("iva", "spades"))
         self.assertEqual(set(errors), {"s:ivanka_below_worst_competitor",
                                       "s:ivanka_above_worst_competitor_ram"})
+
+    def test_worst_ram_five_percent_inclusive_boundary(self):
+        from expanded.gate_metrics import ram_bounds, p1_bounds, weighted_bounds
+        a = self.arm
+        rivals = {"iva": a(100, 900), "spades": a(100, 1000)}
+        roster = ("iva", "spades")
+        for memory in (1000, 1001, 1049, 1050):
+            self.assertEqual(ram_bounds("s", a(100, memory), rivals, roster), [])
+        for bound in (p1_bounds, weighted_bounds):
+            self.assertEqual(bound("s", a(100, 1050), rivals, multi=False,
+                                   competitors=roster), [])
+            self.assertEqual(bound("s", a(100, 1051), rivals, multi=False,
+                                   competitors=roster),
+                             ["s:ivanka_above_worst_competitor_ram"])
+        # The tolerance neither relaxes the best-rival floor nor creates RAM
+        # evidence for an incomplete row.
+        self.assertEqual(ram_bounds("s", a(100, 1050),
+                                    {"iva": a(100, 700), "spades": a(100, 1000)},
+                                    roster), ["s:ivanka_below_70pct_best_ram_efficiency"])
+        self.assertEqual(ram_bounds("s", a(100, 9999), {"iva": a(100, 900)}, roster), [])
 
     def test_ram_ratio_and_missing_evidence(self):
         from expanded.gate_metrics import sample_bounds, compare_cohort

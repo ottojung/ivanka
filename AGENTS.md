@@ -75,7 +75,10 @@ The same witness assembler must satisfy both thresholds for all truths.
 This replaces the >=9000 admission rule. See Intent 021 and
 docs/bench/p1-unweighted-admission-20261203.md. Preserve parent data and
 results; new calibration candidates require new guarded execution evidence.
-MiCall, RAM rules, provenance, abundance and reference blindness stay frozen.
+MiCall, provenance, abundance and reference blindness stay frozen.
+Founder correction, December 4 (Pacific time): the per-sample worst-RAM
+bound allows up to 105% of the worst rival; the 70% inverse-RAM efficiency
+floor and strict all-r RAM dominance remain unchanged.
 Track implementation and calibration in Antonina issue
 `uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the first qualification gate; develop calibration concurrently.
 
@@ -182,8 +185,8 @@ descriptions of what the existing qualifying image already implements:
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
   005/006. P0 uses weighted covered alignment; P1 uses unweighted covered C.
   P1 additionally requires the 90%-of-best-rival combined covered C floor. Both require strict all-r alignment and RAM dominance against each original
-  rival, and 70% inverse-RAM efficiency and worst-RAM bounds on complete RAM
-  rows. Synthetic admission requires a single witness among 17 assemblers
+  rival, and 70% inverse-RAM efficiency and 105%-of-worst-RAM bounds on
+  complete RAM rows. Synthetic admission requires a single witness among 17 assemblers
   with >=90% reconstructed length and >=50% similarity for every truth.
   RAM and missingness
   remain as specified in Intent 021. Qualification order is P0, P1, P2, P3; independent development runs concurrently.

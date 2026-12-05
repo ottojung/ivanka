@@ -95,3 +95,7 @@ their fixed-rival weight semantics. Original final output evidence remains
 intact, and old all-r certificates cannot certify new raw scores.
 PR #947 adds raw and pre-stitch retention for new mainline runs. Never
 change a running campaign's pinned source or force a rerun.
+
+## Follow-up diagnostic evidence
+
+See [the frozen MiCall perfect-assembly oracle](micall-stitching-oracle-20261205.md) for the independent stitching replay, 12-case oracle panel, and a non-canonical historical raw-sequence recovery investigation.

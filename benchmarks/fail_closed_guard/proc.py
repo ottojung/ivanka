@@ -6,11 +6,11 @@ the child keeps its structural identity (ppid, starttime, pid_ns) so
 ``tree.members`` still counts it and ``tree.rss_bytes`` fails closed with
 ``measurement_unavailable`` instead of silently dropping a large-RSS member.
 
-For a proven-exited non-anchor member, ``stat`` is read a second time only
-when VmRSS was unreadable, avoiding extra work for normal pilot snapshots. A
-null VmRSS may be skipped only when both reads carry the same PID kernel
-starttime and the later state proves Z/X/x exit. A live unreadable VmRSS is
-never converted to zero.
+Only a missing VmRSS triggers additional stat reads. An otherwise readable
+live task may be sampled once more within the same snapshot, with its exact
+starttime and PID namespace rechecked before accepting the measurement.
+A null VmRSS may be skipped only when the exact task is proven exited.
+A live unreadable VmRSS is never converted to zero.
 """
 import hashlib
 import os
@@ -28,16 +28,50 @@ def _stat(entry):
     return after[0], int(after[1]), int(after[2]), int(after[19])
 
 
+def _rss(entry):
+    """Read the same VmRSS field used by the ordinary snapshot."""
+    for line in (entry / "status").read_text().splitlines():
+        if line.startswith("VmRSS:"):
+            parts = line.split()
+            return int(parts[1]) * 1024 if len(parts) >= 2 and parts[1].isdigit() else None
+    return None
+
+
+def _reread_missing_rss(entry, record, first):
+    """One same-task observation, never retry or discard the whole snapshot.
+
+    Called only after successful status and matching live stat reads. The
+    final identity check precedes acceptance of any new RSS or exit proof.
+    """
+    try:
+        rss = _rss(entry)
+    except OSError as exc:
+        record["status_error"] = type(exc).__name__
+        return
+    try:
+        final = _stat(entry)
+        namespace = os.stat(entry / "ns" / "pid").st_ino
+    except (OSError, ValueError, IndexError) as exc:
+        record["stat_second_error"] = type(exc).__name__
+        return
+    if final[3] != first[3] or namespace != record["pid_ns"]:
+        record["stat_second_error"] = "identity_changed"
+        record["structural_unavailable"] = True
+        return
+    record["state"] = final[0]
+    record["rss"] = rss
+    record["exit_proven"] = rss is None and final[0] in EXIT_STATES
+
+
 def _record(entry):
     """Read one /proc entry, preserving every fact that could be read.
 
     ``structural_unavailable`` is True only when the immutable identity facts
     themselves could not be read; a null ``rss`` with intact identity is a
     measurement gap, not an identity gap, and is handled by ``tree.rss_bytes``.
-    ``exit_proven`` is True only when a null VmRSS triggers a second stat read
-    and both reads have the same starttime with a final Z/X/x state, so a
-    reused PID or a live unreadable child can never be mistaken for an exited
-    child. Readable RSS records pay no second stat read.
+    ``exit_proven`` requires matching starttime and a final Z/X/x state.
+    Readable RSS records pay no extra stat read; a missing field may trigger
+    one bounded, identity-checked reread.
     """
     pid = int(entry.name)
     record = {"pid": pid, "ppid": None, "pgid": None,
@@ -66,12 +100,7 @@ def _record(entry):
     except OSError as exc:
         record["cmdline_error"] = type(exc).__name__
     try:
-        for line in (entry / "status").read_text().splitlines():
-            if line.startswith("VmRSS:"):
-                parts = line.split()
-                if len(parts) >= 2 and parts[1].isdigit():
-                    record["rss"] = int(parts[1]) * 1024
-                break
+        record["rss"] = _rss(entry)
     except OSError as exc:
         record["status_error"] = type(exc).__name__
     try:
@@ -92,6 +121,9 @@ def _record(entry):
                 record["exit_proven"] = (
                     second[0] in EXIT_STATES and record["pid_ns"] is not None
                     and record["status_error"] is None)
+                if (second[0] not in EXIT_STATES and record["pid_ns"] is not None
+                        and record["status_error"] is None):
+                    _reread_missing_rss(entry, record, first)
         except (OSError, ValueError, IndexError) as exc:
             # Diagnostic only. No error class is an exit proof; a later probe
             # may not skip a live or ambiguous RSS observation.

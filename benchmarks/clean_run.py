@@ -17,6 +17,7 @@ from collections import Counter
 
 from benchmarks import retained_artifacts as r
 from benchmarks.retention_policy import POLICY, input_boundary
+from benchmarks.reviewed_cleanup_plan import check_arm
 from benchmarks.assembler_bench import px_cohort_scheduler as sched
 from benchmarks.assembler_bench import px_retention as px
 from benchmarks.assembler_bench import px_attempt_retention as attempts
@@ -192,7 +193,7 @@ def sealed_binding(folder, store):
     return evidence,source,cid,None
 
 
-def clean_sealed(folder,store,apply=False):
+def clean_sealed(folder,store,apply=False,*,reviewed=None):
     if folder.resolve()!=folder:
         raise ValueError("noncanonical run directory")
     # Immutable legacy correction requires raw trimmed reads. Do not migrate
@@ -223,6 +224,7 @@ def clean_sealed(folder,store,apply=False):
         files,_=r.deletion_plan(folder)
         plan={"path":str(folder),"policy":POLICY,"planned_files":len(files),
               "planned_bytes":sum(p.lstat().st_blocks*512 for p in files if p.lstat().st_nlink==1)}
+        check_arm(plan,reviewed)
         if not apply:
             return {**plan,"status":"planned"}
         result=r.terminal_retire(folder,evidence_path=folder/"terminal_evidence.json",
@@ -230,7 +232,7 @@ def clean_sealed(folder,store,apply=False):
                                  compress_tables=False)
         return {**plan,**result,"status":"cleaned"}
 
-def clean_unsealed_px(folder,store,apply=False):
+def clean_unsealed_px(folder,store,apply=False,*,reviewed=None):
     root=store.root
     tool,alias=folder.name.rsplit("-PX-",1)
     alias="PX-"+alias
@@ -256,6 +258,7 @@ def clean_unsealed_px(folder,store,apply=False):
         files,_=r.deletion_plan(folder)
         plan={"path":str(folder),"policy":POLICY,"planned_files":len(files),
               "planned_bytes":sum(p.lstat().st_blocks*512 for p in files if p.lstat().st_nlink==1)}
+        check_arm(plan,reviewed)
         if not apply:
             return {**plan,"status":"planned"}
         result=px.retire_finished_arm(root,arm,receipt,
@@ -333,20 +336,24 @@ def clean_unsealed_guarded(folder, store, apply):
         return {**plan,**report,"status":"cleaned"}
 
 
-def clean_one(folder,store,apply):
+def clean_one(folder,store,apply,*,reviewed=None):
     if folder.resolve()!=folder or not folder.is_dir():
         raise ValueError("unsafe run path")
     if "unicycler" in str(folder) and "H192" in str(folder):
         raise ValueError("legacy H192 input-correction witness")
     if (folder/"terminal_evidence.json").is_file():
-        return clean_sealed(folder,store,apply)
+        return clean_sealed(folder,store,apply,reviewed=reviewed)
     files,_=r.deletion_plan(folder)
     if not files:
+        if reviewed is not None:
+            raise ValueError("reviewed target no longer has disposable files")
         # A directory already conforming requires no authority to delete
         # anything, but is NOT being certified as terminal.
         return {"path":str(folder),"status":"conformant_unverified","planned_files":0}
     if folder.parent==store.root/"outputs":
-        return clean_unsealed_px(folder,store,apply)
+        return clean_unsealed_px(folder,store,apply,reviewed=reviewed)
+    if reviewed is not None:
+        raise ValueError("reviewed target has no supported terminal binding")
     if (folder/"case.json").is_file() and (folder.parent/"prepared_manifest.json").is_file():
         return clean_unsealed_guarded(folder,store,apply)
     raise ValueError("unlisted artifacts but no independently bound terminal seal")
@@ -564,7 +571,11 @@ def main(argv=None):
     parser.add_argument("run",type=Path)
     parser.add_argument("--apply",action="store_true")
     parser.add_argument("--shared-root",type=Path,default=pilot.ROOT)
+    parser.add_argument("--reviewed-plan",type=Path,help="exact prior PX dry-run log")
+    parser.add_argument("--plan-sha256",help="SHA-256 of complete reviewed plan")
     args=parser.parse_args(argv)
+    if bool(args.reviewed_plan) != bool(args.plan_sha256):
+        parser.error("--reviewed-plan and --plan-sha256 are required together")
     root=args.run
     if not root.is_absolute():root=Path.cwd()/root
     if root.resolve()!=root or not root.is_dir():
@@ -572,6 +583,11 @@ def main(argv=None):
     store=SharedStore(args.shared_root.resolve())
     totals=Counter()
     def rows():
+        if args.reviewed_plan:
+            from benchmarks.reviewed_cleanup_plan import execute
+            yield from execute(root,args.reviewed_plan,args.plan_sha256,store,
+                               clean_one,apply=args.apply)
+            return
         if (root.parent==FROZEN and root.name in ("phase-real198",
                 "phase-real198-memory-retries","phase-synthetic464")):
             yield from clean_frozen(root,args.apply)

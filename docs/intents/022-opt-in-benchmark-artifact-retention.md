@@ -68,8 +68,11 @@ outside this policy.
 Every policy expansion must name its scientific reader or immutable
 receipt dependency and include a regression test. Historical cleanup uses
 `python3 -m benchmarks.clean_run RUN_PATH --apply` (omit `--apply` for
-dry-run), with explicit refusals for unavailable proof. Never use this as
-a disk-space launch gate.
+dry-run), with explicit refusals for unavailable proof. A reviewed PX dry-run log can
+be supplied with `--reviewed-plan PATH --plan-sha256 DIGEST`. Only its nonempty
+planned terminal arms are eligible; file count and allocated bytes must still
+match while holding the existing worker barrier. Unknown or refused paths
+are not applied. Never use this as a disk-space launch gate.
 
 ## Scope guard
 

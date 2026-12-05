@@ -66,7 +66,7 @@ class CopyReleaseTests(unittest.TestCase):
                       {23: {"pgid": 17, "starttime": 90, "pid_ns": 91}},
                       {23: {"structural_unavailable": True}}):
             with self.subTest(table=table), self.assertRaises(GuardExceeded):
-                self.observe(lambda: table)
+                self.observe(lambda table=table: table)
 
     def test_nonempty_store_rejected(self):
         self.release()

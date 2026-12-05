@@ -138,6 +138,11 @@ while :; do
     fi
     git -C "$WEB" fetch -q origin main
     git -C "$WEB" reset -q --hard origin/main
+    # Restore only a missing exact local source dependency, before the costly
+    # readback. A dirty or mismatched existing checkout still fails closed.
+    PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
+      benchmarks.assembler_bench.pinned_checkout --repo "$WEB" --target "$Q" \
+      --commit f06da0e6fb151f092c8f0b8d9d70615a0cd2d0e3
     PUBLISH_SITE="$IVANKA_BRANCH_STAGE_ROOT/site"
     PRIOR="$IVANKA_BRANCH_STAGE_ROOT/prior"
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m benchmarks.assembler_bench.branch_data stage \

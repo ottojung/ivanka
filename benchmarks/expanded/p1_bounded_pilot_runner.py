@@ -308,6 +308,8 @@ GUARD_DIAGNOSTIC_AMENDMENT = "7623b9add869b3d28d9515e9f2743a6ad5710b9d"
 # The non-anchor exited-member sampler is a separately reviewed source
 # amendment. The deployed observer still has its own immutable identity.
 GUARD_EXITED_MEMBER_AMENDMENT = "cdd8f75db3729b3f11015c9b899c274f23604935"
+# Prospective same-task RSS reread source amendment; no deployed guard claim.
+GUARD_RSS_REREAD_AMENDMENT = "a04058bf7708312335168c2d83869fe888a06713"
 REVIEWED_GUARD_DIGESTS = {
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "a35a5f4fec6ada1c30295f7c196e565f3134b3a7eb86bf687930c0e314110894"),
@@ -318,7 +320,7 @@ REVIEWED_GUARD_DIGESTS = {
     "tree": ("fail_closed_guard/tree.py",
                      "877a6919312ad7d24e1342fc6292ea07b2e695f5eab1949ad8b434807eef4bfe"),
     "proc": ("fail_closed_guard/proc.py",
-                     "b8f16747a557b8eb6d93ca0a1a4c4282ef2103647e947dd3b76b229985418cc1"),
+                     "da42e8cff8bebebacffba47d32366a97195500192766244b552fed59fd532821"),
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
@@ -367,6 +369,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
         got[name] = actual
     return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
+            "rss_reread_amendment": GUARD_RSS_REREAD_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}
 

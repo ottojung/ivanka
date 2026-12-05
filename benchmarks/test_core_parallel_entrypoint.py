@@ -15,6 +15,8 @@ class CoreParallelEntrypointTests(unittest.TestCase):
         proof = runner.verify_guard_source_pins(parallel=True)
         self.assertEqual(proof["head"], runner.PARALLEL_GUARD_HEAD)
         self.assertEqual(proof["diagnostic_amendment"], runner.GUARD_DIAGNOSTIC_AMENDMENT)
+        self.assertEqual(proof["rss_reread_amendment"], runner.GUARD_RSS_REREAD_AMENDMENT)
+        self.assertEqual(proof["digests"]["proc"], runner.REVIEWED_GUARD_DIGESTS["proc"][1])
         self.assertFalse(proof["deployed"])
         self.assertEqual(proof["digests"]["fail_closed_guard/resource_pool.py"],
                          runner.PARALLEL_GUARD_DIGESTS["fail_closed_guard/resource_pool.py"])

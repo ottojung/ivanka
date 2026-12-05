@@ -71,7 +71,7 @@ class ExitedMemberTests(unittest.TestCase):
                                     (("R",100,100,111),False),
                                     (("Z",100,100,112),False),
                                     (FileNotFoundError(),False)):
-                with self.subTest(second=second), patch.object(proc,"_stat",side_effect=[first,second,second]):
+                with self.subTest(second=second), patch.object(proc,"_stat",side_effect=[first,second,second,second,second]):
                     r=proc._record(entry)
                     self.assertEqual(r["exit_proven"],expected)
                     self.assertIsNone(r["rss"])
@@ -105,10 +105,10 @@ class ExitedMemberTests(unittest.TestCase):
             ]
             for rss,final,want,exit_proven,structural in cases:
                 with self.subTest(rss=rss,final=final), \
-                     patch.object(proc,"_stat",side_effect=[live,live,final]), \
-                     patch.object(proc,"_rss",side_effect=[None,rss]) as probe:
+                     patch.object(proc,"_stat",side_effect=[live,live,final,final,final]), \
+                     patch.object(proc,"_rss",side_effect=[None,rss,rss,rss]) as probe:
                     r=proc._record(entry)
-                    self.assertEqual(probe.call_count,2)
+                    self.assertEqual(probe.call_count,4 if rss is None and final==live else 2)
                     self.assertEqual(r["rss"],want)
                     self.assertEqual(r["exit_proven"],exit_proven)
                     self.assertEqual(r["structural_unavailable"],structural)
@@ -135,6 +135,34 @@ class ExitedMemberTests(unittest.TestCase):
                 self.assertEqual(probe.call_count,1)
                 self.assertIsNone(r["rss"])
                 self.assertFalse(r["exit_proven"])
+
+    def test_bounded_transient_rss_observation_retains_exact_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            entry=Path(tmp)/"101"
+            (entry/"ns").mkdir(parents=True)
+            (entry/"ns/pid").touch()
+            (entry/"cmdline").write_bytes(b"worker")
+            (entry/"cgroup").write_text("0::/unit")
+            live=("R",100,100,111)
+            for samples, final, want, count in (
+                    ([None,None,4096],live,4096,3),
+                    ([None,None,None,4096],live,4096,4),
+                    ([None,None,None,None],live,None,4),
+                    ([None,None,4096],("R",100,100,112),None,3),
+                    ([None,None,PermissionError()],live,None,3)):
+                with self.subTest(samples=samples,final=final), \
+                     patch.object(proc,"_stat",side_effect=[live,live,live,final,final]), \
+                     patch.object(proc,"_rss",side_effect=samples) as probe, \
+                     patch.object(proc.time,"sleep") as pause:
+                    r=proc._record(entry)
+                    self.assertEqual(r["rss"],want)
+                    self.assertEqual(probe.call_count,count)
+                    self.assertLessEqual(pause.call_count,2)
+                    if want is None:
+                        with self.assertRaises(GuardExceeded):
+                            tree.rss_bytes({100:record(100),101:r},{100,101},anchor_pid=100)
+                    else:
+                        self.assertEqual(tree.rss_bytes({100:record(100),101:r},{100,101},anchor_pid=100),1024+want)
 
     def test_failed_sample_keeps_member_and_attestation_reasons(self):
         a=record(100)

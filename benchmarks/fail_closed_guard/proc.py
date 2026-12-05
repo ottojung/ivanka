@@ -7,13 +7,14 @@ the child keeps its structural identity (ppid, starttime, pid_ns) so
 ``measurement_unavailable`` instead of silently dropping a large-RSS member.
 
 Only a missing VmRSS triggers additional stat reads. An otherwise readable
-live task may be sampled once more within the same snapshot, with its exact
+live task may be sampled up to three more times within the same snapshot, with its exact
 starttime and PID namespace rechecked before accepting the measurement.
 A null VmRSS may be skipped only when the exact task is proven exited.
 A live unreadable VmRSS is never converted to zero.
 """
 import hashlib
 import os
+import time
 from pathlib import Path
 
 EXIT_STATES = frozenset(("Z", "X", "x"))
@@ -37,30 +38,40 @@ def _rss(entry):
     return None
 
 
-def _reread_missing_rss(entry, record, first):
-    """One same-task observation, never retry or discard the whole snapshot.
+RSS_REREAD_LIMIT = 3
+RSS_REREAD_PAUSE_SECONDS = 0.001
 
-    Called only after successful status and matching live stat reads. The
-    final identity check precedes acceptance of any new RSS or exit proof.
+
+def _reread_missing_rss(entry, record, first):
+    """Bounded same-task observations; never omit or retry the whole roster.
+
+    Only successfully read status files without VmRSS qualify. Each attempt
+    must reprove the immutable identity before accepting RSS or exit. Any
+    read error or identity change terminates the retry, still fail-closed.
     """
-    try:
-        rss = _rss(entry)
-    except OSError as exc:
-        record["status_error"] = type(exc).__name__
-        return
-    try:
-        final = _stat(entry)
-        namespace = os.stat(entry / "ns" / "pid").st_ino
-    except (OSError, ValueError, IndexError) as exc:
-        record["stat_second_error"] = type(exc).__name__
-        return
-    if final[3] != first[3] or namespace != record["pid_ns"]:
-        record["stat_second_error"] = "identity_changed"
-        record["structural_unavailable"] = True
-        return
-    record["state"] = final[0]
-    record["rss"] = rss
-    record["exit_proven"] = rss is None and final[0] in EXIT_STATES
+    for attempt in range(RSS_REREAD_LIMIT):
+        if attempt:
+            time.sleep(RSS_REREAD_PAUSE_SECONDS)
+        try:
+            rss = _rss(entry)
+        except OSError as exc:
+            record["status_error"] = type(exc).__name__
+            return
+        try:
+            final = _stat(entry)
+            namespace = os.stat(entry / "ns" / "pid").st_ino
+        except (OSError, ValueError, IndexError) as exc:
+            record["stat_second_error"] = type(exc).__name__
+            return
+        if final[3] != first[3] or namespace != record["pid_ns"]:
+            record["stat_second_error"] = "identity_changed"
+            record["structural_unavailable"] = True
+            return
+        record["state"] = final[0]
+        record["rss"] = rss
+        record["exit_proven"] = rss is None and final[0] in EXIT_STATES
+        if rss is not None or record["exit_proven"]:
+            return
 
 
 def _record(entry):
@@ -71,7 +82,7 @@ def _record(entry):
     measurement gap, not an identity gap, and is handled by ``tree.rss_bytes``.
     ``exit_proven`` requires matching starttime and a final Z/X/x state.
     Readable RSS records pay no extra stat read; a missing field may trigger
-    one bounded, identity-checked reread.
+    bounded, identity-checked rereads.
     """
     pid = int(entry.name)
     record = {"pid": pid, "ppid": None, "pgid": None,

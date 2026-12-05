@@ -310,6 +310,8 @@ GUARD_DIAGNOSTIC_AMENDMENT = "7623b9add869b3d28d9515e9f2743a6ad5710b9d"
 GUARD_EXITED_MEMBER_AMENDMENT = "cdd8f75db3729b3f11015c9b899c274f23604935"
 # Prospective same-task RSS reread source amendment; no deployed guard claim.
 GUARD_RSS_REREAD_AMENDMENT = "a04058bf7708312335168c2d83869fe888a06713"
+# Bounded same-task RSS recovery amendment; no deployed guard claim.
+GUARD_BOUNDED_RSS_REREAD_AMENDMENT = "77a166478827f0aa21dde1cdc67279e4aab6fe42"
 # Exact prospective acquisition-frontier source amendment; a new live
 # deployment must separately attest the executing checkout and idle cutover.
 GUARD_ACQUISITION_FRONTIER_AMENDMENT = "b21ea39773c441f5b712d95e62b477ee3ab0838b"
@@ -328,7 +330,7 @@ REVIEWED_GUARD_DIGESTS = {
     "tree": ("fail_closed_guard/tree.py",
                      "877a6919312ad7d24e1342fc6292ea07b2e695f5eab1949ad8b434807eef4bfe"),
     "proc": ("fail_closed_guard/proc.py",
-                     "da42e8cff8bebebacffba47d32366a97195500192766244b552fed59fd532821"),
+                     "662697fee91d72b62eb569bb6cd3e358d91af3bd6a5c10a63ade5c47af703d43"),
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
@@ -378,6 +380,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
     return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
             "rss_reread_amendment": GUARD_RSS_REREAD_AMENDMENT,
+            "bounded_rss_reread_amendment": GUARD_BOUNDED_RSS_REREAD_AMENDMENT,
             "acquisition_frontier_amendment": GUARD_ACQUISITION_FRONTIER_AMENDMENT,
             "copy_release_amendment": GUARD_COPY_RELEASE_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,

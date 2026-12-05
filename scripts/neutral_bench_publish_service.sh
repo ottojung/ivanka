@@ -308,6 +308,13 @@ while :; do
           --extended "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" \
           --extended-pin "$VERIFIED_EXTENDED_UNCOVERED_SHA256" \
           --out "$MIXTURE_REGISTRY/mixture-base.json" --workers 3
+        PYTHONPATH="$REPO:$REPO/benchmarks" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+          nice -n 15 "$PY" -m benchmarks.assembler_bench.raw_publication \
+          --site "$PUBLISH_SITE" --core "$VERIFIED_UNCOVERED_REGISTRY" \
+          --core-pin "$VERIFIED_UNCOVERED_SHA256" \
+          --extended "$VERIFIED_EXTENDED_UNCOVERED_REGISTRY" \
+          --extended-pin "$VERIFIED_EXTENDED_UNCOVERED_SHA256" \
+          --out "$MIXTURE_REGISTRY/raw-base.json" --workers 3
       fi
     fi
 

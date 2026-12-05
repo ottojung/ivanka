@@ -52,18 +52,23 @@ def stage(item, name):
     return value["score"] if value is not None else None
 
 
-def row_values(run, registry):
+def row_values(run, registry, *, raw_mode=False):
+    from benchmarks.raw_multitruth_alignment import FAMILIES
+    families=FAMILIES if raw_mode else RELATED
     rows={}
     for s in run["samples"]:
         values={}
         ds=s.get("diagnostics",{})
-        related=s.get("family") in RELATED and (run["cohort"]=="synthetic" or s["alias"].startswith("S-"))
+        related=s.get("family") in families and (run["cohort"]=="synthetic" or s["alias"].startswith("S-"))
         for tool in run["tools"]:
             if tool in s.get("failures",[]):
                 continue
             if related:
                 item=base_measurement(s,tool,registry)
-                uncovered,covered=stage(item,"uncovered"),stage(item,"covered")
+                if raw_mode:
+                    uncovered=covered=(item or {}).get("score")
+                else:
+                    uncovered,covered=stage(item,"uncovered"),stage(item,"covered")
             else:
                 uncovered=s.get("score",{}).get(tool)
                 covered=ds.get(tool,{}).get(COVERED)
@@ -133,8 +138,10 @@ def version_measurement(entry,c,registry):
     return value
 
 
-def all_values(run,evidence,registry,identities):
-    rows=row_values(run,registry)
+def all_values(run,evidence,registry,identities,*,raw_mode=False):
+    from benchmarks.raw_multitruth_alignment import FAMILIES
+    families=FAMILIES if raw_mode else RELATED
+    rows=row_values(run,registry,raw_mode=raw_mode)
     entries=catalog(run,evidence,identities)
     base_scale={alias:sample_scale({t:v[1] for t,v in r["values"].items()}) for alias,r in rows.items()}
     for key,entry in entries.items():
@@ -148,9 +155,10 @@ def all_values(run,evidence,registry,identities):
             if c["outcome"]!="success":
                 r["values"].pop(key,None)
                 continue
-            if c["cohort"]=="synthetic" and (r["family"] or c.get("family")) in RELATED:
+            if c["cohort"]=="synthetic" and (r["family"] or c.get("family")) in families:
                 value=version_measurement(entry,c,registry)
-                u,v=stage(value,"uncovered"),stage(value,"covered")
+                if raw_mode:u=v=(value or {}).get("score")
+                else:u,v=stage(value,"uncovered"),stage(value,"covered")
             else:
                 historical=entry["legacy"] and "covered_score" not in c
                 u=None if historical else c.get("uncovered_score")
@@ -220,12 +228,13 @@ def certificate(values):
     return {"vector":[list(x) for x in groups],**copy.deepcopy(proof)}
 
 
-def build(report,evidence,identities):
-    registry=evidence["mixture_alignment"]
+def build(report,evidence,identities,*,raw_mode=False):
+    from .raw_publication import REVISION as RAW_REVISION
+    registry=evidence["raw_alignment" if raw_mode else "mixture_alignment"]
     views={}
     for run in report["runs"]:
         if run["cohort"] not in ("synthetic","combined") or run.get("archive"):continue
-        rows,entries,default=all_values(run,evidence,registry,identities)
+        rows,entries,default=all_values(run,evidence,registry,identities,raw_mode=raw_mode)
         metrics={m:{} for m in METRICS}
         for a in entries:
             for b in entries:
@@ -245,10 +254,10 @@ def build(report,evidence,identities):
                         if c not in bucket:bucket.append(c)
         views[run["id"]]={"rows":rows,"default_tools":default,"tools":list(entries),
                           "metrics":metrics,"source_sha256":digest(encode(run))}
-    return {"schema":SCHEMA,"revision":REVISION,"views":views}
+    return {"schema":SCHEMA,"revision":RAW_REVISION if raw_mode else REVISION,"views":views}
 
 
-def validate(report,evidence,identities):
-    got=evidence["mixture_alignment"].get("canonical")
+def validate(report,evidence,identities,*,raw_mode=False):
+    got=evidence["raw_alignment" if raw_mode else "mixture_alignment"].get("canonical")
     if got is not None:
-        require(got==build(report,evidence,identities),"canonical mixture view or certificate differs")
+        require(got==build(report,evidence,identities,raw_mode=raw_mode),"canonical mixture/raw view or certificate differs")

@@ -40,6 +40,9 @@ def check_evidence(evidence):
     if "mixture_alignment" in evidence:
         from .mixture_publication import validate
         validate(evidence["mixture_alignment"])
+    if "raw_alignment" in evidence:
+        from .raw_publication import validate as validate_raw
+        validate_raw(evidence["raw_alignment"])
     seen = set()
     for name, entry in evidence["cohorts"].items():
         if not isinstance(entry, dict) or not name:
@@ -318,6 +321,10 @@ def check_public_site(site):
         from .mixture_canonical import validate as validate_canonical
         identities=json.loads((site/"data/container-image-ids.json").read_bytes())["identities"]
         validate_canonical(report,evidence,identities)
+    if "canonical" in evidence.get("raw_alignment",{}):
+        from .mixture_canonical import validate as validate_raw_canonical
+        identities=json.loads((site/"data/container-image-ids.json").read_bytes())["identities"]
+        validate_raw_canonical(report,evidence,identities,raw_mode=True)
     from .read_metrics_archive_publication import validate_report as validate_archive_read_metrics
     validate_archive_read_metrics(report)
     joined = {}

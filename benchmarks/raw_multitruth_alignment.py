@@ -15,6 +15,10 @@ from benchmarks.reference_panel import best_panel_alignment
 
 REVISION="raw_multitruth_exclusive_alignment_v1"
 RAW_NAME="unstitched_contigs.fasta"
+# Fixed v4 canonical synthetic generator roster (112 of 464 cases).
+FAMILIES=frozenset(("equal_strains","minority_30pct","complex_mixture",
+                    "hcv_hiv_15pct","hcv_hiv_30pct","hcv_v3_15pct","hcv_v3_30pct"))
+
 
 
 def distinct(sequences):
@@ -82,6 +86,9 @@ def raw_source(folder,*,pins=None):
     if folder.is_symlink() or folder.resolve()!=folder:
         raise ValueError("unsafe raw output directory")
     candidates=[]
+    retained_scratch=folder/("scratch_"+RAW_NAME)
+    if retained_scratch.exists() or retained_scratch.is_symlink():
+        candidates.append(retained_scratch)
     for origin in (folder,folder/"scratch"):
         if origin.is_symlink():
             raise ValueError("unsafe scratch directory")
@@ -121,9 +128,86 @@ def evaluate(folder,manifest,truth_path,*,pins=None):
         raise ValueError("truth changed during read")
     if len(panel)<2:
         raise ValueError("single qualifying truth retains final MiCall scoring")
+    if len(panel)!=2 or manifest.get("family") not in FAMILIES:
+        raise ValueError("unreviewed multi-truth roster")
     assembled,sources=raw_source(Path(folder),pins=pins)
     return {**score_panel(panel,assembled),"truth_sha256":truth_sha,"raw_sources":sources,
             "qualification_claim":False}
+
+
+def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None, receipt_sha256=None):
+    """Bind native and copied FASTA digests to an already verified arm."""
+    folder=Path(folder)
+    path=folder/"terminal_evidence.json"
+    if not path.exists() and not path.is_symlink():
+        return {}
+    side=folder/"terminal_evidence.json.sha256"
+    if path.is_symlink() or side.is_symlink():
+        raise ValueError("unsafe raw terminal seal")
+    raw=path.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=side.read_text().strip():
+        raise ValueError("raw terminal seal differs")
+    seal=json.loads(raw)
+    if seal.get("sealed") is not True or seal.get("schema")!="ivanka.retention.terminal.v1":
+        raise ValueError("invalid raw terminal seal")
+    binding=seal["source_hashes"]
+    if source_hashes is not None:
+        matches=binding==source_hashes
+    elif diagnostic_sha256 is not None:
+        matches=binding.get("diagnostic_sha256")==diagnostic_sha256
+    elif receipt_sha256 is not None:
+        matches=binding.get("receipt")==receipt_sha256
+    else:
+        raise ValueError("missing raw source binding")
+    if not matches:
+        raise ValueError("raw terminal source differs")
+    outputs=seal["metrics"]["outputs"]
+    if outputs["conseq.csv"]["sha256"]!=covered:
+        raise ValueError("raw terminal final binding differs")
+    pins=dict(seal.get("native_outputs",{}))
+    if outputs.get(RAW_NAME,{}).get("sha256"):
+        pins[RAW_NAME]=outputs[RAW_NAME]["sha256"]
+    return pins
+
+
+def validate_result(proof):
+    """Check exact public score arithmetic and distinct-contig assignment."""
+    import math
+    import re
+    def hex64(x):
+        return isinstance(x,str) and re.fullmatch(r"[0-9a-f]{64}",x) is not None
+    if proof.get("revision")!=REVISION or not hex64(proof.get("truth_sha256")):
+        raise ValueError("invalid raw revision or truth binding")
+    if not isinstance(proof.get("raw_sources"),dict) or not proof["raw_sources"]:
+        raise ValueError("missing raw source evidence")
+    for name,src in proof["raw_sources"].items():
+        if (not re.fullmatch(r"(?:scratch/)?(?:(?:scratch_)?unstitched_contigs\.fasta|assembly_[A-Za-z0-9_.-]+/contigs\.fasta)",name)
+                or not hex64(src.get("sha256")) or src.get("provenance") not in ("pinned","retained_sibling_snapshot")):
+            raise ValueError("invalid raw source evidence")
+    if (type(proof.get("unique_contigs")) is not int or type(proof.get("input_contigs")) is not int
+            or not 0<=proof["unique_contigs"]<=proof["input_contigs"]):
+        raise ValueError("invalid raw contig counts")
+    rows=proof["per_truth"]
+    if len(rows)!=2:
+        raise ValueError("invalid raw truth count")
+    fractions=[]; assigned=set()
+    for name,x in rows.items():
+        if (not re.fullmatch(r"truth_[0-9]+",name) or not hex64(x.get("truth_sha256"))
+                or type(x.get("length")) is not int or type(x.get("score")) is not int
+                or not 0<=x["score"]<=x["length"] or x["length"]<=0
+                or x.get("fraction")!=x["score"]/x["length"]):
+            raise ValueError("invalid raw truth arithmetic")
+        c=x.get("contig_sha256")
+        if c is None:
+            if x["score"]!=0:raise ValueError("unmatched raw truth has score")
+        elif not hex64(c) or c in assigned or x["score"]==0:
+            raise ValueError("raw contig reused or invalid")
+        else:assigned.add(c)
+        fractions.append(Fraction(x["score"],x["length"]))
+    score=proof.get("score")
+    if (len(assigned)>proof["unique_contigs"] or type(score) not in (float,int)
+            or not math.isfinite(score) or score!=float(sum(fractions)*10000/len(rows))):
+        raise ValueError("invalid raw combined score")
 
 
 def main():

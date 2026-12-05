@@ -76,7 +76,7 @@ def collect(batches, source, image, *, data=historical.DEFAULT_DATA,
                 folder / ("case.json" if tool == "ivanka" else "execution.json"))
     summary = {**old, "schema": "ivanka.p1.uncovered-synthetic-readback.v1",
                "alignment_revision": "uncovered", "score_origin": SYNTHETIC_ORIGIN,
-               "sample_progress": historical.sample_progress(records, resources)}
+               "sample_progress": historical.sample_progress(records, resources,project=False)}
     if not old["remaining"]:
         summary["synthetic_gate"] = summarize_gate(records, resources=resources,
                                                     cohorts=("synthetic",), admission_registry=admission_registry)

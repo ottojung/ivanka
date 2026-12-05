@@ -36,9 +36,14 @@ For P0, use strict all-r signed-power dominance on each rival's
 or relative/worst alignment floor. Preserve per-truth provenance and
 the original scoring arithmetic. Track the migration under Antonina
 issue `pJp3feSMFUO2LCsvzbct45-rigid`.
-The RAM rules are unchanged: R_I <= min(R_A)/0.7 AND R_I <= max(R_A),
+**Founder correction, December 4, 2026 (Pacific time):** allow up to 5%
+more peak RAM than the worst competitor on each complete comparable row.
+The RAM rules are now R_I <= min(R_A)/0.7 AND R_I <= 1.05 * max(R_A),
 and strict Psi(R_A-R_I,r)>0 for all real r>=0, on complete comparable
 seven-tool RAM rows only. No paired evidence is unresolved, not a victory.
+The 5% allowance applies only to the per-sample worst-RAM bound, not
+the 70% inverse-RAM efficiency floor, signed-power differences, hard
+resource caps, measurement protocol, or missingness rules.
 Do not pool physical and synthetic cohorts.
 
 **Founder correction, December 3, 2026: separate P1 from P0.**

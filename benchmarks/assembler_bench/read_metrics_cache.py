@@ -170,6 +170,8 @@ def jobs_from_site(site, *, progress=None):
     from benchmarks.weighted_alignment import ROSTER
     from .read_metrics_archive_publication import KEY as ARCHIVE
     from .read_metrics_publication import KEY as PX
+    from .metric_catalog_read import catalog
+    from .read_metrics_sidecar import PUBLIC_VALUES
     from .remap_runner import TOOL_ID
     site=Path(site)
     report=run_storage.read(site)
@@ -179,7 +181,8 @@ def jobs_from_site(site, *, progress=None):
     jobs=[]
     if progress is not None:
         progress.update({kind:dict(successful=0,covered_measured=0,
-                                   uncovered_measured=0,unbound=0)
+                                   uncovered_measured=0,unbound=0,
+                                   defined_values=dict.fromkeys(catalog(),0))
                          for kind in KINDS})
     for run in report["runs"]:
         cohort=run["cohort"]
@@ -203,8 +206,19 @@ def jobs_from_site(site, *, progress=None):
                     counts=progress[kind]
                     counts["successful"]+=1
                     for stage in ("covered","uncovered"):
-                        if proof and proof.get("stages",{}).get(stage,{}).get("status")=="measured":
+                        record = proof.get("stages",{}).get(stage,{}) if proof else {}
+                        if record.get("status") == "measured":
                             counts[stage+"_measured"]+=1
+                            # A measured stage can have scientifically undefined
+                            # values, e.g. empty k-mer denominators. Count only
+                            # actual values, never a stage marker or null as zero.
+                            values = record["values"]
+                            require(set(values) == set(PUBLIC_VALUES),
+                                    "incomplete measured-stage metric values")
+                            for key, value in values.items():
+                                if value is not None:
+                                    require(successful(value), "invalid measured-stage metric value")
+                                    counts["defined_values"][stage+"_"+key] += 1
                 if is_archive:
                     if proof is not None and not (tool==TOOL_ID and
                             proof["stages"]["uncovered"]["status"]=="unavailable"):

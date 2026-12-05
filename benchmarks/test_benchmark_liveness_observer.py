@@ -51,6 +51,48 @@ class ObserverTests(unittest.TestCase):
         new = observer.publication_observation([a, done, report(7), b, done, report(8)])
         self.assertEqual(new["reported_metric_coverage"]["px"]["covered_measured"], 8)
 
+    def test_individual_metric_counts_are_bound_to_stage_coverage(self):
+        from benchmarks.assembler_bench.metric_catalog_read import catalog
+        counts=dict.fromkeys(catalog(),4)
+        counts["covered_read_kmer_precision"]=0
+        rows={k:dict(successful=9,covered_measured=7,uncovered_measured=6,
+                     unbound=1,defined_values=dict(counts)) for k in ("archive","px")}
+        a="VERIFIED_BENCHMARK_DATA_BRANCH "+"a"*40
+        done="NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z"
+        def observe():
+            return observer.publication_observation([a,done,
+                "READ_METRICS_PUBLICATION_PROGRESS "+json.dumps(rows)])
+        self.assertEqual(observe()["reported_metric_coverage"]["px"]["defined_values"],counts)
+        rows["px"]["defined_values"]["uncovered_read_kmer_recall"]=7
+        with self.assertRaisesRegex(ValueError,"defined-value"):
+            observe()
+        rows["px"]["defined_values"]=dict(counts)
+        rows["archive"]["defined_values"].pop("covered_read_kmer_recall")
+        with self.assertRaisesRegex(ValueError,"defined-value"):
+            observe()
+
+    def test_defined_value_progress_at_same_stage_count(self):
+        from benchmarks.assembler_bench.metric_catalog_read import catalog
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            index,publisher,worker=(root/name for name in ("index","pub","worker"))
+            index.write_text('{"entries":{}}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":1,"pending_compute":0,"cached_awaiting_publication":1}\n')
+            def publish(sha, value):
+                counts=dict.fromkeys(catalog(),3)
+                counts["covered_read_kmer_precision"]=value
+                report={k:dict(successful=4,covered_measured=4,uncovered_measured=4,
+                               unbound=0,defined_values=counts) for k in ("archive","px")}
+                publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH "+sha*40
+                    +"\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n"
+                    +"READ_METRICS_PUBLICATION_PROGRESS "+json.dumps(report)+"\n")
+            publish("a",2)
+            first=observer.collect(index,publisher,worker,{},0)
+            publish("b",3)
+            new=observer.collect(index,publisher,worker,first,2701)
+            self.assertEqual(new["publication"]["metric_coverage_last_change_epoch"],2701)
+            self.assertNotIn("metric_coverage_no_observed_progress",new["warnings"])
+
     def test_advancing_snapshots_with_stalled_metric_coverage(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

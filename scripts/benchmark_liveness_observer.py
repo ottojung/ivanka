@@ -65,6 +65,15 @@ def publication_observation(lines):
             if any(row[name] > row["successful"] for name in names[1:]):
                 raise ValueError("published metric counts exceed successful arms")
             counts[kind] = {name: row[name] for name in names}
+        if any("defined_values" in report[k] for k in ("archive", "px")):
+            from benchmarks.assembler_bench.metric_catalog_read import catalog
+            for kind, row in counts.items():
+                values = report[kind]["defined_values"]
+                if set(values) != set(catalog()) or any(
+                        type(v) is not int or not 0 <= v <= row[key.split("_",1)[0]+"_measured"]
+                        for key, v in values.items()):
+                    raise ValueError("invalid published defined-value counts")
+                row["defined_values"] = values
         complete["reported_metric_coverage"] = counts
     return complete
 
@@ -101,9 +110,14 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             old_measured = tuple(prior_coverage.get(k, {}).get(stage)
                                  for k in ("archive", "px")
                                  for stage in ("covered_measured", "uncovered_measured"))
+            # Compare individual value counts too when the publisher reports
+            # them; a proof stage alone does not imply all five values exist.
+            value_counts = tuple(coverage[k].get("defined_values") for k in ("archive", "px"))
+            old_value_counts = tuple(prior_coverage.get(k, {}).get("defined_values")
+                                     for k in ("archive", "px"))
             current["metric_coverage_last_change_epoch"] = (
                 prior.get("metric_coverage_last_change_epoch", now)
-                if measured == old_measured else now
+                if measured == old_measured and value_counts == old_value_counts else now
             )
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:

@@ -194,6 +194,10 @@ def run_one(a, case, contract, *, attempt=0):
 
 def capacity_hint(root):
     """Advisory only: the real guard still proves every peer and reserves capacity."""
+    root = Path(root)
+    if any((root / name).exists() or (root / name).is_symlink()
+           for name in ("STOP", "P1_BOUNDARY_CLAIM")):
+        return False
     budget, _ = resource_pool.read_budget(root)
     claims = resource_pool._directory(root)
     count = 0
@@ -214,7 +218,7 @@ def verified_capacity_refusal(a, case, row):
     if row.get("status") != "controller_unsealed" or row.get("child_returncode") != 2:
         return None
     from benchmarks.expanded.calibration_execution import load_plan
-    from benchmarks.expanded.p1_synthetic_readback import prelaunch_refusal
+    from benchmarks.expanded.p1_synthetic_readback import prelaunch_refusal, validate_batch
     from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
     result = Path(row["evidence_root"])
     if (result / "summary.json").exists() or (result / "summary.json").is_symlink():
@@ -228,6 +232,15 @@ def verified_capacity_refusal(a, case, row):
     receipt = records[0]
     if receipt.get("result", {}).get("error") != "parallel_capacity_unavailable":
         return None
+    if a.calibration_plan is None:
+        if not getattr(a, "original_admission_wait_seconds", 0) or receipt.get("calibration") is not None:
+            raise ValueError("noncanonical original-cohort refusal")
+        data = Path(DEFAULT_DATA)
+        runner.verify_pins(data, runner.DEFAULT_FROZEN, runner.DEFAULT_TIMER)
+        known, _, frozen_hash = runner.load_case_hashes(data, runner.DEFAULT_FROZEN)
+        if case not in known or validate_batch(result, a.commit, a.image, known, frozen_hash) != records:
+            raise ValueError("original-cohort refusal roster differs")
+        return prelaunch_refusal(result, receipt, a.commit, a.image, data, known[case])
     plan = load_plan(a.calibration_plan, a.calibration_plan_sha256, Path(DEFAULT_DATA), [case])
     entry = plan["cases"][case]
     binding = {"plan_sha256": a.calibration_plan_sha256, **entry}
@@ -243,7 +256,7 @@ def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capaci
                                refusal=verified_capacity_refusal, sleep=time.sleep,
                                monotonic=time.monotonic):
     """Wait for an advisory gap; never reuse a consumed grant or retry a real arm."""
-    deadline = monotonic() + a.admission_wait_seconds
+    deadline = monotonic() + (a.admission_wait_seconds or getattr(a, "original_admission_wait_seconds", 0))
     history = []
     attempt = 0
     while True:
@@ -283,9 +296,7 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                 if exc.errno in (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EIO):
                     row["status"] = "controller_storage_error"
             return row
-    if stop_on_failure:
-        if slots != 1:
-            raise ValueError("stop-on-failure requires one producer")
+    if stop_on_failure and slots == 1:
         stopped = False
         draining = False
         for case in cases:
@@ -330,16 +341,19 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                 index = pending.pop(future)
                 row = future.result()
                 ready[index] = row
-                if row["status"] in ("controller_storage_error", "controller_unsealed",
-                                     "global_preflight_refused"):
+                if (stop_on_failure and row.get("returncode", 0) != 0
+                        or row.get("status") in ("controller_storage_error", "controller_unsealed",
+                                                 "global_preflight_refused")):
                     stopped = True
             refill()
             while emit_index in ready:
                 yield ready.pop(emit_index)
                 emit_index += 1
         for index in range(next_index, len(cases)):
-            yield {"case": cases[index], "status": ("not_launched_after_infrastructure_error"
-                   if stopped else "not_launched_after_local_drain"), "returncode": 2}
+            reason = ("not_launched_after_failure" if stop_on_failure
+                      else "not_launched_after_infrastructure_error")
+            yield {"case": cases[index], "status": (reason if stopped
+                   else "not_launched_after_local_drain"), "returncode": 2}
 
 
 def main(argv=None):
@@ -367,6 +381,8 @@ def main(argv=None):
     p.add_argument("--calibration-rival", default=None)
     p.add_argument("--admission-wait-seconds", type=int, default=0,
                    help="calibration-only bounded capacity waiting and exact no-spawn retries")
+    p.add_argument("--original-admission-wait-seconds", type=int, default=0,
+                   help="bounded capacity wait and proven no-spawn retries on original synthetic cases")
     a = p.parse_args(argv)
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", a.owner):
         p.error("safe owner identity required")
@@ -386,6 +402,16 @@ def main(argv=None):
     if (not 0 <= a.admission_wait_seconds <= 86400
             or (a.admission_wait_seconds and (a.calibration_plan is None or not a.armed))):
         p.error("bounded admission waiting requires an armed calibration request")
+    if not 0 <= a.original_admission_wait_seconds <= 86400:
+        p.error("original admission wait must be bounded")
+    if a.original_admission_wait_seconds:
+        if (not a.armed or a.calibration_plan is not None or a.admission_wait_seconds
+                or a.priority != 1 or a.calibration_rival is not None):
+            p.error("original admission waiting requires armed P1 original synthetic request")
+        runner.verify_pins(Path(runner.DEFAULT_DATA), runner.DEFAULT_FROZEN, runner.DEFAULT_TIMER)
+        known, _, _ = runner.load_case_hashes(Path(runner.DEFAULT_DATA), runner.DEFAULT_FROZEN)
+        if not set(cases) <= set(known):
+            p.error("original admission waiting requires canonical synthetic cases")
     a.parallel_priority = a.priority
     contract = runner.parallel_contract(a)
     budget, _ = resource_pool.read_budget(a.lease_root)
@@ -412,13 +438,14 @@ def main(argv=None):
         "runner_sha256": a.runner_sha256, "receipt_sha256": a.receipt_sha256,
         "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
         "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
-        "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256})
+        "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
+        "original_admission_wait_seconds": a.original_admission_wait_seconds})
     rows = []
     # Every worker gets independent grants and directories. Exact shared-pool
     # admission remains authoritative even if an unrelated core producer races.
     def worker(case):
         return (run_calibration_with_retry(a, case, contract)
-                if a.admission_wait_seconds else run_one(a, case, contract))
+                if a.admission_wait_seconds or a.original_admission_wait_seconds else run_one(a, case, contract))
     # A second calibration campaign competes for existing slots, not more
     # hardware. Only one waiting producer per retry-enabled campaign.
     slots = 1 if a.admission_wait_seconds else (a.slots or budget.core_slots)
@@ -426,7 +453,7 @@ def main(argv=None):
     # It never modifies global admission, existing grants, containers or receipts.
     def drain():
         return (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink()
-    for row in run_many(cases, slots, worker, stop_on_failure=bool(a.admission_wait_seconds),
+    for row in run_many(cases, slots, worker, stop_on_failure=bool(a.admission_wait_seconds or a.original_admission_wait_seconds),
                         drain=drain):
         rows.append(row)
         print(json.dumps(row, sort_keys=True), flush=True)

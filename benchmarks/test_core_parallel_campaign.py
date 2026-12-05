@@ -264,3 +264,45 @@ class CampaignTests(unittest.TestCase):
                 self.assertIsNone(campaign.verified_capacity_refusal(args,"x",dict(row,status="controller_terminal")))
                 (root/"summary.json").write_text("{}")
                 self.assertIsNone(campaign.verified_capacity_refusal(args,"x",row))
+
+    def test_original_retry_validates_frozen_canonical_identity(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            receipt = {"case_id":"x","result":{"error":"parallel_capacity_unavailable"}}
+            (root/"results.jsonl").write_text(json.dumps(receipt)+"\n")
+            args = SimpleNamespace(calibration_plan=None,original_admission_wait_seconds=30,
+                                   commit="c"*40,image="d"*64)
+            row = {"status":"controller_unsealed","child_returncode":2,"evidence_root":str(root)}
+            with patch.object(campaign.runner,"verify_pins") as pins, \
+                 patch.object(campaign.runner,"load_case_hashes",return_value=({"x":{"read":"a"*64}},{},"frozen")), \
+                 patch("benchmarks.expanded.p1_synthetic_readback.validate_batch",return_value=[receipt]), \
+                 patch("benchmarks.expanded.p1_synthetic_readback.prelaunch_refusal",return_value={"proof":"original"}) as verify:
+                self.assertEqual(campaign.verified_capacity_refusal(args,"x",row),{"proof":"original"})
+                pins.assert_called_once()
+                verify.assert_called_once()
+                self.assertIsNone(campaign.verified_capacity_refusal(args,"x",dict(row,child_returncode=1)))
+                args.original_admission_wait_seconds=0
+                with self.assertRaisesRegex(ValueError,"noncanonical"):
+                    campaign.verified_capacity_refusal(args,"x",row)
+
+    def test_parallel_waiting_producers_stop_after_failure_without_cancelling_peer(self):
+        started=threading.Barrier(2,timeout=3)
+        released=threading.Event()
+        def worker(case):
+            started.wait()
+            if case=="a":
+                return {"case":case,"status":"admission_wait_expired","returncode":2}
+            if not released.wait(3):
+                raise RuntimeError("peer cancelled")
+            return {"case":case,"status":"controller_terminal","returncode":0}
+        rows=campaign.run_many(["a","b","c"],2,worker,stop_on_failure=True)
+        self.assertEqual(next(rows)["status"],"admission_wait_expired")
+        released.set()
+        self.assertEqual([r["status"] for r in rows],["controller_terminal","not_launched_after_failure"])
+
+    def test_original_wait_respects_maintenance_barrier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"P1_BOUNDARY_CLAIM").write_text("hold")
+            self.assertFalse(campaign.capacity_hint(root))

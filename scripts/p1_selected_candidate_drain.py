@@ -17,6 +17,7 @@ sys.path[:0]=[str(BASE),str(BASE/"benchmarks")]
 from scripts import p1_selected_queue as q  # noqa: E402
 from scripts import p1_selected_candidate_switch as switch  # noqa: E402
 from scripts import p1_selected_lane_observer as observer  # noqa: E402
+from benchmarks.expanded import p1_bounded_pilot_runner as runner  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool,lease  # noqa: E402
 from benchmarks.fail_closed_guard.errors import GuardExceeded  # noqa: E402
 
@@ -66,6 +67,17 @@ def validate(prior,new,contract):
             and not set(old)&set(future)
             and not {x[0] for x in old.values()} & {x[0] for x in future.values()},
             "rival lane changed or candidate lane overlap")
+    unchanged={k:v for k,v in prior.items() if k not in
+               ("candidate_source","candidate_image","original_batches","calibration_readbacks","lanes")}
+    require({k:v for k,v in new.items() if k not in
+               ("candidate_source","candidate_image","original_batches","calibration_readbacks","lanes")}==unchanged
+            and new["original_batches"]==[],"successor spec changed unrelated fields")
+    expected_reports=[]
+    for row in prior["calibration_readbacks"]:
+        report=q.pinned(row["path"],row["sha256"])
+        if report["tool"]!="ivanka":
+            expected_reports.append(row)
+    require(new["calibration_readbacks"]==expected_reports,"retained rival reports differ")
     expected_original=set(inv["original_candidate_cases"])
     expected_replacement={r["case"] for r in inv["replacement_candidate_cases"]}
     seen={"original":set(),"replacement":set()}
@@ -153,6 +165,16 @@ def main():
             "new_owners":sorted(future),"new_image":contract["image"],
             "new_source":contract["source"]}
     print(json.dumps(record,sort_keys=True),flush=True)
+    # Independently re-inspect the local immutable image before touching
+    # prior lanes. A valid historical COPY receipt is not proof it still exists.
+    portable=q.pinned(a.portable_plan,a.portable_plan_sha256)
+    row=next(x for x in portable["candidates"] if x["source_commit"]==contract["source"])
+    env=runner.pinned_podman_env()
+    runner.verify_image_contract(contract["image"],contract["source"],env=env,
+                                 image_manifest=runner.portable_image_contract(row))
+    layer=runner.verify_image_layer_contract(contract["image"],env=env,
+           graphroot=runner.SHARED_PX_BOUNDARY["graphroot"],expected_sha=row["portable_binary_sha256"])
+    require(layer["verified"],"live successor image layer not verified")
     if not a.armed:return 0
     require(a.out.is_absolute() and a.out.resolve()==a.out and not a.out.exists(),
             "fresh drain evidence root required")

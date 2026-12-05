@@ -53,3 +53,43 @@ class VersionPublicationTests(unittest.TestCase):
         self.assertNotEqual(a["identity"],b["identity"])
         self.assertEqual(a["container_image_id"],b["container_image_id"])
         v.validate([a,b])
+
+    def test_exact_replay_cache_content_and_scope(self):
+        from unittest.mock import patch
+        from benchmarks import reference_panel as panel
+        from benchmarks.assembler_bench.alignment_replay import exact_alignment_replay_cache
+        seqs=["ACGTT","GGAAA"]
+        refs=[("ref","ACGT")]
+        expected=panel.best_panel_alignment(seqs,refs)
+        with patch.object(panel,"best_panel_alignment",wraps=panel.best_panel_alignment) as exact:
+            with exact_alignment_replay_cache() as stats:
+                a=panel.best_panel_alignment(seqs,refs)
+                a["score"]=-100
+                self.assertEqual(panel.best_panel_alignment(list(seqs),tuple(refs)),expected)
+                self.assertEqual(exact.call_count,1)
+                panel.best_panel_alignment(seqs,[("ref","ACGA")])
+                panel.best_panel_alignment(list(reversed(seqs)),refs)
+                self.assertEqual(exact.call_count,3)
+                self.assertEqual(stats().hits,1)
+            self.assertEqual(panel.best_panel_alignment(seqs,refs),expected)
+            self.assertEqual(exact.call_count,4)
+
+    def test_unpublished_request_first(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            ready=root/"ready"
+            ready.mkdir()
+            ids=[]
+            for i in range(2):
+                p=root/f"spec{i}.json"
+                p.write_text(json.dumps({"schema":"ivanka.p1.selected-readback.v1","i":i}))
+                ids.append(v.register("selected",p,v.digest(p.read_bytes()),registry=root))
+            (ready/(ids[0]+".json")).write_text("[]")
+            calls=[]
+            def read(req,spec):
+                calls.append(spec["i"])
+                return []
+            with patch.object(v,"selected_versions",side_effect=read):
+                v.collect(root)
+            self.assertEqual(calls,[1,0])

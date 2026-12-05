@@ -22,7 +22,11 @@ Selected readback and overlay campaign registration are automatic in the
 current CLI. `--preferred` identifies an established measured image eligible
 for automatic selection; experimental overlays never become defaults.
 The collector re-verifies terminal evidence, preserves prior observations,
-logs failures independently, and writes atomically. The existing signed
+logs failures independently, and writes atomically. New requests without a
+ready record precede rescans. A bounded, in-memory alignment replay cache
+keys only the exact ordered DNA strings and reference panel; it does not
+cache evidence verification, file hashes, terminal acceptance, or metrics
+from a receipt. Each sweep discards the cache. The existing signed
 data-branch transaction includes the verified inventory before signing.
 Repeated observations retain their own receipt digests; the first verified
 observation is the comparison value, other attempts remain evidence.

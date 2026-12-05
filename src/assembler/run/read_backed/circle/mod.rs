@@ -1,5 +1,12 @@
 mod breakpoint;
 mod overlap;
+pub(super) fn repair_redundant(
+    sequence: &[u8],
+    depth: &[u32],
+    reads: &Reads,
+) -> Option<(Vec<u8>, Vec<u32>)> {
+    overlap::repair_redundant(sequence, depth, reads)
+}
 mod rotate;
 mod seam;
 mod support;

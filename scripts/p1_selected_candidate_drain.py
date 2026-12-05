@@ -94,15 +94,21 @@ def validate(prior,new,contract):
     return old,future
 
 
-def mark(path,record):
+def marker_compatible(path,record):
     if path.exists() or path.is_symlink():
         require(path.is_file() and not path.is_symlink(),"invalid drain marker")
-        # An existing operator drain remains authoritative. Never overwrite it.
+        require(json.loads(path.read_bytes())==record,
+                "drain marker owned by a different transition")
+
+
+def mark(path,record):
+    marker_compatible(path,record)
+    if path.exists():
         return
     try:
         resource_pool._create(path,record)
     except FileExistsError:
-        require(path.is_file() and not path.is_symlink(),"invalid concurrent drain marker")
+        marker_compatible(path,record)
 
 
 def drain_lane(root,doc,pin,record):
@@ -178,6 +184,18 @@ def main():
     if not a.armed:return 0
     require(a.out.is_absolute() and a.out.resolve()==a.out and not a.out.exists(),
             "fresh drain evidence root required")
+    # Refuse a competing operator's drain before mutating either lane.
+    for root,doc,pin in old.values():
+        require(root.is_dir() and root.resolve()==root,"old lane missing")
+        marker_compatible(root/"DRAIN",record)
+        for i in range(len(doc["batches"])):
+            batch=root/f"batch-{i:04d}"
+            if batch.is_dir() and not (root/f"receipt-{i:04d}.json").exists():
+                marker_compatible(batch/"DRAIN",record)
+    transition=a.prior_spec.parent/"candidate-successor.json"
+    require(not transition.exists() and not transition.is_symlink(),
+            "prior spec already has a successor reservation")
+    resource_pool._create(transition,record)
     a.out.mkdir(mode=0o700)
     resource_pool._create(a.out/"requested.json",record)
     deadline=time.monotonic()+a.wait_seconds

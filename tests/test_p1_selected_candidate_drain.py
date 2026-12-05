@@ -24,6 +24,15 @@ class DrainTests(unittest.TestCase):
             d.drain_lane(r,doc,pin,{"owner":"transition"})
             self.assertTrue((r/"batch-0002/DRAIN").is_file())
 
+    def test_competing_marker_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"DRAIN"
+            d.mark(p,{"owner":"first"})
+            d.mark(p,{"owner":"first"})
+            with self.assertRaisesRegex(ValueError,"different transition"):
+                d.mark(p,{"owner":"second"})
+            self.assertEqual(json.loads(p.read_text()),{"owner":"first"})
+
     def test_exact_owner_and_live_claim_prevent_ready(self):
         with tempfile.TemporaryDirectory() as tmp:
             r=Path(tmp);root=r/"lane";root.mkdir()

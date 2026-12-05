@@ -1,0 +1,44 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from scripts import p1_selected_lane_observer as o
+
+
+class ObserverTests(unittest.TestCase):
+    def doc(self):
+        return {"owner":"lane","batches":[{"cases":["a","b"]}]}
+
+    def test_plan_without_execution_is_not_running(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"queue"
+            result=o.lane_status(self.doc(),p,"pin",[],{},10,{"status":"clear"})
+            self.assertEqual(result["status"],"not_launched")
+            self.assertEqual(result["sealed_arms"],0)
+
+    def test_failed_service_is_blocked(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"test-queue"
+            (p.parent/"test-service-terminal").write_text("1\n")
+            result=o.lane_status(self.doc(),p,"pin",[],{},10,{"status":"clear"})
+            self.assertEqual(result["status"],"blocked")
+            self.assertIn("lane_blocked",result["warnings"])
+
+    def test_only_live_matching_claim_counts(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"queue"
+            claims=[{"owner":"lane-0000-a","controller_live":True},
+                    {"owner":"lane-0000-b","controller_live":False},
+                    {"owner":"other-0000-a","controller_live":True}]
+            result=o.lane_status(self.doc(),p,"pin",claims,{},10,{"status":"clear"})
+            self.assertEqual(result["live_claims"],["lane-0000-a"])
+            self.assertEqual(result["status"],"executing")
+
+    def test_receipt_hash_drift_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"queue";p.mkdir()
+            (p/"lane.json").write_text(json.dumps({"schema":o.queue.SCHEMA,
+                "plan_sha256":"pin","owner":"lane","qualification_claim":False}))
+            (p/"receipt-0000.json").write_text("{}")
+            with self.assertRaises(FileNotFoundError):
+                o.lane_status(self.doc(),p,"pin",[],{},10,{"status":"clear"})

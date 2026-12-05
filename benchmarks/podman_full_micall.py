@@ -35,9 +35,9 @@ IVA_BASELINE_CACHE = Path(os.environ.get("IVANKA_IVA_BASELINE_CACHE", "/workspac
 IVA_IMAGE = os.environ.get("IVANKA_IVA_IMAGE", "localhost/ivanka-micall-iva:base")
 IVANKA_IMAGE = os.environ.get("IVANKA_IVANKA_IMAGE", "localhost/ivanka-micall-ivanka:seeded")
 try:
-    from benchmarks.retention_policy import UNSTITCHED_SCORING
+    from benchmarks.retention_policy import UNSTITCHED_SCORING, RAW_ASSEMBLY_FILES
 except ImportError:
-    from retention_policy import UNSTITCHED_SCORING
+    from retention_policy import UNSTITCHED_SCORING, RAW_ASSEMBLY_FILES
 
 OUTPUT_NAMES = ("conseq.csv", "conseq_all.csv", "contigs.csv", "unstitched_contigs.csv",
                 "stitched_contigs.csv", "genome_coverage.csv", "genome_concordance.csv",
@@ -232,6 +232,10 @@ def score_outputs(folder, reference):
                         if coverage >= 10: unique_ge_10.add(coordinate)
                         if coverage >= 100: unique_ge_100.add(coordinate)
         result[basename]={"exists":True,"rows":rowcount,"sha256":sha(file)}
+    for basename in RAW_ASSEMBLY_FILES:
+        path=next((p for p in (folder/basename,folder/"scratch"/basename) if p.is_file()),None)
+        if path is not None:
+            result[basename]={"exists":True,"sha256":sha(path)}
     return {"best_hxb2_final_max_conseq_score": max(scores,default=None),
             "num_final_max_conseqs":len(lengths),
             "final_max_conseq_lengths":sorted(lengths,reverse=True),

@@ -90,3 +90,16 @@ class UnstitchedTests(unittest.TestCase):
         best={("1-HIV-a",1):(70,(70,0,0,0)),("2-HIV-a",1):(70,(70,0,0,0))}
         self.assertEqual(m.stage_calls(best,set(),100),{})
         self.assertEqual(m.stage_calls(best,set(),1),{1:1})
+
+    def test_raw_assembly_preserved_independently(self):
+        from benchmarks.retention_policy import RAW_ASSEMBLY_FILES
+        with TemporaryDirectory() as t:
+            root=Path(t).resolve(); scratch=root/"scratch";scratch.mkdir()
+            name,=RAW_ASSEMBLY_FILES
+            (scratch/name).write_bytes(b">a\nACGT\n")
+            (scratch/"combined_contigs.fasta").write_bytes(b">a\nACGT\n>b\nTTTT\n")
+            source={"image":"a"*64}
+            seal,_=seal_terminal_evidence(root,{"metrics":{"outputs":{name:{"sha256":hashlib.sha256(b">a\nACGT\n").hexdigest()}}}},source)
+            terminal_retire(root,evidence_path=seal,source_hashes=source,container_dead=True,compress_tables=False)
+            self.assertEqual((root/name).read_bytes(),b">a\nACGT\n")
+            self.assertFalse((root/"combined_contigs.fasta").exists())

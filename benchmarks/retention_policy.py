@@ -30,7 +30,10 @@ remap_conseq.csv
 """.split())
 # MiCall may emit distinct collated and scratch versions. Do not overwrite
 # either scientific version. This expansion is bounded by TABLES.
-SCIENTIFIC = TABLES | frozenset("scratch_" + n for n in TABLES)
+# MiCall copies the assembler FASTA here before appending merged reads.
+# Retain it independently from the combined unstitched contig CSV.
+RAW_ASSEMBLY_FILES = frozenset(("unstitched_contigs.fasta",))
+SCIENTIFIC = TABLES | RAW_ASSEMBLY_FILES | frozenset("scratch_" + n for n in TABLES | RAW_ASSEMBLY_FILES)
 
 # Exact names produced/consumed by benchmark controllers and historical
 # receipt readers; no arbitrary JSON/log suffixes or complete directories.

@@ -14,8 +14,9 @@ inputs qualify (48 related HIV mixtures, 64 unrelated viral mixtures).
 Of 1,552 located successful baseline/archived measurements:
 all have combined `unstitched_contigs.csv`; only 16, from an archived SAVAGE
 de novo image, have the full seven unstitched scoring reports. One original
-Unicycler observation lacked a usable image binding. Original assembler
-FASTA was not found in these 1,552 directories. Combined unstitched contigs
+Unicycler observation lacked a usable image binding. Only the 16 archived SAVAGE de novo directories contain the original
+assembler FASTA (MiCall copies it to `unstitched_contigs.fasta`); none
+of the 1,552 has the native `assembly_*/contigs.fasta` layout. Combined unstitched contigs
 are **not** necessarily pure assembler output (MiCall also appends merged
 read contigs).
 
@@ -55,7 +56,7 @@ from ambiguous multiple placements or relax the threshold opportunistically.
 
 ## Retention and adoption
 
-The exact allowlist now includes seven small scientific table types plus
+The exact allowlist now includes seven scientific table types and the pure assembler FASTA, plus
 their existing lossless storage/collated/scratch variants. Retain them
 in new successful terminal seals for synthetic, PX and development arms.
 Do not retain read-level SAM/FASTQ/aligned tables. Preserve previous original

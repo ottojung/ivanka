@@ -43,7 +43,7 @@ class DrainClaimTests(unittest.TestCase):
         for pin,now,state in ((self.pin,199,"absent"),(self.pin,201,"live"),
                               (self.pin,201,"unknown_identity"),("0"*64,201,"absent")):
             with self.assertRaises(ValueError):
-                d.recover(self.root,pin,now=now,state=lambda _:state)
+                d.recover(self.root,pin,now=now,state=lambda _, state=state:state)
             self.assertTrue(self.path.exists())
         (self.root/"STOP").write_text("foreign")
         with self.assertRaisesRegex(ValueError,"STOP present"):

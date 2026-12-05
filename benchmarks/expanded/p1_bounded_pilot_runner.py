@@ -310,9 +310,14 @@ GUARD_DIAGNOSTIC_AMENDMENT = "7623b9add869b3d28d9515e9f2743a6ad5710b9d"
 GUARD_EXITED_MEMBER_AMENDMENT = "cdd8f75db3729b3f11015c9b899c274f23604935"
 # Prospective same-task RSS reread source amendment; no deployed guard claim.
 GUARD_RSS_REREAD_AMENDMENT = "a04058bf7708312335168c2d83869fe888a06713"
+# Exact prospective acquisition-frontier source amendment; a new live
+# deployment must separately attest the executing checkout and idle cutover.
+GUARD_ACQUISITION_FRONTIER_AMENDMENT = "b21ea39773c441f5b712d95e62b477ee3ab0838b"
 REVIEWED_GUARD_DIGESTS = {
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "54082fb9c79d9993f50a92d09078883df37cccd6dc0eabd3945144141d26271b"),
+    "lease": ("fail_closed_guard/lease.py", "82460a1f5aeed2dd5bcabf3c97e844c727b8806745e64ce488614322d46970e5"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "a35a5f4fec6ada1c30295f7c196e565f3134b3a7eb86bf687930c0e314110894"),
+                     "b4f9cdd9003bd529d0a45f6473063953f3475e33150a0153949df741a1bbb0f4"),
     "build": ("fail_closed_guard/build.py",
                      "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "errors": ("fail_closed_guard/errors.py",
@@ -326,7 +331,7 @@ REVIEWED_GUARD_DIGESTS = {
     "watch": ("fail_closed_guard/watch.py",
               "edd49ec33ae55401860a2114f145dd1f24b510a96cce169d06ba90567dd4ec97"),
     "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
-                          "bc738ca590bc4d703a2440a6626570132dff9f8f05b1ea602685ec2683d34510"),
+                          "bf6547a2ea73cfe72f981f0fe324b1968b0085607337c1de6c21efd899b759ea"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
                 "59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",
@@ -370,6 +375,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
     return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
             "rss_reread_amendment": GUARD_RSS_REREAD_AMENDMENT,
+            "acquisition_frontier_amendment": GUARD_ACQUISITION_FRONTIER_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}
 

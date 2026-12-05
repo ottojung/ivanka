@@ -16,6 +16,9 @@ class CoreParallelEntrypointTests(unittest.TestCase):
         self.assertEqual(proof["head"], runner.PARALLEL_GUARD_HEAD)
         self.assertEqual(proof["diagnostic_amendment"], runner.GUARD_DIAGNOSTIC_AMENDMENT)
         self.assertEqual(proof["rss_reread_amendment"], runner.GUARD_RSS_REREAD_AMENDMENT)
+        self.assertEqual(proof["acquisition_frontier_amendment"], runner.GUARD_ACQUISITION_FRONTIER_AMENDMENT)
+        for name in ("watchdog", "watchdog_contract", "lease", "watchdog_frontier"):
+            self.assertEqual(proof["digests"][name], runner.REVIEWED_GUARD_DIGESTS[name][1])
         self.assertEqual(proof["digests"]["proc"], runner.REVIEWED_GUARD_DIGESTS["proc"][1])
         self.assertFalse(proof["deployed"])
         self.assertEqual(proof["digests"]["fail_closed_guard/resource_pool.py"],

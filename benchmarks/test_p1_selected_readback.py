@@ -29,6 +29,18 @@ class SelectedReadbackTests(unittest.TestCase):
         self.assertEqual(out["arm_counts"]["iva"],{"observed":2,"pending":0})
         self.assertEqual(out["arm_counts"]["ivanka"],{"observed":0,"pending":2})
 
+    def test_missing_evidence_requires_wholly_absent_nonlink_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            entry={"evidence_root":str(root/"missing")}
+            self.assertTrue(r.missing_existing_folder(entry))
+            (root/"missing").mkdir()
+            self.assertFalse(r.missing_existing_folder(entry))
+            (root/"link").symlink_to(root/"not-there")
+            self.assertFalse(r.missing_existing_folder({"evidence_root":str(root/"link")}))
+            self.assertFalse(r.missing_existing_folder({"evidence_root":str(root/"link"/"child")}))
+            self.assertFalse(r.missing_existing_folder({"evidence_root":"relative"}))
+
     def test_duplicate_measurement_refused(self):
         arms={}
         r.add(arms,("a","iva"),{"status":"failed"},{})

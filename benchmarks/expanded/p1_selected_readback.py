@@ -199,7 +199,13 @@ def progress(inv, rows, resources=None):
             "sample_progress":original.sample_progress(compared,resources)}
 
 
-def collect(spec, *, include_partial=False):
+def missing_existing_folder(entry):
+    """Only wholly absent evidence qualifies; links or partial records do not."""
+    folder=Path(entry["evidence_root"])
+    return folder.is_absolute() and folder.resolve()==folder and not folder.exists() and not folder.is_symlink()
+
+
+def collect(spec, *, include_partial=False, report_missing_existing=False):
     require(spec["schema"]==SCHEMA and spec["qualification_claim"] is False,
             "invalid selected readback request")
     inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
@@ -219,9 +225,19 @@ def collect(spec, *, include_partial=False):
     for row in prior:
         if row["id"] in known:
             originals[row["id"]]=row
+    missing_existing=[]
     for entry in inv["replacement_rival_completed"]:
         choice=parents[entry["parent"]]
-        result,proof=existing_record(entry,choice,contracts[entry["tool"]])
+        contract=contracts[entry["tool"]]
+        require(all(entry[k]==choice[k] for k in ("case","candidate_sha256",
+                 "candidate_manifest_sha256","input_sha256","plan_sha256")),
+                "existing comparator input differs")
+        if report_missing_existing and missing_existing_folder(entry):
+            missing_existing.append({"parent":entry["parent"],"case":entry["case"],
+                "tool":entry["tool"],"evidence_root":entry["evidence_root"],
+                "case_sha256":entry["case_sha256"],"terminal_sha256":entry["terminal_sha256"]})
+            continue
+        result,proof=existing_record(entry,choice,contract)
         add(arms,(choice["parent"],entry["tool"]),result,proof)
     for item in spec["calibration_readbacks"]:
         report=queue.pinned(item["path"],item["sha256"])
@@ -261,6 +277,7 @@ def collect(spec, *, include_partial=False):
     rows=build_rows(inv,originals,arms,frozen)
     report=progress(inv,rows,load(Path(original.DEFAULT_RESOURCES)))
     report["unsealed_batch_snapshots"]=partial
+    report["missing_existing_evidence"]=missing_existing
     return rows,report
 
 
@@ -271,9 +288,11 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--include-partial",action="store_true",
                    help="Include individually verified terminal runs in an unsealed batch")
+    p.add_argument("--report-missing-existing",action="store_true",
+                   help="Progress only: report wholly absent historical evidence as pending; never infer a result")
     a=p.parse_args()
     spec=queue.pinned(a.spec,a.spec_sha256)
-    rows,report=collect(spec,include_partial=a.include_partial)
+    rows,report=collect(spec,include_partial=a.include_partial,report_missing_existing=a.report_missing_existing)
     a.out.mkdir(mode=0o700)
     (a.out/"matrix.jsonl").write_text("".join(json.dumps(r,sort_keys=True)+"\n" for r in rows))
     (a.out/"summary.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")

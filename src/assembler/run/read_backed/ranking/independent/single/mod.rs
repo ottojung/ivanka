@@ -1,10 +1,10 @@
 //! Estimate disjoint component abundance using uniquely assignable individual mates.
 use super::{choice, placement::Index, Entry, Reads, Statistics, K};
 use std::collections::HashSet;
+mod classify;
 mod counts;
 mod select;
 mod threshold;
-use counts::single_counts;
 pub(super) use select::{choose, emit};
 
 fn disjoint(a: &[u8], b: &[u8]) -> bool {
@@ -33,12 +33,11 @@ fn supplement(
     }
     let placed = masks.iter().filter(|&&m| m != 0).count();
     let exact = masks.iter().filter(|&&m| m == 1 << i).count();
-    if placed * 3 < masks.len() * 2 || exact < 100 || exact * 10 < placed {
+    if exact < 100 || exact * 10 < placed {
         return None;
     }
-    let counts = single_counts(&Index::new(sequence), &Index::new(&contigs[i]), reads);
+    let counts = classify::classify(sequence, &contigs[i], reads, masks.len(), placed, exact, i);
     let assigned = counts[1] + counts[2];
-    eprintln!("IVANKA_SINGLE_MATE component={i} complete={exact}/{placed} single={counts:?}");
     (assigned * 3 >= masks.len() * 2
         && counts[3] * 100 <= masks.len()
         && threshold::near_boundary(counts[2], assigned))

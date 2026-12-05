@@ -82,8 +82,8 @@ weighted differences for strict all-r dominance, without a new per-case
 floor. M=max(100,best observed covered C in the comparison roster).
 Zero UM is valid; missing UM remains unavailable. See Intent 021 and
 Antonina issue `pJp3feSMFUO2LCsvzbct45-rigid`.
-For P1, use unweighted covered C and strict all-r Psi against each original
-rival. No UM/M weighting. Require Ivanka >=90% of the best observed qualifying rival on each sample (combined covered C); no worst-rival or individual-truth floor. Every synthetic
+For P1, use unweighted hybrid alignment and strict all-r Psi against each original
+rival. No UM/M weighting. Require Ivanka >=90% of the best observed qualifying rival on each sample (combined hybrid score); no worst-rival or individual-truth floor. Every synthetic
 case requires ONE of the original seven or ten PX assemblers (17 total,
 excluding remap) to witness >=90% reconstructed length and >=50% nucleotide
 similarity for every generating truth separately, including both in mixtures.
@@ -92,6 +92,14 @@ This replaces the >=9000 admission rule. See Intent 021 and
 docs/bench/p1-unweighted-admission-20261203.md. Preserve parent data and
 results; new calibration candidates require new guarded execution evidence.
 MiCall, provenance, abundance and reference blindness stay frozen.
+Founder correction, December 5: for synthetic inputs with multiple truths at
+nominal abundance >=15%, use exclusive raw assembler alignment, not final
+MiCall consensus or combined unstitched CSV. Both coverage axes use the
+same raw value. Physical and single-truth synthetic inputs retain final
+MiCall scores. Missing raw FASTA is unavailable, never zero or a final-score
+fallback. Do not launch benchmark reruns to recover deleted historical FASTAs
+without separate authorization. Admission and RAM remain unchanged. See
+[raw scoring](docs/bench/raw-multitruth-alignment-20261205.md).
 Founder correction, December 4 (Pacific time): the per-sample worst-RAM
 bound allows up to 105% of the worst rival; the 70% inverse-RAM efficiency
 floor and strict all-r RAM dominance remain unchanged.
@@ -197,12 +205,13 @@ descriptions of what the existing qualifying image already implements:
   one. It supplies honest read-derived intermediate evidence, including
   valid partial or empty FASTA. **MiCall with Ivanka integrated** must recover
   the most abundant identifiable viral haplotype. Do not add standalone
-  contig completeness, full-length reconstruction, or minority recall gates;
+  contig completeness, full-length reconstruction, or minority recall gates
+  beyond the specified multi-truth raw alignment metric;
   do not fabricate phase or corrupt original-pair evidence.
 - **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
-  005/006. P0 uses weighted covered alignment; P1 uses unweighted covered C.
-  P1 additionally requires the 90%-of-best-rival combined covered C floor. Both require strict all-r alignment and RAM dominance against each original
+  005/006. P0 uses weighted covered alignment; P1 uses unweighted hybrid alignment.
+  P1 additionally requires the 90%-of-best-rival combined hybrid score floor. Both require strict all-r alignment and RAM dominance against each original
   rival, and 70% inverse-RAM efficiency and 105%-of-worst-RAM bounds on
   complete RAM rows. Synthetic admission requires a single witness among 17 assemblers
   with >=90% reconstructed length and >=50% similarity for every truth.
@@ -430,10 +439,10 @@ temporary target, preserve evidence, and retire it on completion. Never
 introduce host-wide launch caps or a PX-specific incremental storage limit.
 
 
-Keep inputs, image lineage, measurements and scoring authentic. Raw assembler FASTA-to-truth scores
-are **diagnostics only**; the mandatory seven-way synthetic alignment gate
-must score MiCall's **final dominant result** after each assembler is
-integrated, not the assembler's most truth-like contig. The canonical
+Keep inputs, image lineage, measurements and scoring authentic. For synthetic inputs with multiple qualifying truths, the mandatory seven-way
+alignment gate uses **exclusive raw assembler FASTA-to-truth scores**.
+Physical and single-truth synthetic inputs use final MiCall output.
+Other standalone scores are diagnostic only. The canonical
 source-pinned Assembler Bench must also publish privacy-safe, useful
 side-by-side result reports on Ivanka GitHub Pages under `/bench/`.
 Only the newly required HXB2-derived synthetic-truth cohort can satisfy
@@ -443,9 +452,9 @@ random-genome tests.
 - **The biological goal belongs to MiCall as a whole:** with Ivanka
   integrated, the pipeline must recover the **most abundant identifiable
   haplotype** (or honestly report a predominant consensus with uncertain
-  phase). **Ivanka alone is not required to reconstruct any haplotype**,
-  complete or partial. Its FASTA can be empty or contain fragments;
-  minority-haplotype reconstruction is never an independent gate.
+  phase). **Ivanka has no independent qualitative completeness gate**. Its FASTA
+  can be empty or contain fragments; however, the multi-truth numerical
+  metric rewards distinct raw reconstructions of qualifying strains.
 - Never emit a directly contradicted recombinant as a known haplotype.
   Unknown pair phase does not establish a physical viral genome.
 - Original read-pair attribution and MiCall's downstream minority-allele
@@ -453,8 +462,8 @@ random-genome tests.
   with optional preservation of original *molecular evidence*.
 - A lower contig burden can be beneficial if the **MiCall final dominant
   result**, source-phase evidence, and required downstream outputs remain
-  defensible. Optimize end-to-end behavior, not standalone contig-to-truth
-  alignment, length, or apparently complete haplotype assembly.
+  defensible. Optimize the specified hybrid benchmark, not unrelated
+  standalone contig length or apparently complete haplotype assembly.
 - Follow [docs/testing-improvement-procedure.md](docs/testing-improvement-procedure.md)
   for historical procedures; Intent 021 governs the current numerical gates.
 - Never modify frozen originals or import controls from a different

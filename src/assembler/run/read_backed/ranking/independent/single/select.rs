@@ -17,13 +17,28 @@ pub(in super::super) fn choose(
     result
 }
 
-pub(in super::super) fn emit(output: &mut Vec<Entry>, contigs: &[Vec<u8>], additional: Vec<usize>) {
+pub(in super::super) fn emit(
+    output: &mut Vec<Entry>,
+    contigs: &[Vec<u8>],
+    additional: Vec<usize>,
+    reads: &Reads,
+    stats: &Statistics,
+) {
     for index in additional {
         let seq = &contigs[index];
         eprintln!(
             "IVANKA_INDEPENDENT_CONDITIONED_PAIR component={index} len={}",
             seq.len()
         );
+        if let Some(repaired) = super::super::super::super::output::repair_secondary(
+            index,
+            seq,
+            &stats.depth[index],
+            reads,
+        ) {
+            output.push(repaired);
+            continue;
+        }
         output.push((
             format!(">ivanka_{} len={}", index + 1, seq.len()),
             seq.clone(),

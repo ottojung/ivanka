@@ -47,5 +47,5 @@ pub(in super::super) fn append(
         &output[0].1,
         &masks,
     );
-    single::emit(output, contigs, additional);
+    single::emit(output, contigs, additional, reads, stats);
 }

@@ -451,60 +451,11 @@ function drawProvenance() {
     ["Diagnostic SHA256","diagnostic_sha256"]]) {
     if(r[key])fields.push([label,r[key]]);
   }
-  const inventory=r.micall_fork_provenance?.images||{};
-  const roster=new Map((r.roster||[]).map(item=>[item.id,item]));
-  const identities=state.imageIds?.identities||{};
-  const builds=state.imageIds?.builds||{};
-  // Identity-keyed lookup: a tool can carry different identities across runs,
-  // and several tools can share one image ID. The receipt SHA stays internal.
-  const resolveId=receipt=>{
-    const record=receipt&&identities[receipt];
-    return record?.status==="verified"?record.container_image_id:null;
-  };
-  const buildLinks=r.tools?.length?
-    '<section class="dedicated-builds"><h3>Assembler builds</h3>'+
-    '<div class="table-scroll provenance-scroll"><table class="dedicated-table"><thead><tr>'+
-    '<th>Assembler</th><th>Branch</th>'+
-    '<th>Commit</th><th>Container image ID</th></tr></thead><tbody>'+
-    r.tools.map(name=>{
-      const provenance=roster.get(name)?.provenance||{};
-      // Use the recorded source identity when no adapter commit is present.
-      const adapter=provenance.source_commit||provenance.adapter_commit;
-      const build=builds[name];
-      const item=inventory[name]||{
-        source_branch:provenance.source_branch,
-        source_commit:adapter,
-        source_url:provenance.source_url||(/^[a-f0-9]{40}$/.test(adapter||"")?
-          "https://github.com/ottojung/MiCall/tree/"+adapter:null),
-        image_sha256:provenance.image_sha256||r.images?.[name]
-      };
-      const branch=item.source_branch||(inventory[name]?
-        "Common source commit (not dedicated)":"—");
-      const commit=item.source_commit?
-        (item.source_url?'<a target="_blank" rel="noopener noreferrer" href="'+
-          esc(item.source_url)+'">'+esc(item.source_commit)+'</a>':
-          esc(item.source_commit)):"—";
-      const measured=(roster.get(name)?.cases||[]).length>0;
-      // A verified standalone build may precede cohort admission. Never
-      // replace an already measured image identity with a different build.
-      const buildReceipt=!measured&&build?.status==="build-only"&&
-        resolveId(build.image_sha256)===build.container_image_id?
-        build.image_sha256:null;
-      const receipt=item.image_sha256||buildReceipt;
-      const imageId=item.container_image_id||resolveId(receipt);
-      const marker=buildReceipt&&!measured&&receipt===buildReceipt?
-        ' <span class="build-only-note" title="Standalone build evidence; no measured cases in this cohort">build evidence</span>':"";
-      const tip=receipt?' title="Receipt identity (SHA256): '+esc(receipt)+'"':"";
-      return '<tr><th scope="row">'+toolLabelHtml(name)+marker+'</th>'+
-        '<td>'+esc(branch)+'</td><td>'+commit+
-        '</td><td class="code-hash"'+tip+'>'+
-        (esc(imageId)||"Not recorded")+(item.overlay?
-          '<br><small>Mounted binary: '+esc(item.artifact_sha256)+'</small>':"")+'</td></tr>';
-    }).join("")+'</tbody></table></div></section>':
-    '<p class="hint">Assembler build details unavailable.</p>';
+  const buildLinks=BenchVersionHistory.render(state.versions,state.selectedVersions,
+    state.baseRun,state.imageIds);
   el("provenanceContent").innerHTML='<div class="provenance-box"><dl>'+fields.map(([k,v])=>
     '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+
-    '</dl></div>'+buildLinks+BenchVersionHistory.render(state.versions,state.selectedVersions);
+    '</dl></div>'+buildLinks;
 }
 
 function drawSubjectControls() {

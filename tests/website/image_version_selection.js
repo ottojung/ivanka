@@ -134,3 +134,17 @@ assert.notDeepEqual(ce.subset.proof,proof);
 assert.equal(ce.subset.status,"does-not-dominate");
 assert.equal(mr.tool_progress.spades.finished,2); // execution != score availability
 console.log("EXACT_CERTIFICATE_BINDING_TESTS_OK");
+
+const rawRun=JSON.parse(JSON.stringify(mixed));
+rawRun.samples[0].family="hcv_hiv_15pct";
+const rawRegistry={revision:"hybrid_raw_multitruth_final_v1",base:{
+  ["H001:ivanka:"+image+":"+"a".repeat(64)]:{
+    alias:"H001",tool:"ivanka",image_sha256:image,covered_sha256:"a".repeat(64),score:9123}},versions:{}};
+const hybrid=V.project(rawRun,V.catalog(versions,rawRun),["ivanka","spades"],rawRegistry);
+assert.equal(hybrid.samples[0].score.ivanka,9123);
+assert.equal(hybrid.samples[0].diagnostics.ivanka.covered_alignment_score,9123);
+assert.equal(hybrid.samples[0].score.spades,null);
+assert.equal(hybrid.samples[0].diagnostics.spades.covered_alignment_score,undefined);
+assert.equal(hybrid.samples[1].score.ivanka,rawRun.samples[1].score.ivanka);
+assert.equal(hybrid.samples[0].alignment_basis,"raw_assembly");
+console.log("RAW_MAINLINE_PROJECTION_TESTS_OK");

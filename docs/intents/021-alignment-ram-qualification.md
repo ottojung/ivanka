@@ -156,3 +156,23 @@ new derivation separately. Missing mixture evidence is unavailable, not a
 MAX-only fallback or a zero. The separate admission witness, RAM, execution
 resource policy, reference blindness, and frozen MiCall remain unchanged.
 See [mixture evaluation](../bench/mixture-aware-alignment-20261205.md).
+
+**Founder correction, December 5, 2026 — raw multi-truth alignment (supersedes
+the mixture scoring rule above).** Synthetic cases with multiple qualifying
+truths (nominal abundance >=15%) use the single length-balanced exclusive
+raw assembler alignment score `raw_multitruth_exclusive_alignment_v1`.
+Assign distinct contigs only to a best-fitting truth, maximize the mean
+normalized Smith–Waterman score, and count missing truths as zero.
+Physical and single-qualifying-truth synthetic cases retain the existing
+covered final MiCall score. Both hybrid comparison axes use the same raw
+value for multi-truth inputs, since no covered/uncovered distinction exists
+before mapping. The unweighted P1 alignment floor and paired Ψ use that
+hybrid basis; weighted comparisons normalize the same underlying values.
+No missing FASTA silently becomes MAX, stitched, unstitched-combined or
+zero. Preserve runtime/RAM and execution outcome for successfully executed
+arms with missing raw evidence. Such missing alignment prevents full
+qualification. The nonassembly remap comparator has no multi-truth raw
+score. Historical final and mixture measurements are retained separately.
+Existing admission witnesses and resource/guard rules are unchanged.
+Do not launch benchmark reruns to recover deleted historical raw FASTAs
+until separately authorized. See [raw scoring](../bench/raw-multitruth-alignment-20261205.md).

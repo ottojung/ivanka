@@ -103,6 +103,19 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
                              "candidate_ram_missing": candidate_ram_missing})
         case_errors = []
         row_multi=multi
+        if row.get("alignment_revision")=="raw_multitruth_exclusive_alignment_v1":
+            from benchmarks.raw_multitruth_alignment import FAMILIES, REVISION
+            from benchmarks.weighted_alignment import covered_arm
+            truth_hashes=set()
+            for arm in values.values():
+                if execution_successful(arm):
+                    if arm.get("score_origin")!=REVISION:
+                        raise ValueError("mixed final and raw alignment scores")
+                    covered_arm(arm,"synthetic")
+                    if successful(arm):truth_hashes.add(arm["raw_alignment"]["truth_sha256"])
+            if row.get("family") not in FAMILIES or len(truth_hashes)>1:
+                raise ValueError("raw truth profile differs")
+            row_multi=False
         if row.get("alignment_revision")=="hxb2_count_mixture_jaccard_v1":
             from benchmarks.mixture_alignment import RELATED, REVISION
             from benchmarks.weighted_alignment import covered_arm

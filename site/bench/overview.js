@@ -28,7 +28,7 @@ const BenchOverview = (() => {
       (sorted[middle-1]+sorted[middle])/2;
   }
   function summary(run,diagnostics) {
-    const metric=run.cohort==="synthetic"&&run.alignment_revision==="hxb2_count_mixture_jaccard_v1"?"covered_alignment_score":run.weighted_alignment_revision?"weighted_covered_alignment_score":"score";
+    const metric=run.cohort==="synthetic"&&["hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(run.alignment_revision)?"covered_alignment_score":run.weighted_alignment_revision?"weighted_covered_alignment_score":"score";
     const aligned=BenchRanks.summary(run,diagnostics,metric,"higher")
       .find(x=>x.mean!==null);
     const timed=BenchRanks.summary(run,diagnostics,"seconds","lower")

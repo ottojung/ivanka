@@ -71,11 +71,27 @@ or qualification claim. No historical values are overwritten, no numeric
 raw-versus-final comparisons are used for qualification, and no changes to
 MiCall, assembler behavior, RAM or execution policy are made here.
 
-## Adoption
+## Mainline integration
 
-Implement the standalone scorer and regression tests now. PR #947 already
-adds future raw FASTA retention; production pinned runners still need safe
-transition. Once common-stage measurements exist, make this raw score the
-primary alignment basis for multi-truth synthetic rows only, retain stitched
-scores separately as downstream compatibility diagnostics, and rebuild all
-derived alignment comparisons from the consistent score revision.
+The canonical hybrid revision is `hybrid_raw_multitruth_final_v1`. Original
+terminal/MAX receipt scores and the previous mixture registry remain
+historical evidence. Private P1 readback derives raw scores after verification
+and writes a separate raw-alignment matrix; both original and selected
+qualification/progress use the new basis by default. Historical receipt
+collection is explicitly identified and never claims the new qualification.
+Missing raw evidence is alignment_unavailable (successful execution and RAM
+remain recorded). The synthetic floor remains the unweighted combined
+90% floor; no new per-truth floor. Existing admission witnesses remain
+unchanged. The separate nonassembly remap comparator has no multi-truth
+raw alignment, and unrelated targets are included under the new raw policy.
+
+The signed data branch carries an independent raw registry and canonical
+view; exact pair vectors and all-r certificates are rebuilt for available
+same-input measurements. The browser uses this view before the older
+mixture view. Both hybrid axes use the same raw score on multi-truth
+rows; the final coverage threshold applies only to other rows.
+Existing physical weights and the optional weighted hybrid view retain
+their fixed-rival weight semantics. Original final output evidence remains
+intact, and old all-r certificates cannot certify new raw scores.
+PR #947 adds raw and pre-stitch retention for new mainline runs. Never
+change a running campaign's pinned source or force a rerun.

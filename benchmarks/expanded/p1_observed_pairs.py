@@ -55,11 +55,12 @@ def observed_pairs(rows, competitors, resources=None):
             if complete_ram(candidate,rivals,competitors):
                 for tool,rival in rivals.items():
                     deltas[tool]["ram"].append((case,ram(rival)-ram(candidate)))
+    raw=any(row.get("alignment_revision")=="raw_multitruth_exclusive_alignment_v1" for row in rows)
     return {"schema":"ivanka.p1.observed-pairs.v1",
             "scope":"incomplete_selected_cohort_diagnostic_only",
             "qualification_claim":False,"root_search_complete":False,
             "alignment_certificate_method":"exact_rational_outward_dyadic_bounds_v1",
-            "alignment_difference":"candidate_covered_score_minus_rival_covered_score",
+            "alignment_difference":("candidate_hybrid_alignment_minus_rival_hybrid_alignment" if raw else "candidate_covered_score_minus_rival_covered_score"),
             "ram_difference":"rival_whole_container_sampled_rss_bytes_minus_candidate",
             "comparisons":{tool:{"covered":describe(axes["covered"],alignment=True),
                                  "ram":describe(axes["ram"],alignment=False)}

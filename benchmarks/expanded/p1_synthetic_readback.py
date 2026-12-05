@@ -172,7 +172,7 @@ def verify_row(root, row, source, image, data, hashes):
     return {**result, **({"ram_origin": RAM_ORIGIN} if comparable else {})}
 
 
-def sample_progress(records, resources=None, *, weighted=False, historical_covered=False):
+def sample_progress(records, resources=None, *, weighted=False, historical_covered=False, inventory=None, project=True):
     """Describe the measured subset, never certify the incomplete cohort."""
     from benchmarks.weighted_alignment import MINIMUM, WEIGHTED, covered_arm, row_weight, summarize_candidate
     counters = {"pass_available_bounds": 0, "fail_available_bounds": 0,
@@ -181,6 +181,9 @@ def sample_progress(records, resources=None, *, weighted=False, historical_cover
     pairs = {tool: {"alignment": 0, "ram": 0} for tool in BASELINES}
     per_case, families = [], {}
     ram_complete = 0
+    if not historical_covered and project:
+        from .p1_raw_readback import project_rows
+        records=project_rows(records,inventory=inventory)
     for row in attach_resources(records, resources or {}):
         name, arms = row["id"], row["results"]
         if not historical_covered:
@@ -200,7 +203,7 @@ def sample_progress(records, resources=None, *, weighted=False, historical_cover
             from .gate_metrics import weighted_bounds
             bounds = sample_bounds if historical_covered else weighted_bounds if weighted else p1_bounds
             errors = bounds(name, candidate, rivals,
-                            multi=row.get("alignment_revision")!="hxb2_count_mixture_jaccard_v1",
+                            multi=row.get("alignment_revision") not in ("hxb2_count_mixture_jaccard_v1","raw_multitruth_exclusive_alignment_v1"),
                             competitors=BASELINES, ram_rivals=ram_rivals)
             if weighted:
                 try:
@@ -278,7 +281,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
     records = [matrix[n] for n in sorted(matrix)]
     summary = {
         "schema": "ivanka.p1.guarded-synthetic-readback.v1",
-        "alignment_revision": "historical_covered" if historical_covered else "covered_unweighted_p1_v1",
+        "alignment_revision": "historical_covered" if historical_covered or not evaluate else "hybrid_raw_multitruth_final_v1",
         "candidate_source_commit": source, "candidate_image": image,
         "cohort_sha256": PINS["cohort.json"], "frozen_results_sha256": frozen_hash,
         "attempted": len(records), "successful": sum(
@@ -286,7 +289,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
         "remaining": remaining, "all_attempted": not remaining,
         "release_qualified": False,
         "prelaunch_refusals": refusals,
-        "sample_progress": sample_progress(records, resources, historical_covered=historical_covered),
+        "sample_progress": sample_progress(records, resources, historical_covered=historical_covered,project=evaluate),
     }
     if not remaining and evaluate:
         if resources is None:

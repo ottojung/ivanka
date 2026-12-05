@@ -12,7 +12,7 @@ const BenchRanks = (() => {
   const finite = x => typeof x==="number"&&Number.isFinite(x);
   const isCore = key => key==="score"||key==="seconds";
   function definition(key,catalog,run) {
-    const historical=key==="score"&&run&&!["uncovered_whole_seed_max_v1","hxb2_count_mixture_jaccard_v1"].includes(run.alignment_revision);
+    const historical=key==="score"&&run&&!["uncovered_whole_seed_max_v1","hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(run.alignment_revision);
     const x=CORE[key]||catalog?.[key];
     if(!x||!taxonomy.category[key])return null;
     const copy=descriptions.get(historical?"historical_score":key);
@@ -22,10 +22,14 @@ const BenchRanks = (() => {
     const mixture=run?.alignment_revision==="hxb2_count_mixture_jaccard_v1"&&
       ["score","covered_alignment_score","weighted_covered_alignment_score"].includes(key);
     const mixtureNote=" For related synthetic HIV mixtures, the active score compares count-supported allele sets at homologous HXB2 positions using 2 × Jaccard similarity − 1, including deletion alleles; 10% minimum allele support, depth 100 (covered) or 1 (uncovered). Uncovered insertion identities are limited to reported covered insertions. Other cases retain the existing alignment rule.";
-    return {label:historical?"Historical covered alignment (MiCall)":
+    const hybrid=run?.alignment_revision==="hybrid_raw_multitruth_final_v1"&&
+      ["score","covered_alignment_score","weighted_covered_alignment_score"].includes(key);
+    const rawNote=" Multiple synthetic truths meeting the abundance cutoff use one length-balanced exclusive raw-contig alignment score (no depth filter); it is the same in both hybrid alignment views. Single-truth and physical inputs retain final MiCall evaluation. Missing raw assemblies and the nonassembly remap comparator have no raw alignment value. Historical final scores are not substituted.";
+    const hybridLabel=key==="score"?"Alignment (raw / uncovered MiCall)":key==="covered_alignment_score"?"Alignment (raw / covered MiCall)":"Weighted alignment (raw / covered MiCall)";
+    return {label:hybrid?hybridLabel:historical?"Historical covered alignment (MiCall)":
       key==="covered_alignment_score"?"Covered alignment (MiCall)":finalLabel,
-      unit:x.unit,stage:x.stage,category:taxonomy.category[key],competitive:!taxonomy.context.has(key),direction:x.direction||x.suggested_direction||"unspecified",
-      description:(copy?.[0]||x.description)+(mixture?mixtureNote:""),denominator:copy?.[1]||x.denominator,method:copy?.[2]||null};
+      unit:x.unit,stage:hybrid?"Raw assembly for multi-truth; final MiCall otherwise":x.stage,category:taxonomy.category[key],competitive:!taxonomy.context.has(key),direction:x.direction||x.suggested_direction||"unspecified",
+      description:hybrid?rawNote+(key==="weighted_covered_alignment_score"?" The fixed shared sample weight and normalization are applied to these hybrid values.":""):(copy?.[0]||x.description)+(mixture?mixtureNote:""),denominator:copy?.[1]||x.denominator,method:copy?.[2]||null};
   }
   function measurements(run,snapshot,key,tool) {
     if (!isCore(key)) {

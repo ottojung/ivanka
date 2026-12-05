@@ -24,7 +24,7 @@ class SelectedReadbackTests(unittest.TestCase):
         rows=[{"id":"b","results":{"iva":{"status":"failed"}}}]
         with patch.object(r.original,"sample_progress",return_value={}) as progress:
             out=r.progress(inv,rows)
-        progress.assert_called_once_with([],None)
+        progress.assert_called_once_with([],None,project=False)
         self.assertEqual(out["candidate_observed"],0)
         self.assertEqual(out["arm_counts"]["iva"],{"observed":2,"pending":0})
         self.assertEqual(out["arm_counts"]["ivanka"],{"observed":0,"pending":2})

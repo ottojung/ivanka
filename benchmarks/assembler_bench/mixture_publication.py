@@ -67,25 +67,33 @@ def work(job):
         return k, None, type(exc).__name__+": "+str(exc)[:160]
 
 
-def base_jobs(site, core, extended):
+def base_jobs(site, core, extended, *, families=None, raw=False):
+    families=m.RELATED if families is None else families
     cohort = pinned(Path(DEFAULT_DATA)/"cohort.json", PINS["cohort.json"])
     roster = sorted(cohort["cases"],key=lambda c:c["id"])
     run = next(r for r in run_storage.read(site)["runs"] if r["cohort"]=="synthetic")
     for row in run["samples"]:
-        if row.get("family") not in m.RELATED:
+        if row.get("family") not in families:
             continue
         alias=row["alias"]
         entry=roster[int(alias[1:])-1]
         data,manifest=manifest_for(entry)
-        require(m.related(manifest,data/manifest["hidden_truth_file"]),"related roster differs")
+        if raw:
+            from benchmarks.expanded.score import reference_truths
+            require(len(reference_truths(manifest,data/manifest["hidden_truth_file"]))==2,"raw roster differs")
+        else:
+            require(m.related(manifest,data/manifest["hidden_truth_file"]),"related roster differs")
         fp=input_fingerprint(entry["sha256"])
         reads={mate:entry["sha256"]["reads/"+mate+".fastq.gz"] for mate in ("R1","R2")}
         for tool in run["tools"]:
+            if raw and tool=="micall-remap":
+                continue
             ds=row.get("diagnostics",{}).get(tool,{})
             old=ds.get("covered_alignment_score")
             if old is None or tool in row.get("failures",[]):
                 continue
             try:
+                raw_binding={}
                 if tool in TOOLS:
                     ev=row["unmapped_to_covered_evidence"][tool]
                     image,covered=ev["image_sha256"],ev["conseq_sha256"]
@@ -112,6 +120,7 @@ def base_jobs(site, core, extended):
                         receipt=PX/"receipts"/(tool+"-synthetic-PX-"+alias+".json")
                         pinned(receipt,source["receipt_file_sha256"])
                         folder=PX/"outputs"/(tool+"-PX-"+alias)
+                    raw_binding={"receipt_sha256":source["receipt_file_sha256"]}
                     outputs=sealed_pins(folder,source["receipt_file_sha256"],covered)
                     nuc_pin=outputs.get("nuc.csv",{}).get("sha256")
                     insertion_pin=outputs.get("insertions.csv",{}).get("sha256")
@@ -121,14 +130,16 @@ def base_jobs(site, core, extended):
                     uncovered=reg["rescore"]["uncovered"]["output_sha256"]
                     require(reg["rescore"]["uncovered"]["score"]==row["score"][tool],"uncovered score differs")
                 binding={"alias":alias,"tool":tool,"image_sha256":image,"input_sha256":fp,"covered_sha256":covered}
-                yield base_key(alias,tool,image,covered), binding,folder,data,manifest,dict(covered_pin=covered,uncovered_pin=uncovered,nuc_pin=nuc_pin,insertion_pin=insertion_pin)
+                pins=(raw_binding if raw else dict(covered_pin=covered,uncovered_pin=uncovered,nuc_pin=nuc_pin,insertion_pin=insertion_pin))
+                yield base_key(alias,tool,image,covered), binding,folder,data,manifest,pins
             except (OSError,ValueError,KeyError,TypeError,TableError) as exc:
                 print("MIXTURE_SOURCE_UNAVAILABLE",alias,tool,str(exc)[:140],flush=True)
 
 
-def archive_jobs(site):
+def archive_jobs(site, *, families=None, raw=False):
     """Read old PX versions from exact immutable measured-case/index pins."""
     from benchmarks.uncovered_consensus import _table
+    families=m.RELATED if families is None else families
     cohort=pinned(Path(DEFAULT_DATA)/"cohort.json",PINS["cohort.json"])
     roster=sorted(cohort["cases"],key=lambda c:c["id"])
     evidence=json.loads((Path(site)/"data/assembler-evidence.json").read_bytes())
@@ -138,7 +149,7 @@ def archive_jobs(site):
             image=version["image_sha256"]
             archive=PX/"versions"/tool/image
             cases=[c for c in version.get("cases",[]) if c["cohort"]=="synthetic" and c["outcome"]=="success"
-                   and roster[int(c["canonical_alias"][1:])-1]["id"].rsplit("-s",1)[0] in m.RELATED]
+                   and roster[int(c["canonical_alias"][1:])-1]["id"].rsplit("-s",1)[0] in families]
             if not cases:
                 continue
             try:
@@ -167,9 +178,10 @@ def archive_jobs(site):
                     require(outputs.get("conseq_all.csv",{}).get("sha256",uncovered)==uncovered,
                             "historical uncovered pin differs")
                     binding={"alias":alias,"tool":tool,"image_sha256":image,"input_sha256":fp,"covered_sha256":covered}
-                    yield base_key(alias,tool,image,covered),binding,folder,data,manifest,dict(
+                    pins=({"receipt_sha256":index[name]} if raw else dict(
                         covered_pin=covered,uncovered_pin=uncovered,nuc_pin=outputs.get("nuc.csv",{}).get("sha256"),
-                        insertion_pin=outputs.get("insertions.csv",{}).get("sha256"))
+                        insertion_pin=outputs.get("insertions.csv",{}).get("sha256")))
+                    yield base_key(alias,tool,image,covered),binding,folder,data,manifest,pins
                 except (OSError,ValueError,KeyError,TypeError,TableError) as exc:
                     print("MIXTURE_ARCHIVE_UNAVAILABLE",tool,alias,str(exc)[:100],flush=True)
 
@@ -265,7 +277,7 @@ def merge_measurement(before, after):
     raise ValueError("immutable mixture evidence changed")
 
 
-def apply(site, registry, base_path):
+def apply(site, registry, base_path, *, canonical=True):
     path=Path(site)/"data/assembler-evidence.json"
     evidence=json.loads(path.read_bytes())
     prior=evidence.get("mixture_alignment",{"schema":SCHEMA,"revision":m.REVISION,"base":{},"versions":{}})
@@ -290,12 +302,13 @@ def apply(site, registry, base_path):
     prior.pop("canonical",None)
     validate(prior)
     evidence["mixture_alignment"]=prior
-    from .mixture_canonical import build
-    identities=json.loads((Path(site)/"data/container-image-ids.json").read_bytes())["identities"]
-    prior["canonical"]=build(run_storage.read(site),evidence,identities)
+    if canonical:
+        from .mixture_canonical import build
+        identities=json.loads((Path(site)/"data/container-image-ids.json").read_bytes())["identities"]
+        prior["canonical"]=build(run_storage.read(site),evidence,identities)
     run_storage.atomic_write(path,encode(evidence))
-    print("MIXTURE_CANONICAL_READY",len(prior["base"]),len(prior["versions"]),
-          {name:len(v["rows"]) for name,v in prior["canonical"]["views"].items()},flush=True)
+    print("MIXTURE_REGISTRY_READY",len(prior["base"]),len(prior["versions"]),
+          {name:len(v["rows"]) for name,v in prior.get("canonical",{}).get("views",{}).items()},flush=True)
 
 
 def validate(doc):

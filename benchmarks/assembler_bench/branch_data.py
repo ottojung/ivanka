@@ -199,6 +199,10 @@ def stage(branch, source, destination, prior):
         del evidence["mixture_alignment"]["canonical"]
         from .version_publication import encode
         run_storage.atomic_write(evidence_path,encode(evidence))
+    if isinstance(evidence.get("raw_alignment"),dict) and "canonical" in evidence["raw_alignment"]:
+        del evidence["raw_alignment"]["canonical"]
+        from .version_publication import encode
+        run_storage.atomic_write(evidence_path,encode(evidence))
     prior.write_text((sha or "absent")+"\n")
 
 
@@ -225,7 +229,9 @@ def main():
             evidence=json.loads((args.site/"data/assembler-evidence.json").read_bytes())
             if (DEFAULT/"mixture-base.json").is_file() or "mixture_alignment" in evidence:
                 from .mixture_publication import apply as apply_mixtures
-                apply_mixtures(args.site, DEFAULT, DEFAULT/"mixture-base.json")
+                apply_mixtures(args.site, DEFAULT, DEFAULT/"mixture-base.json",canonical=False)
+            from .raw_publication import apply as apply_raw
+            apply_raw(args.site, DEFAULT, DEFAULT/"raw-base.json")
             sha = branch.publish(prepare(args.site), expected)
             print("VERIFIED_BENCHMARK_DATA_BRANCH", sha, flush=True)
 

@@ -197,7 +197,7 @@ def progress(inv, rows, resources=None):
             "original_candidate_observed":len(original_cases&{r["id"] for r in compared}),
             "replacement_candidate_observed":len(replacements&{r["id"] for r in compared}),
             "arm_counts":counts,"pending":pending,
-            "sample_progress":original.sample_progress(compared,resources),
+            "sample_progress":original.sample_progress(compared,resources,project=False),
             "observed_pair_diagnostics":observed_pairs(compared,original.BASELINES,resources)}
 
 
@@ -207,7 +207,7 @@ def missing_existing_folder(entry):
     return folder.is_absolute() and folder.resolve()==folder and not folder.exists() and not folder.is_symlink()
 
 
-def collect(spec, *, include_partial=False, report_missing_existing=False):
+def collect(spec, *, include_partial=False, report_missing_existing=False, historical_max=False):
     require(spec["schema"]==SCHEMA and spec["qualification_claim"] is False,
             "invalid selected readback request")
     inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
@@ -277,7 +277,14 @@ def collect(spec, *, include_partial=False, report_missing_existing=False):
                          parent_rows(Path(DEFAULT_DATA)))
     from assembler_bench.resource_peak import load
     rows=build_rows(inv,originals,arms,frozen)
-    report=progress(inv,rows,load(Path(original.DEFAULT_RESOURCES)))
+    if historical_max:
+        projected=rows
+    else:
+        from .p1_raw_readback import project_rows
+        projected=project_rows(rows,inventory=inv)
+    report=progress(inv,projected,load(Path(original.DEFAULT_RESOURCES)))
+    if not historical_max:
+        report["alignment_revision"]="hybrid_raw_multitruth_final_v1"
     report["unsealed_batch_snapshots"]=partial
     report["missing_existing_evidence"]=missing_existing
     return rows,report
@@ -295,11 +302,12 @@ def main():
     p.add_argument("--historical-max",action="store_true",help="Retain original MAX-only diagnostic summary")
     a=p.parse_args()
     spec=queue.pinned(a.spec,a.spec_sha256)
-    rows,report=collect(spec,include_partial=a.include_partial,report_missing_existing=a.report_missing_existing)
+    rows,report=collect(spec,include_partial=a.include_partial,report_missing_existing=a.report_missing_existing,
+                        historical_max=True)
     a.out.mkdir(mode=0o700)
     (a.out/"matrix.jsonl").write_text("".join(json.dumps(r,sort_keys=True)+"\n" for r in rows))
     if not a.historical_max:
-        from .p1_mixture_readback import project_rows, ORIGIN
+        from .p1_raw_readback import project_rows, ORIGIN
         from assembler_bench.resource_peak import load
         inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
         derived=project_rows(rows,inventory=inv)
@@ -308,7 +316,7 @@ def main():
                        unsealed_batch_snapshots=report["unsealed_batch_snapshots"],
                        missing_existing_evidence=report["missing_existing_evidence"])
         (a.out/"historical-max-summary.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
-        (a.out/"mixture-matrix.jsonl").write_text("".join(json.dumps(r,sort_keys=True)+"\n" for r in derived))
+        (a.out/"raw-alignment-matrix.jsonl").write_text("".join(json.dumps(r,sort_keys=True)+"\n" for r in derived))
         report=current
     (a.out/"summary.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     print("SELECTED_READBACK",report["candidate_observed"],len(report["pending"]),flush=True)

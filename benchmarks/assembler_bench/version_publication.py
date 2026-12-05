@@ -196,7 +196,7 @@ def mixture_table_pins(folder, covered, *, source_hashes=None, diagnostic_sha256
 def selected_versions(req, spec, *, mixture_registry=None):
     from benchmarks.expanded import p1_selected_readback as rb
     from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
-    rows,_=rb.collect(spec,include_partial=True,report_missing_existing=True)
+    rows,_=rb.collect(spec,include_partial=True,report_missing_existing=True,historical_max=True)
     aliases=canonical()
     inv=pinned(spec["inventory_path"],spec["inventory_sha256"])
     replacements={r["parent"]:r for r in inv["replacement_candidate_cases"]}
@@ -237,6 +237,9 @@ def selected_versions(req, spec, *, mixture_registry=None):
                     pins=mixture_table_pins(folder,covered,source_hashes=arm["source_hashes"])
                     version_score(mixture_registry,v,item,folder,data,rescore,
                                   covered_pin=covered,table_pins=pins)
+                    from .raw_publication import version_score as raw_version_score
+                    raw_version_score(mixture_registry,v,item,folder,data,covered=covered,
+                                      source_hashes=arm["source_hashes"])
     return list(groups.values())
 
 
@@ -313,6 +316,9 @@ def overlay_versions(req, doc, *, mixture_registry=None):
                     require(pins.get(name,pin)==pin,"diagnostic mixture table pin differs")
                     pins[name]=pin
             version_score(mixture_registry,v,item,folder,data,rescore,table_pins=pins)
+            from .raw_publication import version_score as raw_version_score
+            raw_version_score(mixture_registry,v,item,folder,data,covered=rescore["covered"]["output_sha256"],
+                              diagnostic_sha256=proof["diagnostic_sha256"])
     return list(groups.values())
 
 

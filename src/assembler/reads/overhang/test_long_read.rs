@@ -12,8 +12,8 @@ fn long_read_extends_across_ambiguous_suffix_without_losing_its_anchor() {
     read.extend_from_slice(extension);
     let seqs = vec![read.clone(), rc(&read)];
     let reads = Reads {
-        index: build_index(&seqs),
-        seqs,
+        index: build_index(seqs.iter().map(Vec::as_slice)),
+        seqs: seqs.into(),
         max_read_len: read.len(),
         seed_counts: HashMap::new(),
         overhang_cache: Default::default(),

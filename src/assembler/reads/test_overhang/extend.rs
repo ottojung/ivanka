@@ -10,7 +10,7 @@ fn internal_seed_overhang_can_extend() {
     index.insert(encode(seed).unwrap(), vec![Hit { read: 0, pos: 40 }]);
     let max_read_len = read.len();
     let reads = Reads {
-        seqs: vec![read],
+        seqs: vec![read].into(),
         index: index.into_iter().collect(),
         seed_counts: HashMap::new(),
         max_read_len,

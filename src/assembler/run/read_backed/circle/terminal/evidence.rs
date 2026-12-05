@@ -31,10 +31,8 @@ pub(super) fn next(sequence: &[u8], reads: &Reads) -> Option<[u8; CHUNK]> {
         if !chunk.iter().all(|b| b"ACGT".contains(b)) {
             continue;
         }
-        let p = reads
-            .seqs
-            .get(id as usize / 2 * 4..id as usize / 2 * 4 + 4)?;
-        let key = (p[0].as_slice(), p[2].as_slice()).min((p[3].as_slice(), p[1].as_slice()));
+        let p = reads.seqs.pair(id as usize / 2)?;
+        let key = (p[0], p[2]).min((p[3], p[1]));
         pairs
             .entry(key)
             .and_modify(|v| {

@@ -7,9 +7,9 @@ fn stable_suffix_overhangs_ignore_left_prepend() {
     let mut read = contig[290..].to_vec();
     read.extend_from_slice(b"AG");
     let max_read_len = read.len();
-    let index = build_index(&[read.clone()]);
+    let index = build_index([read.clone()].iter().map(Vec::as_slice));
     let reads = Reads {
-        seqs: vec![read],
+        seqs: vec![read].into(),
         index,
         seed_counts: HashMap::new(),
         max_read_len,

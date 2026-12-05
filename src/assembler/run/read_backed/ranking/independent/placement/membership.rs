@@ -25,7 +25,7 @@ impl Index<'_> {
             .any(|(start, (lo, hi))| hi - lo >= K && overlap::matches(self.sequence, read, start))
     }
 
-    pub(in super::super) fn member_pair(&self, pair: &[Vec<u8>]) -> bool {
+    pub(in super::super) fn member_pair(&self, pair: &[&[u8]]) -> bool {
         pair.iter().any(|read| self.supports_read(read))
     }
 }

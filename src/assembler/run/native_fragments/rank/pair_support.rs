@@ -8,9 +8,9 @@ type Counts<'a> = HashMap<&'a [u8], (&'a [u8], usize)>;
 pub(crate) fn counts(reads: &Reads) -> (Counts<'_>, usize) {
     let mut support = Counts::new();
     let mut pairs = HashSet::<(&[u8], &[u8])>::new();
-    for observed in reads.seqs.chunks_exact(4) {
-        let first = identity(&observed[0], &observed[1]);
-        let second = identity(&observed[2], &observed[3]);
+    for observed in reads.seqs.pairs() {
+        let first = identity(observed[0], observed[1]);
+        let second = identity(observed[2], observed[3]);
         let key = if first <= second {
             (first, second)
         } else {
@@ -19,7 +19,7 @@ pub(crate) fn counts(reads: &Reads) -> (Counts<'_>, usize) {
         if !pairs.insert(key) {
             continue;
         }
-        for (index, (id, original)) in [(first, &observed[0]), (second, &observed[2])]
+        for (index, (id, original)) in [(first, observed[0]), (second, observed[2])]
             .into_iter()
             .enumerate()
         {

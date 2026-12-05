@@ -28,10 +28,8 @@ pub(super) fn next(sequence: &[u8], reads: &Reads) -> Option<[u8; CHUNK]> {
         if chunk.is_empty() || !chunk.iter().all(|b| b"ACGT".contains(b)) {
             continue;
         }
-        let p = reads
-            .seqs
-            .get(id as usize / 2 * 4..id as usize / 2 * 4 + 4)?;
-        let key = (p[0].as_slice(), p[2].as_slice()).min((p[3].as_slice(), p[1].as_slice()));
+        let p = reads.seqs.pair(id as usize / 2)?;
+        let key = (p[0], p[2]).min((p[3], p[1]));
         let value = pairs.entry(key).or_insert(Some(chunk));
         if let Some(old) = *value {
             if chunk.starts_with(old) {

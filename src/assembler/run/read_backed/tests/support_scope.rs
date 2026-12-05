@@ -4,7 +4,7 @@ use super::{index, scoring, Reads};
 fn alternative_path_count_does_not_change_local_read_support() {
     let seq = b"ACGTTGCAAGATCTGACTTAGCGGACTACATGCGTACCCGATTATGACTGGGCCATGCGTC";
     let mut reads = Reads {
-        seqs: Vec::new(),
+        seqs: Default::default(),
         index: Default::default(),
         seed_counts: Default::default(),
         max_read_len: seq.len(),

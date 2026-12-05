@@ -214,7 +214,7 @@ def downgrade_on_watchdog_teardown(root, ident, state):
     keep the generic downgrade. Nothing here rewrites an existing receipt or
     adds a retry.
     """
-    events = [event for event in watchdog.read_evidence(root)
+    events = [event for event in watchdog.read_evidence_for_lease(root, ident)
               if event.get("worker") == str(ident)
               and event.get("result") == "fail_closed"
               and _action_is_teardown(event)]

@@ -42,6 +42,8 @@ def validate(doc, inventory):
     require(re.fullmatch(r"[a-zA-Z0-9_-]+",doc["owner"]) is not None,
             "invalid owner")
     require(1 <= doc["slots"] <= 3 and doc["batches"], "invalid lane size")
+    wait=doc.get("admission_wait_seconds",600)
+    require(type(wait) is int and 60 <= wait <= 3600,"invalid bounded prelaunch wait")
     known = set(inventory["original_candidate_cases"])
     replacements = {x["case"]:x for x in inventory["replacement_candidate_cases"]}
     rival_groups = {(g["tool"],g["plan_sha256"]):g
@@ -87,11 +89,12 @@ def command(doc, b, path, root, index):
             "--owner",f'{doc["owner"]}-{index:04d}',"--out",str(path),
             "--lease-root",str(root),"--priority","1","--slots",str(doc["slots"]),
             "--python",sys.executable,"--armed"]
+    wait=str(doc.get("admission_wait_seconds",600))
     if b["kind"] == "original":
-        args += ["--original-admission-wait-seconds","600"]
+        args += ["--original-admission-wait-seconds",wait]
     else:
         args += ["--calibration-plan",b["plan_path"],"--calibration-plan-sha256",
-                 b["plan_sha256"],"--admission-wait-seconds","600"]
+                 b["plan_sha256"],"--admission-wait-seconds",wait]
         if b["tool"] != "ivanka":
             args += ["--calibration-rival",b["tool"]]
     return args

@@ -43,12 +43,14 @@ def require(ok, reason):
 def plan(tools, method="oci-dir"):
     require(tools and len(set(tools)) == len(tools)
             and set(tools) <= set(rivals.ORIGINAL_RIVALS), "invalid frozen rival roster")
-    require(method in ("oci-dir","local-store"),"unknown transfer method")
+    require(method in ("oci-dir","local-store","named-local-store"),"unknown transfer method")
     doc = rivals.pinned(rivals.ATTESTATION, rivals.ATTESTATION_SHA256)
     return {"schema": SCHEMA, "attestation_sha256": rivals.ATTESTATION_SHA256,
             "source_conf_sha256": sha(ARCHIVE_CONF), "target_conf_sha256": sha(LIVE_CONF),
             "images": [{"tool": t, "source_commit": doc["images"][t]["source_commit"],
-                        "image": doc["images"][t]["image_sha256"]} for t in tools],
+                        "image": doc["images"][t]["image_sha256"],
+                        **({"source_name": "localhost/micall:" + doc["images"][t]["source_branch"].removeprefix("bench/")}
+                           if method == "named-local-store" else {})} for t in tools],
             "qualification_claim": False, **({"method": method} if method != "oci-dir" else {})}
 
 
@@ -78,6 +80,25 @@ def identity(env, row):
     return {"id": row["image"], "layers": json.loads(raw), "labels": json.loads(labels)}
 
 
+def named_reference(row, source, target, *, require_target=False):
+    """A local name must resolve to the attested immutable image, not just a tag."""
+    name = row["source_name"]
+    expected = "localhost/micall:minimal-" + rivals.BASELINE[:8] + "-" + row["tool"] + "-20261117"
+    require(name == expected, "unexpected archived image name")
+    rc, raw = inspect(source,name,"{{.Id}}")
+    require(rc == 0 and raw.removeprefix("sha256:") == row["image"],
+            "archived image name identity differs")
+    p = subprocess.run(["podman","image","exists",name],env=target,timeout=60)
+    require(p.returncode in (0,1), "cannot establish destination name identity")
+    require(not require_target or p.returncode == 0, "restored destination name absent")
+    if p.returncode == 0:
+        rc, raw = inspect(target,name,"{{.Id}}")
+        require(rc == 0 and raw.removeprefix("sha256:") == row["image"],
+                "destination image name conflict")
+    return ("containers-storage:[overlay@" + str(ARCHIVE_ROOT)
+            + "+" + str(ARCHIVE_ROOT.parent/"run") + "]" + name)
+
+
 def transfer(row, source, target, directory, out, *, timeout=300, method="oci-dir"):
     """One local OCI copy; preserve source and evidence on any ambiguity."""
     original = identity(source,row)
@@ -89,12 +110,14 @@ def transfer(row, source, target, directory, out, *, timeout=300, method="oci-di
         # An inspect error alone is not proof of absence.
         p = subprocess.run(["podman","image","exists",row["image"]],env=target,timeout=60)
         require(p.returncode == 1, "cannot establish image absence")
-        if method == "local-store":
+        if method in ("local-store","named-local-store"):
             # The containers/image local-storage transport can reuse existing
             # destination layers. Unlike an OCI directory export this does not
             # require reading every shared archived layer into a new blob.
             ref = ("containers-storage:[overlay@" + str(ARCHIVE_ROOT)
                    + "+" + str(ARCHIVE_ROOT.parent/"run") + "]" + row["image"])
+            if method == "named-local-store":
+                ref = named_reference(row,source,target)
             with (out/(row["tool"]+".direct.log")).open("x") as f:
                 subprocess.run(["podman","pull","--retry","0",ref],env=target,
                                stdout=f,stderr=subprocess.STDOUT,check=True,timeout=timeout)
@@ -106,6 +129,9 @@ def transfer(row, source, target, directory, out, *, timeout=300, method="oci-di
             with (out/(row["tool"]+".load.log")).open("x") as f:
                 subprocess.run(["podman","pull","oci:"+str(archive)],
                                env=target,stdout=f,stderr=subprocess.STDOUT,check=True,timeout=timeout)
+    if method == "named-local-store" and not present:
+        # Rebind both names after transfer; never trust the mutable tag alone.
+        named_reference(row,source,target,require_target=True)
     after = identity(target,row)
     require(after == original == identity(source,row),"image identity changed")
     result = {**row,"identity":after,"already_present":present,"verified":True,
@@ -127,10 +153,15 @@ def run(doc, out, *, wait_seconds):
         store.verify_namespace(source,str(ARCHIVE_ROOT));store.verify_namespace(target,str(LIVE_ROOT))
         for row in doc["images"]:
             identity(source,row)
+            if method == "named-local-store":
+                named_reference(row,source,target)
+        # For the named path, reserve time inside the same bounded claim for
+        # actual transfers instead of beginning a copy at the drain deadline.
+        reserve = min(150, wait_seconds//2) if method == "named-local-store" else 0
         expiry=time.time()+wait_seconds
         proof=handoff.claim(ROOT,pin,expiry)
         try:
-            require(handoff.drain(ROOT,proof,expiry),"exclusive maintenance drain expired")
+            require(handoff.drain(ROOT,proof,expiry-reserve),"exclusive maintenance drain expired")
             # Keep admission blocked and hold the real exclusive lock for the
             # entire transfer; no container start or guard admission here.
             with resource_pool.locked(ROOT/".global-worker.lock",blocking=False):
@@ -140,9 +171,15 @@ def run(doc, out, *, wait_seconds):
                 # Every copy is local and bounded. Preserve all completed
                 # receipts; do not retry failed or ambiguous transfer here.
                 for row in doc["images"]:
-                    transfer(row,source,target,d,out,method=method)
+                    timeout = 300
+                    if reserve:
+                        remaining = expiry-time.time()
+                        require(remaining > 15, "maintenance transfer deadline exhausted")
+                        timeout = min(timeout, remaining-10)
+                    transfer(row,source,target,d,out,method=method,timeout=timeout)
                     if (d/"image.oci").exists():
                         shutil.rmtree(d/"image.oci")
+                require(not reserve or time.time() < expiry, "maintenance transfer deadline exhausted")
                 require(doc==plan([r["tool"] for r in doc["images"]],method),"configuration drift after copy")
                 resource_pool._create(out/"complete.json",{"schema":SCHEMA,"plan_sha256":pin,
                     "verified":True,"qualification_claim":False,"images":doc["images"]})
@@ -156,7 +193,7 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--plan-sha256")
     p.add_argument("--wait-seconds",type=int,default=1200)
-    p.add_argument("--method",choices=("oci-dir","local-store"),default="oci-dir")
+    p.add_argument("--method",choices=("oci-dir","local-store","named-local-store"),default="oci-dir")
     p.add_argument("--armed",action="store_true")
     a=p.parse_args()
     doc=plan(a.tools.split(","),a.method)

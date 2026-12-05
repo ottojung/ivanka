@@ -1,0 +1,54 @@
+# Image versions and publication
+
+The comparison site is a measurement surface, not a release ledger. Every
+measured executable version must be available, regardless of whether it is
+an experiment or the latest development champion. The existing canonical
+runs and previous-image evidence remain unchanged. The signed snapshot
+carries an additive `image_versions` inventory. Actual images use their
+immutable local ID; a bind-mounted development binary has a distinct
+base-image/artifact identity and is explicitly marked as an overlay.
+
+On Marceline-dev use the installed registry
+`/workspace/ivanka-version-publication-registry`. Register an immutable
+source with its exact SHA256 before launch:
+
+```sh
+python -m benchmarks.assembler_bench.version_publication register selected SPEC SHA256 --preferred
+python -m benchmarks.assembler_bench.version_publication register overlay CAMPAIGN_MANIFEST SHA256
+python -m benchmarks.assembler_bench.version_publication register physical-pair REVIEWED_REPORT SHA256 --baseline FROZEN_MATRIX --baseline-sha256 MATRIX_SHA256 --preferred
+```
+
+Selected readback and overlay campaign registration are automatic in the
+current CLI. `--preferred` identifies an established measured image eligible
+for automatic selection; experimental overlays never become defaults.
+The collector re-verifies terminal evidence, preserves prior observations,
+logs failures independently, and writes atomically. The existing signed
+data-branch transaction includes the verified inventory before signing.
+Repeated observations retain their own receipt digests; the first verified
+observation is the comparison value, other attempts remain evidence.
+Unknown sources must receive a source-specific verifier rather than a raw
+JSON import. PX current and previous versions already have their own receipt
+verification path.
+
+Agents must verify actual signed publication, not just registration or local
+collection. Include request ID, source/image or mounted artifact, case count,
+and the verified branch SHA in completion reports. A missing measurement
+stays missing. Separate input fingerprints for calibrated replacements
+prevent pairing with original reads. Covered, uncovered, runtime and RAM
+metrics appear only when their exact evidence supports them. Native-only
+outputs are not substituted for integrated MiCall measurements.
+
+The UI permits selecting any nonempty set of versions independently; the
+comparison state is in the URL. It selects the newest preferred measured
+version per assembler and component cohort by default. Historical Git
+descriptions are displayed where available, otherwise an exact commit
+abbreviation (or receipt identity) identifies the version. For dynamic
+comparison subsets where no signed all-real-exponent proof exists, the
+browser uses actual paired differences and reports a conservative observed
+verdict, not an invented complete-cohort proof.
+
+Only the newest published actual image of an assembler has its plain name in
+comparisons; older images and development overlays have a version suffix even
+when selected alone. Naming uses the entire published inventory (not the
+selected subset or cohort). The Assembler builds table always uses plain
+assembler names, with commits and image IDs in separate columns.

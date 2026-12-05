@@ -165,6 +165,8 @@ def main():
         [x for x in a.priority_original.split(",") if x],
         [x for x in a.priority_replacement.split(",") if x])
     pin=write_prepared(a.out,spec,original,replacement)
+    from benchmarks.assembler_bench.version_publication import register_if_installed
+    register_if_installed("selected",a.out/"selected-readback-spec.json",pin,preferred=True)
     print("CANDIDATE_SWITCH_PREPARED_ONLY",sum(len(b["cases"]) for b in original["batches"]),
           sum(len(b["cases"]) for b in replacement["batches"]),pin,flush=True)
 

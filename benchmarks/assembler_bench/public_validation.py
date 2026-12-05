@@ -35,6 +35,8 @@ def check_evidence(evidence):
             or "baseline_assemblers" in evidence):
         raise ValueError("invalid public assembler evidence")
     assert_clean_object(evidence)
+    from .version_publication import validate as validate_versions
+    validate_versions(evidence.get("image_versions", []))
     seen = set()
     for name, entry in evidence["cohorts"].items():
         if not isinstance(entry, dict) or not name:

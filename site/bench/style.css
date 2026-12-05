@@ -556,3 +556,8 @@ footer{margin-top:25px}
 /* Avoid a large sticky header consuming short/mobile viewports. */
 @media(max-height:620px){.selector-stack{position:relative;top:auto}}
 .selector-row .mode-control>.meta-label{display:block}
+
+/* Space between the provenance summary and its first panel. */
+#provenanceContent{margin-top:16px}
+.dedicated-table .build-selection{width:1%;text-align:center}
+.build-selection input{cursor:pointer;accent-color:var(--cyan);vertical-align:middle}

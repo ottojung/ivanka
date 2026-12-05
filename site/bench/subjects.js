@@ -6,12 +6,9 @@ const BenchSubjects = (() => {
   function pairedDiagnostics(run,snapshot,subject,direction,a,b,expected) {
     if(!run || typeof BenchRanks==="undefined" || !run.samples?.length)
       return null;
-    const one=new Map(BenchRanks.measurements(run,snapshot,subject,a)
-      .map(x=>[x.id,x.value]));
-    const two=new Map(BenchRanks.measurements(run,snapshot,subject,b)
-      .map(x=>[x.id,x.value]));
-    const differences=[...one].flatMap(([id,v])=>
-      two.has(id)?[direction==="lower"?two.get(id)-v:v-two.get(id)]:[]);
+    const metric=subject==="alignment"?"score":subject==="runtime"?"seconds":subject;
+    const differences=BenchRanks.pairs(run,snapshot,metric,direction,a,b)
+      .map(row=>row.delta).filter(Number.isFinite);
     const n=differences.length;
     if(!n)return null;
     const gains=differences.filter(v=>v>0).length;
@@ -52,7 +49,7 @@ const BenchSubjects = (() => {
     const entry = flipped?report.metrics?.[key]?.[b]?.[a]:
       report.metrics?.[key]?.[a]?.[b];
     if (entry) return entry;
-    if(subject!=="alignment" && subject!=="runtime") {
+    if(run?.dynamic_versions || (subject!=="alignment" && subject!=="runtime")) {
       const paired=pairedDiagnostics(
         run,snapshot,subject,direction,a,b,report.expected_samples);
       if(paired)return paired;
@@ -194,9 +191,8 @@ const BenchSubjects = (() => {
     const first=BenchRanks.measurements(run,snapshot,key,a);
     const second=BenchRanks.measurements(run,snapshot,key,b);
     if(first.some(x=>x.weight!==1)||second.some(x=>x.weight!==1))return null;
-    const other=new Map(second.map(x=>[x.id,x.value]));
-    const differences=first.filter(x=>other.has(x.id)).map(x=>
-      entry.direction==="lower"?other.get(x.id)-x.value:x.value-other.get(x.id));
+    const differences=BenchRanks.pairs(run,snapshot,key,entry.direction,a,b)
+      .map(row=>row.delta).filter(Number.isFinite);
     return differences.length===entry.paired?tailSign(differences):null;
   }
   function casePsi(delta, exponent) {

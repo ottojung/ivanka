@@ -6,6 +6,7 @@ Only exact active lease CID/init identity is considered. Missing, raced or
 unclassifiable members are never assigned a guessed program name.
 """
 import argparse
+import hashlib
 from collections import Counter
 import json
 import os
@@ -26,15 +27,20 @@ UNKNOWN="unknown"
 
 
 def program(pid, record, root=Path("/proc")):
-    """Attribute by kernel executable basename, checking immutable identity."""
+    """Best-effort attribution; check identity and observable exec transitions."""
     p=root/str(pid)
     try:
         first=proc._stat(p)
         ns=(p/"ns/pid").stat().st_ino
+        cmd_before=hashlib.sha256((p/"cmdline").read_bytes()).hexdigest()
         exe=os.readlink(p/"exe")
+        cmd_after=hashlib.sha256((p/"cmdline").read_bytes()).hexdigest()
+        exe_after=os.readlink(p/"exe")
         second=proc._stat(p)
         again=(p/"ns/pid").stat().st_ino
         if (first[3],ns)!=(second[3],again) or (first[3],ns)!=(record["starttime"],record["pid_ns"]):
+            return UNKNOWN
+        if cmd_before!=cmd_after or cmd_before!=record.get("cmdline_sha") or exe!=exe_after:
             return UNKNOWN
         name=Path(exe).name
         # Only executable names, never arbitrary path or command line.

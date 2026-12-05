@@ -1,10 +1,28 @@
 import unittest
-from unittest.mock import Mock
+import hashlib
+from pathlib import Path
+import tempfile
+from unittest.mock import Mock, patch
 from scripts import p1_passive_rss as s
 from benchmarks.fail_closed_guard.errors import GuardExceeded
 
 
 class PassiveRSS(unittest.TestCase):
+    def test_program_attribution_rejects_observable_exec_transition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); p=root/"5"; (p/"ns").mkdir(parents=True)
+            (p/"ns/pid").touch()
+            (p/"cmdline").write_bytes(b"python\x00")
+            (p/"exe").symlink_to("/usr/bin/python")
+            row={"starttime":42,"pid_ns":(p/"ns/pid").stat().st_ino,
+                 "cmdline_sha":hashlib.sha256(b"python\x00").hexdigest()}
+            with patch.object(s.proc,"_stat",return_value=("R",1,1,42)):
+                self.assertEqual(s.program(5,row,root),"python")
+                with patch.object(s.os,"readlink",side_effect=["/usr/bin/python","/usr/bin/ivanka"]):
+                    self.assertEqual(s.program(5,row,root),s.UNKNOWN)
+                (p/"cmdline").write_bytes(b"ivanka\x00")
+                self.assertEqual(s.program(5,row,root),s.UNKNOWN)
+
     def test_attribution_uses_same_sum_and_unknown_is_explicit(self):
         table={
             1:{"pid":1,"ppid":0,"pid_ns":7,"starttime":100,"state":"S","rss":100},

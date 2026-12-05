@@ -29,7 +29,8 @@ def sealed_outputs(folder, candidate):
         raise ValueError("terminal evidence source differs")
     outputs = doc["metrics"]["outputs"]
     pair = candidate["uncovered_alignment"]
-    if (set(outputs) != {"conseq.csv", "conseq_all.csv"}
+    from benchmarks.retention_policy import UNSTITCHED_SCORING, RAW_ASSEMBLY_FILES
+    if (set(outputs)-UNSTITCHED_SCORING-RAW_ASSEMBLY_FILES-{"nuc.csv","insertions.csv"} != {"conseq.csv", "conseq_all.csv"}
             or outputs["conseq.csv"]["sha256"] != pair["covered"]["output_sha256"]
             or outputs["conseq_all.csv"]["sha256"] != pair["uncovered"]["output_sha256"]):
         raise ValueError("terminal evidence final output differs")

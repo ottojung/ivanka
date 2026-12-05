@@ -117,13 +117,13 @@ def checked_seed(name):
     return name
 
 
-def read_counts(rows,reference_length):
+def read_counts(rows,reference_length, *, seed_key=checked_seed):
     """Deduplicate reports by seed and HXB2 position, never sum overlap."""
     best={}; conflicts=set()
     for row in rows:
         if row["q-cutoff"]!="15":
             raise ValueError("unexpected nucleotide quality cutoff")
-        seed=checked_seed(row["seed"])
+        seed=seed_key(row["seed"])
         if seed is None or not row["genome.pos"]:continue
         pos=int(row["genome.pos"])
         if not 1<=pos<=reference_length:
@@ -170,11 +170,11 @@ def insertion_masks(s):
     return tuple(out)
 
 
-def read_insertions(rows,reference_length):
+def read_insertions(rows,reference_length, *, seed_key=checked_seed):
     by_seed=defaultdict(set)
     for row in rows:
         if row["mixture_cutoff"]!="0.100":continue
-        seed=checked_seed(row["seed"])
+        seed=seed_key(row["seed"])
         if seed is None:continue
         pos=int(row["ref_genome_pos"])
         if not 0<=pos<=reference_length:

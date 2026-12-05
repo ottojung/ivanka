@@ -314,6 +314,10 @@ def check_public_site(site):
         raise ValueError("unsupported public result schema")
     assert_clean_object(report)
     check_evidence(evidence)
+    if "canonical" in evidence.get("mixture_alignment",{}):
+        from .mixture_canonical import validate as validate_canonical
+        identities=json.loads((site/"data/container-image-ids.json").read_bytes())["identities"]
+        validate_canonical(report,evidence,identities)
     from .read_metrics_archive_publication import validate_report as validate_archive_read_metrics
     validate_archive_read_metrics(report)
     joined = {}

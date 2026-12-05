@@ -42,3 +42,27 @@ their own exact input fingerprint.
   from that revision. Old all-r alignment certificates cannot be reused.
   New dynamic comparisons are conservative until independently certified.
   No absent related mixture score silently falls back to a MAX-only value.
+
+## Canonical public comparisons
+
+The signed mixture registry contains a canonical derived view of the synthetic
+and combined cohorts. This is the authoritative score projection for consumers;
+the original run document remains the immutable historical receipt projection.
+Input variants stay distinct and unavailable mixture measurements remain
+unavailable. Physical-only evaluation is unchanged.
+
+Uncovered and covered paired comparisons have independently computed all-r
+certificates for each available version pair. Weighted certificates cover the
+base, default, and all-version selections, because their normalization depends
+on the selected roster. A certificate is used only if the entire multiset of
+current score differences (including zero ties) matches its bound vector.
+Custom selections with different scales use exact sign and moment witnesses,
+or remain unresolved rather than silently adopting a stale proof.
+
+The exact solver interprets finite score differences through their decimal
+representation, uses rational moments and integer signed tail counts, and
+proves difficult positive cases via outward-rounded dyadic power bounds at
+128-bit fixed-point precision. The lower sum bound on each interval must be
+strictly positive; a separate decreasing negative-tail bound certifies the
+remaining infinite interval. Failed proof attempts are unresolved. Public
+validation reconstructs the canonical rows and certificates independently.

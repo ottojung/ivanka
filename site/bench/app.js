@@ -548,6 +548,10 @@ function proofReason(entry) {
   if(status==="Yes"){
     if(entry.observed?.losses===0&&entry.observed?.gains>0)
       return "All differences are nonnegative, with at least one positive.";
+    if(proof.certificate==="exact_nonnegative_tail_counts")
+      return "All signed magnitude tail counts are nonnegative, with a strictly positive total.";
+    if(proof.certificate==="exact_outward_dyadic_interval_bounds")
+      return "Exact outward-rounded dyadic power bounds prove positivity on every interval and the infinite tail.";
     if(proof.certificate==="normalized_monotone_interval_bounds")
       return "Interval bounds establish Ψ(r) > 0 for every r ≥ 0.";
     if(proof.positive_all_nonnegative===true)
@@ -555,6 +559,8 @@ function proofReason(entry) {
     return "Strict positivity for all r ≥ 0.";
   }
   if(status==="No"){
+    if(proof.certificate==="negative_largest_uncancelled_term")
+      return "The largest uncancelled magnitude has negative signed multiplicity, so Ψ is eventually negative.";
     const witness=proof.negative_witness_r;
     if(Number.isFinite(witness))return "Nonpositive Ψ at r = "+fmt(witness,6)+".";
     const failed=[0,1,2].find(r=>Number.isFinite(proof["psi"+r])&&proof["psi"+r]<=0);

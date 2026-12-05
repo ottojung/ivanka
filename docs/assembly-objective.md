@@ -5,7 +5,9 @@ standalone oracle for a single consensus or an exhaustive biological
 haplotype enumerator. Its output may contain zero, one or several
 read-supported contigs. The objective is to **maximize the prespecified
 end-to-end MiCall benchmark scores** under the existing hard constraints,
-rather than satisfy new qualitative reconstruction intents.
+rather than satisfy new qualitative reconstruction intents. For synthetic
+mixtures the alignment component is measured directly on raw assembly,
+while resource measurements retain the integrated pipeline boundary.
 
 ## Quantitative optimization target
 
@@ -21,9 +23,11 @@ must be attributable across all seven MiCall integrations.
 - **Synthetic:** each generator declares all true viral sequences with
   abundance fractions. **Every truth with nominal abundance ≥15% counts**;
   every truth below 15% is excluded from the required alignment score.
-  For each eligible truth independently, align its full sequence to
-  the best final MiCall MAX consensus using the same local aligner:
-  match +1, mismatch −1, gap-open −2, gap-extension −1, either strand.
+  For a single eligible truth, align it to the best final MiCall MAX consensus.
+  For multiple eligible truths, exclusively assign distinct raw contigs to
+  their best-fitting truths, maximize the total normalized alignment, and
+  give unmatched truths zero. Both stages use match +1, mismatch −1,
+  gap-open −2, gap-extension −1, either strand.
   Let `a_i` be this local score and `L_i` the truth length.
   The synthetic benchmark quality score is
 
@@ -35,8 +39,9 @@ must be attributable across all seven MiCall integrations.
   weight, regardless of its length: a ~550-nt V3 target cannot be
   outweighed by a ~9,600-nt HCV genome. Also record each `a_i`,
   `a_i/L_i`, the number of eligible truths, and the raw `sum(a_i)`.
-  Multiple truths may align to the same MiCall contig: MiCall can
-  legitimately preserve closely related variation as mixtures/indels.
+  For multiple truths, exact and reverse-complement duplicate contigs
+  count once; missing raw FASTA is unavailable. Covered/uncovered values
+  coincide for these rows. See [raw scoring](bench/raw-multitruth-alignment-20261205.md).
 - **Efficiency:** minimize comparable whole-container peak RAM; retain runtime
   instrumentation as a diagnostic, not a qualification or optimization target.
   Operational limits and provenance remain binding.
@@ -51,7 +56,7 @@ For P0 require strict all-r dominance of weighted alignment differences;
 zero UM is valid and missing UM is undefined. No new alignment floor. RAM uses complete comparable seven-tool
 rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
 for exact rules and missingness semantics. P1 instead requires strict all-r
-dominance on unweighted covered C and a per-sample 90%-of-best-original-rival combined C floor. Synthetic admission requires one of the
+dominance on unweighted hybrid alignment and a per-sample 90%-of-best-original-rival combined hybrid floor. Synthetic admission requires one of the
 17 assemblers, excluding remap, to reconstruct >=90% of the length of every
 generating truth with >=50% similarity on the same alignment for each truth.
 The witness must be the same assembler for the entire sample. Calibration
@@ -60,11 +65,10 @@ worst-rival and individual-truth floors, P0 relative alignment floors, and runti
 
 ## Interpretation: MiCall-sufficient diversity
 
-A distinct biological sequence does **not** automatically need a
-separate contig. If MiCall's remapping can preserve its nucleotide
-mixtures and indels on another contig, an extra contig may have no
-measurable value. Conversely, an abundant HIV/HCV or HCV/V3 component
-lost by mapping to the wrong seed must lower the new combined score.
+MiCall may legitimately represent closely related sequences using mixtures
+and indels. For synthetic multi-truth alignment, however, distinct raw
+contigs must receive exclusive credit: downstream stitching/remapping
+losses are measured separately and do not penalize the raw score.
 
 This is a justification for the benchmark methodology, **not an extra
 vague release gate**. The actual objective is the numerical benchmark

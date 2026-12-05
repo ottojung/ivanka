@@ -61,8 +61,10 @@ The historical 198-case IVA pass and sealed 464-case candidate do not
 establish current qualification. Preserve both original cohorts and their
 measurements; any calibrated synthetic replacements require actual integrated
 witnesses from one of 17 assemblers demonstrating >=90% reconstructed length
-and >=50% similarity for every generating truth. P1 uses unweighted covered
-alignment with strict all-r Psi against the original six rivals. Main retains the best established
+and >=50% similarity for every generating truth. P1 uses unweighted hybrid
+alignment with strict all-r Psi against the original six rivals. Multiple
+qualifying synthetic truths use exclusive raw assembly alignment; physical
+and single-truth synthetic cases retain final MiCall alignment. Main retains the best established
 assembler; no mixed-source cohort claim.
 
 ## MiCall base is frozen — no clinical MiCall fixes
@@ -155,16 +157,19 @@ scores** under the source/algorithm restrictions and strict Ψ gates.
 
 The current expanded benchmark uses **198 unchanged physical cases
 and 464 synthetic cases**: 25 historical HXB2/read-stress families
-plus 4 new HCV/HIV and HCV/V3 mixtures. Synthetic evaluation aligns
-MiCall's final MAX sequences independently against **all generating
-truths with abundance ≥15%**, then takes the **equal-weight average of
-each truth's length-normalized local-alignment score ×10,000**.
+plus 4 new HCV/HIV and HCV/V3 mixtures. Synthetic evaluation selects **all generating truths with abundance ≥15%**.
+A single truth is scored against final MiCall MAX output; multiple truths
+use exclusive best-truth assignment of distinct raw assembler contigs.
+Take the **equal-weight average of each truth's length-normalized
+local-alignment score ×10,000**.
 This prevents a long HCV genome from dominating a short V3 target.
-P1 requires Ivanka to reach 90% of the best qualifying rival combined covered score per sample. There is no individual-truth Ivanka floor. The separate synthetic admission
+P1 requires Ivanka to reach 90% of the best qualifying rival combined hybrid score per sample. There is no individual-truth Ivanka floor. The separate synthetic admission
 test requires one of the 17 assemblers to meet both length and similarity
 thresholds on every generating truth.
 MiCall may represent closely related truths using mixtures and indels;
-a contig-per-haplotype rule is not imposed.
+these are separate downstream diagnostics for multi-truth cases. Missing
+raw FASTA remains unavailable, not a final-score fallback or zero. See
+[the raw scoring specification](docs/bench/raw-multitruth-alignment-20261205.md).
 
 See [Intent 004](docs/intents/004-dominant-sequence.md),
 [the numeric qualification](docs/intents/006-expanded-qualification.md)
@@ -172,7 +177,7 @@ and [the assembly objective](docs/assembly-objective.md).
 **The new 662-case qualification is not yet passed.** Historical
 400-case scores remain identifiable as historical evidence.
 
-## Current development milestone: both benchmark gates must pass
+## Historical development milestone: superseded benchmark gates
 
 **Ivanka is not complete until BOTH required numerical gates pass**, under
 the Rust-only, reference-blind, unconfigured MiCall invocation contract:
@@ -194,8 +199,7 @@ the Rust-only, reference-blind, unconfigured MiCall invocation contract:
   labels. The requirements above belong to Ivanka itself, not the site.
 
 Missing, failed or partial runs cannot qualify. Neither a historical
-IVA-only pass nor a synthetic-only pass suffices. These requirements are
-**active now**, not exploratory or deferred. See
+IVA-only pass nor a synthetic-only pass suffices. These historical requirements are superseded by [Intent 021](docs/intents/021-alignment-ram-qualification.md). See
 [the cumulative intent records](docs/intents/README.md).
 
 Other experiments—including minority-haplotype reconstruction, separate

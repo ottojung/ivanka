@@ -1,6 +1,6 @@
 # Intent 006: Beat six assemblers on the authentic MiCall benchmark
 
-> **Current policy:** [Intent 021](021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+> **Current policy (December 5):** [Intent 021](021-alignment-ram-qualification.md) supersedes the historical scoring and strict comparative qualification below. Use exclusive raw alignment for synthetic multiple-truth cases, final MiCall alignment otherwise, weighted P0 and unweighted P1, the combined P1 floor, and peak RAM rather than runtime. No individual-truth floor. Missing raw evidence remains unavailable; no reruns to recover it without separate authorization. Historical evidence is unchanged; defer competitor failures to P3.
 
 **Execution order:** 198 physical six-comparator attempts and selective
 retries → all 464 synthetic six-comparator cases → physical Ivanka 198 →
@@ -32,7 +32,7 @@ at 16 fixed seeds each. The previous 400-case synthetic cohort is a
 separate historical experiment, not eligible for the new qualification.
 See [Intent 008](008-hxb2-synthetic-truth.md) for allowable sources.
 
-## Numeric scores
+## Historical numeric scores (superseded by Intent 021)
 
 Only the complete **MiCall final MAX consensus output** may be scored;
 scoring standalone assembler FASTA cannot qualify. Every synthetic case
@@ -73,7 +73,7 @@ nonclustered substitutions. Every source and every random choice is
 pinned and independently replay-validated. No known truths or
 references enter assembler containers.
 
-## Strict comparative qualification
+## Historical strict comparative qualification (superseded by Intent 021)
 
 For each competitor, **separately on real and synthetic cohorts**,
 require Ivanka's advantage in quality and its advantage in measured

@@ -120,18 +120,27 @@ const BenchViews = (() => {
     const key=keyFor(subject.key);
     const nA=measuredCount(run,snapshot,key,a), nB=measuredCount(run,snapshot,key,b);
     const expected=entry?.expected??run.expected_sample_count??run.sample_count;
-    const paired=entry?.paired??ranks.pairs(run,snapshot,key,subject.direction,a,b)
-      .filter(row=>Number.isFinite(row.delta)).length;
+    const paired=pairedValues(run,snapshot,key,a,b).first.length;
     return '<p class="pair-coverage"><span class="series-key series-a">'+safe(label(run,a))+
       '</span> · '+nA+' measured; <span class="series-key series-b">'+safe(label(run,b))+
-      '</span> · '+nB+' measured'+(Number.isFinite(expected)?' · '+paired+'/'+expected+' comparable cases':'')+'</p>';
+      '</span> · '+nB+' measured'+(Number.isFinite(expected)?' · '+paired+'/'+expected+' comparable cases':'')+' · '+paired+' paired samples plotted</p>';
+  }
+  function pairedValues(run,snapshot,key,a,b) {
+    // Family averages cannot establish that individual samples match.
+    if(ranks.isCore(key)&&!run.hxb2_truth_verified&&run.cohort!=="real"&&run.cohort!=="combined")
+      return {first:[],second:[]};
+    const other=new Map(measured(run,snapshot,key,b).map(row=>[row.id,row.value]));
+    const first=[],second=[];
+    for(const row of measured(run,snapshot,key,a)) {
+      if(!other.has(row.id))continue;
+      first.push(row.value);second.push(other.get(row.id));
+    }
+    return {first,second};
   }
   function plotData(run,snapshot,subject,a,b) {
     const key=keyFor(subject.key);
     const info=ranks.definition(key,snapshot?.metric_catalog,run);
-    const expand=rows=>rows.flatMap(row=>Array.from({length:Math.min(
-      400,row.weight)},()=>row.value));
-    const first=expand(measured(run,snapshot,key,a)),second=expand(measured(run,snapshot,key,b));
+    const {first,second}=pairedValues(run,snapshot,key,a,b);
     return {info,first,second,full:density.compare(first,second)};
   }
   function plotMetric(run,snapshot,subject,a,b,showCoverage=true) {
@@ -144,7 +153,7 @@ const BenchViews = (() => {
   }
   function drawPairHistogram(run,a,b,comparison,full,info) {
     const nA=comparison.first.n,nB=comparison.second.n;
-    if(!full.pooled.n)return '<p class="hint">No recorded values for either assembler.</p>';
+    if(!full.pooled.n)return '<p class="hint">No samples have recorded values for both assemblers.</p>';
     const left=64,right=700,top=13,bottom=208;
     const [low,high]=comparison.pooled.range;
     const x=v=>left+(v-low)/(high-low)*(right-left);

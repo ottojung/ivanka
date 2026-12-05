@@ -97,6 +97,22 @@ class ObserverTests(unittest.TestCase):
             self.assertIn("worker_log: ValueError",
                           observer.collect(index, publisher, worker, third, 1803)["errors"])
 
+    def test_maintenance_status_does_not_hide_stalls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, "pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index,publisher,worker,{},0)
+            report = observer.collect(index,publisher,worker,first,3601,boundary_root=root,
+                boundary_probe=lambda *_:{"status":"expired_claim","controller_state":"absent"})
+            self.assertIn("px_no_observed_progress",report["warnings"])
+            self.assertIn("maintenance_claim_expired",report["warnings"])
+            self.assertIn("maintenance_claim_owner_unavailable",report["warnings"])
+            self.assertEqual(report["maintenance"]["status"],"expired_claim")
+
     def test_missing_sources_not_claimed_healthy(self):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing"

@@ -6,7 +6,10 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 TAIL_BYTES = 1024 * 1024
 PX_STALE = 60 * 60
@@ -66,7 +69,7 @@ def publication_observation(lines):
     return complete
 
 
-def collect(index, publisher, worker, previous, now):
+def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None):
     observations = {}
     errors = []
     try:
@@ -148,6 +151,16 @@ def collect(index, publisher, worker, previous, now):
         publication["metric_coverage_unchanged_seconds"] = age
         if metrics.get("cached_awaiting_publication", 0) and age >= PUBLICATION_STALE:
             warnings.append("metric_coverage_no_observed_progress")
+    if boundary_root is not None:
+        from benchmarks.assembler_bench.build_drain_claim import observe
+        boundary = (boundary_probe or observe)(boundary_root, now)
+        observations["maintenance"] = boundary
+        if boundary["status"] == "unverified_claim":
+            warnings.append("maintenance_claim_unverified")
+        elif boundary["status"] == "expired_claim":
+            warnings.append("maintenance_claim_expired")
+        if boundary.get("controller_state") not in (None, "live"):
+            warnings.append("maintenance_claim_owner_unavailable")
     return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
             "qualification_claim": False}
 
@@ -170,11 +183,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("index", "publisher", "worker", "status"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--boundary-root", type=Path, default=None)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     while True:
         prior = read_previous(args.status)
-        report = collect(args.index, args.publisher, args.worker, prior, int(time.time()))
+        report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
+                         boundary_root=args.boundary_root)
         write_status(args.status, report)
         if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
             print(json.dumps(report, sort_keys=True), flush=True)

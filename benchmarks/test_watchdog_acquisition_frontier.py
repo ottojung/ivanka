@@ -1,5 +1,4 @@
 """Prior corruption cannot be dropped, nor confused with a fresh lease."""
-import json
 import tempfile
 import unittest
 from pathlib import Path

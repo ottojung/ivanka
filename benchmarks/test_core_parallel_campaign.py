@@ -107,6 +107,56 @@ class CampaignTests(unittest.TestCase):
             hint=lambda root: now[0] >= 1, sleep=sleep, monotonic=lambda: now[0])
         self.assertEqual(result["status"], "admission_wait_expired")
 
+    def test_maintenance_credit_is_separate_and_bounded(self):
+        from unittest.mock import patch
+        a = SimpleNamespace(admission_wait_seconds=2, lease_root=Path("/unused"), armed=True)
+        now = [0]
+        def sleep(seconds):
+            now[0] += seconds
+        def worker(*args, **kwargs):
+            return {"case": "a", "returncode": 0}
+        with patch.object(campaign.build_drain_claim, "MAX_DRAIN", 3):
+            result = campaign.run_calibration_with_retry(
+                a, "a", {}, worker=worker, hint=lambda root: now[0] >= 4,
+                maintenance=lambda root: now[0] < 3,
+                sleep=sleep, monotonic=lambda: now[0])
+            self.assertEqual(result["returncode"], 0)
+            now[0] = 0
+            result = campaign.run_calibration_with_retry(
+                a, "a", {}, worker=lambda *a, **k: self.fail("expired"),
+                hint=lambda root: False, maintenance=lambda root: True,
+                sleep=sleep, monotonic=lambda: now[0])
+            self.assertEqual(result["status"], "admission_wait_expired")
+            self.assertEqual(now[0], 5)
+
+    def test_waiting_case_honors_local_drain_before_any_spawn(self):
+        a = SimpleNamespace(admission_wait_seconds=20, lease_root=Path("/unused"), armed=True)
+        now = [0]
+        def sleep(seconds):
+            now[0] += seconds
+        result = campaign.run_calibration_with_retry(
+            a, "a", {}, worker=lambda *a, **k: self.fail("drained"),
+            hint=lambda root: False, maintenance=lambda root: True,
+            drain=lambda: now[0] >= 1, sleep=sleep, monotonic=lambda: now[0])
+        self.assertEqual(result["status"], "not_launched_after_local_drain")
+        self.assertEqual(result["deferred_attempts"], [])
+        self.assertEqual(now[0], 1)
+
+    def test_only_verified_live_maintenance_gets_credit(self):
+        from unittest.mock import patch
+        from time import time
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            (root / campaign.build_drain_claim.CLAIM).touch()
+            state = {"status": "bounded_drain", "controller_state": "live",
+                     "stop_present": False, "created": time() - 1}
+            with patch.object(campaign.build_drain_claim, "observe", return_value=state):
+                self.assertTrue(campaign.verified_maintenance(root))
+                for bad in ({"status": "expired_claim"}, {"controller_state": "absent"},
+                            {"stop_present": True}, {"created": time() + 100}):
+                    with patch.object(campaign.build_drain_claim, "observe", return_value={**state, **bad}):
+                        self.assertFalse(campaign.verified_maintenance(root))
+
     def test_local_drain_preserves_submitted_workers(self):
         for stop_on_failure, slots in ((False, 2), (True, 1)):
             with self.subTest(slots=slots):

@@ -21,6 +21,7 @@ BASE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BASE), str(BASE / "benchmarks")]
 from benchmarks.expanded import p1_bounded_pilot_runner as runner  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool  # noqa: E402
+from benchmarks.assembler_bench import build_drain_claim  # noqa: E402
 
 
 def sha(path):
@@ -252,22 +253,58 @@ def verified_capacity_refusal(a, case, row):
                              Path(plan["candidate_root"]), entry["candidate_sha256"])
 
 
+def verified_maintenance(root):
+    """Advisory time accounting only; never override real admission."""
+    path = Path(root) / build_drain_claim.CLAIM
+    if not path.exists() and not path.is_symlink():
+        return False
+    state = build_drain_claim.observe(root, time.time())
+    return (state["status"] == "bounded_drain"
+            and state["controller_state"] == "live"
+            and not state["stop_present"]
+            and state["created"] <= time.time())
+
+
 def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capacity_hint,
                                refusal=verified_capacity_refusal, sleep=time.sleep,
-                               monotonic=time.monotonic):
-    """Wait for an advisory gap; never reuse a consumed grant or retry a real arm."""
+                               monotonic=time.monotonic, maintenance=verified_maintenance,
+                               drain=lambda: False):
+    """Bound capacity wait separately from a verified live maintenance drain.
+
+    At most MAX_DRAIN seconds can be credited over the entire case, even
+    if multiple owners arrive. Unknown, stale or STOP-only barriers receive
+    no credit. The real guard still controls every admission.
+    """
     deadline = monotonic() + (a.admission_wait_seconds or getattr(a, "original_admission_wait_seconds", 0))
+    remaining_credit = build_drain_claim.MAX_DRAIN
     history = []
     attempt = 0
+
+    def stopped(status):
+        return {"case": case, "status": status, "returncode": 2,
+                "deferred_attempts": history}
+
     while True:
-        while not hint(a.lease_root):
+        while True:
+            if drain():
+                return stopped("not_launched_after_local_drain")
             if monotonic() >= deadline:
-                return {"case": case, "status": "admission_wait_expired",
-                        "returncode": 2, "deferred_attempts": history}
+                return stopped("admission_wait_expired")
+            if hint(a.lease_root):
+                break
+            before = monotonic()
+            credit = remaining_credit > 0 and maintenance(a.lease_root)
             sleep(1)
+            if credit:
+                # Credit actual time asleep, but no more than the remaining
+                # fixed budget and no more than this single polling interval.
+                elapsed = min(1, remaining_credit, max(0, monotonic() - before))
+                remaining_credit -= elapsed
+                deadline += elapsed
+        if drain():
+            return stopped("not_launched_after_local_drain")
         if monotonic() >= deadline:
-            return {"case": case, "status": "admission_wait_expired",
-                    "returncode": 2, "deferred_attempts": history}
+            return stopped("admission_wait_expired")
         row = worker(a, case, contract, attempt=attempt)
         if row.get("returncode") == 0 or not a.armed:
             return {**row, "deferred_attempts": history}
@@ -444,7 +481,7 @@ def main(argv=None):
     # Every worker gets independent grants and directories. Exact shared-pool
     # admission remains authoritative even if an unrelated core producer races.
     def worker(case):
-        return (run_calibration_with_retry(a, case, contract)
+        return (run_calibration_with_retry(a, case, contract, drain=drain)
                 if a.admission_wait_seconds or a.original_admission_wait_seconds else run_one(a, case, contract))
     # A second calibration campaign competes for existing slots, not more
     # hardware. Only one waiting producer per retry-enabled campaign.

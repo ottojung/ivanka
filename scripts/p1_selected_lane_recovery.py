@@ -12,6 +12,7 @@ import sys
 BASE=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(BASE),str(BASE/"benchmarks")]
 from scripts import p1_selected_queue as queue  # noqa: E402
+from scripts import p1_preflight_recovery_proof as preflight  # noqa: E402
 from benchmarks.expanded import calibration_readback as calibration  # noqa: E402
 from benchmarks.expanded import p1_synthetic_readback as original  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool  # noqa: E402
@@ -55,7 +56,7 @@ def verify_prefix(doc,b,path,index):
             and c["runner_sha256"]==b["runner_sha256"],"stopped campaign identity differs")
     rows=json.loads((path/"controller-summary.json").read_bytes())["controllers"]
     require([r["case"] for r in rows]==b["cases"],"stopped campaign roster differs")
-    measured=[];deferred=[]
+    measured=[];deferred=[];refusals=[]
     for row in rows:
         case=row["case"]
         if row["status"]=="controller_terminal":
@@ -66,8 +67,12 @@ def verify_prefix(doc,b,path,index):
                     "terminal controller path or summary differs")
             measured.append(row)
         else:
-            require(safe_unlaunched(row,path/case),
-                    f"{case}: ambiguous or started attempt; explicit recovery required")
+            if row["status"] == "preflight_refused":
+                refusals.append(preflight.proof(row,path/case,doc=doc,batch=b,
+                                               index=index,campaign=c))
+            else:
+                require(safe_unlaunched(row,path/case),
+                        f"{case}: ambiguous or started attempt; explicit recovery required")
             deferred.append(case)
     require(deferred,"no deferred suffix")
     if b["kind"]=="original":
@@ -85,6 +90,8 @@ def verify_prefix(doc,b,path,index):
                 {x["case"] for x in r["records"]}=={x["case"] for x in measured},
                 "prior calibration terminal readback differs")
         report={"original_batches":[],"calibration_readback":r}
+    if refusals:
+        report["verified_preflight_refusals"]=refusals
     return deferred,report
 
 

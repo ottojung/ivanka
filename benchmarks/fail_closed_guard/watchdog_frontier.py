@@ -158,7 +158,13 @@ def recover(root, line, events, legacy_recover):
     try:
         return legacy_recover(root, line.decode("utf-8"))
     except (GuardExceeded, UnicodeError):
+        pass
+    try:
         return historical_failure(line, events)
+    except GuardExceeded:
+        pass
+    from . import evidence_quarantine
+    return evidence_quarantine.recover_interleaved(root, line, events)
 
 
 def read_bound(root, ident, *, events, strict_reader, legacy_recover):

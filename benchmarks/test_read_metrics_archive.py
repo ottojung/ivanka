@@ -15,43 +15,78 @@ from benchmarks.assembler_bench.read_metrics_publication import KEY as PX_KEY
 
 
 class ArchivedReadMetricTests(unittest.TestCase):
+    _base=None
+
+    @classmethod
+    def _base_fixture(cls):
+        if cls._base is None:
+            rng=random.Random(12)
+            seq="".join(rng.choice("ACGT") for _ in range(170))
+            pairs=[((seq[i:i+60],"I"*60),(rc(seq[i+60:i+120]),"I"*60))
+                        for i in range(20)]
+            with TemporaryDirectory() as d:
+                root=Path(d)
+                covered=root/"conseq.csv"
+                covered.write_text("region,q-cutoff,consensus-percent-cutoff,offset,sequence\n"
+                                        "seed,15,MAX,0,"+seq+"\n")
+                uncovered=root/"conseq_all.csv"
+                uncovered.write_text("seed,region,q-cutoff,consensus-percent-cutoff,seed-offset,sequence\n"
+                                          "seed,,15,MAX,0,"+seq+"\n")
+                reads=[root/"r1.fq",root/"r2.fq"]
+                for m,p in enumerate(reads):
+                    p.write_text("".join(f"@id{i}/{m+1}\n{pair[m][0]}\n+\n{pair[m][1]}\n"
+                                         for i,pair in enumerate(pairs)))
+                pin=core.sha(covered)
+                uncovered_pin=core.sha(uncovered)
+                source={"tool":"ivanka","cohort":"real","alias":"R001","image_sha256":"a"*64,
+                             "reads":{"R1":core.sha(reads[0]),"R2":core.sha(reads[1])},
+                             "covered_sha256":pin,"receipt_file_sha256":"b"*64}
+                archive={"kind":"physical_checkpoint","original_checkpoint_sha256":"b"*64,
+                              "retry":None,"covered_score":100.0,"source_commit":"c"*40}
+                pins={k:"d"*64 for k in pub.PIN_KEYS}
+                pins.update(physical_data_manifest=pub.PHYSICAL_MANIFEST,
+                                 synthetic_data_manifest=pub.COHORT_SHA,
+                                 synthetic_matrix=core.PINS["phase-synthetic464/results.jsonl"],
+                                 uncovered_registry=None,extended_registry=None)
+                report={"schema":core.SCHEMA,"method":core.METHOD,"source":source,
+                             "archive":archive,"global_pins":pins,
+                             "implementation":core.code_identity(),"config":pub.asdict(Config()),
+                             "sampling":{"method":"bottom-k","original_pair_count":20,"sampled_pairs":20},
+                             "stages":core.stage_result(pairs,Config(),covered,pin,
+                                      uncovered,uncovered_pin,"execution_pinned")}
+                proof=pub.make_proof(report)
+                cls._base={"seq":seq,"pairs":pairs,"pin":pin,"uncovered_pin":uncovered_pin,
+                           "source":source,"archive":archive,"pins":pins,
+                           "report":report,"proof":proof}
+        return cls._base
+
     def setUp(self):
+        base=type(self)._base_fixture()
         self.tmp=TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
-        rng=random.Random(12)
-        self.seq="".join(rng.choice("ACGT") for _ in range(170))
+        self.seq=base["seq"]
+        self.pairs=[((a,b),(c,d)) for (a,b),(c,d) in
+                    [((p[0][0],p[0][1]),(p[1][0],p[1][1])) for p in base["pairs"]]]
         self.covered=self.root/"conseq.csv"
         self.covered.write_text("region,q-cutoff,consensus-percent-cutoff,offset,sequence\n"
                                 "seed,15,MAX,0,"+self.seq+"\n")
         self.uncovered=self.root/"conseq_all.csv"
         self.uncovered.write_text("seed,region,q-cutoff,consensus-percent-cutoff,seed-offset,sequence\n"
                                   "seed,,15,MAX,0,"+self.seq+"\n")
-        self.pairs=[((self.seq[i:i+60],"I"*60),(rc(self.seq[i+60:i+120]),"I"*60))
-                    for i in range(20)]
         self.reads=[self.root/"r1.fq",self.root/"r2.fq"]
         for m,p in enumerate(self.reads):
             p.write_text("".join(f"@id{i}/{m+1}\n{pair[m][0]}\n+\n{pair[m][1]}\n"
                                  for i,pair in enumerate(self.pairs)))
-        self.pin=core.sha(self.covered)
-        self.uncovered_pin=core.sha(self.uncovered)
-        self.source={"tool":"ivanka","cohort":"real","alias":"R001","image_sha256":"a"*64,
-                     "reads":{"R1":core.sha(self.reads[0]),"R2":core.sha(self.reads[1])},
-                     "covered_sha256":self.pin,"receipt_file_sha256":"b"*64}
-        self.archive={"kind":"physical_checkpoint","original_checkpoint_sha256":"b"*64,
-                      "retry":None,"covered_score":100.0,"source_commit":"c"*40}
-        self.pins={k:"d"*64 for k in pub.PIN_KEYS}
-        self.pins.update(physical_data_manifest=pub.PHYSICAL_MANIFEST,
-                         synthetic_data_manifest=pub.COHORT_SHA,
-                         synthetic_matrix=core.PINS["phase-synthetic464/results.jsonl"],
-                         uncovered_registry=None,extended_registry=None)
-        self.report={"schema":core.SCHEMA,"method":core.METHOD,"source":self.source,
-                     "archive":self.archive,"global_pins":self.pins,
-                     "implementation":core.code_identity(),"config":pub.asdict(Config()),
-                     "sampling":{"method":"bottom-k","original_pair_count":20,"sampled_pairs":20},
-                     "stages":core.stage_result(self.pairs,Config(),self.covered,self.pin,
-                              self.uncovered,self.uncovered_pin,"execution_pinned")}
-        self.proof=pub.make_proof(self.report)
+        self.pin=base["pin"]
+        self.uncovered_pin=base["uncovered_pin"]
+        self.assertEqual(core.sha(self.covered),self.pin)
+        self.assertEqual(core.sha(self.uncovered),self.uncovered_pin)
+        self.source=deepcopy(base["source"])
+        self.archive=deepcopy(base["archive"])
+        self.pins=deepcopy(base["pins"])
+        self.report=deepcopy(base["report"])
+        self.proof=deepcopy(base["proof"])
 
     def public(self):
         row={"alias":"R001","score":{"ivanka":100.0},"diagnostics":{"ivanka":{"original":7}},

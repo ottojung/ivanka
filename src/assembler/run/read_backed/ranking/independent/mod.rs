@@ -22,31 +22,29 @@ pub(in super::super) fn append(
     if contigs.len() < 2 || contigs.len() > 16 || output.len() != 1 {
         return;
     }
-    let eligible = contigs
-        .iter()
-        .enumerate()
-        .map(|(i, seq)| {
-            i == primary || (seq.len() >= 500 && stats.coverage[i] * 5 >= (seq.len() - K + 1) * 4)
-        })
-        .collect::<Vec<_>>();
+    let eligible = evidence::eligible(contigs, stats, primary);
     report::eligibility(contigs, stats, &eligible, primary);
     if eligible.iter().filter(|&&yes| yes).count() < 2 {
         return;
     }
     let masks = evidence::masks(contigs, reads, &eligible, Some((primary, &output[0].1)));
     report::support(&masks, &eligible, primary);
-    if !choice::primary_supported(&masks, primary) {
-        choice::replace(output, contigs, stats, &eligible, primary, &masks);
-        return;
+    let supported = choice::primary_supported(&masks, primary);
+    if supported {
+        let additional = single::choose(
+            contigs,
+            reads,
+            stats,
+            &eligible,
+            primary,
+            &output[0].1,
+            &masks,
+        );
+        single::emit(output, contigs, additional, reads, stats);
     }
-    let additional = single::choose(
-        contigs,
-        reads,
-        stats,
-        &eligible,
-        primary,
-        &output[0].1,
-        &masks,
-    );
-    single::emit(output, contigs, additional, reads, stats);
+    if output.len() == 1 {
+        choice::replace(
+            output, contigs, stats, &eligible, primary, &masks, !supported,
+        );
+    }
 }

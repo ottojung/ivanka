@@ -2,7 +2,9 @@
 //! Select existing paths only; no new joins, bases, or inference of long-range
 //! phase. The pair counts are an evidence criterion, not a proof of abundance.
 use super::{Entry, Statistics, K};
+mod emit;
 mod fit;
+mod relative;
 mod search;
 
 pub(in super::super) fn replace(
@@ -12,10 +14,9 @@ pub(in super::super) fn replace(
     eligible: &[bool],
     primary: usize,
     masks: &[u16],
+    allow_strict: bool,
 ) {
-    // Only try this when the original conservative exclusive-primary check
-    // failed and at least three candidates survived read-breadth filtering.
-    if eligible.iter().filter(|&&e| e).count() < 3 {
+    if eligible.iter().filter(|&&e| e).count() < 2 {
         return;
     }
     let length = |i: usize| {
@@ -33,19 +34,17 @@ pub(in super::super) fn replace(
             e && lengths[i] >= 500 && stats.coverage[i] * 100 >= (contigs[i].len() - K + 1) * 95
         })
         .collect();
-    let Some((a, b)) = search::best(masks, &qualified, &lengths, primary) else {
+    let strict = (allow_strict && eligible.iter().filter(|&&e| e).count() >= 3)
+        .then(|| search::best(masks, &qualified, &lengths, primary))
+        .flatten();
+    let Some((a, b)) = strict.or_else(|| relative::best(masks, &qualified, &lengths, primary))
+    else {
         return;
     };
-    eprintln!("IVANKA_PAIR_COVER primary={primary} components={a},{b}");
-    let entry = |i: usize| {
-        if i == primary {
-            output[0].clone()
-        } else {
-            (
-                format!(">ivanka_{} len={}", i + 1, contigs[i].len()),
-                contigs[i].clone(),
-            )
-        }
-    };
-    *output = vec![entry(a), entry(b)];
+    if strict.is_some() {
+        eprintln!("IVANKA_PAIR_COVER primary={primary} components={a},{b}");
+    } else {
+        eprintln!("IVANKA_CONDITIONAL_PAIR_COVER primary={primary} components={a},{b}");
+    }
+    emit::pair(output, contigs, primary, a, b);
 }

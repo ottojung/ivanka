@@ -1,4 +1,4 @@
-use super::{placement::Index, Reads};
+use super::{placement::Index, Reads, Statistics, K};
 use std::collections::HashMap;
 
 // Deduplicate by both canonical read sequences, regardless of mate order.
@@ -38,4 +38,14 @@ pub(super) fn masks(
         *distinct.entry(identity).or_insert(0u16) |= mask;
     }
     distinct.into_values().collect()
+}
+
+pub(super) fn eligible(contigs: &[Vec<u8>], stats: &Statistics, primary: usize) -> Vec<bool> {
+    contigs
+        .iter()
+        .enumerate()
+        .map(|(i, seq)| {
+            i == primary || (seq.len() >= 500 && stats.coverage[i] * 5 >= (seq.len() - K + 1) * 4)
+        })
+        .collect()
 }

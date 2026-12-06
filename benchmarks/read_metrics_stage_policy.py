@@ -164,3 +164,49 @@ def snapshot_values(stages):
     if len(denominators) > 1:
         raise ValueError("stage denominators differ; use one shared pair sample")
     return values
+
+
+def proof_snapshot_values(stages):
+    """Map publication-proof stages onto snapshot display values.
+
+    `stages` maps a production stage name to a publication-proof record
+    shaped like ``{"status", "values", "counts", ...}``; extra proof keys
+    such as source pins or provenance are ignored. Measured stages must
+    carry the full five public values and a pair denominator; unavailable
+    stages contribute nothing, so missing stays absent from the display
+    rather than zero. Returns exactly the mapping the publication layer
+    has always attached to case diagnostics. Fail-closed on shape or
+    denominator mismatch, exactly like snapshot_values: native, unknown,
+    or absent stages, malformed records, and divergent denominators
+    raise instead of inventing values. Reference-blind and bounded.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    records = {}
+    for name, record in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if not isinstance(record, dict):
+            raise ValueError(f"invalid stage record for {name!r}")
+        status = record.get("status")
+        if status == "unavailable":
+            records[name] = {"status": "unavailable", "report": None}
+        elif status == "measured":
+            values = record.get("values")
+            counts = record.get("counts")
+            if not isinstance(values, dict) or not isinstance(counts, dict):
+                raise ValueError(f"measured stage {name!r} lacks values or counts")
+            records[name] = {
+                "status": "measured",
+                "report": {"values": values, "counts": counts},
+            }
+        else:
+            raise ValueError(f"invalid status for stage {name!r}")
+    return {
+        key: value
+        for key, value in snapshot_values(records).items()
+        if value is not None
+    }

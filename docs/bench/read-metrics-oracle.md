@@ -522,3 +522,18 @@ averaged into a composite, and never gate qualification. Snapshot keys,
 units, and directions are pinned equal to `SNAPSHOT_KEYS`, the production
 policy description, `metric_catalog_read`, and the website
 `metric_descriptions.js` / `metric_categories.js` display files.
+
+The snapshot-display mapping itself (`read_metrics_publication.proof_values`,
+which attaches proof values to case diagnostics) delegates to
+`read_metrics_stage_policy.proof_snapshot_values`, so the production stage
+set, key list, and fail-closed denominator checks live in exactly one
+place. The delegation is behavior-preserving: unavailable stages
+contribute no keys (missing stays absent, never zero) and every measured
+stage keeps its five public values. The receipt-bound collectors
+(`read_metrics_sidecar`, `read_metrics_core`) are intentionally not
+edited to call the stage module: each collected report embeds the
+collector's own `code_identity` digest, and retained proofs rebind by
+exact digest equality (`attach_cached`, `verify`). Changing collector
+bytes would orphan already-collected sidecar evidence without a reviewed
+migration, so the collector side stays locked by conformance tests
+instead of by call.

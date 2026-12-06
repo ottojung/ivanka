@@ -99,6 +99,17 @@ def prelaunch_refusal(root, row, source, image, data, hashes):
                               "parallel_duplicate_lease",
                               "watchdog_unavailable", "watchdog_unbound")):
         return None
+    # A watchdog can withdraw after a real container was started. Such a
+    # result is a failed terminal execution, not an admission refusal.
+    # Require the same exact CID teardown proof in both records before
+    # routing to the ordinary terminal verifier. Partial evidence remains
+    # ambiguous and cannot authorize another attempt.
+    started = result.get("guard_result") or {}
+    if (reason == "watchdog_failed" and result.get("argv")
+            and guard.get("teardown") and started.get("teardown") == guard["teardown"]
+            and started.get("cid") == guard["teardown"].get("cid")):
+        terminal_cid(row)
+        return None
     folder, _, _, result, source_hashes = verify_identity(
         root, row, source, image, data, hashes)
     if (result.get("status") != "failed"

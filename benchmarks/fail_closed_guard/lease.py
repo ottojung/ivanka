@@ -37,19 +37,10 @@ def path(root):
 
 
 def append(root, event):
-    """Append one fsynced event; history is never rewritten or truncated."""
-    fd = os.open(path(root), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        payload = memoryview((json.dumps(event, sort_keys=True, default=str) + "\n").encode())
-        while payload:
-            written = os.write(fd, payload)
-            if written <= 0:
-                raise OSError("short lease journal write")
-            payload = payload[written:]
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    """Append a fsynced observation; never rewrite prior journal bytes."""
+    from . import journal_append
+    payload = (json.dumps(event, sort_keys=True, default=str) + "\n").encode()
+    journal_append.append(path(root), payload)
 
 
 def events(root):

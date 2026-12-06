@@ -212,6 +212,13 @@ class ReadMetricsOracleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 original_pair_sample(a,b,5)
 
+    def test_empty_pairs_status_is_no_reads_not_zero(self):
+        result = evaluate([self.genome], [], self.cfg)
+        self.assertTrue(all(value is None for value in result["values"].values()))
+        self.assertEqual(result["likelihood_status"], "no_reads")
+        self.assertEqual(result["seeded_likelihood_status"], "no_reads")
+        self.assertEqual(result["counts"]["pairs"], 0)
+
     def test_pair_geometry_rejects_improper_inserts(self):
         cfg = replace(self.cfg, insert_min=60,insert_max=60)
         s = self.score([self.genome], [self.pairs[10]], cfg)

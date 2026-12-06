@@ -53,20 +53,10 @@ def evidence_path(root):
 
 
 def append_evidence(root, event):
-    """Append one fsynced observation; earlier evidence is never rewritten."""
-    fd = os.open(str(evidence_path(root)), os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW,
-                 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        payload = memoryview((json.dumps(event, sort_keys=True, default=str) + "\n").encode())
-        while payload:
-            written = os.write(fd, payload)
-            if written <= 0:
-                raise OSError("short watchdog journal write")
-            payload = payload[written:]
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    """Append a fsynced observation; never rewrite prior journal bytes."""
+    from . import journal_append
+    payload = (json.dumps(event, sort_keys=True, default=str) + "\n").encode()
+    journal_append.append(evidence_path(root), payload)
 
 
 # Exact observed ENOSPC pattern: a teardown_failed prefix ends at the

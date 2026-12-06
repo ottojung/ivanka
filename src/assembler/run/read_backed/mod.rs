@@ -10,12 +10,17 @@ mod tests;
 mod tiling;
 mod trimming;
 
-use super::{encode, rc, Reads, K};
+use super::{encode, rc, rolling_canonical_kmers, Reads, K};
 use std::io;
 
 type Entry = (String, Vec<u8>);
 
-pub(super) fn write(path: &str, contigs: &[Vec<u8>], reads: &Reads) -> io::Result<usize> {
+pub(super) fn write(
+    path: &str,
+    contigs: &[Vec<u8>],
+    reads: &Reads,
+    pool: Vec<Vec<u8>>,
+) -> io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
     }
@@ -25,6 +30,9 @@ pub(super) fn write(path: &str, contigs: &[Vec<u8>], reads: &Reads) -> io::Resul
     let mut selected = output::select(chosen, &contigs[chosen], &statistics.depth[chosen], reads);
     ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
     output::report(contigs.len(), chosen, &statistics);
+    drop(statistics);
+    drop(hits);
+    ranking::recover(&mut selected, pool, reads);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

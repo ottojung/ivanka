@@ -1,9 +1,11 @@
 use super::{
-    append_preserving_diversity, canonical_kmer, select_supported_contigs,
-    select_supported_contigs_with_kmers, write_snv_audit,
+    append_preserving_diversity, canonical_kmer, native_fragments, rolling_canonical_kmers,
+    select_supported_contigs, select_supported_contigs_with_kmers, write_results, write_snv_audit,
+    Reads,
 };
 use std::error::Error;
 mod audit;
+mod reservoir;
 
 // Selection uses only read-supported contigs. The ordinary FASTA is
 // independent of the optional evidence-only SNV audit, which cannot infer
@@ -23,34 +25,31 @@ pub(super) fn write(
         protected: protected_seed_count,
         rescue,
     } = prepared;
-    let (mut contigs, audit) = if audit_path.is_some() {
-        select_supported_contigs_with_kmers(
-            contigs,
-            supporting_counts,
-            max,
-            protected_seed_count,
-            &reads.seed_counts,
-        )
-    } else {
-        (
-            select_supported_contigs(contigs, supporting_counts, max, protected_seed_count),
-            Vec::new(),
-        )
-    };
+    let pool = reservoir::prepare(standard, &contigs, &supporting_counts);
+    let (mut contigs, audit) = audit::select(
+        contigs,
+        supporting_counts,
+        max,
+        protected_seed_count,
+        audit_path,
+        &reads,
+    );
     if let Some(rescue) = rescue {
         // Never exceed the user-requested max-contigs cap. Replace only a
         // non-protected path whose canonical 31-mers remain represented;
         // otherwise withhold the rescue to avoid losing distinct evidence.
         append_preserving_diversity(&mut contigs, rescue, max, protected_seed_count);
     }
-    super::native_fragments::retain_seeded(
+    let count = reservoir::finish(
+        out,
         &mut contigs,
         &reads,
         max,
-        skip_matching_seeds,
         protected_seed_count,
+        standard,
+        skip_matching_seeds,
+        pool,
     )?;
-    let count = super::write_results::write(out, &contigs, &reads, standard, skip_matching_seeds)?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;
     Ok(count)
 }

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 // Deduplicate by both canonical read sequences, regardless of mate order.
 // OR valid observed placement masks so orientation duplicates vote only once.
 // Only complete uniquely placed mates can set a candidate bit.
-pub(super) fn masks(
+pub(in super::super::super) fn masks(
     contigs: &[Vec<u8>],
     reads: &Reads,
     eligible: &[bool],

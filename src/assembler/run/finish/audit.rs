@@ -18,3 +18,29 @@ pub(super) fn write(
     }
     Ok(())
 }
+
+use super::{select_supported_contigs, select_supported_contigs_with_kmers, Reads};
+pub(super) type Selection = (Vec<Vec<u8>>, Vec<(Vec<u8>, usize)>);
+pub(super) fn select(
+    contigs: Vec<Vec<u8>>,
+    supporting_counts: Vec<usize>,
+    max: usize,
+    protected_seed_count: usize,
+    audit_path: Option<&str>,
+    reads: &Reads,
+) -> Selection {
+    if audit_path.is_some() {
+        select_supported_contigs_with_kmers(
+            contigs,
+            supporting_counts,
+            max,
+            protected_seed_count,
+            &reads.seed_counts,
+        )
+    } else {
+        (
+            select_supported_contigs(contigs, supporting_counts, max, protected_seed_count),
+            Vec::new(),
+        )
+    }
+}

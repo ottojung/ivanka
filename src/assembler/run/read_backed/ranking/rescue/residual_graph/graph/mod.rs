@@ -1,5 +1,6 @@
 use super::{encode, rc, Reads};
 use std::collections::{HashMap, HashSet};
+mod cost;
 mod walk;
 mod words;
 pub(super) use {walk::extend, words::canonical};

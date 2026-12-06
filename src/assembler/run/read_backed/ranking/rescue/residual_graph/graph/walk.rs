@@ -1,4 +1,4 @@
-use super::{encode, rc, Graph, HashSet};
+use super::{cost, encode, rc, Graph, HashSet};
 const MASK: u64 = (1 << 62) - 1;
 
 fn directional(graph: &Graph, seed: &[u8], target: u32) -> Vec<u8> {
@@ -20,8 +20,7 @@ fn directional(graph: &Graph, seed: &[u8], target: u32) -> Vec<u8> {
             if n < 4 || n as u64 * 100 < (target as u64) * 15 || seen.contains(&(edge & MASK)) {
                 continue;
             }
-            let cost =
-                (n as f64 / target as f64).ln().abs() + 0.25 * (n as f64 / previous).ln().abs();
+            let cost = cost::compare(n as f64, target as f64, previous);
             let key = (cost, std::cmp::Reverse(n), b);
             if best.is_none_or(|old: (f64, std::cmp::Reverse<u32>, u64)| key < old) {
                 best = Some(key);

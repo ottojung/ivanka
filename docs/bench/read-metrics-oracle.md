@@ -495,3 +495,30 @@ exact model NLL at the same parameters, labeled
 `seeded_mean_pair_nll_upper_bound`. Use `production_config`,
 `require_production_config` and `describe_production_likelihood_policy`
 to pin and audit this policy.
+
+### Collector and snapshot wiring (v1 diagnostic)
+
+The receipt-bound collectors (`read_metrics_sidecar.collect_many` for PX
+arms and `read_metrics_core.CoreArchive.stage_result` for archived cases)
+already implement the stage policy by construction: each arm or case takes
+one shared deterministic bottom-k original-pair sample, rebinds every
+receipt and consensus against the same input hashes, and evaluates every
+measured stage with the identical configuration. No stage resamples or
+selects its own reads. `benchmarks/test_read_metrics_stage_wiring.py`
+locks this conformance: per-stage collector reports equal
+`evaluate_stages` on the same pairs, and every measured stage shares one
+pair denominator.
+
+`read_metrics_stage_policy.snapshot_values` maps wrapped collector
+records (`{"status", "report"}`) onto the covered/uncovered snapshot
+display categories (`{stage}_{metric}`, missing as None). It refuses
+native stage names, absent stages, malformed records, and divergent
+denominators instead of inventing values. An unavailable stage (for
+example an unsealed uncovered consensus) yields None for all five keys,
+which is distinct from an empty assembly scoring zero. Native contigs
+remain experiment-local diagnostics scored separately with
+`evaluate_stages`; they never enter snapshot diagnostics, are never
+averaged into a composite, and never gate qualification. Snapshot keys,
+units, and directions are pinned equal to `SNAPSHOT_KEYS`, the production
+policy description, `metric_catalog_read`, and the website
+`metric_descriptions.js` / `metric_categories.js` display files.

@@ -6,14 +6,26 @@ use super::types::Reads;
 use std::collections::HashMap;
 use std::io;
 
-type LoadedPairs = (Vec<Vec<u8>>, HashMap<u64, u32>, usize);
+type LoadedPairs = (Vec<Vec<u8>>, usize);
 mod pairs;
 mod seed_counts;
 mod validate;
+#[cfg(test)]
 pub(super) use seed_counts::count_sampled_seed_kmers;
 impl Reads {
+    #[cfg(test)]
     pub(crate) fn load(fq1: &str, fq2: &str, max_pairs: Option<usize>) -> io::Result<Self> {
-        let (seqs, seed_counts, pairs) = pairs::parse_pairs(fq1, fq2, max_pairs)?;
+        Self::load_for_assembly(fq1, fq2, max_pairs, true)
+    }
+
+    pub(crate) fn load_for_assembly(
+        fq1: &str,
+        fq2: &str,
+        max_pairs: Option<usize>,
+        audit: bool,
+    ) -> io::Result<Self> {
+        let (seqs, pairs) = pairs::parse_pairs(fq1, fq2, max_pairs)?;
+        let seed_counts = seed_counts::collect(&seqs, audit);
         eprintln!(
             "building index for {} read pairs ({} oriented sequences)",
             pairs,

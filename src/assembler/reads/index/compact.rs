@@ -1,51 +1,44 @@
-use super::{visit_hits, Hit};
-use std::collections::HashMap;
+use super::{visit_hits, Hit, K};
+mod arena;
+mod storage;
+use arena::Arena;
+pub(crate) use storage::HitIter;
+use storage::Layout;
 
-#[derive(Default)]
-struct Bucket {
-    start: usize,
-    len: usize,
+pub(crate) enum ReadIndex {
+    Narrow(Arena<u32>),
+    Wide(Arena<usize>),
 }
 
-#[derive(Default)]
-pub(crate) struct ReadIndex {
-    buckets: HashMap<u64, Bucket>,
-    hits: Vec<Hit>,
+impl Default for ReadIndex {
+    fn default() -> Self {
+        Self::Narrow(Arena::default())
+    }
 }
 
 impl ReadIndex {
-    pub(crate) fn get(&self, key: &u64) -> Option<&[Hit]> {
-        let bucket = self.buckets.get(key)?;
-        Some(&self.hits[bucket.start..bucket.start + bucket.len])
+    pub(crate) fn get(&self, key: &u64) -> Option<HitIter<'_>> {
+        match self {
+            Self::Narrow(a) => a.get(key),
+            Self::Wide(a) => a.get(key),
+        }
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.buckets.len()
+        match self {
+            Self::Narrow(a) => a.len(),
+            Self::Wide(a) => a.len(),
+        }
     }
 }
 
 pub(in crate::assembler::reads) fn build_index(seqs: &[Vec<u8>]) -> ReadIndex {
-    let mut index = ReadIndex::default();
-    visit_hits(seqs, |key, _| {
-        index.buckets.entry(key).or_default().len += 1
-    });
-    let mut total = 0usize;
-    for bucket in index.buckets.values_mut() {
-        bucket.start = total;
-        total = total
-            .checked_add(bucket.len)
-            .expect("read index size overflow");
-        bucket.len = 0;
+    let layout = Layout::for_reads(seqs, K);
+    if let Some(a) = Arena::<u32>::build(seqs, layout) {
+        ReadIndex::Narrow(a)
+    } else {
+        ReadIndex::Wide(Arena::<usize>::build(seqs, layout).expect("read index size overflow"))
     }
-    index.hits = vec![Hit { read: 0, pos: 0 }; total];
-    // Revisit in the original order so every bucket has exactly the same
-    // ordered hits as the old Vec-per-key representation.
-    visit_hits(seqs, |key, hit| {
-        let bucket = index.buckets.get_mut(&key).expect("counted key");
-        index.hits[bucket.start + bucket.len] = hit;
-        bucket.len += 1;
-    });
-    index
 }
 
 #[cfg(test)]

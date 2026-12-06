@@ -1,22 +1,34 @@
-use super::{Bucket, Hit, ReadIndex};
+use super::{storage::HitArena, Arena, Hit, HitIter, Layout, ReadIndex};
 
 impl ReadIndex {
-    pub(in crate::assembler::reads) fn iter(&self) -> impl Iterator<Item = (u64, &[Hit])> {
-        self.buckets
-            .keys()
-            .map(|key| (*key, self.get(key).unwrap()))
+    pub(in crate::assembler::reads) fn iter(&self) -> impl Iterator<Item = (u64, HitIter<'_>)> {
+        let keys: Vec<u64> = match self {
+            Self::Narrow(a) => a.buckets.keys().copied().collect(),
+            Self::Wide(a) => a.buckets.keys().copied().collect(),
+        };
+        keys.into_iter().map(|k| (k, self.get(&k).unwrap()))
     }
 }
-
 impl FromIterator<(u64, Vec<Hit>)> for ReadIndex {
     fn from_iter<T: IntoIterator<Item = (u64, Vec<Hit>)>>(iter: T) -> Self {
-        let mut index = Self::default();
-        for (key, hits) in iter {
-            let start = index.hits.len();
+        let rows: Vec<_> = iter.into_iter().collect();
+        let total = rows.iter().map(|(_, h)| h.len()).sum();
+        let mut a = Arena::<usize>::default();
+        a.hits = HitArena::new(total, Layout::Wide);
+        let mut start = 0;
+        for (k, hits) in rows {
             let len = hits.len();
-            index.hits.extend(hits);
-            assert!(index.buckets.insert(key, Bucket { start, len }).is_none());
+            let std::collections::hash_map::Entry::Vacant(e) = a.buckets.entry(k) else {
+                panic!("duplicate test bucket");
+            };
+            let b = e.insert(Default::default());
+            b.start = start;
+            b.len = len;
+            for hit in hits {
+                a.hits.set(start, hit);
+                start += 1;
+            }
         }
-        index
+        Self::Wide(a)
     }
 }

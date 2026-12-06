@@ -1,5 +1,7 @@
 use super::{assemble_candidates, balanced_seed_candidates, rescue_short, seeds, Config, Reads};
 use std::error::Error;
+mod release;
+use release::release_completed_extension;
 
 /// The selected candidates still carry their original per-read extension
 /// support; the protected prefix is kept separate from discovered contigs.
@@ -12,7 +14,7 @@ pub(super) struct Prepared {
 }
 
 pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
-    let reads = Reads::load(&config.reads1, &config.reads2, config.max_pairs)?;
+    let mut reads = release::load(config)?;
     let candidates = balanced_seed_candidates(&reads.seed_counts);
     let mut contigs = Vec::<Vec<u8>>::new();
     let mut supporting_counts = Vec::<usize>::new();
@@ -25,6 +27,7 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
     )?;
     let protected_seed_count = contigs.len();
     assemble_candidates(candidates, &reads, &mut contigs, &mut supporting_counts)?;
+    release_completed_extension(&mut reads, config.audit.is_some());
     let rescue = rescue_short(
         &config.reads1,
         &config.reads2,

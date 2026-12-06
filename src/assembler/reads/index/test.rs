@@ -24,12 +24,7 @@ fn rolling_index_matches_full_windows() {
         }
         let actual = build_index(&[seq])
             .iter()
-            .map(|(k, v)| {
-                (
-                    k,
-                    v.iter().map(|hit| (hit.read, hit.pos)).collect::<Vec<_>>(),
-                )
-            })
+            .map(|(k, v)| (k, v.map(|hit| (hit.read, hit.pos)).collect::<Vec<_>>()))
             .collect::<HashMap<_, _>>();
         assert_eq!(actual, expected, "length={length}");
         for hits in actual.values() {

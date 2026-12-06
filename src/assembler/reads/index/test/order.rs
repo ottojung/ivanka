@@ -33,9 +33,6 @@ fn arena_preserves_every_bucket_order_across_reads() {
     assert_eq!(actual.len(), expected.len());
     for (key, ordered) in expected {
         let hits = actual.get(&key).unwrap();
-        assert_eq!(
-            hits.iter().map(|h| (h.read, h.pos)).collect::<Vec<_>>(),
-            ordered
-        );
+        assert_eq!(hits.map(|h| (h.read, h.pos)).collect::<Vec<_>>(), ordered);
     }
 }

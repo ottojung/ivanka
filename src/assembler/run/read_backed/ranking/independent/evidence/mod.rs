@@ -1,5 +1,7 @@
+mod approximate;
 mod relaxed;
 use super::{placement::Index, Reads};
+pub(in super::super::super) use approximate::{cost_rows, CostRow};
 pub(in super::super::super) use relaxed::relaxed_masks;
 use std::collections::HashMap;
 

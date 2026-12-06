@@ -27,3 +27,6 @@ pub(in super::super::super::super) fn wide_masks(
     }
     distinct.into_values().collect()
 }
+
+#[cfg(test)]
+mod tests;

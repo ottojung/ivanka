@@ -46,3 +46,6 @@ pub(super) fn choose(
     scaffolds.truncate(2);
     Some((alt, scaffolds))
 }
+
+#[cfg(test)]
+mod tests;

@@ -17,6 +17,24 @@ PUBLICATION_STALE = 45 * 60
 METRICS_STALE = 15 * 60
 
 
+def backlog_attention_needed(metrics, errors=()):
+    """Pure backlog visibility: queued/cached backlog or IO error needs attention.
+
+    Additive observability only; never changes stall warnings, recovery,
+    qualification, or free-space behavior. Mirrors Rust
+    `backlog_attention_needed(queued, cached, is_io_error)`.
+    """
+    try:
+        queued = metrics.get("queued", 0) if isinstance(metrics, dict) else 0
+        cached = metrics.get("cached_awaiting_publication", 0) if isinstance(metrics, dict) else 0
+        if not isinstance(queued, int) or not isinstance(cached, int):
+            return True
+        io_error = any("OSError" in str(item) for item in (errors or ()))
+        return bool(queued > 0 or cached > 0 or io_error)
+    except (AttributeError, TypeError):
+        return False
+
+
 def tail(path):
     with path.open("rb") as stream:
         stream.seek(0, 2)
@@ -175,8 +193,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             warnings.append("maintenance_claim_expired")
         if boundary.get("controller_state") not in (None, "live"):
             warnings.append("maintenance_claim_owner_unavailable")
+    backlog = backlog_attention_needed(observations.get("metrics", {}), errors)
     return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
-            "qualification_claim": False}
+            "qualification_claim": False, "backlog_attention_needed": backlog}
 
 
 def read_previous(path):

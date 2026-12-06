@@ -348,6 +348,15 @@ results; avoid retaining regenerable build and transfer intermediates.
   disposable cache. Before retiring a cache or transfer artifact, prove it
   is regenerable, no live process uses it, and no unique evidence is lost;
   record exact paths, identity/provenance and measured reclaimed bytes.
+- Before retiring whole checkouts or run trees, run the read-only
+  `scripts/benchmark_dependency_audit.py` on installed/runtime service scripts,
+  publication registries, and explicitly retained plans. Preserve referenced
+  Git common directories/alternate object stores, pinned inventories and
+  terminal evidence. A static no-reference finding is never deletion authority;
+  independently prove absence of live processes and scientific dependencies.
+  Keep runtime checkouts self-contained, separate from disposable development
+  checkouts. Never remove a pinned private evidence root merely because public
+  scores have already been published.
 - Benchmark artifact retention is default deny across the entire terminal
   arm directory, using the only allowlist in `benchmarks/retention_policy.py`
   ([Intent 022](docs/intents/022-opt-in-benchmark-artifact-retention.md)).

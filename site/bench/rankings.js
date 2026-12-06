@@ -11,7 +11,21 @@ const BenchRanks = (() => {
   };
   const finite = x => typeof x==="number"&&Number.isFinite(x);
   const isCore = key => key==="score"||key==="seconds";
+  const rawKey="raw_alignment_score";
+  const rawAvailable=run=>run?.alignment_revision==="hybrid_raw_multitruth_final_v1"&&
+    !run.archive&&run.cohort!=="real";
+  function metricKeys(catalog,run) {
+    return [...new Set([...(rawAvailable(run)?[rawKey]:[]),...Object.keys(catalog||{})])];
+  }
   function definition(key,catalog,run) {
+    if(key===rawKey)return rawAvailable(run)?{
+      label:"Raw alignment (combined contigs)",unit:"alignment points",
+      stage:"Raw assembly before MiCall stitching and mapping",
+      category:"Reference agreement",competitive:true,direction:"higher",
+      description:"Alignment of raw assembler contigs to the known generating genomes present at 15% abundance or more. Each distinct contig can serve only one of its best-fitting truths. Duplicate and reverse-complement-equivalent contigs count once. Currently measured for multi-truth synthetic samples only; missing measurements are not zero.",
+      denominator:"10,000 × equally weighted mean of assigned local alignment scores divided by their respective truth lengths; unmatched truths contribute zero.",
+      method:"Use the signed raw alignment registry. No consensus score, stitching, depth filter or read mapping is substituted."
+    }:null;
     const historical=key==="score"&&run&&!["uncovered_whole_seed_max_v1","hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(run.alignment_revision);
     const x=CORE[key]||catalog?.[key];
     if(!x||!taxonomy.category[key])return null;
@@ -121,6 +135,6 @@ const BenchRanks = (() => {
         detail:row.detail,unavailable:!available};
     });
   }
-  return {CORE,isCore,definition,categories:taxonomy.order,measurements,summary,pairs,cases,barGeometry};
+  return {CORE,isCore,definition,metricKeys,categories:taxonomy.order,measurements,summary,pairs,cases,barGeometry};
 })();
 if(typeof module!=="undefined")module.exports=BenchRanks;

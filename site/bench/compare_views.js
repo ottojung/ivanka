@@ -23,7 +23,7 @@ const BenchViews = (() => {
   function sampleGroups(run,snapshot,alias,a,b) {
     const catalog=snapshot?.metric_catalog||{};
     const groups=new Map(ranks.categories.map(g=>[g,[]]));
-    for(const key of ["score","seconds",...Object.keys(catalog).sort()]) {
+    for(const key of ["score","seconds",...ranks.metricKeys(catalog,run).sort()]) {
       const info=ranks.definition(key,catalog,run);
       if(!info)continue;
       const first=measured(run,snapshot,key,a).find(x=>x.id===alias);

@@ -120,7 +120,7 @@ function metricOptions() {
   const select=el("diagnosticMetric");
   const catalog=state.diagnostics?.metric_catalog||{};
   const keys=["weighted_covered_alignment_score","covered_alignment_score","score","seconds",
-    ...Object.keys(catalog)].filter((k,i,a)=>a.indexOf(k)===i);
+    ...BenchRanks.metricKeys(catalog,state.run)].filter((k,i,a)=>a.indexOf(k)===i);
   const groups=new Map(BenchRanks.categories.map(g=>[g,[]]));
   for(const key of keys) {
     const info=BenchRanks.definition(key,catalog,state.run);
@@ -462,7 +462,7 @@ function drawSubjectControls() {
   const catalog=state.diagnostics?.metric_catalog||{};
   const groups=new Map(BenchRanks.categories.map(g=>[g,[]]));
   const keys=[["alignment","score"],["runtime","seconds"],
-    ...Object.keys(catalog).map(k=>[k,k])];
+    ...BenchRanks.metricKeys(catalog,state.run).map(k=>[k,k])];
   for(const [key,metric] of keys) {
     const info=BenchRanks.definition(metric,catalog,state.run);
     if(!info?.competitive)continue;
@@ -509,7 +509,7 @@ function selectedSubjects() {
       const key=node.value;
       const core=key==="alignment"||key==="runtime";
       return {key,label:core?(key==="alignment"?"Uncovered alignment (MiCall)":"MiCall runtime")
-        :catalog[key]?.label||key,
+        :BenchRanks.definition(key,catalog,state.run)?.label||key,
         direction:core?(key==="alignment"?"higher":"lower")
           :node.closest(".subject-option").querySelector("select").value};
     });

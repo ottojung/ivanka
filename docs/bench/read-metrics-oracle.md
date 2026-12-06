@@ -461,3 +461,64 @@ missing, not zero. Unsealed new PX arms wait for a verified final sibling;
 historical sibling provenance is distinguished from execution-pinned
 provenance. A refused job cannot prevent other cases from being measured.
 No manual per-case sidecar command or manual registry update is required.
+
+### Native-versus-final stage reporting and production likelihood policy (v1 diagnostic)
+
+`benchmarks.read_metrics_stage_policy.evaluate_stages` scores named stages
+(for example `native`, `covered`, `uncovered`) separately with one
+shared deterministic original-pair sample and one configuration.
+No stage resamples or selects its own reads. Each stage returns the
+same frozen v1 `evaluate` counts/values contract, so denominators stay
+comparable: k-mer recall over distinct reliable read words, precision
+over distinct candidate words, continuity averaged over reliable words
+(nt, higher), paired consistency over all sampled pairs (fraction,
+higher), and the seeded likelihood upper bound in nats per pair
+(lower). An empty stage scores recall/continuity/consistency zero;
+zero pairs make every value unavailable (`no_reads`), never zero.
+The benchmark snapshot publishes only covered/uncovered final
+consensuses; native FASTA remains an experiment-local stage (missing,
+not zero) until execution-pinned native evidence exists. Native and
+final values must never be averaged into a composite or used as a
+qualification gate.
+
+The production likelihood policy is `read-metrics-production-v1`, equal
+to the default `Config()`: 31-mers, Q15, three supporting pairs,
+100-800 nt inserts, four seed blocks, at most 1,000 pairs, 1% noise.
+The generative model conditions on read lengths, chooses a distinct
+viable canonical contig uniformly, then a fragment and orientation
+uniformly, emits substitutions from Phred qualities (N marginalized,
+ambiguous expected bases uniform), and mixes 1% uniform noise for
+unmapped/foreign pairs. Exact reverse-complement duplicates collapse
+before scoring. The seeded score keeps the full normalizer while
+omitting unseeded placements, so it is strictly an upper bound on the
+exact model NLL at the same parameters, labeled
+`seeded_mean_pair_nll_upper_bound`. Use `production_config`,
+`require_production_config` and `describe_production_likelihood_policy`
+to pin and audit this policy.
+
+### Collector and snapshot wiring (v1 diagnostic)
+
+The receipt-bound collectors (`read_metrics_sidecar.collect_many` for PX
+arms and `read_metrics_core.CoreArchive.stage_result` for archived cases)
+already implement the stage policy by construction: each arm or case takes
+one shared deterministic bottom-k original-pair sample, rebinds every
+receipt and consensus against the same input hashes, and evaluates every
+measured stage with the identical configuration. No stage resamples or
+selects its own reads. `benchmarks/test_read_metrics_stage_wiring.py`
+locks this conformance: per-stage collector reports equal
+`evaluate_stages` on the same pairs, and every measured stage shares one
+pair denominator.
+
+`read_metrics_stage_policy.snapshot_values` maps wrapped collector
+records (`{"status", "report"}`) onto the covered/uncovered snapshot
+display categories (`{stage}_{metric}`, missing as None). It refuses
+native stage names, absent stages, malformed records, and divergent
+denominators instead of inventing values. An unavailable stage (for
+example an unsealed uncovered consensus) yields None for all five keys,
+which is distinct from an empty assembly scoring zero. Native contigs
+remain experiment-local diagnostics scored separately with
+`evaluate_stages`; they never enter snapshot diagnostics, are never
+averaged into a composite, and never gate qualification. Snapshot keys,
+units, and directions are pinned equal to `SNAPSHOT_KEYS`, the production
+policy description, `metric_catalog_read`, and the website
+`metric_descriptions.js` / `metric_categories.js` display files.

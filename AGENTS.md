@@ -94,9 +94,9 @@ results; new calibration candidates require new guarded execution evidence.
 MiCall, provenance, abundance and reference blindness stay frozen.
 Founder correction, December 5: for synthetic inputs with multiple truths at
 nominal abundance >=15%, use exclusive raw assembler alignment, not final
-MiCall consensus or combined unstitched CSV. Both coverage axes use the
+MiCall consensus. Founder override: historical unstitched CSV is an accepted fallback when native FASTA is absent. Both coverage axes use the
 same raw value. Physical and single-truth synthetic inputs retain final
-MiCall scores. Missing raw FASTA is unavailable, never zero or a final-score
+MiCall scores. Missing both usable FASTA and unstitched CSV is unavailable, never zero or a final-score
 fallback. Do not launch benchmark reruns to recover deleted historical FASTAs
 without separate authorization. Admission and RAM remain unchanged. See
 [raw scoring](docs/bench/raw-multitruth-alignment-20261205.md).

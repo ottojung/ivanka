@@ -5,6 +5,9 @@ revision. No stitching, reference selection, read mapping or truth at
 assembly time. This independent scorer does not mutate historical receipts.
 """
 import argparse
+import csv
+import io
+import re
 from fractions import Fraction
 import hashlib
 import json
@@ -76,8 +79,65 @@ def score_panel(truths, assembled):
             "per_truth":per,"unique_contigs":len(contigs),"input_contigs":len(assembled)}
 
 
+def csv_source(folder, *, pins=None):
+    """Founder-approved historical proxy; never claim it is native FASTA.
+
+    Compare collated and scratch sequence multisets modulo orientation.
+    When an original contig count survives, reject a different CSV count
+    (merged-read records may be present). Without a count the entire
+    pre-stitch table is accepted as the best surviving proxy.
+    """
+    candidates = [folder/n for n in ("unstitched_contigs.csv",
+                   "scratch_unstitched_contigs.csv", "scratch/unstitched_contigs.csv")]
+    copies = []
+    evidence = {}
+    counts = set()
+    for name in ("podman.log", "stderr.log", "stdout.log", "podman.stderr.log", "podman.stdout.log"):
+        p = folder/name
+        if p.is_file() and not p.is_symlink():
+            counts.update(int(x) for x in re.findall(
+                r"micall\.core\.denovo\.denovo\(\): Assembled (\d+) contigs",
+                p.read_text(errors="replace")))
+    if len(counts)>1:
+        raise ValueError("conflicting original assembly counts")
+    count = next(iter(counts), None)
+    for p in candidates:
+        if not p.exists() and not p.is_symlink():
+            continue
+        if p.is_symlink() or not p.is_file() or p.resolve()!=p:
+            raise ValueError("unsafe unstitched CSV")
+        data = p.read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        key = str(p.relative_to(folder))
+        pin = (pins or {}).get(key)
+        if pin is not None and pin!=sha:
+            raise ValueError("unstitched CSV digest differs")
+        reader = csv.DictReader(io.StringIO(data.decode("utf-8"), newline=""), strict=True)
+        if not reader.fieldnames or "contig" not in reader.fieldnames:
+            raise ValueError("missing unstitched contig column")
+        sequences = []
+        for row in reader:
+            seq = row.get("contig")
+            if None in row or not seq or not re.fullmatch(r"[ACGTRYSWKMBDHVNacgtryswkmbdhvn]+",seq):
+                raise ValueError("invalid unstitched CSV sequence")
+            seq=seq.upper()
+            sequences.append(min(seq,reverse_complement(seq)))
+        if count is not None and count!=len(sequences):
+            raise ValueError("unstitched CSV includes different number of contigs")
+        if hashlib.sha256(p.read_bytes()).hexdigest()!=sha:
+            raise ValueError("unstitched CSV changed during read")
+        copies.append(sorted(sequences))
+        evidence[key]={"sha256":sha, "provenance":"historical_csv_count_matched" if count is not None else "historical_csv_proxy",
+                       "original_contig_count":count}
+    if not copies:
+        raise FileNotFoundError("raw FASTA and unstitched CSV unavailable")
+    if any(x!=copies[0] for x in copies[1:]):
+        raise ValueError("conflicting unstitched CSV copies")
+    return copies[0],evidence
+
+
 def raw_source(folder,*,pins=None):
-    """Accept only pure assembler FASTA, not MiCall's combined contig CSV.
+    """Prefer pure assembler FASTA; use approved historical CSV if absent.
 
     If several known copies survive, their sequence multisets must agree
     (headers and order may differ); never select by the resulting score.
@@ -99,7 +159,7 @@ def raw_source(folder,*,pins=None):
             p=sub/"contigs.fasta"
             if p.exists() or p.is_symlink():candidates.append(p)
     if not candidates:
-        raise FileNotFoundError("pure assembler FASTA unavailable")
+        return csv_source(folder,pins=pins)
     copies=[]; evidence={}
     for p in candidates:
         if p.is_symlink() or not p.is_file() or p.resolve()!=p:
@@ -167,6 +227,9 @@ def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None
     pins=dict(seal.get("native_outputs",{}))
     if outputs.get(RAW_NAME,{}).get("sha256"):
         pins[RAW_NAME]=outputs[RAW_NAME]["sha256"]
+    for name in ("unstitched_contigs.csv","scratch_unstitched_contigs.csv","scratch/unstitched_contigs.csv"):
+        if outputs.get(name,{}).get("sha256"):
+            pins[name]=outputs[name]["sha256"]
     return pins
 
 
@@ -181,8 +244,16 @@ def validate_result(proof):
     if not isinstance(proof.get("raw_sources"),dict) or not proof["raw_sources"]:
         raise ValueError("missing raw source evidence")
     for name,src in proof["raw_sources"].items():
-        if (not re.fullmatch(r"(?:scratch/)?(?:(?:scratch_)?unstitched_contigs\.fasta|assembly_[A-Za-z0-9_.-]+/contigs\.fasta)",name)
-                or not hex64(src.get("sha256")) or src.get("provenance") not in ("pinned","retained_sibling_snapshot")):
+        if not hex64(src.get("sha256")):
+            raise ValueError("invalid raw source digest")
+        provenance=src.get("provenance")
+        if re.fullmatch(r"(?:scratch/)?(?:scratch_)?unstitched_contigs\.csv",name):
+            count=src.get("original_contig_count")
+            if not ((provenance=="historical_csv_count_matched" and type(count) is int and count==proof.get("input_contigs"))
+                    or (provenance=="historical_csv_proxy" and count is None)):
+                raise ValueError("invalid historical CSV evidence")
+        elif (not re.fullmatch(r"(?:scratch/)?(?:(?:scratch_)?unstitched_contigs\.fasta|assembly_[A-Za-z0-9_.-]+/contigs\.fasta)",name)
+                or provenance not in ("pinned","retained_sibling_snapshot")):
             raise ValueError("invalid raw source evidence")
     if (type(proof.get("unique_contigs")) is not int or type(proof.get("input_contigs")) is not int
             or not 0<=proof["unique_contigs"]<=proof["input_contigs"]):

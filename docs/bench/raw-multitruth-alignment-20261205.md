@@ -61,15 +61,15 @@ scores 9987.07, 9874.72 and 9977.78 respectively. No reruns.
 Private evidence directory on Marceline-dev:
 `/workspace/ivanka-raw-multitruth-20261205T2245Z`.
 
-Do not mistake combined `unstitched_contigs.csv` for raw assembly:
-MiCall appends merged-read sequences before this report. Only
-`unstitched_contigs.fasta` (MiCall copies native output before combining)
-or exact native `assembly_*/contigs.fasta` are accepted. Verify known pins,
-check multiple retained copies for conflicting sequence sets, record
-provenance. Missing raw data precludes a complete common-stage leaderboard
-or qualification claim. No historical values are overwritten, no numeric
-raw-versus-final comparisons are used for qualification, and no changes to
-MiCall, assembler behavior, RAM or execution policy are made here.
+Founder override, December 5 Pacific time: retain native FASTA preference,
+but accept historical `unstitched_contigs.csv` or its scratch copy when
+native FASTA is absent. MiCall may append merged-read records before this
+table. A surviving original assembly count must agree; otherwise reject
+the table. If no count survives, accept the table as the best available
+pre-stitch proxy, not a verified native FASTA. Check retained copies for
+sequence agreement up to reverse complement, record SHA-256 and explicit
+CSV provenance. Existing immutable native measurements are retained.
+No benchmark reruns or changes to MiCall, resources or score arithmetic.
 
 ## Mainline integration
 

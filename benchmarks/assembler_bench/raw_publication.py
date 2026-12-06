@@ -56,6 +56,7 @@ def collect_base(site,core_path,core_pin,ext_path,ext_pin,out,workers):
           *old.archive_jobs(site,families=raw.FAMILIES,raw=True)]
     prior=json.loads(out.read_bytes()) if out.is_file() else {"schema":SCHEMA,"revision":REVISION,"base":{},"versions":{}}
     validate(prior)
+    jobs=[job for job in jobs if job[0] not in prior["base"]]
     failures=Counter();n=0
     with ProcessPoolExecutor(max_workers=workers) as pool:
         for key,value,error in pool.map(work,jobs,chunksize=4):
@@ -81,6 +82,11 @@ def version_score(registry,v,case,folder,data,*,covered,source_hashes=None,diagn
     target.parent.mkdir(exist_ok=True)
     binding={"tool":v["tool"],"identity":v["identity"],"alias":case["canonical_alias"],
              "input_sha256":case["input_sha256"],"evidence_sha256":k,"covered_sha256":covered}
+    if target.is_file():
+        previous=json.loads(target.read_bytes())
+        require(all(previous.get(k)==v for k,v in binding.items()),"existing raw version binding differs")
+        raw.validate_result(previous)
+        return
     try:
         manifest=json.loads((data/"manifest.json").read_bytes())
         value={**binding,**derive(folder,data,manifest,covered=covered,source_hashes=source_hashes,

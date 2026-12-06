@@ -25,6 +25,19 @@ class ReadbackTests(unittest.TestCase):
     def identity(self):
         return readback.campaign_identity(self.campaign, **self.args)
 
+    def test_extended_output_roster(self):
+        names=("conseq.csv","conseq_all.csv","unstitched_contigs.fasta","nuc.csv")
+        outputs={}
+        for name in names:
+            p=self.root/name;p.write_text(name)
+            outputs[name]={"sha256":readback.sha256(p)}
+        readback.verify_successful_outputs(self.root,outputs)
+        with self.assertRaisesRegex(ValueError,"roster"):
+            readback.verify_successful_outputs(self.root,{**outputs,"../bad":{}})
+        (self.root/"unstitched_contigs.fasta").write_text("changed")
+        with self.assertRaisesRegex(ValueError,"output differs"):
+            readback.verify_successful_outputs(self.root,outputs)
+
     def test_identity_requires_armed_exact_unique_roster(self):
         self.assertEqual(self.identity(), ["case-a", "case-b"])
         for key, value in [("armed", False), ("candidate_image", "e"*64),

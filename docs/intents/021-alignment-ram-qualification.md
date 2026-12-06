@@ -168,8 +168,11 @@ covered final MiCall score. Both hybrid comparison axes use the same raw
 value for multi-truth inputs, since no covered/uncovered distinction exists
 before mapping. The unweighted P1 alignment floor and paired Ψ use that
 hybrid basis; weighted comparisons normalize the same underlying values.
-No missing FASTA silently becomes MAX, stitched, unstitched-combined or
-zero. Preserve runtime/RAM and execution outcome for successfully executed
+Founder override, December 5 Pacific time: when native FASTA is absent,
+use retained unstitched CSV as the best available historical source, with
+explicit count-matched or unverified-count proxy provenance. Reject known
+count mismatch or conflicting CSV copies. No missing evidence becomes MAX,
+stitched consensus or zero. Preserve runtime/RAM and execution outcome for successfully executed
 arms with missing raw evidence. Such missing alignment prevents full
 qualification. The nonassembly remap comparator has no multi-truth raw
 score. Historical final and mixture measurements are retained separately.

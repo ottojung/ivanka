@@ -32,17 +32,34 @@ class RawTests(unittest.TestCase):
     def test_distinct_truth_required(self):
         with self.assertRaisesRegex(ValueError,"indistinguishable"):
             score_panel((("a",A),("b",reverse_complement(A))),[A])
-    def test_source_no_combined_fallback(self):
+    def test_historical_csv_fallback_and_native_preference(self):
         with TemporaryDirectory() as t:
             p=Path(t).resolve()
             (p/"unstitched_contigs.csv").write_text("contig\n"+A+"\n")
-            with self.assertRaises(FileNotFoundError):raw_source(p)
+            self.assertEqual(raw_source(p)[0],[min(A,reverse_complement(A))])
+            self.assertEqual(raw_source(p)[1]["unstitched_contigs.csv"]["provenance"],"historical_csv_proxy")
             (p/"unstitched_contigs.fasta").write_text(">a\n"+A+"\n")
             sub=p/"assembly_x";sub.mkdir()
             (sub/"contigs.fasta").write_text(">different header\n"+A+"\n")
             self.assertEqual(raw_source(p)[0],[A])
             (sub/"contigs.fasta").write_text(">b\n"+B+"\n")
             with self.assertRaisesRegex(ValueError,"conflicting"):raw_source(p)
+    def test_csv_counts_and_conflicts(self):
+        with TemporaryDirectory() as t:
+            p=Path(t).resolve()
+            f=p/"unstitched_contigs.csv"; f.write_text("contig\n"+A+"\n")
+            (p/"podman.log").write_text("micall.core.denovo.denovo(): Assembled 1 contigs")
+            self.assertEqual(raw_source(p)[1][f.name]["provenance"],"historical_csv_count_matched")
+            (p/"scratch_unstitched_contigs.csv").write_text("contig\n"+reverse_complement(A)+"\n")
+            self.assertEqual(len(raw_source(p)[0]),1)
+            (p/"scratch_unstitched_contigs.csv").write_text("contig\n"+B+"\n")
+            with self.assertRaisesRegex(ValueError,"conflicting"):raw_source(p)
+            (p/"scratch_unstitched_contigs.csv").unlink()
+            f.write_text("contig\n"+A+"\n"+B+"\n")
+            with self.assertRaisesRegex(ValueError,"different number"):raw_source(p)
+            f.write_text("contig\n"+A+"\n")
+            with self.assertRaisesRegex(ValueError,"digest differs"):raw_source(p,pins={f.name:"0"*64})
+
     def test_pinned_source_and_empty_fasta(self):
         with TemporaryDirectory() as t:
             p=Path(t).resolve(); f=p/"unstitched_contigs.fasta";f.write_bytes(b"")

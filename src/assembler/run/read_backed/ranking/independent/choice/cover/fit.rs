@@ -34,4 +34,13 @@ impl Fit {
             && self.novel * 100 >= denom * 15
             && self.lost_primary * 100 <= total * 2
     }
+    pub(super) fn conditional_admissible(&self, total: usize, placed: usize) -> bool {
+        let informative = self.first_only + self.second_only;
+        let smaller = self.first_only.min(self.second_only);
+        self.union * 100 >= placed * 95
+            && smaller * 100 >= informative * 15
+            && smaller * 100 >= total * 5
+            && self.novel * 100 >= total * 5
+            && self.lost_primary * 100 <= total * 2
+    }
 }

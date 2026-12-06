@@ -24,7 +24,7 @@ pub(crate) fn rescue_short(
     ) {
         return Ok(None);
     }
-    let subset = Reads::load(a, b, Some(10000))?;
+    let subset = Reads::load_for_assembly(a, b, Some(10000), false)?;
     let (mut more, mut supports) = (Vec::new(), Vec::new());
     assemble_candidates(
         balanced_seed_candidates(&subset.seed_counts),

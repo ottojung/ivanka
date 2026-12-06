@@ -1,0 +1,19 @@
+use super::{Config, Reads};
+
+// The optional audit alone needs the original seed-count map. Extension
+// has completed on these reads; release stale allocations before rescue.
+pub(super) fn release_completed_extension(reads: &mut Reads, audit: bool) {
+    if !audit {
+        reads.seed_counts = Default::default();
+    }
+    *reads.overhang_cache.get_mut() = Default::default();
+}
+
+pub(super) fn load(config: &Config) -> std::io::Result<Reads> {
+    Reads::load_for_assembly(
+        &config.reads1,
+        &config.reads2,
+        config.max_pairs,
+        config.audit.is_some(),
+    )
+}

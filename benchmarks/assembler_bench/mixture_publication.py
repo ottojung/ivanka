@@ -68,19 +68,21 @@ def work(job):
 
 
 def base_jobs(site, core, extended, *, families=None, raw=False):
-    families=m.RELATED if families is None else families
+    families=m.RELATED if families is None and not raw else families
     cohort = pinned(Path(DEFAULT_DATA)/"cohort.json", PINS["cohort.json"])
     roster = sorted(cohort["cases"],key=lambda c:c["id"])
     run = next(r for r in run_storage.read(site)["runs"] if r["cohort"]=="synthetic")
     for row in run["samples"]:
-        if row.get("family") not in families:
+        if families is not None and row.get("family") not in families:
             continue
         alias=row["alias"]
         entry=roster[int(alias[1:])-1]
         data,manifest=manifest_for(entry)
         if raw:
             from benchmarks.expanded.score import reference_truths
-            require(len(reference_truths(manifest,data/manifest["hidden_truth_file"]))==2,"raw roster differs")
+            from benchmarks.raw_multitruth_alignment import FAMILIES
+            expected=2 if manifest.get("family") in FAMILIES else 1
+            require(len(reference_truths(manifest,data/manifest["hidden_truth_file"]))==expected,"raw roster differs")
         else:
             require(m.related(manifest,data/manifest["hidden_truth_file"]),"related roster differs")
         fp=input_fingerprint(entry["sha256"])
@@ -136,10 +138,17 @@ def base_jobs(site, core, extended, *, families=None, raw=False):
                 print("MIXTURE_SOURCE_UNAVAILABLE",alias,tool,str(exc)[:140],flush=True)
 
 
+def matches_archive_snapshot(snapshot, public_cases):
+    """Public correction history is appended, never part of source receipts."""
+    stripped=[{k:v for k,v in row.items() if k!="previous_publication"}
+              for row in public_cases]
+    return snapshot==stripped
+
+
 def archive_jobs(site, *, families=None, raw=False):
     """Read old PX versions from exact immutable measured-case/index pins."""
     from benchmarks.uncovered_consensus import _table
-    families=m.RELATED if families is None else families
+    families=m.RELATED if families is None and not raw else families
     cohort=pinned(Path(DEFAULT_DATA)/"cohort.json",PINS["cohort.json"])
     roster=sorted(cohort["cases"],key=lambda c:c["id"])
     evidence=json.loads((Path(site)/"data/assembler-evidence.json").read_bytes())
@@ -149,12 +158,13 @@ def archive_jobs(site, *, families=None, raw=False):
             image=version["image_sha256"]
             archive=PX/"versions"/tool/image
             cases=[c for c in version.get("cases",[]) if c["cohort"]=="synthetic" and c["outcome"]=="success"
-                   and roster[int(c["canonical_alias"][1:])-1]["id"].rsplit("-s",1)[0] in families]
+                   and (families is None or roster[int(c["canonical_alias"][1:])-1]["id"].rsplit("-s",1)[0] in families)]
             if not cases:
                 continue
             try:
                 snapshot=pinned(archive/"measured-cases.json",version["measured_cases_sha256"])
-                require(snapshot==version["cases"],"historical case snapshot differs")
+                require(matches_archive_snapshot(snapshot,version["cases"]) if raw else snapshot==version["cases"],
+                        "historical case snapshot differs")
                 index=pinned(archive/"receipts/index.json",version["archive_index_sha256"])["entries"]
             except (OSError,ValueError,KeyError,TypeError) as exc:
                 print("MIXTURE_ARCHIVE_UNAVAILABLE",tool,image,str(exc)[:100],flush=True)

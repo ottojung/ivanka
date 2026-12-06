@@ -202,12 +202,12 @@ def covered_arm(arm, cohort):
     if arm.get("status") not in ("success", "alignment_unavailable"):
         return dict(arm)
     if cohort=="synthetic" and arm.get("score_origin")=="raw_multitruth_exclusive_alignment_v1":
-        from benchmarks.raw_multitruth_alignment import validate_result
+        from benchmarks.raw_multitruth_alignment import REVISION, validate_result
         if arm["status"]=="alignment_unavailable" and arm.get("execution_status")=="success" and arm.get("score") is None:
             return dict(arm)
         proof=arm.get("raw_alignment",{})
         validate_result(proof)
-        if (proof["score"]!=arm.get("score") or
+        if (proof["revision"]!=REVISION or proof["score"]!=arm.get("score") or
                 proof.get("covered_sha256")!=arm.get("final_dominant",{}).get("conseq_csv_sha256")):
             raise ValueError("invalid raw alignment binding")
         return dict(arm)

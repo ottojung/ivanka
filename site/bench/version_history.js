@@ -106,10 +106,28 @@ const BenchVersionHistory = (() => {
     const ev=row.unmapped_to_covered_evidence?.[tool]||row.measurement_evidence?.[tool];
     const image=ev?.image_sha256, output=ev?.conseq_sha256||ev?.output_sha256;
     if(!image||!output)return null;
-    const alias=row.alias.replace(/^S-/,"");
+    const alias=row.alias.replace(/^[RS]-/,"");
     const entry=mixtures.base?.[[alias,tool,image,output].join(":")];
     return entry?.alias===alias&&entry?.tool===tool&&entry?.image_sha256===image&&
-      entry?.covered_sha256===output?entry:null;
+      entry?.covered_sha256===output&&
+      (typeof ev.input_sha256!=="string"||entry?.input_sha256===ev.input_sha256)?entry:null;
+  }
+  function setRaw(row,tool,value){
+    row.diagnostics??={};
+    const ds=row.diagnostics[tool]??={};
+    if(finite(value?.score))ds.raw_alignment_score=value.score;
+    else delete ds.raw_alignment_score;
+  }
+  function versionMeasurement(v,c,mixtures){
+    let value=mixtures.versions?.[c.evidence_sha256];
+    if(value&&(![v.identity,v.actual].includes(value.identity)||value.tool!==v.tool||
+        value.input_sha256!==c.input_sha256||value.alias!==c.canonical_alias))value=null;
+    if(v.legacy&&c.output_sha256){
+      value=mixtures.base?.[[c.canonical_alias,v.tool,v.identity,c.output_sha256].join(":")];
+      if(value&&(value.alias!==c.canonical_alias||value.tool!==v.tool||
+          value.image_sha256!==v.identity||value.covered_sha256!==c.output_sha256))value=null;
+    }
+    return value;
   }
   function setMixture(row,tool,value,rawMode=false){
     row.score??={};row.diagnostics??={};
@@ -123,8 +141,7 @@ const BenchVersionHistory = (() => {
       if(finite(ds.covered_alignment_score))ds.historical_final_covered_alignment_score=ds.covered_alignment_score;
       row.alignment_basis="raw_assembly";
       // Independent display metric, never a final-consensus fallback.
-      if(finite(u))ds.raw_alignment_score=u;
-      else delete ds.raw_alignment_score;
+      setRaw(row,tool,value);
     }
     row.score[tool]=finite(u)?u:null;
     if(finite(c))ds.covered_alignment_score=c;
@@ -143,20 +160,24 @@ const BenchVersionHistory = (() => {
       row.failures?.includes(t)||finite(row.score?.[t])||finite(row.seconds?.[t])||
       finite(row.diagnostics?.[t]?.covered_alignment_score)))]));
     const mixed=mixtureEnabled(base,mixtures);
-    const rawMode=mixtures?.revision===RAW_REVISION;
+    const rawMode=mixtures?.revision===RAW_REVISION&&!base.archive;
     const families=rawMode?rawFamilies:related;
     const canonical=mixed?mixtures.canonical?.views?.[base.id]:null;
     // Recalculate every affected original arm before selecting versions.
     // This also supplies a coherent sample scale for weighted scores.
-    if(mixed){
+    if(mixed||rawMode){
       base=copy(base);
-      for(const row of base.samples||[])if(families.has(row.family)){
-        for(const tool of base.tools)if(!row.failures?.includes(tool))
-          setMixture(row,tool,baseMixture(row,tool,mixtures),rawMode);
-        delete row.floor_ok;
+      for(const row of base.samples||[]){
+        for(const tool of base.tools)if(!row.failures?.includes(tool)){
+          const value=baseMixture(row,tool,mixtures);
+          if(rawMode)setRaw(row,tool,value);
+          if(mixed&&families.has(row.family))setMixture(row,tool,value,rawMode);
+        }
+        if(mixed&&families.has(row.family))delete row.floor_ok;
       }
       run.samples=copy(base.samples);
-      run.alignment_revision=mixtures.revision;
+      if(mixed)run.alignment_revision=mixtures.revision;
+      if(rawMode)run.raw_alignment_revision=mixtures.revision;
     }
     run.tools=ids;
     run.tool_labels={...run.tool_labels};
@@ -212,13 +233,10 @@ const BenchVersionHistory = (() => {
       row.diagnostics[v.id]=failed?{}:ds;
       if(!failed&&c.exact_profile)row.exact_profiles[v.id]=c.exact_profile;
       if(failed)row.failures.push(v.id);
-      if(mixed&&families.has(row.family||c.family)&&!failed){
-        let value=mixtures.versions?.[c.evidence_sha256];
-        if(value&&(value.identity!==v.identity||value.tool!==v.tool||
-            value.input_sha256!==c.input_sha256||value.alias!==c.canonical_alias))value=null;
-        if(v.legacy&&c.output_sha256)
-          value=mixtures.base?.[[c.canonical_alias,v.tool,v.identity,c.output_sha256].join(":")];
-        setMixture(row,v.id,value,rawMode);
+      if(!failed&&(rawMode||mixed&&families.has(row.family||c.family))){
+        const value=versionMeasurement(v,c,mixtures);
+        if(rawMode)setRaw(row,v.id,value);
+        if(mixed&&families.has(row.family||c.family))setMixture(row,v.id,value,rawMode);
       }
     }
     const extra=mixed||active.some(v=>!v.base||v.cases.length);

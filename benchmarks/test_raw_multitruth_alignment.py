@@ -83,3 +83,87 @@ class RawTests(unittest.TestCase):
 
     def test_unassigned_noise_not_negative(self):
         self.assertEqual(score_panel(P,[A,B,"CCCCCC"])["score"],10000)
+
+    def test_native_csv_prefix_requires_audited_image_and_count(self):
+        from benchmarks.raw_csv_contract import IMAGE_SOURCE,contract
+        from benchmarks.raw_multitruth_alignment import validate_result
+        image=next(iter(IMAGE_SOURCE))
+        with TemporaryDirectory() as t:
+            p=Path(t).resolve()
+            f=p/"unstitched_contigs.csv"
+            f.write_text("ref,match,group_ref,contig\nunknown,0,,"+A+"\nunknown,0,,"+B+"\n")
+            log=p/"podman.log"
+            log.write_text("micall.core.denovo.denovo(): Assembled 1 contigs")
+            with self.assertRaisesRegex(ValueError,"different number"):
+                raw_source(p,prefix_image="0"*64)
+            seq,ev=raw_source(p,prefix_image=image)
+            self.assertEqual(seq,[min(A,reverse_complement(A))])
+            e=ev[f.name]
+            self.assertEqual(e["provenance"],"historical_csv_native_prefix")
+            self.assertEqual(e["csv_row_count"],2)
+            self.assertEqual(e["original_contig_count"],1)
+            self.assertEqual(e["prefix_contract"],contract(image))
+            self.assertEqual(e["count_logs"][log.name],hashlib.sha256(log.read_bytes()).hexdigest())
+            truth=p/"truth.fa";truth.write_text(">a\n"+A+"\n>b\n"+B+"\n")
+            m={"family":"equal_strains","nominal_fractions":[.5,.5],
+               "hidden_truth_file":truth.name,"sha256":{truth.name:hashlib.sha256(truth.read_bytes()).hexdigest()}}
+            proof=evaluate(p,m,truth,prefix_image=image)
+            self.assertEqual(proof["score"],5000)
+            validate_result(proof)
+            proof["raw_sources"][f.name]["prefix_contract"]["image_sha256"]="0"*64
+            with self.assertRaisesRegex(ValueError,"historical CSV evidence"):
+                validate_result(proof)
+            with self.assertRaisesRegex(ValueError,"count log digest differs"):
+                raw_source(p,prefix_image=image,pins={log.name:"0"*64})
+            log.write_text("micall.core.denovo.denovo(): Assembled 3 contigs")
+            with self.assertRaisesRegex(ValueError,"different number"):
+                raw_source(p,prefix_image=image)
+            f.write_text("sample,ref,match,group_ref,contig\nS,unknown,0,,"+A+"\nS,unknown,0,,"+B+"\n")
+            log.write_text("micall.core.denovo.denovo(): Assembled 1 contigs")
+            self.assertEqual(raw_source(p,prefix_image=image)[0],[min(A,reverse_complement(A))])
+            f.write_text("sample,ref,match,group_ref,contig\nS,unknown,0,,"+A+"\nT,unknown,0,,"+B+"\n")
+            with self.assertRaisesRegex(ValueError,"multiple or unnamed"):
+                raw_source(p,prefix_image=image)
+            f.write_text("sample,ref,match,group_ref,contig\nS,unknown,0,,"+A+"\nS,unknown,0,,"+B+"\n")
+            log.write_text("micall.core.denovo.denovo(): Assembled 0 contigs")
+            self.assertEqual(raw_source(p,prefix_image=image)[0],[])
+            self.assertEqual(evaluate(p,m,truth,prefix_image=image)["score"],0)
+
+    def test_singletruth_diagnostic_does_not_replace_default(self):
+        from benchmarks.raw_multitruth_alignment import validate_result,SINGLE_REVISION
+        with TemporaryDirectory() as t:
+            p=Path(t).resolve();truth=p/"truth.fa";truth.write_text(">a\n"+A+"\n>b\n"+B+"\n")
+            (p/"unstitched_contigs.fasta").write_text(">b\n"+B+"\n>a\n"+A+"\n")
+            m={"family":"minority_5pct","nominal_fractions":[.95,.05],
+               "hidden_truth_file":truth.name,"sha256":{truth.name:hashlib.sha256(truth.read_bytes()).hexdigest()}}
+            with self.assertRaisesRegex(ValueError,"single qualifying"):
+                evaluate(p,m,truth)
+            proof=evaluate(p,m,truth,diagnostic=True)
+            self.assertEqual(proof["revision"],SINGLE_REVISION)
+            self.assertEqual(proof["score"],10000)
+            self.assertEqual(len(proof["per_truth"]),1)
+            validate_result(proof)
+            proof["score"]=9999
+            with self.assertRaisesRegex(ValueError,"combined score"):
+                validate_result(proof)
+
+    def test_physical_raw_diagnostic_bounded_and_empty(self):
+        from unittest.mock import patch
+        from benchmarks.assembler_bench.current_inputs import PANEL
+        from benchmarks.raw_multitruth_alignment import evaluate_physical,validate_result,PHYSICAL_REVISION
+        with TemporaryDirectory() as t, patch("benchmarks.reference_panel.panel_sha256",return_value=PANEL):
+            p=Path(t).resolve();f=p/"unstitched_contigs.fasta"
+            f.write_text(">a\n"+A+"\n>r\n"+reverse_complement(A)+"\n")
+            proof=evaluate_physical(p,(("ref",A),))
+            self.assertEqual(proof["revision"],PHYSICAL_REVISION)
+            self.assertEqual(proof["score"],len(A))
+            self.assertEqual(proof["unique_contigs"],1)
+            validate_result(proof)
+            proof["score"]=len(A)+1
+            with self.assertRaisesRegex(ValueError,"physical raw score"):
+                validate_result(proof)
+            f.write_bytes(b"")
+            proof=evaluate_physical(p,(("ref",A),))
+            self.assertEqual(proof["score"],0)
+            self.assertIsNone(proof["best_contig_sha256"])
+            validate_result(proof)

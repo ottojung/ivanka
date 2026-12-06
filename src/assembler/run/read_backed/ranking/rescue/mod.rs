@@ -1,8 +1,10 @@
 use super::{
-    independent::{cost_rows, masks, relaxed_masks, CostRow},
+    encode,
+    independent::{cost_rows, masks, relaxed_masks, wide_masks, CostRow},
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
 mod collinear;
+mod residual_graph;
 mod search;
 mod split_rescue;
 mod support;
@@ -28,6 +30,7 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
         .or_else(|| split_rescue::choose(&seqs, reads, &eligible))
         .or_else(|| collinear::choose(&seqs, reads, &eligible, &pairs))
     else {
+        residual_graph::recover(output, &seqs, reads, &eligible, &pairs);
         return;
     };
     eprintln!("IVANKA_RESERVOIR_PAIR components={a},{b}");

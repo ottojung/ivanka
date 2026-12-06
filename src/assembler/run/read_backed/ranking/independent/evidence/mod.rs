@@ -1,9 +1,11 @@
 mod approximate;
 mod relaxed;
+mod wide;
 use super::{placement::Index, Reads};
 pub(in super::super::super) use approximate::{cost_rows, CostRow};
 pub(in super::super::super) use relaxed::relaxed_masks;
 use std::collections::HashMap;
+pub(in super::super::super) use wide::wide_masks;
 
 // Deduplicate by both canonical read sequences, regardless of mate order.
 // OR valid observed placement masks so orientation duplicates vote only once.

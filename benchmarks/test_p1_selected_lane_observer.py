@@ -81,3 +81,58 @@ class ObserverTests(unittest.TestCase):
             with patch.object(o.proc,"snapshot",return_value={}):
                 result=o.claim_owners(p)
             self.assertEqual(result,[{"owner":"lane-0000-a","controller_live":False}])
+
+    def fixture_lane(self, p):
+        p.mkdir()
+        (p/"lane.json").write_text(json.dumps({"schema":o.queue.SCHEMA,
+            "plan_sha256":"pin","owner":"lane","qualification_claim":False}))
+        b=p/"batch-0000";b.mkdir()
+        return b
+
+    def test_torn_summary_preserves_terminal_controller_observation(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"test-queue"
+            b=self.fixture_lane(p)
+            (b/"controller-summary.json").write_bytes(b"")
+            with patch.object(o.queue.core,"terminal_summary_valid",
+                              side_effect=lambda result,case:case=="a"):
+                result=o.lane_status(self.doc(),p,"pin",[],{},10,{"status":"clear"})
+            self.assertEqual(result["unsealed_terminal_controllers"],1)
+            self.assertEqual(result["status"],"blocked")
+            self.assertIn("controller_summary_unreadable",result["warnings"])
+            self.assertNotIn("controller_statuses",result)
+
+    def test_torn_terminal_marker_is_blocked_not_success(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"test-queue"
+            self.fixture_lane(p)
+            marker=p.parent/"test-terminal"
+            for data in (b"",b"\xff",b"256",b"0x0"):
+                with self.subTest(data=data):
+                    marker.write_bytes(data)
+                    result=o.lane_status(self.doc(),p,"pin",[],{},10,{"status":"clear"})
+                    self.assertEqual(result["status"],"blocked")
+                    self.assertIn("service_terminal_unreadable",result["warnings"])
+                    self.assertNotIn("service_returncode",result)
+
+    def test_partial_duplicate_foreign_summary_rosters_blocked(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"test-queue"
+            b=self.fixture_lane(p)
+            for cases in (["a"],["a","a"],["a","b","x"]):
+                with self.subTest(cases=cases):
+                    (b/"controller-summary.json").write_text(json.dumps(
+                        {"controllers":[{"case":c,"status":"controller_terminal"} for c in cases]}))
+                    result=o.lane_status(self.doc(),p,"pin",[],{},10,{"status":"clear"})
+                    self.assertEqual(result["status"],"blocked")
+                    self.assertIn("controller_summary_unreadable",result["warnings"])
+
+    def test_missing_inventory_is_explicit_no_stale_counts(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            result=o.collect({"inventory_path":str(p/"absent"),"inventory_sha256":"pin"},
+                             p,{"lanes":{"old":{"sealed_arms":40}}},10)
+            self.assertEqual(result["lanes"],{})
+            self.assertEqual(result["errors"][0]["dependency"],"inventory")
+            self.assertFalse(result["qualification_claim"])

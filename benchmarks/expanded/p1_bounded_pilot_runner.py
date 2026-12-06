@@ -319,10 +319,12 @@ GUARD_ACQUISITION_FRONTIER_AMENDMENT = "b21ea39773c441f5b712d95e62b477ee3ab0838b
 # source amendment; historical releases and live readiness remain separate.
 GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
 REVIEWED_GUARD_DIGESTS = {
-    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "54082fb9c79d9993f50a92d09078883df37cccd6dc0eabd3945144141d26271b"),
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "0f21f1f504e61299f81fa5c6f1650d8cfc5cc1401cae9db193b4618af8d38ff1"),
     "lease": ("fail_closed_guard/lease.py", "82460a1f5aeed2dd5bcabf3c97e844c727b8806745e64ce488614322d46970e5"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "af5ec925b1a743c66c774e13c9ada04587849382be2898a7b8882c64b5df1ff9"),
+                     "8a85e21f08cc8a904ecd64ead7217fe30a141ec59f629ca485e738e100aed164"),
+    "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
+                            "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
     "build": ("fail_closed_guard/build.py",
                      "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "errors": ("fail_closed_guard/errors.py",

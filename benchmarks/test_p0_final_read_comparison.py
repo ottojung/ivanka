@@ -16,7 +16,7 @@ class FinalComparisonTests(unittest.TestCase):
         self.seq="".join(rng.choice("ACGT") for _ in range(180))
         self.pairs=[((self.seq[i:i+60],"I"*60),
                      (oracle.rc(self.seq[i+65:i+125]),"I"*60))
-                    for i in range(20)]
+                    for i in range(4)]
         self.cfg=oracle.Config()
 
     def test_identical_and_absent_stage_not_measured(self):

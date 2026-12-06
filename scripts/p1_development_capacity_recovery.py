@@ -97,6 +97,18 @@ def prepare(manifest, manifest_pin, summary, summary_pin, destination):
             measured = read_pinned(path, controller["readback_sha256"])
             d.require(measured == readback.verify(item["path"], pin)
                       and measured["qualification_claim"] is False, "terminal readback differs")
+            if "hybrid_readback_path" in controller or "hybrid_readback_sha256" in controller:
+                hybrid_path = Path(controller["hybrid_readback_path"])
+                d.require(hybrid_path == folder/owner/"hybrid-readback.json",
+                          "hybrid readback location differs")
+                hybrid = read_pinned(hybrid_path, controller["hybrid_readback_sha256"])
+                legacy, current = readback.verify_hybrid(item["path"], pin)
+                d.require(legacy == measured and hybrid == current
+                          and hybrid["qualification_claim"] is False
+                          and controller["score"] == hybrid["score"]
+                          and controller["score_origin"] == hybrid["score_origin"]
+                          and controller["ratio_to_best_rival"] == hybrid["ratio_to_best_rival"],
+                          "hybrid terminal readback differs")
             finished.append({"owner":owner,"readback_sha256":controller["readback_sha256"]})
         elif status == "controller_unsealed":
             d.require(refused is None and controller["returncode"] == 1

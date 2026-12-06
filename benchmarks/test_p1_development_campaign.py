@@ -39,15 +39,24 @@ class CampaignTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             entry={"plan":{"owner":"owner","case":"case","source_commit":"a"*40},
                    "sha256":"b"*64,"path":"/tmp/plan"}
+            old={"schema":"ivanka.p1.development-readback.v1",
+                 "qualification_claim":False,"plan_sha256":"b"*64,
+                 "diagnostic_sha256":"c"*64,"score":100,"ratio_to_best_rival":1}
+            new={**old,"schema":"ivanka.p1.development-hybrid-readback.v1",
+                 "score":50,"ratio_to_best_rival":.5,
+                 "score_origin":"raw_multitruth_exclusive_alignment_v1","status":"success"}
             row=c.run_entry(entry,Path(temp),wait_seconds=1,
                             admission=lambda *a,**k:True,grant=lambda _:"slot",
                             spawn=lambda *a,**k:SimpleNamespace(returncode=0),
                             retire=lambda *_:{"policy_verified":True},
-                            verify=lambda *_:{"schema":"ivanka.p1.development-readback.v1",
-                                "qualification_claim":False,"plan_sha256":"b"*64,
-                                "score":100,"ratio_to_best_rival":1})
+                            verify=lambda *_:old,hybrid_verify=lambda *_:(old,new))
             self.assertEqual(row["status"],"controller_terminal")
+            self.assertEqual(row["score"],50)
+            self.assertEqual(row["historical_max_score"],100)
             self.assertEqual(c.d.r.sha256(Path(row["readback_path"])),row["readback_sha256"])
+            self.assertEqual(c.d.r.sha256(Path(row["hybrid_readback_path"])),row["hybrid_readback_sha256"])
+            self.assertEqual(json.loads(Path(row["readback_path"]).read_bytes()),old)
+            self.assertEqual(json.loads(Path(row["hybrid_readback_path"]).read_bytes()),new)
 
     def test_stop_or_boundary_prevents_advisory_admission(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -57,3 +66,25 @@ class CampaignTests(unittest.TestCase):
                 with patch.object(c,"capacity_hint",side_effect=AssertionError("should not call")):
                     self.assertFalse(c.ready(root))
                 p.unlink()
+
+    def test_unavailable_hybrid_does_not_become_a_legacy_score(self):
+        with tempfile.TemporaryDirectory() as temp:
+            entry={"plan":{"owner":"owner","case":"case","source_commit":"a"*40},
+                   "sha256":"b"*64,"path":"/tmp/plan"}
+            old={"schema":"ivanka.p1.development-readback.v1","qualification_claim":False,
+                 "plan_sha256":"b"*64,"diagnostic_sha256":"c"*64,
+                 "score":100,"ratio_to_best_rival":1}
+            new={**old,"schema":"ivanka.p1.development-hybrid-readback.v1",
+                 "score":None,"ratio_to_best_rival":None,
+                 "score_origin":"raw_multitruth_exclusive_alignment_v1",
+                 "status":"alignment_unavailable"}
+            row=c.run_entry(entry,Path(temp),wait_seconds=1,
+                            admission=lambda *a,**k:True,grant=lambda _:"slot",
+                            spawn=lambda *a,**k:SimpleNamespace(returncode=0),
+                            retire=lambda *_:{"policy_verified":True},
+                            verify=lambda *_:old,hybrid_verify=lambda *_:(old,new))
+            self.assertEqual(row["status"],"controller_terminal")
+            self.assertEqual(row["alignment_status"],"alignment_unavailable")
+            self.assertIsNone(row["score"])
+            self.assertIsNone(row["ratio_to_best_rival"])
+            self.assertEqual(row["historical_max_score"],100)

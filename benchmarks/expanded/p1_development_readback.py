@@ -32,7 +32,7 @@ def validate_lease(events, guard, proof, owner):
               "diagnostic teardown differs from journal")
 
 
-def verify(plan_path, pin):
+def verify(plan_path, pin, *, include_hybrid=False):
     plan_path = d.regular_path(plan_path)
     d.require(d.r.sha256(plan_path) == pin, "plan hash differs")
     plan = read(plan_path)
@@ -91,10 +91,12 @@ def verify(plan_path, pin):
     for field in ("score", "per_truth", "final_dominant", "uncovered_alignment", "timing"):
         d.require(result[field] == measured[field], "independent score differs: " + field)
     rivals = []
+    frozen_row = None
     if calibration is None:
         known = {x["id"]: x["sha256"] for x in read(data/"cohort.json")["cases"]}
         rows, _ = d.r.load_frozen(frozen, d.r.PINS["phase-synthetic464/results.jsonl"], known)
-        rivals = [arm["score"] for name, raw in rows[plan["case"]]["results"].items()
+        frozen_row = rows[plan["case"]]
+        rivals = [arm["score"] for name, raw in frozen_row["results"].items()
                   if name != "ivanka" and successful(arm := covered_arm(raw, "synthetic"))]
     report = {"schema": "ivanka.p1.development-readback.v1", "qualification_claim": False,
             "case": plan["case"], "source_commit": plan["source_commit"],
@@ -106,7 +108,17 @@ def verify(plan_path, pin):
             "guard": result["guard"], "output_sha256": result["output_sha256"]}
     if calibration is not None:
         report["calibration"] = calibration
+    if include_hybrid:
+        from .p1_development_hybrid import project
+        return report, project(report, case, root/"outputs", manifest_sha,
+                               prepared["input_sha256"], plan["base_image"],
+                               result, frozen_row)
     return report
+
+
+def verify_hybrid(plan_path, pin):
+    """Independent post-retention projection with the unchanged v1 receipt."""
+    return verify(plan_path, pin, include_hybrid=True)
 
 
 def main(argv=None):
@@ -114,12 +126,22 @@ def main(argv=None):
     p.add_argument("--plan", required=True)
     p.add_argument("--plan-sha256", required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--hybrid-out", type=Path)
     a = p.parse_args(argv)
-    result = verify(a.plan, a.plan_sha256)
+    if a.hybrid_out is None:
+        result = verify(a.plan, a.plan_sha256)
+    else:
+        result, hybrid = verify(a.plan, a.plan_sha256, include_hybrid=True)
+        with a.hybrid_out.open("x") as stream:
+            json.dump(hybrid, stream, indent=2, sort_keys=True)
+            stream.write("\n")
     with a.out.open("x") as stream:
         json.dump(result, stream, indent=2, sort_keys=True)
         stream.write("\n")
-    print(result["case"], result["score"], result["ratio_to_best_rival"])
+    if a.hybrid_out is not None:
+        print(hybrid["case"], hybrid["score"], hybrid["ratio_to_best_rival"], hybrid["score_origin"])
+    else:
+        print(result["case"], result["score"], result["ratio_to_best_rival"], "historical_final_MAX")
 
 
 if __name__ == "__main__":

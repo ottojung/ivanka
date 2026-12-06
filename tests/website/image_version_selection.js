@@ -175,3 +175,40 @@ assert.equal(mismatched.samples[0].diagnostics[id][rawKey],undefined);
 const views=require("../../site/bench/compare_views.js");
 assert.ok(views.sampleTable(selectedRaw,null,"H001",id,"ivanka").includes("Raw alignment (combined contigs)"));
 console.log("RAW_STANDALONE_METRIC_TESTS_OK");
+
+// Single-truth and physical raw values are a separate diagnostic; never
+// alter either final-consensus axis or infer a raw value from it.
+const allRun=JSON.parse(JSON.stringify(rawRun));
+allRun.samples[1].unmapped_to_covered_evidence={ivanka:{
+  image_sha256:image,conseq_sha256:"c".repeat(64),input_sha256:"single-input"}};
+const extendedRaw={...rawRegistry,base:{...rawRegistry.base,
+  ["H002:ivanka:"+image+":"+"c".repeat(64)]:{
+    alias:"H002",tool:"ivanka",image_sha256:image,covered_sha256:"c".repeat(64),
+    input_sha256:"single-input",score:7654},
+  ["R001:ivanka:"+image+":"+"d".repeat(64)]:{
+    alias:"R001",tool:"ivanka",image_sha256:image,covered_sha256:"d".repeat(64),
+    input_sha256:"physical-input",score:4321}}};
+const singleRaw=V.project(allRun,V.catalog(versions,allRun),["ivanka","spades"],extendedRaw);
+assert.equal(singleRaw.samples[1].diagnostics.ivanka[rawKey],7654);
+assert.equal(singleRaw.samples[1].score.ivanka,8);
+assert.equal(singleRaw.samples[1].diagnostics.ivanka.covered_alignment_score,9);
+const physical={...run,id:"physical",cohort:"real",samples:[{
+  ...run.samples[0],alias:"R001",family:"physical",unmapped_to_covered_evidence:{
+    ivanka:{image_sha256:image,conseq_sha256:"d".repeat(64),input_sha256:"physical-input"}}}]};
+const physicalRaw=V.project(physical,V.catalog(versions,physical),["ivanka","spades"],extendedRaw);
+assert.equal(physicalRaw.samples[0].diagnostics.ivanka[rawKey],4321);
+assert.equal(physicalRaw.samples[0].score.ivanka,8);
+assert.equal(physicalRaw.samples[0].diagnostics.ivanka.covered_alignment_score,9);
+assert.ok(ranks.metricKeys({},physicalRaw).includes(rawKey));
+assert.equal(physicalRaw.alignment_revision,"uncovered_whole_seed_max_v1");
+const both={...run,id:"combined",cohort:"combined",samples:[
+  {...physical.samples[0],alias:"R-R001"},{...allRun.samples[0],alias:"S-H001"},
+  {...allRun.samples[1],alias:"S-H002"}]};
+const bothRaw=V.project(both,V.catalog(versions,both),["ivanka","spades"],extendedRaw);
+assert.equal(bothRaw.samples[0].diagnostics.ivanka[rawKey],4321);
+assert.equal(bothRaw.samples[1].diagnostics.ivanka[rawKey],9123);
+assert.equal(bothRaw.samples[2].diagnostics.ivanka[rawKey],7654);
+assert.equal(bothRaw.samples[0].score.ivanka,8);
+assert.equal(bothRaw.samples[1].score.ivanka,9123);
+assert.equal(bothRaw.samples[2].score.ivanka,8);
+console.log("ALL_COHORT_RAW_METRIC_TESTS_OK");

@@ -76,3 +76,25 @@ class RawMainline(unittest.TestCase):
             with patch.object(rb,"original_data",return_value=(root,{"case":hashes})):
                 with self.assertRaisesRegex(ValueError,"original verified"):
                     rb.project_rows([out])
+
+    def test_archived_raw_receipt_allows_only_publication_history_augmentation(self):
+        from benchmarks.assembler_bench.mixture_publication import matches_archive_snapshot
+        original=[{"canonical_alias":"R001","score":100,"image_sha256":"a"*64}]
+        public=[{**original[0],"previous_publication":{"case":{"score":80}}}]
+        self.assertTrue(matches_archive_snapshot(original,public))
+        self.assertFalse(matches_archive_snapshot(original,[{**public[0],"score":101}]))
+        self.assertFalse(matches_archive_snapshot(original,[{**public[0],"new_field":1}]))
+        self.assertFalse(matches_archive_snapshot(original,public+public))
+
+    def test_exact_prefix_source_audit_binds_every_enabled_image(self):
+        from benchmarks.raw_csv_contract import CONTRACT_SHA256,IMAGE_SOURCE
+        doc=json.loads((Path(__file__).resolve().parents[1]/
+            "docs/bench/raw-csv-prefix-audit-20261206.json").read_bytes())
+        pin=hashlib.sha256(json.dumps(doc["expected"],sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual(pin,CONTRACT_SHA256)
+        self.assertEqual(doc["contract_sha256"],pin)
+        self.assertEqual({r["image"]:r["source_commit"] for r in doc["images"]},IMAGE_SOURCE)
+        for row in doc["images"]:
+            self.assertTrue(row["verified"])
+            self.assertEqual(row["signature"],doc["expected"])
+            self.assertEqual(len(row["sha256"]),5)

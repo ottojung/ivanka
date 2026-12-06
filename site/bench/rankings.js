@@ -12,8 +12,9 @@ const BenchRanks = (() => {
   const finite = x => typeof x==="number"&&Number.isFinite(x);
   const isCore = key => key==="score"||key==="seconds";
   const rawKey="raw_alignment_score";
-  const rawAvailable=run=>run?.alignment_revision==="hybrid_raw_multitruth_final_v1"&&
-    !run.archive&&run.cohort!=="real";
+  const rawAvailable=run=>!run?.archive&&
+    (run?.raw_alignment_revision==="hybrid_raw_multitruth_final_v1"||
+      run?.alignment_revision==="hybrid_raw_multitruth_final_v1");
   function metricKeys(catalog,run) {
     return [...new Set([...(rawAvailable(run)?[rawKey]:[]),...Object.keys(catalog||{})])];
   }
@@ -22,8 +23,8 @@ const BenchRanks = (() => {
       label:"Raw alignment (combined contigs)",unit:"alignment points",
       stage:"Raw assembly before MiCall stitching and mapping",
       category:"Reference agreement",competitive:true,direction:"higher",
-      description:"Alignment of raw assembler contigs to the known generating genomes present at 15% abundance or more. Each distinct contig can serve only one of its best-fitting truths. Duplicate and reverse-complement-equivalent contigs count once. Currently measured for multi-truth synthetic samples only; missing measurements are not zero.",
-      denominator:"10,000 × equally weighted mean of assigned local alignment scores divided by their respective truth lengths; unmatched truths contribute zero.",
+      description:"Raw assembler output, without MiCall postprocessing. Synthetic: each distinct contig can serve only one of its best-fitting generating genomes present at 15% abundance or more. Physical: best local alignment across all distinct raw contigs and the fixed reference panel; the true genome is unknown. Duplicate and reverse-complement-equivalent contigs count once. Missing measurements are not zero.",
+      denominator:"Synthetic: 10,000 × equally weighted mean of assigned local alignment scores divided by truth lengths; unmatched truths contribute zero. Physical: maximum raw alignment points, not a sum of overlapping contigs. Combined cohort retains these units.",
       method:"Use the signed raw alignment registry. No consensus score, stitching, depth filter or read mapping is substituted."
     }:null;
     const historical=key==="score"&&run&&!["uncovered_whole_seed_max_v1","hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(run.alignment_revision);

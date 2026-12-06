@@ -82,7 +82,8 @@ def project_rows(rows, *, inventory=None):
                     if (sources is None or sources.get("image_id")!=old.get("sha256")
                             or any(sources.get(k)!=v for k,v in hashes.items())):
                         raise ValueError("raw source binding unavailable")
-                proof=derive(folder,data,manifest,covered=pin,source_hashes=sources)
+                proof=derive(folder,data,manifest,covered=pin,source_hashes=sources,
+                             prefix_image=old.get("sha256"))
                 new.update(score=proof["score"],raw_alignment={**proof,"covered_sha256":pin})
             except (OSError, ValueError, KeyError, TypeError, TableError) as exc:
                 new.update(status="alignment_unavailable",execution_status="success",score=None,

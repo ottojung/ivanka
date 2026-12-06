@@ -99,3 +99,45 @@ class ResnapshotTests(unittest.TestCase):
             self.run_sample([bad,fresh],clock=lambda:next(values,11))
         self.assertEqual(e.exception.reason,"wall_limit")
         self.assertIsNone(e.exception.peak_rss)
+
+    def test_reaped_zombie_requires_a_fresh_complete_sample(self):
+        bad = {100: record(100), 101: record(
+            101, rss=None, state="Z", cmdline_sha=None,
+            status_error="FileNotFoundError", stat_second_error="FileNotFoundError")}
+        result, calls = self.run_sample([bad, {100: record(100), 102: record(102, rss=250)}])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["peak_rss"], 350)
+        self.assertEqual(result["sample_gap"]["complete_resnapshot"]["absent_in_fresh"], 1)
+
+    def test_reaped_child_pid_reuse_is_still_refused(self):
+        bad = {100: record(100), 101: record(
+            101, rss=None, state="Z", status_error="FileNotFoundError",
+            stat_second_error="FileNotFoundError")}
+        fresh = {100: record(100), 101: record(101, starttime=999)}
+        with self.assertRaises(GuardExceeded) as exc:
+            self.run_sample([bad, fresh])
+        self.assertEqual(exc.exception.reason, "identity_lost")
+        self.assertEqual(exc.exception.teardown, PROOF)
+        self.assertIsNone(exc.exception.peak_rss)
+
+    def test_reaped_child_does_not_bypass_permission_or_structural_errors(self):
+        for field, value in (("stat_first_error", "FileNotFoundError"),
+                             ("stat_second_error", "PermissionError"),
+                             ("stat_second_error", "identity_changed"),
+                             ("status_error", "PermissionError"),
+                             ("structural_unavailable", True)):
+            row = record(101, rss=None, state="Z", status_error="FileNotFoundError",
+                         stat_second_error="FileNotFoundError")
+            row[field] = value
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(GuardExceeded) as exc:
+                    self.run_sample([{100: record(100), 101: row}], running=lambda: True)
+                self.assertNotIn("complete_resnapshot", exc.exception.guard_result["sample_gap"])
+
+    def test_live_child_disappearing_on_second_stat_can_be_replaced(self):
+        bad = {100: record(100), 101: record(
+            101, rss=None, status_error="FileNotFoundError",
+            stat_second_error="FileNotFoundError")}
+        result, _ = self.run_sample([bad, {100: record(100), 102: record(102, rss=100)}])
+        self.assertEqual(result["peak_rss"], 200)
+        self.assertTrue(result["sample_gap"]["complete_resnapshot"]["resolved"])

@@ -336,7 +336,7 @@ REVIEWED_GUARD_DIGESTS = {
     "watch": ("fail_closed_guard/watch.py",
               "9b8dbe77de5a50959dcce8b19a56f64e18b5a3c79588553cfc2fc14cc110494d"),
     "pilot_resnapshot": ("fail_closed_guard/pilot_resnapshot.py",
-                         "6c08b51cbffdfd9a028a9de75ef4d297b496852bf3cee060e14259633fe8a00f"),
+                         "057b05d870ba3905def4a2f86ebe07c7e2b6c257bf219b8bfca46a46cc273097"),
     "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
                           "bf6547a2ea73cfe72f981f0fe324b1968b0085607337c1de6c21efd899b759ea"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",

@@ -25,6 +25,14 @@ pub(super) fn fit(hist: &[(u16, usize)], a: usize, b: usize) -> Fit {
     f
 }
 
+// Replacing the established path requires a 25% net gain in its explained
+// pair count. Augmentation and explicit mosaic splitting are separate.
+pub(super) fn novel(f: &Fit, total: usize, baseline: usize, retain: bool) -> bool {
+    f.lost * 100 <= total * 2
+        && f.novel * 100 >= total * 5
+        && (retain || f.union * 4 >= baseline * 5)
+}
+
 pub(super) fn overlap(a: &[u8], b: &[u8]) -> bool {
     let x: HashSet<_> = rolling_canonical_kmers(a).collect();
     let y: HashSet<_> = rolling_canonical_kmers(b).collect();

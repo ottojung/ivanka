@@ -24,7 +24,7 @@ pub(super) fn choose(seqs: &[Vec<u8>], eligible: &[bool], masks: &[u16]) -> Opti
             if fit.union * 100 < placed * 90 || fit.smaller * 100 < total * 10 {
                 continue;
             }
-            let novel = fit.lost * 100 <= total * 2 && fit.novel * 100 >= total * 5;
+            let novel = support::novel(&fit, total, baseline, a == 0);
             let split =
                 fit.lost * 100 <= baseline * 5 && support::split(&seqs[0], &seqs[a], &seqs[b]);
             if !novel && !split {

@@ -1,6 +1,6 @@
 //! Last-resort residual path discovery, using only original read edges and
 //! homologous intervals of independently assembled paths. Never use truth.
-use super::{encode, rc, support, wide_masks, Entry, Reads};
+use super::{encode, rc, rolling_canonical_kmers, support, wide_masks, Entry, Reads};
 mod admission;
 mod anchors;
 mod graph;

@@ -1,7 +1,8 @@
-use super::{paths::Candidate, support};
+use super::{paths::Candidate, rolling_canonical_kmers, support};
 use std::collections::BTreeMap;
 use support::Fit;
 mod fit;
+mod gate;
 
 pub(super) fn choose(seqs: &[&[u8]], paths: &[Candidate], masks: &[u64]) -> Option<(usize, usize)> {
     let n = seqs.len() - paths.len();
@@ -31,19 +32,17 @@ pub(super) fn choose(seqs: &[&[u8]], paths: &[Candidate], masks: &[u64]) -> Opti
             if !fit::accepted(&f, placed, total, baseline, a == 0) {
                 continue;
             }
-            let key = (
-                f.union,
-                f.smaller,
-                std::cmp::Reverse(x + y),
-                std::cmp::Reverse(a),
-                std::cmp::Reverse(b),
-            );
+            if !gate::distinct(seqs[a], seqs[b]) {
+                continue;
+            }
+            let key = (f.union, f.smaller, std::cmp::Reverse(x + y));
+            let key = (key, std::cmp::Reverse(a), std::cmp::Reverse(b));
             if best.is_none_or(|old| key > old) {
                 best = Some(key);
             }
         }
     }
-    best.map(|(_, _, _, std::cmp::Reverse(a), std::cmp::Reverse(b))| (a, b))
+    best.map(|(_, std::cmp::Reverse(a), std::cmp::Reverse(b))| (a, b))
 }
 
 #[cfg(test)]

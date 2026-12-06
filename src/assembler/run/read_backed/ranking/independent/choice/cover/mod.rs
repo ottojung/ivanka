@@ -12,6 +12,7 @@ pub(in super::super) fn replace(
     eligible: &[bool],
     primary: usize,
     masks: &[u16],
+    reads: &super::super::Reads,
 ) {
     // Only try this when the original conservative exclusive-primary check
     // failed and at least three candidates survived read-breadth filtering.
@@ -41,10 +42,8 @@ pub(in super::super) fn replace(
         if i == primary {
             output[0].clone()
         } else {
-            (
-                format!(">ivanka_{} len={}", i + 1, contigs[i].len()),
-                contigs[i].clone(),
-            )
+            let t = super::super::super::super::output::trimmed_slice(&contigs[i], reads);
+            (format!(">ivanka_{} len={}", i + 1, t.len()), t.to_vec())
         }
     };
     *output = vec![entry(a), entry(b)];

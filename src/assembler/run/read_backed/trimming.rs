@@ -37,3 +37,12 @@ pub(super) fn clip(length: usize, first: usize, last: usize) -> (usize, usize) {
         (left, right)
     }
 }
+
+pub(super) fn terminal_prefix<'a>(s: &'a [u8], d: &'a [u32], t: usize) -> (&'a [u8], &'a [u32]) {
+    if t > 0 && t < s.len() {
+        let end = s.len().saturating_sub(K - 1).min(d.len());
+        (&s[t..], &d[t.min(d.len())..end])
+    } else {
+        (s, d)
+    }
+}

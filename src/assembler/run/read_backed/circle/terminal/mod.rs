@@ -4,8 +4,11 @@ mod recovery;
 mod robust;
 #[cfg(test)]
 mod tests;
+pub(crate) mod trim;
+pub(crate) use self::trim::terminal_prefix_trim;
+use super::support;
 use super::Entry;
-use super::{rc, Reads};
+use super::{rc, Reads, K};
 use recovery::recover;
 const CHUNK: usize = 16;
 

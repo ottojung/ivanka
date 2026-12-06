@@ -30,9 +30,10 @@ pub(in super::super) fn emit(
             output.push(repaired);
             continue;
         }
+        let trimmed = super::super::super::super::output::trimmed_slice(seq, reads);
         output.push((
-            format!(">ivanka_{} len={}", index + 1, seq.len()),
-            seq.clone(),
+            format!(">ivanka_{} len={}", index + 1, trimmed.len()),
+            trimmed.to_vec(),
         ));
     }
 }

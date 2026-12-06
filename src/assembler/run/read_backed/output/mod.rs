@@ -1,8 +1,24 @@
+use super::trimming;
 use super::{circle, island, tiling, Entry, Reads, K};
 mod primary;
 pub(super) use primary::select;
 mod secondary;
 pub(super) use secondary::repair_secondary;
+// Read-derived terminal-redundancy trim for every secondary emit path.
+// Returns the trimmed suffix; genuine supported junctions yield zero trim.
+pub(super) fn trimmed_slice<'a>(sequence: &'a [u8], reads: &Reads) -> &'a [u8] {
+    let trim = circle::terminal_prefix_trim(sequence, reads);
+    if trim > 0 && trim < sequence.len() {
+        eprintln!(
+            "IVANKA_TERMINAL_PREFIX_TRIM original={} trimmed={}",
+            sequence.len(),
+            sequence.len() - trim
+        );
+        &sequence[trim..]
+    } else {
+        sequence
+    }
+}
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 

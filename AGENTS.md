@@ -159,9 +159,11 @@ membership, secondary-cycle repair, ordered compact read-index and joint
 original-pair cover fallback, and adds conservative read-backed reservoir
 recovery, ambiguous-pair mosaic splitting, distributed collinear split
 recovery, conservative collinear pair refinement and bounded residual
-abundance-graph recovery (exact measured source
-`405249486cb4c629fc2a93e82a6cc5a248b31e65`).
-See [residual graph promotion evidence](docs/bench/p1-residual-graph-development-champion-20261206.md),
+abundance-graph recovery, with lossless adaptive read-index packing and
+exact solid-seed count prefiltering (exact measured source
+`0a8c65dc524a2987502948edfec5d48a3b04b9bc`).
+See [combined memory promotion evidence](docs/bench/p1-combined-memory-development-champion-20261206.md),
+[residual graph promotion evidence](docs/bench/p1-residual-graph-development-champion-20261206.md),
 [collinear refinement promotion evidence](docs/bench/p1-collinear-refinement-development-champion-20261206.md),
 [collinear split promotion evidence](docs/bench/p1-collinear-development-champion-20261206.md),
 [mosaic promotion evidence](docs/bench/p1-mosaic-development-champion-20261206.md),

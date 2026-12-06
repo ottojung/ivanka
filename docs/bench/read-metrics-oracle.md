@@ -461,3 +461,37 @@ missing, not zero. Unsealed new PX arms wait for a verified final sibling;
 historical sibling provenance is distinguished from execution-pinned
 provenance. A refused job cannot prevent other cases from being measured.
 No manual per-case sidecar command or manual registry update is required.
+
+### Native-versus-final stage reporting and production likelihood policy (v1 diagnostic)
+
+`benchmarks.read_metrics_stage_policy.evaluate_stages` scores named stages
+(for example `native`, `covered`, `uncovered`) separately with one
+shared deterministic original-pair sample and one configuration.
+No stage resamples or selects its own reads. Each stage returns the
+same frozen v1 `evaluate` counts/values contract, so denominators stay
+comparable: k-mer recall over distinct reliable read words, precision
+over distinct candidate words, continuity averaged over reliable words
+(nt, higher), paired consistency over all sampled pairs (fraction,
+higher), and the seeded likelihood upper bound in nats per pair
+(lower). An empty stage scores recall/continuity/consistency zero;
+zero pairs make every value unavailable (`no_reads`), never zero.
+The benchmark snapshot publishes only covered/uncovered final
+consensuses; native FASTA remains an experiment-local stage (missing,
+not zero) until execution-pinned native evidence exists. Native and
+final values must never be averaged into a composite or used as a
+qualification gate.
+
+The production likelihood policy is `read-metrics-production-v1`, equal
+to the default `Config()`: 31-mers, Q15, three supporting pairs,
+100-800 nt inserts, four seed blocks, at most 1,000 pairs, 1% noise.
+The generative model conditions on read lengths, chooses a distinct
+viable canonical contig uniformly, then a fragment and orientation
+uniformly, emits substitutions from Phred qualities (N marginalized,
+ambiguous expected bases uniform), and mixes 1% uniform noise for
+unmapped/foreign pairs. Exact reverse-complement duplicates collapse
+before scoring. The seeded score keeps the full normalizer while
+omitting unseeded placements, so it is strictly an upper bound on the
+exact model NLL at the same parameters, labeled
+`seeded_mean_pair_nll_upper_bound`. Use `production_config`,
+`require_production_config` and `describe_production_likelihood_policy`
+to pin and audit this policy.

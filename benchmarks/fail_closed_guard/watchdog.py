@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import (binding, build, heartbeat, identity, lease, orphans, proc,
                startup, store, teardown, tree)
-from .errors import GuardExceeded
+from .errors import GuardExceeded, TeardownError
 
 SCHEMA = "ivanka.watchdog-evidence.v1"
 HEARTBEAT_SCHEMA = heartbeat.SCHEMA
@@ -984,6 +984,26 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
         else:
             action = {"action": "none", "cid": bound.get("cid"),
                       "teardown": None}
+        # An exact bound pilot can release after our deadline observation
+        # but before ownership is rechecked. Prove the closed journal/CID
+        # independently, without another removal or a new readiness grant.
+        if (namespace_ok and reason in ("wall_limit", "observed_rss_limit")
+                and bound.get("state") == "bound"
+                and action["action"] == "release_raced"):
+            try:
+                released = released_pilot_proof(root, worker, bound["cid"], pinned)
+            except (GuardExceeded, TeardownError, OSError, ValueError):
+                released = False
+            if released:
+                reason = "lease_released_during_limit_teardown"
+                append_evidence(root, _evidence(
+                    root, worker, reason=reason, result="released", bound=bound,
+                    observations={"fresh_exact_cid_absence": True},
+                    action=action, rss_limit=rss_limit))
+                return {"schema": SCHEMA, "result": "released", "reason": reason,
+                        "worker": str(worker), "cid": bound["cid"],
+                        "lease_state": "released", "enforcement": "userspace_observed",
+                        "kernel_enforcement": False}
         if action["action"] == "teardown_failed":
             # Append-only follow-up: the decision above already blocks a
             # success claim, this records why no proof was produced.

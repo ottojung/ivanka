@@ -107,3 +107,42 @@ class ProvenReleaseRaceTests(unittest.TestCase):
             self.observe()
         self.inspect.assert_not_called()
         self.withdraw.assert_called_once()
+
+    def observe_limit_race(self, proof):
+        # The first read observes an expired live lease; the ownership
+        # recheck sees a controller's exact-CID release.
+        current = watchdog.bound_from_lease(self.root, WORKER, {})
+        def close_during_recheck(*args):
+            self.release(proof)
+            return {"state": "released", "cid": CID}
+        with patch.object(watchdog, "bound_from_lease") as lookup:
+            def resolve(*args):
+                if lookup.call_count == 1:
+                    return current
+                return close_during_recheck(*args)
+            lookup.side_effect = resolve
+            return watchdog.check_once(self.root, WORKER, storage_conf="fixture",
+                graphroot="fixture", wall_clock=lambda: current["durable_start"]+2500)
+
+    def test_proven_release_during_limit_teardown_preserves_peers(self):
+        result = self.observe_limit_race(self.proof)
+        self.assertEqual(result["reason"], "lease_released_during_limit_teardown")
+        self.assertEqual(result["result"], "released")
+        self.withdraw.assert_not_called()
+        self.advertise.assert_not_called()
+        self.inspect.assert_called_once_with({}, CID)
+        self.assertEqual(watchdog.read_evidence(self.root)[-1]["result"], "released")
+
+    def test_release_during_limit_without_proof_still_withdraws(self):
+        with self.assertRaises(GuardExceeded) as ctx:
+            self.observe_limit_race(None)
+        self.assertEqual(ctx.exception.reason, "wall_limit")
+        self.withdraw.assert_called_once()
+        self.advertise.assert_not_called()
+
+    def test_release_during_limit_with_live_cid_still_withdraws(self):
+        self.inspect.return_value = True
+        with self.assertRaises(GuardExceeded):
+            self.observe_limit_race(self.proof)
+        self.withdraw.assert_called_once()
+        self.advertise.assert_not_called()

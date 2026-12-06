@@ -88,6 +88,7 @@ def issue(entry):
 
 def run_entry(entry, evidence, *, wait_seconds, spawn=subprocess.run,
               admission=wait_ready, grant=issue, verify=readback.verify,
+              hybrid_verify=readback.verify_hybrid,
               retire=retention.retire, drain=lambda:False):
     plan = entry["plan"]
     case = plan["owner"]
@@ -119,9 +120,22 @@ def run_entry(entry, evidence, *, wait_seconds, spawn=subprocess.run,
         resource_pool._create(p, measured)
         report = retire(entry["path"], entry["sha256"])
         resource_pool._create(folder/"retention.json", report)
+        legacy, hybrid = hybrid_verify(entry["path"], entry["sha256"])
+        from benchmarks.expanded.p1_development_hybrid import SCHEMA as HYBRID_SCHEMA
+        d.require(legacy == measured and hybrid["schema"] == HYBRID_SCHEMA
+                  and hybrid["qualification_claim"] is False
+                  and hybrid["plan_sha256"] == entry["sha256"]
+                  and hybrid["diagnostic_sha256"] == measured["diagnostic_sha256"],
+                  "hybrid readback identity differs")
+        h = folder/"hybrid-readback.json"
+        resource_pool._create(h, hybrid)
         return {**result,"status":"controller_terminal","returncode":0,
                 "readback_sha256":d.r.sha256(p),"readback_path":str(p),
-                "score":measured["score"],"ratio_to_best_rival":measured["ratio_to_best_rival"]}
+                "hybrid_readback_sha256":d.r.sha256(h),"hybrid_readback_path":str(h),
+                "score":hybrid["score"],"ratio_to_best_rival":hybrid["ratio_to_best_rival"],
+                "score_origin":hybrid["score_origin"],"alignment_status":hybrid["status"],
+                "historical_max_score":measured["score"],
+                "historical_max_ratio_to_best_rival":measured["ratio_to_best_rival"]}
     except Exception as exc:
         return {**result,"status":"controller_unsealed","reason":type(exc).__name__,
                 "error":str(exc)[:300],"returncode":1}

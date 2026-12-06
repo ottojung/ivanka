@@ -122,6 +122,9 @@ const BenchVersionHistory = (() => {
       if(finite(row.score[tool]))ds.historical_final_uncovered_alignment_score=row.score[tool];
       if(finite(ds.covered_alignment_score))ds.historical_final_covered_alignment_score=ds.covered_alignment_score;
       row.alignment_basis="raw_assembly";
+      // Independent display metric, never a final-consensus fallback.
+      if(finite(u))ds.raw_alignment_score=u;
+      else delete ds.raw_alignment_score;
     }
     row.score[tool]=finite(u)?u:null;
     if(finite(c))ds.covered_alignment_score=c;

@@ -148,3 +148,30 @@ assert.equal(hybrid.samples[0].diagnostics.spades.covered_alignment_score,undefi
 assert.equal(hybrid.samples[1].score.ivanka,rawRun.samples[1].score.ivanka);
 assert.equal(hybrid.samples[0].alignment_basis,"raw_assembly");
 console.log("RAW_MAINLINE_PROJECTION_TESTS_OK");
+
+// The raw-only metric must never inherit a final consensus measurement.
+const rawKey="raw_alignment_score";
+assert.equal(hybrid.samples[0].diagnostics.ivanka[rawKey],9123);
+assert.equal(hybrid.samples[0].diagnostics.spades[rawKey],undefined);
+assert.equal(hybrid.samples[1].diagnostics.ivanka[rawKey],undefined);
+assert.deepEqual(ranks.measurements(hybrid,null,rawKey,"ivanka"),
+  [{id:"H001",value:9123,weight:1}]);
+assert.equal(ranks.definition(rawKey,{},hybrid).direction,"higher");
+assert.equal(ranks.definition(rawKey,{},run),null);
+assert.ok(ranks.metricKeys({},hybrid).includes(rawKey));
+assert.ok(!ranks.metricKeys({},run).includes(rawKey));
+assert.equal(ranks.pairs(hybrid,null,rawKey,"higher","ivanka","spades")[0].delta,null);
+const rawVersion={...versions,image_versions:[{...versions.image_versions[0],
+  cases:[{...c("H001"),input_sha256:"input",evidence_sha256:"ev"}]}]};
+const rawVersionRegistry={...rawRegistry,versions:{ev:{
+  identity:next,tool:"ivanka",input_sha256:"input",alias:"H001",score:9876}}};
+const selectedRaw=V.project(rawRun,V.catalog(rawVersion,rawRun),
+  ["ivanka",id],rawVersionRegistry);
+assert.equal(selectedRaw.samples[0].diagnostics[id][rawKey],9876);
+assert.equal(ranks.pairs(selectedRaw,null,rawKey,"higher",id,"ivanka")[0].delta,753);
+const mismatched=V.project(rawRun,V.catalog(rawVersion,rawRun),[id],
+  {...rawVersionRegistry,versions:{ev:{...rawVersionRegistry.versions.ev,input_sha256:"different"}}});
+assert.equal(mismatched.samples[0].diagnostics[id][rawKey],undefined);
+const views=require("../../site/bench/compare_views.js");
+assert.ok(views.sampleTable(selectedRaw,null,"H001",id,"ivanka").includes("Raw alignment (combined contigs)"));
+console.log("RAW_STANDALONE_METRIC_TESTS_OK");

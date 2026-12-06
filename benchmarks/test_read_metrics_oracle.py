@@ -217,6 +217,54 @@ class ReadMetricsOracleTests(unittest.TestCase):
         s = self.score([self.genome], [self.pairs[10]], cfg)
         self.assertEqual(s["exact_paired_read_consistency"],0)
 
+    def test_unmapped_foreign_reads_use_full_denominators(self):
+        genome = "ACGT"*15
+        foreign = "A"*60
+        cfg = replace(self.cfg, k=7, min_pairs=1,
+                      insert_min=16, insert_max=16)
+        genome_pairs = [((genome[i:i+10], "I"*10),
+                         (rc(genome[i+6:i+16]), "I"*10))
+                        for i in range(len(genome)-15)]
+        foreign_pairs = [((foreign[i:i+10], "I"*10),
+                          (rc(foreign[i+6:i+16]), "I"*10))
+                         for i in range(len(foreign)-15)]
+        foreign_only = evaluate([genome], foreign_pairs, cfg)
+        values = foreign_only["values"]
+        self.assertEqual(values["read_kmer_recall"], 0)
+        self.assertEqual(values["read_kmer_precision"], 0)
+        self.assertEqual(values["read_supported_continuity_nt"], 0)
+        self.assertEqual(values["exact_paired_read_consistency"], 0)
+        self.assertIsNotNone(values["oracle_mean_pair_nll"])
+        mixed = genome_pairs + foreign_pairs
+        combined = evaluate([genome], mixed, cfg)
+        combined_values = combined["values"]
+        self.assertGreater(combined_values["read_kmer_recall"], 0)
+        self.assertLess(combined_values["read_kmer_recall"], 1)
+        self.assertLess(combined_values["exact_paired_read_consistency"], 1)
+        self.assertGreater(combined_values["exact_paired_read_consistency"], 0)
+        self.assertEqual(combined["counts"]["pairs"], len(mixed))
+
+    def test_internal_repeat_collapse_avoids_double_count(self):
+        repeat = "ACGT"*15
+        collapsed = "ACGT"*6
+        cfg = replace(self.cfg, k=7, min_pairs=1,
+                      insert_min=16, insert_max=16)
+        pairs = [((repeat[i:i+10], "I"*10),
+                  (rc(repeat[i+6:i+16]), "I"*10))
+                 for i in range(len(repeat)-15)]
+        full = evaluate([repeat], pairs, cfg)
+        slim = evaluate([collapsed], pairs, cfg)
+        self.assertEqual(slim["values"]["read_kmer_recall"], 1)
+        self.assertEqual(slim["values"]["read_kmer_precision"], 1)
+        self.assertEqual(full["values"]["read_kmer_recall"], 1)
+        self.assertEqual(full["values"]["read_kmer_precision"], 1)
+        self.assertEqual(slim["values"]["read_supported_continuity_nt"],
+                         full["values"]["read_supported_continuity_nt"])
+        self.assertEqual(slim["values"]["exact_paired_read_consistency"],
+                         full["values"]["exact_paired_read_consistency"])
+        padded = evaluate([repeat, repeat, rc(repeat)], pairs, cfg)
+        self.assertEqual(padded["values"], full["values"])
+
 
 if __name__ == "__main__":
     unittest.main()

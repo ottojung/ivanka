@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import (binding, build, heartbeat, identity, lease, orphans, proc,
                startup, store, teardown, tree)
-from .errors import GuardExceeded
+from .errors import GuardExceeded, TeardownError
 
 SCHEMA = "ivanka.watchdog-evidence.v1"
 HEARTBEAT_SCHEMA = heartbeat.SCHEMA
@@ -992,7 +992,7 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
                 and action["action"] == "release_raced"):
             try:
                 released = released_pilot_proof(root, worker, bound["cid"], pinned)
-            except (GuardExceeded, OSError, ValueError):
+            except (GuardExceeded, TeardownError, OSError, ValueError):
                 released = False
             if released:
                 reason = "lease_released_during_limit_teardown"

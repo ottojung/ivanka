@@ -153,12 +153,72 @@ def historical_failure(line, events):
              "unattributed": worker is None}, following)
 
 
+def historical_inspection_interruption(line, events):
+    """Recognize the exact first-inspection heartbeat truncation boundary.
+
+    A historical pilot observation was interrupted before its reason or
+    outcome was written. Preserve it as an explicit failed observation;
+    never invent the missing fields or admit an active or ambiguous owner.
+    """
+    cut = line.find(b'{"action": ', 1)
+    require(cut > 0)
+    prefix, tail = line[:cut], line[cut:]
+    marker = b', "heartbeat": {"ag'
+    require(prefix.endswith(marker))
+    # Complete only the known JSON framing, not the missing observation.
+    raw = prefix[:-len(marker)] + b"}}"
+    try:
+        partial = json.loads(raw)
+    except (ValueError, UnicodeError) as exc:
+        raise GuardExceeded("journal_unreadable") from exc
+    require(isinstance(partial, dict) and canonical(partial) == raw
+            and set(partial) == {"action", "at_utc", "cid", "cid_source",
+                                "durable_start", "enforcement", "kernel_enforcement",
+                                "lease_state", "observations"}
+            and partial["action"] == "teardown"
+            and partial["cid_source"] == "journal"
+            and partial["lease_state"] == "bound"
+            and partial["enforcement"] == "userspace_observed"
+            and partial["kernel_enforcement"] is False
+            and partial["observations"] == {"binding_sample": {
+                "sample_after_inspect": False, "stage": "first_exact_cid_inspect"}}
+            and partial["observations"]["binding_sample"]["sample_after_inspect"] is False)
+    cid, at, start = (partial[k] for k in ("cid", "at_utc", "durable_start"))
+    require(isinstance(cid, str) and CID.fullmatch(cid)
+            and _time(at) and _time(start) and start <= at)
+    following = complete(tail)
+    require(canonical(following) == tail and _time(following.get("at_utc"))
+            and following["at_utc"] >= at)
+    from . import lease
+    owners = {e.get("lease") for e in events if e.get("cid") == cid}
+    require(len(owners) == 1 and None not in owners)
+    worker = owners.pop()
+    scoped = [e for e in events if e.get("lease") == worker]
+    close = lease.latest(scoped).get(worker, {})
+    require(close.get("state") == "reconciled" and close.get("reason") == "proven_absent"
+            and close.get("cid") == cid and _time(close.get("at_utc"))
+            and at <= close["at_utc"]
+            and all(e.get("owner", e.get("lease")) == worker for e in scoped)
+            and any(e.get("state") == "active" and e.get("mode") == "pilot"
+                    and e.get("cid") == cid and e.get("at_utc") == start
+                    for e in scoped))
+    return ({"schema": EVENT_SCHEMA, "worker": worker, "cid": cid,
+             "at_utc": at, "action": "teardown", "result": "fail_closed",
+             "reason": "interrupted_evidence_write",
+             "raw_line_sha256": hashlib.sha256(line).hexdigest(),
+             "partial_record_sha256": hashlib.sha256(prefix).hexdigest(),
+             "recovered_from_partial_write": True}, following)
+
+
 def recover(root, line, events, legacy_recover):
     """Read a torn prefix, never accept an arbitrary malformed record."""
     try:
         return legacy_recover(root, line.decode("utf-8"))
     except (GuardExceeded, UnicodeError):
-        return historical_failure(line, events)
+        try:
+            return historical_failure(line, events)
+        except GuardExceeded:
+            return historical_inspection_interruption(line, events)
 
 
 def read_bound(root, ident, *, events, strict_reader, legacy_recover):

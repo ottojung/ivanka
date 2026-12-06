@@ -168,7 +168,7 @@ test requires one of the 17 assemblers to meet both length and similarity
 thresholds on every generating truth.
 MiCall may represent closely related truths using mixtures and indels;
 these are separate downstream diagnostics for multi-truth cases. Missing
-raw FASTA remains unavailable, not a final-score fallback or zero. See
+raw FASTA may use the retained unstitched CSV as a historical fallback; missing both remains unavailable, not a final-score fallback or zero. See
 [the raw scoring specification](docs/bench/raw-multitruth-alignment-20261205.md).
 
 See [Intent 004](docs/intents/004-dominant-sequence.md),

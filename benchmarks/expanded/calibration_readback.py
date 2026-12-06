@@ -25,6 +25,18 @@ def require(value, message):
         raise ValueError(message)
 
 
+def verify_successful_outputs(folder, outputs):
+    """Allow the bounded extra retention roster; verify logical bytes."""
+    from benchmarks.retention_policy import TABLES, RAW_ASSEMBLY_FILES
+    from benchmarks.compressed_tables import logical_digest
+    required = {"conseq.csv", "conseq_all.csv"}
+    require(required <= set(outputs) <= TABLES | RAW_ASSEMBLY_FILES,
+            "sealed successful output roster differs")
+    for name, meta in outputs.items():
+        require(logical_digest(folder/name)[0] == meta["sha256"],
+                "retained sealed output differs")
+
+
 def campaign_identity(campaign, *, tool, source, image, plan_sha, receipt_sha):
     require(tool in ROSTER and campaign.get("schema") == "ivanka.core.parallel-campaign.v1"
             and campaign.get("armed") is True
@@ -141,11 +153,7 @@ def verify_attempt(home, campaign, case, plan, *, tool, timer=Path(DEFAULT_TIMER
                                   threads=profile["threads"])
     require(args == expected_args, "actual assembly command differs from pinned integrated invocation")
     require(result["exit_code"] == 0 and result["returncode"] == 0, "successful result has nonzero exit")
-    require(set(sealed["metrics"]["outputs"]) == {"conseq.csv", "conseq_all.csv"},
-            "sealed successful output roster differs")
-    for name, meta in sealed["metrics"]["outputs"].items():
-        require(name in ("conseq.csv", "conseq_all.csv") and sha256(folder/name) == meta["sha256"],
-                "retained consensus output differs")
+    verify_successful_outputs(folder, sealed["metrics"]["outputs"])
     manifest = execution.read(data / case / "manifest.json")
     rescore = evaluate(folder, manifest=manifest, truth_path=data / case / execution.TRUTH)
     require(rescore == result["uncovered_alignment"] and result["score"] == rescore["covered"]["score"],

@@ -40,7 +40,7 @@ must be attributable across all seven MiCall integrations.
   outweighed by a ~9,600-nt HCV genome. Also record each `a_i`,
   `a_i/L_i`, the number of eligible truths, and the raw `sum(a_i)`.
   For multiple truths, exact and reverse-complement duplicate contigs
-  count once; missing raw FASTA is unavailable. Covered/uncovered values
+  count once; historical unstitched CSV is accepted if raw FASTA is missing; missing both is unavailable. Covered/uncovered values
   coincide for these rows. See [raw scoring](bench/raw-multitruth-alignment-20261205.md).
 - **Efficiency:** minimize comparable whole-container peak RAM; retain runtime
   instrumentation as a diagnostic, not a qualification or optimization target.

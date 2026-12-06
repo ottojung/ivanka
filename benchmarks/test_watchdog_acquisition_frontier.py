@@ -35,8 +35,20 @@ class FrontierTests(unittest.TestCase):
         self.assertTrue(rows[0]["unattributed"])
         self.assertEqual(rows[1], self.follow)
         self.assertEqual(self.path.read_bytes(), self.torn)
-        with self.assertRaises(GuardExceeded):
-            watchdog.read_evidence(self.root)
+        # The strict legacy readback quarantines the same proven torn shape
+        # instead of failing the whole journal: the fragment stays an
+        # explicit unattributed failure, the complete record is preserved,
+        # raw bytes are untouched, and nothing is reported as a success.
+        strict = watchdog.read_evidence(self.root)
+        self.assertEqual(len(strict), 2)
+        self.assertEqual(strict[0]["result"], "fail_closed")
+        self.assertIsNone(strict[0]["worker"])
+        self.assertTrue(strict[0]["recovered_from_partial_write"])
+        self.assertEqual(strict[1], self.follow)
+        self.assertFalse(any(row.get("result") not in ("fail_closed", "released")
+                             and not row.get("recovered_from_partial_write")
+                             for row in strict if row.get("worker") == "new"))
+        self.assertEqual(self.path.read_bytes(), self.torn)
 
     def test_new_exact_failure_not_hidden(self):
         self.acquire()
@@ -61,11 +73,26 @@ class FrontierTests(unittest.TestCase):
         lease.append(self.root, {"schema": lease.SCHEMA, "lease": "old",
                                 "owner": "old", "state": "active", "mode": "pilot",
                                 "cid": "b"*64, "pid": None, "at_utc": 1.0})
-        with self.assertRaises(GuardExceeded):
-            watchdog.read_evidence_for_lease(self.root, "old")
+        # No clean bill of health for the legacy identity: every row bound
+        # to "old" is an explicit failure, and the torn fragment stays
+        # unattributed instead of being attributed to "old" as a success.
+        rows = watchdog.read_evidence_for_lease(self.root, "old")
+        self.assertTrue(rows)
+        for row in rows:
+            if row.get("worker") == "old":
+                self.assertEqual(row.get("result"), "fail_closed")
+            if row.get("recovered_from_partial_write"):
+                self.assertIsNone(row.get("worker"))
+        self.assertEqual(self.path.read_bytes(), self.torn)
         self.acquire("old")
-        with self.assertRaises(GuardExceeded):
-            watchdog.read_evidence_for_lease(self.root, "old")
+        rows = watchdog.read_evidence_for_lease(self.root, "old")
+        self.assertTrue(rows)
+        for row in rows:
+            if row.get("worker") == "old":
+                self.assertEqual(row.get("result"), "fail_closed")
+            if row.get("recovered_from_partial_write"):
+                self.assertIsNone(row.get("worker"))
+        self.assertEqual(self.path.read_bytes(), self.torn)
 
     def test_existing_observation_for_new_identity_rejected(self):
         self.follow["worker"] = "new"

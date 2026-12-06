@@ -3,7 +3,9 @@
 use super::{cost_rows, rc, rolling_canonical_kmers, support, CostRow, Reads};
 mod anchors;
 mod candidates;
+mod refine;
 mod select;
+pub(super) use refine::choose as refine;
 
 pub(super) fn choose(
     seqs: &[Vec<u8>],

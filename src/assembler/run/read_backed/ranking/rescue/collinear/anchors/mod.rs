@@ -16,7 +16,7 @@ fn unique(seq: &[u8]) -> HashMap<&[u8], usize> {
     out
 }
 
-fn oriented(a: &HashMap<&[u8], usize>, b: &[u8], la: usize) -> (usize, bool) {
+fn oriented(a: &HashMap<&[u8], usize>, b: &[u8], la: usize) -> (usize, (usize, usize)) {
     let m = unique(b);
     let mut points: Vec<_> = a
         .iter()
@@ -24,10 +24,10 @@ fn oriented(a: &HashMap<&[u8], usize>, b: &[u8], la: usize) -> (usize, bool) {
         .collect();
     points.sort_unstable();
     let chosen = chain::longest(&points);
-    (chosen.len(), coverage::distributed(&chosen, la, b.len()))
+    (chosen.len(), coverage::measure(&chosen, la, b.len()))
 }
 
-pub(super) fn related(a: &[u8], b: &[u8]) -> bool {
+pub(super) fn describe(a: &[u8], b: &[u8]) -> (usize, usize) {
     let m = unique(a);
     let forward = oriented(&m, b, a.len());
     let reverse = oriented(&m, &rc(b), a.len());
@@ -36,6 +36,11 @@ pub(super) fn related(a: &[u8], b: &[u8]) -> bool {
     } else {
         reverse.1
     }
+}
+
+pub(super) fn related(a: &[u8], b: &[u8]) -> bool {
+    let (span, windows) = describe(a, b);
+    span >= 9000 && windows >= 9
 }
 
 #[cfg(test)]

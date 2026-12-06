@@ -24,6 +24,7 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
     drop(hits);
     let pairs = masks(&seqs, reads, &eligible, None);
     let Some((a, b)) = search::choose(&seqs, &eligible, &pairs)
+        .map(|chosen| collinear::refine(&seqs, reads, &eligible, &pairs, chosen))
         .or_else(|| split_rescue::choose(&seqs, reads, &eligible))
         .or_else(|| collinear::choose(&seqs, reads, &eligible, &pairs))
     else {

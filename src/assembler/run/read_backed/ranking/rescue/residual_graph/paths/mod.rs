@@ -1,0 +1,47 @@
+use super::{anchors, graph, rc};
+use std::collections::BTreeMap;
+mod seeds;
+
+pub(super) struct Candidate {
+    pub(super) seq: Vec<u8>,
+    pub(super) scaffolds: u16,
+}
+
+pub(super) fn generate(
+    g: &graph::Graph,
+    seqs: &[Vec<u8>],
+    alt: usize,
+    scaffolds: &[usize],
+) -> Vec<Candidate> {
+    let seeds = seeds::select(g, &seqs[0], &seqs[alt]);
+    let mut out = BTreeMap::<Vec<u8>, Candidate>::new();
+    for (i, depth) in seeds {
+        let Some(path) = graph::extend(g, &seqs[alt][i..i + 31], depth) else {
+            continue;
+        };
+        let reverse = rc(&path);
+        for &s in scaffolds {
+            let words = anchors::unique(&seqs[s]);
+            for q in [&path, &reverse] {
+                let Some(seq) = anchors::crop(q, &seqs[s], &words) else {
+                    continue;
+                };
+                let rev = rc(&seq);
+                let key = seq.clone().min(rev.clone());
+                if seqs.iter().any(|v| v == &seq || v == &rev) {
+                    continue;
+                }
+                out.entry(key)
+                    .and_modify(|c| c.scaffolds |= 1 << s)
+                    .or_insert(Candidate {
+                        seq,
+                        scaffolds: 1 << s,
+                    });
+                if out.len() > 32 {
+                    return Vec::new();
+                }
+            }
+        }
+    }
+    out.into_values().collect()
+}

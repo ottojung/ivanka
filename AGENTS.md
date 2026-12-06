@@ -158,9 +158,11 @@ The current development champion retains the scoped disjoint-component
 membership, secondary-cycle repair, ordered compact read-index and joint
 original-pair cover fallback, and adds conservative read-backed reservoir
 recovery, ambiguous-pair mosaic splitting, distributed collinear split
-recovery and conservative collinear pair refinement (exact measured source
-`ebbf662e80dc4420c6bf2b83337f14ecbd7eb87b`).
-See [collinear refinement promotion evidence](docs/bench/p1-collinear-refinement-development-champion-20261206.md),
+recovery, conservative collinear pair refinement and bounded residual
+abundance-graph recovery (exact measured source
+`405249486cb4c629fc2a93e82a6cc5a248b31e65`).
+See [residual graph promotion evidence](docs/bench/p1-residual-graph-development-champion-20261206.md),
+[collinear refinement promotion evidence](docs/bench/p1-collinear-refinement-development-champion-20261206.md),
 [collinear split promotion evidence](docs/bench/p1-collinear-development-champion-20261206.md),
 [mosaic promotion evidence](docs/bench/p1-mosaic-development-champion-20261206.md),
 [reservoir promotion evidence](docs/bench/p1-reservoir-development-champion-20261206.md),

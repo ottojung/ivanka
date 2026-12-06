@@ -243,9 +243,11 @@ def report(blocked, closed, **extra):
 def reconcile(root, env, *, command=None, snapshot=None):
     """Report active leases whose owned resource is still alive or unknown.
 
-    Read-only with respect to containers. Absent resources are recorded as
-    closed only when no lease blocks admission, so a failed check never
-    silently mutates ownership state. A foreign release is never honored.
+    Read-only with respect to containers. Each identity-verified absent
+    resource is durably recorded as closed independently of unrelated
+    leases: a blocked ambiguous lease never keeps a proven-absent lease
+    active indefinitely, and admission still fails closed while any lease
+    blocks (see require_clear). A foreign release is never honored.
     """
     command = command or _command
     snapshot = snapshot or proc.snapshot
@@ -362,13 +364,18 @@ def reconcile(root, env, *, command=None, snapshot=None):
             continue
         blocked.append({"lease": lease_id, "reason": "invalid_lease"})
 
-    if not blocked:
-        for item in closed:
-            append(root, {"schema": SCHEMA, "lease": item["lease"],
-                          "owner": item.get("owner", item["lease"]),
-                          "state": "reconciled", "reason": item["reason"],
-                          **({"cid": item["cid"]} if "cid" in item else {}),
-                          "at_utc": time.time()})
+    # Proven-absent closures are independent per-lease identity proofs
+    # (exact CID absent from `podman ps -a`; exact build/copy fingerprint
+    # absent with bound PID gone). Persist them even when an unrelated
+    # lease blocks, so one ambiguous lease cannot pin verified-absent
+    # leases active forever. Blocked leases still fail closed in
+    # require_clear; nothing alive or ambiguous is ever closed.
+    for item in closed:
+        append(root, {"schema": SCHEMA, "lease": item["lease"],
+                      "owner": item.get("owner", item["lease"]),
+                      "state": "reconciled", "reason": item["reason"],
+                      **({"cid": item["cid"]} if "cid" in item else {}),
+                      "at_utc": time.time()})
     return report(blocked, closed)
 
 

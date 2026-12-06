@@ -1,7 +1,8 @@
 use super::{
-    independent::{masks, relaxed_masks},
-    index, rolling_canonical_kmers, scoring, Entry, Reads, K,
+    independent::{cost_rows, masks, relaxed_masks, CostRow},
+    index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
+mod collinear;
 mod search;
 mod split_rescue;
 mod support;
@@ -24,6 +25,7 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
     let pairs = masks(&seqs, reads, &eligible, None);
     let Some((a, b)) = search::choose(&seqs, &eligible, &pairs)
         .or_else(|| split_rescue::choose(&seqs, reads, &eligible))
+        .or_else(|| collinear::choose(&seqs, reads, &eligible, &pairs))
     else {
         return;
     };

@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import tempfile
 
 from . import heartbeat, lease, proc, watchdog
 from .errors import GuardExceeded
@@ -66,13 +67,20 @@ def _sync(directory):
 
 
 def _create(path, row):
+    """Publish immutable JSON only after the complete file is durable."""
     path = Path(path)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
-                 getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(fd, "wb") as out:
-        out.write(canonical(row))
-        out.flush()
-        os.fsync(out.fileno())
+    payload = canonical(row)
+    fd, name = tempfile.mkstemp(prefix="." + path.name + ".",
+                                suffix=".pending", dir=path.parent)
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(payload)
+            out.flush()
+            os.fsync(out.fileno())
+        os.link(temp, path, follow_symlinks=False)
+    finally:
+        temp.unlink(missing_ok=True)
     _sync(path.parent)
 
 

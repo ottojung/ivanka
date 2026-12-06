@@ -20,6 +20,7 @@ mod tests;
 
 use super::{encode, rc, Entry, Reads, K};
 pub(super) use terminal::recover_entries;
+pub(super) use terminal::terminal_prefix_trim;
 const MAX_OVERLAP: usize = 512;
 const MIN_OVERLAP: usize = 256;
 

@@ -70,8 +70,19 @@ def _create(path, row):
     """Publish immutable JSON only after the complete file is durable."""
     path = Path(path)
     payload = canonical(row)
+    staging = path.parent
+    if path.parent.name == "parallel-claims":
+        # A crash before the no-replace link has not published a claim.
+        # Keep such files out of the authoritative claim roster, without
+        # relaxing that roster's validation or ignoring unknown entries.
+        staging = path.parent.parent / ".parallel-claim-staging"
+        if staging.is_symlink():
+            raise GuardExceeded("parallel_claim_unreadable")
+        staging.mkdir(mode=0o700, exist_ok=True)
+        if staging.is_symlink() or not staging.is_dir():
+            raise GuardExceeded("parallel_claim_unreadable")
     fd, name = tempfile.mkstemp(prefix="." + path.name + ".",
-                                suffix=".pending", dir=path.parent)
+                                suffix=".pending", dir=staging)
     temp = Path(name)
     try:
         with os.fdopen(fd, "wb") as out:

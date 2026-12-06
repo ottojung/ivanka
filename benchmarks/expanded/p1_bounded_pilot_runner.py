@@ -319,7 +319,7 @@ GUARD_ACQUISITION_FRONTIER_AMENDMENT = "b21ea39773c441f5b712d95e62b477ee3ab0838b
 # source amendment; historical releases and live readiness remain separate.
 GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
 REVIEWED_GUARD_DIGESTS = {
-    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "54082fb9c79d9993f50a92d09078883df37cccd6dc0eabd3945144141d26271b"),
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "0a3df61e946f2b5172c073417ad85566baea4b8fd41ee0480c8934f9a3ff076e"),
     "lease": ("fail_closed_guard/lease.py", "82460a1f5aeed2dd5bcabf3c97e844c727b8806745e64ce488614322d46970e5"),
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "af5ec925b1a743c66c774e13c9ada04587849382be2898a7b8882c64b5df1ff9"),

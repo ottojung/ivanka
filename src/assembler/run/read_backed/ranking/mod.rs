@@ -1,3 +1,4 @@
+mod dosage;
 mod independent;
 mod rescue;
 use super::scoring::Statistics;
@@ -24,7 +25,23 @@ fn compare(a: usize, b: usize, contigs: &[Vec<u8>], stats: &Statistics) -> Order
 }
 
 pub(super) fn best(contigs: &[Vec<u8>], stats: &Statistics) -> usize {
-    (0..contigs.len())
+    let bad: Vec<bool> = contigs
+        .iter()
+        .enumerate()
+        .map(|(i, seq)| {
+            stats
+                .depth
+                .get(i)
+                .is_some_and(|depth| dosage::collapsed(seq, depth))
+        })
+        .collect();
+    let clean: Vec<usize> = (0..contigs.len()).filter(|&i| !bad[i]).collect();
+    let pool = if clean.is_empty() {
+        (0..contigs.len()).collect::<Vec<_>>()
+    } else {
+        clean
+    };
+    pool.into_iter()
         .min_by(|&a, &b| compare(a, b, contigs, stats))
         .expect("caller requires at least one contig")
 }

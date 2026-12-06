@@ -12,6 +12,16 @@ from benchmarks.read_metrics_oracle import Config, evaluate
 
 PRODUCTION_POLICY_VERSION = "read-metrics-production-v1"
 
+PRODUCTION_STAGES = ("covered", "uncovered")
+
+SNAPSHOT_KEYS = (
+    "seeded_mean_pair_nll_upper_bound",
+    "read_kmer_recall",
+    "read_kmer_precision",
+    "read_supported_continuity_nt",
+    "paired_read_consistency",
+)
+
 
 def production_config():
     """Frozen diagnostic production policy: current v1 defaults, not a gate."""
@@ -102,3 +112,55 @@ def evaluate_stages(stages, pairs, cfg=None):
     if len(set(counts.values())) != 1:
         raise ValueError("stage denominators differ; use one shared pair sample")
     return results
+
+
+def snapshot_values(stages):
+    """Flatten receipt-bound stage records into snapshot display values.
+
+    `stages` maps a production stage name to a collector record shaped
+    like ``{"status": "measured" | "unavailable", "report": evaluate(...) | None}``;
+    extra collector keys such as digests or provenance are ignored.
+    Returns ``{stage_metric: value-or-None}`` using the covered/uncovered
+    snapshot categories: a measured stage contributes its five public
+    values, while an unavailable stage contributes None for every key, so
+    missing stays distinct from zero. Measured stages must share one pair
+    denominator. Native contigs are diagnostic-only and must be reported
+    separately: any non-production stage name raises instead of leaking
+    into snapshot diagnostics. Fail-closed on malformed records.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, record in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if not isinstance(record, dict):
+            raise ValueError(f"invalid stage record for {name!r}")
+        status = record.get("status")
+        if status == "unavailable":
+            if record.get("report") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries a report")
+            for key in SNAPSHOT_KEYS:
+                values[f"{name}_{key}"] = None
+        elif status == "measured":
+            report = record.get("report")
+            if not isinstance(report, dict) or not isinstance(report.get("values"), dict):
+                raise ValueError(f"measured stage {name!r} lacks a report")
+            if not isinstance(report.get("counts"), dict) or not isinstance(
+                report["counts"].get("pairs"), int
+            ):
+                raise ValueError(f"measured stage {name!r} lacks a pair denominator")
+            for key in SNAPSHOT_KEYS:
+                if key not in report["values"]:
+                    raise ValueError(f"stage {name!r} report lacks {key!r}")
+                values[f"{name}_{key}"] = report["values"][key]
+            denominators.add(report["counts"]["pairs"])
+        else:
+            raise ValueError(f"invalid status for stage {name!r}")
+    if len(denominators) > 1:
+        raise ValueError("stage denominators differ; use one shared pair sample")
+    return values

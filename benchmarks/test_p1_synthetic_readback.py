@@ -128,6 +128,19 @@ class ReadbackTests(unittest.TestCase):
             result.update(status="failed", score=None, error="no assembly")
             write(folder / "case.json", row)
             self.assertEqual(r.verify_row(root, row, SOURCE, IMAGE, data, hashes)["status"], "failed")
+            result.pop("ram_origin", None)
+            # A genuine post-spawn watchdog withdrawal has exact CID
+            # teardown evidence and must be read as a failed terminal.
+            result.update(error="watchdog_failed", guard_error="watchdog_failed",
+                          guard_result={"cid": "e"*64, "teardown": row["guard"]["teardown"]})
+            row["guard"]["status"] = "fail_closed"
+            write(folder / "case.json", row)
+            self.assertIsNone(r.prelaunch_refusal(root, row, SOURCE, IMAGE, data, hashes))
+            self.assertEqual(r.verify_row(root, row, SOURCE, IMAGE, data, hashes)["status"], "failed")
+            result["guard_result"]["cid"] = "f"*64
+            write(folder / "case.json", row)
+            with self.assertRaises(ValueError):
+                r.prelaunch_refusal(root, row, SOURCE, IMAGE, data, hashes)
 
 
     def test_prelaunch_refusal_is_not_a_terminal_measurement(self):

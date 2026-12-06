@@ -157,8 +157,10 @@ the P0 checkpoint; the tag is not a production release.
 The current development champion retains the scoped disjoint-component
 membership, secondary-cycle repair, ordered compact read-index and joint
 original-pair cover fallback, and adds conservative read-backed reservoir
-recovery (exact measured source `81ef654f46936cfe0263ac24ef96121147d17a61`).
-See [reservoir promotion evidence](docs/bench/p1-reservoir-development-champion-20261206.md),
+recovery and an ambiguous-pair mosaic split fallback (exact measured source
+`047a04e2e2164f7c526c5a76ac2c458c0760fcad`).
+See [mosaic promotion evidence](docs/bench/p1-mosaic-development-champion-20261206.md),
+[reservoir promotion evidence](docs/bench/p1-reservoir-development-champion-20261206.md),
 [joint-cover promotion evidence](docs/bench/p1-pair-cover-development-champion-20261205.md),
 [compact promotion evidence](docs/bench/p1-compact-development-champion-20261205.md),
 [scoped promotion evidence](docs/bench/p1-scoped-development-champion-20261205.md)

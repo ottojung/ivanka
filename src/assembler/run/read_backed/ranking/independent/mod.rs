@@ -6,7 +6,7 @@ mod identity_tests;
 mod placement;
 mod primary;
 mod single;
-pub(in super::super) use {evidence::masks, primary::prefer};
+pub(in super::super) use {evidence::*, primary::prefer};
 mod report;
 #[cfg(test)]
 mod tests;

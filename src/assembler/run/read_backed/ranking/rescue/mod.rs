@@ -1,5 +1,9 @@
-use super::{independent::masks, index, rolling_canonical_kmers, scoring, Entry, Reads, K};
+use super::{
+    independent::{masks, relaxed_masks},
+    index, rolling_canonical_kmers, scoring, Entry, Reads, K,
+};
 mod search;
+mod split_rescue;
 mod support;
 
 pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, reads: &Reads) {
@@ -18,7 +22,9 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
     drop(stats);
     drop(hits);
     let pairs = masks(&seqs, reads, &eligible, None);
-    let Some((a, b)) = search::choose(&seqs, &eligible, &pairs) else {
+    let Some((a, b)) = search::choose(&seqs, &eligible, &pairs)
+        .or_else(|| split_rescue::choose(&seqs, reads, &eligible))
+    else {
         return;
     };
     eprintln!("IVANKA_RESERVOIR_PAIR components={a},{b}");

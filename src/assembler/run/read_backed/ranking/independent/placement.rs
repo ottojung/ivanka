@@ -1,3 +1,4 @@
+mod ambiguous;
 mod membership;
 use super::{encode, K};
 use std::collections::HashMap;

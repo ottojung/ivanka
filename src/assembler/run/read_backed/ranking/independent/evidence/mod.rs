@@ -1,4 +1,6 @@
+mod relaxed;
 use super::{placement::Index, Reads};
+pub(in super::super::super) use relaxed::relaxed_masks;
 use std::collections::HashMap;
 
 // Deduplicate by both canonical read sequences, regardless of mate order.

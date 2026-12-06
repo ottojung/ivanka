@@ -1,7 +1,7 @@
 """Prospective bounded userspace watcher over injected snapshots."""
 import time
 
-from . import identity, startup, teardown, tree
+from . import identity, pilot_resnapshot, startup, teardown, tree
 from .errors import GuardExceeded
 
 
@@ -232,22 +232,33 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                         sample_gap["measurement_detail"] = exc.measurement_detail
                     if binding.get("stable"):
                         sample_gap["anchor"] = startup.observation(binding, table)
-                    if attest_exit is not None:
-                        # An unreadable or vanished /proc record says nothing
-                        # about the bound container. Only exact-CID absence
-                        # plus a real launcher result may end the arm; a live
-                        # CID or an unusable inspection keeps this fail-closed.
-                        try:
-                            natural_exit = attest_before_success()
-                        except GuardExceeded as attest_exc:
-                            sample_gap["attestation_error"] = attest_exc.reason
-                            raise
-                        break
-                    # Legacy callers still accept a launcher that stopped
-                    # reporting liveness; pilots must use attest_exit.
-                    if not running():
-                        break
-                raise
+                    # A transient child /proc status gap is not a natural
+                    # container exit. Replace the failed sample only with a
+                    # fresh complete sample under the original wall budget.
+                    replacement = None
+                    if (phase == "rss" and strict_proof and attest_exit is not None
+                            and binding.get("stable") and cid is not None):
+                        replacement = pilot_resnapshot.retry(
+                            binding, table, exc, snapshot=snapshot, running=running,
+                            expired=deadline_expired, gap=sample_gap)
+                    if replacement is not None:
+                        table, group, used = replacement
+                        last_identity = startup.observation(binding, table)
+                    else:
+                        if attest_exit is not None:
+                            # A vanished process is not an exact-CID absence.
+                            try:
+                                natural_exit = attest_before_success()
+                            except GuardExceeded as attest_exc:
+                                sample_gap["attestation_error"] = attest_exc.reason
+                                raise
+                            break
+                        # Legacy callers retain their original behaviour.
+                        if not running():
+                            break
+                        raise
+                else:
+                    raise
             peak = used if peak is None else max(peak, used)
             if used > limit:
                 event = {"schema": "ivanka.fail-closed-guard.v1",

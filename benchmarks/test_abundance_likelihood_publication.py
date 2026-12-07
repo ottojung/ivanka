@@ -1,0 +1,147 @@
+"""Exact-component fit evidence is distinct and fail-closed."""
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from benchmarks.assembler_bench import abundance_likelihood as m
+from benchmarks.assembler_bench import abundance_likelihood_worker as w
+from benchmarks.assembler_bench import exact_likelihood as e
+from benchmarks.test_exact_likelihood_publication import base,report,proof
+
+PAIRS=[(("ACGT","IIII"),("ACGT","IIII"))]*2
+
+
+class AbundanceProofTests(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root=Path(t.name)
+        self.cache=m.Cache(self.root/"cache")
+
+    def test_science_hashes_and_distinct_identity(self):
+        m.verify_implementation()
+        b=base()
+        p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        self.assertNotEqual(p["binding_sha256"],proof(b)["binding_sha256"])
+        self.assertEqual(p["status"],"measured")
+        self.assertEqual(set(m.validate(p,b,"covered")),{
+            "covered_"+m.FIT,"covered_"+m.HELD})
+        self.assertEqual(p,m.evaluate(b,"covered",["ACGT"*40],PAIRS,histogram=True))
+        self.assertEqual(len(p["fold_gaps_total_nats"]),2)
+        self.assertLessEqual(p["fit_nll"],p["uniform_nll"]+1e-8)
+
+    def test_projection_preserves_fixed_prior_and_rejects_tampering(self):
+        for kind in ("archive","px"):
+            with self.subTest(kind=kind):
+                b=base()
+                r=report(b,kind)
+                fixed=e.Cache(self.root/("fixed-"+kind))
+                fixed.put(b,"covered",proof(b))
+                e.apply(r,fixed)
+                before=deepcopy(r)
+                p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+                self.cache.put(b,"covered",p)
+                m.apply(r,self.cache)
+                e.validate_report(r)
+                for old,new in zip(before["runs"],r["runs"],strict=True):
+                    oldrow=old["samples"][0]; newrow=new["samples"][0]
+                    self.assertEqual(oldrow[e.KEY],newrow[e.KEY])
+                    for k,v in oldrow["diagnostics"]["ivanka"].items():
+                        self.assertEqual(newrow["diagnostics"]["ivanka"][k],v)
+                tampered=deepcopy(r)
+                tampered["runs"][0]["samples"][0]["diagnostics"]["ivanka"]["covered_"+m.FIT]+=1
+                with self.assertRaises(ValueError):
+                    m.validate_report(tampered)
+                tampered=deepcopy(r)
+                tampered["runs"][1]["samples"][0].pop(m.KEY)
+                with self.assertRaises(ValueError):
+                    m.validate_report(tampered)
+
+    def test_refusals_no_numeric_and_uncertified_training(self):
+        b=base()
+        p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        uncertified={**p,"status":"uncertified","fit_nll":None,
+                     "fit_gap_total_nats":m.TOLERANCE*2,
+                     "held_out_nll":None,"fold_gaps_total_nats":[]}
+        self.assertEqual(m.validate(uncertified,b,"covered"),{})
+        bad={**uncertified,"fit_nll":p["fit_nll"]}
+        with self.assertRaises(ValueError):
+            m.validate(bad,b,"covered")
+        held={**p,"held_out_nll":None,"fold_gaps_total_nats":[0.,None]}
+        self.assertEqual(m.validate(held,b,"covered"),{"covered_"+m.FIT:p["fit_nll"]})
+        with self.assertRaises(ValueError):
+            m.validate({**held,"held_out_nll":0.},b,"covered")
+        for k,v in (("fit_gap_total_nats",m.TOLERANCE*2),("fit_nll",float("nan")),
+                    ("uniform_nll",0.),("matrix_entries",100),("binding_sha256","0"*64),
+                    ("implementation",{}),("fold_gaps_total_nats",[])):
+            with self.subTest(k=k),self.assertRaises(ValueError):
+                m.validate({**p,k:v},b,"covered")
+        refused={**p,"status":"budget_exceeded","charged_cells":m.CELL_BUDGET+1,
+                 "fit_nll":None,"uniform_nll":None,"held_out_nll":None,
+                 "fit_gap_total_nats":None,"fold_gaps_total_nats":[]}
+        self.assertEqual(m.validate(refused,b,"covered"),{})
+
+    def test_empty_and_zero_reads_distinguished(self):
+        b=base()
+        p=m.evaluate(b,"covered",[],PAIRS)
+        self.assertEqual(p["status"],"measured")
+        self.assertAlmostEqual(p["fit_nll"],8*__import__("math").log(4))
+        self.assertEqual(p["fit_nll"],p["uniform_nll"])
+        zero=base()
+        zero["sampling"].update(original_pair_count=0,sampled_pairs=0)
+        zero["stages"]["covered"]["counts"]["pairs"]=0
+        q=m.evaluate(zero,"covered",[],[])
+        self.assertEqual(q["status"],"no_reads")
+        self.assertEqual(m.validate(q,zero,"covered"),{})
+
+    def test_stage_addressed_append_only_cache(self):
+        b=base(uncovered=False)
+        p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        self.assertTrue(self.cache.put(b,"covered",p))
+        self.assertFalse(self.cache.put(b,"covered",p))
+        self.assertEqual(self.cache.get(base(),"covered"),p)
+        changed=deepcopy(b)
+        changed["source"]["receipt_file_sha256"]="0"*64
+        self.assertIsNone(self.cache.get(changed,"covered"))
+        with self.assertRaises(ValueError):
+            self.cache.put(changed,"covered",p)
+        with self.assertRaises(ValueError):
+            self.cache.put(b,"covered",{**p,"fit_nll":p["fit_nll"]*.9})
+        path=self.cache.path(b,"covered")
+        path.unlink()
+        path.symlink_to(self.root/"absent")
+        with self.assertRaises(ValueError):
+            self.cache.get(b,"covered")
+
+    def test_measurement_requires_independent_complete_repeat(self):
+        b=base()
+        p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        group=[{"base":b,"stages":["covered"]}]
+        with patch.object(w,"measure_once",side_effect=[[{"covered":p}],
+                    [{"covered":{**p,"fit_nll":p["fit_nll"]*.9}}]]):
+            with self.assertRaisesRegex(ValueError,"recomputation differs"):
+                w.measure_group(None,self.cache,group)
+        self.assertIsNone(self.cache.get(b,"covered"))
+
+    def test_worker_same_sequences_distinct_source_bindings(self):
+        b1,b2=base(),base("minia")
+        paths=[self.root/"r1",self.root/"r2"]
+        for path in paths:
+            path.write_text(path.name)
+        pins={name:w.worker.core.sha(p) for name,p in zip(("R1","R2"),paths,strict=True)}
+        for b in (b1,b2):
+            b["source"]["reads"]=pins
+        group=[{"base":b,"stages":["covered","uncovered"]} for b in (b1,b2)]
+        class Source:
+            def bind(self,job):
+                return paths,{stage:["ACGT"*40] for stage in job["stages"]}
+        with patch.object(w.worker.oracle,"original_pair_sample",return_value=(PAIRS,2)), \
+                patch.object(m.model,"evaluate",wraps=m.model.evaluate) as evaluate:
+            result=w.measure_group(Source(),self.cache,group)
+        self.assertEqual(evaluate.call_count,2)
+        self.assertEqual(len({p["binding_sha256"] for r in result for p in r.values()}),4)
+        for b,r in zip((b1,b2),result,strict=True):
+            for stage,p in r.items():
+                self.assertEqual(self.cache.get(b,stage),p)

@@ -198,6 +198,8 @@ def validate_publication(report, evidence):
                 arm = {k:v for k,v in arm.items() if k not in EXACT_NLL_KEYS}
                 from .kmer_support import METRICS as KMER_SUPPORT_KEYS
                 arm = {k:v for k,v in arm.items() if k not in KMER_SUPPORT_KEYS}
+                from .abundance_likelihood import METRICS as ABUNDANCE_KEYS
+                arm = {k:v for k,v in arm.items() if k not in ABUNDANCE_KEYS}
                 if diag and arm != diag:
                     raise ValueError("published diagnostics differ from case evidence")
     return checked

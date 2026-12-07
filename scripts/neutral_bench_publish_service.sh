@@ -266,6 +266,9 @@ while :; do
     if [ -n "${EXACT_LIKELIHOOD_CACHE:-}" ]; then
       set -- "$@" --exact-likelihood-cache "$EXACT_LIKELIHOOD_CACHE"
     fi
+    if [ -n "${ABUNDANCE_LIKELIHOOD_CACHE:-}" ]; then
+      set -- "$@" --abundance-likelihood-cache "$ABUNDANCE_LIKELIHOOD_CACHE"
+    fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \
       --site "$PUBLISH_SITE" \

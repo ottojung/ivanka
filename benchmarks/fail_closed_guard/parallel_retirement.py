@@ -208,15 +208,20 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                  or lease._owner_of(event) == row["lease_owner"])
             for event in latest.values()), "parallel_retirement_arm_live")
         for sentinel in root.glob("STOP.*"):
-            if sentinel.is_file() and not sentinel.is_symlink():
-                try:
-                    armed = sentinel.read_text().strip()
-                except (OSError, UnicodeDecodeError) as exc:
-                    raise GuardExceeded(
-                        "parallel_retirement_stop_unreadable") from exc
-                require(armed != str(row["lease_owner"]),
-                        "parallel_retirement_stop_armed")
-        for cidfile in cidfiles(events):
+            # A sentinel that is not a readable regular file cannot prove
+            # which owner it protects; a symlink may name the owner through
+            # its target. Refuse instead of silently ignoring it.
+            require(sentinel.is_file() and not sentinel.is_symlink(),
+                    "parallel_retirement_stop_unreadable")
+            try:
+                armed = sentinel.read_text().strip()
+            except (OSError, UnicodeDecodeError) as exc:
+                raise GuardExceeded(
+                    "parallel_retirement_stop_unreadable") from exc
+            require(armed != str(row["lease_owner"]),
+                    "parallel_retirement_stop_armed")
+        recorded_cidfiles = cidfiles(events)
+        for cidfile in recorded_cidfiles:
             require(binding.cidfile_absent(cidfile),
                     "parallel_retirement_cidfile_present")
         beat_path = heartbeat.path(root, ident)
@@ -247,7 +252,8 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                           "parallel_retirement_inventory_unavailable") == [],
                 "parallel_retirement_container_present")
         needles = sorted({str(ident), str(row["lease_owner"]),
-                          str(row["token"]), path.name})
+                          str(row["token"]), path.name,
+                          *[str(cidfile) for cidfile in recorded_cidfiles]})
         require(_observed(lambda: references(needles),
                           "parallel_retirement_scan_unavailable") == [],
                 "parallel_retirement_process_reference")

@@ -95,3 +95,19 @@ class PartialEvidenceAudit(unittest.TestCase):
         self.assertEqual(result["schema"],a.SCHEMA)
         self.assertNotIn("all_witnessed",result)
         self.assertNotIn("outstanding_parents",result)
+
+    def test_overlay_inventory_must_rebind_pinned_candidate_root(self):
+        from benchmarks.expanded import p1_overlay_admission_selection as overlay
+        doc,inv,record=self.fixtures()
+        doc["schema"]=overlay.SCHEMA
+        choice=inv["replacement_candidate_cases"][0]
+        choice["plan_path"]="/plan"
+        verified={k:v for k,v in choice.items() if k!="parent"}
+        with patch.object(a.selected,"verified_inputs",return_value={"p":verified}) as check:
+            result=self.run_audit(doc,inv,record,allow_incomplete=True)
+            self.assertEqual(result["replacement_witness_counts"],{"verified":1})
+            check.assert_called_once()
+        bad={**inv,"replacement_candidate_cases":[{**choice,"candidate_root":"/substituted"}]}
+        with patch.object(a.selected,"verified_inputs",return_value={"p":verified}):
+            with self.assertRaisesRegex(ValueError,"input differs from pinned plan"):
+                self.run_audit(doc,bad,record,allow_incomplete=True)

@@ -65,6 +65,32 @@ def verify_witness(chosen,witness,records,*,verify=selected.verify_existing,
             "source":contract["source"],"image":contract["image"],**proof}
 
 
+def verify_overlay_witness(chosen, witness):
+    """Selection reconstruction already replayed the exact overlay evidence.
+
+    Match the independently verified admission input to the execution inventory;
+    never send an overlay to the ordinary OCI receipt verifier.
+    """
+    require(witness["formal_comparison_eligible"] is False
+            and witness["tool"] == "ivanka"
+            and witness["case"] == chosen["case"]
+            and witness["plan_sha256"] == chosen["plan_sha256"]
+            and witness["calibration_plan_path"] == chosen["plan_path"]
+            and witness["input_sha256"] == chosen["input_sha256"]
+            and witness["sha256"] == chosen["candidate_sha256"]
+            and witness["candidate_manifest_sha256"] == chosen["candidate_manifest_sha256"],
+            "selected overlay witness does not bind exact input")
+    score = admission.assess(Path(witness["evidence_root"]),
+        Path(chosen["candidate_root"])/chosen["case"]/"hidden-truth/haplotypes.fasta",
+        expected_output=witness["output_sha256"],
+        expected_truth=chosen["candidate_sha256"]["hidden-truth/haplotypes.fasta"])
+    require(score["pass"] is True and score["truths"] == witness["truths"],
+            "selected overlay admission alignment differs")
+    return {"status":"verified","witness_kind":"development_overlay","tool":"ivanka",
+            "case":chosen["case"],"formal_comparison_eligible":False,
+            "overlay":witness["overlay"],"terminal_sha256":witness["terminal_sha256"]}
+
+
 def audit(selection_path,selection_pin,inventory_path,inventory_pin,original_path,
           *,parent=Path(controller.DEFAULT_DATA),allow_incomplete=False):
     doc=selected.selection(selection_path,selection_pin,parent,original_path)
@@ -92,17 +118,34 @@ def audit(selection_path,selection_pin,inventory_path,inventory_pin,original_pat
             and set(replacements)==set(choices)
             and len(choices)==len(inv["replacement_candidate_cases"]),
             "selected input roster differs")
+    # Overlay selection verification replays the evidence from its own pinned
+    # plans. Rebind the separately supplied execution inventory to those plans
+    # too: matching hash labels alone do not authenticate candidate_root.
+    from . import p1_overlay_admission_selection as overlay
+    if doc.get("schema") == overlay.SCHEMA:
+        paths = {}
+        for choice in choices.values():
+            pin, path = choice["plan_sha256"], choice["plan_path"]
+            require(pin not in paths or paths[pin] == path,
+                    "conflicting selected execution plan paths")
+            paths[pin] = path
+        verified = selected.verified_inputs(doc["rows"], paths, parent)
+        require(choices == {k: {"parent": k, **v} for k,v in verified.items()},
+                "selected execution input differs from pinned plan")
     reports=[]
     for path,pin in doc["calibration_readback_sha256"].items():
         reports.extend(inventory.read_pinned(path,pin)["records"])
     witness_rows={}
     for parent_id,witness in sorted(replacements.items()):
+        is_overlay = witness.get("witness_kind") == "development_overlay"
         try:
-            result=verify_witness(choices[parent_id],witness,reports)
+            result = (verify_overlay_witness(choices[parent_id],witness) if is_overlay
+                      else verify_witness(choices[parent_id],witness,reports))
         except (ValueError,OSError,KeyError,TypeError) as exc:
             result={"status":"unverified","reason":type(exc).__name__+": "+str(exc)[:250]}
         witness_rows[parent_id]={"expected_evidence_root":witness["evidence_root"],
-            "expected_case_sha256":witness["case_sha256"],
+            **({"expected_overlay_diagnostic_sha256":witness["overlay"]["diagnostic_sha256"]}
+               if is_overlay else {"expected_case_sha256":witness["case_sha256"]}),
             "expected_terminal_sha256":witness["terminal_sha256"],**result}
     rival_rows=[]
     contracts=selected.comparator_contracts()

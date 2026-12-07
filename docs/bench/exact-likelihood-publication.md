@@ -122,3 +122,26 @@ allows only this forward transition and cannot erase or change an earlier
 measured value. This is a computational policy extension, not a new model,
 subsample, qualification rule, or approximate fallback. Retain both cache
 directories; do not delete the primary refusal after successful completion.
+
+### Exact shared-component verification
+
+The first of the two source-bound calculations can use
+`read_metrics_exact_grouped.evaluate_many`: one original read pair at a
+time, share identical unnormalized contig placement sums across stages
+and assemblers. The second calculation still uses the pinned authoritative
+scalar evaluator. The two complete proof objects must match exactly; a
+mismatch writes no proof. This changes neither the scientific proof identity
+nor the per-stage charged-cell accounting, even if the actual computation
+shares component work. No seeded calculations, matrix approximation or
+cross-arm score borrowing are involved. Memory is bounded by one pair's
+distinct components and at most 64 supplied assembly sets. The group
+implementation also checks the same contig normalization, full sample,
+budget refusals and accumulation order as the scalar implementation.
+
+A randomized 100-group conformance suite compares complete result dictionaries
+(500 stage results including missing, refused, duplicates and ambiguous inputs).
+Initial authenticated readback on R198, R100, R150 and R025 matches all 38
+previous stage proofs exactly at the original 1,000-pair sample. A 128-pair
+timing smoke check showed roughly parity on R198/R150 and lower computation
+time on R100/R025, not a qualification/runtime claim or a formal speed
+benchmark.

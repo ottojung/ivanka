@@ -32,6 +32,20 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(final["warnings"], ["publication_no_observed_progress"])
             self.assertEqual(final["px"]["observed_index_entries"], 2)
             self.assertFalse(final["qualification_claim"])
+            self.assertTrue(final["backlog_attention_needed"])
+
+    def test_backlog_attention_is_fail_visible(self):
+        attention = observer.backlog_attention_needed
+        self.assertTrue(attention({"queued": 11}))
+        self.assertTrue(attention({"queued": 0, "cached_awaiting_publication": 2}))
+        self.assertTrue(attention({}, ["worker_log: OSError"]))
+        self.assertTrue(attention({"queued": "11"}))
+        self.assertTrue(attention({"queued": True}))
+        self.assertTrue(attention(None))
+        self.assertTrue(attention(["unexpected"]))
+        self.assertFalse(attention({"queued": 0, "pending_compute": 0,
+                                    "cached_awaiting_publication": 0}))
+        self.assertFalse(attention({}))
 
     def test_metric_coverage_tracks_completed_publication(self):
         def report(measured):

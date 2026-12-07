@@ -18,6 +18,7 @@ import math
 import os
 import re
 import secrets
+import stat
 import time
 from pathlib import Path
 
@@ -210,14 +211,26 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
         for sentinel in root.glob("STOP.*"):
             # A sentinel that is not a readable regular file cannot prove
             # which owner it protects; a symlink may name the owner through
-            # its target. Refuse instead of silently ignoring it.
-            require(sentinel.is_file() and not sentinel.is_symlink(),
-                    "parallel_retirement_stop_unreadable")
+            # its target. Open without following links so the check and the
+            # bytes come from the same object.
             try:
-                armed = sentinel.read_text().strip()
+                fd = os.open(sentinel,
+                             os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except OSError as exc:
+                raise GuardExceeded(
+                    "parallel_retirement_stop_unreadable") from exc
+            try:
+                with os.fdopen(fd, "r") as stream:
+                    fd = -1
+                    require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode),
+                            "parallel_retirement_stop_unreadable")
+                    armed = stream.read().strip()
             except (OSError, UnicodeDecodeError) as exc:
                 raise GuardExceeded(
                     "parallel_retirement_stop_unreadable") from exc
+            finally:
+                if fd >= 0:
+                    os.close(fd)
             require(armed != str(row["lease_owner"]),
                     "parallel_retirement_stop_armed")
         recorded_cidfiles = cidfiles(events)

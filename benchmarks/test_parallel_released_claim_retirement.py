@@ -184,6 +184,11 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         (self.root/"STOP.0123456789ab").symlink_to(target)
         self.refuse()
 
+    def test_nonregular_stop_refuses(self):
+        self.release()
+        (self.root/"STOP.0123456789ab").mkdir()
+        self.refuse()
+
     def test_recorded_cidfile_path_is_a_process_needle(self):
         self.release()
         cidfile = str(self.root/("pilot-"+LEASE+".cid"))

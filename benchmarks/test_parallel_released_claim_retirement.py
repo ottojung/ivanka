@@ -1,0 +1,225 @@
+"""A released, never-bound claim is archived only on complete absence proof."""
+import json
+import tempfile
+import unittest
+from dataclasses import asdict
+from pathlib import Path
+from unittest.mock import Mock
+
+from fail_closed_guard import heartbeat, lease, resource_pool
+from fail_closed_guard import parallel_recovery as recovery
+from fail_closed_guard import parallel_recovery_sweep as sweep
+from fail_closed_guard import parallel_retirement as retirement
+from fail_closed_guard.errors import GuardExceeded
+from fail_closed_guard.resource_budget import GIB, Budget, Request
+
+from benchmarks.kernel_accounting.profile import ResourceProfile
+
+GRAPHROOT = "/fixture/store"
+LEASE = "idba-ud-1796595043641028443"
+TOKEN = "a"*32
+
+
+class ReleasedClaimRetirementTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.conf = self.root/"storage.conf"
+        self.conf.write_text('[storage]\ngraphroot = "/fixture/store"\n')
+        resource_pool.initialize(
+            self.root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        _, self.budget = resource_pool.read_budget(self.root)
+        self.owner = dict(pid=101, fingerprint=[200, 300], cmdline_sha="c"*64)
+        self.claim = self.make_claim(LEASE, self.owner)
+        self.table = {}
+        self.kw = dict(
+            ident=LEASE, claim_sha=recovery.digest(self.claim),
+            storage_sha=recovery.digest(self.conf), graphroot=GRAPHROOT,
+            snapshot=lambda: self.table,
+            probe=lambda pid: pid not in self.table,
+            namespace=lambda env, graphroot: graphroot,
+            list_containers=lambda env: [], references=lambda needles: [],
+            wall=lambda: 2000, env={"CONTAINERS_CONF": "/foreign"})
+
+    def make_claim(self, ident, controller):
+        request = Request("px:"+ident+"-synthetic-PX-H289", 3,
+                          ResourceProfile(10, 4*GIB, True))
+        path = resource_pool._path(self.root, request.key)
+        resource_pool._create(path, dict(
+            schema=resource_pool.SCHEMA, budget_sha256=self.budget,
+            request=asdict(request), token=TOKEN, lease_id=ident,
+            lease_owner=ident, controller=controller))
+        cidfile = self.root/("pilot-"+ident+".cid")
+        lease.acquire(self.root, ident, "pilot", cidfile=cidfile)
+        heartbeat.path(self.root, ident).write_text(json.dumps(dict(
+            schema=heartbeat.SCHEMA, lease=ident, cid=None, at_utc=1000,
+            at_monotonic=900, **controller)))
+        return path
+
+    def release(self, ident=LEASE):
+        lease.release(self.root, ident, owner=ident, proof={
+            "actor": "operator", "reason": "provably_unbound_stale_pilot_lease",
+            "checked": {"cid": None, "pid": None, "cidfile_exists": False,
+                        "ps_lease_match": False,
+                        "podman_graphroot_match": False,
+                        "reconcile_reason": "ambiguous_or_missing_cid"}})
+
+    def refuse(self, **kw):
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_released(self.root, **(self.kw | kw))
+        self.assertTrue(self.claim.exists())
+        self.assertFalse(
+            (self.root/"state/parallel-claim-retirement").exists()
+            and any((self.root/"state/parallel-claim-retirement").iterdir()))
+
+    def test_retires_exact_released_claim_with_unchanged_journal(self):
+        self.release()
+        before = lease.events(self.root)
+        original = self.claim.read_bytes()
+        archive = retirement.retire_released(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+        self.assertEqual((archive/self.claim.name).read_bytes(), original)
+        record = json.loads((archive/"retirement.json").read_bytes())
+        self.assertEqual(record["schema"], retirement.SCHEMA)
+        self.assertEqual(record["claim_sha256"], recovery.digest(
+            archive/self.claim.name))
+        self.assertEqual(record["release"]["state"], "released")
+        self.assertEqual(record["container_inventory"], [])
+        self.assertEqual(record["process_references"], [])
+        self.assertEqual(lease.events(self.root), before)
+
+    def test_live_controller_pid_refuses(self):
+        self.release()
+        self.table[101] = dict(starttime=999, pid_ns=300)
+        self.refuse()
+
+    def test_reused_controller_identity_refuses(self):
+        self.release()
+        self.table[999] = dict(starttime=200, pid_ns=300)
+        self.refuse()
+
+    def test_direct_probe_refuses(self):
+        self.release()
+        self.refuse(probe=lambda _: False)
+
+    def test_unreleased_lease_refuses(self):
+        self.refuse()
+
+    def test_bound_lease_refuses(self):
+        cid = "d"*64
+        lease.bind_cid(self.root, LEASE, cid, pid=102, fingerprint=[201, 301])
+        lease.release(self.root, LEASE, cid=cid)
+        self.refuse()
+
+    def test_missing_release_proof_refuses(self):
+        lease.release(self.root, LEASE, owner=LEASE)
+        self.refuse()
+
+    def test_incomplete_release_proof_refuses(self):
+        lease.release(self.root, LEASE, owner=LEASE, proof={
+            "checked": {"cidfile_exists": False, "ps_lease_match": True,
+                        "podman_graphroot_match": False,
+                        "cid": None, "pid": None}})
+        self.refuse()
+
+    def test_cidfile_present_refuses(self):
+        self.release()
+        (self.root/("pilot-"+LEASE+".cid")).write_text("e"*64)
+        self.refuse()
+
+    def test_heartbeat_mismatch_refuses(self):
+        self.release()
+        path = heartbeat.path(self.root, LEASE)
+        beat = json.loads(path.read_bytes())
+        beat["cid"] = "e"*64
+        path.write_text(json.dumps(beat))
+        self.refuse()
+
+    def test_fresh_heartbeat_refuses(self):
+        self.release()
+        path = heartbeat.path(self.root, LEASE)
+        beat = json.loads(path.read_bytes())
+        beat["at_utc"] = 1990
+        path.write_text(json.dumps(beat))
+        self.refuse()
+
+    def test_container_present_refuses(self):
+        self.release()
+        self.refuse(list_containers=lambda env: ["f"*64])
+
+    def test_process_reference_refuses(self):
+        self.release()
+        self.refuse(references=lambda needles: [999])
+
+    def test_namespace_mismatch_refuses(self):
+        self.release()
+        self.refuse(namespace=lambda env, graphroot: "/wrong")
+
+    def test_claim_digest_drift_refuses(self):
+        self.release()
+        self.refuse(claim_sha="e"*64)
+
+    def test_global_stop_refuses(self):
+        self.release()
+        (self.root/"STOP").write_text("hold\n")
+        self.refuse()
+
+    def test_stop_armed_for_owner_refuses(self):
+        self.release()
+        (self.root/"STOP.0123456789ab").write_text(LEASE+"\n")
+        self.refuse()
+
+    def test_live_peer_claim_is_preserved(self):
+        self.release()
+        peer_owner = dict(pid=103, fingerprint=[202, 302],
+                          cmdline_sha="d"*64)
+        peer = self.make_claim("peer", peer_owner)
+        peer_bytes = peer.read_bytes()
+        self.table[103] = dict(starttime=202, pid_ns=302)
+        retirement.retire_released(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+        self.assertEqual(peer.read_bytes(), peer_bytes)
+        self.assertEqual(
+            lease.latest(lease.events(self.root))["peer"]["state"], "active")
+
+    def test_sweep_offers_unbound_release_to_retirement(self):
+        self.release()
+        archive = Path("/audit/retired")
+        retire = Mock(return_value=archive)
+        with self.subTest():
+            rows = sweep.sweep(
+                self.root, graphroot=GRAPHROOT,
+                storage_sha=recovery.digest(self.conf), snapshot=lambda: {},
+                recover=Mock(side_effect=GuardExceeded(
+                    "parallel_recovery_unbound_cid")), retire=retire)
+        self.assertEqual(rows, [{"state": "retired", "lease": LEASE,
+                                 "archive": archive.name}])
+        self.assertEqual(retire.call_args.kwargs["ident"], LEASE)
+
+
+class ProcessReferenceScanTests(unittest.TestCase):
+    def test_command_line_and_descriptor_references(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            first, second = proc/"10", proc/"11"
+            (first/"fd").mkdir(parents=True)
+            (second/"fd").mkdir(parents=True)
+            (first/"cmdline").write_bytes(b"worker\0needle\0")
+            (second/"cmdline").write_bytes(b"other\0")
+            (second/"fd/3").symlink_to("/tmp/needle-output")
+            self.assertEqual(retirement.process_references(
+                ["needle"], root=proc, exclude=set()), [10, 11])
+            self.assertEqual(retirement.process_references(
+                ["needle"], root=proc, exclude={10, 11}), [])
+
+    def test_unreadable_roster_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            entry = proc/"12"
+            entry.mkdir()
+            (entry/"cmdline").write_bytes(b"")
+            (entry/"fd").symlink_to("/missing")
+            with self.assertRaises(GuardExceeded):
+                retirement.process_references(["needle"], root=proc,
+                                              exclude=set())

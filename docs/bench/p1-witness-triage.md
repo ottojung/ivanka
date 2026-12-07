@@ -48,3 +48,8 @@ operator ownership, current image identities and watchdog readiness before
 any new campaign. Missing historical evidence is not an authorization to
 repeat a measurement. This tool never adopts a cohort, declares a P1 pass,
 publishes a measurement, changes a lease or launches a container.
+
+The ranking scope explicitly lists all admission-eligible tools and the
+15 frozen comparators considered. Ivanka and SAVAGE-denovo remain eligible
+under Intent 021 but are outside this comparator ranking. A null first
+option does not prove that all witness possibilities have been exhausted.

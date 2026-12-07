@@ -10,12 +10,13 @@ from pathlib import Path
 
 from benchmarks.assembler_bench import version_publication as v
 from . import p1_admission as admission
+from . import calibration_rival as frozen
 from . import p1_development_admission as diagnostic
 from . import p1_selected_execution as selected
 from . import p1_witness_triage as triage
 from .p1_full464_controller import DEFAULT_DATA, input_fingerprint
 
-SCHEMA = "ivanka.p1.overlay-witness-proposal.v1"
+SCHEMA = "ivanka.p1.overlay-witness-proposal.v2"
 CAMPAIGN = "ivanka.p1.development-campaign.v1"
 TRUTH = "hidden-truth/haplotypes.fasta"
 require = v.require
@@ -38,6 +39,27 @@ def registered_plans(registry, request_pin):
     require(plans and len({(r["path"], r["sha256"]) for r in plans}) == len(plans),
             "empty or duplicate campaign plans")
     return plans, pin
+
+
+def frozen_base():
+    """The base image's original assembler is NOT the mounted candidate."""
+    roster = v.pinned(frozen.IMAGES, frozen.IMAGE_MANIFEST_SHA256)
+    doc = v.pinned(frozen.ATTESTATION, frozen.ATTESTATION_SHA256)
+    require(doc["baseline_commit"] == frozen.BASELINE
+            and set(doc["images"]) == set(roster) == set(frozen.ROSTER),
+            "frozen base roster differs")
+    row = doc["images"]["ivanka"]
+    require(row["image_sha256"] == roster["ivanka"]
+            and row["baseline_commit"] == frozen.BASELINE
+            and v.HEX.fullmatch(row["image_sha256"])
+            and v.HEX.fullmatch(row["assembler_sha256"])
+            and v.COMMIT.fullmatch(row["source_commit"]), "frozen base attestation differs")
+    return {"image_sha256": row["image_sha256"],
+            "micall_source_commit": row["source_commit"],
+            "micall_baseline_commit": frozen.BASELINE,
+            "installed_assembler_sha256_before_overlay": row["assembler_sha256"],
+            "image_manifest_sha256": frozen.IMAGE_MANIFEST_SHA256,
+            "image_attestation_sha256": frozen.ATTESTATION_SHA256}
 
 
 def published_match(versions, plan, result, alias):
@@ -139,7 +161,10 @@ def build(*, selection_path, selection_pin, original, parent, registry, request_
     versions, snapshot = triage.verified_snapshot(snapshot_commit, snapshot_repository)
     v.validate(versions)
     aliases = v.canonical()
+    base = frozen_base()
     records = [replay(item, versions, aliases, parents, originals) for item in plans]
+    require(all(r["base_image_sha256"] == base["image_sha256"] for r in records),
+            "overlay is not on the attested frozen Ivanka base")
     require(len({r["diagnostic_sha256"] for r in records}) == len(records),
             "duplicate overlay diagnostic")
     # A proposal counts parents, not arms; no existing choice is displaced.
@@ -151,7 +176,7 @@ def build(*, selection_path, selection_pin, original, parent, registry, request_
             "execution_authority": False, "selection_sha256": selection_pin,
             "original_admission_sha256": doc["original_admission_sha256"],
             "publication_request_sha256": request_pin, "campaign_sha256": campaign_pin,
-            "snapshot": snapshot, "selection_counts": counts,
+            "snapshot": snapshot, "frozen_base": base, "selection_counts": counts,
             "review_candidate_parents": sorted(proposed),
             "outstanding_if_approved": sorted(outstanding-proposed),
             "records": records}

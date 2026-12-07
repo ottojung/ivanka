@@ -1,6 +1,7 @@
 mod audit;
 mod audit_guard;
 mod cli;
+#[cfg(test)]
 mod liveness_gate;
 mod seeds;
 pub(crate) use audit::{write_fasta, write_snv_audit};

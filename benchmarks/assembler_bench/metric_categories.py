@@ -2,6 +2,7 @@
 from .metric_catalog_exact import catalog as exact_catalog
 from .metric_catalog_kernel import catalog as kernel_catalog
 from .metric_catalog_read import catalog as read_catalog
+from .metric_catalog_likelihood import catalog as likelihood_catalog
 
 CATEGORIES = (
     "Reference agreement", "Reconstruction quality", "Read agreement",
@@ -26,7 +27,8 @@ GROUPS = (
      "right_clip_events", "left_clipped_bases", "right_clipped_bases",
      "soft_clip_length_max", "mean_soft_clip_event_length", "unmapped_to_covered_fraction",
      *(k for k in read_catalog() if any(k.endswith(s) for s in
-        ("seeded_mean_pair_nll_upper_bound", "paired_read_consistency")))),
+        ("seeded_mean_pair_nll_upper_bound", "paired_read_consistency"))),
+     *likelihood_catalog()),
     ("nuc_q15_mean_depth", "nuc_q15_covered_fraction", "nuc_q15_total_depth",
      "nuc_q15_positions_covered", "average_read_depth", "total_read_depth",
      "reference_bases_ge_100", "exact_uncovered_bases", "exact_uncovered_fraction",

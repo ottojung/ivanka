@@ -8,6 +8,7 @@ const BenchMetricCategories = (() => {
   "average_read_depth": "Coverage and depth",
   "clipped_read_fraction": "Read agreement",
   "covered_alignment_score": "Reference agreement",
+  "covered_exact_mean_pair_nll": "Read agreement",
   "covered_final_acgt_bases": "Reconstruction quality",
   "covered_paired_read_consistency": "Read agreement",
   "covered_read_kmer_precision": "Reconstruction quality",
@@ -130,6 +131,7 @@ const BenchMetricCategories = (() => {
   "stitched_contig_count": "Contig structure",
   "supplementary": "Read agreement",
   "total_read_depth": "Coverage and depth",
+  "uncovered_exact_mean_pair_nll": "Read agreement",
   "uncovered_final_acgt_bases": "Reconstruction quality",
   "uncovered_paired_read_consistency": "Read agreement",
   "uncovered_read_kmer_precision": "Reconstruction quality",
@@ -143,6 +145,8 @@ const BenchMetricCategories = (() => {
 };
   const context = new Set(["minimum_unmapped_to_covered_fraction"]);
   const finalLabels = {
+  "uncovered_exact_mean_pair_nll": "Exact negative log likelihood (uncovered)",
+  "covered_exact_mean_pair_nll": "Exact negative log likelihood (covered)",
   "covered_paired_read_consistency": "Paired-read consistency (covered)",
   "covered_read_kmer_precision": "K-mer precision (covered)",
   "covered_read_kmer_recall": "K-mer recall (covered)",

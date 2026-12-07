@@ -95,7 +95,7 @@ def exact_pair_nll(contigs,left,right,cfg,counts):
     return max(0.,-logadd(math.log1p(-cfg.noise)+total,math.log(cfg.noise)+log_noise))
 
 
-def evaluate(contigs,pairs,cfg=Config(),*,cell_budget=DEFAULT_CELL_BUDGET):
+def evaluate(contigs,pairs,cfg=Config(),*,cell_budget=DEFAULT_CELL_BUDGET,compare_seeded=True):
     """Compare the exact and seeded NLL on the same complete sampled pairs.
 
     Charge two orientations for each viable contig, including all read-window
@@ -116,7 +116,10 @@ def evaluate(contigs,pairs,cfg=Config(),*,cell_budget=DEFAULT_CELL_BUDGET):
     seqs=sorted(seqs)
     n=work=0
     exact=seeded=0.
-    exact_available=seeded_available=True
+    exact_available=True
+    if type(compare_seeded) is not bool:
+        raise ValueError("invalid seeded-comparison option")
+    seeded_available=compare_seeded
     remaining=[cfg.seeded_candidate_budget]
     max_gap=0.
     for left,right in pairs:
@@ -152,7 +155,8 @@ def evaluate(contigs,pairs,cfg=Config(),*,cell_budget=DEFAULT_CELL_BUDGET):
     return {"schema":SCHEMA,"config":asdict(cfg),"pairs":n,"components":len(seqs),
             "cell_budget":cell_budget,"charged_cells":work,
             "exact_status":"budget_exceeded" if not exact_available else "measured" if n else "no_reads",
-            "seeded_status":"budget_exceeded" if not seeded_available else "measured" if n else "no_reads",
+            "seeded_status":("not_requested" if not compare_seeded else
+                             "budget_exceeded" if not seeded_available else "measured" if n else "no_reads"),
             "exact_mean_pair_nll":exact/n if n and exact_available else None,
             "seeded_mean_pair_nll_upper_bound":seeded/n if n and seeded_available else None,
             "mean_seed_truncation_gap":max(0.,(seeded-exact)/n) if valid else None,

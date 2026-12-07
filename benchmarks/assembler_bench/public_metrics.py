@@ -8,6 +8,7 @@ from .metric_catalog_exact import catalog as exact_catalog
 from .metric_catalog_kernel import catalog as kernel_catalog
 from .metric_catalog_micall import catalog as micall_catalog
 from .metric_catalog_read import catalog as read_catalog
+from .metric_catalog_likelihood import catalog as likelihood_catalog
 from .px_ram_semantics import LAUNCHER_DIAGNOSTIC
 
 SCHEMA = "assembler-bench.public-mapping-diagnostics.v1"
@@ -55,6 +56,7 @@ from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS  # noqa: E402
 CATALOG.update(DIAGNOSTICS)
 CATALOG.update(WEIGHT_DIAGNOSTICS)
 CATALOG.update(read_catalog())
+CATALOG.update(likelihood_catalog())
 
 
 def checked_snapshot(source, public):

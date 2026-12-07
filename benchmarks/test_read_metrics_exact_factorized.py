@@ -94,3 +94,18 @@ class ExactFactorizedTests(unittest.TestCase):
         pair=(("A","I"),("C","I"))
         with self.assertRaises(ValueError):
             f.evaluate([], [pair,pair],cfg)
+
+
+    def test_exact_only_does_not_run_seeded_and_preserves_full_marginal(self):
+        from unittest.mock import patch
+        seq="ACGTACGTACGT"
+        pairs=[(("ACGT","IIII"),("ACGT","IIII"))]
+        cfg=replace(o.Config(),insert_min=4,insert_max=12)
+        both=f.evaluate([seq],pairs,cfg)
+        with patch.object(f,"seeded_pair_stats",side_effect=AssertionError("approximation invoked")):
+            exact=f.evaluate([seq],pairs,cfg,compare_seeded=False)
+        self.assertEqual(exact["exact_mean_pair_nll"],both["exact_mean_pair_nll"])
+        self.assertEqual(exact["charged_cells"],both["charged_cells"])
+        self.assertEqual(exact["seeded_status"],"not_requested")
+        self.assertIsNone(exact["seeded_mean_pair_nll_upper_bound"])
+        self.assertIsNone(exact["mean_seed_truncation_gap"])

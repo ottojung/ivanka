@@ -4,7 +4,8 @@ Selection is still unadopted. Verify the exact chosen witness against its
 pinned historical report, actual terminal files and actual covered consensus.
 Missing evidence is reported explicitly; never substitute another attempt or
 alter the selection. The report also inventories existing rival evidence for
-operators considering scratch reclamation.
+operators considering scratch reclamation. An explicit partial-selection mode
+replays the available chosen witnesses without asserting cohort completeness.
 """
 import argparse
 import json
@@ -19,6 +20,7 @@ from . import p1_full464_controller as controller
 from scripts import p1_selected_queue as queue
 
 SCHEMA="ivanka.p1.selected-evidence-audit.v1"
+PARTIAL_SCHEMA="ivanka.p1.selected-evidence-partial-audit.v1"
 
 
 def require(ok,reason):
@@ -64,17 +66,29 @@ def verify_witness(chosen,witness,records,*,verify=selected.verify_existing,
 
 
 def audit(selection_path,selection_pin,inventory_path,inventory_pin,original_path,
-          *,parent=Path(controller.DEFAULT_DATA)):
+          *,parent=Path(controller.DEFAULT_DATA),allow_incomplete=False):
     doc=selected.selection(selection_path,selection_pin,parent,original_path)
     inv=queue.pinned(inventory_path,inventory_pin)
     require(inv["schema"]==selected.SCHEMA and inv["selection_sha256"]==selection_pin
-            and inv["all_witnessed"] is True and inv["cohort_adopted"] is False,
+            and inv["parent_cohort_sha256"]==doc["parent_cohort_sha256"]
+            and inv["all_witnessed"] is doc["all_witnessed"]
+            and (inv["all_witnessed"] is True or allow_incomplete is True)
+            and inv["cohort_adopted"] is False
+            and inv["qualification_claim"] is False,
             "selected execution inventory differs")
     originals={r["parent"] for r in doc["rows"] if r["status"]=="original_witness"}
     replacements={r["parent"]:r["replacement"] for r in doc["rows"]
                   if r["status"]=="replacement_witness"}
+    outstanding={r["parent"] for r in doc["rows"] if r["status"]=="outstanding"}
     choices={r["parent"]:r for r in inv["replacement_candidate_cases"]}
-    require(originals==set(inv["original_candidate_cases"])
+    require(len(doc["rows"])==len(originals)+len(replacements)+len(outstanding)
+            and not (originals & set(replacements) or originals & outstanding
+                     or set(replacements) & outstanding)
+            and doc["all_witnessed"] is (not outstanding)
+            and len(inv["original_candidate_cases"])==len(originals)
+            and len(inv["unresolved_parents"])==len(outstanding)
+            and outstanding==set(inv["unresolved_parents"])
+            and originals==set(inv["original_candidate_cases"])
             and set(replacements)==set(choices)
             and len(choices)==len(inv["replacement_candidate_cases"]),
             "selected input roster differs")
@@ -103,7 +117,13 @@ def audit(selection_path,selection_pin,inventory_path,inventory_pin,original_pat
              "expected_evidence_root":entry["evidence_root"],
              "expected_case_sha256":entry["case_sha256"],
              "expected_terminal_sha256":entry["terminal_sha256"],**row})
-    return {"schema":SCHEMA,"qualification_claim":False,"cohort_adopted":False,
+    # Keep the established full-audit schema/fields unchanged unless the
+    # caller explicitly requests a partial replay.
+    completeness = {"all_witnessed":doc["all_witnessed"],
+                    "outstanding_parents":sorted(outstanding)} if allow_incomplete else {}
+    return {"schema":PARTIAL_SCHEMA if allow_incomplete else SCHEMA,
+            "qualification_claim":False,"cohort_adopted":False,
+            **completeness,
             "selection_sha256":selection_pin,"inventory_sha256":inventory_pin,
             "original_registry_sha256":doc["original_admission_sha256"],
             "calibration_readback_sha256":doc["calibration_readback_sha256"],
@@ -122,14 +142,20 @@ def main():
     p.add_argument("--inventory-sha256",required=True)
     p.add_argument("--original-registry",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--allow-incomplete-selection",action="store_true",
+                   help="Replay chosen evidence in a partial selection; exit 2 if only completeness is missing")
     a=p.parse_args()
-    report=audit(a.selection,a.selection_sha256,a.inventory,a.inventory_sha256,a.original_registry)
+    report=audit(a.selection,a.selection_sha256,a.inventory,a.inventory_sha256,a.original_registry,
+                 allow_incomplete=a.allow_incomplete_selection)
     with a.out.open("x") as f:
         json.dump(report,f,sort_keys=True,indent=2); f.write("\n")
     print("SELECTED_EVIDENCE_AUDIT",report["replacement_witness_counts"],
           report["existing_rival_counts"],flush=True)
-    return int(any(r["status"]!="verified" for r in report["replacement_witnesses"].values())
+    invalid = (any(r["status"]!="verified" for r in report["replacement_witnesses"].values())
                or any(r["status"]!="verified_terminal" for r in report["existing_rivals"]))
+    if invalid:
+        return 1
+    return 2 if report.get("all_witnessed") is False else 0
 
 
 if __name__=="__main__":

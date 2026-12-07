@@ -201,6 +201,22 @@ class FitTests(unittest.TestCase):
             self.assertLessEqual(m.log_likelihood(logp, lognoise, .1, other),
                                  base+gap+1e-12)
 
+    def test_simplex_gap_never_falsely_zero_on_overflow(self):
+        # A probability-space gradient overflow must yield a vacuous
+        # (infinite) bound, never a 0.0 optimality claim. The log-domain
+        # gap used by fit() already reports inf here.
+        logp = np.array([[0., -2000.]])
+        lognoise = np.array([-2000.])
+        weights = np.array([0., 1.])
+        with np.errstate(over="ignore"):
+            grad = m.gradient(logp, lognoise, .1, weights)
+        self.assertTrue(np.isinf(grad).any())
+        self.assertTrue(math.isinf(m.simplex_gap(grad, weights)))
+        components = m._mixed_components(logp, lognoise, .1)
+        log_grad, _ = m._log_gradient(components, weights)
+        self.assertTrue(math.isinf(
+            m._gap_from_log_gradient(log_grad, weights)))
+
     def test_degenerate_identical_components(self):
         logp = np.array([[-2., -2., -5.], [-3., -3., -1.], [-4., -4., -2.]])
         lognoise = np.array([-10., -8., -9.])

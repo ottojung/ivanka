@@ -160,6 +160,9 @@ class ResourcePeakLoadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.write(Path(tmp), self.record())
             self.assertEqual(list(load(tmp)), ["ivanka-bench-synth-x-iva"])
+            self.assertEqual(load(Path(tmp) / "absent"), {})
+            # A non-directory path is refused before it is globbed.
+            self.assertEqual(load(Path(tmp) / "run-1.json"), {})
         self.assertEqual(load(None), {})
 
     def test_load_rejects_unverified_receipts(self):

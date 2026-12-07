@@ -1,7 +1,10 @@
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from benchmarks.assembler_bench import version_publication as v
 
 
@@ -47,6 +50,87 @@ class VersionPublicationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"digest"):
                 v.register("selected",p,"0"*64,registry=root)
 
+    def test_archive_retains_exact_bytes_and_collects_after_source_loss(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            source=root/"spec.json"
+            raw=b'{ "schema": "ivanka.p1.selected-readback.v1" }\n'
+            source.write_bytes(raw)
+            pin=v.digest(raw)
+            request=v.register("selected",source,pin,registry=root)
+            archive=root/"source-specs"/(pin+".json")
+            self.assertEqual(archive.read_bytes(),raw)
+            self.assertEqual(archive.stat().st_mode & 0o777,0o600)
+            self.assertEqual(archive.parent.stat().st_mode & 0o777,0o700)
+            source.unlink()
+            with patch.object(v,"selected_versions",return_value=[]) as read:
+                v.collect(root,request=request)
+            self.assertEqual(read.call_count,1)
+            self.assertEqual(read.call_args.args[1],json.loads(raw))
+            self.assertTrue((root/"ready"/(request+".json")).is_file())
+
+    def test_archive_does_not_mask_source_or_archive_corruption(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            source=root/"spec.json"
+            raw=v.encode({"schema":"ivanka.p1.selected-readback.v1"})
+            source.write_bytes(raw)
+            pin=v.digest(raw)
+            request=v.register("selected",source,pin,registry=root)
+            archive=root/"source-specs"/(pin+".json")
+            ready=root/"ready"
+            ready.mkdir()
+            published=ready/(request+".json")
+            published.write_bytes(b"[]")
+            source.write_bytes(b"{}")
+            with patch.object(v,"selected_versions") as read, contextlib.redirect_stdout(io.StringIO()) as log:
+                v.collect(root,request=request)
+            read.assert_not_called()
+            self.assertIn("version source digest differs",log.getvalue())
+            self.assertEqual(published.read_bytes(),b"[]")
+            source.unlink()
+            source.symlink_to(archive)
+            with patch.object(v,"selected_versions") as read, contextlib.redirect_stdout(io.StringIO()) as log:
+                v.collect(root,request=request)
+            read.assert_not_called()
+            self.assertIn("invalid evidence path or pin",log.getvalue())
+            source.unlink()
+            archive.write_bytes(b"{}")
+            with patch.object(v,"selected_versions") as read, contextlib.redirect_stdout(io.StringIO()) as log:
+                v.collect(root,request=request)
+            read.assert_not_called()
+            self.assertIn("version source digest differs",log.getvalue())
+            self.assertEqual(published.read_bytes(),b"[]")
+
+    def test_legacy_manifest_backfill_and_archive_failure_are_safe(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            source=root/"spec.json"
+            raw=v.encode({"schema":"ivanka.p1.selected-readback.v1"})
+            source.write_bytes(raw)
+            pin=v.digest(raw)
+            with patch.object(v.os,"link",side_effect=OSError("disk full")):
+                with self.assertRaisesRegex(OSError,"disk full"):
+                    v.register("selected",source,pin,registry=root)
+            self.assertFalse((root/"requests").exists())
+            self.assertFalse(list((root/"source-specs").iterdir()))
+            requests=root/"requests"
+            requests.mkdir()
+            req=v.encode({"schema":v.REQUEST,"kind":"selected","path":str(source),
+                          "sha256":pin,"preferred":False})
+            request=v.digest(req)
+            (requests/(request+".json")).write_bytes(req)
+            with patch.object(v,"selected_versions",return_value=[]):
+                v.collect(root,request=request)
+            self.assertEqual((root/"source-specs"/(pin+".json")).read_bytes(),raw)
+            source.unlink()
+            (root/"source-specs"/(pin+".json")).unlink()
+            with patch.object(v,"selected_versions") as read, contextlib.redirect_stdout(io.StringIO()) as log:
+                v.collect(root,request=request)
+            read.assert_not_called()
+            self.assertIn("VERSION_SOURCE_ERROR",log.getvalue())
+            self.assertEqual((root/"ready"/(request+".json")).read_bytes(),b"[]\n")
+
     def test_distinct_overlay_identity(self):
         a=v.version("ivanka","a"*40,"1"*64,artifact="2"*64)
         b=v.version("ivanka","a"*40,"1"*64,artifact="3"*64)
@@ -55,7 +139,6 @@ class VersionPublicationTests(unittest.TestCase):
         v.validate([a,b])
 
     def test_exact_replay_cache_content_and_scope(self):
-        from unittest.mock import patch
         from benchmarks import reference_panel as panel
         from benchmarks.assembler_bench.alignment_replay import exact_alignment_replay_cache
         seqs=["ACGTT","GGAAA"]
@@ -75,7 +158,6 @@ class VersionPublicationTests(unittest.TestCase):
             self.assertEqual(exact.call_count,4)
 
     def test_unpublished_request_first(self):
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as t:
             root=Path(t).resolve()
             ready=root/"ready"

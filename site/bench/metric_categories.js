@@ -3,6 +3,10 @@
 const BenchMetricCategories = (() => {
   const order = ["Reference agreement", "Reconstruction quality", "Read agreement", "Coverage and depth", "Contig structure", "Resource usage"];
   const category = {
+  "covered_abundance_cross_fitted_mean_pair_nll": "Read agreement",
+  "covered_abundance_fitted_mean_pair_nll": "Read agreement",
+  "uncovered_abundance_cross_fitted_mean_pair_nll": "Read agreement",
+  "uncovered_abundance_fitted_mean_pair_nll": "Read agreement",
   "aligned_read_bases": "Read agreement",
   "average_concordance": "Reference agreement",
   "average_read_depth": "Coverage and depth",
@@ -153,6 +157,10 @@ const BenchMetricCategories = (() => {
 };
   const context = new Set(["minimum_unmapped_to_covered_fraction"]);
   const finalLabels = {
+  "covered_abundance_cross_fitted_mean_pair_nll": "Abundance cross-fitted negative log likelihood (covered)",
+  "covered_abundance_fitted_mean_pair_nll": "Abundance-fitted negative log likelihood (covered)",
+  "uncovered_abundance_cross_fitted_mean_pair_nll": "Abundance cross-fitted negative log likelihood (uncovered)",
+  "uncovered_abundance_fitted_mean_pair_nll": "Abundance-fitted negative log likelihood (uncovered)",
   "uncovered_exact_mean_pair_nll": "Exact negative log likelihood (uncovered)",
   "covered_exact_mean_pair_nll": "Exact negative log likelihood (covered)",
   "covered_assembly_kmer_observed_fraction": "Assembly k-mer observed fraction (covered)",

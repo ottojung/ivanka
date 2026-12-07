@@ -203,6 +203,13 @@ def monotone(prior,current, *, migrate_alignment=False):
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in KMER_KEYS)):
                     raise ValueError("previously verified k-mer support changed or disappeared")
+                from .abundance_likelihood import KEY as MLE_KEY, METRICS as MLE_KEYS
+                prior_mle = row.get(MLE_KEY,{}).get(tool,{})
+                new_mle = newer.get(MLE_KEY,{}).get(tool,{})
+                if (any(new_mle.get(stage)!=proof for stage,proof in prior_mle.items())
+                        or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
+                               for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in MLE_KEYS)):
+                    raise ValueError("previously verified abundance likelihood changed or disappeared")
                 old_seconds = row.get("seconds", {}).get(tool)
                 if old_seconds is not None and newer.get("seconds", {}).get(
                         tool) != old_seconds:
@@ -230,7 +237,7 @@ def monotone(prior,current, *, migrate_alignment=False):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None):
     site=Path(site)
     if uncovered is not None:
         coverage = uncovered
@@ -294,6 +301,9 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     if kmer_support_cache is not None:
         from .kmer_support import apply
         apply(generated,kmer_support_cache)
+    if abundance_likelihood_cache is not None:
+        from .abundance_likelihood import apply as apply_abundance
+        apply_abundance(generated,abundance_likelihood_cache)
     from . import run_storage
     old=run_storage.read(site)
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
@@ -416,6 +426,7 @@ def main():
     parser.add_argument("--automatic-read-metrics-cache",type=Path)
     parser.add_argument("--exact-likelihood-cache",type=Path)
     parser.add_argument("--kmer-support-cache",type=Path)
+    parser.add_argument("--abundance-likelihood-cache",type=Path)
     parser.add_argument("--automatic-read-metrics-registry-versions",type=Path)
     parser.add_argument("--verified-archive-read-metrics-registry",type=Path)
     parser.add_argument("--verified-archive-read-metrics-sha256")
@@ -490,6 +501,10 @@ def main():
     if args.kmer_support_cache:
         from .kmer_support import Cache as KmerSupportCache
         kmer_support_cache=KmerSupportCache(args.kmer_support_cache)
+    abundance_likelihood_cache=None
+    if args.abundance_likelihood_cache:
+        from .abundance_likelihood import Cache as AbundanceLikelihoodCache
+        abundance_likelihood_cache=AbundanceLikelihoodCache(args.abundance_likelihood_cache)
     update(args.site,args.synthetic,args.real,args.real_data,args.runner,
            args.attestation,images,args.physical_witness,args.physical_attestation,
            migrate=args.migrate,include_workload=args.with_activity,
@@ -499,7 +514,8 @@ def main():
            synthetic_runner=args.synthetic_runner,px_images=px_images,
            remap_root=args.remap_root,remap_registry=args.remap_registry,coverage=coverage,uncovered=uncovered,
            archive_read_metrics=archive_read_metrics,exact_likelihood_cache=exact_likelihood_cache,
-           kmer_support_cache=kmer_support_cache)
+           kmer_support_cache=kmer_support_cache,
+           abundance_likelihood_cache=abundance_likelihood_cache)
 
 
 if __name__=="__main__":

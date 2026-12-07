@@ -138,6 +138,10 @@ const BenchMetricDescriptions = (() => {
   }
   for (const [key,value] of Object.entries(k)) entries["kernel_"+key]=value;
   Object.assign(entries, {
+  "covered_exact_mean_pair_nll": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with terminal standard-adapter trimming. Mean negative log probability in the fixed uniform viable consensus, fragment and strand model with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+    "Sum of full marginal negative log likelihoods / all sampled original pairs; unavailable when no pairs, unverified source, or exact computation budget exceeded."
+  ],
   "covered_seeded_mean_pair_nll_upper_bound": [
     "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean negative log probability in a uniform consensus sequence, fragment and strand mixture with Phred substitution errors and a 1% noise component. Seed-based summation omits some possible placements, so this is an upper bound rather than the exact likelihood. No fitted abundance or indel model.",
     "Sum of seeded negative log likelihoods / all sampled original pairs; unavailable if the placement budget is exceeded."
@@ -157,6 +161,10 @@ const BenchMetricDescriptions = (() => {
   "covered_paired_read_consistency": [
     "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-consensus placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
     "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."
+  ],
+  "uncovered_exact_mean_pair_nll": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with terminal standard-adapter trimming. Mean negative log probability in the fixed uniform viable consensus, fragment and strand model with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+    "Sum of full marginal negative log likelihoods / all sampled original pairs; unavailable when no pairs, unverified source, or exact computation budget exceeded."
   ],
   "uncovered_seeded_mean_pair_nll_upper_bound": [
     "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Mean negative log probability in a uniform consensus sequence, fragment and strand mixture with Phred substitution errors and a 1% noise component. Seed-based summation omits some possible placements, so this is an upper bound rather than the exact likelihood. No fitted abundance or indel model.",
@@ -297,6 +305,7 @@ const BenchMetricDescriptions = (() => {
   }
   for (const [key,meaning] of Object.entries(plainKernel)) plain["kernel_"+key]=meaning;
   const readMeaning = {
+    exact_mean_pair_nll:"How well could the reconstructed DNA explain the observed read pairs? This version considers every possible inward fragment allowed by the sequencing model, not just placements found by matching short seeds. A lower score means the observed reads are more probable under that model; it does not mean the reconstruction is certainly correct.",
     seeded_mean_pair_nll_upper_bound:"How well could the reconstructed DNA explain the sequencing reads that were actually observed? Imagine taking fragments from the reconstructed sequences and sequencing their ends, allowing for mistakes made by the sequencer. The more likely that process is to produce the observed reads, the lower this score. It is an approximate, reference-independent measure of how well the reconstruction explains the reads, not the probability that the reconstruction is correct.",
     read_kmer_recall:"How much of the DNA seen in the sequencing reads was recovered in the final reconstruction? We look for short stretches of 31 consecutive DNA letters that occur reliably in the reads. If 90% of these distinct stretches appear in the reconstructed DNA, recall is 0.90. Higher means less reliable read evidence was left out.",
     read_kmer_precision:"How much of the reconstructed DNA is supported by the sequencing reads? We take the distinct stretches of 31 consecutive DNA letters in the reconstruction and check whether they occur reliably in the reads. Precision of 0.90 means 90% have this support. Higher is better, though correct DNA can lack support in a limited read sample.",

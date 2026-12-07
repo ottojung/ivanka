@@ -19,6 +19,7 @@ class CoreParallelEntrypointTests(unittest.TestCase):
         self.assertEqual(proof["bounded_rss_reread_amendment"], runner.GUARD_BOUNDED_RSS_REREAD_AMENDMENT)
         self.assertEqual(proof["acquisition_frontier_amendment"], runner.GUARD_ACQUISITION_FRONTIER_AMENDMENT)
         self.assertEqual(proof["copy_release_amendment"], runner.GUARD_COPY_RELEASE_AMENDMENT)
+        self.assertEqual(proof["lease_reconcile_amendment"], runner.GUARD_LEASE_RECONCILE_AMENDMENT)
         for name in ("watchdog", "watchdog_contract", "lease", "watchdog_frontier"):
             self.assertEqual(proof["digests"][name], runner.REVIEWED_GUARD_DIGESTS[name][1])
         self.assertEqual(proof["digests"]["proc"], runner.REVIEWED_GUARD_DIGESTS["proc"][1])

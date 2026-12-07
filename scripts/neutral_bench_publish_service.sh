@@ -263,6 +263,9 @@ while :; do
         set -- "$@" --automatic-read-metrics-registry-versions "$EXTENDED_UNCOVERED_REFRESH_DIR"
       fi
     fi
+    if [ -n "${EXACT_LIKELIHOOD_CACHE:-}" ]; then
+      set -- "$@" --exact-likelihood-cache "$EXACT_LIKELIHOOD_CACHE"
+    fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \
       --site "$PUBLISH_SITE" \

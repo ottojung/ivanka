@@ -151,6 +151,8 @@ def replay(item, versions, aliases, parent_rows, registry):
 
 def build(*, selection_path, selection_pin, original, parent, registry, request_pin,
           snapshot_commit, snapshot_repository=None):
+    require(v.pinned(selection_path, selection_pin)["schema"] == selected.inventory.SCHEMA,
+            "overlay proposal requires ordinary base selection")
     doc = selected.selection(selection_path, selection_pin, parent, original)
     require(doc["parent_cohort_sha256"] == selected.calibration.PARENT,
             "selection cohort differs")

@@ -120,6 +120,29 @@ def global_preflight_refusal(log):
     return None
 
 
+def preflight_hint(log):
+    """Label an already-refused per-case preflight with its actionable cause.
+
+    Purely diagnostic: the row stays ``preflight_refused`` (never global),
+    so admission semantics are unchanged. Two causes were observed on
+    marceline-dev for fresh P1 s011 (2026-12-06): a stale wrapper RT
+    (``profile-live`` absent) surfacing as ``ModuleNotFoundError`` before
+    argparse runs, and a torn watchdog journal surfacing as
+    ``copy_overlay journal unavailable: journal_unreadable``.
+    """
+    with Path(log).open("rb") as stream:
+        stream.seek(0, 2)
+        stream.seek(max(0, stream.tell() - 16384))
+        tail = stream.read().decode("utf-8", "replace")
+    for line in tail.splitlines():
+        if "ModuleNotFoundError" in line:
+            return "runner_runtime_unavailable: " + line.strip()[-300:]
+    for line in reversed(tail.splitlines()):
+        if "copy_overlay journal unavailable: journal_unreadable" in line:
+            return "journal_unreadable"
+    return None
+
+
 def run_one(a, case, contract, *, attempt=0):
     home = a.out / case
     if attempt:
@@ -163,6 +186,10 @@ def run_one(a, case, contract, *, attempt=0):
                    "returncode": preflight.returncode}
             if reason:
                 row["global_preflight_reason"] = reason
+            else:
+                hint = preflight_hint(home / "controller.log")
+                if hint:
+                    row["preflight_reason"] = hint
             return row
         doc = check_manifest(check / "prepared_manifest.json", case=case,
                              image=a.image, commit=a.commit, owner=owner,

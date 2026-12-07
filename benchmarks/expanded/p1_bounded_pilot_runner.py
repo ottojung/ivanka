@@ -318,12 +318,18 @@ GUARD_ACQUISITION_FRONTIER_AMENDMENT = "b21ea39773c441f5b712d95e62b477ee3ab0838b
 # Clean COPY discovery/release proof is independently bound to its exact
 # source amendment; historical releases and live readiness remain separate.
 GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
+# Proven-absent and PID-reuse lease reconciliation is bound to the exact
+# reviewed stack tip (the guard source change is in its parent); admission
+# still fails closed while any lease blocks and no deployment is claimed.
+GUARD_LEASE_RECONCILE_AMENDMENT = "abf198c257384622e34392c1046620fda9e321a2"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "2cff337eb7b3a06dd0514690b3954ee3bfd1194b8fda9f03590765c7ed020b81"),
-    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "0a3df61e946f2b5172c073417ad85566baea4b8fd41ee0480c8934f9a3ff076e"),
-    "lease": ("fail_closed_guard/lease.py", "665b521a71cd6ddf5588c5af7c018cf92ed3848f9612e4a4e6858ec3be401cf7"),
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "b509cd819853f7b8d531ed67c141ed8bb6990de0dd2c4f6f28f452837cb35ff0"),
+    "lease": ("fail_closed_guard/lease.py", "63651ccdc2b868c3282ad444339cbffd7ea287e26ec88fdaa71614ac66d4a28b"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "48b454f5de8f6647c8b5c2bf100c6b2c821520ac3a16977bbf25da53657f6070"),
+                     "139558b2cffad3190a6b3cc6a3cf73f02010df1d10d747a68cb7d585799f6863"),
+    "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
+                            "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
     "build": ("fail_closed_guard/build.py",
                      "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "errors": ("fail_closed_guard/errors.py",
@@ -386,6 +392,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             "bounded_rss_reread_amendment": GUARD_BOUNDED_RSS_REREAD_AMENDMENT,
             "acquisition_frontier_amendment": GUARD_ACQUISITION_FRONTIER_AMENDMENT,
             "copy_release_amendment": GUARD_COPY_RELEASE_AMENDMENT,
+            "lease_reconcile_amendment": GUARD_LEASE_RECONCILE_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}
 

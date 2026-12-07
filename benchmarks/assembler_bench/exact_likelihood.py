@@ -1,0 +1,270 @@
+"""Additive exact fixed-prior likelihood evidence, separate from v1 metrics.
+
+A per-stage binding survives a genuine uncovered-stage completion but not a
+change of input, final consensus, sampling, or execution receipt. No approximate
+fallback; a measured value always uses the full finite placement marginal.
+"""
+from dataclasses import asdict
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+
+from benchmarks import read_metrics_exact_factorized as evaluator
+from benchmarks.read_metrics_oracle import Config
+from . import read_metrics_archive_publication as archive
+from . import read_metrics_publication as px
+from . import read_metrics_policy as old_policy
+from . import read_metrics_cache as cache
+
+KEY = "exact_likelihood_evidence"
+METRIC = "exact_mean_pair_nll"
+STAGES = ("covered", "uncovered")
+METRICS = frozenset(stage+"_"+METRIC for stage in STAGES)
+SCHEMA = "ivanka.exact-final-consensus-likelihood-proof.v1"
+POLICY = "exact-fixed-prior-pair-marginal-v1"
+CELL_BUDGET = 20_000_000_000
+SCIENCE = {**old_policy.SCIENCE,
+           "benchmarks.read_metrics_exact_factorized":
+           "3bf26356d3dabe58f2b91b52f952bccc79c52dfaac066e494e3ee137aa7e54d3"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(obj):
+    return cache.digest(obj)
+
+
+def verify_implementation():
+    from benchmarks import read_metrics_oracle, snv_q15_fastq, uncovered_consensus
+    modules = (evaluator, read_metrics_oracle, snv_q15_fastq, uncovered_consensus)
+    actual = {m.__name__: hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest() for m in modules}
+    require(actual == SCIENCE, "exact likelihood science differs from versioned policy")
+
+
+def stage_binding(base, stage):
+    """Bind a validated v1 proof's exact input, stage, and common sample."""
+    require(stage in STAGES and base["config"] == asdict(Config()),
+            "unknown exact likelihood stage or original sample policy")
+    record = base["stages"][stage]
+    require(record["status"] == "measured", "exact likelihood source unavailable")
+    sampling = base["sampling"]
+    require(set(sampling) == {"method", "sampled_pairs", "original_pair_count"}
+            and sampling["method"] == "bottom-k"
+            and type(sampling["original_pair_count"]) is int
+            and sampling["original_pair_count"] >= 0
+            and type(sampling["sampled_pairs"]) is int
+            and sampling["sampled_pairs"] == min(Config().max_pairs,sampling["original_pair_count"])
+            and record["counts"]["pairs"] == sampling["sampled_pairs"],
+            "exact likelihood sampling differs")
+    # Receipt and stage digests are the scientific source, not the v1
+    # collector revision or the unrelated other stage.
+    return {"policy": POLICY, "source": base["source"], "stage": stage,
+            "source_sha256": record["source_sha256"], "provenance": record["provenance"],
+            "config": base["config"], "sampling": sampling}
+
+
+def validate(proof, base, stage):
+    binding = stage_binding(base, stage)
+    require(set(proof) == {"schema","policy","binding_sha256","implementation",
+                            "cell_budget","charged_cells","pairs","status","value"}
+            and proof["schema"] == SCHEMA and proof["policy"] == POLICY
+            and proof["binding_sha256"] == digest(binding)
+            and proof["implementation"] == SCIENCE
+            and type(proof["cell_budget"]) is int and proof["cell_budget"] == CELL_BUDGET
+            and type(proof["charged_cells"]) is int and proof["charged_cells"] >= 0
+            and type(proof["pairs"]) is int and proof["pairs"] == binding["sampling"]["sampled_pairs"],
+            "exact likelihood proof differs from source or policy")
+    status, value, n = proof["status"], proof["value"], proof["pairs"]
+    if status == "measured":
+        require(n > 0 and proof["charged_cells"] <= CELL_BUDGET
+                and type(value) in (float,int) and math.isfinite(value) and value >= 0,
+                "invalid exact likelihood measurement")
+        # Full placement marginal cannot be smaller than the seed-truncated
+        # probability under identical parameters. Tolerate floating arithmetic.
+        approx = base["stages"][stage]["values"]["seeded_mean_pair_nll_upper_bound"]
+        require(approx is None or value <= approx + 1e-8,
+                "exact NLL exceeds existing seeded upper bound")
+    elif status == "budget_exceeded":
+        require(n > 0 and value is None and proof["charged_cells"] > CELL_BUDGET,
+                "invalid exact likelihood budget refusal")
+    else:
+        require(status == "no_reads" and n == 0 and value is None
+                and proof["charged_cells"] == 0, "invalid exact likelihood missingness")
+    return value
+
+
+def make_proof(base, stage, result):
+    require(result["schema"] == evaluator.SCHEMA and result["config"] == asdict(Config())
+            and result["cell_budget"] == CELL_BUDGET and result["seeded_status"] == "not_requested"
+            and result["qualification_claim"] is False, "unexpected exact calculation")
+    proof = {"schema": SCHEMA, "policy": POLICY, "binding_sha256": digest(stage_binding(base,stage)),
+             "implementation": SCIENCE, "cell_budget": CELL_BUDGET,
+             "charged_cells": result["charged_cells"], "pairs": result["pairs"],
+             "status": result["exact_status"], "value": result["exact_mean_pair_nll"]}
+    validate(proof,base,stage)
+    return proof
+
+
+def base_proof(row, tool):
+    archived = row.get(archive.KEY,{}).get(tool)
+    indexed = row.get("measurement_evidence",{}).get(tool,{}).get(px.KEY)
+    require(archived is None or indexed is None, "conflicting likelihood source proofs")
+    return archived or indexed
+
+
+def row_identity(run,row,tool,base):
+    cohort,alias = run["cohort"],row["alias"]
+    if cohort == "combined":
+        require(alias.startswith(("R-R","S-H")), "unknown combined likelihood alias")
+        cohort,alias = ("real" if alias.startswith("R-") else "synthetic"),alias[2:]
+    source = base["source"]
+    require((cohort,alias,tool) == (source["cohort"],source["alias"],source["tool"])
+            and tool not in row.get("failures",[]),
+            "exact likelihood proof belongs to a different public arm")
+    if tool in row.get(archive.KEY,{}):
+        require(run["images"].get(tool) == source["image_sha256"],
+                "exact likelihood archive image differs")
+    else:
+        arm = row.get("measurement_evidence",{}).get(tool,{})
+        require(arm.get("image_sha256") == source["image_sha256"]
+                and arm.get("input_sha256") == source["reads"]
+                and arm.get("output_sha256") == source["covered_sha256"],
+                "exact likelihood PX arm identity differs")
+
+
+class Cache:
+    """Append-only stage-addressed private proofs; no mutable latest pointer."""
+    def __init__(self, root):
+        self.root = cache.private_directory(root)
+
+    def path(self, binding):
+        require(isinstance(binding,str) and re.fullmatch(r"[a-f0-9]{64}",binding),
+                "invalid exact likelihood binding")
+        return self.root/(binding+".json")
+
+    def get(self, base, stage):
+        binding = digest(stage_binding(base,stage))
+        path = self.path(binding)
+        if not path.exists() and not path.is_symlink():
+            return None
+        import os
+        import stat
+        info = path.lstat()
+        require(path.resolve() == path and stat.S_ISREG(info.st_mode)
+                and info.st_uid == os.getuid() and not info.st_mode & 0o077,
+                "unsafe exact likelihood cache file")
+        doc = json.loads(path.read_bytes())
+        require(set(doc) == {"proof","proof_sha256"} and digest(doc["proof"]) == doc["proof_sha256"],
+                "exact likelihood cache digest differs")
+        validate(doc["proof"],base,stage)
+        return doc["proof"]
+
+    def put(self, base, stage, proof):
+        import os
+        import tempfile
+        validate(proof,base,stage)
+        target = self.path(proof["binding_sha256"])
+        fd,name = tempfile.mkstemp(prefix=".exact-",dir=self.root)
+        pending = Path(name)
+        try:
+            with os.fdopen(fd,"wb") as stream:
+                stream.write(cache.encode({"proof":proof,"proof_sha256":digest(proof)})+b"\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(pending,target)
+            except FileExistsError:
+                require(self.get(base,stage) == proof,"immutable exact likelihood proof differs")
+                return False
+            dfd = os.open(self.root,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+            return True
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def validate_report(report):
+    """Reject unbound values and unequal canonical/combined stage evidence."""
+    canonical,combined = {},{}
+    for run in report["runs"]:
+        for row in run["samples"]:
+            proofs = row.get(KEY,{})
+            require(isinstance(proofs,dict) and set(proofs) <= set(run["tools"]),
+                    "unknown exact likelihood tool")
+            for tool in run["tools"]:
+                diag = row.get("diagnostics",{}).get(tool,{})
+                stages = proofs.get(tool,{})
+                require(isinstance(stages,dict) and set(stages) <= set(STAGES),
+                        "unknown exact likelihood stage")
+                expected = {}
+                if stages:
+                    base = base_proof(row,tool)
+                    require(base is not None,"exact likelihood has no v1 source proof")
+                    row_identity(run,row,tool,base)
+                    for stage,proof in stages.items():
+                        value = validate(proof,base,stage)
+                        if value is not None:
+                            expected[stage+"_"+METRIC] = value
+                    source = base["source"]
+                    token = (source["cohort"],source["alias"],tool)
+                    target = combined if run["cohort"] == "combined" else canonical
+                    require(token not in target,"duplicate exact likelihood observation")
+                    target[token] = stages
+                require({k:v for k,v in diag.items() if k in METRICS} == expected,
+                        "exact likelihood values differ from proof")
+    if any(run["cohort"] == "combined" for run in report["runs"]):
+        require(canonical == combined,"combined exact likelihood differs from source cohort")
+
+
+def apply(report, store):
+    """Project independently measured cache entries without replacing old evidence."""
+    validate_report(report)
+    plans = []
+    for run in report["runs"]:
+        for row in run["samples"]:
+            for tool in run["tools"]:
+                base = base_proof(row,tool)
+                old = row.get(KEY,{}).get(tool,{})
+                if base is None:
+                    require(not old,"exact likelihood source proof disappeared")
+                    continue
+                row_identity(run,row,tool,base)
+                found = {}
+                for stage in STAGES:
+                    if base["stages"][stage]["status"] != "measured":
+                        continue
+                    proof = store.get(base,stage)
+                    if proof is not None:
+                        found[stage] = proof
+                require(all(found.get(stage)==proof for stage,proof in old.items()),
+                        "existing exact likelihood proof changed or disappeared")
+                if found:
+                    diag = row.get("diagnostics",{}).get(tool,{})
+                    require(all(k in METRICS and k.removesuffix("_"+METRIC) in old
+                                for k in diag.keys() & METRICS),
+                            "unbound prior exact likelihood value")
+                    updated = {**diag, **{stage+"_"+METRIC:p["value"] for stage,p in found.items()
+                                          if p["status"] == "measured"}}
+                    plans.append((row,tool,found,updated))
+    # Validate the entire proposed projection before mutating caller-owned rows.
+    from copy import deepcopy
+    candidate = deepcopy(report)
+    by_id = {id(row): copied for run,clone in zip(report["runs"],candidate["runs"],strict=True)
+             for row,copied in zip(run["samples"],clone["samples"],strict=True)}
+    for row,tool,found,updated in plans:
+        target = by_id[id(row)]
+        target.setdefault(KEY,{})[tool] = found
+        target.setdefault("diagnostics",{})[tool] = updated
+    validate_report(candidate)
+    for row,tool,found,updated in plans:
+        row.setdefault(KEY,{})[tool] = found
+        row.setdefault("diagnostics",{})[tool] = updated
+    return len(plans)

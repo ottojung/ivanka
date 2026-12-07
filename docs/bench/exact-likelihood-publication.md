@@ -202,3 +202,17 @@ ambiguous bases, varying lengths, qualities, budgets and both execution
 shapes. Retained physical R108 (32 sampled pairs, four stages) and R125
 (16 pairs, four stages) prefix pilots were bit-identical; these smaller
 samples are conformance experiments, not public benchmark measurements.
+
+### Importing independently verified isolated retries
+
+Use `python -m benchmarks.assembler_bench.exact_likelihood_retry_import`
+with `--source`, `--destination`, `--snapshot-repository` and
+`--snapshot` to promote completed budget-retry proofs from an isolated
+cache. The snapshot must be signed and include the corresponding
+authenticated source arms. Both cache controller locks must be free;
+the destination must already contain the matching immutable primary
+refusals (or exactly the same completed retries). All retry files are
+matched and validated before append, and a subsequent import is
+idempotent. This is not a substitute for the worker's independently
+repeated calculations. It never imports a new primary measurement or
+overwrites a proof. An interrupted append can be repeated safely.

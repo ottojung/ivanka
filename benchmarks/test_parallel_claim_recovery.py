@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from fail_closed_guard import heartbeat, lease, parallel_recovery as recovery, resource_pool
 from fail_closed_guard.errors import GuardExceeded
@@ -199,3 +199,44 @@ class ClaimRecoveryStopTests(unittest.TestCase):
             recovery.recover(self.root, **self.kw)
         self.assertTrue(self.stop.is_symlink())
         self.assertTrue(self.claim.exists())
+
+    def test_stop_drift_refusal_then_retry_heals(self):
+        """A replaced sentinel leaves a reconciled lease; the retry archives it.
+
+        The refusal is fail-closed: the claim is untouched and the reconciled
+        lease plus the partial archive remain as evidence. A second transaction
+        sees the stable sentinel and completes both archives.
+        """
+        original = self.stop.read_bytes()
+        real_sha256 = hashlib.sha256
+        reads = {"stop": 0}
+
+        class Drifted:
+            def hexdigest(self):
+                return "f"*64
+
+        def drifting(data=b""):
+            if data == original:
+                reads["stop"] += 1
+                if reads["stop"] == 2:
+                    return Drifted()
+            return real_sha256(data)
+
+        with patch.object(recovery.hashlib, "sha256", drifting):
+            with self.assertRaisesRegex(GuardExceeded,
+                                        "parallel_recovery_stop_drift"):
+                recovery.recover(self.root, **self.kw)
+        self.assertTrue(self.claim.exists())
+        self.assertEqual(self.stop.read_bytes(), original)
+        self.assertEqual(
+            lease.latest(lease.events(self.root))[self.IDENT]["state"],
+            "reconciled")
+        partial = list((self.root/"state/parallel-claim-recovery").iterdir())
+        self.assertEqual(len(partial), 1)
+        self.assertTrue((partial[0]/"recovery.json").is_file())
+        self.assertFalse((partial[0]/self.stop.name).exists())
+
+        archive = recovery.recover(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+        self.assertFalse(self.stop.exists())
+        self.assertEqual((archive/self.stop.name).read_bytes(), original)

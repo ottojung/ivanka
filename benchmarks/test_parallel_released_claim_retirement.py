@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from dataclasses import asdict
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from fail_closed_guard import heartbeat, lease, resource_pool
 from fail_closed_guard import parallel_recovery as recovery
@@ -169,6 +169,61 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         self.release()
         (self.root/"STOP.0123456789ab").write_text(LEASE+"\n")
         self.refuse()
+
+    def test_symlinked_owner_stop_refuses(self):
+        self.release()
+        target = self.root/"owner-stop"
+        target.write_text(LEASE+"\n")
+        (self.root/"STOP.0123456789ab").symlink_to(target)
+        self.refuse()
+
+    def test_symlinked_foreign_stop_refuses(self):
+        self.release()
+        target = self.root/"foreign-stop"
+        target.write_text("someone-else\n")
+        (self.root/"STOP.0123456789ab").symlink_to(target)
+        self.refuse()
+
+    def test_nonregular_stop_refuses(self):
+        self.release()
+        (self.root/"STOP.0123456789ab").mkdir()
+        self.refuse()
+
+    def test_recorded_cidfile_path_is_a_process_needle(self):
+        self.release()
+        cidfile = str(self.root/("pilot-"+LEASE+".cid"))
+        observed = {}
+
+        def references(needles):
+            observed["needles"] = set(needles)
+            return [999] if cidfile in needles else []
+
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_released(
+                self.root, **(self.kw | {"references": references}))
+        self.assertIn(cidfile, observed["needles"])
+        self.assertTrue(self.claim.exists())
+
+    def test_sweep_default_retire_path(self):
+        """The sweep's own default imports and runs the real retirement."""
+        self.release()
+        real = retirement.retire_released
+
+        def injected(root, **kw):
+            kw.update(namespace=lambda env, graphroot: graphroot,
+                      list_containers=lambda env: [],
+                      references=lambda needles: [])
+            return real(root, **kw)
+
+        with patch.object(retirement, "retire_released", injected):
+            rows = sweep.sweep(
+                self.root, graphroot=GRAPHROOT,
+                storage_sha=recovery.digest(self.conf), snapshot=lambda: {},
+                recover=Mock(side_effect=GuardExceeded(
+                    "parallel_recovery_unbound_cid")))
+        self.assertEqual(rows[0]["state"], "retired")
+        self.assertFalse(self.claim.exists())
+        self.assertTrue((self.root/"state/parallel-claim-retirement").is_dir())
 
     def test_live_peer_claim_is_preserved(self):
         self.release()

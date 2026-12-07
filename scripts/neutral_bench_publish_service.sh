@@ -272,6 +272,9 @@ while :; do
     if [ -n "${CONTINUITY_SUPPORT_CACHE:-}" ]; then
       set -- "$@" --continuity-support-cache "$CONTINUITY_SUPPORT_CACHE"
     fi
+    if [ -n "${PAIRED_CONSISTENCY_CACHE:-}" ]; then
+      set -- "$@" --paired-consistency-cache "$PAIRED_CONSISTENCY_CACHE"
+    fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \
       --site "$PUBLISH_SITE" \

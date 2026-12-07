@@ -9,6 +9,7 @@ from benchmarks.assembler_bench.current_mapping import catalog, missing_arm
 from benchmarks.assembler_bench.metric_catalog_likelihood import catalog as exact_catalog
 from benchmarks.assembler_bench.metric_catalog_abundance import catalog as abundance_catalog
 from benchmarks.assembler_bench.metric_catalog_continuity import catalog as continuity_catalog
+from benchmarks.assembler_bench.metric_catalog_paired import catalog as paired_catalog
 from benchmarks.assembler_bench.public_metrics import SCHEMA
 from benchmarks.assembler_bench.site_validation import check_mapping_snapshot
 
@@ -22,12 +23,21 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
         snapshot = {"schema": SCHEMA, "run_id": "test", "status": "INCOMPLETE",
                     "cases_measured": 0, "expected_cases": 464, "sample_alias": None,
                     "tools": {"ivanka": missing_arm()}, "metric_catalog": catalog()}
-        prior_exact = deepcopy(snapshot)
-        for catalogue in (abundance_catalog(), continuity_catalog()):
-            for key in catalogue:
-                prior_exact["metric_catalog"].pop(key)
-                prior_exact["tools"]["ivanka"]["values"].pop(key)
-                prior_exact["tools"]["ivanka"]["unavailable"].remove(key)
+        prior_paired = deepcopy(snapshot)
+        for key in paired_catalog():
+            prior_paired["metric_catalog"].pop(key)
+            prior_paired["tools"]["ivanka"]["values"].pop(key)
+            prior_paired["tools"]["ivanka"]["unavailable"].remove(key)
+        prior_continuity = deepcopy(prior_paired)
+        for key in continuity_catalog():
+            prior_continuity["metric_catalog"].pop(key)
+            prior_continuity["tools"]["ivanka"]["values"].pop(key)
+            prior_continuity["tools"]["ivanka"]["unavailable"].remove(key)
+        prior_exact = deepcopy(prior_continuity)
+        for key in abundance_catalog():
+            prior_exact["metric_catalog"].pop(key)
+            prior_exact["tools"]["ivanka"]["values"].pop(key)
+            prior_exact["tools"]["ivanka"]["unavailable"].remove(key)
         legacy = deepcopy(prior_exact)
         for key in exact_catalog():
             desc = legacy["metric_catalog"][key]["description"]
@@ -47,13 +57,15 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             check(snapshot)
             check(legacy)
             check(prior_exact)
+            check(prior_continuity)
+            check(prior_paired)
             before = deepcopy(prior_exact)
             for key in exact_catalog():
                 before["metric_catalog"].pop(key)
                 before["tools"]["ivanka"]["values"].pop(key)
                 before["tools"]["ivanka"]["unavailable"].remove(key)
             check(before)
-            for catalogue in (abundance_catalog(), continuity_catalog()):
+            for catalogue in (abundance_catalog(), continuity_catalog(), paired_catalog()):
                 mixed = deepcopy(snapshot)
                 key = next(iter(catalogue))
                 mixed["metric_catalog"].pop(key)

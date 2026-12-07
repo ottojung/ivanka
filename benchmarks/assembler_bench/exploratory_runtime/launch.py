@@ -85,14 +85,16 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
         # A per-job directory makes teardown provably scoped to this job alone.
         temp = job_temp.job_temp_dir(root, ident)
         temp.mkdir(parents=True, exist_ok=True)
-        # The controller proves its own kernel identity before a container can
-        # exist and refreshes it throughout the bounded watch below.
-        emitter = heartbeat.Emitter(root, ident)
-        emitter.before_spawn()
-        lease.acquire(root, ident, mode, cidfile=cidfile)
         env = {**os.environ, "CONTAINERS_STORAGE_CONF": str(root / "storage.conf"),
                "TMPDIR": str(temp), "TMP": str(temp), "TEMP": str(temp)}
+        # Opening the local log cannot create a worker. Do it before durable
+        # ownership so ENOSPC or an existing log cannot strand an unbound lease.
         with log.open("xb") as output:
+            # Prove controller identity and acquire ownership before spawning.
+            # A failure after acquisition remains subject to exact recovery.
+            emitter = heartbeat.Emitter(root, ident)
+            emitter.before_spawn()
+            lease.acquire(root, ident, mode, cidfile=cidfile)
             spawn = measured_spawn if mode == "pilot" else subprocess.Popen
             extra = ({"resource_profile": parallel_request.profile}
                      if parallel_request is not None else {})

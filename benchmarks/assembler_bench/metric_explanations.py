@@ -5,7 +5,9 @@ Users must choose a direction when constructing diagnostic dominance tests.
 """
 from .metric_catalog_exact import explanations as exact_explanations
 from .metric_catalog_read import explanations as read_explanations
+from .metric_catalog_likelihood import explanations as likelihood_explanations
 from .metric_catalog_kernel import explanations as kernel_explanations
+from .metric_catalog_kmer import explanations as kmer_explanations
 from .metric_catalog_micall import explanations as micall_explanations
 from .metric_catalog_micall import stage
 from .metric_catalog_micall_rules import RULES
@@ -170,3 +172,5 @@ INFO.update({
 })
 
 INFO.update(read_explanations())
+INFO.update(likelihood_explanations())
+INFO.update(kmer_explanations())

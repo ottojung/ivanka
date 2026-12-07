@@ -109,7 +109,8 @@ def _recover_torn_teardown(root, line):
 
 
 def read_evidence(root):
-    """Read validated observations; recover only a proven torn teardown."""
+    """Read validated observations; quarantine only a proven torn interleave."""
+    from . import watchdog_frontier
     path = evidence_path(root)
     if not path.exists() and not path.is_symlink():
         return []
@@ -120,13 +121,22 @@ def read_evidence(root):
     with os.fdopen(fd, "r") as stream:
         fcntl.flock(stream, fcntl.LOCK_SH)
         lines = stream.read().splitlines()
+    events = None
     for line in lines:
         if not line.strip():
             continue
         try:
             event = json.loads(line)
         except ValueError:
-            table.extend(_recover_torn_teardown(root, line))
+            # One shared chained recovery for every torn shape: the legacy
+            # teardown_failed ENOSPC prefix, the historical fail-closed
+            # prefix, and quarantined truncated-prefix interleaves. Unknown
+            # damage still fails closed; quarantined fragments return as
+            # explicit fail-closed markers, never successes.
+            if events is None:
+                events = lease.events(root)
+            table.extend(watchdog_frontier.recover(
+                root, line.encode("utf-8"), events, _recover_torn_teardown))
             continue
         if not isinstance(event, dict) or event.get("schema") != SCHEMA:
             raise GuardExceeded("journal_unreadable")

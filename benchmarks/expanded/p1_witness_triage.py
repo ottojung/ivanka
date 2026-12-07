@@ -54,7 +54,8 @@ def verified_snapshot(commit, repository=None):
 
 def outstanding_inputs(selection_doc, inventory, *, selection_pin, plan_path,
                        plan_pin, parent, depth):
-    require(selection_doc["schema"] == admission.SCHEMA
+    from .p1_overlay_admission_selection import SCHEMA as OVERLAY_SCHEMA
+    require(selection_doc["schema"] in (admission.SCHEMA, OVERLAY_SCHEMA)
             and selection_doc["cohort_adopted"] is False
             and selection_doc["p1_pass"] is False
             and selection_doc["all_witnessed"] is False,

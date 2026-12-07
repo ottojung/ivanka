@@ -324,6 +324,14 @@ def apply_rows(rows, *, root, shared_root, manifest_path, audit_log_path,
         if not _outside(path, root):
             raise ValueError("apply manifest and audit log must be outside the root")
     eligible = [row for row in rows if row["status"] == ELIGIBLE]
+    # Validate every admitted target before the durable record or any
+    # deletion: a row must never name an arm outside this exact root.
+    for row in eligible:
+        folder = Path(row["path"])
+        if folder.resolve() != folder or not folder.is_dir():
+            raise ValueError(f"unsafe eligible path: {folder}")
+        if not folder.is_relative_to(root):
+            raise ValueError(f"eligible path is outside the retirement root: {folder}")
     # Durable, rollback-safe record exists before the first deletion.
     write_manifest(rows, root=root, manifest_path=manifest_path,
                    audit_log_path=audit_log_path,
@@ -358,6 +366,11 @@ def main(argv=None):
         _check_root(root, args.shared_root)
     except ValueError as exc:
         parser.error(str(exc))
+    # Refuse before writing anything, including the audit log: neither the
+    # manifest nor the log may become an artifact inside the retired root.
+    for path in (args.manifest, args.audit_log):
+        if not _outside(path, root):
+            parser.error(f"manifest and audit log must be outside the root: {path}")
     index = _receipt_index(root)
     rows = audit(root, shared_root=args.shared_root)
     _write_audit_log(rows, args.audit_log)

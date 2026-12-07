@@ -265,6 +265,121 @@ class AutoTerminalRetireAuditTests(unittest.TestCase):
             self.assertTrue(path.exists())
             self.assertEqual(json.loads(manifest.read_text())["mode"], "dry-run")
 
+    def test_main_refuses_manifest_or_log_inside_root(self):
+        with TemporaryDirectory() as td:
+            store = Path(td) / "store"
+            root = store / "misc"
+            arm = root / "arm"
+            junk(arm)
+            seal(arm, {"receipt": "f" * 64})
+            outside = Path(td) / "manifest.json"
+            with self.assertRaises(SystemExit):
+                main([str(root), "--shared-root", str(store),
+                      "--manifest", str(root / "manifest.json"),
+                      "--audit-log", str(Path(td) / "audit.jsonl")])
+            with self.assertRaises(SystemExit):
+                main([str(root), "--shared-root", str(store),
+                      "--manifest", str(outside),
+                      "--audit-log", str(arm / "audit.jsonl")])
+            self.assertFalse((root / "manifest.json").exists())
+            self.assertFalse((arm / "audit.jsonl").exists())
+            self.assertFalse(outside.exists())
+
+    def test_nested_visuals_and_pdf_are_planned_and_retired(self):
+        with TemporaryDirectory() as td:
+            store = Path(td) / "store"
+            root = store / "misc"
+            arm = root / "arm"
+            scratch = arm / "scratch"
+            scratch.mkdir(parents=True)
+            (scratch / "junk.tmp").write_text("junk\n")
+            nested = arm / "diagnostics" / "deep" / "plots"
+            nested.mkdir(parents=True)
+            pdf = nested / "figure.pdf"
+            png = nested / "figure.png"
+            pdf.write_bytes(b"%PDF-1.4\n")
+            png.write_bytes(b"\x89PNG\n")
+            kept = arm / "nuc.csv"
+            kept.write_text("counts\n")
+            source = {"image_id": "a" * 64}
+            seal(arm, source)
+
+            rows = audit(root, shared_root=store, binding=binding_ok)
+            row = next(x for x in rows if x["path"] == str(arm))
+            self.assertEqual(row["status"], "sealed_reclaimable")
+            self.assertIn(str(pdf), row["planned_paths"])
+            self.assertIn(str(png), row["planned_paths"])
+
+            def retire(folder, _store, apply):
+                self.assertTrue(apply)
+                report = r.terminal_retire(
+                    folder, evidence_path=folder / "terminal_evidence.json",
+                    source_hashes=source, container_dead=True,
+                    compress_tables=False)
+                return {**report, "status": "cleaned"}
+
+            manifest = Path(td) / "manifest.json"
+            log = Path(td) / "audit.jsonl"
+            result = apply_rows(rows, root=root, shared_root=store,
+                                manifest_path=manifest, audit_log_path=log,
+                                retire=retire)
+            self.assertEqual(result["results"][str(arm)]["status"], "cleaned")
+            self.assertFalse(pdf.exists())
+            self.assertFalse(png.exists())
+            self.assertFalse((scratch / "junk.tmp").exists())
+            self.assertTrue(kept.exists())
+            self.assertTrue((arm / "terminal_evidence.json").exists())
+
+    def test_apply_refuses_eligible_row_outside_root_before_manifest(self):
+        with TemporaryDirectory() as td:
+            store = Path(td) / "store"
+            root = store / "misc"
+            root.mkdir(parents=True)
+            outside = Path(td) / "outside-arm"
+            outside.mkdir()
+            row = {"path": str(outside.resolve()),
+                   "status": "sealed_reclaimable"}
+            manifest = Path(td) / "manifest.json"
+            log = Path(td) / "audit.jsonl"
+            with self.assertRaises(ValueError):
+                apply_rows([row], root=root, shared_root=store,
+                           manifest_path=manifest, audit_log_path=log,
+                           retire=lambda *a: self.fail("must not retire"))
+            self.assertFalse(manifest.exists())
+
+    def test_apply_records_one_arm_failure_and_continues(self):
+        with TemporaryDirectory() as td:
+            store = Path(td) / "store"
+            root = store / "misc"
+            bad = root / "bad"
+            good = root / "good"
+            bad_junk = junk(bad)
+            good_junk = junk(good)
+            seal(bad, {"receipt": "1" * 64})
+            seal(good, {"receipt": "2" * 64})
+            rows = audit(root, shared_root=store, binding=binding_ok)
+            self.assertEqual(
+                sum(row["status"] == "sealed_reclaimable" for row in rows), 2)
+            manifest = Path(td) / "manifest.json"
+            log = Path(td) / "audit.jsonl"
+
+            def retire(folder, _store, apply):
+                if folder == bad:
+                    raise RuntimeError("locked refusal")
+                good_junk.unlink()
+                return {"path": str(folder), "status": "cleaned"}
+
+            result = apply_rows(rows, root=root, shared_root=store,
+                                manifest_path=manifest, audit_log_path=log,
+                                retire=retire)
+            self.assertEqual(result["results"][str(bad)]["status"], "refused")
+            self.assertIn("locked refusal",
+                          result["results"][str(bad)]["reason"])
+            self.assertEqual(result["results"][str(good)]["status"], "cleaned")
+            self.assertTrue(bad_junk.exists())
+            self.assertFalse(good_junk.exists())
+            self.assertEqual(json.loads(manifest.read_text())["mode"], "apply")
+
 
 if __name__ == "__main__":
     unittest.main()

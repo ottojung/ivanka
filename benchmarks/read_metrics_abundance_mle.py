@@ -5,7 +5,7 @@ This experiment is a separate model: it estimates nonnegative contig
 weights on the simplex while keeping the noise fraction fixed.  Read
 lengths are conditioned upon.  A component with no feasible fragment for
 a pair's lengths cannot have zero probability for every possible read
-of those lengths (that would be subnormalized and break concavity), so
+of those lengths (that would be subnormalized), so
 it emits the same normalized noise distribution as the background on
 those lengths.  When every component (or the empty assembly) is
 infeasible for a pair, the mixture is pure noise.  The log likelihood
@@ -95,7 +95,10 @@ def marginal_matrix(contigs,pairs,cfg,*,cell_budget=DEFAULT_CELL_BUDGET,
     if type(max_matrix_entries) is not int or max_matrix_entries<0:
         raise ValueError("invalid marginal matrix budget")
     seqs=_components(contigs,cfg)
-    pairs=list(pairs)
+    from itertools import islice
+    pairs=list(islice(pairs,cfg.max_pairs+1))
+    if len(pairs)>cfg.max_pairs:
+        raise ValueError("pair budget exceeded")
     if len(pairs)*len(seqs)>max_matrix_entries:
         raise ValueError("component marginal matrix budget exceeded")
     rows=[]
@@ -199,9 +202,81 @@ def simplex_gap(grad,weights):
     return max(0.,float(grad.max()-grad@weights))
 
 
+def _mixed_components(logp, lognoise, noise):
+    return np.logaddexp(math.log1p(-noise)+logp,
+                        math.log(noise)+lognoise[:,None])
+
+
+def _log_gradient(components, weights):
+    logs=np.logaddexp.reduce(components+_log_weights(weights)[None,:],axis=1)
+    return np.logaddexp.reduce(components-logs[:,None],axis=0), logs
+
+
+def _gap_from_log_gradient(log_grad, weights):
+    """Finite gap in nats, or infinity if it is not representable.
+
+    With normalized weights the mixture is affine, hence sum(w*g)=n.
+    Use the direct log-domain dot product instead of subtracting huge
+    gradients in ordinary probability space.
+    """
+    maximum=float(np.max(log_grad))
+    dot=float(np.logaddexp.reduce(log_grad+_log_weights(weights)))
+    delta=max(0.,maximum-dot)
+    if delta == 0.:
+        return 0.
+    # exp(max)-exp(dot) = exp(max)*(-expm1(dot-max)).
+    log_gap=maximum+math.log(-math.expm1(-delta))
+    return math.exp(log_gap) if log_gap < math.log(np.finfo(float).max) else math.inf
+
+
+def _exchange(components,weights,log_grad):
+    """Maximize the objective on an exact mass-transfer line by bisection.
+
+    Move mass from the lowest-gradient active component to the highest
+    gradient component. Concavity makes the line derivative monotone.
+    Evaluate its sign via two log gradients, including boundary points;
+    this avoids overflow and supports reactivation of a zero weight.
+    """
+    i=int(np.argmax(log_grad))
+    active=np.flatnonzero(weights>0)
+    j=int(active[np.argmin(log_grad[active])])
+    if i==j or log_grad[i]<=log_grad[j]:
+        return weights
+    mass=float(weights[i]+weights[j])
+    old=float(weights[i])
+    others=weights.copy()
+    others[i]=others[j]=0.
+    background=np.logaddexp.reduce(components+_log_weights(others)[None,:],axis=1)
+    left,right=components[:,i],components[:,j]
+    def derivative(t):
+        a=math.log(t) if t>0 else -math.inf
+        b=math.log(mass-t) if t<mass else -math.inf
+        logs=np.logaddexp(background,np.logaddexp(a+left,b+right))
+        return float(np.logaddexp.reduce(left-logs)-np.logaddexp.reduce(right-logs))
+    if derivative(mass)>=0:
+        best=mass
+    else:
+        lo,hi=old,mass
+        # Binary64 line solution. Stop at adjacent representable endpoints.
+        for _ in range(64):
+            mid=lo+(hi-lo)/2
+            if mid==lo or mid==hi:
+                break
+            if derivative(mid)>0:
+                lo=mid
+            else:
+                hi=mid
+        best=lo+(hi-lo)/2
+    candidate=weights.copy()
+    candidate[i]=best
+    candidate[j]=mass-best
+    candidate/=candidate.sum()
+    return candidate
+
+
 def fit(logp,lognoise,noise,*,max_iterations=DEFAULT_MAX_ITERATIONS,
         tolerance=DEFAULT_TOLERANCE):
-    """EM abundance MLE on the simplex with the noise fraction fixed.
+    """EM plus safeguarded mass-transfer MLE with fixed noise.
 
     Every component emits a normalized length-conditioned distribution on
     every pair (noise on infeasible lengths), so all components stay in
@@ -233,33 +308,50 @@ def fit(logp,lognoise,noise,*,max_iterations=DEFAULT_MAX_ITERATIONS,
                 "weight_entropy":float(math.log(count)) if count else 0.,
                 "effective_components":float(count)}
     weights=np.full(count,1./count)
+    components=_mixed_components(logp,lognoise,noise)
     converged=False
     iterations=0
+    exchanges=0
+    warm_start=True
+    # Fast EM warm start. Thereafter exact one-dimensional pairwise
+    # exchanges can remove inactive components and reactivate zero weights.
+    # Both steps optimize the identical fixed-noise model.
+    log_grad,logs=_log_gradient(components,weights)
     for iterations in range(1,max_iterations+1):
-        logw=_log_weights(weights)
-        _,log_mix=_log_mixture(logp,lognoise,noise,logw)
-        log_resp=math.log1p(-noise)+logw[None,:]+logp-log_mix[:,None]
-        log_mass=float(np.logaddexp.reduce(log_resp.ravel()))
-        if not math.isfinite(log_mass):
-            break
-        log_new=np.logaddexp.reduce(log_resp,axis=0)-log_mass
-        weights=np.exp(log_new)
-        weights/=weights.sum()
-        gap=simplex_gap(gradient(logp,lognoise,noise,weights),weights)
+        gap=_gap_from_log_gradient(log_grad,weights)
         if gap<=tolerance:
             converged=True
             break
-    _,log_mix=_log_mixture(logp,lognoise,noise,_log_weights(weights))
-    total=float(log_mix.sum())
-    gap=simplex_gap(gradient(logp,lognoise,noise,weights),weights)
+        if warm_start and iterations<=32:
+            # EM for the equivalent mixture whose component includes noise.
+            # Responsibilities normalized in log space, no overflow.
+            update=np.logaddexp.reduce(components+_log_weights(weights)[None,:]-logs[:,None],axis=0)
+            candidate=np.exp(update-math.log(rows))
+            candidate/=candidate.sum()
+        else:
+            candidate=_exchange(components,weights,log_grad)
+            exchanges+=1
+        new_grad,new_logs=_log_gradient(components,candidate)
+        if float(new_logs.sum())+1e-10<float(logs.sum()):
+            break
+        if np.array_equal(candidate,weights):
+            if warm_start and iterations<=32:
+                warm_start=False
+                continue
+            break
+        weights,log_grad,logs=candidate,new_grad,new_logs
+    total=float(logs.sum())
+    gap=_gap_from_log_gradient(log_grad,weights)
+    converged=gap<=tolerance
     positive=weights[weights>0]
     entropy=float(-(positive*np.log(positive)).sum()) if len(positive) else 0.
     return {"status":"fitted","weights":weights.tolist(),
             "log_likelihood":total,
             "mean_log_likelihood":total/rows if rows else 0.,
-            "gradient_gap_upper_bound_nats":gap,
-            "mean_gap_upper_bound_nats":gap/rows if rows else 0.,
-            "iterations":iterations,"converged":converged,
+            "gradient_gap_upper_bound_nats":gap if math.isfinite(gap) else None,
+            "mean_gap_upper_bound_nats":gap/rows if math.isfinite(gap) else None,
+            "iterations":iterations,"exchange_steps":exchanges,"converged":converged,
+            "optimum_status":"certified_to_tolerance" if converged else "uncertified",
             "support_size":int((weights>1e-8).sum()),
             "max_weight":float(weights.max()) if count else 0.,
             "weight_entropy":entropy,
@@ -283,10 +375,10 @@ def cross_fit(logp,lognoise,noise,*,folds=DEFAULT_FOLDS,
     """
     logp,lognoise=_checked(logp,lognoise,noise)
     rows=logp.shape[0]
-    if rows<2 or folds<2:
-        return None
-    if type(folds) is not int or folds<2:
+    if type(folds) is not int or folds<1:
         raise ValueError("invalid fold count")
+    if rows<2 or folds==1:
+        return None
     count=min(folds,rows)
     assignment=np.arange(rows)%count
     total=0.
@@ -306,6 +398,7 @@ def cross_fit(logp,lognoise,noise,*,folds=DEFAULT_FOLDS,
             "assignment":"round-robin by sampled pair order",
             "total_held_out_log_likelihood":total,
             "mean_held_out_log_likelihood":total/rows,
+            "all_training_fits_converged":all(x["fit"]["converged"] for x in per_fold),
             "per_fold":per_fold}
 
 
@@ -336,6 +429,10 @@ def evaluate(contigs,pairs,cfg=Config(),*,cell_budget=DEFAULT_CELL_BUDGET,
             "max_matrix_entries":max_matrix_entries,
             "noise":cfg.noise,"noise_fitted":False,
             "score_kind":"in_sample_fitted",
+            "optimum_log_likelihood_interval_nats":(
+                [fitted["log_likelihood"],fitted["log_likelihood"]+fitted["gradient_gap_upper_bound_nats"]]
+                if fitted["gradient_gap_upper_bound_nats"] is not None and logp.shape[0]
+                else None),
             "frozen_prior_comparison":"not_computed_not_comparable",
             "fitted":_fit_summary(fitted),
             "uniform_same_model_mean_log_likelihood":uniform_total/logp.shape[0]

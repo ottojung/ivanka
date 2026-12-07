@@ -320,6 +320,52 @@ class FitTests(unittest.TestCase):
         self.assertFalse(report["qualification_claim"])
         self.assertNotIn(seq, json.dumps(report))
 
+    def test_near_flat_boundary_polished_with_mass_transfer(self):
+        # Weak evidence for the first component: plain EM cannot
+        # reach the optimum within this small iteration allowance.
+        p=np.array([[-1.,-1.00001],[-2.,-2.00001]])
+        noise=np.array([-8.,-8.])
+        result=m.fit(p,noise,.01,max_iterations=64)
+        self.assertTrue(result["converged"])
+        self.assertGreater(result["exchange_steps"],0)
+        self.assertEqual(result["weights"],[1.,0.])
+        self.assertAlmostEqual(result["log_likelihood"],
+                               m.log_likelihood(p,noise,.01,[1.,0.]))
+
+    def test_log_domain_gap_and_zero_weight_reactivation(self):
+        components=np.array([[0.,-1000.],[-1000.,0.]])
+        w=np.array([1.,0.])
+        grad,_=m._log_gradient(components,w)
+        self.assertTrue(math.isinf(m._gap_from_log_gradient(grad,w)))
+        updated=m._exchange(components,w,grad)
+        np.testing.assert_allclose(updated,[.5,.5],atol=1e-14)
+        grad,_=m._log_gradient(components,updated)
+        self.assertLess(m._gap_from_log_gradient(grad,updated),1e-10)
+
+    def test_nonconverged_fit_does_not_claim_certified_optimum(self):
+        p=np.array([[-1.,-1.00001],[-2.,-2.00001]])
+        result=m.fit(p,np.array([-8.,-8.]),.01,max_iterations=1)
+        self.assertFalse(result["converged"])
+        self.assertEqual(result["optimum_status"],"uncertified")
+        self.assertGreater(result["gradient_gap_upper_bound_nats"],0.)
+
+    def test_unbounded_pair_iterator_stops_at_sample_limit(self):
+        from itertools import repeat
+        cfg=replace(o.Config(),max_pairs=2)
+        pair=(("ACGT","IIII"),("ACGT","IIII"))
+        with self.assertRaisesRegex(ValueError,"pair budget"):
+            m.marginal_matrix([],repeat(pair),cfg)
+
+    def test_fit_certificate_matches_exhaustive_near_ties(self):
+        rng=np.random.default_rng(81)
+        for _ in range(20):
+            p=rng.uniform(-1e-4,0.,(6,3))
+            noise=np.full(6,-4.)
+            fit=m.fit(p,noise,.1,max_iterations=300)
+            self.assertTrue(fit["converged"])
+            best=max(m.log_likelihood(p,noise,.1,w) for w in simplex_grid(3,15))
+            self.assertLessEqual(best,fit["log_likelihood"]+fit["gradient_gap_upper_bound_nats"]+1e-10)
+
     def test_validation(self):
         good = np.zeros((2, 2))
         lognoise = np.zeros(2)

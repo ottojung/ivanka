@@ -17,7 +17,7 @@ Observed read lengths are conditioned upon. A component with no
 feasible fragment for a pair's lengths emits the same normalized noise
 distribution as the background on those lengths, rather than zero.
 Zero probability for every possible read of the observed lengths would
-be subnormalized and would break concavity. With this fallback the
+be subnormalized conditional on the observed lengths. With this fallback the
 per-pair mixture is normalized, the log likelihood stays concave in
 the weights, and a pair no component can produce (or the empty
 assembly) scores pure noise. Components that never admit a fragment
@@ -25,10 +25,10 @@ remain in the simplex; they contribute only noise.
 
 ## Objective, gap certificate, and cross-fit
 
-The noise fraction stays fixed; only the weights are fitted by EM.
+The noise fraction stays fixed; only the weights are fitted. EM initializes the fit; safeguarded pairwise mass transfers with log-domain derivative bisection polish it, including boundary optima.
 Concavity gives a mathematically defensible upper bound on the global
 optimum from the simplex gradient: optimum − fitted ≤ max(grad) −
-grad·w, reported in nats alongside the per-pair mean. The in-sample
+grad·w, reported in nats alongside the per-pair mean. This is a floating-point certificate, not an exact rational enclosure. If the gap is unrepresentable, the result is explicitly uncertified. The in-sample
 fitted maximum is optimistic by construction, so a round-robin
 cross-fit scores every held-out pair exactly once with weights fitted
 without its fold. The fitted (in-sample) and cross-fitted

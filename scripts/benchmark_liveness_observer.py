@@ -22,7 +22,9 @@ def backlog_attention_needed(metrics, errors=()):
 
     Additive observability only; never changes stall warnings, recovery,
     qualification, or free-space behavior. Mirrors Rust
-    `backlog_attention_needed(queued, cached, is_io_error)`.
+    `attention_needed(queued, cached, is_io_error)`.
+    Fail-visible: unexpected input shapes request attention rather than
+    reporting clear.
     """
     try:
         queued = metrics.get("queued", 0) if isinstance(metrics, dict) else 0
@@ -32,7 +34,7 @@ def backlog_attention_needed(metrics, errors=()):
         io_error = any("OSError" in str(item) for item in (errors or ()))
         return bool(queued > 0 or cached > 0 or io_error)
     except (AttributeError, TypeError):
-        return False
+        return True
 
 
 def tail(path):

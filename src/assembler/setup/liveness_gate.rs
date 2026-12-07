@@ -50,8 +50,8 @@ mod tests {
     }
     #[test]
     fn backlog_or_io_needs_attention() {
-        assert!(attention_needed(2, 0, false));
+        assert!(attention_needed(2, 0, false) && attention_needed(11, 0, false)); // cb31904 queued 11
         assert!(attention_needed(0, 5, false) && attention_needed(0, 0, true));
-        assert!(!attention_needed(0, 0, false));
+        assert!(!attention_needed(0, 0, false)); // d56a4d99 drained
     }
 }

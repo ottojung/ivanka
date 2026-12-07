@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -356,6 +357,83 @@ class ClaimLifetimeTests(unittest.TestCase):
                     if child.poll() is None:
                         child.kill()
                         child.wait(timeout=5)
+
+
+class ActualCrashBoundaryTests(unittest.TestCase):
+    """Actual child exits, real /proc and flock; no benchmark or Podman."""
+    def fixture(self, stage):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        conf = root/"storage.conf"
+        conf.write_text('[storage]\ngraphroot = "/fixture/store"\n')
+        resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        program = """
+import os, sys
+from pathlib import Path
+from fail_closed_guard import resource_pool, heartbeat, lease
+from fail_closed_guard.resource_budget import Request, GIB
+from benchmarks.kernel_accounting.profile import ResourceProfile
+root, stage = Path(sys.argv[1]), sys.argv[2]
+request = Request("core:crash", 1, ResourceProfile(10, 4*GIB, False))
+slot = resource_pool.Slot(root, request, "crash", "owner",
+    readiness=lambda: {"ready":True,"identity_bound":True}, spawn_permit=True)
+slot.__enter__()
+if stage != "claim":
+    heartbeat.Emitter(root, "crash").before_spawn()
+    lease.acquire(root, "crash", "pilot", owner="owner", cidfile=root/"crash.cid")
+if stage == "authorized":
+    slot.authorize_spawn()
+print(slot.target, flush=True)
+os._exit(17)
+"""
+        run = subprocess.run([sys.executable, "-c", program, str(root), stage],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 17, run.stderr)
+        claim = Path(run.stdout.strip())
+        row = json.loads(claim.read_bytes())
+        self.assertFalse(Path("/proc", str(row["controller"]["pid"])).exists())
+        # Capability from this live fixture process, only namespace check
+        # mocked. The live observer daemon is not started or modified.
+        from fail_closed_guard import store
+        with patch.object(store, "verify_namespace", return_value=GRAPHROOT):
+            permit.advertise_capability(root, storage_conf=conf,
+                                        graphroot=GRAPHROOT, env={})
+        inspect = Mock(return_value=False)
+        args = dict(ident="crash", claim_sha=recovery.digest(claim),
+                    storage_sha=recovery.digest(conf), graphroot=GRAPHROOT,
+                    env={}, inspect=inspect, namespace=lambda env, graphroot: graphroot,
+                    wall=lambda: time.time()+31)
+        return root, claim, args, inspect
+
+    def test_actual_controller_death_before_acquire(self):
+        root, claim, args, inspect = self.fixture("claim")
+        archive = recovery.recover(root, **args)
+        self.assertFalse(claim.exists())
+        self.assertEqual(json.loads((archive/"lease-outcome.json").read_bytes())["state"],
+                         "never_acquired")
+        self.assertNotIn("crash", lease.latest(lease.events(root)))
+        inspect.assert_not_called()
+
+    def test_actual_controller_death_before_authority(self):
+        root, claim, args, inspect = self.fixture("acquired")
+        recovery.recover(root, **args)
+        self.assertFalse(claim.exists())
+        row = lease.latest(lease.events(root))["crash"]
+        self.assertEqual(row["state"], "reconciled")
+        self.assertIsNone(row["cid"])
+        self.assertTrue(permit.released_proof(root, "crash", storage_sha=args["storage_sha"],
+                                              graphroot=GRAPHROOT))
+        inspect.assert_not_called()
+
+    def test_actual_controller_death_after_authority_refuses(self):
+        root, claim, args, inspect = self.fixture("authorized")
+        before = lease.events(root)
+        with self.assertRaisesRegex(GuardExceeded, "parallel_recovery_spawn_authorized"):
+            recovery.recover(root, **args)
+        self.assertTrue(claim.exists())
+        self.assertEqual(lease.events(root), before)
+        inspect.assert_not_called()
 
 
 class WatchdogCapabilityTests(unittest.TestCase):

@@ -64,3 +64,11 @@ Four regression tests cover replacement before authority, replacement during
 authority publication, replacement before ordinary exit, and replacement
 during recovery proof. This remains an undeployed source-only draft; existing
 reviewed source pins are deliberately unchanged.
+
+Actual disposable child-process tests now exercise abrupt `os._exit` after
+claim publication, after lease acquisition but before permit publication,
+and after both durable authority records. Recovery uses real process
+identity snapshots and the kernel-released claim lock. The isolated fixture
+supplies its own live capability record and mocked store namespace; it does
+not run Podman or exercise a real watchdog service restart. The first two
+states recover without a scientific attempt; the last remains refused.

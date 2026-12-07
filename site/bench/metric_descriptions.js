@@ -139,7 +139,7 @@ const BenchMetricDescriptions = (() => {
   for (const [key,value] of Object.entries(k)) entries["kernel_"+key]=value;
   Object.assign(entries, {
   "covered_exact_mean_pair_nll": [
-    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with terminal standard-adapter trimming. Mean negative log probability in the fixed uniform viable consensus, fragment and strand model with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Experimental. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Mean negative log probability in the fixed uniform viable consensus, fragment and strand model with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
     "Sum of full marginal negative log likelihoods / all sampled original pairs; unavailable when no pairs, unverified source, or exact computation budget exceeded."
   ],
   "covered_seeded_mean_pair_nll_upper_bound": [
@@ -163,7 +163,7 @@ const BenchMetricDescriptions = (() => {
     "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."
   ],
   "uncovered_exact_mean_pair_nll": [
-    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with terminal standard-adapter trimming. Mean negative log probability in the fixed uniform viable consensus, fragment and strand model with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Experimental. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Mean negative log probability in the fixed uniform viable consensus, fragment and strand model with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
     "Sum of full marginal negative log likelihoods / all sampled original pairs; unavailable when no pairs, unverified source, or exact computation budget exceeded."
   ],
   "uncovered_seeded_mean_pair_nll_upper_bound": [

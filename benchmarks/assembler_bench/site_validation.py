@@ -41,7 +41,7 @@ def check_mapping_snapshot(site, report):
     from .current_mapping import catalog
     current_catalog = catalog()
     old_read_catalog = read_catalog(legacy=True)
-    from .metric_catalog_likelihood import catalog as likelihood_catalog
+    from .metric_catalog_likelihood import catalog as likelihood_catalog, explanations as likelihood_explanations
     prior_read_full = set(CATALOG) - set(likelihood_catalog())
     legacy_full = prior_read_full | set(old_read_catalog)
     previous_full = prior_read_full - set(read_catalog())
@@ -73,8 +73,15 @@ def check_mapping_snapshot(site, report):
     legacy_labels = {**CATALOG, **old_read_catalog}
     semantic = any("category" in v or "competitive" in v
                    for v in snapshot["metric_catalog"].values())
+    # Descriptive wording changed after the first signed exact-likelihood
+    # snapshot. Admit that precise historical catalogue, not arbitrary
+    # descriptions or semantic changes; the next publication rewrites it.
+    first_exact_catalog = {**current_catalog, **{
+        key: {**current_catalog[key], "description": info[0]}
+        for key, info in likelihood_explanations(legacy_description=True).items()}}
     if semantic and snapshot["metric_catalog"] not in (
-            current_catalog, {k:v for k,v in current_catalog.items() if k in prior_read_full}):
+            current_catalog, first_exact_catalog,
+            {k:v for k,v in current_catalog.items() if k in prior_read_full}):
         raise ValueError("incomplete or inconsistent semantic metric catalogue")
     for metric in catalog_keys:
         label, unit = legacy_labels[metric]
@@ -82,7 +89,7 @@ def check_mapping_snapshot(site, report):
         old = {"label": label, "unit": unit, "description": info[0],
                "denominator": info[1], "stage": info[2], "suggested_direction": info[3]}
         actual = snapshot["metric_catalog"][metric]
-        if actual != old and actual != current_catalog.get(metric):
+        if actual not in (old, current_catalog.get(metric), first_exact_catalog.get(metric)):
             raise ValueError("diagnostic unit, category or label drift")
     if snapshot["cases_measured"] == 0:
         if re.search(r"/workspace/|/home/|\.fastq|patient[-_]?id",

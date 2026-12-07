@@ -2,7 +2,6 @@
 from contextlib import contextmanager
 import fcntl
 import hashlib
-import json
 import os
 import subprocess
 import time
@@ -313,9 +312,8 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
                 os.fsync(output.fileno())
                 with log.open("rb") as log_stream:
                     state["log_sha256"] = hashlib.file_digest(log_stream, "sha256").hexdigest()
-                with record.open("x") as out:
-                    json.dump(state, out, sort_keys=True)
-                    out.write("\n")
-                    out.flush()
-                    os.fsync(out.fileno())
+                # A full disk or interruption must not expose a torn receipt
+                # under the authoritative run-*.json name. Publish only the
+                # complete durable bytes, and never replace a prior receipt.
+                resource_pool._create(record, state)
         return state

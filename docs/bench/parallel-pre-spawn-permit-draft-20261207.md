@@ -47,3 +47,20 @@ Remaining review/cutover requirements:
 No measurements, live claims, guard deployments or execution authority were
 changed by this development. The code is a review candidate, not an operator
 instruction or an authorization to bypass existing guards.
+
+## Follow-up: exact live claim inode binding
+
+The original lock acquisition checked the inode only when opening the file.
+Authorization and retirement subsequently compared pathname bytes; a new
+inode containing identical bytes could escape that check. Hold the descriptor
+and recheck that the pathname still identifies its locked regular inode
+before and after durable authority publication, before normal retirement,
+and throughout recovery proof and archive publication. A failed post-permit
+check retains the authority evidence and refuses spawn. A substituted claim
+is not unlinked or renamed. This protects the held-lock contract; it is not
+proof of historical inode identity before a dead controller's recovery.
+
+Four regression tests cover replacement before authority, replacement during
+authority publication, replacement before ordinary exit, and replacement
+during recovery proof. This remains an undeployed source-only draft; existing
+reviewed source pins are deliberately unchanged.

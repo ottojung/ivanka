@@ -49,8 +49,9 @@ def dead_task(pid, fingerprint, table, probe):
 
 
 def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
-                       pinned, *, snapshot, probe, namespace, wall):
+                       pinned, *, claim_fd, snapshot, probe, namespace, wall):
     """New protocol only: exact absence of both durable spawn authorities."""
+    resource_pool.require_claim_inode(path, claim_fd)
     ident, owner = row["lease_id"], row["controller"]
     require(not any((root/name).exists() or (root/name).is_symlink()
                     for name in ("STOP", "P1_BOUNDARY_CLAIM")), "parallel_recovery_boundary")
@@ -97,6 +98,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
                 and wall() - at >= 30, "parallel_recovery_heartbeat_mismatch")
 
     def prove():
+        resource_pool.require_claim_inode(path, claim_fd)
         dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
         again, events = permit.check(root, row)
         require(again == marker and permit.absent(again) and events == history
@@ -108,6 +110,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
                 "parallel_recovery_identity_drift")
         if active is not None:
             permit.initial_active(root, row, [active])
+        resource_pool.require_claim_inode(path, claim_fd)
 
     prove()
     prove()
@@ -149,6 +152,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
     resource_pool._create(archive/"lease-outcome.json", {
         "state": "never_acquired" if closed is None else "closed_pre_spawn",
         "closed_lease": closed})
+    resource_pool.require_claim_inode(path, claim_fd)
     os.rename(path, archive/path.name)
     resource_pool._sync(archive)
     resource_pool._sync(path.parent)
@@ -196,9 +200,9 @@ def recover(root, *, ident, claim_sha, storage_sha, graphroot,
         active = next((x for x in reversed(events)
                        if x.get("lease") == ident and x.get("state") == "active"), None)
         if row.get("spawn_permit") is not None and (active is None or active.get("cid") is None):
-            with resource_pool.claim_lock(path):
+            with resource_pool.claim_lock(path) as claim_fd:
                 return _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
-                                          pinned, snapshot=snapshot, probe=probe,
+                                          pinned, claim_fd=claim_fd, snapshot=snapshot, probe=probe,
                                           namespace=namespace, wall=wall)
         require(active is not None and current is not None and active.get("mode") == "pilot"
                 and lease._owner_of(active) == lease._owner_of(current) == row["lease_owner"],

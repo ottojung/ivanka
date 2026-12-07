@@ -59,6 +59,19 @@ def locked(path, shared=False, blocking=True):
         os.close(fd)
 
 
+def require_claim_inode(path, fd):
+    """A locked descriptor must still name the authoritative claim inode."""
+    if fd is None:
+        raise GuardExceeded("parallel_claim_identity_lost")
+    try:
+        info, named = os.fstat(fd), Path(path).lstat()
+    except OSError as exc:
+        raise GuardExceeded("parallel_claim_identity_lost") from exc
+    if (not stat.S_ISREG(info.st_mode) or not stat.S_ISREG(named.st_mode)
+            or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
+        raise GuardExceeded("parallel_claim_identity_lost")
+
+
 @contextmanager
 def claim_lock(path):
     """Lock the existing exact claim inode, never create a missing claim."""
@@ -68,11 +81,8 @@ def claim_lock(path):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise GuardExceeded("parallel_claim_controller_locked") from exc
-        info, named = os.fstat(fd), Path(path).lstat()
-        if (not stat.S_ISREG(info.st_mode)
-                or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
-            raise GuardExceeded("parallel_claim_identity_lost")
-        yield
+        require_claim_inode(path, fd)
+        yield fd
     finally:
         os.close(fd)
 
@@ -225,6 +235,7 @@ class Slot:
         self.record = None
         self.barrier = None
         self.claim_guard = None
+        self.claim_fd = None
         if type(spawn_permit) is not bool:
             raise ValueError("explicit spawn permit protocol required")
         self.spawn_permit = spawn_permit
@@ -260,13 +271,14 @@ class Slot:
                 _create(self.target, self.record)
                 if self.spawn_permit:
                     guard = claim_lock(self.target)
-                    guard.__enter__()
+                    self.claim_fd = guard.__enter__()
                     self.claim_guard = guard
             return self
         except BaseException:
             if self.claim_guard is not None:
                 self.claim_guard.__exit__(None, None, None)
                 self.claim_guard = None
+                self.claim_fd = None
             self.barrier.__exit__(None, None, None)
             raise
 
@@ -275,18 +287,25 @@ class Slot:
         if not self.spawn_permit or self.record is None or self.claim_guard is None:
             raise GuardExceeded("parallel_spawn_authority_unavailable")
         with locked(self.root / ".resource-pool.lock"):
+            require_claim_inode(self.target, self.claim_fd)
             if self.target.is_symlink() or not self.target.is_file():
                 raise GuardExceeded("parallel_claim_identity_lost")
             raw = self.target.read_bytes()
             if json.loads(raw) != self.record or heartbeat.identity(
                     os.getpid(), self.snapshot()) != self.record["controller"]:
                 raise GuardExceeded("parallel_claim_identity_lost")
-            return parallel_spawn_permit.authorize(
+            marker = parallel_spawn_permit.authorize(
                 self.root, self.record, hashlib.sha256(raw).hexdigest())
+            # An authority record may survive a failed recheck, which is
+            # intentionally fail-closed. The caller must not invoke spawn.
+            require_claim_inode(self.target, self.claim_fd)
+            return marker
 
     def __exit__(self, *_exc):
         try:
             with locked(self.root / ".resource-pool.lock"):
+                if self.spawn_permit:
+                    require_claim_inode(self.target, self.claim_fd)
                 if self.target.is_symlink() or json.loads(self.target.read_bytes()) != self.record:
                     raise GuardExceeded("parallel_claim_identity_lost")
                 event = lease.latest(lease.events(self.root)).get(self.ident)
@@ -304,11 +323,14 @@ class Slot:
                 # A lease which was never acquired cannot have spawned under
                 # the required guard contract. Otherwise only exact closure
                 # permits retirement of its own resource claim.
+                if self.spawn_permit:
+                    require_claim_inode(self.target, self.claim_fd)
                 self.target.unlink()
                 _sync(self.target.parent)
         finally:
             if self.claim_guard is not None:
                 self.claim_guard.__exit__(None, None, None)
                 self.claim_guard = None
+                self.claim_fd = None
             self.barrier.__exit__(None, None, None)
         return False

@@ -99,6 +99,64 @@ class PermitRecoveryTests(unittest.TestCase):
         self.table[102] = {"starttime": 201, "pid_ns": 301}
         return path
 
+    def replace_claim_inode(self):
+        raw = self.claim.read_bytes()
+        prior = self.root/"original-claim.json"
+        self.claim.rename(prior)
+        self.claim.write_bytes(raw)
+        self.assertNotEqual(prior.stat().st_ino, self.claim.stat().st_ino)
+
+    def test_byte_identical_replacement_cannot_authorize(self):
+        self.acquire()
+        self.replace_claim_inode()
+        with self.assertRaisesRegex(GuardExceeded, "parallel_claim_identity_lost"):
+            self.authorize()
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(any(r.get("event") == "parallel_spawn_authorized"
+                             for r in lease.events(self.root)))
+        self.assertTrue(self.claim.exists())
+
+    def test_inode_replaced_during_authorization_keeps_durable_refusal(self):
+        self.acquire()
+        authorize = permit.authorize
+
+        def replaced(*args):
+            result = authorize(*args)
+            self.replace_claim_inode()
+            return result
+
+        with patch.object(permit, "authorize", side_effect=replaced):
+            with self.assertRaisesRegex(GuardExceeded, "parallel_claim_identity_lost"):
+                self.authorize()
+        self.assertTrue(self.marker.is_file())
+        self.assertTrue(self.claim.exists())
+        self.assertTrue(any(r.get("event") == "parallel_spawn_authorized"
+                            for r in lease.events(self.root)))
+
+    def test_byte_identical_replacement_cannot_retire_at_exit(self):
+        self.replace_claim_inode()
+        try:
+            with self.assertRaisesRegex(GuardExceeded, "parallel_claim_identity_lost"):
+                self.slot.__exit__(None, None, None)
+        finally:
+            self.crashed = True
+        self.assertTrue(self.claim.is_file())
+        self.assertIsNone(self.slot.claim_fd)
+
+    def test_recovery_refuses_inode_replacement_during_proof(self):
+        self.acquire()
+        before = lease.events(self.root)
+
+        def replaced_snapshot():
+            self.replace_claim_inode()
+            return {}
+
+        with self.assertRaisesRegex(GuardExceeded, "parallel_claim_identity_lost"):
+            self.recover(snapshot=replaced_snapshot)
+        self.assertTrue(self.claim.is_file())
+        self.assertEqual(lease.events(self.root), before)
+        self.assertFalse((self.root/"state"/"parallel-claim-recovery").exists())
+
     def test_missing_compatible_watchdog_refuses(self):
         self.acquire()
         self.capability.side_effect = GuardExceeded("parallel_spawn_authority_unavailable")

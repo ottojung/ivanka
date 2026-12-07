@@ -9,6 +9,9 @@ from dataclasses import replace
 from benchmarks.read_metrics_oracle import (Config, evaluate, rc, fragment_count, pair_nll,
                                             seeded_pair_stats, nonredundant_run, bounded_fasta,
                                             original_pair_sample, trim_adapter, ADAPTERS)
+from benchmarks.read_metrics_stage_policy import (evaluate_stages, production_config,
+                                                  require_production_config,
+                                                  describe_production_likelihood_policy)
 
 
 class ReadMetricsOracleTests(unittest.TestCase):
@@ -212,10 +215,113 @@ class ReadMetricsOracleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 original_pair_sample(a,b,5)
 
+    def test_empty_pairs_status_is_no_reads_not_zero(self):
+        result = evaluate([self.genome], [], self.cfg)
+        self.assertTrue(all(value is None for value in result["values"].values()))
+        self.assertEqual(result["likelihood_status"], "no_reads")
+        self.assertEqual(result["seeded_likelihood_status"], "no_reads")
+        self.assertEqual(result["counts"]["pairs"], 0)
+
     def test_pair_geometry_rejects_improper_inserts(self):
         cfg = replace(self.cfg, insert_min=60,insert_max=60)
         s = self.score([self.genome], [self.pairs[10]], cfg)
         self.assertEqual(s["exact_paired_read_consistency"],0)
+
+    def test_unmapped_foreign_reads_use_full_denominators(self):
+        genome = "ACGT"*15
+        foreign = "A"*60
+        cfg = replace(self.cfg, k=7, min_pairs=1,
+                      insert_min=16, insert_max=16)
+        genome_pairs = [((genome[i:i+10], "I"*10),
+                         (rc(genome[i+6:i+16]), "I"*10))
+                        for i in range(len(genome)-15)]
+        foreign_pairs = [((foreign[i:i+10], "I"*10),
+                          (rc(foreign[i+6:i+16]), "I"*10))
+                         for i in range(len(foreign)-15)]
+        foreign_only = evaluate([genome], foreign_pairs, cfg)
+        values = foreign_only["values"]
+        self.assertEqual(values["read_kmer_recall"], 0)
+        self.assertEqual(values["read_kmer_precision"], 0)
+        self.assertEqual(values["read_supported_continuity_nt"], 0)
+        self.assertEqual(values["exact_paired_read_consistency"], 0)
+        self.assertIsNotNone(values["oracle_mean_pair_nll"])
+        mixed = genome_pairs + foreign_pairs
+        combined = evaluate([genome], mixed, cfg)
+        combined_values = combined["values"]
+        self.assertGreater(combined_values["read_kmer_recall"], 0)
+        self.assertLess(combined_values["read_kmer_recall"], 1)
+        self.assertLess(combined_values["exact_paired_read_consistency"], 1)
+        self.assertGreater(combined_values["exact_paired_read_consistency"], 0)
+        self.assertEqual(combined["counts"]["pairs"], len(mixed))
+
+    def test_stage_reporting_shares_pairs_and_separates_native_final(self):
+        native = [self.genome[:35], self.genome[25:]]
+        final = [self.genome]
+        stages = evaluate_stages({"native": native, "covered": final,
+                                  "uncovered": final}, self.pairs, self.cfg)
+        self.assertEqual(set(stages), {"native", "covered", "uncovered"})
+        counts = {name: report["counts"]["pairs"] for name, report in stages.items()}
+        self.assertEqual(set(counts.values()), {len(self.pairs)})
+        self.assertLess(stages["native"]["values"]["read_supported_continuity_nt"],
+                        stages["covered"]["values"]["read_supported_continuity_nt"])
+        self.assertLess(stages["native"]["values"]["exact_paired_read_consistency"], 1)
+        self.assertEqual(stages["covered"]["values"],
+                         evaluate(final, self.pairs, self.cfg)["values"])
+        empty = evaluate_stages({"native": [], "covered": final}, self.pairs, self.cfg)
+        self.assertEqual(empty["native"]["values"]["read_kmer_recall"], 0)
+        self.assertEqual(empty["native"]["values"]["read_supported_continuity_nt"], 0)
+        nor = evaluate_stages({"native": final, "covered": final}, [], self.cfg)
+        self.assertTrue(all(value is None for value in nor["native"]["values"].values()))
+        self.assertTrue(all(value is None for value in nor["covered"]["values"].values()))
+        with self.assertRaises(ValueError):
+            evaluate_stages({}, self.pairs, self.cfg)
+
+    def test_production_likelihood_policy_pins_duplicates_and_noise(self):
+        cfg = production_config()
+        self.assertEqual(cfg, Config())
+        require_production_config(cfg)
+        with self.assertRaises(ValueError):
+            require_production_config(replace(self.cfg, noise=0.02))
+        policy = describe_production_likelihood_policy()
+        self.assertEqual(policy["schema"], "read-metrics-production-v1")
+        self.assertIn("UPPER BOUND", policy["approximations"])
+        self.assertIn("collapsed", policy["generative_model"])
+        self.assertIn("1%", policy["generative_model"])
+        self.assertEqual(policy["metrics"]["seeded_mean_pair_nll_upper_bound"]["unit"],
+                         "nats / pair")
+        self.assertEqual(policy["metrics"]["seeded_mean_pair_nll_upper_bound"]["direction"],
+                         "lower")
+        full = evaluate([self.genome], self.pairs, self.cfg)
+        dup = evaluate([self.genome, self.genome, rc(self.genome)], self.pairs, self.cfg)
+        self.assertEqual(full["values"], dup["values"])
+        foreign = [(("A" * 10, "I" * 10), (rc("A" * 10), "I" * 10))]
+        s = evaluate(["ACGT" * 15], foreign, self.cfg)["values"]
+        self.assertEqual(s["read_kmer_recall"], 0)
+        self.assertTrue(s["oracle_mean_pair_nll"] > 0 and s["seeded_mean_pair_nll_upper_bound"] > 0)
+        seeded = full["values"]["seeded_mean_pair_nll_upper_bound"]
+        exact = full["values"]["oracle_mean_pair_nll"]
+        self.assertGreaterEqual(seeded + 1e-12, exact)
+
+    def test_internal_repeat_collapse_avoids_double_count(self):
+        repeat = "ACGT"*15
+        collapsed = "ACGT"*6
+        cfg = replace(self.cfg, k=7, min_pairs=1,
+                      insert_min=16, insert_max=16)
+        pairs = [((repeat[i:i+10], "I"*10),
+                  (rc(repeat[i+6:i+16]), "I"*10))
+                 for i in range(len(repeat)-15)]
+        full = evaluate([repeat], pairs, cfg)
+        slim = evaluate([collapsed], pairs, cfg)
+        self.assertEqual(slim["values"]["read_kmer_recall"], 1)
+        self.assertEqual(slim["values"]["read_kmer_precision"], 1)
+        self.assertEqual(full["values"]["read_kmer_recall"], 1)
+        self.assertEqual(full["values"]["read_kmer_precision"], 1)
+        self.assertEqual(slim["values"]["read_supported_continuity_nt"],
+                         full["values"]["read_supported_continuity_nt"])
+        self.assertEqual(slim["values"]["exact_paired_read_consistency"],
+                         full["values"]["exact_paired_read_consistency"])
+        padded = evaluate([repeat, repeat, rc(repeat)], pairs, cfg)
+        self.assertEqual(padded["values"], full["values"])
 
 
 if __name__ == "__main__":

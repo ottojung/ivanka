@@ -49,9 +49,13 @@ distinct sequence are considered.
 
 Read support counts **distinct original molecules**, not read records:
 exact duplicate trimmed pairs (both mates, qualities included) contribute
-once. A pair whose mates are not both ACGT (for example containing `N`)
-stays in the denominator and is counted as `ambiguous_pair_bases`; it is
-never silently dropped.
+once. This is exact trimmed-record identity, not biological molecule
+inference: two records of one molecule with different quality strings count
+twice, and two independent molecules with identical reads and qualities
+count once. `pairs` and `adapter_trimmed_mates` are record counts; the other
+counts are per distinct molecule. A pair whose mates are not both ACGT (for
+example containing `N`) stays in the denominator and is counted as
+`ambiguous_pair_bases`; it is never silently dropped.
 
 A **joint placement** is a pair of positions on the same oriented sequence
 such that:
@@ -66,9 +70,10 @@ such that:
 All placements are enumerated; no best mapping is chosen. Every physical
 fragment has exactly one strand representation with the left mate forward,
 so counting left-forward placements over both strands counts every mapping
-once. Multiplicity is counted exactly up to 9 and then reported in the
-`placements_9_plus` bucket, which is explicitly a lower bound rather than a
-fabricated exact total.
+once. The fragment length must also be at least the longer mate, as in v1's
+overlap arithmetic. Multiplicity is counted exactly for 1-8 placements and
+then reported in the `placements_9_plus` bucket, which is explicitly a lower
+bound rather than a fabricated exact total.
 
 Per-pair classes are mutually exclusive and assigned in this order:
 
@@ -80,7 +85,7 @@ Per-pair classes are mutually exclusive and assigned in this order:
 | `one_mate_pairs` | exactly one mate occurs somewhere |
 | `different_sequence_pairs` | both mates occur but never on a common sequence |
 | `same_strand_only_pairs` | both mates share a sequence only in the same orientation |
-| `insert_incompatible_pairs` | an inward-relative pair exists but no insert length is allowed |
+| `insert_incompatible_pairs` | the mates share a sequence but no insert-compatible inward placement exists (including an opposite-strand pair pointing outward) |
 
 Values, per covered and uncovered final stage:
 
@@ -149,6 +154,12 @@ refuses rather than truncating.
 * Multiplicity above 8 is bucketed, not counted exactly.
 * The bottom-k sample is deterministic but finite; differences between arms
   inherit sampling variance.
+* The occurrence-scan budget bounds assembly length times sampled pairs (about
+  16.7 kb of distinct assembly at 1,000 pairs); larger inputs are refused, not
+  truncated.
+* A pair whose mates occur only on opposite strands pointing outward is
+  classified `insert_incompatible` and still counts as mate-concordant; the
+  concordance fraction describes co-occurrence, not a valid fragment.
 * This metric alone must never establish assembly correctness or
   qualification.
 

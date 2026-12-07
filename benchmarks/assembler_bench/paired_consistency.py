@@ -25,7 +25,7 @@ SCHEMA = "ivanka.final-consensus-paired-consistency-proof.v1"
 POLICY = evaluator.POLICY
 SCIENCE = {**old_policy.SCIENCE,
            "benchmarks.read_metrics_paired_consistency":
-           "ee1d6d6d78bc2dd4dd406d930ba43efb0c0c4c75404edc4ea372b40101e19f7f"}
+           "1f92e79ea35a32d05e7698d67adbb189b32080576fdda54b02bbf8b7bb23a2e2"}
 
 
 def require(condition, message):

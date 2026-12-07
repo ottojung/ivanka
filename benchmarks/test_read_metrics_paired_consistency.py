@@ -1,6 +1,7 @@
 """Deterministic fixtures for the paired-consistency v2 evaluator."""
 from copy import deepcopy
 from dataclasses import replace
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -146,6 +147,43 @@ class PairedConsistencyTests(unittest.TestCase):
         r = evaluate([repeat], [read])
         self.assertEqual(r["counts"]["placements_9_plus"], 1)
         self.assertEqual(r["counts"]["ambiguous_pairs"], 1)
+
+    def test_bucket_boundary_eight_versus_nine(self):
+        eight = evaluate([TRUTH * 8], [inward()])
+        self.assertEqual(eight["counts"]["placements_5_8"], 1)
+        self.assertEqual(eight["counts"]["placements_9_plus"], 0)
+        nine = evaluate([TRUTH * 9], [inward()])
+        self.assertEqual(nine["counts"]["placements_5_8"], 0)
+        self.assertEqual(nine["counts"]["placements_9_plus"], 1)
+
+    def test_occurrence_budget_refuses_rather_than_truncating(self):
+        from unittest.mock import patch
+        with patch.object(c, "MAX_OCCURRENCE_CHECKS", 0):
+            with self.assertRaisesRegex(ValueError, "occurrence budget exceeded"):
+                c.evaluate([TRUTH], [inward()], CFG)
+
+    def test_quality_distinct_records_are_distinct_molecules(self):
+        left, right = TRUTH[:20], rc(TRUTH[30:50])
+        r = evaluate([TRUTH], [pair(left, right, "I"), pair(left, right, "J")])
+        self.assertEqual(r["counts"]["distinct_molecules"], 2)
+        self.assertEqual(r["counts"]["duplicate_pairs"], 0)
+
+    def test_adapter_trim_happens_before_molecule_collapse(self):
+        cfg = replace(CFG, adapter_trim_min=12)
+        adapter = "AGATCGGAAGAG"
+        read = pair(TRUTH[:10], TRUTH[10:20])
+        raw = ((TRUTH[:10] + adapter, "I" * (10 + len(adapter))),
+               (TRUTH[10:20] + adapter, "I" * (10 + len(adapter))))
+        r = evaluate([TRUTH], [raw, read], cfg)
+        self.assertEqual(r["counts"]["adapter_trimmed_mates"], 2)
+        self.assertEqual(r["counts"]["distinct_molecules"], 1)
+        self.assertEqual(r["counts"]["duplicate_pairs"], 1)
+
+    def test_report_is_privacy_safe(self):
+        r = evaluate([TRUTH], [inward()])
+        text = json.dumps(r, sort_keys=True)
+        for secret in (TRUTH, "I" * 20, "/tmp", "fastq"):
+            self.assertNotIn(secret, text)
 
     def test_report_validation_rejects_tampering(self):
         r = evaluate([TRUTH], [inward()])

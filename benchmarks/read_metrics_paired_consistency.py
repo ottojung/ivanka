@@ -66,7 +66,11 @@ COUNT_FIELDS = (
 # documented lower bound, never a fabricated exact total.
 MAX_COUNTED_PLACEMENTS = 9
 # Occurrence scans are charged against this budget; exhaustion refuses the
-# evaluation instead of truncating or guessing.
+# evaluation instead of truncating or guessing.  Three scans per oriented
+# sequence per pair bound assembly length x sampled pairs at roughly
+# 16.7 million; at the default 1,000-pair sample that is about 16.7 kb of
+# distinct assembly sequence.  HIV-sized consensus sets fit; larger ones are
+# refused explicitly rather than silently truncated.
 MAX_OCCURRENCE_CHECKS = 100_000_000
 
 
@@ -260,7 +264,11 @@ def validate(report):
                 or set(sampling) != {"method", "original_pair_count"}
                 or sampling["method"] != "bottom-k"
                 or type(sampling["original_pair_count"]) is not int
-                or sampling["original_pair_count"] < 0):
+                or sampling["original_pair_count"] < 0
+                or (report["counts"].get("pairs") != min(config.max_pairs,
+                                                         sampling["original_pair_count"])
+                    if isinstance(report.get("counts"), dict)
+                    and type(report["counts"].get("pairs")) is int else True)):
             raise ValueError("invalid paired consistency sampling record")
     counts, values = report["counts"], report["values"]
     if not all(type(counts[key]) is int and counts[key] >= 0 for key in COUNT_FIELDS):

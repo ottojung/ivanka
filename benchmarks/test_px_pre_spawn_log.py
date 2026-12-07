@@ -18,7 +18,8 @@ class PXPreSpawnLogTests(unittest.TestCase):
                 argv = ["podman", "run", "image"]
                 original_open = Path.open
 
-                def open_path(path, mode="r", *args, **kwargs):
+                def open_path(path, mode="r", *args, failure=failure,
+                              original_open=original_open, **kwargs):
                     if mode == "xb" and path.suffix == ".log":
                         raise OSError(failure, os.strerror(failure))
                     return original_open(path, mode, *args, **kwargs)

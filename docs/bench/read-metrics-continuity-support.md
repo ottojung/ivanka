@@ -77,14 +77,21 @@ into contiguous blocks. This means:
 
 | Value | Unit | Direction | Definition | Denominator |
 |---|---|---|---|---|
-| `nonredundant_supported_nt` | nt | higher | `novel_kmers + (k-1) * novel_blocks` over credited runs | none (total) |
+| `nonredundant_supported_nt` | nt | higher | union of assembly bases covered by credited novel k-mers, merged across adjacent or overlapping blocks | none (total) |
 | `longest_supported_segment_nt` | nt | higher | longest supported run span | none (maximum) |
 | `assembly_supported_fraction` | fraction | higher | distinct assembly k-mers in any supported run / distinct assembly k-mers | distinct assembly k-mers |
 | `read_word_covered_fraction` | fraction | higher | reliable read k-mers in any supported run / reliable read k-mers | distinct reliable read k-mers |
 
+The total is a base union per distinct assembly sequence, not a sum of
+segment spans: two runs of the same sequence that meet at an unsupported join
+share `k-1` bases, and those bases are counted once. Different sequences are
+never merged, so a genuine variant is still credited for its distinguishing
+k-mers exactly as before.
+
 The counts additionally expose `runs`, `distinct_segments`,
 `credited_segments`, `variant_segments` (credited segments that partially
 overlapped an earlier one), `credited_novel_kmers`, `credited_novel_blocks`,
+`credited_supported_bases` (the merged union),
 `supported_assembly_kmers`, `covered_reliable_read_kmers`,
 `longest_supported_segment_nt`, `unsupported_joins` and `repeat_breaks`.
 `longest_supported_segment_nt` is deliberately reported together with the
@@ -94,11 +101,12 @@ total and the two coverage fractions, never as the only number.
 
 Missing is never zero:
 
-* No sampled pairs: `status = no_reads`, every value is `null`, all counts are
-  zero.
+* No sampled pairs: `status = no_reads`, every value is `null`, the read-side
+  counts are zero (assembly-side counts may still be nonzero).
 * Sampled pairs but no usable read k-mer (every window ambiguous, low quality
-  or shorter than `k`): every value is `null`. No usable read evidence is
-  missing, not proof that the assembly is unsupported.
+  or shorter than `k`): `status = no_usable_reads` and every value is `null`.
+  No usable read evidence is missing, not proof that the assembly is
+  unsupported.
 * Usable read words but none reaching `T`: the supported totals are `0` by
   definition of the threshold, `assembly_supported_fraction` is `0` for a
   nonempty assembly, and `read_word_covered_fraction` is `null` (there is no
@@ -108,10 +116,11 @@ Missing is never zero:
   `read_word_covered_fraction` is `0` when reliable words exist.
 * Absent assembly artifact: the caller fails closed (`FileNotFoundError` from
   the bounded FASTA reader); it is not an empty assembly.
-* Ambiguous assembly windows: excluded from the walk, counted in
-  `assembly_ambiguous_windows`.
-* Read windows containing `N` or a base below the Phred threshold: excluded,
-  counted in `read_rejected_windows`. Other IUPAC ambiguity codes in reads are
+* Ambiguous assembly windows: excluded from the k-mer walk and counted in
+  `assembly_ambiguous_windows`; they are not part of the distinct assembly
+  k-mer denominator.
+* Read k-mer windows containing `N` or a base below the Phred threshold:
+  excluded, counted in `read_rejected_windows` (links are not counted there). Other IUPAC ambiguity codes in reads are
   rejected as invalid input, exactly as by the frozen v1 parser.
 
 ## Provenance, versioning and configuration

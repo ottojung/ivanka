@@ -1,6 +1,7 @@
 """Deterministic fixtures for the continuity-support v2 evaluator."""
 from copy import deepcopy
 from dataclasses import replace
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -70,7 +71,10 @@ class ContinuitySupportTests(unittest.TestCase):
         self.assertEqual(r["counts"]["runs"], 2)
         self.assertEqual(r["counts"]["credited_segments"], 2)
         self.assertEqual(r["values"]["longest_supported_segment_nt"], 3)
-        self.assertEqual(r["values"]["nonredundant_supported_nt"], 6)
+        # The two runs share k-1 bases at the false join; the union is the
+        # 4-nt assembly, never the 6-nt sum of both spans.
+        self.assertEqual(r["values"]["nonredundant_supported_nt"], 4)
+        self.assertLessEqual(r["values"]["nonredundant_supported_nt"], 4)
 
     def test_fragments_are_distinct_segments(self):
         first, second = self.TRUTH[:10], self.TRUTH[10:]
@@ -102,8 +106,8 @@ class ContinuitySupportTests(unittest.TestCase):
         self.assertEqual(both["counts"]["credited_segments"], 2)
         self.assertEqual(both["counts"]["variant_segments"], 1)
         self.assertEqual(both["counts"]["credited_novel_blocks"], 2)
-        # The shared backbone is credited once; only the variant-specific
-        # k-mers are added on top of one full span.
+        # The shared backbone is credited once; the variant contributes only
+        # its distinguishing k-mers, on its own distinct sequence.
         self.assertEqual(both["values"]["nonredundant_supported_nt"],
                          len(self.TRUTH) + 2 * CFG.k - 1)
 
@@ -152,7 +156,7 @@ class ContinuitySupportTests(unittest.TestCase):
     def test_no_usable_read_window_is_missing(self):
         short = [(("AC", "II"), ("GT", "II"))]
         r = evaluate([self.TRUTH], short)
-        self.assertEqual(r["status"], "measured")
+        self.assertEqual(r["status"], "no_usable_reads")
         self.assertEqual(r["counts"]["observed_read_kmers"], 0)
         self.assertTrue(all(value is None for value in r["values"].values()))
 
@@ -163,6 +167,43 @@ class ContinuitySupportTests(unittest.TestCase):
         self.assertEqual(r["counts"]["duplicate_pairs"], 2)
         self.assertEqual(r["counts"]["reliable_read_kmers"], 0)
 
+    def test_mid_assembly_junction_is_off_by_one_correct(self):
+        # Every k-mer is reliable and every link except the middle one is
+        # supported; exactly one unsupported join is reported at that index.
+        cfg = replace(CFG, k=3)
+        reads = molecules("AAA", 3) + molecules("AAG", 3)
+        r = evaluate(["AAAG"], reads, cfg)
+        self.assertEqual(r["counts"]["unsupported_joins"], 1)
+        self.assertEqual(r["counts"]["runs"], 2)
+
+    def test_adapter_trim_happens_before_molecule_collapse(self):
+        cfg = replace(CFG, adapter_trim_min=12)
+        adapter = "AGATCGGAAGAG"
+        raw = ((self.TRUTH[:10] + adapter, "I" * (10 + len(adapter))),
+               (self.TRUTH[10:20] + adapter, "I" * (10 + len(adapter))))
+        read = ((self.TRUTH[:10], "I" * 10), (self.TRUTH[10:20], "I" * 10))
+        r = evaluate([self.TRUTH], [raw, read], cfg)
+        self.assertEqual(r["counts"]["adapter_trimmed_mates"], 2)
+        self.assertEqual(r["counts"]["distinct_molecules"], 1)
+        self.assertEqual(r["counts"]["duplicate_pairs"], 1)
+
+    def test_pair_budget_refuses_rather_than_truncating(self):
+        cfg = replace(CFG, max_pairs=1)
+        with self.assertRaisesRegex(ValueError, "pair budget exceeded"):
+            evaluate([self.TRUTH], molecules(self.TRUTH, 3), cfg)
+
+    def test_sampling_record_must_match_the_sample(self):
+        r = evaluate([self.TRUTH], molecules(self.TRUTH, 3))
+        r["sampling"] = {"method": "bottom-k", "original_pair_count": 4}
+        with self.assertRaises(ValueError):
+            c.validate(r)
+
+    def test_report_is_privacy_safe(self):
+        r = evaluate([self.TRUTH], molecules(self.TRUTH, 3))
+        text = json.dumps(r, sort_keys=True)
+        for secret in (self.TRUTH, "III", "/tmp", "fastq"):
+            self.assertNotIn(secret, text)
+
     def test_sampling_record_and_report_validation(self):
         r = evaluate([self.TRUTH], molecules(self.TRUTH, 3))
         r["sampling"] = {"method": "bottom-k", "original_pair_count": 3}
@@ -171,7 +212,7 @@ class ContinuitySupportTests(unittest.TestCase):
                            ("qualification_claim", True)):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 c.validate({**r, key: value})
-        for change in ({"counts": {**r["counts"], "credited_novel_blocks": 2}},
+        for change in ({"counts": {**r["counts"], "credited_supported_bases": 21}},
                        {"counts": {**r["counts"], "supported_assembly_kmers": 0}},
                        {"values": {**r["values"], "nonredundant_supported_nt": 0}},
                        {"values": {**r["values"], "assembly_supported_fraction": 2}}):

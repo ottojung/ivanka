@@ -57,6 +57,7 @@ COUNTS = (
     "variant_segments",
     "credited_novel_kmers",
     "credited_novel_blocks",
+    "credited_supported_bases",
     "supported_assembly_kmers",
     "covered_reliable_read_kmers",
     "longest_supported_segment_nt",
@@ -99,8 +100,9 @@ def _assembly_sequences(contigs, cfg):
     """Distinct canonical ACGT sequences, exact RC duplicates collapsed once.
 
     Returns the sequences and the number of k-windows containing a non-ACGT
-    base.  Ambiguous windows are excluded from the walk but counted, so an
-    N-rich assembly cannot silently shrink its own coverage denominator.
+    base.  Ambiguous windows are excluded from the k-mer walk and counted, so
+    an N-rich assembly is visible rather than silent; they are not part of the
+    distinct assembly k-mer denominator.
     """
     sequences = set()
     bases = 0
@@ -201,17 +203,38 @@ def _segments(seq, k, reliable, links):
     return segments, unsupported, repeats
 
 
-def _credit(records):
+def _union_length(intervals):
+    """Length of the union of half-open ``(start, end)`` intervals per sequence."""
+    total = 0
+    for spans in intervals.values():
+        spans.sort()
+        start, end = spans[0]
+        for left, right in spans[1:]:
+            if left <= end:
+                end = max(end, right)
+            else:
+                total += end - start
+                start, end = left, right
+        total += end - start
+    return total
+
+
+def _credit(records, k):
     """Greedy longest-first nonredundant credit over distinct segments.
 
     Returns the number of credited segments, variant segments (partially
-    overlapping an already credited one), novel k-mers and the number of
-    contiguous novel blocks.  A duplicate or contained segment contributes
-    nothing; a genuine variant contributes exactly its distinguishing block.
+    overlapping an already credited one), novel k-mers, contiguous novel
+    blocks and the union of assembly bases covered by credited novel k-mers.
+    A duplicate or contained segment contributes nothing; a genuine variant
+    contributes exactly its distinguishing k-mers.  Base spans from adjacent
+    or overlapping blocks are merged before counting, so a false join cannot
+    add phantom length that the assembly does not contain.
     """
     credited = set()
     segments = variants = novel_kmers = blocks = 0
-    for _, (_, words) in sorted(records.items(), key=lambda item: (-item[1][0], item[0])):
+    intervals = {}
+    for _, (_, words, seq, start) in sorted(
+            records.items(), key=lambda item: (-item[1][0], item[0])):
         flags = [word not in credited for word in words]
         count = sum(flags)
         if not count:
@@ -222,7 +245,10 @@ def _credit(records):
         novel_kmers += count
         blocks += sum(1 for i, flag in enumerate(flags)
                       if flag and (i == 0 or not flags[i - 1]))
-    return segments, variants, novel_kmers, blocks
+        intervals.setdefault(seq, []).extend(
+            (start + index, start + index + k)
+            for index, flag in enumerate(flags) if flag)
+    return segments, variants, novel_kmers, blocks, _union_length(intervals)
 
 
 def evaluate(contigs, pairs, cfg=Config()):
@@ -252,16 +278,16 @@ def evaluate(contigs, pairs, cfg=Config()):
         runs += len(segments)
         for start, end, words in segments:
             identity = canonical(seq[start:end + cfg.k])
-            records.setdefault(identity, (end - start + cfg.k, words))
+            records.setdefault(identity, (end - start + cfg.k, words, seq, start))
             supported.update(words)
-    credited, variants, novel_kmers, blocks = _credit(records)
-    longest = max((span for span, _ in records.values()), default=0)
+    credited, variants, novel_kmers, blocks, supported_nt = _credit(records, cfg.k)
+    longest = max((span for span, *_ in records.values()), default=0)
     covered = len(reliable & supported)
     available = bool(observed)
     values = dict.fromkeys(VALUES)
     if available:
         values = {
-            "nonredundant_supported_nt": novel_kmers + (cfg.k - 1) * blocks,
+            "nonredundant_supported_nt": supported_nt,
             "longest_supported_segment_nt": longest,
             "assembly_supported_fraction": (len(supported) / len(assembly_words)
                                             if assembly_words else None),
@@ -272,7 +298,8 @@ def evaluate(contigs, pairs, cfg=Config()):
         "policy": POLICY,
         "qualification_claim": False,
         "config": asdict(cfg),
-        "status": "measured" if n else "no_reads",
+        "status": ("no_reads" if not n else "measured" if available
+                   else "no_usable_reads"),
         "counts": {
             "pairs": n,
             "distinct_molecules": molecules,
@@ -290,6 +317,7 @@ def evaluate(contigs, pairs, cfg=Config()):
             "variant_segments": variants,
             "credited_novel_kmers": novel_kmers,
             "credited_novel_blocks": blocks,
+            "credited_supported_bases": supported_nt,
             "supported_assembly_kmers": len(supported),
             "covered_reliable_read_kmers": covered,
             "longest_supported_segment_nt": longest,
@@ -319,7 +347,9 @@ def validate(report):
         config = Config(**report["config"])
     except (TypeError, ValueError) as error:
         raise ValueError("invalid continuity support configuration") from error
-    if report["config"] != asdict(config):
+    if (report["config"] != asdict(config)
+            or any(type(report["config"][name]) is not type(value)
+                   for name, value in asdict(Config()).items())):
         raise ValueError("continuity support configuration is not canonical")
     if "sampling" in report:
         sampling = report["sampling"]
@@ -327,7 +357,11 @@ def validate(report):
                 or set(sampling) != {"method", "original_pair_count"}
                 or sampling["method"] != "bottom-k"
                 or type(sampling["original_pair_count"]) is not int
-                or sampling["original_pair_count"] < 0):
+                or sampling["original_pair_count"] < 0
+                or (report["counts"].get("pairs") != min(config.max_pairs,
+                                                         sampling["original_pair_count"])
+                    if isinstance(report.get("counts"), dict)
+                    and type(report["counts"].get("pairs")) is int else True)):
             raise ValueError("invalid continuity support sampling record")
     counts, values = report["counts"], report["values"]
     if not all(type(counts[key]) is int and counts[key] >= 0 for key in COUNTS):
@@ -343,25 +377,31 @@ def validate(report):
             or not counts["credited_segments"] <= counts["credited_novel_kmers"]
             or not counts["credited_segments"] <= counts["credited_novel_blocks"]
             or counts["credited_novel_blocks"] > counts["credited_novel_kmers"]
-            or counts["credited_novel_kmers"] > counts["supported_assembly_kmers"]):
+            or counts["credited_novel_kmers"] > counts["supported_assembly_kmers"]
+            or not (counts["credited_novel_kmers"] <= counts["credited_supported_bases"]
+                    <= counts["credited_novel_kmers"]
+                    + (k - 1) * counts["credited_novel_blocks"])):
         raise ValueError("continuity support count identity differs")
     if counts["runs"] == 0:
         if (counts["longest_supported_segment_nt"] or counts["distinct_segments"]
                 or counts["credited_segments"] or counts["variant_segments"]
                 or counts["credited_novel_kmers"] or counts["credited_novel_blocks"]
+                or counts["credited_supported_bases"]
                 or counts["supported_assembly_kmers"]
                 or counts["covered_reliable_read_kmers"]):
             raise ValueError("empty continuity segment set has nonzero credit")
-    elif counts["longest_supported_segment_nt"] < k:
-        raise ValueError("continuity segment shorter than one k-mer")
-    if report["status"] != ("measured" if n else "no_reads"):
+    elif (counts["longest_supported_segment_nt"] < k
+          or counts["longest_supported_segment_nt"] > counts["credited_supported_bases"]):
+        raise ValueError("continuity segment length differs from credited bases")
+    observed = counts["observed_read_kmers"]
+    if report["status"] != ("no_reads" if not n else "measured" if observed
+                            else "no_usable_reads"):
         raise ValueError("continuity support status differs from denominator")
     available = counts["observed_read_kmers"] > 0
     expected = dict.fromkeys(VALUES)
     if available:
         expected = {
-            "nonredundant_supported_nt": (counts["credited_novel_kmers"]
-                                          + (k - 1) * counts["credited_novel_blocks"]),
+            "nonredundant_supported_nt": counts["credited_supported_bases"],
             "longest_supported_segment_nt": counts["longest_supported_segment_nt"],
             "assembly_supported_fraction": (
                 counts["supported_assembly_kmers"] / counts["assembly_kmers"]

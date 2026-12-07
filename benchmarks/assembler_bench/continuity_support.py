@@ -25,7 +25,7 @@ SCHEMA = "ivanka.final-consensus-continuity-support-proof.v1"
 POLICY = evaluator.POLICY
 SCIENCE = {**old_policy.SCIENCE,
            "benchmarks.read_metrics_continuity":
-           "5369a1d041c52332495e438303c3c5a4fdd1ccf4911cf96f3f83a917fb947328"}
+           "c4d3ba335db9d83767f3c8b53214227a0a4176bd16504fa8e452320951e89ce6"}
 
 
 def require(condition, message):

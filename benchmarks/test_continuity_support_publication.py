@@ -20,6 +20,7 @@ COUNTS = {
     "assembly_ambiguous_windows": 0, "read_rejected_windows": 0, "runs": 1,
     "distinct_segments": 1, "credited_segments": 1, "variant_segments": 0,
     "credited_novel_kmers": 1, "credited_novel_blocks": 1,
+    "credited_supported_bases": 31,
     "supported_assembly_kmers": 3, "covered_reliable_read_kmers": 1,
     "longest_supported_segment_nt": 31, "unsupported_joins": 0,
     "repeat_breaks": 0,
@@ -108,9 +109,9 @@ class ContinuitySupportProofTests(unittest.TestCase):
         self.assertFalse(self.cache.put(b, "covered", p))
         self.assertEqual(self.cache.get(base(), "covered"), p)
         changed = proof(b, counts={**COUNTS, "credited_novel_kmers": 2,
-                                   "credited_novel_blocks": 2,
+                                   "credited_supported_bases": 32,
                                    "longest_supported_segment_nt": 32},
-                        values={**VALUES, "nonredundant_supported_nt": 62,
+                        values={**VALUES, "nonredundant_supported_nt": 32,
                                 "longest_supported_segment_nt": 32})
         with self.assertRaisesRegex(ValueError, "immutable"):
             self.cache.put(b, "covered", changed)

@@ -10,8 +10,9 @@ METRICS = (
      "segments and shared backbone count once. A genuine variant is credited "
      "for its distinguishing k-mers only. Exact-duplicate read pairs count as "
      "one sequenced molecule.",
-     "Sum over credited segments of novel k-mers plus 30 nt per contiguous "
-     "novel block; unavailable with no sampled pairs or no usable read k-mer."),
+     "Union of assembly bases covered by credited novel 31-mers, merged across "
+     "adjacent or overlapping blocks so a false join adds no phantom length; "
+     "unavailable with no sampled pairs or no usable read k-mer."),
     ("longest_supported_segment_nt", "longest supported segment", "nt", "higher",
      "Length of the longest maximal duplicate-free supported segment in the "
      "assembly. A repeat breaks the segment rather than padding it, and an "

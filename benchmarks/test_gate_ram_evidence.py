@@ -1,7 +1,10 @@
 """Provenance-bound RAM join between process-tree receipts and gate rows."""
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
-from benchmarks.assembler_bench.resource_peak import peak_mib
+from benchmarks.assembler_bench.resource_peak import SCHEMA, load, peak_mib
 from benchmarks.expanded.gate_metrics import (
     RAM_ORIGIN,
     complete_ram,
@@ -41,6 +44,12 @@ def resources(names, peak=400000000):
     for name in ["ivanka-bench-synth-x-ivanka", *names.values()]:
         merged.update(receipt(name, peak))
     return merged
+
+
+def attached(peak=1000):
+    names = {tool: f"ivanka-bench-synth-x-{tool}" for tool in TOOLS}
+    results = attach_resources([row(names)], resources(names, peak))[0]["results"]
+    return {"ivanka": results["ivanka"], **{tool: results[tool] for tool in TOOLS}}
 
 
 class GateRamEvidenceTests(unittest.TestCase):
@@ -92,6 +101,30 @@ class GateRamEvidenceTests(unittest.TestCase):
         self.assertFalse(complete_ram(candidate, short, TOOLS))
         self.assertEqual(ram_bounds("case-s000", candidate, short, TOOLS), [])
 
+    def test_efficiency_boundary_is_exact_70_percent(self):
+        arms = attached()
+        rivals = {tool: arms[tool] for tool in TOOLS}
+        # A 2000-byte worst rival keeps the 105% bound clear of this boundary.
+        rivals["abyss"] = dict(rivals["abyss"], peak_sampled_rss_bytes=2000)
+        at_bound = dict(arms["ivanka"], peak_sampled_rss_bytes=1428,
+                        ram_origin=RAM_ORIGIN)
+        over_bound = dict(arms["ivanka"], peak_sampled_rss_bytes=1429,
+                          ram_origin=RAM_ORIGIN)
+        self.assertEqual(ram_bounds("case-s000", at_bound, rivals, TOOLS), [])
+        self.assertEqual(ram_bounds("case-s000", over_bound, rivals, TOOLS),
+                         ["case-s000:ivanka_below_70pct_best_ram_efficiency"])
+
+    def test_worst_ram_boundary_is_exact_105_percent(self):
+        arms = attached()
+        rivals = {tool: arms[tool] for tool in TOOLS}
+        at_bound = dict(arms["ivanka"], peak_sampled_rss_bytes=1050,
+                        ram_origin=RAM_ORIGIN)
+        over_bound = dict(arms["ivanka"], peak_sampled_rss_bytes=1051,
+                          ram_origin=RAM_ORIGIN)
+        self.assertEqual(ram_bounds("case-s000", at_bound, rivals, TOOLS), [])
+        self.assertEqual(ram_bounds("case-s000", over_bound, rivals, TOOLS),
+                         ["case-s000:ivanka_above_worst_competitor_ram"])
+
     def test_complete_row_enforces_efficiency_and_worst(self):
         names = {tool: f"ivanka-bench-synth-x-{tool}" for tool in TOOLS}
         attached = attach_resources([row(names, peak=1000)], resources(names, peak=1000))[0]["results"]
@@ -107,6 +140,52 @@ class GateRamEvidenceTests(unittest.TestCase):
         light = dict(attached["ivanka"], peak_sampled_rss_bytes=900,
                      ram_origin=RAM_ORIGIN)
         self.assertEqual(ram_bounds("case-s000", light, rivals, TOOLS), [])
+
+
+class ResourcePeakLoadTests(unittest.TestCase):
+    @staticmethod
+    def record(**changes):
+        value = {"schema": SCHEMA, "container_id": "run-1",
+                 "container_name": "ivanka-bench-synth-x-iva",
+                 "samples": 2, "observation_ended": True,
+                 "peak_tree_rss_bytes_sampled": 100}
+        value.update(changes)
+        return value
+
+    @staticmethod
+    def write(root, record, stem="run-1"):
+        (root / f"{stem}.json").write_text(json.dumps(record))
+
+    def test_load_accepts_verified_receipt_and_absent_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.write(Path(tmp), self.record())
+            self.assertEqual(list(load(tmp)), ["ivanka-bench-synth-x-iva"])
+        self.assertEqual(load(None), {})
+
+    def test_load_rejects_unverified_receipts(self):
+        cases = {
+            "schema": self.record(schema="other"),
+            "container id": self.record(container_id="elsewhere"),
+            "name type": self.record(container_name=7),
+            "name prefix": self.record(container_name="other-container"),
+            "samples type": self.record(samples=True),
+            "samples negative": self.record(samples=-1),
+            "peak type": self.record(peak_tree_rss_bytes_sampled=1.5),
+            "peak negative": self.record(peak_tree_rss_bytes_sampled=-1),
+        }
+        for label, record in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                self.write(Path(tmp), record)
+                with self.assertRaises(ValueError):
+                    load(tmp)
+
+    def test_load_rejects_conflicting_duplicate_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, self.record(container_id="run-1"), "run-1")
+            self.write(root, self.record(container_id="run-2"), "run-2")
+            with self.assertRaises(ValueError):
+                load(root)
 
 
 if __name__ == "__main__":

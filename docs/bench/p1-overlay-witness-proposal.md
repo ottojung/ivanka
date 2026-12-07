@@ -40,3 +40,20 @@ four independently replayed passing calibrated cross-virus review candidates.
 The existing 368 original + 66 replacement + 30 outstanding inventory is
 unchanged; approval could reduce its outstanding count to 26. No new run
 was issued.
+
+## Version 2: frozen base identity
+
+The proposal now independently verifies both frozen-seven manifest and
+attestation pins, the frozen roster and MiCall baseline/source. The original
+assembler installed in the frozen image is explicitly distinct from the
+mounted artifact. Every overlay record must use this exact attested base.
+Version 1 proposal bytes remain historical and are not rewritten.
+
+For the four December 6 runs, the retained clean source checkout is
+`0a8c65dc524a2987502948edfec5d48a3b04b9bc`. The Otto-signed promotion
+document at commit `c86b2eaa1edd2f54428924424e30d54115a28b24`
+explicitly binds the exact native and sealed artifact digests; both
+retained binaries independently match those digests. The retained build
+log also exists. This is a retrospective provenance readback of signed
+historical evidence, not a newly issued contemporaneous build receipt.
+Selection/adoption integration remains separate.

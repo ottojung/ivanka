@@ -140,18 +140,37 @@ class ProposalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.registered_plans(root, request_pin)
 
+    def test_frozen_base_preserves_original_assembler_identity(self):
+        roster = {t: "3"*64 for t in p.frozen.ROSTER}
+        row = {"image_sha256":"3"*64, "baseline_commit":p.frozen.BASELINE,
+               "source_commit":"4"*40, "assembler_sha256":"5"*64}
+        doc = {"baseline_commit":p.frozen.BASELINE,
+               "images":{t:row.copy() for t in roster}}
+        with patch.object(p.v,"pinned",side_effect=[roster,doc]):
+            base = p.frozen_base()
+        self.assertEqual(base["image_sha256"], "3"*64)
+        self.assertEqual(base["installed_assembler_sha256_before_overlay"], "5"*64)
+        self.assertEqual(base["micall_source_commit"], "4"*40)
+        doc["images"]["ivanka"]["image_sha256"] = "8"*64
+        with patch.object(p.v,"pinned",side_effect=[roster,doc]):
+            with self.assertRaisesRegex(ValueError,"frozen base attestation differs"):
+                p.frozen_base()
+
     def test_proposal_counts_parents_not_attempts(self):
         rows = [{"parent":f"p{i}", "status":"outstanding" if i < 2 else "original_witness"}
                 for i in range(464)]
         doc = {"rows":rows,"parent_cohort_sha256":p.selected.calibration.PARENT,
                "original_admission_sha256":"f"*64}
-        proposals = [{"parent":"p0","review_candidate":True,"diagnostic_sha256":"1"*64},
-                     {"parent":"p0","review_candidate":True,"diagnostic_sha256":"2"*64}]
+        proposals = [{"parent":"p0","review_candidate":True,"diagnostic_sha256":"1"*64,
+                      "base_image_sha256":"3"*64},
+                     {"parent":"p0","review_candidate":True,"diagnostic_sha256":"2"*64,
+                      "base_image_sha256":"3"*64}]
         with patch.object(p.selected,"selection",return_value=doc), \
                 patch.object(p.admission,"AdmissionRegistry"), \
                 patch.object(p,"registered_plans",return_value=([{},{}],"b"*64)), \
                 patch.object(p.triage,"verified_snapshot",return_value=([],{})), \
                 patch.object(p.v,"canonical",return_value={}), \
+                patch.object(p,"frozen_base",return_value={"image_sha256":"3"*64}), \
                 patch.object(p,"replay",side_effect=proposals):
             out = p.build(selection_path=None,selection_pin="c"*64,original=None,parent=None,
                           registry=None,request_pin="d"*64,snapshot_commit="e"*40)

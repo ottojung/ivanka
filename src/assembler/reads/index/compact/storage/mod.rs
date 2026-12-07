@@ -1,4 +1,5 @@
 use super::Hit;
+mod inline;
 mod iter;
 mod layout;
 mod wide;

@@ -31,3 +31,17 @@ fn adaptive_layout_and_full_width_round_trip() {
     let x = a.range(0, 1).next().unwrap();
     assert_eq!((x.read, x.pos), (u32::MAX, u16::MAX));
 }
+
+#[test]
+fn inline_word_can_use_every_bit_including_zero_and_max() {
+    let a = HitArena::new(0, Layout::Compact(16));
+    for (id, pos) in [(0, 0), (65535, 65535)] {
+        let word = a.inline_word(Hit { read: id, pos }).unwrap();
+        let mut iter = a.bucket(word, 0);
+        assert_eq!(iter.len(), 1);
+        let hit = iter.next().unwrap();
+        assert_eq!((hit.read, hit.pos), (id, pos));
+        assert_eq!(iter.len(), 0);
+        assert!(iter.next().is_none());
+    }
+}

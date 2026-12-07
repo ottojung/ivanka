@@ -18,7 +18,7 @@ pub(crate) struct Arena<O> {
 impl<O: Offset> Arena<O> {
     pub(super) fn get(&self, key: &u64) -> Option<HitIter<'_>> {
         let b = self.buckets.get(key)?;
-        Some(self.hits.range(b.start.value(), b.len.value()))
+        Some(self.hits.bucket(b.start.value(), b.len.value()))
     }
     pub(super) fn len(&self) -> usize {
         self.buckets.len()

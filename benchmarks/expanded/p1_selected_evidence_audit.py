@@ -118,6 +118,20 @@ def audit(selection_path,selection_pin,inventory_path,inventory_pin,original_pat
             and set(replacements)==set(choices)
             and len(choices)==len(inv["replacement_candidate_cases"]),
             "selected input roster differs")
+    # Overlay selection verification replays the evidence from its own pinned
+    # plans. Rebind the separately supplied execution inventory to those plans
+    # too: matching hash labels alone do not authenticate candidate_root.
+    from . import p1_overlay_admission_selection as overlay
+    if doc.get("schema") == overlay.SCHEMA:
+        paths = {}
+        for choice in choices.values():
+            pin, path = choice["plan_sha256"], choice["plan_path"]
+            require(pin not in paths or paths[pin] == path,
+                    "conflicting selected execution plan paths")
+            paths[pin] = path
+        verified = selected.verified_inputs(doc["rows"], paths, parent)
+        require(choices == {k: {"parent": k, **v} for k,v in verified.items()},
+                "selected execution input differs from pinned plan")
     reports=[]
     for path,pin in doc["calibration_readback_sha256"].items():
         reports.extend(inventory.read_pinned(path,pin)["records"])

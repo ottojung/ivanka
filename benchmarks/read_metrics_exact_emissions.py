@@ -62,13 +62,13 @@ def windows(encoded,table,*,max_cells=MAX_MATRIX_CELLS):
     return out
 
 
-def oriented_log_sum(encoded,left,right,cfg):
+def oriented_log_sum(encoded,left,right,cfg,*,kernel=windows):
     lo=max(len(left),len(right),cfg.insert_min)
     hi=min(len(encoded),cfg.insert_max)
     if hi<lo:
         return -math.inf
-    starts=windows(encoded,left)
-    ends=windows(encoded,right)
+    starts=kernel(encoded,left)
+    ends=kernel(encoded,right)
     ranges=scalar.forward_log_windows(ends,hi-lo+1)
     n=len(encoded)-lo+1
     offset=lo-len(right)
@@ -77,12 +77,13 @@ def oriented_log_sum(encoded,left,right,cfg):
 
 class Pair:
     """Independent evaluator for one pair and a shared encoded contig set."""
-    def __init__(self,left,right,cfg):
+    def __init__(self,left,right,cfg,*,kernel=windows):
         self.left=lookup(*left)
         self.right=lookup(rc(right[0]),right[1][::-1])
         self.cfg=cfg
+        self.kernel=kernel
 
     def component(self,encoded_orientations):
         forward,reverse=encoded_orientations
-        return logadd(oriented_log_sum(forward,self.left,self.right,self.cfg),
-                      oriented_log_sum(reverse,self.left,self.right,self.cfg))
+        return logadd(oriented_log_sum(forward,self.left,self.right,self.cfg,kernel=self.kernel),
+                      oriented_log_sum(reverse,self.left,self.right,self.cfg,kernel=self.kernel))

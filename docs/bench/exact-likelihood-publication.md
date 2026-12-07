@@ -202,3 +202,26 @@ ambiguous bases, varying lengths, qualities, budgets and both execution
 shapes. Retained physical R108 (32 sampled pairs, four stages) and R125
 (16 pairs, four stages) prefix pilots were bit-identical; these smaller
 samples are conformance experiments, not public benchmark measurements.
+
+### Experimental native ordered emission kernel
+
+An explicitly loaded Rust cdylib can evaluate the ordered binary64
+emission windows using the same Python-generated lookup table. Build the
+experiment in a private disposable directory with
+`rustc --edition=2021 --crate-type cdylib -C opt-level=3 benchmarks/read_metrics_native_emissions.rs -o /path/to/private/emissions.so`.
+The caller must explicitly supply a trusted locally built library to
+`read_metrics_native_emissions.Kernel` and pass its `windows` method
+to grouped evaluation with emission reuse enabled. Nothing is built,
+loaded, or changed by the default evaluator or publication worker.
+The scalar evaluator remains authoritative. The FFI boundary checks
+shape, dtype, contiguity, alignment and encoded alphabet; the native
+caller must provide valid nonoverlapping buffers. No fast-math flags,
+truncated placements, altered probability table, or reassociated
+reductions are used.
+
+A private authenticated diagnostic readback produced identical complete
+reports on R198 (1000 pairs, six stages), R108 (8 pairs, four stages) and
+R125 (8 pairs, four stages). Native times were respectively 0.75, 3.10,
+and 3.81 seconds versus 1.35, 21.58, and 27.81 seconds using Python
+emission reuse. These are experimental timings, not public numeric
+measurements or authorization to increase the existing work budget.

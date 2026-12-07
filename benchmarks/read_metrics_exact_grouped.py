@@ -47,7 +47,7 @@ def pair_nll(seqs,counts,left,right,cfg,components,component=None):
     return max(0.,-logadd(math.log1p(-cfg.noise)+total,math.log(cfg.noise)+log_noise))
 
 
-def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None,emission_reuse=False):
+def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None,emission_reuse=False,native_kernel=None):
     """List of exact-only scalar reports, with shared per-pair component sums.
 
     Keep at most one pair's scalar component sums; no pairs-by-contigs
@@ -67,6 +67,8 @@ def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None,emission_reuse=Fa
         raise ValueError("invalid grouped exact likelihood budgets")
     seqs=[normalize(assembly,cfg) for assembly in assemblies]
     encoded={}
+    if native_kernel is not None and not emission_reuse:
+        raise ValueError("native emission requires table reuse")
     if emission_reuse:
         from benchmarks import read_metrics_exact_emissions as emissions
         for seq in {s for assembly in seqs for s in assembly}:
@@ -89,7 +91,7 @@ def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None,emission_reuse=Fa
         components={}
         component=None
         if emission_reuse:
-            pair=emissions.Pair(left,right,cfg)
+            pair=emissions.Pair(left,right,cfg,kernel=native_kernel or emissions.windows)
             def component(seq,pair=pair):
                 return pair.component(encoded[seq])
         for assembly,state,budget in zip(seqs,states,budgets,strict=True):

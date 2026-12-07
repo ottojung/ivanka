@@ -183,3 +183,22 @@ validated, including the suffix after the first crossing. For admitted
 samples both full calculations are performed, and their charges are
 checked against preflight. This changes neither the scientific model
 nor any existing proof identity or numerical result.
+
+### Lossless emission-table reuse
+
+The shared-component readback can reuse a single quality-dependent lookup
+table for each mate across all oriented contigs. Encode each distinct
+orientation once. For short contigs, use bounded (at most 1,048,576 cells)
+matrix accumulation of emission values in read-position order; for longer
+contigs, use the same ordered vector additions as the scalar evaluator,
+with precomputed lookup rows. No placement is pruned and the fragment
+range sum and reduction order are unchanged. The second complete
+calculation remains the pinned original scalar evaluator, and proof
+equality is mandatory. This is a computational implementation improvement
+for offline diagnostics only, not an assembler runtime qualification.
+
+Randomized complete-report equality and emission-array equality cover
+ambiguous bases, varying lengths, qualities, budgets and both execution
+shapes. Retained physical R108 (32 sampled pairs, four stages) and R125
+(16 pairs, four stages) prefix pilots were bit-identical; these smaller
+samples are conformance experiments, not public benchmark measurements.

@@ -17,11 +17,11 @@ use std::{io, time::Instant};
 pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = parse().map_err(io::Error::other)?;
     let now = Instant::now();
-    let mut prepared = prepare::assemble(&config)?;
-    super::run_seed::residual::extend(
+    let prepared = prepare::assemble(&config)?;
+    let residual = super::run_seed::residual::extend(
         &prepared.reads,
-        &mut prepared.contigs,
-        &mut prepared.support,
+        &prepared.contigs,
+        &prepared.support,
         super::run_seed::residual::DEFAULT_ROUNDS,
     )
     .map_err(io::Error::other)?;
@@ -35,6 +35,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
         config.audit.as_deref(),
         standard,
         prepared,
+        residual,
         config.seeds.as_deref(),
     )?;
     eprintln!(

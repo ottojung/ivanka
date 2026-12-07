@@ -5,6 +5,7 @@ use super::order::ranked;
 use super::pairs::residual;
 use super::rc;
 use super::Reads;
+use super::{append, extend};
 
 mod containment;
 mod driver;
@@ -12,3 +13,4 @@ mod helpers;
 mod merge;
 mod mosaic;
 mod peeling;
+mod units;

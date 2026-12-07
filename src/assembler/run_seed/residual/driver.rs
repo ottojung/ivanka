@@ -8,11 +8,10 @@ use super::Reads;
 /// tested without a full assembler run.
 ///
 /// Support units: each count is the number of distinct reads from the read
-/// set that produced its contig. Counts for appended residual contigs are
-/// therefore in residual-read units, not original-read units. `ranked` runs
-/// once over the original contigs before any residual contig exists, and
-/// `order` only indexes those originals, so the mixed units never influence
-/// peeling order or selection.
+/// set that produced its contig, so appended residual contigs carry
+/// residual-read units. They stay inside this private working copy: `ranked`
+/// runs once over the original contigs, `order` only indexes those originals,
+/// and the caller receives fresh sequences without their counts.
 pub(super) fn extend_with(
     reads: &Reads,
     contigs: &mut Vec<Vec<u8>>,

@@ -11,8 +11,8 @@ const MIN_NOVEL_KMERS: usize = 200;
 ///
 /// `support` counts distinct reads from the read set that produced each
 /// contig. Counts on appended residual contigs are therefore in residual-read
-/// units; they are appended after peeling order was fixed, so the units never
-/// feed ranking (see `driver`).
+/// units; they stay in the private working copy and are never returned to
+/// count-based selection (see `driver` and the parent module).
 pub(super) fn novel(
     reads: &Reads,
     contigs: &mut Vec<Vec<u8>>,

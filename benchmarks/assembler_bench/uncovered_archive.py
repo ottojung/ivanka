@@ -77,7 +77,11 @@ class Readback:
         self.frozen = {row["id"]: row for row in
                        map(json.loads, path.read_text().splitlines())}
 
-    def attach(self, cohort, case, tool, image, reads, final, expected):
+    def attach(self, cohort, case, tool, image, reads, final, expected, *, weight_pins=None):
+        # The shared physical reader also supplies P0 weighting-table pins.
+        # This readback scores the two consensus CSVs only; weighted
+        # alignment evidence is independently authenticated by its registry.
+        del weight_pins
         token = key(cohort, case, tool)
         require(token not in self.seen, "duplicate uncovered alignment source")
         self.seen.add(token)

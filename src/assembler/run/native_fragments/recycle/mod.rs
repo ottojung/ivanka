@@ -25,7 +25,7 @@ pub(super) fn verified(
         return;
     }
     let eligible = extension::evidence::eligible_for(candidates, reads, |_| true);
-    apply(contigs, represented, &eligible, protected, limit);
+    apply(contigs, represented, &eligible, protected, limit, reads);
 }
 
 fn apply(
@@ -34,9 +34,11 @@ fn apply(
     candidates: &[(Vec<u8>, usize)],
     protected: usize,
     limit: usize,
+    reads: &Reads,
 ) {
     let mut removed = 0;
-    while let Some(choice) = choose::best(contigs, represented, candidates, protected) {
+    let phased = extension::phase::retain(contigs, candidates, reads);
+    while let Some(choice) = choose::best(contigs, represented, &phased, protected) {
         represent::cover(represented, &choice.seq);
         contigs[choice.slots[0]] = choice.seq;
         for &slot in choice.slots[1..].iter().rev() {

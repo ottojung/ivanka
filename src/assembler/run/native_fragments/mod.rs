@@ -10,7 +10,7 @@ mod support;
 #[cfg(test)]
 mod tests;
 
-pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, Reads};
+pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, Reads, K};
 pub(crate) use select::retain;
 
 /// Preserve the existing seeded-only activation of native fragment recovery.

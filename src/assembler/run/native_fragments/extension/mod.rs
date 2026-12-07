@@ -1,6 +1,7 @@
 mod choose;
 pub(super) mod evidence;
-use super::{rc, represent, rolling_canonical_kmers, Reads};
+pub(super) mod phase;
+use super::{rc, represent, rolling_canonical_kmers, Reads, K};
 use std::collections::HashSet;
 
 /// Check an unambiguous original-pair/direct-read witness and local support
@@ -12,7 +13,8 @@ pub(super) fn verified(
     reads: &Reads,
 ) {
     let eligible = evidence::eligible(contigs, candidates, reads);
-    extend(contigs, represented, &eligible);
+    let phased = phase::retain(contigs, &eligible, reads);
+    extend(contigs, represented, &phased);
 }
 
 /// Caller excludes protected seeds; every replaced sequence stays intact.

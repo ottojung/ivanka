@@ -27,6 +27,29 @@ class ExactFactorizedTests(unittest.TestCase):
             [o.emission(read,quality,seq[i:i+len(read)]) for i in range(len(seq)-len(read)+1)],
             rtol=1e-14,atol=1e-12)
 
+    def test_oriented_range_sum_matches_fragment_enumeration(self):
+        rng=random.Random(20261207)
+        for _ in range(80):
+            length=rng.randint(1,24)
+            seq="".join(rng.choices("ACGTN",k=length))
+            a,b=rng.randint(1,8),rng.randint(1,8)
+            left=("".join(rng.choices("ACGTN",k=a)),"".join(rng.choices("!#I~",k=a)))
+            right=("".join(rng.choices("ACGTN",k=b)),"".join(rng.choices("!#I~",k=b)))
+            lo=rng.randint(1,14)
+            cfg=replace(o.Config(),insert_min=lo,insert_max=rng.randint(lo,26))
+            direct=-math.inf
+            for span in range(max(a,b,cfg.insert_min),min(length,cfg.insert_max)+1):
+                for start in range(length-span+1):
+                    score=o.emission(left[0],left[1],seq[start:start+a])
+                    score+=o.emission(right[0],right[1],o.rc(seq[start+span-b:start+span]))
+                    direct=o.logadd(direct,score)
+            with self.subTest(length=length,a=a,b=b,insert=(cfg.insert_min,cfg.insert_max)):
+                actual=f.oriented_log_sum(seq,left,right,cfg)
+                if direct == -math.inf:
+                    self.assertEqual(actual,-math.inf)
+                else:
+                    self.assertAlmostEqual(actual,direct,places=11)
+
     def test_random_small_exact_oracle(self):
         rng=random.Random(381)
         for _ in range(150):

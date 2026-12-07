@@ -24,7 +24,7 @@ from . import read_metrics_worker as worker
 CFG = oracle.Config()
 
 
-def jobs(report, store, *, cohort=None, aliases=(), tools=()):
+def jobs(report, store, *, cohort=None, aliases=(), tools=(), retry_budget=False):
     """Only authenticated prior stage proofs; never schedule a failed arm."""
     groups=defaultdict(list)
     seen=set()
@@ -52,13 +52,25 @@ def jobs(report, store, *, cohort=None, aliases=(), tools=()):
                           "output_sha256":s["covered_sha256"],"outcome":"success",
                           "diagnostics":px_pub.proof_values(base),px_pub.KEY:base}
                     px_pub.validate(case,tool)
-                pending=[stage for stage in exact.STAGES if base["stages"][stage]["status"]=="measured"
-                         and store.get(base,stage) is None]
+                pending=[]
+                refusals={}
+                for stage in exact.STAGES:
+                    if base["stages"][stage]["status"]!="measured":
+                        continue
+                    previous=store.get(base,stage)
+                    if retry_budget:
+                        if (previous and previous["schema"]==exact.SCHEMA
+                                and previous["status"]=="budget_exceeded"):
+                            pending.append(stage)
+                            refusals[stage]=previous
+                    elif previous is None:
+                        pending.append(stage)
                 if pending:
                     key=(run["cohort"],alias,tool)
                     exact.require(key not in seen,"duplicate signed likelihood arm")
                     seen.add(key)
-                    groups[key[:2]].append({"kind":kind,"base":base,"stages":pending})
+                    groups[key[:2]].append({"kind":kind,"base":base,"stages":pending,
+                                            "prior_refusals":refusals})
     return [groups[k] for k in sorted(groups,key=lambda k:hashlib.sha256(":".join(k).encode()).digest())]
 
 
@@ -144,11 +156,14 @@ def measure_once(source_reader,group):
         for stage,seqs in stages.items():
             # Preserve exact input strings and multiplicity; evaluator itself
             # canonicalizes reverse complements and collapses duplicates.
-            key=tuple(sorted(seqs))
+            prior=job.get("prior_refusals",{}).get(stage)
+            budget=exact.RETRY_CELL_BUDGET if prior is not None else exact.CELL_BUDGET
+            sequences=tuple(sorted(seqs))
+            key=(budget,sequences)
             if key not in memo:
-                memo[key]=evaluator.evaluate(key,pairs,CFG,cell_budget=exact.CELL_BUDGET,
+                memo[key]=evaluator.evaluate(sequences,pairs,CFG,cell_budget=budget,
                                              compare_seeded=False)
-            result[stage]=exact.make_proof(job["base"],stage,memo[key])
+            result[stage]=exact.make_proof(job["base"],stage,memo[key],prior_refusal=prior)
         proofs.append(result)
     exact.require(pins=={m:core.sha(path) for m,path in zip(("R1","R2"),paths,strict=True)}
                   and all(source_reader.bind(job)==b for job,b in zip(group,bound,strict=True)),
@@ -224,14 +239,15 @@ def select_groups(groups, *, limit, shard_count=1, shard_index=0):
 
 
 def run(options,px_root,sibling_path,sibling_pin,versions_dir,cache_root,report,
-        *,workers=1,limit=1,cohort=None,aliases=(),tools=(),shard_count=1,shard_index=0):
+        *,workers=1,limit=1,cohort=None,aliases=(),tools=(),shard_count=1,shard_index=0,
+        retry_budget=False):
     exact.require(type(workers) is int and 1<=workers<=2
                   and type(limit) is int and limit>=1,"bounded exact backfill required")
     store=exact.Cache(cache_root)
     for p in (*options.values(),px_root):
         if isinstance(p,Path) and p.is_dir():
             exact.require(not store.root.is_relative_to(p.resolve()),"cache inside source root")
-    groups=select_groups(jobs(report,store,cohort=cohort,aliases=aliases,tools=tools),
+    groups=select_groups(jobs(report,store,cohort=cohort,aliases=aliases,tools=tools,retry_budget=retry_budget),
                          limit=limit,shard_count=shard_count,shard_index=shard_index)
     print("EXACT_LIKELIHOOD_GROUPS",len(groups),flush=True)
     with ProcessPoolExecutor(max_workers=workers,initializer=initialize,
@@ -256,17 +272,20 @@ def main():
     parser.add_argument("--limit",type=int,default=1)
     parser.add_argument("--shard-count",type=int,default=1)
     parser.add_argument("--shard-index",type=int,default=0)
+    parser.add_argument("--retry-budget",action="store_true",
+                        help="retry only existing primary cell-budget refusals at the larger allowance")
     parser.add_argument("--cohort",choices=("real","synthetic"))
     parser.add_argument("--alias",action="append",default=[])
     parser.add_argument("--tool",action="append",default=[])
     a=vars(parser.parse_args())
     names=("px_root","sibling_registry","sibling_sha256","registry_versions","cache",
-           "snapshot_repository","snapshot","workers","limit","cohort","alias","tool","shard_count","shard_index")
-    root,sibling,pin,versions,cache,repo,commit,workers,limit,cohort,aliases,tools,shard_count,shard_index=(a.pop(k) for k in names)
+           "snapshot_repository","snapshot","workers","limit","cohort","alias","tool","shard_count","shard_index","retry_budget")
+    root,sibling,pin,versions,cache,repo,commit,workers,limit,cohort,aliases,tools,shard_count,shard_index,retry_budget=(a.pop(k) for k in names)
     frame=branch_data.read_local_commit(repo,commit)
     report=json.loads(branch_data.unpack(frame)["runs.json"])
     run(a,root,sibling,pin,versions,cache,report,workers=workers,limit=limit,
-        cohort=cohort,aliases=aliases,tools=tools,shard_count=shard_count,shard_index=shard_index)
+        cohort=cohort,aliases=aliases,tools=tools,shard_count=shard_count,shard_index=shard_index,
+        retry_budget=retry_budget)
 
 
 if __name__=="__main__":

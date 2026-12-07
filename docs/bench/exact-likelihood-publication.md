@@ -106,3 +106,19 @@ including original assemblers, Minia and MiCall-remap. All exact and
 seeded bounds were consistent. A subsequent backfill uses the same
 pinned model and sample policy; record the actual signed publication
 commit and case counts before declaring deployment complete.
+
+### Explicit larger-budget completion
+
+The first allowance remains 20 billion charged cells. If that exact stage
+recorded a budget refusal, the operator may run the same worker with
+`--retry-budget` to consider **only** those primary refusals under a
+separate 80-billion-cell allowance. The full sample, evaluator hash,
+configuration, receipt and stage binding do not change. The original refusal
+remains in its immutable cache file; the retry is appended under
+`budget-upgrades/` and carries the exact earlier proof in `prior_refusal`.
+One larger allowance is permitted, no recursive retries. A retry that still
+exceeds the budget stays numerically unavailable. The signed publication
+allows only this forward transition and cannot erase or change an earlier
+measured value. This is a computational policy extension, not a new model,
+subsample, qualification rule, or approximate fallback. Retain both cache
+directories; do not delete the primary refusal after successful completion.

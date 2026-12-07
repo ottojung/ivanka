@@ -302,6 +302,35 @@ class ArchivedReadMetricTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"exact likelihood"):
             current_publish.monotone(new,tampered)
 
+    def test_exact_budget_retry_is_monotone_only_from_matching_refusal(self):
+        from benchmarks.assembler_bench import exact_likelihood as exact
+        from benchmarks import read_metrics_exact_factorized as evaluator
+        old=self.public()
+        self.registry().apply(old)
+        result={"schema":evaluator.SCHEMA,"config":pub.asdict(Config()),
+                "cell_budget":exact.CELL_BUDGET,"seeded_status":"not_requested",
+                "qualification_claim":False,"charged_cells":exact.CELL_BUDGET+1,
+                "pairs":len(self.pairs),"exact_status":"budget_exceeded",
+                "exact_mean_pair_nll":None}
+        prior=exact.make_proof(self.proof,"covered",result)
+        store=exact.Cache(self.root/"retry-cache")
+        store.put(self.proof,"covered",prior)
+        exact.apply(old,store)
+        retry=exact.make_proof(self.proof,"covered",
+            {**result,"cell_budget":exact.RETRY_CELL_BUDGET,
+             "charged_cells":exact.CELL_BUDGET+2,"exact_status":"measured",
+             "exact_mean_pair_nll":0.0},prior_refusal=prior)
+        store.put(self.proof,"covered",retry)
+        new=deepcopy(old)
+        exact.apply(new,store)
+        current_publish.monotone(old,new)
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(new,old)
+        bad=deepcopy(new)
+        bad["runs"][0]["samples"][0][exact.KEY]["ivanka"]["covered"]["prior_refusal"]["charged_cells"]+=1
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(old,bad)
+
     def test_empty_pinned_stage_not_missing(self):
         self.uncovered.write_text("seed,region,q-cutoff,consensus-percent-cutoff,seed-offset,sequence\n")
         stages=core.stage_result(self.pairs,Config(),self.covered,self.pin,

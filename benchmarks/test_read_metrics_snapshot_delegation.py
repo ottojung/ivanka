@@ -118,6 +118,8 @@ class SnapshotDelegationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             stage.proof_snapshot_values(mismatched)
         with self.assertRaises(ValueError):
+            pub.proof_values({"stages":mismatched})
+        with self.assertRaises(ValueError):
             stage.proof_snapshot_values({"covered": good["stages"]["covered"]})
         native = dict(good["stages"])
         native["native"] = native["covered"]
@@ -141,6 +143,26 @@ class SnapshotDelegationTests(unittest.TestCase):
             stage.proof_snapshot_values(bad_status)
         with self.assertRaises(ValueError):
             stage.proof_snapshot_values({})
+
+    def test_publication_rejects_malformed_stages_before_attachment(self):
+        from unittest.mock import patch
+        proof = self.proof([self.genome])
+        with patch.object(pub, "proof_snapshot_values", wraps=stage.proof_snapshot_values) as flatten:
+            self.assertEqual(pub.proof_values(proof), legacy_proof_values(proof))
+            flatten.assert_called_once_with(proof["stages"])
+        for n in (True, -1, 1.0, None):
+            bad = self.proof([self.genome])
+            bad["stages"]["covered"]["counts"]["pairs"] = n
+            with self.assertRaises(ValueError):
+                pub.proof_values(bad)
+        bad = self.proof([self.genome], "unavailable")
+        bad["stages"]["uncovered"]["values"]["read_kmer_recall"] = 0
+        with self.assertRaises(ValueError):
+            pub.proof_values(bad)
+        bad = self.proof([self.genome])
+        bad["stages"]["covered"]["values"]["unreviewed_metric"] = 1
+        with self.assertRaises(ValueError):
+            pub.proof_values(bad)
 
     def test_shared_key_list_between_collector_policy_and_display(self):
         self.assertEqual(tuple(stage.SNAPSHOT_KEYS),

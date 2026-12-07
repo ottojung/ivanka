@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 
 from benchmarks.read_metrics_oracle import Config
+from benchmarks.read_metrics_stage_policy import proof_snapshot_values
 from benchmarks.weighted_alignment import EVIDENCE as WEIGHT_EVIDENCE, validate_evidence
 from . import read_metrics_core as core
 from . import read_metrics_sidecar as sidecar
@@ -164,7 +165,6 @@ def values(proof):
         require(proof["stages"]["native"]=={
             "status":"unavailable","source_sha256":{},"provenance":"no_execution_pinned_native_fasta",
             "counts":{},"values":{}}, "historical native sentinel must be unavailable")
-    result={}
     for stage,record in proof["stages"].items():
         require(set(record)=={"status","source_sha256","provenance","counts","values"},
                 "invalid archive stage shape")
@@ -198,8 +198,9 @@ def values(proof):
                 continue
             require(type(value) in (int,float) and math.isfinite(value) and value>=0,
                     "invalid archive metric number")
-            result[stage+"_"+name]=value
-    return result
+    # The legacy native sentinel was validated above, and is never a
+    # production stage or a published metric.
+    return proof_snapshot_values({stage:proof["stages"][stage] for stage in sidecar.STAGES})
 
 
 def is_uncovered_completion(old, new):

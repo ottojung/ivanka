@@ -150,9 +150,9 @@ def snapshot_values(stages):
             report = record.get("report")
             if not isinstance(report, dict) or not isinstance(report.get("values"), dict):
                 raise ValueError(f"measured stage {name!r} lacks a report")
-            if not isinstance(report.get("counts"), dict) or not isinstance(
-                report["counts"].get("pairs"), int
-            ):
+            if (not isinstance(report.get("counts"), dict)
+                    or type(report["counts"].get("pairs")) is not int
+                    or report["counts"]["pairs"] < 0):
                 raise ValueError(f"measured stage {name!r} lacks a pair denominator")
             for key in SNAPSHOT_KEYS:
                 if key not in report["values"]:
@@ -193,12 +193,16 @@ def proof_snapshot_values(stages):
             raise ValueError(f"invalid stage record for {name!r}")
         status = record.get("status")
         if status == "unavailable":
+            if record.get("values") != {} or record.get("counts") != {}:
+                raise ValueError(f"unavailable stage {name!r} carries values or counts")
             records[name] = {"status": "unavailable", "report": None}
         elif status == "measured":
             values = record.get("values")
             counts = record.get("counts")
             if not isinstance(values, dict) or not isinstance(counts, dict):
                 raise ValueError(f"measured stage {name!r} lacks values or counts")
+            if set(values) != set(SNAPSHOT_KEYS):
+                raise ValueError(f"measured stage {name!r} has unexpected value keys")
             records[name] = {
                 "status": "measured",
                 "report": {"values": values, "counts": counts},

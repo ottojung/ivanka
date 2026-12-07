@@ -523,10 +523,12 @@ units, and directions are pinned equal to `SNAPSHOT_KEYS`, the production
 policy description, `metric_catalog_read`, and the website
 `metric_descriptions.js` / `metric_categories.js` display files.
 
-The snapshot-display mapping itself (`read_metrics_publication.proof_values`,
-which attaches proof values to case diagnostics) is unchanged here:
-delegating it to `read_metrics_stage_policy.proof_snapshot_values` is a
-separate reviewed decision, so the publication path stays byte-untouched.
+The PX publication mapper (`read_metrics_publication.proof_values`) and
+the archive publication mapper now delegate to
+`read_metrics_stage_policy.proof_snapshot_values` after the applicable
+provenance checks. The archive adapter still validates the historical
+unavailable native sentinel before dropping it. Neither collector nor
+its scientific implementation identity is changed.
 The stage-policy mapping is behavior-preserving on valid proofs:
 unavailable stages contribute no keys (missing stays absent, never zero)
 and every measured stage keeps its five public values; it additionally

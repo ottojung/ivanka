@@ -1,0 +1,291 @@
+"""Separate immutable diagnostic: fitted mixture weights on full marginals.
+
+A reported optimum is the achieved numerical objective with a documented
+simplex gradient gap, not exact-real arithmetic or unrestricted genome ML.
+No seeded placement, approximate fallback, or changed qualification policy.
+"""
+from copy import deepcopy
+from dataclasses import asdict
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import stat
+import tempfile
+
+from benchmarks import read_metrics_abundance_mle as model
+from benchmarks import read_metrics_exact_budget as budget
+from benchmarks.read_metrics_oracle import Config
+from . import exact_likelihood as exact
+from . import read_metrics_cache as cache
+
+KEY="abundance_likelihood_evidence"
+SCHEMA="ivanka.abundance-final-consensus-likelihood-proof.v1"
+POLICY="exact-component-abundance-mle-v1"
+FIT="abundance_fitted_mean_pair_nll"
+HELD="abundance_cross_fitted_mean_pair_nll"
+METRICS=frozenset(stage+"_"+key for stage in exact.STAGES for key in (FIT,HELD))
+CFG=Config()
+CELL_BUDGET=exact.CELL_BUDGET
+MATRIX_LIMIT=1_000_000
+MAX_ITERATIONS=2000
+TOLERANCE=1e-6
+FOLDS=5
+FIT_POLICY={"cell_budget":CELL_BUDGET,"matrix_limit":MATRIX_LIMIT,
+            "max_iterations":MAX_ITERATIONS,"tolerance_total_nats":TOLERANCE,
+            "folds":FOLDS}
+SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"ab0617cf146f56039020f0cc36becb3a741e6ffc06e5ee886c58f58dde3c090b"}
+require=exact.require
+
+
+def verify_implementation():
+    exact.verify_implementation()
+    require(hashlib.sha256(Path(model.__file__).read_bytes()).hexdigest()
+            == SCIENCE[model.__name__],"abundance MLE science differs from policy")
+
+
+def binding(base,stage):
+    return {**exact.stage_binding(base,stage),"policy":POLICY,"fit_policy":FIT_POLICY}
+
+
+def nonnegative(value):
+    return type(value) in (int,float) and math.isfinite(value) and value>=0
+
+
+def _nll(log_value):
+    require(type(log_value) in (int,float) and math.isfinite(log_value)
+            and log_value<=1e-8,"invalid abundance log likelihood")
+    # Only rounding noise at a true zero is clamped.
+    return max(0.,-log_value)
+
+
+def _gap(value):
+    require(value is None or nonnegative(value),"invalid abundance fit gap")
+    return value
+
+
+def validate(proof,base,stage):
+    """Return the exact set of authorized diagnostic numbers for this stage."""
+    source=binding(base,stage)
+    n=source["sampling"]["sampled_pairs"]
+    require(isinstance(proof,dict) and set(proof)=={
+        "schema","policy","binding_sha256","implementation","fit_policy","pairs",
+        "components","matrix_entries","charged_cells","status","fit_nll",
+        "fit_gap_total_nats","uniform_nll","held_out_nll","fold_gaps_total_nats"}
+        and proof["schema"]==SCHEMA and proof["policy"]==POLICY
+        and proof["binding_sha256"]==exact.digest(source)
+        and proof["implementation"]==SCIENCE and proof["fit_policy"]==FIT_POLICY
+        and type(proof["pairs"]) is int and proof["pairs"]==n
+        and type(proof["components"]) is int and 0<=proof["components"]<=CFG.max_assembly_bases
+        and type(proof["matrix_entries"]) is int
+        and proof["matrix_entries"]==n*proof["components"]
+        and type(proof["charged_cells"]) is int and proof["charged_cells"]>=0,
+        "abundance likelihood proof differs from source or policy")
+    status=proof["status"]
+    fit=proof["fit_nll"]
+    uniform=proof["uniform_nll"]
+    held=proof["held_out_nll"]
+    gap=_gap(proof["fit_gap_total_nats"])
+    fold_gaps=proof["fold_gaps_total_nats"]
+    require(isinstance(fold_gaps,list),"invalid abundance fold gap list")
+    for g in fold_gaps:
+        _gap(g)
+    if status in ("no_reads","matrix_exceeded","budget_exceeded"):
+        require(fit is None and uniform is None and held is None and gap is None
+                and fold_gaps==[],"refused abundance calculation has values")
+        if status=="no_reads":
+            require(n==0 and proof["charged_cells"]==0,"invalid no-read proof")
+        elif status=="matrix_exceeded":
+            require(n>0 and proof["matrix_entries"]>MATRIX_LIMIT
+                    and proof["charged_cells"]==0,"invalid matrix refusal")
+        else:
+            require(n>0 and proof["matrix_entries"]<=MATRIX_LIMIT
+                    and proof["charged_cells"]>CELL_BUDGET,"invalid work refusal")
+        return {}
+    require(n>0 and proof["matrix_entries"]<=MATRIX_LIMIT
+            and proof["charged_cells"]<=CELL_BUDGET
+            and nonnegative(uniform),"invalid completed abundance calculation")
+    if status=="uncertified":
+        require(fit is None and held is None and (gap is None or gap>TOLERANCE)
+                and fold_gaps==[],"uncertified abundance fit has a score")
+        return {}
+    require(status=="measured" and nonnegative(fit) and gap is not None
+            and gap<=TOLERANCE and fit<=uniform+1e-8,
+            "invalid certified-to-tolerance abundance measurement")
+    values={stage+"_"+FIT:fit}
+    if n<2:
+        require(held is None and fold_gaps==[],"crossfit requires at least two pairs")
+    else:
+        require(len(fold_gaps)==min(FOLDS,n),"missing crossfit training gaps")
+        if all(g is not None and g<=TOLERANCE for g in fold_gaps):
+            require(nonnegative(held),"certified training folds require held-out score")
+            values[stage+"_"+HELD]=held
+        else:
+            require(held is None,"uncertified training fold has held-out score")
+    return values
+
+
+def evaluate(base,stage,seqs,pairs,*,histogram=False):
+    """Full exact component marginals and certified-to-tolerance fit only."""
+    seqs=tuple(seqs)
+    pairs,lengths=budget.pair_lengths(pairs,CFG)
+    n=len(pairs)
+    require(n==base["sampling"]["sampled_pairs"],"abundance sample differs")
+    components,charge,refused=budget.plan(seqs,lengths,CFG,CELL_BUDGET,histogram=histogram)
+    p={"schema":SCHEMA,"policy":POLICY,"binding_sha256":exact.digest(binding(base,stage)),
+       "implementation":SCIENCE,"fit_policy":FIT_POLICY,"pairs":n,
+       "components":components,"matrix_entries":n*components,"charged_cells":charge,
+       "status":"no_reads","fit_nll":None,"fit_gap_total_nats":None,
+       "uniform_nll":None,"held_out_nll":None,"fold_gaps_total_nats":[]}
+    if n==0:
+        pass
+    elif p["matrix_entries"]>MATRIX_LIMIT:
+        p.update(status="matrix_exceeded",charged_cells=0)
+    elif refused:
+        p["status"]="budget_exceeded"
+    else:
+        r=model.evaluate(seqs,pairs,CFG,cell_budget=CELL_BUDGET,
+                         max_matrix_entries=MATRIX_LIMIT,folds=FOLDS,
+                         max_iterations=MAX_ITERATIONS,tolerance=TOLERANCE)
+        require(r["schema"]==model.SCHEMA and r["config"]==asdict(CFG)
+                and r["pairs"]==n and r["components"]==components
+                and r["matrix_entries"]==p["matrix_entries"]
+                and r["charged_cells"]==charge and r["qualification_claim"] is False
+                and r["noise_fitted"] is False,"abundance evaluator result differs from policy")
+        f=r["fitted"]
+        gap=f["gradient_gap_upper_bound_nats"]
+        p["fit_gap_total_nats"]=gap
+        uniform=r["uniform_same_model_mean_log_likelihood"]
+        if components==0:
+            uniform=f["mean_log_likelihood"]
+        p["uniform_nll"]=_nll(uniform)
+        if not f["converged"] or gap is None or gap>TOLERANCE:
+            p["status"]="uncertified"
+        else:
+            p.update(status="measured",fit_nll=_nll(f["mean_log_likelihood"]))
+            h=r["cross_fitted"]
+            if h is not None:
+                gaps=[fold["fit"]["gradient_gap_upper_bound_nats"] for fold in h["per_fold"]]
+                p["fold_gaps_total_nats"]=gaps
+                if h["all_training_fits_converged"] and all(
+                        g is not None and g<=TOLERANCE for g in gaps):
+                    p["held_out_nll"]=_nll(h["mean_held_out_log_likelihood"])
+    validate(p,base,stage)
+    return p
+
+
+class Cache:
+    """Append-only proof files, separately scoped from fixed-prior cache."""
+    def __init__(self,root):
+        self.root=cache.private_directory(root)
+
+    def path(self,base,stage):
+        return self.root/(exact.digest(binding(base,stage))+".json")
+
+    def get(self,base,stage):
+        path=self.path(base,stage)
+        if not path.exists() and not path.is_symlink():
+            return None
+        info=path.lstat()
+        require(path.resolve()==path and stat.S_ISREG(info.st_mode)
+                and info.st_uid==os.getuid() and not info.st_mode&0o077,
+                "unsafe abundance cache file")
+        doc=json.loads(path.read_bytes())
+        require(set(doc)=={"proof","proof_sha256"}
+                and doc["proof_sha256"]==exact.digest(doc["proof"]),
+                "abundance cache digest differs")
+        validate(doc["proof"],base,stage)
+        return doc["proof"]
+
+    def put(self,base,stage,proof):
+        validate(proof,base,stage)
+        path=self.path(base,stage)
+        previous=self.get(base,stage)
+        if previous is not None:
+            require(previous==proof,"immutable abundance proof differs")
+            return False
+        fd,name=tempfile.mkstemp(prefix=".mle-",dir=self.root)
+        temporary=Path(name)
+        try:
+            with os.fdopen(fd,"wb") as f:
+                f.write(cache.encode({"proof":proof,"proof_sha256":exact.digest(proof)})+b"\n")
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.link(temporary,path)
+            except FileExistsError:
+                require(self.get(base,stage)==proof,"immutable abundance proof differs")
+                return False
+            dfd=os.open(self.root,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+            return True
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def validate_report(report):
+    canonical,combined={},{}
+    for run in report["runs"]:
+        for row in run["samples"]:
+            proofs=row.get(KEY,{})
+            require(isinstance(proofs,dict) and set(proofs)<=set(run["tools"]),
+                    "unknown abundance likelihood tool")
+            for tool in run["tools"]:
+                stages=proofs.get(tool,{})
+                require(isinstance(stages,dict) and set(stages)<=set(exact.STAGES),
+                        "unknown abundance likelihood stage")
+                expected={}
+                if stages:
+                    base=exact.base_proof(row,tool)
+                    require(base is not None,"abundance likelihood has no source proof")
+                    exact.row_identity(run,row,tool,base)
+                    for stage,p in stages.items():
+                        expected.update(validate(p,base,stage))
+                    source=base["source"]
+                    token=(source["cohort"],source["alias"],tool)
+                    target=combined if run["cohort"]=="combined" else canonical
+                    require(token not in target,"duplicate abundance likelihood observation")
+                    target[token]=stages
+                actual=row.get("diagnostics",{}).get(tool,{})
+                require({k:v for k,v in actual.items() if k in METRICS}==expected,
+                        "abundance likelihood values differ from proof")
+    if any(run["cohort"]=="combined" for run in report["runs"]):
+        require(canonical==combined,"combined abundance evidence differs from source cohort")
+
+
+def apply(report,store):
+    """Validate the complete additive projection before mutating input."""
+    validate_report(report)
+    candidate=deepcopy(report)
+    count=0
+    for run in candidate["runs"]:
+        for row in run["samples"]:
+            for tool in run["tools"]:
+                base=exact.base_proof(row,tool)
+                old=row.get(KEY,{}).get(tool,{})
+                if base is None:
+                    require(not old,"abundance source proof disappeared")
+                    continue
+                exact.row_identity(run,row,tool,base)
+                found={}
+                values={}
+                for stage in exact.STAGES:
+                    if base["stages"][stage]["status"]!="measured":
+                        continue
+                    p=store.get(base,stage)
+                    if p is not None:
+                        found[stage]=p
+                        values.update(validate(p,base,stage))
+                require(all(found.get(s)==p for s,p in old.items()),
+                        "existing abundance likelihood proof changed or disappeared")
+                if found:
+                    row.setdefault(KEY,{})[tool]=found
+                    row.setdefault("diagnostics",{}).setdefault(tool,{}).update(values)
+                    count+=1
+    validate_report(candidate)
+    report.update(candidate)
+    return count

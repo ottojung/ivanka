@@ -302,6 +302,25 @@ class ArchivedReadMetricTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"exact likelihood"):
             current_publish.monotone(new,tampered)
 
+    def test_fitted_likelihood_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import abundance_likelihood as mle
+        old=self.public()
+        self.registry().apply(old)
+        p=mle.evaluate(self.proof,"covered",[self.seq],self.pairs)
+        store=mle.Cache(self.root/"fitted-cache")
+        store.put(self.proof,"covered",p)
+        new=deepcopy(old)
+        mle.apply(new,store)
+        current_publish.monotone(old,new)
+        current_publish.monotone(new,deepcopy(new))
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(new,old)
+        for key in ("covered_"+mle.FIT,"covered_"+mle.HELD):
+            bad=deepcopy(new)
+            bad["runs"][0]["samples"][0]["diagnostics"]["ivanka"][key]+=1
+            with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+                current_publish.monotone(new,bad)
+
     def test_exact_budget_retry_is_monotone_only_from_matching_refusal(self):
         from benchmarks.assembler_bench import exact_likelihood as exact
         from benchmarks import read_metrics_exact_factorized as evaluator

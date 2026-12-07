@@ -216,3 +216,37 @@ matched and validated before append, and a subsequent import is
 idempotent. This is not a substitute for the worker's independently
 repeated calculations. It never imports a new primary measurement or
 overwrites a proof. An interrupted append can be repeated safely.
+### Optional fitted abundance likelihood
+
+The separate `abundance_likelihood_evidence` proof uses the same authenticated
+original-pair sample and full component placement marginals, but optimizes
+nonnegative contig weights on the simplex under a fixed noise component.
+It is not a seeded estimate or the existing fixed-prior likelihood. The
+reported objective is numerical, with a total log-likelihood gradient gap
+of at most 1e-6 nats, not an exact-real certificate. The gap is calculated
+in binary64 arithmetic. The five-fold cross-fitted metric uses weights
+trained without the scored fold; it is not a held-out assembly experiment.
+Infeasible components assign the noise distribution; zero-weight components
+can be ignored by the optimizer, so this is not a standalone contig
+completeness or qualification criterion.
+
+The new source-bound cache is optional via `--abundance-likelihood-cache`
+and `ABUNDANCE_LIKELIHOOD_CACHE`. No cache means no fitted values. Missing
+reads, a matrix/work-budget refusal or an uncertified fit produces no
+numeric fitted score. The held-out value is also withheld unless every
+training fold converges to tolerance. Existing fixed-prior measurements,
+alignment certificates and qualification gates are unchanged. Both
+complete source-bound calculations must agree before an append-only proof
+is stored. An isolated authenticated preview validated 20 fitted stages
+(40 fitted/cross-fitted values) against both the historical and new
+catalogues, with all previously published rows and alignment certificates
+unchanged. This preview does not activate publication.
+
+The eight-family synthetic control panel attempted 61 fits. All 54
+admitted fits and all their training folds converged (maximum recorded
+full-fit gap 8.04e-11 nats); seven complex-mixture variants exceeded the
+work budget. In the seven evaluable families, deletion, fragmentation
+and substitution controls were worse than truth; all four evaluable
+missing-variant controls were worse. Duplicate, short noise, and
+unrelated extra-contig controls tied truth, illustrating the zero-weight
+limitation. These are private model controls, not public benchmark scores.

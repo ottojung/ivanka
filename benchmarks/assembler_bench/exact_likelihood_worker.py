@@ -6,6 +6,7 @@ each case, not between candidates. No existing benchmark outputs are changed.
 import argparse
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -132,9 +133,9 @@ class Sources:
         return paths,{stage:records[stage][2] for stage in job["stages"]}
 
 
-def measure_once(source_reader,group,*,grouped=False):
-    """One complete source reread, with bounded exact placement reuse."""
-    exact.verify_implementation()
+@contextmanager
+def authenticated_group(source_reader,group):
+    """Rebind the entire common original-pair sample before and after use."""
     bound=[source_reader.bind(job) for job in group]
     first=group[0]["base"]
     paths=bound[0][0]
@@ -148,31 +149,39 @@ def measure_once(source_reader,group,*,grouped=False):
     pairs,total=oracle.original_pair_sample(*paths,CFG.max_pairs)
     exact.require(first["sampling"]=={"method":"bottom-k","sampled_pairs":len(pairs),
                                       "original_pair_count":total},"original sample differs")
-    memo={}
-    plans=[]
-    for job,(_,stages) in zip(group,bound,strict=True):
-        stage_plan={}
-        for stage,seqs in stages.items():
-            # Preserve input strings and multiplicity until the science
-            # evaluator validates the assembly and canonicalizes its contigs.
-            prior=job.get("prior_refusals",{}).get(stage)
-            budget=exact.RETRY_CELL_BUDGET if prior is not None else exact.CELL_BUDGET
-            sequences=tuple(sorted(seqs))
-            key=(budget,sequences)
-            memo.setdefault(key,None)
-            stage_plan[stage]=(key,prior)
-        plans.append(stage_plan)
-    from benchmarks import read_metrics_exact_budget as budget_evaluator
-    results=budget_evaluator.evaluate_many(
-        (seqs for _,seqs in memo),pairs,CFG,budgets=(budget for budget,_ in memo),
-        shared=grouped)
-    memo=dict(zip(memo,results,strict=True))
-    proofs=[{stage:exact.make_proof(job["base"],stage,memo[key],prior_refusal=prior)
-             for stage,(key,prior) in plan.items()}
-            for job,plan in zip(group,plans,strict=True)]
+    yield pairs,bound
     exact.require(pins=={m:core.sha(path) for m,path in zip(("R1","R2"),paths,strict=True)}
                   and all(source_reader.bind(job)==b for job,b in zip(group,bound,strict=True)),
                   "exact likelihood sources changed during measurement")
+
+
+
+def measure_once(source_reader,group,*,grouped=False):
+    """One complete source reread, with bounded exact placement reuse."""
+    exact.verify_implementation()
+    with authenticated_group(source_reader,group) as (pairs,bound):
+        memo={}
+        plans=[]
+        for job,(_,stages) in zip(group,bound,strict=True):
+            stage_plan={}
+            for stage,seqs in stages.items():
+                # Preserve input strings and multiplicity until the science
+                # evaluator validates the assembly and canonicalizes its contigs.
+                prior=job.get("prior_refusals",{}).get(stage)
+                budget=exact.RETRY_CELL_BUDGET if prior is not None else exact.CELL_BUDGET
+                sequences=tuple(sorted(seqs))
+                key=(budget,sequences)
+                memo.setdefault(key,None)
+                stage_plan[stage]=(key,prior)
+            plans.append(stage_plan)
+        from benchmarks import read_metrics_exact_budget as budget_evaluator
+        results=budget_evaluator.evaluate_many(
+            (seqs for _,seqs in memo),pairs,CFG,budgets=(budget for budget,_ in memo),
+            shared=grouped)
+        memo=dict(zip(memo,results,strict=True))
+        proofs=[{stage:exact.make_proof(job["base"],stage,memo[key],prior_refusal=prior)
+                 for stage,(key,prior) in plan.items()}
+                for job,plan in zip(group,plans,strict=True)]
     exact.verify_implementation()
     return proofs
 

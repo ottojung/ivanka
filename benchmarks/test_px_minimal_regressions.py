@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from assembler_bench import exploratory_space
 from assembler_bench import px_cohort_scheduler as sched
 from assembler_bench import px_disk_retry_admission as admission
 from assembler_bench import px_remap_dispatch, px_supervisor as sup, remap_guarded_exec as gexec
@@ -357,6 +358,36 @@ class PxMinimalRegressions(unittest.TestCase):
                                  failure_reason="no_contigs")
             plan = {"pending": [case], "remap_arms": []}
             self.assertEqual(sched.resume(plan, root), [])
+
+    def test_exploratory_admission_never_queries_available_space(self):
+        def exploding_available(_path):
+            raise AssertionError("Intent 018 forbids available-space queries")
+        with tempfile.TemporaryDirectory() as tmp:
+            root, store, workspace = (Path(tmp) / name for name in ("root", "store", "ws"))
+            for path in (root, store, workspace):
+                path.mkdir()
+            registry = {"policy": {
+                "dedicated_image_store_root": str(store),
+                "frozen_seven_manifest_sha256": "f" * 64,
+                "min_workspace_free_bytes": 32 * 1024 ** 3,
+            }}
+            baseline = {
+                "schema": "ivanka.exploratory.storage-baseline.v1",
+                "root": str(root), "image_store": str(store), "workspace": str(workspace),
+                "base_store_bytes": 0, "frozen_manifest_sha256": "f" * 64,
+                "active_job": None,
+            }
+            with patch.object(exploratory_space, "available", exploding_available):
+                admitted = exploratory_space.admit(
+                    registry, baseline, root, store, workspace, 1024)
+                record = exploratory_space.initial(root, store, workspace, registry)
+            self.assertIsNone(admitted["free_bytes"])
+            self.assertEqual(admitted["admitted_reservation_bytes"], 1024)
+            self.assertEqual(record["schema"], "ivanka.exploratory.storage-baseline.v1")
+            with self.assertRaisesRegex(ValueError, "invalid or concurrently active"):
+                exploratory_space.admit(
+                    registry, dict(baseline, frozen_manifest_sha256="0" * 64),
+                    root, store, workspace, 1024)
 
     def test_no_free_space_gate_or_real_sleep(self):
         from unittest.mock import patch

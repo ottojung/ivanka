@@ -93,7 +93,9 @@ The metric is a model-dependent read-agreement diagnostic, not a
 reference alignment, fitted MLE, or demonstrated biological accuracy.
 The previous experiment found rank reversals on R001 and R100. This is
 the reason to prefer the exact model evaluation; it is not proof of
-overall assembler dominance.
+overall assembler dominance. See the
+[validation record](exact-likelihood-validation-20261207.md) for the
+exactness scope, assumptions, evidence and remaining limitations.
 
 ## Initial conformance
 

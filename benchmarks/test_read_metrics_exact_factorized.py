@@ -96,6 +96,23 @@ class ExactFactorizedTests(unittest.TestCase):
             f.evaluate([], [pair,pair],cfg)
 
 
+    def test_clamp_and_pure_noise_conventions(self):
+        cfg=replace(o.Config(),insert_min=4,insert_max=8)
+        seq="ACGTACGT"
+        counts=[o.fragment_count(seq,4,3,cfg)]
+        all_n=(("NNNN","!!!!"),("NNN","!!!"))
+        # The observed-N marginalization saturates the mixture at one; the
+        # rounding clamp reports zero rather than a negative zero region.
+        self.assertEqual(o.pair_nll([seq],*all_n,cfg,counts),0.0)
+        self.assertEqual(f.exact_pair_nll([seq],*all_n,cfg,counts),0.0)
+        # No feasible fragment uses the pure-noise convention k*log(4), not
+        # the 1% noise component of the mixture, which is log(100) higher.
+        short="A"
+        self.assertEqual(o.fragment_count(short,4,3,cfg),0)
+        pair=(("ACGT","IIII"),("TTT","III"))
+        self.assertAlmostEqual(f.exact_pair_nll([short],*pair,cfg,[0]),7*math.log(4))
+        self.assertAlmostEqual(o.pair_nll([short],*pair,cfg,[0]),7*math.log(4))
+
     def test_exact_only_does_not_run_seeded_and_preserves_full_marginal(self):
         from unittest.mock import patch
         seq="ACGTACGTACGT"

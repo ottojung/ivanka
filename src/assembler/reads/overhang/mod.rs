@@ -1,7 +1,10 @@
 use super::dna::{encode, K};
-use super::types::Reads;
+#[cfg(test)]
+pub(super) use super::types::Hit;
+use super::types::{Overhang, Reads};
 mod cache;
 mod scan;
+mod view;
 #[cfg(test)]
 pub(super) use super::dna::rc;
 #[cfg(test)]
@@ -13,8 +16,6 @@ mod test_left_rc;
 
 #[cfg(test)]
 mod test_used;
-#[cfg(test)]
-pub(super) use super::types::Hit;
 
 #[cfg(test)]
 mod test_long_read;

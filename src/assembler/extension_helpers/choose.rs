@@ -1,11 +1,11 @@
 pub(crate) fn choose_extension(
-    overhangs: &[Vec<u8>],
+    overhangs: &[impl AsRef<[u8]>],
     min_cov: usize,
     min_ratio: usize,
     max_extension: usize,
 ) -> Vec<u8> {
     let mut out = Vec::new();
-    let mut remaining = overhangs.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let mut remaining = overhangs.iter().map(AsRef::as_ref).collect::<Vec<_>>();
     for i in 0..max_extension {
         let mut counts = [0usize; 4];
         for &suffix in &remaining {

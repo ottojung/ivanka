@@ -1,4 +1,5 @@
 use super::*;
+mod borrowed;
 #[test]
 fn exact_suffix_cache_matches_fresh_query() {
     let contig = b"ACGT".repeat(100);
@@ -17,8 +18,8 @@ fn exact_suffix_cache_matches_fresh_query() {
     extended.extend_from_slice(&contig);
     let repeated = reads.cached_overhangs(&extended);
     assert!(Rc::ptr_eq(&original, &repeated));
-    assert!(!original.0.is_empty());
-    assert_eq!(*original, reads.overhangs_with_ids(&extended));
+    assert!(!original.is_empty());
+    assert_eq!(*original, reads.overhang_hits(&extended));
 }
 
 #[test]
@@ -38,5 +39,5 @@ fn short_sequences_have_distinct_keys_and_cache_stays_bounded() {
         reads.cached_overhangs(&i.to_le_bytes());
     }
     assert!(reads.overhang_cache.borrow().len() <= 256);
-    assert_eq!(*first, reads.overhangs_with_ids(b"ACGTACGT"));
+    assert_eq!(*first, reads.overhang_hits(b"ACGTACGT"));
 }

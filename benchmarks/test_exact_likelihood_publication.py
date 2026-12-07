@@ -114,6 +114,69 @@ class ExactProofTests(unittest.TestCase):
         p={**proof(zero),"pairs":0,"charged_cells":0,"status":"no_reads","value":None}
         self.assertIsNone(e.validate(p,zero,"covered"))
 
+    def test_larger_budget_retry_preserves_original_refusal(self):
+        b=base()
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        self.cache.put(b,"covered",prior)
+        first=self.cache.path(prior["binding_sha256"]).read_bytes()
+        r=report(b)
+        e.apply(r,self.cache)
+        retry={**prior,"schema":e.RETRY_SCHEMA,"cell_budget":e.RETRY_CELL_BUDGET,
+               "status":"measured","value":2.0,"prior_refusal":prior,
+               "charged_cells":e.CELL_BUDGET+2}
+        self.assertTrue(e.is_budget_retry(prior,retry))
+        self.assertTrue(self.cache.put(b,"covered",retry))
+        self.assertFalse(self.cache.put(b,"covered",retry))
+        self.assertEqual(self.cache.path(prior["binding_sha256"]).read_bytes(),first)
+        self.assertEqual(self.cache.get(b,"covered"),retry)
+        e.apply(r,self.cache)
+        for run in r["runs"]:
+            row=run["samples"][0]
+            self.assertEqual(row[e.KEY]["ivanka"]["covered"],retry)
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+e.METRIC],2.)
+        for field,value in (("value",5.),("binding_sha256","1"*64),
+                            ("charged_cells",e.CELL_BUDGET),
+                            ("cell_budget",e.CELL_BUDGET),("prior_refusal",proof(b)),
+                            ("status","no_reads")):
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                e.validate({**retry,field:value},b,"covered")
+        with self.assertRaises(ValueError):
+            self.cache.put(b,"covered",{**retry,"value":1.})
+        # The retry cannot survive without the exact original refusal.
+        self.cache.path(prior["binding_sha256"]).unlink()
+        with self.assertRaisesRegex(ValueError,"matching original refusal"):
+            self.cache.get(b,"covered")
+
+    def test_retry_can_refuse_without_publishing_a_number(self):
+        b=base()
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        retry={**prior,"schema":e.RETRY_SCHEMA,"cell_budget":e.RETRY_CELL_BUDGET,
+               "charged_cells":e.RETRY_CELL_BUDGET+1,"prior_refusal":prior}
+        with self.assertRaises(ValueError):
+            self.cache.put(b,"covered",retry)
+        self.cache.put(b,"covered",prior)
+        self.cache.put(b,"covered",retry)
+        r=report(b)
+        e.apply(r,self.cache)
+        self.assertNotIn("covered_"+e.METRIC,r["runs"][0]["samples"][0]["diagnostics"]["ivanka"])
+        self.assertIsNone(e.validate(retry,b,"covered"))
+        self.assertFalse(e.is_budget_retry(retry,retry))
+
+    def test_retry_jobs_exclude_measured_and_new_sources(self):
+        b=base()
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        self.cache.put(b,"covered",prior)
+        r=report(b)
+        with patch.object(w.archive_pub,"validate_row"):
+            ordinary=w.jobs(r,self.cache)
+            retry=w.jobs(r,self.cache,retry_budget=True)
+        self.assertEqual(ordinary[0][0]["stages"],["uncovered"])
+        self.assertEqual(retry[0][0]["stages"],["covered"])
+        self.assertEqual(retry[0][0]["prior_refusals"],{"covered":prior})
+
     def test_projection_is_additive_and_rejects_tampering(self):
         for kind,tool in (("archive","ivanka"),("px","minia")):
             b=base(tool);p=proof(b)

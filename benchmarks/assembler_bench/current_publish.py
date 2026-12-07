@@ -188,10 +188,11 @@ def monotone(prior,current, *, migrate_alignment=False):
                                    != newer.get("diagnostics", {}).get(tool, {}).get(k)
                                    for k in keys)):
                         raise ValueError("previously verified read metric changed or disappeared")
-                from .exact_likelihood import KEY as NLL_KEY, METRICS as NLL_KEYS
+                from .exact_likelihood import KEY as NLL_KEY, METRICS as NLL_KEYS, is_budget_retry
                 prior_nll = row.get(NLL_KEY,{}).get(tool,{})
                 new_nll = newer.get(NLL_KEY,{}).get(tool,{})
-                if (any(new_nll.get(stage)!=proof for stage,proof in prior_nll.items())
+                if (any(new_nll.get(stage)!=proof and not is_budget_retry(proof,new_nll.get(stage))
+                        for stage,proof in prior_nll.items())
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in NLL_KEYS)):
                     raise ValueError("previously verified exact likelihood changed or disappeared")

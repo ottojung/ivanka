@@ -3,7 +3,8 @@
 pub(crate) const RECEIPT_STALL_THRESHOLD_SECS: u64 = 3600;
 
 pub(crate) fn is_receipt_stalled(unchanged_secs: u64) -> bool {
-    unchanged_secs > RECEIPT_STALL_THRESHOLD_SECS
+    // Inclusive limit, matching the operator observer's stale-age check.
+    unchanged_secs >= RECEIPT_STALL_THRESHOLD_SECS
 }
 
 pub(crate) fn snapshot_progressed(before: &str, after: &str) -> bool {
@@ -28,10 +29,10 @@ mod tests {
     #[test]
     fn stall_below_threshold_is_live() {
         assert!(!is_receipt_stalled(3599));
-        assert!(!is_receipt_stalled(3600));
     }
     #[test]
-    fn stall_above_threshold_is_stalled() {
+    fn stall_at_or_above_threshold_is_stalled() {
+        assert!(is_receipt_stalled(3600));
         assert!(is_receipt_stalled(3601));
         assert!(is_receipt_stalled(38957));
     }

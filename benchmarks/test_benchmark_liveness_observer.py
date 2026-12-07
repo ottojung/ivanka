@@ -39,6 +39,7 @@ class ObserverTests(unittest.TestCase):
         self.assertTrue(attention({"queued": 11}))
         self.assertTrue(attention({"queued": 0, "cached_awaiting_publication": 2}))
         self.assertTrue(attention({}, ["worker_log: OSError"]))
+        self.assertTrue(attention({}, ["worker_log: JSONDecodeError"]))
         self.assertTrue(attention({"queued": "11"}))
         self.assertTrue(attention({"queued": True}))
         self.assertTrue(attention(None))
@@ -46,6 +47,24 @@ class ObserverTests(unittest.TestCase):
         self.assertFalse(attention({"queued": 0, "pending_compute": 0,
                                     "cached_awaiting_publication": 0}))
         self.assertFalse(attention({}))
+
+    def test_malformed_worker_log_needs_attention(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text("READ_METRICS_QUEUE_PROGRESS {not json}\n")
+            broken = observer.collect(index, publisher, worker, {}, 0)
+            self.assertIn("worker_log: JSONDecodeError", broken["errors"])
+            self.assertNotIn("metrics", broken)
+            self.assertTrue(broken["backlog_attention_needed"])
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            drained = observer.collect(index, publisher, worker, broken, 1)
+            self.assertEqual(drained["errors"], [])
+            self.assertFalse(drained["backlog_attention_needed"])
 
     def test_metric_coverage_tracks_completed_publication(self):
         def report(measured):

@@ -205,6 +205,19 @@ class Audit:
         for path in sorted(requests.glob("*.json")):
             self.metadata(path)
         self.protect(root/"ready","retained publication ready records")
+        archives=root/"source-specs"
+        if archives.exists() or archives.is_symlink():
+            self.protect(archives,"retained publication source manifests")
+            if archives.is_symlink() or not archives.is_dir():
+                self.error(archives,"unsafe source archive")
+                return
+            for path in sorted(archives.glob("*.json")):
+                try:
+                    if hashlib.sha256(self.small_file(path)).hexdigest()!=path.stem:
+                        raise ValueError("archive digest differs")
+                    self.follow(path,"retained publication source manifest")
+                except (OSError,ValueError):
+                    self.error(path,"unreadable or invalid source archive")
 
     def report(self,candidates=()):
         rows=[]

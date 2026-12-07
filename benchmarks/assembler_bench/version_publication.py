@@ -8,9 +8,11 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from . import run_storage
 from .public_metrics import CATALOG
@@ -41,13 +43,83 @@ def encode(value):
     return (json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n").encode()
 
 
-def pinned(path, pin):
+def _source_path(path, pin):
     path=Path(path)
-    require(path.is_absolute() and path.resolve()==path and path.is_file()
+    require(path.is_absolute() and path.resolve()==path
             and not path.is_symlink() and HEX.fullmatch(pin),"invalid evidence path or pin")
+    return path
+
+
+def _pinned_bytes(path, pin):
+    path=_source_path(path,pin)
+    require(path.is_file(),"invalid evidence path or pin")
     raw=path.read_bytes()
     require(digest(raw)==pin,"version source digest differs")
-    return json.loads(raw)
+    return raw
+
+
+def pinned(path, pin):
+    return json.loads(_pinned_bytes(path,pin))
+
+
+def _sync_directory(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _archive_path(registry, pin):
+    require(HEX.fullmatch(pin),"invalid archive pin")
+    folder=Path(registry)/"source-specs"
+    require(folder.resolve()==folder and not folder.is_symlink(),"unsafe source archive")
+    if folder.exists():
+        require(folder.is_dir() and folder.stat().st_mode & 0o077 == 0,
+                "unsafe source archive")
+    return folder/(pin+".json")
+
+
+def _archive_source(registry, pin, raw):
+    """Retain exact private manifest bytes, never replace an existing digest."""
+    require(digest(raw)==pin,"version source digest differs")
+    target=_archive_path(registry,pin)
+    target.parent.mkdir(mode=0o700,exist_ok=True)
+    require(target.parent.is_dir() and not target.parent.is_symlink()
+            and target.parent.stat().st_mode & 0o077 == 0,"unsafe source archive")
+    if target.exists() or target.is_symlink():
+        require(_pinned_bytes(target,pin)==raw,"archived source differs")
+        _sync_directory(target.parent)
+        _sync_directory(target.parent.parent)
+        return
+    fd,tmp=tempfile.mkstemp(prefix=".source-",suffix=".pending",dir=target.parent)
+    pending=Path(tmp)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(pending,target,follow_symlinks=False)
+        except FileExistsError:
+            require(_pinned_bytes(target,pin)==raw,"archived source differs")
+        _sync_directory(target.parent)
+        _sync_directory(target.parent.parent)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def _request_document(registry, req):
+    """Use a pinned private copy only if the original manifest is absent."""
+    path=_source_path(req["path"],req["sha256"])
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return pinned(_archive_path(registry,req["sha256"]),req["sha256"])
+    raw=_pinned_bytes(path,req["sha256"])
+    doc=json.loads(raw)
+    _archive_source(registry,req["sha256"],raw)
+    return doc
 
 
 def describe(source, tool):
@@ -65,7 +137,8 @@ def describe(source, tool):
 
 def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=None,
              baseline_sha256=None):
-    doc=pinned(path,pin)
+    raw=_pinned_bytes(path,pin)
+    doc=json.loads(raw)
     schemas={"selected":"ivanka.p1.selected-readback.v1",
              "overlay":"ivanka.p1.development-campaign.v1",
              "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1"}
@@ -79,6 +152,7 @@ def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=Non
         req.update(baseline=str(baseline),baseline_sha256=baseline_sha256)
     registry=Path(registry)
     require(registry.is_dir() and registry.resolve()==registry,"registry not installed")
+    _archive_source(registry,pin,raw)
     folder=registry/"requests";folder.mkdir(exist_ok=True)
     data=encode(req); target=folder/(digest(data)+".json")
     if target.exists():
@@ -428,7 +502,7 @@ def _collect(registry, *, request=None):
         try:
             req=pinned(path,path.stem)
             require(req["schema"]==REQUEST,"unknown version request")
-            doc=pinned(req["path"],req["sha256"])
+            doc=_request_document(registry,req)
             adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
                      "overlay":overlay_versions}[req["kind"]]
             values=(adapter(req,doc,mixture_registry=registry)

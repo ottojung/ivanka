@@ -1,4 +1,5 @@
 """Static inventory is a lower bound and never grants cleanup permission."""
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -68,6 +69,28 @@ class DependencyAuditTests(unittest.TestCase):
         report=self.audit.report([inv,self.workspace/"evidence",registry/"ready"])
         self.assertTrue(all(x["status"]=="referenced" for x in report["candidates"]))
         self.assertIn(str(inv),report["missing"])
+
+    def test_registry_retained_manifest_protects_nested_dependencies(self):
+        registry=self.workspace/"registry"
+        (registry/"requests").mkdir(parents=True)
+        archive=registry/"source-specs"
+        archive.mkdir()
+        missing=self.workspace/"deleted-spec.json"
+        evidence=self.workspace/"remaining-evidence"
+        raw=json.dumps({"out":str(evidence)}).encode()
+        pin=hashlib.sha256(raw).hexdigest()
+        (registry/"requests"/"x.json").write_text(json.dumps({"path":str(missing),"sha256":pin}))
+        (archive/(pin+".json")).write_bytes(raw)
+        bad=archive/("0"*64+".json")
+        hidden=self.workspace/"not-verified"
+        bad.write_text(json.dumps({"out":str(hidden)}))
+        self.audit.registry(registry)
+        report=self.audit.report([evidence])
+        self.assertEqual(report["candidates"][0]["status"],"referenced")
+        self.assertIn(str(missing),report["missing"])
+        self.assertNotIn(str(hidden),report["references"])
+        self.assertTrue(any(row["path"]==str(bad) for row in report["errors"]))
+        self.assertFalse(report["deletion_authorized"])
 
     def test_never_execute_service_script_or_follow_invalid_json(self):
         would_create=self.workspace/"unsafe"

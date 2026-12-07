@@ -51,8 +51,20 @@ class InspectionInterruptionTests(unittest.TestCase):
         self.assertEqual(recovered["raw_line_sha256"], hashlib.sha256(self.line()).hexdigest())
         self.assertEqual(following, self.follow)
         self.assertEqual(self.path.read_bytes(), before)
-        with self.assertRaises(GuardExceeded):
-            watchdog.read_evidence_for_lease(self.root, "old")
+        # Merged strict readback quarantines the proven torn shape instead
+        # of failing the whole journal: the fragment stays an explicit
+        # fail-closed marker, the complete record is preserved, raw bytes
+        # are untouched, and nothing is reported as a success.
+        strict = watchdog.read_evidence_for_lease(self.root, "old")
+        self.assertEqual(len(strict), 2)
+        self.assertEqual(strict[0]["result"], "fail_closed")
+        self.assertEqual(strict[0]["reason"], "interrupted_evidence_write")
+        self.assertEqual(strict[0]["worker"], "old")
+        self.assertTrue(strict[0]["recovered_from_partial_write"])
+        self.assertEqual(strict[1], self.follow)
+        self.assertFalse(any(row.get("result") not in ("fail_closed", "released")
+                             for row in strict if row.get("worker") == "old"))
+        self.assertEqual(self.path.read_bytes(), before)
 
     def test_active_unknown_and_ambiguous_owners_refused(self):
         for events in ([], [self.active], [self.active, self.closed,

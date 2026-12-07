@@ -3,10 +3,35 @@ import argparse
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 
 def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+def restore_independent(repo, target, commit):
+    """Copy only the pinned commit into a self-contained repository."""
+    # A worktree would keep its objects and metadata in another checkout.
+    # Source retirement must not invalidate an already verified dependency.
+    with tempfile.TemporaryDirectory(prefix=".pinned-", dir=target.parent) as temp:
+        stage = Path(temp)/"checkout"
+        stage.mkdir()
+        git(stage, "init", "-q")
+        git(stage, "fetch", "--no-tags", "--depth=1", str(repo), commit)
+        git(stage, "checkout", "--detach", "FETCH_HEAD")
+        if (git(stage, "rev-parse", "HEAD") != commit
+                or git(stage, "status", "--porcelain", "--untracked-files=all")
+                or (stage/".git/objects/info/alternates").exists()):
+            raise ValueError("staged pinned dependency source drift")
+        # Reserve the previously absent name exclusively; on this same
+        # filesystem rename publishes the complete checkout over our empty dir.
+        target.mkdir()
+        try:
+            stage.rename(target)
+        except OSError:
+            target.rmdir()
+            raise
 
 
 def ensure(repo, target, commit):
@@ -20,8 +45,7 @@ def ensure(repo, target, commit):
         # Never fetch a moving ref or repair an existing wrong checkout.
         if git(repo, "rev-parse", commit+"^{commit}") != commit:
             raise ValueError("pinned dependency commit unavailable")
-        subprocess.run(["git", "-C", str(repo), "worktree", "add", "--detach",
-                        str(target), commit], check=True)
+        restore_independent(repo, target, commit)
         restored = True
     else:
         restored = False

@@ -4,6 +4,21 @@
 IVA-only milestone, and completeness-as-a-P0/P1/P2-blocker requirements in
 005, 006 and older workplans.** MiCall and historical results remain frozen.
 
+**Binding founder migration, 2026-12-01 UTC (recorded 2026-12-07, tracked in
+Antonina issue `Sjzr8cwpuaMbbqRWwivgwN-safer`):** the main/default "Final
+MiCall alignment" metric is the uncovered (coverage-unfiltered) final MiCall
+consensus: MAX rows from `conseq_all.csv` (MiCall `ignore_coverage=True`,
+minimum 1, not 100), preserving the final stitched stage and eligible
+assembled-contig seed identity and excluding reference-only, region, non-MAX
+and duplicate rows per the existing final scorer semantics (revision
+`uncovered_whole_seed_max_v1`). Original covered scores and provenance are
+preserved as `covered_alignment_score` diagnostics with low-coverage
+counts/fractions (explicit denominators, unknown/missing handling); no new
+low-coverage gate. The December 4 P0 numerical pass (weighted covered) is
+preserved, not reopened; RAM rules are unchanged. Retained data is rescored
+offline with digest-bound sidecars, fail-closed. This note records the
+default metric only; the P0/P1 qualification arithmetic below is unchanged.
+
 For P0 (198 physical samples) and P1 (464 synthetic samples), independently,
 compare Ivanka with each of IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet.
 Use the final MiCall alignment score Q and comparable whole-container

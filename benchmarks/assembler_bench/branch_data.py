@@ -114,6 +114,37 @@ def restore(frame, site):
             (data / name).write_bytes(value)
 
 
+def verify_commit(directory, sha, git):
+    """Validate an exact signed parentless snapshot without changing refs."""
+    p = subprocess.run(["git", "-C", str(directory), "verify-commit", "--raw", sha],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    if not any(line.split()[2:3] == [SIGNER.encode()]
+               for line in p.stderr.splitlines()
+               if line.startswith(b"[GNUPG:] VALIDSIG ")):
+        raise ValueError("unexpected benchmark data signer")
+    if any(line.startswith(b"parent ") for line in git("cat-file", "commit", sha).split(b"\n\n",1)[0].splitlines()):
+        raise ValueError("data branch must be a root commit")
+    rows = git("ls-tree", "-z", sha).split(b"\0")
+    if len(rows) != 2 or rows[1] or not rows[0].startswith(b"100644 blob ") or not rows[0].endswith(b"\t"+FILENAME.encode()):
+        raise ValueError("unexpected data branch tree")
+
+
+def read_local_commit(directory, sha):
+    """Read a pinned signed commit from an existing local Git repository."""
+    directory = Path(directory)
+    if (not directory.is_absolute() or directory.resolve() != directory
+            or not directory.is_dir() or len(sha) != 40
+            or any(c not in "0123456789abcdef" for c in sha)):
+        raise ValueError("invalid local snapshot repository or commit")
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(directory), *args],
+                              stdout=subprocess.PIPE, check=True).stdout
+
+    verify_commit(directory, sha, git)
+    return git("show", sha + ":" + FILENAME)
+
+
 class Branch:
     """A disposable bare repository, isolated from all source refs."""
     def __init__(self, directory, remote=REMOTE):
@@ -137,17 +168,7 @@ class Branch:
         return sha
 
     def verify(self, sha):
-        p = subprocess.run(["git", "-C", str(self.directory), "verify-commit", "--raw", sha],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-        if not any(line.split()[2:3] == [SIGNER.encode()]
-                   for line in p.stderr.splitlines()
-                   if line.startswith(b"[GNUPG:] VALIDSIG ")):
-            raise ValueError("unexpected benchmark data signer")
-        if any(line.startswith(b"parent ") for line in self.git("cat-file", "commit", sha).split(b"\n\n",1)[0].splitlines()):
-            raise ValueError("data branch must be a root commit")
-        rows = self.git("ls-tree", "-z", sha).split(b"\0")
-        if len(rows) != 2 or rows[1] or not rows[0].startswith(b"100644 blob ") or not rows[0].endswith(b"\t"+FILENAME.encode()):
-            raise ValueError("unexpected data branch tree")
+        verify_commit(self.directory, sha, self.git)
 
     def read(self, sha):
         if sha is None:

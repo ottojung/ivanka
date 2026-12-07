@@ -106,6 +106,32 @@ floor and strict all-r RAM dominance remain unchanged.
 Track implementation and calibration in Antonina issue
 `uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the first qualification gate; develop calibration concurrently.
 
+## Founder metric migration — December 1, 2026 UTC (recorded December 7, 2026)
+
+Binding founder decision, tracked in Antonina issue
+`Sjzr8cwpuaMbbqRWwivgwN-safer`: the main/default "Final MiCall alignment"
+metric is the uncovered (coverage-unfiltered) final MiCall consensus, using
+MAX rows from `conseq_all.csv` (MiCall `ignore_coverage=True`, minimum 1, not
+100). Selection preserves the final stitched stage and eligible
+assembled-contig seed identity and excludes reference-only, region, non-MAX
+and duplicate rows, matching the existing final scorer semantics
+(`benchmarks/uncovered_consensus.py`, revision
+`uncovered_whole_seed_max_v1`).
+
+Frozen MiCall, images, assembler execution and original receipts do not
+change. Original covered scores and provenance are preserved and stay exposed
+as `covered_alignment_score` diagnostics, with low-coverage diagnostics
+(counts/fractions of called final bases with MiCall depth below 100, explicit
+denominators, unknown/missing handling) alongside; there is no new
+low-coverage gate. The demonstrated December 4 P0 numerical pass (weighted
+covered alignment) is preserved, not reopened; RAM rules are unchanged.
+Retained data is rescored offline with digest-bound sidecars, fail-closed on
+missing/unverifiable outputs, with no old-score fallbacks and no mixed score
+definitions in any gate or comparison. The two canonical CI jobs stay under
+one minute. Versioned rollout (canonical scoring, independent readback,
+guarded runners, P1/P2 diagnostics, website labels, PX/remap availability)
+is tracked in the migration issue.
+
 ## Verified development checkpoint — December 4, 2026 UTC
 
 The numerical P0 gate is now demonstrated by the exact promoted PR807
@@ -348,6 +374,15 @@ results; avoid retaining regenerable build and transfer intermediates.
   disposable cache. Before retiring a cache or transfer artifact, prove it
   is regenerable, no live process uses it, and no unique evidence is lost;
   record exact paths, identity/provenance and measured reclaimed bytes.
+- Before retiring whole checkouts or run trees, run the read-only
+  `scripts/benchmark_dependency_audit.py` on installed/runtime service scripts,
+  publication registries, and explicitly retained plans. Preserve referenced
+  Git common directories/alternate object stores, pinned inventories and
+  terminal evidence. A static no-reference finding is never deletion authority;
+  independently prove absence of live processes and scientific dependencies.
+  Keep runtime checkouts self-contained, separate from disposable development
+  checkouts. Never remove a pinned private evidence root merely because public
+  scores have already been published.
 - Benchmark artifact retention is default deny across the entire terminal
   arm directory, using the only allowlist in `benchmarks/retention_policy.py`
   ([Intent 022](docs/intents/022-opt-in-benchmark-artifact-retention.md)).

@@ -40,6 +40,10 @@ def claim_owners(root):
     return owners
 
 
+class UnreadableTerminalMarker(ValueError):
+    """An existing but incomplete marker cannot prove service completion."""
+
+
 def terminal_marker(root):
     """Read the one terminal marker for either supported service naming convention."""
     stem=root.name.removesuffix("-queue")
@@ -50,12 +54,29 @@ def terminal_marker(root):
         return None
     path=present[0]
     queue.require(path.is_file() and not path.is_symlink(),"invalid service terminal marker")
-    raw=path.read_text().strip()
+    try:
+        raw=path.read_text().strip()
+    except (OSError, UnicodeError) as exc:
+        raise UnreadableTerminalMarker("unreadable service terminal marker") from exc
     if raw=="maintenance-timeout":
         return raw
-    queue.require(raw.isascii() and raw.isdecimal() and len(raw)<=3,
-                  "invalid service return code")
+    if not (raw.isascii() and raw.isdecimal() and len(raw)<=3 and int(raw)<=255):
+        raise UnreadableTerminalMarker("invalid service return code")
     return int(raw)
+
+
+def controller_statuses(path, cases):
+    """An interrupted unsealed summary is diagnostic, not terminal evidence."""
+    rows=json.loads(path.read_bytes())["controllers"]
+    queue.require(isinstance(rows,list),"invalid controller roster")
+    result={}
+    for row in rows:
+        case,status=row["case"],row["status"]
+        queue.require(case in cases and case not in result and isinstance(status,str)
+                      and bool(status),"invalid controller identity")
+        result[case]=status
+    queue.require(set(result)==set(cases),"incomplete controller roster")
+    return result
 
 
 def lane_status(doc, root, pin, claims, previous, now, maintenance):
@@ -86,11 +107,16 @@ def lane_status(doc, root, pin, claims, previous, now, maintenance):
             out["current_batch_arms"]=len(b["cases"])
             if path.is_dir():
                 summary=path/"controller-summary.json"
-                if summary.is_file():
-                    rows=json.loads(summary.read_bytes())["controllers"]
-                    out["controller_statuses"]={r["case"]:r["status"] for r in rows}
-                    if any(r["status"]!="controller_terminal" for r in rows):
-                        warnings.append("controller_batch_blocked")
+                if summary.exists() or summary.is_symlink():
+                    try:
+                        queue.require(summary.is_file() and not summary.is_symlink(),
+                                      "invalid controller summary")
+                        statuses=controller_statuses(summary,b["cases"])
+                        out["controller_statuses"]=statuses
+                        if any(status!="controller_terminal" for status in statuses.values()):
+                            warnings.append("controller_batch_blocked")
+                    except (OSError,ValueError,KeyError,TypeError):
+                        warnings.extend(("controller_summary_unreadable","controller_batch_blocked"))
                 # Only count controller terminal summaries, not directory count.
                 for case in b["cases"]:
                     home=path/case
@@ -104,7 +130,11 @@ def lane_status(doc, root, pin, claims, previous, now, maintenance):
             for i,b in enumerate(doc["batches"]) for case in b["cases"]}
     out["live_claims"]=sorted({c["owner"] for c in claims if c["owner"] in owners
                               and c["controller_live"]})
-    code=terminal_marker(root)
+    try:
+        code=terminal_marker(root)
+    except UnreadableTerminalMarker:
+        code=None
+        warnings.append("service_terminal_unreadable")
     if code is not None:
         out["service_returncode"]=code
     drain=root/"DRAIN"
@@ -112,7 +142,10 @@ def lane_status(doc, root, pin, claims, previous, now, maintenance):
     current=(root/f'batch-{out["current_batch"]:04d}') if "current_batch" in out else None
     clean_boundary=(current is not None and root.exists()
                     and not current.exists() and not current.is_symlink())
-    if out["sealed_arms"]==total:
+    if "service_terminal_unreadable" in warnings:
+        out["status"]="blocked"
+        warnings.append("lane_blocked")
+    elif out["sealed_arms"]==total:
         out["status"]="complete"
     elif (code==2 and out["drain_requested"] and not out["live_claims"]
           and clean_boundary and "controller_batch_blocked" not in warnings):
@@ -138,8 +171,19 @@ def lane_status(doc, root, pin, claims, previous, now, maintenance):
     return out
 
 
+def unavailable(now, dependency, exc):
+    """No verified roster means no lane counts or stale success assertion."""
+    return {"schema":SCHEMA,"observed_epoch":now,"maintenance":{"status":"unknown"},
+            "lanes":{},"errors":[{"dependency":dependency,"error":type(exc).__name__,
+                                  "detail":str(exc)[:200]}],
+            "qualification_claim":False}
+
+
 def collect(spec, root, previous, now):
-    inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
+    try:
+        inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
+    except (OSError,ValueError,KeyError,TypeError) as exc:
+        return unavailable(now,"inventory",exc)
     maintenance=observe(root,now)
     claims=claim_owners(root)
     lanes={}
@@ -173,8 +217,13 @@ def main():
     p.add_argument("--once",action="store_true")
     a=p.parse_args()
     while True:
-        spec=queue.pinned(a.spec,a.spec_sha256)
-        report=collect(spec,a.root,read_previous(a.status),int(time.time()))
+        now=int(time.time())
+        try:
+            spec=queue.pinned(a.spec,a.spec_sha256)
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            report=unavailable(now,"spec",exc)
+        else:
+            report=collect(spec,a.root,read_previous(a.status),now)
         write_status(a.status,report)
         if a.once:
             print(json.dumps(report,sort_keys=True))

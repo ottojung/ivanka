@@ -46,15 +46,14 @@ must be attributable across all seven MiCall integrations.
   instrumentation as a diagnostic, not a qualification or optimization target.
   Operational limits and provenance remain binding.
 
-**Current qualification (Intent 021, December 3 UTC):** retain covered
+**Current qualification (Intent 021, superseded for P0 score by 4WYUB3pvaI8OCoWtW1F6MC-haired):** retain covered
 and uncovered alignment separately. For each observed assembler A,
-use covered C and the same sample weight and scale for every assembler:
-(1-UM)*C/M, with M=max(100,best observed covered C in the comparison roster),
-where UM is the minimum estimated unmapped-to-covered fraction among
-the six qualifying rivals. Ivanka, remap and PX never determine UM.
-For P0 require strict all-r dominance of weighted alignment differences;
-zero UM is valid and missing UM is undefined. No new alignment floor. RAM uses complete comparable seven-tool
-rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
+use covered C unchanged and shared UM over observed successful fixed rivals
+IVA, ABySS, Haploflow, MEGAHIT, SPAdes, Velvet (never Ivanka, remap or PX):
+S(A,S)=C(A,S)/UM(S)^2, higher is better. Missing or zero UM is fail-closed
+(undefined; zero-UM policy pending founder review). No arbitrary floor.
+For P0 require strict all-r signed-power dominance on S_I-S_rival. RAM uses
+complete comparable seven-tool rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
 for exact rules and missingness semantics. P1 instead requires strict all-r
 dominance on unweighted hybrid alignment and a per-sample 90%-of-best-original-rival combined hybrid floor. Synthetic admission requires one of the
 17 assemblers, excluding remap, to reconstruct >=90% of the length of every

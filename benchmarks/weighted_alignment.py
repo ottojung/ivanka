@@ -1,7 +1,9 @@
-"""Shared sample-normalized covered alignment; rivals determine explained fraction.
+"""Shared-unmapped alignment score: S(A,S)=C(A,S)/UM(S)^2.
 
 The unmapped-to-covered fraction is an estimate based on remap read-end
 counts and deduplicated Q15 depth, not a count of exact read identities.
+UM is the minimum observed rival estimate; zero or unavailable UM is
+fail-closed (no score) pending an explicit founder policy.
 """
 import csv
 import hashlib
@@ -11,7 +13,7 @@ from pathlib import Path
 
 from benchmarks.compressed_tables import open_table, TableError
 
-METHOD = "covered_alignment_explained_fraction_normalized_v2"
+METHOD = "covered_alignment_shared_min_unmapped_square_v1"
 ESTIMATOR = "remap_unmapped_plus_q15_depth_below_100_v1"
 ROSTER = ("ivanka", "iva", "abyss", "haploflow", "megahit", "spades", "velvet")
 WEIGHT_TOOLS = tuple(t for t in ROSTER if t != "ivanka")
@@ -131,7 +133,8 @@ def shared_minimum(covered, unmapped):
 
     Missing U for a successful covered rival makes the minimum unknown.
     Failed/missing covered rivals remain outside the observed comparison.
-    A genuine zero is valid and gives explained fraction one.
+    A genuine zero is valid evidence but fail-closed for S=C/UM^2 until
+    the founder resolves the zero-UM policy.
     """
     rivals = [t for t in WEIGHT_TOOLS if covered.get(t) is not None]
     if not rivals or any(unmapped.get(t) is None for t in rivals):
@@ -139,26 +142,31 @@ def shared_minimum(covered, unmapped):
     values = [unmapped[t] for t in rivals]
     if any(type(x) not in (float, int) or not math.isfinite(x) or not 0 <= x <= 1 for x in values):
         raise ValueError("invalid unmapped fraction")
-    return min(values)
+    m = min(values)
+    if m == 0:
+        return None  # fail-closed: zero UM would divide by zero
+    return m
 
 
 def sample_scale(covered):
-    """Best observed covered score in the comparison roster, at least 100."""
+    """Legacy helper retained for compatibility; S=C/UM^2 has no scale floor."""
     return max(100, max((valid_alignment(v) for v in covered.values()
                         if v is not None), default=0))
 
 
 def weighted_scores(covered, minimum):
-    if minimum is None:
+    if minimum is None or minimum == 0:
         return {}
-    scale = sample_scale(covered)
-    return {t: (1 - minimum) * (valid_alignment(v) / scale)
+    denom = minimum * minimum
+    return {t: (valid_alignment(v) / denom)
             for t, v in covered.items() if v is not None}
 
 
-def weighted_difference(first, second, minimum, scale):
-    """Subtract raw scores first, avoiding cancellation of rounded utilities."""
-    return (1 - minimum) * ((valid_alignment(first) - valid_alignment(second)) / scale)
+def weighted_difference(first, second, minimum, scale=None):
+    """Subtract raw scores first, preserving the exact shared UM denominator."""
+    if minimum is None or minimum == 0:
+        raise ValueError("weighted difference requires a nonzero minimum")
+    return (valid_alignment(first) - valid_alignment(second)) / (minimum * minimum)
 
 
 def covered_scores(values):

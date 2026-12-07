@@ -14,8 +14,8 @@ class CandidateComparisonTests(unittest.TestCase):
         old={"read_fingerprint":"a"*64,"score":200,"conseq_sha256":"d"*64}
         with patch.object(c,"row_weight",return_value=(.25,{"ivanka":.75})):
             result=c.compare_one(row,old)
-        self.assertEqual(result["common_scale"],200)
-        self.assertAlmostEqual(result["delta"],-.3)
+        self.assertNotIn("common_scale", result)
+        self.assertAlmostEqual(result["delta"], (120-200)/(0.25*0.25))
         self.assertFalse(result["final_bytes_equal"])
         with self.assertRaisesRegex(ValueError,"input differs"):
             c.compare_one(row,dict(old,read_fingerprint="0"*64))

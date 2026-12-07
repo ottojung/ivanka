@@ -72,16 +72,17 @@ for honest ordinary benchmarking remains allowed. Do not interrupt existing
 arms. This supersedes older SAVAGE-specific urgency, not the PX roster or
 scientific evidence rules.
 
-## Founder metric correction — December 3, 2026 UTC
+## Founder metric correction — December 3, 2026 UTC (superseded for P0 score by 4WYUB3pvaI8OCoWtW1F6MC-haired)
 
 Publish **covered** and **uncovered** final MiCall alignment separately.
-For P0, weighted covered alignment (1-UM)*C/M is the active alignment
-qualification metric; the founder confirmed no per-sample alignment floor. UM is the shared minimum estimated unmapped-to-covered fraction
-among the six original rivals, never Ivanka, remap or PX. Use actual
-weighted differences for strict all-r dominance, without a new per-case
-floor. M=max(100,best observed covered C in the comparison roster).
-Zero UM is valid; missing UM remains unavailable. See Intent 021 and
-Antonina issue `pJp3feSMFUO2LCsvzbct45-rigid`.
+For P0, the active alignment metric is S(A,S)=C(A,S)/UM(S)^2 (higher is better),
+with C unchanged (covered final MAX alignment) and UM the shared minimum
+estimated unmapped-to-covered fraction among the six original rivals (IVA,
+ABySS, Haploflow, MEGAHIT, SPAdes, Velvet), never Ivanka, remap or PX.
+Use strict all-r signed-power dominance on S_I-S_rival, no regret cap/fifth
+power, no arbitrary floor. Missing or zero UM is fail-closed (unavailable;
+zero-UM policy pending founder review). See Intent 021 and Antonina issues
+`pJp3feSMFUO2LCsvzbct45-rigid` / `4WYUB3pvaI8OCoWtW1F6MC-haired`.
 For P1, use unweighted hybrid alignment and strict all-r Psi against each original
 rival. No UM/M weighting. Require Ivanka >=90% of the best observed qualifying rival on each sample (combined hybrid score); no worst-rival or individual-truth floor. Every synthetic
 case requires ONE of the original seven or ten PX assemblers (17 total,

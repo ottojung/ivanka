@@ -266,20 +266,17 @@ const BenchVersionHistory = (() => {
       row.outcome=row.failures.length?"failure":row.execution_observed.length?"success":"pending";
       if(extra){
         // One shared weight only when the canonical original rivals have an
-        // attested minimum. Recompute scale across the selected versions.
+        // attested nonzero minimum. S=C/UM^2; zero/unavailable UM is fail-closed.
         const baseRow=base.samples.find(s=>s.alias===row.alias);
         const minimum=derived?derived.minimum:baseRow&&Object.values(baseRow.diagnostics||{})
           .find(d=>finite(d.minimum_unmapped_to_covered_fraction))?.minimum_unmapped_to_covered_fraction;
-        const scale=Math.max(100,derived?.base_scale||100,...Object.values(baseRow?.diagnostics||{})
-          .map(d=>d.covered_alignment_score).filter(finite),
-          ...ids.map(t=>row.diagnostics?.[t]?.covered_alignment_score).filter(finite));
-        row.version_scale=scale;
         for(const tool of ids){
           const d=row.diagnostics?.[tool];if(!d)continue;
           delete d.weighted_covered_alignment_score;
-          if(finite(minimum)&&finite(d.covered_alignment_score)){
+          delete d.version_scale;
+          if(finite(minimum)&&minimum>0&&finite(d.covered_alignment_score)){
             d.minimum_unmapped_to_covered_fraction=minimum;
-            d.weighted_covered_alignment_score=(1-minimum)*(d.covered_alignment_score/scale);
+            d.weighted_covered_alignment_score=d.covered_alignment_score/(minimum*minimum);
           }
         }
       }

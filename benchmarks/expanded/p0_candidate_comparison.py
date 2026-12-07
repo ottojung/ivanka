@@ -1,7 +1,6 @@
 """Read-only diagnostic: compare guarded current P0 results with an archived variant.
 
-Use identical inputs, the same frozen rival matrix, one shared unmapped weight
-and one common scale across both candidates. A partial comparison cannot
+Use identical inputs, the same frozen rival matrix, one shared unmapped weight (UM) across both candidates; S=C/UM^2. A partial comparison cannot
 promote an assembler or qualify P0. No sample names or sequences are emitted.
 """
 import argparse
@@ -13,8 +12,7 @@ from benchmarks.p2_archived_physical import bound_archive
 from benchmarks.p2_physical_pareto import load_records, read_fingerprint
 from benchmarks.psi_acceptance import summarize
 from benchmarks.weighted_alignment import (
-    WeightRegistry, covered_arm, covered_scores, row_weight, sample_scale,
-    weighted_difference,
+    WeightRegistry, covered_arm, row_weight, weighted_difference,
 )
 from .p0_physical_evidence import (
     ROSTER, add_recovery_arguments, campaign_batches, join, recover_readback,
@@ -69,15 +67,12 @@ def compare_one(row, old):
     minimum, weighted = row_weight(arms,row["input_sha256"])
     if minimum is None or "ivanka" not in weighted:
         return {"id":row["id"],"status":"shared_weight_unavailable"}
-    covered = covered_scores(arms)
     first, second = candidate["score"],old["score"]
-    # Crucial: normalize the TWO candidate versions together, not with
-    # independently chosen denominators from different qualification reports.
-    scale = sample_scale({**covered,"archived_ivanka":second})
-    delta = weighted_difference(first,second,minimum,scale)
+    # S=C/UM^2; same UM for both candidate versions on the same input.
+    delta = weighted_difference(first,second,minimum)
     return {"id":row["id"],"status":"paired","current_covered":first,
             "archived_covered":second,"shared_minimum_unmapped_fraction":minimum,
-            "common_scale":scale,"delta":delta,
+            "delta":delta,
             "final_bytes_equal":candidate["output_sha256"]["conseq.csv"] == old["conseq_sha256"]}
 
 

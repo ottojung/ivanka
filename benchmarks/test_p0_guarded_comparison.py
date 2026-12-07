@@ -22,8 +22,8 @@ class GuardedComparisonTests(unittest.TestCase):
         with patch.object(c, "row_weight", return_value=(.25, {"ivanka": .75})):
             report = g.compare([row("R001", 200)], [row("R001", 120, "c")])
         self.assertEqual(report["wins"], 1)
-        self.assertEqual(report["rows"][0]["common_scale"], 200)
-        self.assertAlmostEqual(report["rows"][0]["delta"], .3)
+        self.assertNotIn("common_scale", report["rows"][0])
+        self.assertAlmostEqual(report["rows"][0]["delta"], (200-120)/(0.25*0.25))
         self.assertFalse(report["cohort_complete"])
         self.assertFalse(report["qualification_claim"])
 

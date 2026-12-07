@@ -47,15 +47,12 @@ def _entry(rows, name, other, metric, expected, eligible):
         if metric.startswith("diagnostic:weighted_covered_alignment_score:"):
             ac, bc = a["diagnostics"], b["diagnostics"]
             minimum = ac.get("minimum_unmapped_to_covered_fraction")
-            if (minimum is None or not 0 <= minimum <= 1 or
+            if (minimum is None or not 0 < minimum <= 1 or
                     minimum != bc.get("minimum_unmapped_to_covered_fraction")):
-                raise ValueError("weighted comparison requires a shared unmapped fraction")
-            from benchmarks.weighted_alignment import sample_scale, weighted_difference
-            covered = {t: arm.get("diagnostics", {}).get("covered_alignment_score")
-                       for t, arm in results.items() if arm.get("status") == "success"}
+                raise ValueError("weighted comparison requires a shared nonzero unmapped fraction")
+            from benchmarks.weighted_alignment import weighted_difference
             delta = weighted_difference(ac["covered_alignment_score"],
-                                        bc["covered_alignment_score"], minimum,
-                                        sample_scale(covered))
+                                        bc["covered_alignment_score"], minimum)
             pairs.append(delta if direction == "higher" else -delta)
         else:
             pairs.append(x-y if direction == "higher" else y-x)

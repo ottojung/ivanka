@@ -24,33 +24,26 @@ compare Ivanka with each of IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet.
 Use the final MiCall alignment score Q and comparable whole-container
 peak RAM R in bytes (lower is better).
 
-**Binding founder correction, 2026-12-03 UTC:** preserve final covered
-(`conseq.csv`) and uncovered (`conseq_all.csv`) alignment separately.
-The P0 score is weighted covered alignment, higher is better. For each
-sample S let C(A,S) be the original covered final MAX alignment points
-for assembler A. Estimate its unmapped-to-covered read fraction by
-U = u_raw + (1-u_raw)*D_low/D_total, where u_raw is the raw unmapped
-read-end fraction from remap counts and D_low is the sum of Q15 nucleotide
-depth below 100, deduplicated by seed and query nucleotide position
-(maximum depth across overlapping reports). With zero total depth the
-fraction is one. This is a depth-derived estimate, not exact read identities.
-Define UM(S) as the minimum U among observed successful covered arms of
-IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet. Ivanka, MiCall remap
-and PX methods never determine UM, including on the public website.
-**Latest founder correction, December 3 15:37 UTC: change only the score.**
-M(S)=max(100, best observed covered C in the comparison roster), including
-Ivanka. Q(A,S)=(1-UM(S))*C(A,S)/M(S). The private gate uses the original
-seven-tool roster; the public comparison uses its displayed roster.
-Every method in a comparison shares the same M and UM.
-An observed rival with missing U makes the minimum unknown; absent or
-failed rivals remain outside the observed comparison. If UM is unknown or unavailable, report an undefined weighted score;
-zero UM is valid and gives full weight. Do not silently discard a
-comparable row from qualification.
-For P0, use strict all-r signed-power dominance on each rival's
-(1-UM(S))*(C(Ivanka,S)-C(rival,S))/M(S), for every real r>=0. There is no separate alignment cap
-or relative/worst alignment floor. Preserve per-truth provenance and
-the original scoring arithmetic. Track the migration under Antonina
-issue `pJp3feSMFUO2LCsvzbct45-rigid`.
+**Superseded by founder decision 2026-12-03 UTC (recorded in Antonina issue
+`4WYUB3pvaI8OCoWtW1F6MC-haired`):** the active P0 alignment metric is
+`S(A,S)=C(A,S)/UM(S)^2` (higher is better), with no regret cap/fifth power
+and no arbitrary floor. Keep C(A,S) as covered final MAX alignment unchanged.
+`U(a,S)=u_raw+(1-u_raw)*D_low/D_total` (same estimator: remap raw/unmapped
+read-end fraction plus deduplicated Q15 depth below 100x; zero total depth =>
+fraction one; depth-derived estimate, not exact read identities).
+`UM(S)` is the minimum U among observed successful fixed qualifying
+competitors IVA, ABySS, Haploflow, MEGAHIT, SPAdes, Velvet only; exclude
+Ivanka, MiCall remap, and PX. Missing/unavailable UM is fail-closed
+(undefined score, not a qualification pass). Zero UM is also fail-closed in
+code pending explicit founder policy (division by zero / no silent pass).
+For P0, use strict all-r signed-power dominance on `S(Ivanka,S)-S(rival,S)`
+for every real r>=0. Preserve per-truth provenance and original scoring
+arithmetic; do not pool physical and synthetic cohorts.
+
+Historical note (superseded): the previous active formula was
+`Q(A,S)=(1-UM(S))*C(A,S)/M(S)` with `M(S)=max(100,best observed covered C)`
+and zero UM treated as full weight. That formula, its `M` floor, and active
+regret UI/code/tests/docs are removed/migrated by the same decision.
 **Founder correction, December 4, 2026 (Pacific time):** allow up to 5%
 more peak RAM than the worst competitor on each complete comparable row.
 The RAM rules are now R_I <= min(R_A)/0.7 AND R_I <= 1.05 * max(R_A),

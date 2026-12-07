@@ -183,6 +183,17 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         self.assertEqual(
             lease.latest(lease.events(self.root))["peer"]["state"], "active")
 
+    def test_admission_failure_is_resolved_by_retirement(self):
+        _, budget = resource_pool.read_budget(self.root)
+        with self.assertRaises(GuardExceeded) as raised:
+            resource_pool.active_claims(self.root, budget,
+                                        snapshot=lambda: {})
+        self.assertEqual(raised.exception.reason, "binding_unavailable")
+        self.release()
+        retirement.retire_released(self.root, **self.kw)
+        self.assertEqual(resource_pool.active_claims(
+            self.root, budget, snapshot=lambda: {}), [])
+
     def test_sweep_offers_unbound_release_to_retirement(self):
         self.release()
         archive = Path("/audit/retired")

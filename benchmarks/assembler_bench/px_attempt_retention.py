@@ -247,7 +247,8 @@ def _rss_stop_report(prior, report, cid):
             and valid_proof(guard.get("teardown"), cid))
 
 
-def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False, allow_success=False):
+def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
+                  allow_success=False, allow_watchdog_failed=False):
     digest = prior.get("runner_receipt_sha256")
     if not isinstance(digest, str) or not sched.SHA256.fullmatch(digest):
         raise ValueError("missing launcher log digest")
@@ -275,8 +276,15 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False, allow_s
                and valid_proof(guard.get("teardown"), cid))
     if prior.get("outcome") == "success" and not success:
         raise ValueError("launcher lacks exact successful teardown proof")
+    # The launcher deliberately records watchdog-evidence failures as
+    # status=failed (not killed).  Only retry preservation may accept that
+    # exact terminal shape; deletion/archival callers keep the strict check.
+    watchdog_failed = (allow_watchdog_failed
+                       and expected_reason == "watchdog_evidence_unreadable"
+                       and report.get("status") == "failed")
     if (report.get("tool") != prior["tool_id"] or report.get("mode") != "pilot"
             or (report.get("status") != "killed"
+                and not watchdog_failed
                 and not (allow_rss_stop and _rss_stop_report(prior, report, cid))
                 and not success)
             or reason != expected_reason

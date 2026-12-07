@@ -168,3 +168,18 @@ drains in-flight groups; it does not interrupt assemblers or modify original
 read/receipt files. Network or signature failure stops the supervisor;
 use external supervision with a bounded restart backoff if deploying it
 continuously. No automatic deployment is implied by merging the source.
+
+### Exact refusal preflight
+
+Before either complete calculation, determine the charged-cell work from
+the complete validated sample's trimmed mate lengths and normalized
+distinct contig lengths. A feasible contig of length G contributes
+2[(G-a+1)a+(G-b+1)b+G] cells for mate lengths a,b. The first crossing
+charge is retained exactly as in the authoritative evaluator. The two
+readbacks use the fragment-count test and an independently derived
+length-histogram formula respectively. A refusal does not evaluate a
+discarded prefix or produce a numerical likelihood. Every pair is still
+validated, including the suffix after the first crossing. For admitted
+samples both full calculations are performed, and their charges are
+checked against preflight. This changes neither the scientific model
+nor any existing proof identity or numerical result.

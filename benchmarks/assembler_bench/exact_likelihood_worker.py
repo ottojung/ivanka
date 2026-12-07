@@ -10,7 +10,6 @@ import hashlib
 import json
 from pathlib import Path
 
-from benchmarks import read_metrics_exact_factorized as evaluator
 from benchmarks import read_metrics_oracle as oracle
 from . import branch_data
 from . import exact_likelihood as exact
@@ -163,15 +162,11 @@ def measure_once(source_reader,group,*,grouped=False):
             memo.setdefault(key,None)
             stage_plan[stage]=(key,prior)
         plans.append(stage_plan)
-    if grouped and len(memo)>1:
-        from benchmarks import read_metrics_exact_grouped as group_evaluator
-        results=group_evaluator.evaluate_many(
-            (seqs for _,seqs in memo),pairs,CFG,budgets=(budget for budget,_ in memo))
-        memo=dict(zip(memo,results,strict=True))
-    else:
-        for budget,seqs in memo:
-            memo[(budget,seqs)]=evaluator.evaluate(seqs,pairs,CFG,cell_budget=budget,
-                                                   compare_seeded=False)
+    from benchmarks import read_metrics_exact_budget as budget_evaluator
+    results=budget_evaluator.evaluate_many(
+        (seqs for _,seqs in memo),pairs,CFG,budgets=(budget for budget,_ in memo),
+        shared=grouped)
+    memo=dict(zip(memo,results,strict=True))
     proofs=[{stage:exact.make_proof(job["base"],stage,memo[key],prior_refusal=prior)
              for stage,(key,prior) in plan.items()}
             for job,plan in zip(group,plans,strict=True)]

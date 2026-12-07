@@ -1,5 +1,6 @@
 """Exact recovery preserves unrelated live claims and refuses ambiguity."""
 from dataclasses import asdict
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -119,3 +120,82 @@ class ClaimRecoveryTests(unittest.TestCase):
         self.assertEqual(lease.events(self.root), before)
         self.assertFalse(self.target.exists())
         self.peer_unchanged()
+
+
+class ClaimRecoveryStopTests(unittest.TestCase):
+    """The exact recovery also retires the arm-owned STOP.<token> sentinel."""
+
+    TOKEN = "0123456789abcdef01234567"
+    IDENT = "p1-stop-owner-" + TOKEN
+    OWNER = "stop-owner"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.conf = self.root/"storage.conf"
+        self.conf.write_text('[storage]\ngraphroot = "/fixture/store"\n')
+        resource_pool.initialize(self.root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        _, self.budget = resource_pool.read_budget(self.root)
+        self.controller = dict(pid=101, fingerprint=[200, 300], cmdline_sha="c"*64)
+        request = Request("core:stop", 0, ResourceProfile(10, 4*GIB, False))
+        self.claim = resource_pool._path(self.root, request.key)
+        resource_pool._create(self.claim, dict(schema=resource_pool.SCHEMA,
+                                              budget_sha256=self.budget,
+                                              request=asdict(request), token="t",
+                                              lease_id=self.IDENT,
+                                              lease_owner=self.OWNER,
+                                              controller=self.controller))
+        lease.acquire(self.root, self.IDENT, "pilot", owner=self.OWNER, cid=CID)
+        lease.bind_cid(self.root, self.IDENT, CID, owner=self.OWNER, pid=102,
+                       fingerprint=[201, 301])
+        heartbeat.path(self.root, self.IDENT).write_text(json.dumps(dict(
+            schema=heartbeat.SCHEMA, lease=self.IDENT, cid=CID, at_utc=1000,
+            at_monotonic=900, **self.controller)))
+        self.stop = self.root/("STOP."+self.TOKEN)
+        self.stop.write_text(self.OWNER+"\n")
+        self.table = {}
+        self.inspect = Mock(return_value=False)
+        self.kw = dict(ident=self.IDENT, claim_sha=recovery.digest(self.claim),
+                       storage_sha=recovery.digest(self.conf), graphroot=GRAPHROOT,
+                       snapshot=lambda: self.table, probe=lambda p: p not in self.table,
+                       inspect=self.inspect, namespace=lambda env, graphroot: graphroot,
+                       wall=lambda: 2000, env={"CONTAINERS_CONF": "/foreign"})
+
+    def test_recover_archives_orphan_stop(self):
+        original = self.stop.read_bytes()
+        archive = recovery.recover(self.root, **self.kw)
+        self.assertFalse(self.stop.exists())
+        self.assertEqual((archive/self.stop.name).read_bytes(), original)
+        record = json.loads((archive/"recovery.json").read_bytes())
+        self.assertEqual(record["stop"]["sha256"],
+                         hashlib.sha256(original).hexdigest())
+        self.assertEqual(record["stop"]["disposition"], "archive_with_claim")
+        self.assertFalse(self.claim.exists())
+
+    def test_recover_without_stop_is_unchanged(self):
+        self.stop.unlink()
+        archive = recovery.recover(self.root, **self.kw)
+        record = json.loads((archive/"recovery.json").read_bytes())
+        self.assertIsNone(record["stop"])
+        self.assertFalse(self.claim.exists())
+
+    def test_foreign_stop_refuses_before_any_mutation(self):
+        self.stop.write_text("someone-else\n")
+        claim_bytes = self.claim.read_bytes()
+        with self.assertRaisesRegex(GuardExceeded, "parallel_recovery_stop_owner_mismatch"):
+            recovery.recover(self.root, **self.kw)
+        self.assertEqual(self.claim.read_bytes(), claim_bytes)
+        self.assertEqual(self.stop.read_text(), "someone-else\n")
+        self.assertEqual(lease.latest(lease.events(self.root))[self.IDENT]["state"],
+                         "active")
+
+    def test_symlink_stop_refuses(self):
+        target = self.root/"foreign-stop"
+        target.write_text(self.OWNER+"\n")
+        self.stop.unlink()
+        self.stop.symlink_to(target)
+        with self.assertRaisesRegex(GuardExceeded, "parallel_recovery_stop_invalid"):
+            recovery.recover(self.root, **self.kw)
+        self.assertTrue(self.stop.is_symlink())
+        self.assertTrue(self.claim.exists())

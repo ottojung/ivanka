@@ -14,6 +14,8 @@ from .errors import GuardExceeded
 
 SCHEMA = "ivanka.parallel.claim-recovery.v2"
 SHA = re.compile(r"[0-9a-f]{64}\Z")
+# The P1 producer names each arm's sentinel STOP.<token> with token_hex(12).
+STOP_TOKEN = re.compile(r"[0-9a-f]{24}\Z")
 
 
 def digest(path):
@@ -118,6 +120,30 @@ def recover(root, *, ident, claim_sha, storage_sha, graphroot,
         require(after == current or (after is not None and after.get("state") in lease.CLOSED
                     and lease._owner_of(after) == row["lease_owner"] and after.get("cid") == cid),
                 "parallel_recovery_lease_drift")
+        # The arm-owned STOP.<token> sentinel is retired in the SAME exact
+        # transaction: controller and init are proven dead above, the exact
+        # CID is absent, and the lease is closed. A foreign owner, a symlink,
+        # or bytes that change before the move are never touched.
+        stop_path = None
+        stop_record = None
+        token = ident.rsplit("-", 1)[-1]
+        if STOP_TOKEN.fullmatch(token):
+            candidate = root / ("STOP." + token)
+            if candidate.exists() or candidate.is_symlink():
+                require(candidate.is_file() and not candidate.is_symlink(),
+                        "parallel_recovery_stop_invalid")
+                try:
+                    stop_bytes = candidate.read_bytes()
+                    stop_owner = stop_bytes.decode().strip()
+                except (OSError, UnicodeDecodeError) as exc:
+                    raise GuardExceeded("parallel_recovery_stop_unreadable") from exc
+                require(stop_owner == row["lease_owner"],
+                        "parallel_recovery_stop_owner_mismatch")
+                stop_path = candidate
+                stop_record = {"path": str(candidate),
+                               "sha256": hashlib.sha256(stop_bytes).hexdigest(),
+                               "size": len(stop_bytes),
+                               "disposition": "archive_with_claim"}
         now = wall()
         proof = {"cid": cid, "container_removed": False, "fresh_absence_check": True,
                  "method": "exact_cid_inspect", "kernel_enforcement": False,
@@ -133,7 +159,8 @@ def recover(root, *, ident, claim_sha, storage_sha, graphroot,
         record = {"schema": SCHEMA, "at_utc": now, "claim_sha256": claim_sha, "claim": row,
                   "bound_lease": active, "observed_latest": after, "heartbeat": beat,
                   "heartbeat_sha256": beat_sha, "controller_absent": True, "init_absent": True,
-                  "storage_sha256": storage_sha, "graphroot": str(graphroot), "proof": proof}
+                  "storage_sha256": storage_sha, "graphroot": str(graphroot), "proof": proof,
+                  "stop": stop_record}
         resource_pool._create(archive/"recovery.json", record)
         if after.get("state") not in lease.CLOSED:
             lease.append(root, {"schema": lease.SCHEMA, "lease": ident,
@@ -144,6 +171,14 @@ def recover(root, *, ident, claim_sha, storage_sha, graphroot,
                 and lease._owner_of(closed) == row["lease_owner"] and closed.get("cid") == cid
                 and digest(path) == claim_sha, "parallel_recovery_close_not_proven")
         resource_pool._create(archive/"closed-lease.json", closed)
+        if stop_path is not None:
+            # Re-read the exact bytes under the same held locks; a replaced
+            # sentinel is evidence drift, never something to archive.
+            require(stop_path.is_file() and not stop_path.is_symlink(),
+                    "parallel_recovery_stop_invalid")
+            require(hashlib.sha256(stop_path.read_bytes()).hexdigest()
+                    == stop_record["sha256"], "parallel_recovery_stop_drift")
+            os.rename(stop_path, archive/stop_path.name)
         os.rename(path, archive/path.name)
         resource_pool._sync(archive)
         resource_pool._sync(directory)

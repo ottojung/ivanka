@@ -133,8 +133,8 @@ class Sources:
         return paths,{stage:records[stage][2] for stage in job["stages"]}
 
 
-def measure_once(source_reader,group):
-    """One complete reread, with bounded reuse for byte-identical stage inputs."""
+def measure_once(source_reader,group,*,grouped=False):
+    """One complete source reread, with bounded exact placement reuse."""
     exact.verify_implementation()
     bound=[source_reader.bind(job) for job in group]
     first=group[0]["base"]
@@ -150,21 +150,31 @@ def measure_once(source_reader,group):
     exact.require(first["sampling"]=={"method":"bottom-k","sampled_pairs":len(pairs),
                                       "original_pair_count":total},"original sample differs")
     memo={}
-    proofs=[]
+    plans=[]
     for job,(_,stages) in zip(group,bound,strict=True):
-        result={}
+        stage_plan={}
         for stage,seqs in stages.items():
-            # Preserve exact input strings and multiplicity; evaluator itself
-            # canonicalizes reverse complements and collapses duplicates.
+            # Preserve input strings and multiplicity until the science
+            # evaluator validates the assembly and canonicalizes its contigs.
             prior=job.get("prior_refusals",{}).get(stage)
             budget=exact.RETRY_CELL_BUDGET if prior is not None else exact.CELL_BUDGET
             sequences=tuple(sorted(seqs))
             key=(budget,sequences)
-            if key not in memo:
-                memo[key]=evaluator.evaluate(sequences,pairs,CFG,cell_budget=budget,
-                                             compare_seeded=False)
-            result[stage]=exact.make_proof(job["base"],stage,memo[key],prior_refusal=prior)
-        proofs.append(result)
+            memo.setdefault(key,None)
+            stage_plan[stage]=(key,prior)
+        plans.append(stage_plan)
+    if grouped and len(memo)>1:
+        from benchmarks import read_metrics_exact_grouped as group_evaluator
+        results=group_evaluator.evaluate_many(
+            (seqs for _,seqs in memo),pairs,CFG,budgets=(budget for budget,_ in memo))
+        memo=dict(zip(memo,results,strict=True))
+    else:
+        for budget,seqs in memo:
+            memo[(budget,seqs)]=evaluator.evaluate(seqs,pairs,CFG,cell_budget=budget,
+                                                   compare_seeded=False)
+    proofs=[{stage:exact.make_proof(job["base"],stage,memo[key],prior_refusal=prior)
+             for stage,(key,prior) in plan.items()}
+            for job,plan in zip(group,plans,strict=True)]
     exact.require(pins=={m:core.sha(path) for m,path in zip(("R1","R2"),paths,strict=True)}
                   and all(source_reader.bind(job)==b for job,b in zip(group,bound,strict=True)),
                   "exact likelihood sources changed during measurement")
@@ -173,7 +183,9 @@ def measure_once(source_reader,group):
 
 
 def measure_group(source_reader,store,group):
-    first=measure_once(source_reader,group)
+    # A component-reuse computation followed by the authoritative scalar
+    # computation. Only bit-identical verified scalar proofs enter cache.
+    first=measure_once(source_reader,group,grouped=True)
     second=measure_once(source_reader,group)
     exact.require(first==second,"independent exact likelihood recomputation differs")
     for job,proofs in zip(group,second,strict=True):

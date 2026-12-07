@@ -245,6 +245,32 @@ class ExactProofTests(unittest.TestCase):
         self.assertEqual(call.call_count,2)
         self.assertEqual(self.cache.get(b,"covered"),proof(b))
 
+    def test_group_reuse_is_cross_checked_by_authoritative_scalar(self):
+        b1,b2=base(),base("minia")
+        paths=[self.root/"r1",self.root/"r2"]
+        for path in paths:
+            path.write_text(path.name)
+        pins={m:w.core.sha(p) for m,p in zip(("R1","R2"),paths,strict=True)}
+        for b in (b1,b2):
+            b["source"]["reads"]=pins
+            for stage in e.STAGES:
+                b["stages"][stage]["values"]["seeded_mean_pair_nll_upper_bound"]=100.0
+        groups=[{"base":b,"stages":["covered"]} for b in (b1,b2)]
+        class Source:
+            def bind(self,job):
+                return paths,{"covered":["ACGT"*50] if job["base"] is b1 else
+                              ["ACGT"*50,"TGCA"*50]}
+        pairs=[(("ACGT","IIII"),("ACGT","IIII"))]*2
+        from benchmarks import read_metrics_exact_grouped as g
+        with patch.object(w.oracle,"original_pair_sample",return_value=(pairs,2)), \
+             patch.object(g,"evaluate_many",wraps=g.evaluate_many) as grouped, \
+             patch.object(w.evaluator,"evaluate",wraps=w.evaluator.evaluate) as scalar:
+            result=w.measure_group(Source(),self.cache,groups)
+        self.assertEqual(grouped.call_count,1)
+        self.assertEqual(scalar.call_count,2)
+        for b,value in zip((b1,b2),result,strict=True):
+            self.assertEqual(self.cache.get(b,"covered"),value["covered"])
+
     def test_group_common_pairs_and_identical_sequence_memoization(self):
         b1,b2=base(),base("minia")
         paths=[self.root/"r1",self.root/"r2"]

@@ -1,4 +1,12 @@
-"""Read-only attachment of existing named, ended process-tree RSS receipts."""
+"""Read-only attachment of existing named, ended process-tree RSS receipts.
+
+Schema ivanka.memory.process-tree-sampling.v1 records joined here by
+container_name (or synthetic argv --name) are the consistently scoped
+whole-container sampled process-tree RSS bound to RAM_ORIGIN. Only ended
+observations with at least two samples attach; unended or single-sample
+records never do. A pre-existing differing peak is never overwritten and
+never labeled with RAM_ORIGIN.
+"""
 from assembler_bench.resource_peak import peak_mib, synthetic_name
 from .gate_metrics import RAM_ORIGIN
 

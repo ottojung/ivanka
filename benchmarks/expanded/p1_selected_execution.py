@@ -25,6 +25,9 @@ def require(condition, reason):
 
 def selection(path, pin, parent, original):
     doc = inventory.read_pinned(path, pin)
+    from . import p1_overlay_admission_selection as overlay
+    if doc["schema"] == overlay.SCHEMA:
+        return overlay.verify(doc, parent=parent, original=original)
     require(doc["schema"] == inventory.SCHEMA and doc["cohort_adopted"] is False
             and doc["p1_pass"] is False, "invalid unadopted selection")
     rebuilt = inventory.select(parent, original, doc["original_admission_sha256"],
@@ -57,6 +60,9 @@ def verified_inputs(rows, paths, parent):
                     and entry["background_target_x"] == r["depth"]
                     and r["input_sha256"] == input_fingerprint(r["sha256"]),
                     "selection differs from verified replacement input")
+            if r.get("witness_kind") == "development_overlay":
+                require(str(path.resolve()) == r["calibration_plan_path"],
+                        "overlay selection calibration plan path differs")
             result[row["parent"]] = {"plan_path": str(path.resolve()),
                                      "plan_sha256": pin, "case": r["case"],
                                      "candidate_root": plan["candidate_root"],

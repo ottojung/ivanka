@@ -165,7 +165,8 @@ class ProposalTests(unittest.TestCase):
                       "base_image_sha256":"3"*64},
                      {"parent":"p0","review_candidate":True,"diagnostic_sha256":"2"*64,
                       "base_image_sha256":"3"*64}]
-        with patch.object(p.selected,"selection",return_value=doc), \
+        with patch.object(p.v,"pinned",return_value={"schema":p.selected.inventory.SCHEMA}), \
+                patch.object(p.selected,"selection",return_value=doc), \
                 patch.object(p.admission,"AdmissionRegistry"), \
                 patch.object(p,"registered_plans",return_value=([{},{}],"b"*64)), \
                 patch.object(p.triage,"verified_snapshot",return_value=([],{})), \

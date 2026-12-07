@@ -14,9 +14,10 @@ import json
 import os
 from pathlib import Path
 import secrets
+import stat
 import tempfile
 
-from . import heartbeat, lease, proc, watchdog
+from . import heartbeat, lease, proc, watchdog, parallel_spawn_permit
 from .errors import GuardExceeded
 from .resource_budget import Budget, Request
 from benchmarks.kernel_accounting.profile import ResourceProfile
@@ -53,6 +54,24 @@ def locked(path, shared=False, blocking=True):
             fcntl.flock(fd, kind | (0 if blocking else fcntl.LOCK_NB))
         except BlockingIOError as exc:
             raise GuardExceeded("lock_unavailable") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def claim_lock(path):
+    """Lock the existing exact claim inode, never create a missing claim."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise GuardExceeded("parallel_claim_controller_locked") from exc
+        info, named = os.fstat(fd), Path(path).lstat()
+        if (not stat.S_ISREG(info.st_mode)
+                or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
+            raise GuardExceeded("parallel_claim_identity_lost")
         yield
     finally:
         os.close(fd)
@@ -192,7 +211,8 @@ class Slot:
     is not an alternative watchdog or permission to start an unguarded job.
     """
 
-    def __init__(self, root, request, ident, owner, *, readiness, snapshot=None):
+    def __init__(self, root, request, ident, owner, *, readiness, snapshot=None,
+                 spawn_permit=False):
         self.root = Path(root)
         self.request, self.ident, self.owner = request, ident, owner
         if not callable(readiness) or not isinstance(request, Request):
@@ -204,6 +224,10 @@ class Slot:
         self.token = secrets.token_hex(16)
         self.record = None
         self.barrier = None
+        self.claim_guard = None
+        if type(spawn_permit) is not bool:
+            raise ValueError("explicit spawn permit protocol required")
+        self.spawn_permit = spawn_permit
 
     def __enter__(self):
         self.barrier = locked(self.root / ".global-worker.lock",
@@ -230,11 +254,35 @@ class Slot:
                                "request": asdict(self.request), "token": self.token,
                                "lease_id": self.ident, "lease_owner": self.owner,
                                "controller": controller}
+                if self.spawn_permit:
+                    self.record["spawn_permit"] = parallel_spawn_permit.prepare(
+                        self.root, self.ident, self.token)
                 _create(self.target, self.record)
+                if self.spawn_permit:
+                    guard = claim_lock(self.target)
+                    guard.__enter__()
+                    self.claim_guard = guard
             return self
         except BaseException:
+            if self.claim_guard is not None:
+                self.claim_guard.__exit__(None, None, None)
+                self.claim_guard = None
             self.barrier.__exit__(None, None, None)
             raise
+
+    def authorize_spawn(self):
+        """The opted-in caller must cross this durable boundary before spawn."""
+        if not self.spawn_permit or self.record is None or self.claim_guard is None:
+            raise GuardExceeded("parallel_spawn_authority_unavailable")
+        with locked(self.root / ".resource-pool.lock"):
+            if self.target.is_symlink() or not self.target.is_file():
+                raise GuardExceeded("parallel_claim_identity_lost")
+            raw = self.target.read_bytes()
+            if json.loads(raw) != self.record or heartbeat.identity(
+                    os.getpid(), self.snapshot()) != self.record["controller"]:
+                raise GuardExceeded("parallel_claim_identity_lost")
+            return parallel_spawn_permit.authorize(
+                self.root, self.record, hashlib.sha256(raw).hexdigest())
 
     def __exit__(self, *_exc):
         try:
@@ -242,6 +290,12 @@ class Slot:
                 if self.target.is_symlink() or json.loads(self.target.read_bytes()) != self.record:
                     raise GuardExceeded("parallel_claim_identity_lost")
                 event = lease.latest(lease.events(self.root)).get(self.ident)
+                if self.spawn_permit and event is None:
+                    permit, history = parallel_spawn_permit.check(self.root, self.record)
+                    if history or not parallel_spawn_permit.absent(permit):
+                        # An authorized spawn with lost lease evidence is not
+                        # a never-acquired claim, even at ordinary context exit.
+                        return False
                 if event is not None:
                     if (event.get("state") not in lease.CLOSED
                             or lease._owner_of(event) != self.owner):
@@ -253,5 +307,8 @@ class Slot:
                 self.target.unlink()
                 _sync(self.target.parent)
         finally:
+            if self.claim_guard is not None:
+                self.claim_guard.__exit__(None, None, None)
+                self.claim_guard = None
             self.barrier.__exit__(None, None, None)
         return False

@@ -47,7 +47,8 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
                 heartbeat.alive_path(root),
                 graphroot=str(Path(base["image_store"]).resolve() / "store"),
                 snapshot=process_snapshot.snapshot, wall=time.time)
-        slot = resource_pool.Slot(root, parallel_request, ident, ident, readiness=ready)
+        slot = resource_pool.Slot(root, parallel_request, ident, ident, readiness=ready,
+                                  spawn_permit=True)
     with slot:
         # The advisory lock dies with a crashed launcher; the durable lease
         # journal does not. Never admit a new job while a prior owned resource
@@ -97,6 +98,8 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
             spawn = measured_spawn if mode == "pilot" else subprocess.Popen
             extra = ({"resource_profile": parallel_request.profile}
                      if parallel_request is not None else {})
+            if parallel_request is not None:
+                slot.authorize_spawn()
             try:
                 proc = spawn(argv, **extra, cwd=root, env=env,
                              stdin=subprocess.DEVNULL, stdout=output,

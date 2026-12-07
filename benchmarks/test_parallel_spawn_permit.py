@@ -1,0 +1,384 @@
+"""Prospective pre-spawn authority is durable and legacy ambiguity stays blocked."""
+from contextlib import ExitStack
+from dataclasses import asdict
+import errno
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from fail_closed_guard import heartbeat, lease, parallel_recovery as recovery, resource_pool
+from fail_closed_guard import parallel_spawn_permit as permit, p1_harness
+from fail_closed_guard.errors import GuardExceeded
+from fail_closed_guard.resource_budget import Budget, Request, GIB
+from benchmarks.kernel_accounting import ProfileUnavailable
+from benchmarks.kernel_accounting.profile import ResourceProfile
+from assembler_bench.exploratory_runtime import launch
+
+GRAPHROOT = "/fixture/store"
+OWNER = {"pid": 101, "fingerprint": [200, 300], "cmdline_sha": "c"*64}
+CID = "a"*64
+
+
+def ready():
+    return {"ready": True, "identity_bound": True, "starttime": 1, "pid_ns": 7}
+
+
+class PermitRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.conf = self.root/"storage.conf"
+        self.conf.write_text('[storage]\ngraphroot = "/fixture/store"\n')
+        resource_pool.initialize(self.root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        _, self.budget = resource_pool.read_budget(self.root)
+        self.request = Request("core:target", 1, ResourceProfile(10, 4*GIB, False))
+        self.slot = resource_pool.Slot(self.root, self.request, "target", "owner",
+                                      readiness=ready, spawn_permit=True)
+        with patch.object(heartbeat, "identity", return_value=OWNER):
+            self.slot.__enter__()
+        self.claim = self.slot.target
+        self.row = self.slot.record
+        self.marker = permit.directory(self.root)/(self.row["spawn_permit"]["permit_key"]+".json")
+        self.cidfile = self.root/"target.cid"
+        self.table = {}
+        self.inspect = Mock(return_value=False)
+        self.kw = dict(ident="target", claim_sha=recovery.digest(self.claim),
+                       storage_sha=recovery.digest(self.conf), graphroot=GRAPHROOT,
+                       snapshot=lambda: self.table, probe=lambda p: p not in self.table,
+                       inspect=self.inspect, namespace=lambda env, graphroot: graphroot,
+                       wall=lambda: 2000, env={})
+        self.crashed = False
+        cap = patch.object(permit, "require_capability", return_value="f"*64)
+        self.capability = cap.start()
+        self.addCleanup(cap.stop)
+        self.addCleanup(self.crash)
+
+    def crash(self):
+        # Simulate kernel release of the advisory lock, not Slot.__exit__.
+        if not self.crashed:
+            self.slot.claim_guard.__exit__(None, None, None)
+            self.slot.claim_guard = None
+            self.slot.barrier.__exit__(None, None, None)
+            self.crashed = True
+
+    def acquire(self):
+        heartbeat.path(self.root, "target").write_text(json.dumps({
+            "schema": heartbeat.SCHEMA, "lease": "target", "cid": None,
+            "at_utc": 1000, "at_monotonic": 900, **OWNER}))
+        lease.acquire(self.root, "target", "pilot", owner="owner", cidfile=self.cidfile)
+
+    def authorize(self):
+        with patch.object(heartbeat, "identity", return_value=OWNER):
+            return self.slot.authorize_spawn()
+
+    def recover(self, **kwargs):
+        self.crash()
+        return recovery.recover(self.root, **(self.kw | kwargs))
+
+    def refuse(self, **kwargs):
+        before = self.claim.read_bytes()
+        with self.assertRaises((GuardExceeded, OSError, ValueError)):
+            self.recover(**kwargs)
+        self.assertEqual(self.claim.read_bytes(), before)
+        self.inspect.assert_not_called()
+
+    def peer(self):
+        request = Request("core:peer", 1, ResourceProfile(10, 4*GIB, False))
+        path = resource_pool._path(self.root, request.key)
+        controller = {"pid": 102, "fingerprint": [201, 301], "cmdline_sha": "d"*64}
+        resource_pool._create(path, {"schema": resource_pool.SCHEMA,
+            "budget_sha256": self.budget, "request": asdict(request), "token": "peer",
+            "lease_id": "peer", "lease_owner": "peer", "controller": controller})
+        lease.acquire(self.root, "peer", "pilot", cid=CID)
+        self.table[102] = {"starttime": 201, "pid_ns": 301}
+        return path
+
+    def test_missing_compatible_watchdog_refuses(self):
+        self.acquire()
+        self.capability.side_effect = GuardExceeded("parallel_spawn_authority_unavailable")
+        self.refuse()
+
+    def test_global_boundary_refuses(self):
+        self.acquire()
+        (self.root/"STOP").touch()
+        self.refuse()
+
+    def test_controller_lock_refuses_even_with_incorrect_dead_snapshot(self):
+        self.acquire()
+        with self.assertRaisesRegex(GuardExceeded, "parallel_claim_controller_locked"):
+            recovery.recover(self.root, **self.kw)
+        self.assertTrue(self.claim.exists())
+        self.assertEqual(lease.latest(lease.events(self.root))["target"]["state"], "active")
+
+    def test_never_acquired_and_live_peer_remain_distinct(self):
+        peer = self.peer()
+        before = peer.read_bytes()
+        events = lease.events(self.root)
+        archive = self.recover()
+        self.assertFalse(self.claim.exists())
+        self.assertEqual(peer.read_bytes(), before)
+        self.assertEqual(lease.events(self.root), events)
+        outcome = json.loads((archive/"lease-outcome.json").read_bytes())
+        self.assertEqual(outcome, {"state": "never_acquired", "closed_lease": None})
+        report = json.loads((archive/"recovery.json").read_bytes())
+        self.assertFalse(report["scientific_attempt"])
+        self.assertTrue(report["proof"]["permit_absent"])
+        self.inspect.assert_not_called()
+
+    def test_initial_unbound_lease_recovers_only_without_authority(self):
+        self.acquire()
+        peer = self.peer()
+        prior = peer.read_bytes()
+        archive = self.recover()
+        self.assertFalse(self.claim.exists())
+        self.assertEqual(peer.read_bytes(), prior)
+        current = lease.latest(lease.events(self.root))
+        self.assertEqual(current["peer"]["cid"], CID)
+        self.assertEqual(current["target"]["state"], "reconciled")
+        self.assertIsNone(current["target"]["cid"])
+        self.assertEqual(current["target"]["proof"]["method"], "parallel_spawn_authority_absent")
+        self.assertEqual(json.loads((archive/"lease-outcome.json").read_bytes())["closed_lease"],
+                         current["target"])
+        self.inspect.assert_not_called()
+        self.assertTrue(permit.released_proof(self.root, "target",
+            storage_sha=self.kw["storage_sha"], graphroot=GRAPHROOT))
+        from fail_closed_guard import watchdog
+        with patch.object(watchdog, "verify_namespace", return_value=GRAPHROOT), \
+                patch.object(watchdog.heartbeat, "withdraw") as withdraw, \
+                patch.object(watchdog.heartbeat, "advertise") as advertise:
+            result = watchdog.check_once(self.root, "target", storage_conf=self.conf, graphroot=GRAPHROOT)
+        self.assertEqual(result["reason"], "pre_spawn_lease_released_before_observation")
+        withdraw.assert_not_called()
+        advertise.assert_not_called()
+
+    def test_tampered_recovery_archive_is_not_neutral_watchdog_evidence(self):
+        self.acquire()
+        archive = self.recover()
+        self.assertTrue(permit.released_proof(self.root, "target",
+            storage_sha=self.kw["storage_sha"], graphroot=GRAPHROOT))
+        path = archive/"recovery.json"
+        path.write_bytes(path.read_bytes()+b" ")
+        self.assertFalse(permit.released_proof(self.root, "target",
+            storage_sha=self.kw["storage_sha"], graphroot=GRAPHROOT))
+
+    def test_authorized_unbound_never_recovers_even_if_marker_deleted(self):
+        self.acquire()
+        self.assertEqual(self.authorize(), self.marker)
+        raw = self.marker.read_bytes()
+        doc = json.loads(raw)
+        self.assertEqual(doc["schema"], permit.SCHEMA)
+        self.assertEqual(doc["claim_sha256"], self.kw["claim_sha"])
+        audits = [r for r in lease.events(self.root) if r.get("event") == "parallel_spawn_authorized"]
+        self.assertEqual(len(audits), 1)
+        self.assertEqual(audits[0]["permit_sha256"], permit.digest(raw))
+        self.refuse()
+        self.marker.unlink()
+        self.refuse()
+
+    def test_failed_audit_retains_marker_and_prevents_recovery(self):
+        self.acquire()
+        with patch.object(lease, "append", side_effect=OSError(errno.ENOSPC, "fixture full")):
+            with self.assertRaises(OSError):
+                self.authorize()
+        self.assertTrue(self.marker.is_file())
+        self.refuse()
+
+    def test_marker_survives_lost_journal_audit(self):
+        self.acquire()
+        prior = lease.path(self.root).read_bytes()
+        self.authorize()
+        lease.path(self.root).write_bytes(prior)
+        self.refuse()
+
+    def test_namespace_replacement_and_torn_journal_refused(self):
+        self.acquire()
+        old = permit.directory(self.root)
+        old.rename(old.with_name("prior-namespace"))
+        permit._namespace(self.root, create=True)
+        self.refuse()
+
+    def test_journal_replacement_or_torn_tail_refused(self):
+        self.acquire()
+        path = lease.path(self.root)
+        raw = path.read_bytes()
+        path.rename(path.with_suffix(".prior"))
+        path.write_bytes(raw)
+        self.refuse()
+
+    def test_torn_json_refused(self):
+        self.acquire()
+        with lease.path(self.root).open("ab") as f:
+            f.write(b'{"schema":')
+        self.refuse()
+
+    def test_late_cidfile_and_heartbeat_bind_refused(self):
+        self.acquire()
+        self.cidfile.write_text(CID+"\n")
+        self.refuse()
+        self.cidfile.unlink()
+        target = heartbeat.path(self.root, "target")
+        row = json.loads(target.read_bytes())
+        row["cid"] = CID
+        target.write_text(json.dumps(row))
+        self.refuse()
+
+    def test_controller_present_or_reused_pid_refused(self):
+        self.acquire()
+        self.table[101] = {"starttime": 999, "pid_ns": 300}
+        self.refuse()
+        self.table.clear()
+        self.refuse(probe=lambda _pid: False)
+
+    def test_legacy_unbound_remains_refused(self):
+        self.acquire()
+        row = dict(self.row)
+        del row["spawn_permit"]
+        self.claim.write_bytes(resource_pool.canonical(row))
+        self.kw["claim_sha"] = recovery.digest(self.claim)
+        self.crash()
+        with self.assertRaisesRegex(GuardExceeded, "parallel_recovery_unbound_cid"):
+            recovery.recover(self.root, **self.kw)
+        self.assertTrue(self.claim.exists())
+        self.assertEqual(lease.latest(lease.events(self.root))["target"]["state"], "active")
+
+    def test_recovery_after_interruption_does_not_duplicate_close(self):
+        self.acquire()
+        with patch.object(recovery.os, "rename", side_effect=OSError("interrupted archive")):
+            with self.assertRaisesRegex(OSError, "interrupted archive"):
+                self.recover()
+        before = lease.events(self.root)
+        self.assertEqual(lease.latest(before)["target"]["state"], "reconciled")
+        self.assertTrue(self.claim.exists())
+        self.recover()
+        self.assertEqual(lease.events(self.root), before)
+        self.assertFalse(self.claim.exists())
+
+    def test_ordinary_exit_cannot_discard_authorized_claim_if_journal_lost(self):
+        self.acquire()
+        self.authorize()
+        lease.path(self.root).write_bytes(b"")
+        self.slot.__exit__(None, None, None)
+        self.crashed = True
+        self.assertTrue(self.claim.exists())
+        self.assertTrue(self.marker.is_file())
+
+
+class WatchdogCapabilityTests(unittest.TestCase):
+    def test_capability_binds_live_exact_source_and_store(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            conf = root/"storage.conf"
+            conf.write_text('[storage]\ngraphroot = "/fixture/store"\n')
+            from fail_closed_guard import store
+            with patch.object(store, "verify_namespace", return_value=GRAPHROOT), \
+                    patch.object(heartbeat, "identity", return_value=OWNER):
+                row = permit.advertise_capability(root, storage_conf=conf, graphroot=GRAPHROOT, env={})
+                sha = recovery.digest(conf)
+                self.assertEqual(permit.require_capability(root, sha, GRAPHROOT, snapshot=lambda: {}),
+                                 recovery.digest(permit.capability_path(root)))
+                with self.assertRaises(GuardExceeded):
+                    permit.require_capability(root, sha, "other", snapshot=lambda: {})
+                with self.assertRaises(GuardExceeded):
+                    permit.require_capability(root, sha, GRAPHROOT, snapshot=lambda: {},
+                                              controller_pid_ns=301)
+                row["sources"]["watchdog.py"] = "0"*64
+                permit.capability_path(root).write_text(json.dumps(row))
+                with self.assertRaises(GuardExceeded):
+                    permit.require_capability(root, sha, GRAPHROOT, snapshot=lambda: {})
+            with patch.object(heartbeat, "identity", side_effect=GuardExceeded("binding_unavailable")):
+                row["sources"] = permit._source_identity()
+                permit.capability_path(root).write_text(json.dumps(row))
+                with self.assertRaises(GuardExceeded):
+                    permit.require_capability(root, sha, GRAPHROOT, snapshot=lambda: {})
+
+
+class SpawnOrderingTests(unittest.TestCase):
+    def setup_root(self, root):
+        resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+
+    def assert_authorized(self, root):
+        paths = list(resource_pool._directory(root).glob("*.json"))
+        self.assertEqual(len(paths), 1)
+        claim = json.loads(paths[0].read_bytes())
+        marker = permit.directory(root)/(claim["spawn_permit"]["permit_key"]+".json")
+        raw = marker.read_bytes()
+        record = json.loads(raw)
+        self.assertEqual(record["claim_sha256"], recovery.digest(paths[0]))
+        history = permit.scoped(lease.events(root), claim["lease_id"])
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["state"], "active")
+        self.assertEqual(history[1]["event"], "parallel_spawn_authorized")
+        self.assertEqual(history[1]["permit_sha256"], permit.digest(raw))
+
+    def test_real_p1_parallel_harness_authorizes_before_spawn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.setup_root(root)
+            request = Request("core:case", 1, ResourceProfile(10, 4*GIB, False))
+
+            def spawn(cidfile, env, **kwargs):
+                self.assert_authorized(root)
+                raise ProfileUnavailable("fixture no Popen")
+
+            with self.assertRaisesRegex(GuardExceeded, "resource_profile_unavailable"):
+                p1_harness.run_prospective(owner="owner", lease_root=root,
+                    stop_path=root/"STOP", disk_path=str(root), spawn=spawn,
+                    env={}, watchdog_ready=ready, running=lambda: True, measure=lambda: True,
+                    parallel_request=request)
+            self.assertFalse(list(resource_pool._directory(root).iterdir()))
+            self.assertEqual(len(list(permit.directory(root).glob("*.json"))), 2)
+            self.assertEqual([r["state"] for r in lease.latest(lease.events(root)).values()], ["released"])
+
+    def test_real_px_parallel_launcher_authorizes_before_spawn(self):
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp).resolve()
+            self.setup_root(root)
+            argv = ["podman", "run", "--cpus=10", "image"]
+            request = Request("px:case", 3, ResourceProfile(10, 4*GIB, True))
+            stack.enter_context(patch.dict(os.environ, {"WATCHDOG_ARMED": "1"}))
+            stack.enter_context(patch.object(launch, "prepare", return_value=(
+                root, {"image_store": str(root/"images")}, {}, {})))
+            stack.enter_context(patch.object(launch, "bind_pilot", return_value=(argv, root/"pilot.cid")))
+            stack.enter_context(patch.object(launch.job_temp, "job_temp_dir", return_value=root/"tmp"))
+            stack.enter_context(patch.object(launch.watchdog_contract, "require_watchdog_readiness",
+                                             return_value=ready()))
+
+            def spawn(*args, **kwargs):
+                self.assert_authorized(root)
+                raise ProfileUnavailable("fixture no Popen")
+
+            stack.enter_context(patch.object(launch, "measured_spawn", side_effect=spawn))
+            with self.assertRaisesRegex(GuardExceeded, "resource_profile_unavailable"):
+                launch.operate(None, None, "fixture", "pilot", argv, 0, parallel_request=request)
+            self.assertFalse(list(resource_pool._directory(root).iterdir()))
+            self.assertEqual(len(list(permit.directory(root).glob("*.json"))), 2)
+
+    def test_permit_write_failure_never_invokes_spawn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.setup_root(root)
+            request = Request("core:case", 1, ResourceProfile(10, 4*GIB, False))
+            original = resource_pool._create
+            def create(path, row):
+                if row.get("schema") == permit.SCHEMA:
+                    raise OSError(errno.ENOSPC, "fixture full")
+                return original(path, row)
+            spawn = Mock()
+            with patch.object(resource_pool, "_create", side_effect=create):
+                with self.assertRaises(OSError):
+                    p1_harness.run_prospective(owner="owner", lease_root=root,
+                        stop_path=root/"STOP", disk_path=str(root), spawn=spawn,
+                        env={}, watchdog_ready=ready, running=lambda: True,
+                        measure=lambda: True, parallel_request=request)
+            spawn.assert_not_called()
+            self.assertEqual(len(list(resource_pool._directory(root).iterdir())), 1)
+            self.assertEqual(len(list(permit.directory(root).glob("*.json"))), 1)
+            self.assertEqual([r["state"] for r in lease.latest(lease.events(root)).values()], ["active"])
+
+
+if __name__ == "__main__":
+    unittest.main()

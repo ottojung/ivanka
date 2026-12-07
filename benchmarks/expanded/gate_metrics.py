@@ -151,7 +151,7 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
             if not rivals:
                 deferred.append({"id": name, "no_comparable_rivals": True})
             if weighted:
-                from benchmarks.weighted_alignment import row_weight, weighted_difference, sample_scale, covered_scores
+                from benchmarks.weighted_alignment import row_weight, weighted_difference
                 try:
                     minimum, scores = row_weight(values, row.get("input_sha256"))
                 except (ValueError, TypeError, ArithmeticError):
@@ -159,10 +159,9 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
                 if rivals and not scores:
                     case_errors.append(f"{name}:weight_denominator_unavailable")
                 elif scores:
-                    scale = sample_scale(covered_scores(values))
                     for tool in rivals:
                         differences[tool][axis_name].append(
-                            weighted_difference(candidate["score"], rivals[tool]["score"], minimum, scale))
+                            weighted_difference(candidate["score"], rivals[tool]["score"], minimum))
             else:
                 for tool, arm in rivals.items():
                     differences[tool][axis_name].append(candidate["score"] - arm["score"])

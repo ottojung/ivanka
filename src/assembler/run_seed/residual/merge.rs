@@ -1,4 +1,4 @@
-use super::{rolling_canonical_kmers, K};
+use super::{rolling_canonical_kmers, Reads, K};
 use std::collections::HashSet;
 
 /// A residual contig must contribute at least this many 31-mers absent from
@@ -7,8 +7,14 @@ use std::collections::HashSet;
 const MIN_NOVEL_KMERS: usize = 200;
 
 /// Append fresh contigs that add novel sequence, never replacing existing
-/// ones. Canonical 31-mers make the test orientation-independent.
+/// ones. Canonical 31-mers make the novelty test orientation-independent.
+///
+/// `support` counts distinct reads from the read set that produced each
+/// contig. Counts on appended residual contigs are therefore in residual-read
+/// units; they are appended after peeling order was fixed, so the units never
+/// feed ranking (see `driver`).
 pub(super) fn novel(
+    reads: &Reads,
     contigs: &mut Vec<Vec<u8>>,
     support: &mut Vec<usize>,
     fresh: Vec<Vec<u8>>,
@@ -24,7 +30,9 @@ pub(super) fn novel(
             continue;
         }
         let keys: HashSet<u64> = rolling_canonical_kmers(&seq).collect();
-        if keys.difference(&known).count() >= MIN_NOVEL_KMERS {
+        if keys.difference(&known).count() >= MIN_NOVEL_KMERS
+            && !super::mosaic::reject(reads, contigs, &seq)
+        {
             known.extend(keys);
             contigs.push(seq);
             support.push(count);

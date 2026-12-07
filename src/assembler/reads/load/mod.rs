@@ -8,7 +8,6 @@ use std::io;
 
 type LoadedPairs = (Vec<Vec<u8>>, usize);
 mod pairs;
-#[cfg(feature = "residual-extension-prototype")]
 mod residual;
 mod seed_counts;
 mod validate;

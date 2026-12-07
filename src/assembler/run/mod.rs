@@ -17,19 +17,14 @@ use std::{io, time::Instant};
 pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = parse().map_err(io::Error::other)?;
     let now = Instant::now();
-    let prepared = prepare::assemble(&config)?;
-    #[cfg(feature = "residual-extension-prototype")]
-    let mut prepared = prepared;
-    #[cfg(feature = "residual-extension-prototype")]
-    if config.residual_rounds > 0 {
-        super::run_seed::residual::extend(
-            &prepared.reads,
-            &mut prepared.contigs,
-            &mut prepared.support,
-            config.residual_rounds,
-        )
-        .map_err(io::Error::other)?;
-    }
+    let mut prepared = prepare::assemble(&config)?;
+    super::run_seed::residual::extend(
+        &prepared.reads,
+        &mut prepared.contigs,
+        &mut prepared.support,
+        super::run_seed::residual::DEFAULT_ROUNDS,
+    )
+    .map_err(io::Error::other)?;
     let standard = config.max_pairs.is_none()
         && config.max_contigs == 16
         && config.seeds.is_none()

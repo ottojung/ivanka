@@ -1,4 +1,4 @@
-//! Opt-in iterative residual extension prototype.
+//! Iterative residual extension inside the ordinary assembly.
 //!
 //! After the ordinary assembly, pairs whose two mates are already explained
 //! by emitted contigs are removed, the unchanged assembler runs on what is
@@ -8,12 +8,22 @@
 mod driver;
 mod explained;
 mod merge;
+mod mosaic;
 mod order;
 mod pairs;
+mod span;
 #[cfg(test)]
 mod tests;
 
-use super::{assemble_candidates, balanced_seed_candidates, rc, rolling_canonical_kmers, Reads, K};
+use super::{
+    assemble_candidates, balanced_seed_candidates, encode, rc, rolling_canonical_kmers, Reads, K,
+};
+
+/// Rounds run by the ordinary invocation. Each round peels one more contig
+/// only after the previous round succeeded, so two rounds reach the measured
+/// stopping point while bounding the repeated candidate search.
+pub(crate) const DEFAULT_ROUNDS: usize = 2;
+
 /// Re-assemble residual pairs, peeling one more contig after each success.
 pub(crate) fn extend(
     reads: &Reads,

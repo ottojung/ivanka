@@ -1,5 +1,7 @@
 /// Rank original contigs by extension support, then length; ties stay stable
-/// by index so the peeling order is deterministic.
+/// by index so the peeling order is deterministic. Support is in the units of
+/// the read set that produced each contig; only original contigs are ranked,
+/// before any residual contig exists (see `driver`).
 pub(super) fn ranked(contigs: &[Vec<u8>], support: &[usize]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..contigs.len()).collect();
     order.sort_unstable_by(|&a, &b| {

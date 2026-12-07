@@ -10,4 +10,5 @@ mod containment;
 mod driver;
 mod helpers;
 mod merge;
+mod mosaic;
 mod peeling;

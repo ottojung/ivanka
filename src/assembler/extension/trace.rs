@@ -1,5 +1,5 @@
 use super::summarize;
-pub(super) fn stalled(seq: &[u8], right_reads: &[Vec<u8>], left_reads: &[Vec<u8>]) {
+pub(super) fn stalled(seq: &[u8], right_reads: &[&[u8]], left_reads: &[&[u8]]) {
     if cfg!(debug_assertions) {
         eprintln!(
             concat!(

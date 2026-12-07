@@ -7,7 +7,13 @@ pub(crate) struct Hit {
     pub(crate) pos: u16,
 }
 
-pub(crate) type ReadOverhangs = (Vec<Vec<u8>>, Vec<u32>);
+/// A nonempty suffix of an original oriented read, already exact-matched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Overhang {
+    pub(crate) read: u32,
+    pub(crate) start: u16,
+}
+pub(crate) type ReadOverhangs = Vec<Overhang>;
 pub(crate) type OverhangCache = RefCell<HashMap<Vec<u8>, Rc<ReadOverhangs>>>;
 
 pub(crate) struct Reads {

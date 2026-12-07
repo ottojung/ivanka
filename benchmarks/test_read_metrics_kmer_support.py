@@ -48,6 +48,18 @@ class KmerSupportTests(unittest.TestCase):
         self.assertEqual(counts["assembly_kmers_low_depth"], 0)
         self.assertEqual(counts["assembly_kmers_reliable"], counts["assembly_kmers"])
 
+    def test_near_duplicates_are_not_collapsed(self):
+        cfg = replace(self.cfg, min_pairs=2)
+        left, right = self.pairs[0]
+        near = ((left[0], "I" * 5 + "5" * 5), right)
+        one = self.score([self.genome], [(left, right)], cfg)
+        two = self.score([self.genome], [(left, right), near], cfg)
+        self.assertEqual(one["counts"]["distinct_molecules"], 1)
+        self.assertEqual(two["counts"]["distinct_molecules"], 2)
+        self.assertEqual(two["counts"]["duplicate_pairs"], 0)
+        self.assertGreater(two["counts"]["reliable_read_kmers"],
+                           one["counts"]["reliable_read_kmers"])
+
     def test_exact_duplicate_pairs_are_one_molecule(self):
         cfg = replace(self.cfg, min_pairs=2)
         single = self.score([self.genome], [self.pairs[0]], cfg)
@@ -178,13 +190,16 @@ class KmerSupportTests(unittest.TestCase):
         self.assertEqual(report["counts"]["assembly_ambiguous_windows"], 11)
         clean = self.score([self.genome])
         self.assertEqual(clean["counts"]["assembly_ambiguous_windows"], 0)
-        low_quality = [((self.pairs[0][0][0], "!" * 10), self.pairs[0][1])]
+        left, right = self.pairs[0]
+        low_quality = [((left[0], "!" * 10), (right[0], "!" * 10))]
         observed = self.score([self.genome], low_quality)
-        self.assertGreater(observed["counts"]["read_rejected_windows"], 0)
-        ambiguous_read = [((self.pairs[0][0][0][:5] + "N" + self.pairs[0][0][0][6:],
-                            QUAL * 10), self.pairs[0][1])]
+        self.assertEqual(observed["counts"]["observed_read_kmers"], 0)
+        self.assertEqual(observed["counts"]["read_rejected_windows"], 8)
+        # No usable read word is missing evidence, never "all words absent".
+        self.assertIsNone(observed["values"]["assembly_kmer_observed_fraction"])
+        ambiguous_read = [((left[0][:5] + "N" + left[0][6:], QUAL * 10), right)]
         observed = self.score([self.genome], ambiguous_read)
-        self.assertGreater(observed["counts"]["read_rejected_windows"], 0)
+        self.assertEqual(observed["counts"]["read_rejected_windows"], 4)
 
     def test_absent_artifact_empty_assembly_and_no_reads_differ(self):
         with TemporaryDirectory() as tmp:
@@ -201,6 +216,10 @@ class KmerSupportTests(unittest.TestCase):
         no_reads = self.score([self.genome], [])
         self.assertEqual(no_reads["status"], "no_reads")
         self.assertTrue(all(value is None for value in no_reads["values"].values()))
+        for key in ("assembly_kmers_absent", "assembly_kmers_low_depth",
+                    "assembly_kmers_reliable"):
+            self.assertIsNone(no_reads["counts"][key])
+        self.assertGreater(no_reads["counts"]["assembly_kmers"], 0)
 
     def test_validate_rejects_tampering(self):
         report = self.score([self.genome])
@@ -208,6 +227,8 @@ class KmerSupportTests(unittest.TestCase):
                 lambda r: r["values"].__setitem__("molecule_kmer_recall", 0.5),
                 lambda r: r["counts"].__setitem__("shared_kmers", 0),
                 lambda r: r["counts"].__setitem__("pairs", 1),
+                lambda r: r["counts"].update(assembly_kmers_low_depth=0,
+                                             assembly_kmers_reliable=2),
                 lambda r: r["config"].__setitem__("k", 0),
                 lambda r: r.__setitem__("qualification_claim", True)):
             import copy

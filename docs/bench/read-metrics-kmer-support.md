@@ -75,8 +75,14 @@ from reliable ones. These are set fractions, not fitted heuristics.
 
 Missing is never zero:
 
-* No sampled pairs: `status = no_reads`, every value is `null`. Counts remain
-  exact zeros and must not be read as evidence.
+* No sampled pairs: `status = no_reads`, every value is `null`, all
+  read-derived counts are zero and the three assembly support strata are
+  `null` (unavailable). `assembly_kmers` can still be nonzero because the
+  assembly is independent of the reads; none of it may be read as evidence.
+* Sampled pairs exist but yield no usable read k-mer (every window ambiguous,
+  low quality or shorter than `k`): recall, precision, observed fraction and
+  reliable fraction are all `null`. No usable read evidence is missing, not
+  proof that assembly words are absent.
 * Empty but valid assembly with reliable read words: recall is `0` (nothing
   was recovered), precision is `null` (empty denominator), observed fraction
   is `null`.
@@ -86,16 +92,19 @@ Missing is never zero:
   from the bounded FASTA reader); it is not an empty assembly.
 * Ambiguous assembly windows: excluded from `A`, counted in
   `assembly_ambiguous_windows`.
-* Ambiguous or low-quality read windows: excluded from `R`, counted in
-  `read_rejected_windows`.
+* Read windows containing `N` or a base below the Phred threshold: excluded
+  from `R`, counted in `read_rejected_windows`. Other IUPAC ambiguity codes in
+  reads are rejected as invalid input, exactly as by the frozen v1 parser.
 
 ## Provenance, versioning and configuration
 
 The report schema and policy are both `read-metrics-kmer-support-v2`. Each
 report contains the full frozen configuration, the exact counts above and
 `qualification_claim: false`. It contains no read names, sequences, qualities,
-paths or individual placements. The CLI emits only aggregate values and the
-sampling method plus original pair count. Source binding for publication must
+paths or individual placements. `adapter_trimmed_mates` counts trimming
+operations over every sampled pair before molecule collapsing; all other
+read-side counts are per distinct molecule. The CLI emits only aggregate
+values and the sampling method plus original pair count. Source binding for publication must
 follow the existing v1 contract: original mate hashes, stage source hashes,
 receipt/seal identity and evaluator implementation digest. A future public
 integration must use a separate proof family, so retained v1 proofs stay
@@ -131,3 +140,50 @@ The test suite covers perfect sequence, substitutions, deletion, false joins,
 fragments, repeats, exact duplicates, two variants, low depth, reverse
 complement, unmapped/foreign reads, ambiguous bases and quality, absent
 artifacts versus empty assemblies versus no reads, and report tampering.
+
+## Publication integration
+
+The four values are published per covered and uncovered final stage as
+`covered_*`/`uncovered_*` diagnostics under the existing
+`Read agreement` and `Reconstruction quality` categories. They are additive:
+the frozen v1 keys keep their old proofs and values.
+
+A separate proof family, `ivanka.final-consensus-kmer-support-proof.v1` with
+policy `read-metrics-kmer-support-v2`, is stored under the distinct
+`kmer_support_evidence` case key. Each stage proof binds the existing v1
+stage proof's source identity, stage output hashes, provenance, configuration
+and shared bottom-k sample, plus the evaluator implementation digest. It never
+rewrites or replaces a v1 proof. The private cache is append-only,
+stage-addressed and owner-only. `kmer_support_worker` recomputes every group
+twice before writing; `kmer_support.apply` validates the whole proposed
+projection before mutating any row. Publication remains opt-in through
+`current_publish --kmer-support-cache`. An absent proof adds no diagnostic
+key, and a measured stage with an undefined value stays absent rather than
+zero.
+
+## Bounded pilot (2026-12-07)
+
+No benchmark arm was executed or rerun. The pilot used retained outputs and
+the common original paired reads already bound by existing v1 proofs, with
+the frozen 1,000-pair bottom-k sample and default configuration:
+
+* Synthetic H001, all 17 assemblers in the case, covered and uncovered:
+  34 stage proofs. Most assemblies measured recall .9356; penguin .5464;
+  ray .9322; SAVAGE .0910 covered / .1735 uncovered. Precision and observed
+  fraction ranged .8102–.9994, and read reliable fraction was .6904.
+* Physical R001, Ivanka and IVA, covered and uncovered: 4 stage proofs.
+  Ivanka recall .2430, precision .9297 covered / .9289 uncovered, observed
+  fraction .9540/.9540, read reliable fraction .0945. Covered assembly
+  words split into 55 absent, 29 low depth and 1,111 reliable (uncovered:
+  55/30/1,111). IVA covered precision .9569 with 21 low-depth words.
+* The same 38 proofs were applied to an isolated copy of the existing
+  preview snapshot. All eight public validation groups passed after
+  rebinding the raw canonical view. Zero pre-existing scores, timings,
+  failures or diagnostics changed; 38 arms gained the new keys only
+  (304 entries across canonical and combined views).
+
+Exact-duplicate read pairs were zero in these six arm samples, so molecule
+collapsing did not change these pilot values; the visible increment is the
+explicit strata and the separately validated proof family. These two cases
+do not establish cohort behavior. No PX arm was measured, no full cohort was
+rerun, and no qualification rule changed.

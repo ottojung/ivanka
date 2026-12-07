@@ -163,14 +163,21 @@ def evaluate(contigs, pairs, cfg=Config()):
     threshold = cfg.min_pairs
     reliable = {word for word, support in counts.items() if support >= threshold}
     shared = reliable & assembly
-    absent = sum(counts.get(word, 0) == 0 for word in assembly)
-    low = sum(0 < counts.get(word, 0) < threshold for word in assembly)
+    if n:
+        absent = sum(counts.get(word, 0) == 0 for word in assembly)
+        low = sum(0 < counts.get(word, 0) < threshold for word in assembly)
+        strata_reliable = len(assembly) - absent - low
+    else:
+        # Support cannot be classified without a sampled pair: unavailable,
+        # never "absent" (which would turn missing reads into zero evidence).
+        absent = low = strata_reliable = None
     values = {
         "molecule_kmer_recall": len(shared) / len(reliable) if reliable else None,
         "molecule_kmer_precision": (len(shared) / len(assembly)
                                     if reliable and assembly else None),
+        # No usable read word is missing evidence, not proof of absence.
         "assembly_kmer_observed_fraction": ((len(assembly) - absent) / len(assembly)
-                                            if n and assembly else None),
+                                            if observed and assembly else None),
         "read_kmer_reliable_fraction": len(reliable) / len(observed) if observed else None,
     }
     return {
@@ -190,7 +197,7 @@ def evaluate(contigs, pairs, cfg=Config()):
             "shared_kmers": len(shared),
             "assembly_kmers_absent": absent,
             "assembly_kmers_low_depth": low,
-            "assembly_kmers_reliable": len(assembly) - absent - low,
+            "assembly_kmers_reliable": strata_reliable,
             "assembly_ambiguous_windows": ambiguous,
             "read_rejected_windows": rejected,
         },
@@ -220,21 +227,35 @@ def validate(report):
         sampling = report["sampling"]
         if (not isinstance(sampling, dict)
                 or set(sampling) != {"method", "original_pair_count"}
-                or sampling["method"] not in ("bottom-k", "prefix")
+                or sampling["method"] != "bottom-k"
                 or type(sampling["original_pair_count"]) is not int
                 or sampling["original_pair_count"] < 0):
             raise ValueError("invalid k-mer support sampling record")
     counts, values = report["counts"], report["values"]
-    if not all(type(counts[key]) is int and counts[key] >= 0 for key in COUNTS):
+    strata = ("assembly_kmers_absent", "assembly_kmers_low_depth",
+              "assembly_kmers_reliable")
+    integers = [key for key in COUNTS if key not in strata]
+    if not all(type(counts[key]) is int and counts[key] >= 0 for key in integers):
         raise ValueError("invalid k-mer support count")
     n = counts["pairs"]
     if (counts["distinct_molecules"] + counts["duplicate_pairs"] != n
             or counts["shared_kmers"] > min(counts["reliable_read_kmers"],
                                            counts["assembly_kmers"])
-            or counts["assembly_kmers_absent"] + counts["assembly_kmers_low_depth"]
-            + counts["assembly_kmers_reliable"] != counts["assembly_kmers"]
             or counts["reliable_read_kmers"] > counts["observed_read_kmers"]):
         raise ValueError("k-mer support count identity differs")
+    if n == 0:
+        if (any(counts[key] is not None for key in strata)
+                or counts["observed_read_kmers"] or counts["reliable_read_kmers"]
+                or counts["shared_kmers"]):
+            raise ValueError("no-read sample cannot classify k-mer support")
+    elif (not all(type(counts[key]) is int and counts[key] >= 0 for key in strata)
+          or counts["assembly_kmers_absent"] + counts["assembly_kmers_low_depth"]
+          + counts["assembly_kmers_reliable"] != counts["assembly_kmers"]
+          or counts["shared_kmers"] != counts["assembly_kmers_reliable"]):
+        # A shared word is exactly an assembly word whose read support meets
+        # the threshold, so the two counts must be identical, not merely
+        # bounded by each other.
+        raise ValueError("k-mer support strata differ from assembly")
     if report["status"] != ("measured" if n else "no_reads"):
         raise ValueError("k-mer support status differs from denominator")
     expected = {
@@ -245,7 +266,8 @@ def validate(report):
                                     and counts["assembly_kmers"] else None),
         "assembly_kmer_observed_fraction": (
             (counts["assembly_kmers"] - counts["assembly_kmers_absent"])
-            / counts["assembly_kmers"] if n and counts["assembly_kmers"] else None),
+            / counts["assembly_kmers"] if counts["observed_read_kmers"]
+            and counts["assembly_kmers"] else None),
         "read_kmer_reliable_fraction": (
             counts["reliable_read_kmers"] / counts["observed_read_kmers"]
             if counts["observed_read_kmers"] else None),
@@ -268,14 +290,14 @@ def main():
     defaults = Config()
     for name, value in asdict(defaults).items():
         parser.add_argument("--" + name.replace("_", "-"), type=type(value), default=value)
-    parser.add_argument("--sampling", choices=("bottom-k", "prefix"), default="bottom-k")
     args = vars(parser.parse_args())
     assembly, reads1, reads2 = (args.pop(key) for key in ("assembly", "reads1", "reads2"))
-    sampling = args.pop("sampling")
     cfg = Config(**args)
-    pairs, total = original_pair_sample(reads1, reads2, cfg.max_pairs, sampling)
+    # The shared benchmark sample is bottom-k; a prefix sample is not
+    # equivalent and is deliberately not offered here.
+    pairs, total = original_pair_sample(reads1, reads2, cfg.max_pairs)
     report = evaluate(bounded_fasta(assembly, cfg.max_assembly_bases), pairs, cfg)
-    report["sampling"] = {"method": sampling, "original_pair_count": total}
+    report["sampling"] = {"method": "bottom-k", "original_pair_count": total}
     print(json.dumps(report, sort_keys=True, allow_nan=False))
 
 

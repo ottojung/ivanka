@@ -185,6 +185,38 @@ const BenchMetricDescriptions = (() => {
   "uncovered_paired_read_consistency": [
     "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Share of original paired reads with at least one inward same-consensus placement, insert length 100–800 nt and up to three substitutions per mate (or fewer for very short reads). Any compatible placement counts; not necessarily a unique molecule or correct phase.",
     "Compatible sampled original read pairs / all sampled original read pairs; unavailable if no pairs or placement budget exceeded."
+  ],
+  "covered_molecule_kmer_recall": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of reliable distinct canonical 31-mers in sampled original reads present in the final consensus sequences. Exact-duplicate read pairs count as one sequenced molecule. Reliable means Q15 throughout and observed in at least three distinct original molecules.",
+    "Distinct reliable read 31-mers also in the final consensuses / distinct reliable read 31-mers; unavailable if no reliable words."
+  ],
+  "covered_molecule_kmer_precision": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical consensus 31-mers supported by reliable sampled read 31-mers. Exact-duplicate read pairs count as one sequenced molecule. Low coverage can make correct sequence appear unsupported.",
+    "Distinct consensus 31-mers present in the reliable read set / distinct consensus 31-mers; unavailable for an empty denominator or no reliable words."
+  ],
+  "covered_assembly_kmer_observed_fraction": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical consensus 31-mers seen at least once in the sampled original reads. Together with precision this separates absent support from support below the reliability threshold: a word seen once or twice is low depth, not absent.",
+    "Distinct consensus 31-mers with at least one read observation / distinct consensus 31-mers; unavailable with no sampled pairs or an empty assembly."
+  ],
+  "covered_read_kmer_reliable_fraction": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 100× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct observed canonical read 31-mers meeting the reliability threshold of three distinct molecules. Separates low-depth read words from reliable ones; it is not a measure of assembly quality.",
+    "Distinct read 31-mers observed in at least three molecules / distinct observed read 31-mers; unavailable if no read words."
+  ],
+  "uncovered_molecule_kmer_recall": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of reliable distinct canonical 31-mers in sampled original reads present in the final consensus sequences. Exact-duplicate read pairs count as one sequenced molecule. Reliable means Q15 throughout and observed in at least three distinct original molecules.",
+    "Distinct reliable read 31-mers also in the final consensuses / distinct reliable read 31-mers; unavailable if no reliable words."
+  ],
+  "uncovered_molecule_kmer_precision": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical consensus 31-mers supported by reliable sampled read 31-mers. Exact-duplicate read pairs count as one sequenced molecule. Low coverage can make correct sequence appear unsupported.",
+    "Distinct consensus 31-mers present in the reliable read set / distinct consensus 31-mers; unavailable for an empty denominator or no reliable words."
+  ],
+  "uncovered_assembly_kmer_observed_fraction": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct canonical consensus 31-mers seen at least once in the sampled original reads. Together with precision this separates absent support from support below the reliability threshold: a word seen once or twice is low depth, not absent.",
+    "Distinct consensus 31-mers with at least one read observation / distinct consensus 31-mers; unavailable with no sampled pairs or an empty assembly."
+  ],
+  "uncovered_read_kmer_reliable_fraction": [
+    "Calculated on all final whole-seed MAX MiCall consensus sequences at 1× minimum coverage. Common deterministic sample of at most 1,000 original pairs, with exact terminal standard-adapter prefixes of at least 12 nt removed. Experimental. Fraction of distinct observed canonical read 31-mers meeting the reliability threshold of three distinct molecules. Separates low-depth read words from reliable ones; it is not a measure of assembly quality.",
+    "Distinct read 31-mers observed in at least three molecules / distinct observed read 31-mers; unavailable if no read words."
   ]
 });
   // The first paragraph answers a biological or practical question. Technical
@@ -310,7 +342,11 @@ const BenchMetricDescriptions = (() => {
     read_kmer_recall:"How much of the DNA seen in the sequencing reads was recovered in the final reconstruction? We look for short stretches of 31 consecutive DNA letters that occur reliably in the reads. If 90% of these distinct stretches appear in the reconstructed DNA, recall is 0.90. Higher means less reliable read evidence was left out.",
     read_kmer_precision:"How much of the reconstructed DNA is supported by the sequencing reads? We take the distinct stretches of 31 consecutive DNA letters in the reconstruction and check whether they occur reliably in the reads. Precision of 0.90 means 90% have this support. Higher is better, though correct DNA can lack support in a limited read sample.",
     read_supported_continuity_nt:"How long are the uninterrupted stretches of reconstructed DNA that the sequencing reads support? We look for consecutive overlapping short DNA stretches whose connections are also seen in the reads. Longer supported stretches increase this score; missing stretches contribute zero. High continuity is evidence of local reconstruction, not proof that an entire viral genome is correct.",
-    paired_read_consistency:"How often do the two reads sequenced from opposite ends of the same DNA fragment fit together on one reconstructed DNA sequence? They should face each other and be separated by a plausible fragment length. A value of 0.80 means 80% of sampled pairs have at least one compatible placement. Higher means more pairs agree with the reconstruction."
+    paired_read_consistency:"How often do the two reads sequenced from opposite ends of the same DNA fragment fit together on one reconstructed DNA sequence? They should face each other and be separated by a plausible fragment length. A value of 0.80 means 80% of sampled pairs have at least one compatible placement. Higher means more pairs agree with the reconstruction.",
+    molecule_kmer_recall:"How much of the DNA seen in the sequencing reads was recovered in the final reconstruction, counting identical read pairs only once? We look for short stretches of 31 consecutive DNA letters that occur reliably in the reads. If 90% of these distinct stretches appear in the reconstructed DNA, recall is 0.90. Higher means less reliable read evidence was left out.",
+    molecule_kmer_precision:"How much of the reconstructed DNA is supported by the sequencing reads, counting identical read pairs only once? We take the distinct stretches of 31 consecutive DNA letters in the reconstruction and check whether they occur reliably in the reads. Precision of 0.90 means 90% have this support. Higher is better, though correct DNA can lack support in a limited read sample.",
+    assembly_kmer_observed_fraction:"How much of the reconstructed DNA was seen in the reads at all, even once? We take the distinct stretches of 31 consecutive DNA letters in the reconstruction and ask which appear anywhere in the sampled reads. This separates stretches with no read support from stretches seen only once or twice, which are too shallow to call reliable. Higher is better; it is not a measure of correctness.",
+    read_kmer_reliable_fraction:"How much of the read evidence is deep enough to trust? We take the distinct stretches of 31 consecutive DNA letters seen in the sampled reads and ask which appear in at least three separate read pairs, counting identical pairs once. Higher means less of the read data is at low depth. This describes the reads, not the reconstruction."
   };
   for (const stage of ["covered","uncovered"]) {
     const scope=stage==="covered"?" This version uses the final DNA retained by MiCall's 100-read minimum depth filter.":" This version also includes final DNA supported by as few as one read.";

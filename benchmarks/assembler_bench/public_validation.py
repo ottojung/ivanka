@@ -191,10 +191,12 @@ def check_joined_measurements(run, evidence):
                 raise ValueError("joined distinct pilot failure differs")
             from .read_metrics_archive_publication import KEY as ARCHIVE_KEY, METRICS as READ_KEYS
             from .exact_likelihood import METRICS as EXACT_NLL_KEYS
+            from .kmer_support import METRICS as KMER_SUPPORT_KEYS
             archive_proof = sample.get(ARCHIVE_KEY, {}).get(tool)
             if ("diagnostics" in case and case["diagnostics"] and
                     {k: v for k, v in sample.get("diagnostics", {}).get(tool, {}).items()
-                     if k not in EXACT_NLL_KEYS and (archive_proof is None or k not in READ_KEYS)
+                     if k not in EXACT_NLL_KEYS and k not in KMER_SUPPORT_KEYS
+                     and (archive_proof is None or k not in READ_KEYS)
                      and (not migrated or k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS)} != case["diagnostics"]):
                 raise ValueError("joined diagnostic metrics differ")
             if ("peak_ram_observed_mib" in case and
@@ -330,6 +332,8 @@ def check_public_site(site):
     validate_archive_read_metrics(report)
     from .exact_likelihood import validate_report as validate_exact_likelihood
     validate_exact_likelihood(report)
+    from .kmer_support import validate_report as validate_kmer_support
+    validate_kmer_support(report)
     joined = {}
     declared = {item["id"]: item for item in evidence["assemblers"]}
     for run in report["runs"]:

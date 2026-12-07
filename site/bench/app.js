@@ -41,7 +41,9 @@ function metricValue(value,digits=5) {
 function na(value,digits=5) {
   return Number.isFinite(value)?metricValue(value,digits):"N/A";
 }
-const state = {data:null,run:null,metric:"weighted_covered_alignment_score",firstTool:null,tool:null,
+const state = {data:null,run:null,metric:"score",firstTool:null,tool:null,
+// Founder decision Dec 1 2026: default Final MiCall alignment is uncovered
+// (score). Covered and weighted covered remain optional diagnostics.
   sort:"id",reverse:false,rows:[],diagnostics:null,imageIds:null,assemblerEvidence:null,
   direction:"higher",psiExponent:"1",mode:"total",
   totalTool:null,distributionTool:null,casePage:0,baseRun:null,versions:[],selectedVersions:[]};
@@ -119,7 +121,7 @@ function classify(row) {
 function metricOptions() {
   const select=el("diagnosticMetric");
   const catalog=state.diagnostics?.metric_catalog||{};
-  const keys=["weighted_covered_alignment_score","covered_alignment_score","score","seconds",
+  const keys=["score","covered_alignment_score","weighted_covered_alignment_score","seconds",
     ...BenchRanks.metricKeys(catalog,state.run)].filter((k,i,a)=>a.indexOf(k)===i);
   const groups=new Map(BenchRanks.categories.map(g=>[g,[]]));
   for(const key of keys) {
@@ -937,7 +939,7 @@ async function main() {
       params.has("versions")?params.get("versions").split(","):null);
     const requested=params.get("metric")||params.get("diagnostic")||params.get("psi_metric");
     state.metric=requested==="runtime"?"seconds":
-      requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.cohort==="synthetic"&&["hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(state.run.alignment_revision)?"covered_alignment_score":state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score"):requested;
+      requested==="uncovered_alignment"?"score":requested==="alignment"||!requested?(state.run.alignment_revision==="uncovered_whole_seed_max_v1"?"score":(state.run.cohort==="synthetic"&&["hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(state.run.alignment_revision)?"covered_alignment_score":state.run.weighted_alignment_revision?"weighted_covered_alignment_score":"score")):requested;
     state.direction=["higher","lower"].includes(params.get("order"))
       ?params.get("order"):preferredDirection(state.metric);
     state.mode=params.get("mode")==="pairwise"||(!params.has("mode")&&

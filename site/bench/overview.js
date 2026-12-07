@@ -28,7 +28,9 @@ const BenchOverview = (() => {
       (sorted[middle-1]+sorted[middle])/2;
   }
   function summary(run,diagnostics) {
-    const metric=run.cohort==="synthetic"&&["hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(run.alignment_revision)?"covered_alignment_score":run.weighted_alignment_revision?"weighted_covered_alignment_score":"score";
+    // Founder decision Dec 1 2026: uncovered score is the default Final
+    // MiCall alignment. Covered/weighted remain diagnostics.
+    const metric=run.alignment_revision==="uncovered_whole_seed_max_v1"?"score":run.cohort==="synthetic"&&["hxb2_count_mixture_jaccard_v1","hybrid_raw_multitruth_final_v1"].includes(run.alignment_revision)?"covered_alignment_score":run.weighted_alignment_revision?"weighted_covered_alignment_score":"score";
     const aligned=BenchRanks.summary(run,diagnostics,metric,"higher")
       .find(x=>x.mean!==null);
     const timed=BenchRanks.summary(run,diagnostics,"seconds","lower")

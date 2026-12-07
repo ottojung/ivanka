@@ -108,7 +108,7 @@ assert.equal(mr.samples[0].diagnostics.spades.covered_alignment_score,undefined)
 assert.equal(mr.samples[1].score.ivanka,8);
 assert.equal(mr.dominance_matrix.metrics.alignment,undefined);
 assert.equal(mr.dominance_matrix.metrics["diagnostic:covered_alignment_score:higher"],undefined);
-assert.ok(Math.abs(mr.samples[0].diagnostics.ivanka.weighted_covered_alignment_score-0.9)<1e-12);
+assert.ok(Math.abs(mr.samples[0].diagnostics.ivanka.weighted_covered_alignment_score-12300)<1e-8);
 assert.equal(mixed.samples[0].score.ivanka,8);
 const nr=V.project(mixed,V.catalog(versions,mixed),[id],mx);
 assert.equal(nr.samples[0].score[id],null);

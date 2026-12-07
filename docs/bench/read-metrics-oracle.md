@@ -524,12 +524,14 @@ policy description, `metric_catalog_read`, and the website
 `metric_descriptions.js` / `metric_categories.js` display files.
 
 The snapshot-display mapping itself (`read_metrics_publication.proof_values`,
-which attaches proof values to case diagnostics) delegates to
-`read_metrics_stage_policy.proof_snapshot_values`, so the production stage
-set, key list, and fail-closed denominator checks live in exactly one
-place. The delegation is behavior-preserving: unavailable stages
-contribute no keys (missing stays absent, never zero) and every measured
-stage keeps its five public values. The receipt-bound collectors
+which attaches proof values to case diagnostics) is unchanged here:
+delegating it to `read_metrics_stage_policy.proof_snapshot_values` is a
+separate reviewed decision, so the publication path stays byte-untouched.
+The stage-policy mapping is behavior-preserving on valid proofs:
+unavailable stages contribute no keys (missing stays absent, never zero)
+and every measured stage keeps its five public values; it additionally
+fails closed on malformed records and divergent denominators.
+The receipt-bound collectors
 (`read_metrics_sidecar`, `read_metrics_core`) are intentionally not
 edited to call the stage module: each collected report embeds the
 collector's own `code_identity` digest, and retained proofs rebind by

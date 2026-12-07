@@ -8,8 +8,7 @@ pub(in super::super) fn repair_secondary(
     reads: &Reads,
 ) -> Option<Entry> {
     if let Some((sequence, repaired_depth)) = circle::repair(original, depth, reads) {
-        let trim = circle::terminal_prefix_trim(&sequence, reads);
-        let mut candidate = entries(
+        let (mut candidate, trim) = entries(
             index,
             &sequence,
             &repaired_depth,
@@ -23,8 +22,7 @@ pub(in super::super) fn repair_secondary(
         }
     }
     if let Some((sequence, repaired_depth)) = circle::repair_redundant(original, depth, reads) {
-        let trim = circle::terminal_prefix_trim(&sequence, reads);
-        let mut candidate = entries(
+        let (mut candidate, trim) = entries(
             index,
             &sequence,
             &repaired_depth,

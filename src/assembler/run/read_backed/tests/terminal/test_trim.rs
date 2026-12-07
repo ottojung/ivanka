@@ -1,15 +1,4 @@
-use super::{circle, from_sequences};
-fn bases(len: usize, seed: u64) -> Vec<u8> {
-    let mut s = seed | 1;
-    (0..len)
-        .map(|_| {
-            s = s
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            b"ACGT"[((s >> 33) & 3) as usize]
-        })
-        .collect()
-}
+use super::{bases, circle, from_sequences};
 fn fixture() -> (Vec<u8>, usize, usize) {
     let p = bases(350, 11);
     let m = bases(1800, 23);

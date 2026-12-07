@@ -10,7 +10,7 @@ pub(super) fn entries(
     native_len: usize,
     repaired: bool,
     paired: bool,
-) -> Vec<Entry> {
+) -> (Vec<Entry>, usize) {
     let trim = circle::terminal_prefix_trim(sequence, reads);
     let (sequence, depth) = trimming::terminal_prefix(sequence, depth, trim);
     let header = format!(">ivanka_{} len={}", index + 1, sequence.len());
@@ -23,7 +23,9 @@ pub(super) fn entries(
         &sequence[start..end],
         &depth[start..end.saturating_sub(K - 1).max(start)],
     );
-    circle::recover_entries(selected, repaired, sequence, reads, native_len, paired)
+    let recovered =
+        circle::recover_entries(selected, repaired, sequence, reads, native_len, paired);
+    (recovered, trim)
 }
 
 pub(in super::super) fn select(
@@ -33,11 +35,11 @@ pub(in super::super) fn select(
     reads: &Reads,
 ) -> Vec<Entry> {
     if let Some((sequence, depth)) = circle::repair(original, depth, reads) {
-        return entries(index, &sequence, &depth, reads, original.len(), true, false);
+        return entries(index, &sequence, &depth, reads, original.len(), true, false).0;
     }
     if let Some((sequence, depth)) = circle::repair_redundant(original, depth, reads) {
-        let trim = circle::terminal_prefix_trim(&sequence, reads);
-        let candidate = entries(index, &sequence, &depth, reads, original.len(), true, true);
+        let (candidate, trim) =
+            entries(index, &sequence, &depth, reads, original.len(), true, true);
         // The near-cycle period was established by an exact 256-base repeated
         // prefix. Require at least that much independently recovered sequence.
         if candidate.len() == 1 && candidate[0].1.len() + trim >= sequence.len() + 256 {
@@ -45,5 +47,5 @@ pub(in super::super) fn select(
         }
         eprintln!("IVANKA_REOPENED_CYCLE_FALLBACK insufficient_terminal_witness");
     }
-    entries(index, original, depth, reads, original.len(), false, false)
+    entries(index, original, depth, reads, original.len(), false, false).0
 }

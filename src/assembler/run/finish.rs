@@ -16,6 +16,7 @@ pub(super) fn write(
     audit_path: Option<&str>,
     standard: bool,
     prepared: super::prepare::Prepared,
+    residual: Vec<Vec<u8>>,
     skip_matching_seeds: Option<&str>,
 ) -> Result<usize, Box<dyn Error>> {
     let super::prepare::Prepared {
@@ -34,6 +35,7 @@ pub(super) fn write(
         audit_path,
         &reads,
     );
+    super::super::run_seed::residual::append(&mut contigs, residual, max, protected_seed_count);
     if let Some(rescue) = rescue {
         // Never exceed the user-requested max-contigs cap. Replace only a
         // non-protected path whose canonical 31-mers remain represented;

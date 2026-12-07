@@ -238,6 +238,9 @@ def build(*, selection_path, selection_pin, inventory_path, inventory_pin,
         "ready_sha256_by_request": ready_pins,
         "retained_readback_sha256": selection_doc["calibration_readback_sha256"],
         "live_image_verification": images, "live_image_verification_errors": errors,
+        "ranking_scope": {"admission_eligible_tools": sorted(admission.ROSTER),
+            "comparator_tools_considered": sorted(rivals.RIVALS),
+            "eligible_tools_outside_comparator_scope": sorted(set(admission.ROSTER) - set(rivals.RIVALS))},
         "ranking_method": "same_family_retained_pass_then_observed_execution_success_v1",
         "retained_same_family_pass_counts": passes, "known_execution_outcomes": stats,
         "rows": rows, "launch_authorized": False, "qualification_claim": False,
@@ -247,7 +250,8 @@ def build(*, selection_path, selection_pin, inventory_path, inventory_pin,
             "Published scores and ready records are not admission witnesses.",
             "Live image identities were checked at observation only; recheck before any future launch.",
             "Verify exact prior execution authority and watchdog readiness independently.",
-            "Never rerun historical arms solely to recover missing evidence."]}
+            "Never rerun historical arms solely to recover missing evidence.",
+            "Only verified frozen comparators are ranked; a null first option does not exhaust the admission roster."]}
 
 
 def main():

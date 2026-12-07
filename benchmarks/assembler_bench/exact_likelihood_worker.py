@@ -206,15 +206,33 @@ def process(group):
                    for j,p in zip(usable,proofs,strict=True)]
 
 
+def select_groups(groups, *, limit, shard_count=1, shard_index=0):
+    """Use stable case shards to prevent blocked cases starving other shards."""
+    exact.require(type(limit) is int and limit>=1
+                  and type(shard_count) is int and shard_count>=1
+                  and type(shard_index) is int and 0<=shard_index<shard_count,
+                  "invalid exact backfill shard")
+    selected=[]
+    for group in groups:
+        source=group[0]["base"]["source"]
+        key=(source["cohort"]+":"+source["alias"]).encode()
+        if int.from_bytes(hashlib.sha256(key).digest(),"big") % shard_count==shard_index:
+            selected.append(group)
+            if len(selected)==limit:
+                break
+    return selected
+
+
 def run(options,px_root,sibling_path,sibling_pin,versions_dir,cache_root,report,
-        *,workers=1,limit=1,cohort=None,aliases=(),tools=()):
+        *,workers=1,limit=1,cohort=None,aliases=(),tools=(),shard_count=1,shard_index=0):
     exact.require(type(workers) is int and 1<=workers<=2
                   and type(limit) is int and limit>=1,"bounded exact backfill required")
     store=exact.Cache(cache_root)
     for p in (*options.values(),px_root):
         if isinstance(p,Path) and p.is_dir():
             exact.require(not store.root.is_relative_to(p.resolve()),"cache inside source root")
-    groups=jobs(report,store,cohort=cohort,aliases=aliases,tools=tools)[:limit]
+    groups=select_groups(jobs(report,store,cohort=cohort,aliases=aliases,tools=tools),
+                         limit=limit,shard_count=shard_count,shard_index=shard_index)
     print("EXACT_LIKELIHOOD_GROUPS",len(groups),flush=True)
     with ProcessPoolExecutor(max_workers=workers,initializer=initialize,
             initargs=(options,px_root,sibling_path,sibling_pin,versions_dir,store.root)) as pool:
@@ -236,17 +254,19 @@ def main():
     parser.add_argument("--snapshot",required=True)
     parser.add_argument("--workers",type=int,default=1)
     parser.add_argument("--limit",type=int,default=1)
+    parser.add_argument("--shard-count",type=int,default=1)
+    parser.add_argument("--shard-index",type=int,default=0)
     parser.add_argument("--cohort",choices=("real","synthetic"))
     parser.add_argument("--alias",action="append",default=[])
     parser.add_argument("--tool",action="append",default=[])
     a=vars(parser.parse_args())
     names=("px_root","sibling_registry","sibling_sha256","registry_versions","cache",
-           "snapshot_repository","snapshot","workers","limit","cohort","alias","tool")
-    root,sibling,pin,versions,cache,repo,commit,workers,limit,cohort,aliases,tools=(a.pop(k) for k in names)
+           "snapshot_repository","snapshot","workers","limit","cohort","alias","tool","shard_count","shard_index")
+    root,sibling,pin,versions,cache,repo,commit,workers,limit,cohort,aliases,tools,shard_count,shard_index=(a.pop(k) for k in names)
     frame=branch_data.read_local_commit(repo,commit)
     report=json.loads(branch_data.unpack(frame)["runs.json"])
     run(a,root,sibling,pin,versions,cache,report,workers=workers,limit=limit,
-        cohort=cohort,aliases=aliases,tools=tools)
+        cohort=cohort,aliases=aliases,tools=tools,shard_count=shard_count,shard_index=shard_index)
 
 
 if __name__=="__main__":

@@ -152,6 +152,24 @@ class ExactProofTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"unsafe"):
             self.cache.get(b,"covered")
 
+    def test_case_shards_are_disjoint_and_stable_after_completion(self):
+        groups=[]
+        for index in range(20):
+            b=base()
+            b["source"]["alias"]=f"R{index:03}"
+            groups.append([{"base":b,"stages":["covered"]}])
+        shards=[w.select_groups(groups,limit=20,shard_count=4,shard_index=i)
+                for i in range(4)]
+        self.assertCountEqual([g[0]["base"]["source"]["alias"] for shard in shards for g in shard],
+                              [g[0]["base"]["source"]["alias"] for g in groups])
+        for i,shard in enumerate(shards):
+            self.assertEqual(w.select_groups(groups[1:],limit=20,shard_count=4,shard_index=i),
+                             [g for g in shard if g is not groups[0]])
+            self.assertEqual(w.select_groups(groups,limit=1,shard_count=4,shard_index=i),
+                             shard[:1])
+        with self.assertRaises(ValueError):
+            w.select_groups(groups,limit=1,shard_count=4,shard_index=4)
+
     def test_group_recomputation_is_mandatory(self):
         b=base()
         group=[{"base":b,"stages":["covered"]}]

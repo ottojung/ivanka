@@ -15,7 +15,7 @@ pub(in super::super) fn repair_secondary(
             reads,
             original.len(),
             true,
-            false,
+            true,
         );
         if candidate.len() == 1 && candidate[0].1.len() >= sequence.len() {
             return candidate.pop();

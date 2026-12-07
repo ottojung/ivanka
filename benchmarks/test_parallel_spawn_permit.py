@@ -4,6 +4,8 @@ from dataclasses import asdict
 import errno
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -265,6 +267,37 @@ class PermitRecoveryTests(unittest.TestCase):
         self.crashed = True
         self.assertTrue(self.claim.exists())
         self.assertTrue(self.marker.is_file())
+
+
+class ClaimLifetimeTests(unittest.TestCase):
+    def test_real_child_death_releases_exact_inode_lock(self):
+        # A disposable fixture process, not a benchmark or a Podman worker.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve()/"claim.json"
+            path.write_text("{}")
+            program = (
+                "from fail_closed_guard.resource_pool import claim_lock; "
+                "import sys, os; "
+                "lock=claim_lock(sys.argv[1]); lock.__enter__(); "
+                "print('locked', flush=True); sys.stdin.buffer.read(1); os._exit(17)"
+            )
+            with subprocess.Popen([sys.executable, "-c", program, str(path)],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True) as child:
+                try:
+                    self.assertEqual(child.stdout.readline().strip(), "locked")
+                    with self.assertRaisesRegex(GuardExceeded, "parallel_claim_controller_locked"):
+                        with resource_pool.claim_lock(path):
+                            self.fail("live controller's lock was acquired")
+                    child.stdin.write("x")
+                    child.stdin.flush()
+                    self.assertEqual(child.wait(timeout=5), 17)
+                    with resource_pool.claim_lock(path):
+                        self.assertTrue(path.is_file())
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
 
 
 class WatchdogCapabilityTests(unittest.TestCase):

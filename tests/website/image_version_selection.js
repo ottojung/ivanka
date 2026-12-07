@@ -109,6 +109,22 @@ assert.equal(mr.samples[1].score.ivanka,8);
 assert.equal(mr.dominance_matrix.metrics.alignment,undefined);
 assert.equal(mr.dominance_matrix.metrics["diagnostic:covered_alignment_score:higher"],undefined);
 assert.ok(Math.abs(mr.samples[0].diagnostics.ivanka.weighted_covered_alignment_score-0.9)<1e-12);
+// The projected weighted value must remain the binding Q=(1-UM)*C/M with
+// the comparison roster's shared scale, never an inverse-square score.
+const wi=mr.samples[0].diagnostics.ivanka;
+const wscale=Math.max(100,...Object.values(mr.samples[0].diagnostics)
+  .map(d=>d.covered_alignment_score).filter(Number.isFinite));
+assert.ok(Math.abs(wi.weighted_covered_alignment_score
+  -(1-wi.minimum_unmapped_to_covered_fraction)*wi.covered_alignment_score/wscale)<1e-12);
+// A genuine zero shared minimum is valid and keeps full weight.
+const zero=JSON.parse(JSON.stringify(run));
+for(const row of zero.samples)for(const t of zero.tools){
+  row.diagnostics[t].minimum_unmapped_to_covered_fraction=0;
+  row.diagnostics[t].weighted_covered_alignment_score=row.diagnostics[t].covered_alignment_score/100;
+}
+const zp=ranks.pairs(zero,null,"weighted_covered_alignment_score","higher","ivanka","spades");
+assert.equal(zp[0].failed,false);
+assert.ok(Math.abs(zp[0].delta-0.01)<1e-12);
 assert.equal(mixed.samples[0].score.ivanka,8);
 const nr=V.project(mixed,V.catalog(versions,mixed),[id],mx);
 assert.equal(nr.samples[0].score[id],null);

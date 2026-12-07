@@ -40,6 +40,20 @@ class CanonicalViewTests(unittest.TestCase):
         self.assertEqual(c.deltas(rows,"a","b","alignment"),[20])
         self.assertEqual(c.deltas(rows,"a","b",c.METRICS[2],scale_tools={"a","b"}),[.037500000000000006])
 
+    def test_weighted_delta_matches_binding_shared_q(self):
+        # The mixture certificate consumer must use the same Q as the gate:
+        # Q=(1-UM)*(C_i-C_r)/M, with zero UM giving full weight.
+        from benchmarks.weighted_alignment import weighted_difference
+        rows = {"x": {"values": {"a": [0, 120], "b": [0, 80]},
+                      "minimum": 0.1, "base_scale": 120}}
+        self.assertEqual(c.deltas(rows, "a", "b", c.METRICS[2],
+                                  scale_tools={"a", "b"}),
+                         [weighted_difference(120, 80, 0.1, 120)])
+        rows["x"]["minimum"] = 0
+        self.assertEqual(c.deltas(rows, "a", "b", c.METRICS[2],
+                                  scale_tools={"a", "b"}),
+                         [weighted_difference(120, 80, 0, 120)])
+
     def test_certificate_validation_rejects_tampering(self):
         report={"runs":[self.run]}
         canonical=c.build(report,self.evidence,{})

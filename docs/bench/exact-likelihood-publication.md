@@ -1,0 +1,106 @@
+# Exact final-consensus likelihood diagnostic (v1)
+
+Founder direction, December 7: prefer exact likelihood calculations to
+seed-truncated approximations. This implements the **full marginal** of the
+existing fixed-parameter model, not an optimized abundance fit or an
+unrestricted maximum-likelihood genome reconstruction. It does not change
+the frozen MiCall images, assembly execution, P0/P1 gates, or historical
+metrics. For the model and range-sum derivation see
+[the exact evaluator](read-metrics-exact-factorized.md).
+
+## Separate metric identity
+
+`covered_exact_mean_pair_nll` and `uncovered_exact_mean_pair_nll` are
+distinct, lower-is-better measurements in nats per original pair, under
+`exact-fixed-prior-pair-marginal-v1`. The website lists them ahead of the
+historical seeded upper-bound metrics. The alignment selector's default is
+unchanged. An old signed snapshot lacking the two new keys remains valid.
+
+The exact result uses the default frozen Config, including the 1,000-pair
+bottom-k sample (or all pairs for a smaller input), adapter trimming, Phred
+substitution-only emissions, viable distinct consensus prior, uniform
+feasible fragment and strand, and 1% noise. Every feasible placement is
+summed, with stable log-space range aggregation and ordinary floating-point
+arithmetic. There is no seed truncation, no fitted abundance, no indel
+model, and no approximation fallback. The separate 20-billion-cell
+allowance per stage is a bounded computational policy. A full-sample
+budget refusal or zero-pair observation carries a status but no numeric
+score. Missing source evidence is not an empty assembly.
+
+The proof pins the exact evaluator, frozen oracle, FASTQ sampler and
+consensus parser hashes. Its content-addressed binding includes the prior
+v1 read-metric proof's original receipt, exact original mate hashes, stage
+output hashes/provenance, configuration and shared sampling policy. It
+does not depend on the unrelated other stage: a verified uncovered-stage
+completion does not invalidate an existing covered measurement. A changed
+read/receipt/output identity cannot inherit a prior measurement.
+
+The existing approximate proofs and scientific identities are not
+rewritten. Exact NLL must be no larger than the same-model seeded NLL
+where that bound exists, up to floating-point tolerance. A missing seeded
+value does not prevent exact calculation if the stage is authenticated.
+
+## Read-only backfill
+
+Use `python -m benchmarks.assembler_bench.exact_likelihood_worker` with
+the same immutable archive source arguments as the existing read-metric
+worker, plus the PX root, sibling-registry path/digest and (if needed)
+content-addressed registry version directory. Supply a verified local
+Git repository and signed benchmark-data snapshot commit, an independent
+owner-only `--cache` directory, explicit `--limit` (number of original
+case groups), and one or two workers. Optional `--cohort`, repeated
+`--alias`, and repeated `--tool` limit scope.
+
+Example extra arguments (source paths must be supplied separately):
+
+    --snapshot-repository SIGNED_SNAPSHOT_REPOSITORY --snapshot EXACT_COMMIT \
+    --cache /workspace/ivanka-exact-final-likelihood-cache-20261207 \
+    --workers 2 --limit 3 --alias R100 --alias R150 --alias R198
+
+Only already authenticated original-seven/remap or PX final-consensus
+stages present in the signed snapshot are eligible. Rebind each source
+against the exact historical receipt, current original input bytes and
+pinned stage table. Historical sibling versions are resolved by digest,
+not a mutable latest pointer. Each group samples the identical original
+pairs, computes all candidate stages, rebinds all sources and checks the
+science hashes; an independent complete second calculation must exactly
+agree before atomic append-only cache writes. Identical sequence sets
+within one calculation can reuse the same exact mathematical result.
+One unavailable arm does not block its verified peers.
+
+The cache is private, stage-addressed and append-only. Never publish
+private reads, sequence strings or source paths. Re-run bounded batches
+against successive verified signed snapshots to grow coverage. Existing
+cache proofs are skipped; no benchmark execution or historical FASTA
+recovery is necessary.
+
+## Publication
+
+After source review, configure `--exact-likelihood-cache PATH` on
+`current_publish`, or set `EXACT_LIKELIHOOD_CACHE` for the neutral
+publisher script. The publisher independently validates the source v1
+proofs and joins only matching exact-cache bindings before its existing
+monotonicity and signed snapshot validation. Canonical and combined
+views must carry identical proof/value projections. The join refuses
+unbound numeric values, image/input/receipt drift, mutation of a
+previous exact proof, and a later publication that drops previously
+published exact metrics. Do not publish an exact snapshot using an old
+runtime which cannot preserve those proofs. Switch the runtime source
+and explicit cache configuration together, only at the ordinary
+publication cycle boundary. Keep the new cache outside scratch cleanup.
+
+The metric is a model-dependent read-agreement diagnostic, not a
+reference alignment, fitted MLE, or demonstrated biological accuracy.
+The previous experiment found rank reversals on R001 and R100. This is
+the reason to prefer the exact model evaluation; it is not proof of
+overall assembler dominance.
+
+## Initial conformance
+
+The full fixed-model implementation passed 150 randomized exhaustive
+oracle checks. The initial receipt-bound pilot independently calculated
+26 stage measurements from 13 successful arms (R100, R150, R198),
+including original assemblers, Minia and MiCall-remap. All exact and
+seeded bounds were consistent. A subsequent backfill uses the same
+pinned model and sample policy; record the actual signed publication
+commit and case counts before declaring deployment complete.

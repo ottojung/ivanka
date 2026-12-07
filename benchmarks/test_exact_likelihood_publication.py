@@ -1,0 +1,189 @@
+"""Full marginal diagnostics remain additive and source-bound."""
+from copy import deepcopy
+from dataclasses import asdict
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock,patch
+
+from benchmarks.assembler_bench import exact_likelihood as e
+from benchmarks.assembler_bench import exact_likelihood_worker as w
+from benchmarks.assembler_bench import metric_catalog_likelihood as catalog
+from benchmarks.assembler_bench import current_mapping
+from benchmarks.read_metrics_oracle import Config
+
+
+def source(tool="ivanka"):
+    return {"cohort":"real","alias":"R001","tool":tool,"image_sha256":"a"*64,
+            "reads":{"R1":"b"*64,"R2":"c"*64},"covered_sha256":"d"*64,
+            "receipt_file_sha256":"e"*64}
+
+
+def base(tool="ivanka",uncovered=True):
+    s=source(tool)
+    stages={}
+    for stage,file,pin in (("covered","conseq.csv",s["covered_sha256"]),
+                           ("uncovered","conseq_all.csv","f"*64)):
+        if stage=="uncovered" and not uncovered:
+            stages[stage]={"status":"unavailable","source_sha256":{},"counts":{},"values":{},
+                           "provenance":"no_verified_retained_stage"}
+        else:
+            stages[stage]={"status":"measured","source_sha256":{file:pin},
+                           "counts":{"pairs":2},"values":{"seeded_mean_pair_nll_upper_bound":4.0},
+                           "provenance":"execution_pinned"}
+    return {"source":s,"config":asdict(Config()),"sampling":{"method":"bottom-k","sampled_pairs":2,
+             "original_pair_count":2},"stages":stages}
+
+
+def proof(b,stage="covered",value=3.0):
+    return {"schema":e.SCHEMA,"policy":e.POLICY,"binding_sha256":e.digest(e.stage_binding(b,stage)),
+            "implementation":e.SCIENCE,"cell_budget":e.CELL_BUDGET,"charged_cells":100,
+            "pairs":2,"status":"measured","value":value}
+
+
+def report(b,kind="archive"):
+    tool=b["source"]["tool"]
+    row={"alias":"R001","score":{tool:1},"failures":[],"diagnostics":{tool:{"score_keep":2.0}}}
+    images={}
+    if kind=="archive":
+        row[e.archive.KEY]={tool:b}
+        images[tool]=b["source"]["image_sha256"]
+    else:
+        s=b["source"]
+        row["measurement_evidence"]={tool:{e.px.KEY:b,"image_sha256":s["image_sha256"],
+                         "input_sha256":s["reads"],"output_sha256":s["covered_sha256"]}}
+    real={"cohort":"real","tools":[tool],"images":images,"samples":[row]}
+    combined={**deepcopy(real),"cohort":"combined"}
+    combined["samples"][0]["alias"]="R-R001"
+    return {"runs":[real,combined]}
+
+
+class ExactProofTests(unittest.TestCase):
+    def setUp(self):
+        t=tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root=Path(t.name)
+        self.cache=e.Cache(self.root/"cache")
+
+    def test_policy_science_hashes_and_new_catalogue(self):
+        e.verify_implementation()
+        self.assertEqual(set(catalog.catalog()),e.METRICS)
+        for key in e.METRICS:
+            m=current_mapping.catalog()[key]
+            self.assertEqual(m["suggested_direction"],"lower")
+            self.assertEqual(m["category"],"Read agreement")
+            self.assertNotIn(key,e.px.METRICS)
+
+    def test_exact_binding_is_stage_specific_and_immutable(self):
+        b=base(uncovered=False)
+        p=proof(b)
+        self.assertTrue(self.cache.put(b,"covered",p))
+        self.assertFalse(self.cache.put(b,"covered",p))
+        self.assertEqual(self.cache.get(base(),"covered"),p)
+        with self.assertRaisesRegex(ValueError,"immutable"):
+            self.cache.put(b,"covered",proof(b,value=2))
+        for field,value in (("image_sha256","1"*64),("receipt_file_sha256","2"*64),
+                            ("covered_sha256","3"*64),("reads",{"R1":"4"*64,"R2":"5"*64})):
+            mutated=deepcopy(b);mutated["source"][field]=value
+            self.assertIsNone(self.cache.get(mutated,"covered"))
+            with self.assertRaises(ValueError):
+                e.validate(p,mutated,"covered")
+        with self.assertRaises(ValueError):
+            e.validate(p,base(),"uncovered")
+        self.assertIsNone(self.cache.get(base(),"uncovered"))
+
+    def test_missing_and_budget_not_approximate_or_zero(self):
+        b=base()
+        for bad in ({"value":True},{"value":-1},{"value":5},{"value":None},
+                    {"pairs":1},{"charged_cells":e.CELL_BUDGET+1},
+                    {"implementation":{}},{"cell_budget":1}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                e.validate({**proof(b),**bad},b,"covered")
+        refusal={**proof(b),"status":"budget_exceeded","value":None,
+                 "charged_cells":e.CELL_BUDGET+1}
+        self.cache.put(b,"covered",refusal)
+        r=report(b)
+        e.apply(r,self.cache)
+        for run in r["runs"]:
+            row=run["samples"][0]
+            self.assertEqual(row[e.KEY]["ivanka"]["covered"],refusal)
+            self.assertNotIn("covered_"+e.METRIC,row["diagnostics"]["ivanka"])
+        zero=base();zero["sampling"].update(original_pair_count=0,sampled_pairs=0)
+        zero["stages"]["covered"]["counts"]["pairs"]=0
+        p={**proof(zero),"pairs":0,"charged_cells":0,"status":"no_reads","value":None}
+        self.assertIsNone(e.validate(p,zero,"covered"))
+
+    def test_projection_is_additive_and_rejects_tampering(self):
+        for kind,tool in (("archive","ivanka"),("px","minia")):
+            b=base(tool);p=proof(b)
+            self.cache.put(b,"covered",p)
+            r=report(b,kind)
+            self.assertEqual(e.apply(r,self.cache),2)
+            for run in r["runs"]:
+                row=run["samples"][0]
+                self.assertEqual(row["score"][tool],1)
+                self.assertEqual(row["diagnostics"][tool],{"score_keep":2.0,"covered_"+e.METRIC:3.0})
+                self.assertEqual(e.base_proof(row,tool),b)
+            self.assertEqual(e.apply(r,self.cache),2)
+            for change in ("proof","metric","combined","image","failure"):
+                bad=deepcopy(r);row=bad["runs"][0]["samples"][0]
+                if change=="proof":row.pop(e.KEY)
+                elif change=="metric":row["diagnostics"][tool]["covered_"+e.METRIC]=2
+                elif change=="combined":
+                    bad["runs"][1]["samples"][0].pop(e.KEY)
+                    bad["runs"][1]["samples"][0]["diagnostics"][tool].pop("covered_"+e.METRIC)
+                elif change=="image":
+                    if kind=="archive":bad["runs"][0]["images"][tool]="wrong"
+                    else:row["measurement_evidence"][tool]["image_sha256"]="wrong"
+                else:row["failures"].append(tool)
+                with self.subTest(kind=kind,change=change),self.assertRaises(ValueError):
+                    e.validate_report(bad)
+
+    def test_bad_cache_bytes_or_symlink_refused(self):
+        b=base();p=proof(b);self.cache.put(b,"covered",p)
+        file=self.cache.path(p["binding_sha256"])
+        raw=json.loads(file.read_bytes())
+        raw["proof"]["value"]=2
+        file.write_text(json.dumps(raw))
+        with self.assertRaisesRegex(ValueError,"digest differs"):
+            self.cache.get(b,"covered")
+        file.unlink();file.symlink_to(self.root/"missing")
+        with self.assertRaisesRegex(ValueError,"unsafe"):
+            self.cache.get(b,"covered")
+
+    def test_group_recomputation_is_mandatory(self):
+        b=base()
+        group=[{"base":b,"stages":["covered"]}]
+        with patch.object(w,"measure_once",side_effect=[[{"covered":proof(b)}],[{"covered":proof(b,value=2)}]]):
+            with self.assertRaisesRegex(ValueError,"recomputation differs"):
+                w.measure_group(Mock(),self.cache,group)
+        self.assertIsNone(self.cache.get(b,"covered"))
+        with patch.object(w,"measure_once",return_value=[{"covered":proof(b)}]) as call:
+            w.measure_group(Mock(),self.cache,group)
+        self.assertEqual(call.call_count,2)
+        self.assertEqual(self.cache.get(b,"covered"),proof(b))
+
+    def test_group_common_pairs_and_identical_sequence_memoization(self):
+        b1,b2=base(),base("minia")
+        paths=[self.root/"r1",self.root/"r2"]
+        for path in paths:
+            path.write_text(path.name)
+        pins={m:w.core.sha(p) for m,p in zip(("R1","R2"),paths,strict=True)}
+        for b in (b1,b2):b["source"]["reads"]=pins
+        jobs=[{"base":b,"stages":["covered","uncovered"]} for b in (b1,b2)]
+        sources=Mock();sources.bind.return_value=(paths,{"covered":["ACGT"],"uncovered":["ACGT"]})
+        pairs=[(("ACGT","IIII"),("ACGT","IIII"))]*2
+        value={"schema":w.evaluator.SCHEMA,"config":asdict(Config()),"cell_budget":e.CELL_BUDGET,
+               "seeded_status":"not_requested","qualification_claim":False,"charged_cells":0,
+               "pairs":2,"exact_status":"measured","exact_mean_pair_nll":3}
+        with patch.object(w.oracle,"original_pair_sample",return_value=(pairs,2)), \
+                patch.object(w.evaluator,"evaluate",return_value=value) as calc:
+            output=w.measure_once(sources,jobs)
+        self.assertEqual(calc.call_count,1)
+        self.assertEqual(len(output),2)
+        self.assertNotEqual(output[0]["covered"]["binding_sha256"],output[1]["covered"]["binding_sha256"])
+        self.assertNotEqual(output[0]["covered"]["binding_sha256"],output[0]["uncovered"]["binding_sha256"])
+        b2["source"]["reads"]["R1"]="wrong"
+        with self.assertRaisesRegex(ValueError,"share original sample"):
+            w.measure_once(sources,jobs)

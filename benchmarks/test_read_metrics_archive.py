@@ -280,6 +280,28 @@ class ArchivedReadMetricTests(unittest.TestCase):
         self.registry().apply(new)
         current_publish.monotone(old,new)
 
+    def test_exact_likelihood_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import exact_likelihood as exact
+        from benchmarks import read_metrics_exact_factorized as evaluator
+        old=self.public()
+        self.registry().apply(old)
+        result=evaluator.evaluate([self.seq],self.pairs,Config(),cell_budget=exact.CELL_BUDGET,
+                                  compare_seeded=False)
+        proof=exact.make_proof(self.proof,"covered",result)
+        store=exact.Cache(self.root/"exact-cache")
+        store.put(self.proof,"covered",proof)
+        new=deepcopy(old)
+        exact.apply(new,store)
+        current_publish.monotone(old,new)
+        current_publish.monotone(new,deepcopy(new))
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(new,old)
+        tampered=deepcopy(new)
+        row=tampered["runs"][0]["samples"][0]
+        row["diagnostics"]["ivanka"]["covered_exact_mean_pair_nll"]+=1
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(new,tampered)
+
     def test_empty_pinned_stage_not_missing(self):
         self.uncovered.write_text("seed,region,q-cutoff,consensus-percent-cutoff,seed-offset,sequence\n")
         stages=core.stage_result(self.pairs,Config(),self.covered,self.pin,

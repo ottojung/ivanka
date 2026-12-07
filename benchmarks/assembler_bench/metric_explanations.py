@@ -10,6 +10,7 @@ from .metric_catalog_abundance import explanations as abundance_explanations
 from .metric_catalog_continuity import explanations as continuity_explanations
 from .metric_catalog_kernel import explanations as kernel_explanations
 from .metric_catalog_kmer import explanations as kmer_explanations
+from .metric_catalog_paired import explanations as paired_explanations
 from .metric_catalog_micall import explanations as micall_explanations
 from .metric_catalog_micall import stage
 from .metric_catalog_micall_rules import RULES
@@ -176,5 +177,6 @@ INFO.update({
 INFO.update(read_explanations())
 INFO.update(likelihood_explanations())
 INFO.update(kmer_explanations())
+INFO.update(paired_explanations())
 INFO.update(abundance_explanations())
 INFO.update(continuity_explanations())

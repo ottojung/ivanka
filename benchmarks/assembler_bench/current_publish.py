@@ -217,6 +217,13 @@ def monotone(prior,current, *, migrate_alignment=False):
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in CONTINUITY_KEYS)):
                     raise ValueError("previously verified continuity support changed or disappeared")
+                from .paired_consistency import KEY as PAIRED_KEY, METRICS as PAIRED_KEYS
+                prior_paired = row.get(PAIRED_KEY,{}).get(tool,{})
+                new_paired = newer.get(PAIRED_KEY,{}).get(tool,{})
+                if (any(new_paired.get(stage)!=proof for stage,proof in prior_paired.items())
+                        or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
+                               for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in PAIRED_KEYS)):
+                    raise ValueError("previously verified paired consistency changed or disappeared")
                 old_seconds = row.get("seconds", {}).get(tool)
                 if old_seconds is not None and newer.get("seconds", {}).get(
                         tool) != old_seconds:
@@ -244,7 +251,7 @@ def monotone(prior,current, *, migrate_alignment=False):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None):
     site=Path(site)
     if uncovered is not None:
         coverage = uncovered
@@ -314,6 +321,9 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     if continuity_support_cache is not None:
         from .continuity_support import apply as apply_continuity
         apply_continuity(generated,continuity_support_cache)
+    if paired_consistency_cache is not None:
+        from .paired_consistency import apply as apply_paired
+        apply_paired(generated,paired_consistency_cache)
     from . import run_storage
     old=run_storage.read(site)
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
@@ -438,6 +448,7 @@ def main():
     parser.add_argument("--kmer-support-cache",type=Path)
     parser.add_argument("--abundance-likelihood-cache",type=Path)
     parser.add_argument("--continuity-support-cache",type=Path)
+    parser.add_argument("--paired-consistency-cache",type=Path)
     parser.add_argument("--automatic-read-metrics-registry-versions",type=Path)
     parser.add_argument("--verified-archive-read-metrics-registry",type=Path)
     parser.add_argument("--verified-archive-read-metrics-sha256")
@@ -520,6 +531,10 @@ def main():
     if args.continuity_support_cache:
         from .continuity_support import Cache as ContinuitySupportCache
         continuity_support_cache=ContinuitySupportCache(args.continuity_support_cache)
+    paired_consistency_cache=None
+    if args.paired_consistency_cache:
+        from .paired_consistency import Cache as PairedConsistencyCache
+        paired_consistency_cache=PairedConsistencyCache(args.paired_consistency_cache)
     update(args.site,args.synthetic,args.real,args.real_data,args.runner,
            args.attestation,images,args.physical_witness,args.physical_attestation,
            migrate=args.migrate,include_workload=args.with_activity,
@@ -531,7 +546,8 @@ def main():
            archive_read_metrics=archive_read_metrics,exact_likelihood_cache=exact_likelihood_cache,
            kmer_support_cache=kmer_support_cache,
            abundance_likelihood_cache=abundance_likelihood_cache,
-           continuity_support_cache=continuity_support_cache)
+           continuity_support_cache=continuity_support_cache,
+           paired_consistency_cache=paired_consistency_cache)
 
 
 if __name__=="__main__":

@@ -4,6 +4,7 @@ from .metric_catalog_kernel import catalog as kernel_catalog
 from .metric_catalog_read import catalog as read_catalog
 from .metric_catalog_likelihood import catalog as likelihood_catalog
 from .metric_catalog_kmer import catalog as kmer_catalog
+from .metric_catalog_paired import catalog as paired_catalog
 from .metric_catalog_abundance import catalog as abundance_catalog
 from .metric_catalog_continuity import catalog as continuity_catalog
 
@@ -36,7 +37,7 @@ GROUPS = (
      *(k for k in read_catalog() if any(k.endswith(s) for s in
         ("seeded_mean_pair_nll_upper_bound", "paired_read_consistency"))),
      *(k for k in kmer_catalog() if k.endswith("read_kmer_reliable_fraction")),
-     *likelihood_catalog(), *abundance_catalog()),
+     *likelihood_catalog(), *abundance_catalog(), *paired_catalog()),
     ("nuc_q15_mean_depth", "nuc_q15_covered_fraction", "nuc_q15_total_depth",
      "nuc_q15_positions_covered", "average_read_depth", "total_read_depth",
      "reference_bases_ge_100", "exact_uncovered_bases", "exact_uncovered_fraction",

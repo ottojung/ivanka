@@ -26,15 +26,14 @@ def backlog_attention_needed(metrics, errors=()):
     Fail-visible: unexpected input shapes request attention rather than
     reporting clear.
     """
-    try:
-        queued = metrics.get("queued", 0) if isinstance(metrics, dict) else 0
-        cached = metrics.get("cached_awaiting_publication", 0) if isinstance(metrics, dict) else 0
-        if not isinstance(queued, int) or not isinstance(cached, int):
-            return True
-        io_error = any("OSError" in str(item) for item in (errors or ()))
-        return bool(queued > 0 or cached > 0 or io_error)
-    except (AttributeError, TypeError):
+    if not isinstance(metrics, dict):
         return True
+    queued = metrics.get("queued", 0)
+    cached = metrics.get("cached_awaiting_publication", 0)
+    if type(queued) is not int or type(cached) is not int:
+        return True
+    io_error = any("OSError" in str(item) for item in (errors or ()))
+    return bool(queued > 0 or cached > 0 or io_error)
 
 
 def tail(path):

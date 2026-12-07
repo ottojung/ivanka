@@ -19,7 +19,8 @@ python3 scripts/benchmark_dependency_audit.py \
 
 The report inventories literal workspace paths in Ivanka/PX service scripts,
 bounded referenced shell/JSON metadata, publication requests and ready
-registry roots, explicit retained roots, resolved symlink targets, Git
+registry roots, digest-verified archived source manifests, explicit retained
+roots, resolved symlink targets, Git
 worktree common directories and alternate object stores. It flags missing
 or unreadable dependencies separately. It never executes shell text, probes
 containers, changes services, or deletes files. Candidate status

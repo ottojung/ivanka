@@ -21,6 +21,15 @@ python -m benchmarks.assembler_bench.version_publication register physical-pair 
 Selected readback and overlay campaign registration are automatic in the
 current CLI. `--preferred` identifies an established measured image eligible
 for automatic selection; experimental overlays never become defaults.
+The private registry retains the exact registered source-manifest bytes in
+`source-specs/<sha256>.json` before publishing a request. The collector also
+archives still-present manifests from older requests. If the original path
+is absent, only an exact digest-verified private copy may substitute for
+that manifest; an existing changed or symlinked source is still rejected.
+This is metadata retention, not a measurement backup: all referenced
+plans, baseline matrices, terminal receipts and scientific outputs must
+still be available and independently verified. A lost dependency cannot
+be reconstructed from a published score or a manifest alone.
 The collector re-verifies terminal evidence, preserves prior observations,
 logs failures independently, and writes atomically. New requests without a
 ready record precede rescans. A bounded, in-memory alignment replay cache

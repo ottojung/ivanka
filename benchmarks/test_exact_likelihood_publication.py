@@ -262,9 +262,10 @@ class ExactProofTests(unittest.TestCase):
                               ["ACGT"*50,"TGCA"*50]}
         pairs=[(("ACGT","IIII"),("ACGT","IIII"))]*2
         from benchmarks import read_metrics_exact_grouped as g
+        from benchmarks import read_metrics_exact_factorized as evaluator
         with patch.object(w.oracle,"original_pair_sample",return_value=(pairs,2)), \
              patch.object(g,"evaluate_many",wraps=g.evaluate_many) as grouped, \
-             patch.object(w.evaluator,"evaluate",wraps=w.evaluator.evaluate) as scalar:
+             patch.object(evaluator,"evaluate",wraps=evaluator.evaluate) as scalar:
             result=w.measure_group(Source(),self.cache,groups)
         self.assertEqual(grouped.call_count,1)
         self.assertEqual(scalar.call_count,2)
@@ -281,11 +282,12 @@ class ExactProofTests(unittest.TestCase):
         jobs=[{"base":b,"stages":["covered","uncovered"]} for b in (b1,b2)]
         sources=Mock();sources.bind.return_value=(paths,{"covered":["ACGT"],"uncovered":["ACGT"]})
         pairs=[(("ACGT","IIII"),("ACGT","IIII"))]*2
-        value={"schema":w.evaluator.SCHEMA,"config":asdict(Config()),"cell_budget":e.CELL_BUDGET,
+        from benchmarks import read_metrics_exact_factorized as evaluator
+        value={"schema":evaluator.SCHEMA,"config":asdict(Config()),"cell_budget":e.CELL_BUDGET,
                "seeded_status":"not_requested","qualification_claim":False,"charged_cells":0,
-               "pairs":2,"exact_status":"measured","exact_mean_pair_nll":3}
+               "pairs":2,"components":1,"exact_status":"measured","exact_mean_pair_nll":3}
         with patch.object(w.oracle,"original_pair_sample",return_value=(pairs,2)), \
-                patch.object(w.evaluator,"evaluate",return_value=value) as calc:
+                patch.object(evaluator,"evaluate",return_value=value) as calc:
             output=w.measure_once(sources,jobs)
         self.assertEqual(calc.call_count,1)
         self.assertEqual(len(output),2)

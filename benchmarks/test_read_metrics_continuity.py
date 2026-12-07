@@ -1,0 +1,188 @@
+"""Deterministic fixtures for the continuity-support v2 evaluator."""
+from copy import deepcopy
+from dataclasses import replace
+from pathlib import Path
+import tempfile
+import unittest
+
+from benchmarks import read_metrics_continuity as c
+from benchmarks.read_metrics_oracle import Config, bounded_fasta, rc
+
+CFG = replace(Config(), k=5, min_q=15, min_pairs=3, adapter_trim_min=0,
+              max_pairs=1000)
+
+
+def molecule(seq, quality="I"):
+    """One original pair whose mates both span ``seq`` on opposite strands."""
+    return ((seq, quality * len(seq)), (rc(seq), quality * len(seq)))
+
+
+def molecules(seq, count):
+    """Distinct molecules with identical sequence evidence but distinct quality."""
+    return [molecule(seq, quality) for quality in ("I", "J", "K", "L", "M")[:count]]
+
+
+def evaluate(contigs, reads, cfg=CFG):
+    report = c.evaluate(contigs, reads, cfg)
+    c.validate(report)
+    return report
+
+
+class ContinuitySupportTests(unittest.TestCase):
+    TRUTH = "CCGTAATGCCTTTCCCTAAC"
+
+    def test_perfect_sequence_is_one_full_span(self):
+        r = evaluate([self.TRUTH], molecules(self.TRUTH, 3))
+        self.assertEqual(r["status"], "measured")
+        self.assertEqual(r["counts"]["runs"], 1)
+        self.assertEqual(r["counts"]["credited_segments"], 1)
+        self.assertEqual(r["counts"]["variant_segments"], 0)
+        self.assertEqual(r["values"]["nonredundant_supported_nt"], len(self.TRUTH))
+        self.assertEqual(r["values"]["longest_supported_segment_nt"], len(self.TRUTH))
+        self.assertEqual(r["values"]["assembly_supported_fraction"], 1)
+        self.assertEqual(r["values"]["read_word_covered_fraction"], 1)
+
+    def test_substitution_breaks_the_supported_span(self):
+        variant = list(self.TRUTH)
+        variant[10] = "A" if self.TRUTH[10] != "A" else "C"
+        variant = "".join(variant)
+        r = evaluate([variant], molecules(self.TRUTH, 3))
+        self.assertEqual(r["counts"]["runs"], 2)
+        self.assertLess(r["values"]["longest_supported_segment_nt"], len(self.TRUTH))
+        # The variant k-mers themselves are unreliable, so this is an
+        # unreliable-word break, not a reliable-k-mer/unsupported-link join.
+        self.assertEqual(r["counts"]["unsupported_joins"], 0)
+        self.assertLess(r["values"]["assembly_supported_fraction"], 1)
+
+    def test_deletion_breaks_at_the_missing_junction(self):
+        deleted = self.TRUTH[:9] + self.TRUTH[12:]
+        r = evaluate([deleted], molecules(self.TRUTH, 3))
+        self.assertEqual(r["counts"]["runs"], 2)
+        self.assertLess(r["values"]["longest_supported_segment_nt"], len(self.TRUTH))
+
+    def test_false_join_between_two_supported_blocks(self):
+        # Both boundary k-mers are reliable from different reads, but the
+        # junction (k+1)-mer never appears, so the join is unsupported.
+        cfg = replace(CFG, k=3)
+        reads = molecules("AACG", 3) + molecules("TACC", 3)
+        r = evaluate(["AACC"], reads, cfg)
+        self.assertEqual(r["counts"]["unsupported_joins"], 1)
+        self.assertEqual(r["counts"]["runs"], 2)
+        self.assertEqual(r["counts"]["credited_segments"], 2)
+        self.assertEqual(r["values"]["longest_supported_segment_nt"], 3)
+        self.assertEqual(r["values"]["nonredundant_supported_nt"], 6)
+
+    def test_fragments_are_distinct_segments(self):
+        first, second = self.TRUTH[:10], self.TRUTH[10:]
+        r = evaluate([first, second], molecules(self.TRUTH, 3))
+        self.assertEqual(r["counts"]["runs"], 2)
+        self.assertEqual(r["counts"]["credited_segments"], 2)
+        self.assertEqual(r["values"]["nonredundant_supported_nt"], len(self.TRUTH))
+        self.assertEqual(r["values"]["longest_supported_segment_nt"], len(second))
+
+    def test_repeat_break_does_not_pad_length(self):
+        repeat = "ACGTACGTACGT"
+        r = evaluate([repeat], molecules(repeat, 3))
+        self.assertGreaterEqual(r["counts"]["repeat_breaks"], 1)
+        self.assertLess(r["values"]["longest_supported_segment_nt"], len(repeat))
+
+    def test_duplicate_and_reverse_complement_contigs_collapse(self):
+        one = evaluate([self.TRUTH], molecules(self.TRUTH, 3))
+        many = evaluate([self.TRUTH, self.TRUTH, rc(self.TRUTH), self.TRUTH.lower()],
+                        molecules(self.TRUTH, 3))
+        self.assertEqual(one["counts"], many["counts"])
+        self.assertEqual(one["values"], many["values"])
+
+    def test_two_variants_credit_each_distinguishing_block(self):
+        variant = list(self.TRUTH)
+        variant[10] = "A" if self.TRUTH[10] != "A" else "C"
+        variant = "".join(variant)
+        both = evaluate([self.TRUTH, variant],
+                        molecules(self.TRUTH, 3) + molecules(variant, 3))
+        self.assertEqual(both["counts"]["credited_segments"], 2)
+        self.assertEqual(both["counts"]["variant_segments"], 1)
+        self.assertEqual(both["counts"]["credited_novel_blocks"], 2)
+        # The shared backbone is credited once; only the variant-specific
+        # k-mers are added on top of one full span.
+        self.assertEqual(both["values"]["nonredundant_supported_nt"],
+                         len(self.TRUTH) + 2 * CFG.k - 1)
+
+    def test_low_depth_is_zero_support_not_missing(self):
+        r = evaluate([self.TRUTH], molecules(self.TRUTH, 2))
+        self.assertEqual(r["counts"]["reliable_read_kmers"], 0)
+        self.assertEqual(r["counts"]["runs"], 0)
+        self.assertEqual(r["values"]["nonredundant_supported_nt"], 0)
+        self.assertEqual(r["values"]["assembly_supported_fraction"], 0)
+        self.assertIsNone(r["values"]["read_word_covered_fraction"])
+
+    def test_unmapped_reads_support_nothing(self):
+        foreign = "TTTTGGGGCCCCAAAATTTT"
+        r = evaluate([self.TRUTH], molecules(foreign, 3))
+        self.assertEqual(r["counts"]["supported_assembly_kmers"], 0)
+        self.assertEqual(r["counts"]["runs"], 0)
+        self.assertEqual(r["values"]["nonredundant_supported_nt"], 0)
+        self.assertEqual(r["values"]["assembly_supported_fraction"], 0)
+
+    def test_ambiguous_assembly_and_read_windows_are_counted(self):
+        assembly = self.TRUTH[:10] + "N" + self.TRUTH[11:]
+        reads = molecules(self.TRUTH, 3) + [(("ACGTNACGT", "IIIIIIIII"),
+                                             ("ACGTNACGT", "IIIIIIIII"))]
+        r = evaluate([assembly], reads)
+        self.assertGreaterEqual(r["counts"]["assembly_ambiguous_windows"], 1)
+        self.assertGreaterEqual(r["counts"]["read_rejected_windows"], 1)
+        self.assertGreaterEqual(r["counts"]["runs"], 2)
+
+    def test_absent_artifact_is_not_an_empty_assembly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            absent = Path(directory) / "absent.fasta"
+            with self.assertRaises(FileNotFoundError):
+                list(bounded_fasta(absent, CFG.max_assembly_bases))
+        empty = evaluate([], molecules(self.TRUTH, 3))
+        self.assertEqual(empty["counts"]["assembly_kmers"], 0)
+        self.assertEqual(empty["values"]["nonredundant_supported_nt"], 0)
+        self.assertIsNone(empty["values"]["assembly_supported_fraction"])
+        self.assertEqual(empty["values"]["read_word_covered_fraction"], 0)
+
+    def test_no_reads_is_missing_not_zero(self):
+        r = evaluate([self.TRUTH], [])
+        self.assertEqual(r["status"], "no_reads")
+        self.assertEqual(r["counts"]["pairs"], 0)
+        self.assertTrue(all(value is None for value in r["values"].values()))
+
+    def test_no_usable_read_window_is_missing(self):
+        short = [(("AC", "II"), ("GT", "II"))]
+        r = evaluate([self.TRUTH], short)
+        self.assertEqual(r["status"], "measured")
+        self.assertEqual(r["counts"]["observed_read_kmers"], 0)
+        self.assertTrue(all(value is None for value in r["values"].values()))
+
+    def test_duplicate_read_pairs_are_one_molecule(self):
+        pair = molecule(self.TRUTH, "I")
+        r = evaluate([self.TRUTH], [pair, pair, pair])
+        self.assertEqual(r["counts"]["distinct_molecules"], 1)
+        self.assertEqual(r["counts"]["duplicate_pairs"], 2)
+        self.assertEqual(r["counts"]["reliable_read_kmers"], 0)
+
+    def test_sampling_record_and_report_validation(self):
+        r = evaluate([self.TRUTH], molecules(self.TRUTH, 3))
+        r["sampling"] = {"method": "bottom-k", "original_pair_count": 3}
+        c.validate(r)
+        for key, value in (("schema", "wrong"), ("policy", "wrong"),
+                           ("qualification_claim", True)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                c.validate({**r, key: value})
+        for change in ({"counts": {**r["counts"], "credited_novel_blocks": 2}},
+                       {"counts": {**r["counts"], "supported_assembly_kmers": 0}},
+                       {"values": {**r["values"], "nonredundant_supported_nt": 0}},
+                       {"values": {**r["values"], "assembly_supported_fraction": 2}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                c.validate({**r, **change})
+        no_reads = evaluate([self.TRUTH], [])
+        forged = deepcopy(no_reads)
+        forged["values"]["nonredundant_supported_nt"] = 0
+        with self.assertRaises(ValueError):
+            c.validate(forged)
+
+
+if __name__ == "__main__":
+    unittest.main()

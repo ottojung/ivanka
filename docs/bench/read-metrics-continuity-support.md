@@ -1,0 +1,185 @@
+# Rigorous read-supported continuity diagnostics (experimental v2)
+
+Status: experimental. This is not a qualification gate, composite score, or
+replacement for the frozen v1 public continuity metric. It changes no
+published value, MiCall artifact, benchmark schedule or P0/P1 policy.
+
+The five reference-independent metrics requested for Ivanka's benchmark are
+already implemented on main as the frozen v1 diagnostics: k-mer recall,
+k-mer precision, read-supported continuity, paired-read consistency and the
+seeded likelihood upper bound, plus the separate exact likelihood diagnostic.
+This document specifies the next rigor increment for read-supported
+continuity. It is implemented by `benchmarks/read_metrics_continuity.py` with
+fixtures in `benchmarks/test_read_metrics_continuity.py`.
+
+## Why a v2
+
+The v1 evaluator is frozen by its scientific implementation digest. It assigns
+every reliable read k-mer the longest duplicate-free supported window covering
+it and averages those lengths over reliable read words. That scalar rewards
+local continuity, but it also:
+
+1. **Sums overlapping windows.** One long assembly stretch is credited once
+   per read word it contains, so a segment's weight depends on how many read
+   words happen to fall in it.
+2. **Cannot separate break reasons.** An unreliable k-mer, an unsupported
+   junction and a repeated word all end a window, but they mean different
+   things: low depth, a false join, or a repeat.
+3. **Has no nonredundant total.** Identical segments from duplicate contigs and
+   shared backbone between two variants are not accounted for separately.
+
+V2 keeps the same frozen primitives, sample, `k`, quality threshold, adapter
+policy and reliability threshold, and reports these distinctions explicitly.
+It is an additive diagnostic; v1 remains the published comparison key.
+
+## Definitions
+
+Common input: one deterministic bottom-k sample of at most 1,000 original read
+pairs, shared by every assembler of a case. Both mates are always kept
+together. Exact terminal standard-adapter prefixes of at least 12 nt are
+trimmed exactly as in v1.
+
+Parameters (all explicit in the report's `config`):
+
+* `k = 31` canonical, strand-aware k-mers. A word and its reverse complement
+  are the same word.
+* `min_q = 15`: every base of a window must have Phred quality at least 15.
+* `min_pairs = 3`: the reliability threshold `T`, in distinct molecules.
+* ACGT windows only. `N` and other ambiguity codes never enter a word set.
+
+Read support counts **distinct original molecules**, not read records: exact
+duplicate trimmed pairs (both mates, qualities included) contribute once. A
+k-mer is reliable when at least `T` molecules contain it; a link is the
+corresponding `(k+1)`-mer and is reliable under the same rule.
+
+For each distinct canonical assembly sequence (exact reverse-complement
+duplicates collapsed), a **supported run** is a maximal stretch of
+consecutive k-mer windows such that:
+
+* every k-mer is reliable;
+* every junction `(k+1)`-mer is a reliable link;
+* no canonical k-mer repeats inside the run (a repeat ends it rather than
+  padding its length).
+
+Runs end at an unreliable k-mer, an ambiguous window, an unsupported junction
+between two reliable k-mers, or a repeated word; the last two are counted
+separately.
+
+Runs are then deduplicated by canonical sequence and credited **longest
+first**. A run is credited when it contains at least one k-mer not already
+credited by a longer run. Its novel k-mers are the uncredited ones, grouped
+into contiguous blocks. This means:
+
+* an exact duplicate or contained segment adds nothing;
+* two variants sharing a backbone are each credited, but only the
+  variant-specific k-mers are added for the second one;
+* the primary total never counts the same k-mer twice.
+
+| Value | Unit | Direction | Definition | Denominator |
+|---|---|---|---|---|
+| `nonredundant_supported_nt` | nt | higher | `novel_kmers + (k-1) * novel_blocks` over credited runs | none (total) |
+| `longest_supported_segment_nt` | nt | higher | longest supported run span | none (maximum) |
+| `assembly_supported_fraction` | fraction | higher | distinct assembly k-mers in any supported run / distinct assembly k-mers | distinct assembly k-mers |
+| `read_word_covered_fraction` | fraction | higher | reliable read k-mers in any supported run / reliable read k-mers | distinct reliable read k-mers |
+
+The counts additionally expose `runs`, `distinct_segments`,
+`credited_segments`, `variant_segments` (credited segments that partially
+overlapped an earlier one), `credited_novel_kmers`, `credited_novel_blocks`,
+`supported_assembly_kmers`, `covered_reliable_read_kmers`,
+`longest_supported_segment_nt`, `unsupported_joins` and `repeat_breaks`.
+`longest_supported_segment_nt` is deliberately reported together with the
+total and the two coverage fractions, never as the only number.
+
+## Missing, empty and ambiguous cases
+
+Missing is never zero:
+
+* No sampled pairs: `status = no_reads`, every value is `null`, all counts are
+  zero.
+* Sampled pairs but no usable read k-mer (every window ambiguous, low quality
+  or shorter than `k`): every value is `null`. No usable read evidence is
+  missing, not proof that the assembly is unsupported.
+* Usable read words but none reaching `T`: the supported totals are `0` by
+  definition of the threshold, `assembly_supported_fraction` is `0` for a
+  nonempty assembly, and `read_word_covered_fraction` is `null` (there is no
+  reliable denominator). Low depth is not silently reported as missing.
+* Empty but valid assembly with usable reads: totals are `0`,
+  `assembly_supported_fraction` is `null` (empty denominator) and
+  `read_word_covered_fraction` is `0` when reliable words exist.
+* Absent assembly artifact: the caller fails closed (`FileNotFoundError` from
+  the bounded FASTA reader); it is not an empty assembly.
+* Ambiguous assembly windows: excluded from the walk, counted in
+  `assembly_ambiguous_windows`.
+* Read windows containing `N` or a base below the Phred threshold: excluded,
+  counted in `read_rejected_windows`. Other IUPAC ambiguity codes in reads are
+  rejected as invalid input, exactly as by the frozen v1 parser.
+
+## Provenance, versioning and configuration
+
+The report schema and policy are both `read-metrics-continuity-support-v2`.
+Each report contains the full frozen configuration, the exact counts above
+and `qualification_claim: false`. It contains no read names, sequences,
+qualities, paths, segments or individual placements. `adapter_trimmed_mates`
+counts trimming operations over every sampled pair before molecule
+collapsing; all other read-side counts are per distinct molecule. The CLI
+emits only aggregate values and the sampling method plus original pair count.
+Source binding for publication follows the existing v1 contract: original
+mate hashes, stage source hashes, receipt/seal identity and evaluator
+implementation digest. A separate proof family keeps retained v1 proofs
+valid and never rewrites them.
+
+## Bounded resources
+
+The evaluator scans the shared pair sample once, keeps at most 1,000 pairs'
+worth of opaque molecule digests plus the bounded k-mer and link counters, and
+stores one record per distinct supported run (bounded by the assembly k-mer
+count). It reuses the v1 `max_unique_windows` and `max_assembly_bases` budgets
+and refuses rather than truncating.
+
+## Limitations
+
+* Read-only links are local. They do not establish long-range phase across
+  repeats, variants or low-depth gaps, and nothing here claims a haplotype.
+* Only byte-identical trimmed pairs are collapsed. PCR duplicates that differ
+  by sequencing error remain separate molecules; no error-corrected molecule
+  inference is claimed.
+* The support threshold is an absolute count, not coverage-calibrated. A
+  low-depth correct region can appear unsupported.
+* A variant is distinguished only by k-mers that differ; a variant closer
+  than `k` bases to an already credited segment shares that much backbone.
+* The greedy longest-first credit is deterministic but order-dependent by
+  design: ties break on canonical sequence, and a shorter variant is always
+  the one that gets partial credit.
+* The bottom-k sample is deterministic but finite; differences between arms
+  inherit sampling variance.
+* This metric alone must never establish assembly correctness or
+  qualification.
+
+## Deterministic fixtures
+
+The test suite covers perfect sequence, substitution, deletion, a false join
+of two reliable k-mers with an unsupported junction, fragments, repeats,
+exact duplicates and reverse complements, two variants, low depth, unmapped
+reads, ambiguous assembly and read windows, absent artifacts versus empty
+assemblies versus no reads, and report tampering.
+
+## Publication integration
+
+The four values are published per covered and uncovered final stage as
+`covered_*`/`uncovered_*` diagnostics in the `Reconstruction quality`
+category. They are additive: the frozen v1 keys keep their old proofs and
+values.
+
+A separate proof family,
+`ivanka.final-consensus-continuity-support-proof.v1` with policy
+`read-metrics-continuity-support-v2`, is stored under the distinct
+`continuity_support_evidence` case key. Each stage proof binds the existing v1
+stage proof's source identity, stage output hashes, provenance, configuration
+and shared bottom-k sample, plus the evaluator implementation digest. It never
+rewrites or replaces a v1 proof. The private cache is append-only,
+stage-addressed and owner-only. `continuity_support_worker` recomputes every
+group twice before writing; `continuity_support.apply` validates the whole
+proposed projection before mutating any row. Publication remains opt-in
+through `current_publish --continuity-support-cache`. An absent proof adds no
+diagnostic key, and a measured stage with an undefined value stays absent
+rather than zero.

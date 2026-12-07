@@ -5,6 +5,7 @@ from .metric_catalog_read import catalog as read_catalog
 from .metric_catalog_likelihood import catalog as likelihood_catalog
 from .metric_catalog_kmer import catalog as kmer_catalog
 from .metric_catalog_abundance import catalog as abundance_catalog
+from .metric_catalog_continuity import catalog as continuity_catalog
 
 CATEGORIES = (
     "Reference agreement", "Reconstruction quality", "Read agreement",
@@ -21,7 +22,8 @@ GROUPS = (
         ("read_kmer_recall", "read_kmer_precision", "read_supported_continuity_nt"))),
      *(k for k in kmer_catalog() if any(k.endswith(s) for s in
         ("molecule_kmer_recall", "molecule_kmer_precision",
-         "assembly_kmer_observed_fraction")))),
+         "assembly_kmer_observed_fraction"))),
+     *continuity_catalog()),
     ("soft_clipped_reads", "soft_clip_events", "soft_clipped_bases", "clipped_read_fraction",
      "soft_clipped_bases_per_1000_read_bases", "soft_clip_events_per_1000_primary_mapped",
      "primary_mapped", "primary_unmapped", "primary_mapped_fraction", "secondary", "supplementary",

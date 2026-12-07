@@ -1,0 +1,35 @@
+use super::{rolling_canonical_kmers, K};
+use std::collections::HashSet;
+
+/// A residual contig must contribute at least this many 31-mers absent from
+/// every existing contig. Two hundred bases of novel sequence separates a
+/// real extension or haplotype from duplicate noise.
+const MIN_NOVEL_KMERS: usize = 200;
+
+/// Append fresh contigs that add novel sequence, never replacing existing
+/// ones. Canonical 31-mers make the test orientation-independent.
+pub(super) fn novel(
+    contigs: &mut Vec<Vec<u8>>,
+    support: &mut Vec<usize>,
+    fresh: Vec<Vec<u8>>,
+    fresh_support: Vec<usize>,
+) -> usize {
+    let mut known: HashSet<u64> = contigs
+        .iter()
+        .flat_map(|c| rolling_canonical_kmers(c))
+        .collect();
+    let mut added = 0;
+    for (seq, count) in fresh.into_iter().zip(fresh_support) {
+        if seq.len() < K || count == 0 {
+            continue;
+        }
+        let keys: HashSet<u64> = rolling_canonical_kmers(&seq).collect();
+        if keys.difference(&known).count() >= MIN_NOVEL_KMERS {
+            known.extend(keys);
+            contigs.push(seq);
+            support.push(count);
+            added += 1;
+        }
+    }
+    added
+}

@@ -1,6 +1,8 @@
 use super::extension::extend;
 #[cfg(test)]
 use super::ranking::canonical_kmer;
+#[cfg(feature = "residual-extension-prototype")]
+use super::reads::rc;
 use super::reads::rolling_canonical_kmers;
 use super::reads::K;
 use super::reads::{decode, Reads};
@@ -11,6 +13,8 @@ mod assembly;
 pub(super) use assembly::assemble_candidates;
 mod rescue;
 mod rescue_rank;
+#[cfg(feature = "residual-extension-prototype")]
+pub(super) mod residual;
 pub(super) use rescue::rescue_short;
 
 pub(super) use rescue_rank::append_preserving_diversity;

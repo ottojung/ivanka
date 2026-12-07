@@ -20,6 +20,8 @@ impl Args {
             output: out,
             max_contigs: self.max,
             max_pairs: self.max_pairs,
+            #[cfg(feature = "residual-extension-prototype")]
+            residual_rounds: self.residual_rounds,
             seeds: self.seeds,
             audit: self.snv_audit,
         })

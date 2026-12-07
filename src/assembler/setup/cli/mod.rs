@@ -33,6 +33,11 @@ pub(crate) fn parse() -> Result<Config, String> {
                 help::show();
                 std::process::exit(0);
             }
+            #[cfg(feature = "residual-extension-prototype")]
+            "--residual-extension-rounds" if i + 1 < args.len() => {
+                parsed.apply("--residual-extension-rounds", &args[i + 1])?;
+                i += 2;
+            }
             _ => return Err(format!("unknown/incomplete argument: {}", args[i])),
         }
     }

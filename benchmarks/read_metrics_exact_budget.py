@@ -100,7 +100,7 @@ def evaluate_many(assemblies,pairs,cfg,*,budgets,shared=False):
             expected[i]=(components,charge)
     if shared and len(pending)>1:
         measured=grouped.evaluate_many((assemblies[i] for i in pending),pairs,cfg,
-                                       budgets=(budgets[i] for i in pending))
+                                       budgets=(budgets[i] for i in pending),emission_reuse=True)
     else:
         measured=[scalar.evaluate(assemblies[i],pairs,cfg,cell_budget=budgets[i],
                                   compare_seeded=False) for i in pending]

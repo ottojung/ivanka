@@ -30,7 +30,7 @@ def normalize(contigs,cfg):
     return sorted(seqs)
 
 
-def pair_nll(seqs,counts,left,right,cfg,components):
+def pair_nll(seqs,counts,left,right,cfg,components,component=None):
     log_noise=-sum(c!="N" for c in left[0]+right[0])*math.log(4)
     viable=sum(n>0 for n in counts)
     if not viable:
@@ -40,17 +40,20 @@ def pair_nll(seqs,counts,left,right,cfg,components):
         if not n:
             continue
         if seq not in components:
-            components[seq]=logadd(scalar.oriented_log_sum(seq,left,right,cfg),
-                                   scalar.oriented_log_sum(rc(seq),left,right,cfg))
+            components[seq]=(component(seq) if component is not None else
+                logadd(scalar.oriented_log_sum(seq,left,right,cfg),
+                       scalar.oriented_log_sum(rc(seq),left,right,cfg)))
         total=logadd(total,components[seq]-math.log(2*n*viable))
     return max(0.,-logadd(math.log1p(-cfg.noise)+total,math.log(cfg.noise)+log_noise))
 
 
-def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None):
+def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None,emission_reuse=False):
     """List of exact-only scalar reports, with shared per-pair component sums.
 
     Keep at most one pair's scalar component sums; no pairs-by-contigs
     matrix. The input assemblies and their budgets remain distinct.
+    Optional emission reuse preserves the exact ordered additions and
+    shares read-dependent tables and encoded contigs.
     """
     from itertools import islice
     assemblies=list(islice(assemblies,MAX_ASSEMBLIES+1))
@@ -63,6 +66,11 @@ def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None):
     if len(budgets)!=len(assemblies) or any(type(b) is not int or b<0 for b in budgets):
         raise ValueError("invalid grouped exact likelihood budgets")
     seqs=[normalize(assembly,cfg) for assembly in assemblies]
+    encoded={}
+    if emission_reuse:
+        from benchmarks import read_metrics_exact_emissions as emissions
+        for seq in {s for assembly in seqs for s in assembly}:
+            encoded[seq]=(emissions.encode(seq),emissions.encode(rc(seq)))
     # Use the same scalar accumulation order, never sum across pairs
     # in NumPy or normalize a component before the original reduction.
     states=[{"work":0,"total":0.,"available":True} for _ in assemblies]
@@ -79,6 +87,11 @@ def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None):
         a,b=len(left[0]),len(right[0])
         counts_by_seq={}
         components={}
+        component=None
+        if emission_reuse:
+            pair=emissions.Pair(left,right,cfg)
+            def component(seq,pair=pair):
+                return pair.component(encoded[seq])
         for assembly,state,budget in zip(seqs,states,budgets,strict=True):
             if not state["available"]:
                 continue
@@ -92,7 +105,7 @@ def evaluate_many(assemblies,pairs,cfg=Config(),*,budgets=None):
             if state["work"]>budget:
                 state["available"]=False
                 continue
-            state["total"]+=pair_nll(assembly,counts,left,right,cfg,components)
+            state["total"]+=pair_nll(assembly,counts,left,right,cfg,components,component)
     return [{"schema":scalar.SCHEMA,"config":asdict(cfg),"pairs":n,
              "components":len(assembly),"cell_budget":budget,
              "charged_cells":state["work"],

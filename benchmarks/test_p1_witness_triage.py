@@ -97,6 +97,9 @@ class TriageTests(unittest.TestCase):
                 "cases": {self.c["case_id"]: self.c}}) as load:
             self.assertEqual(t.outstanding_inputs(doc, inv, **args), {self.fp: self.c})
             self.assertEqual(load.call_args.args[-1], [self.c["case_id"]])
+            from benchmarks.expanded.p1_overlay_admission_selection import SCHEMA
+            self.assertEqual(t.outstanding_inputs({**doc, "schema": SCHEMA}, inv, **args),
+                             {self.fp: self.c})
             with self.assertRaisesRegex(ValueError, "inventory differs"):
                 t.outstanding_inputs(doc, {**inv, "selection_sha256": "0"*64}, **args)
             with self.assertRaisesRegex(ValueError, "roster differs"):

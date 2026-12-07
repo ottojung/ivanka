@@ -145,3 +145,26 @@ previous stage proofs exactly at the original 1,000-pair sample. A 128-pair
 timing smoke check showed roughly parity on R198/R150 and lower computation
 time on R100/R025, not a qualification/runtime claim or a formal speed
 benchmark.
+
+### Restartable exact backfill controller
+
+The read-only supervisor `python -m benchmarks.assembler_bench.exact_likelihood_service`
+uses the same immutable archive and PX source arguments and private cache as
+the one-shot worker. It fetches and validates the signed public snapshot,
+filters authenticated stage proofs, and keeps one or two case groups in
+flight. It refreshes the signed snapshot every ten minutes, prioritizes three
+physical groups per synthetic group while both are available, and stores
+one-hour failure cooldowns by exact stage binding. These are scheduler
+records, not scientific evidence. A successful proof is determined from
+the cache, never from a scheduler exit status. A missing stage cannot block
+unrelated stages. The operator can use `--limit`, `--once`, `--cohort`,
+repeated `--alias` and `--tool` for a bounded pilot. The optional
+`--retry-budget` pass only schedules existing primary budget refusals.
+
+The one-shot worker and supervisor share an exclusive controller lock in
+the private cache scheduler directory. Allow any pre-lock legacy worker
+to finish before starting this supervisor against the same cache. SIGTERM
+drains in-flight groups; it does not interrupt assemblers or modify original
+read/receipt files. Network or signature failure stops the supervisor;
+use external supervision with a bounded restart backoff if deploying it
+continuously. No automatic deployment is implied by merging the source.

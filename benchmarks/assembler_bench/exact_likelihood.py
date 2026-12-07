@@ -4,6 +4,7 @@ A per-stage binding survives a genuine uncovered-stage completion but not a
 change of input, final consensus, sampling, or execution receipt. No approximate
 fallback; a measured value always uses the full finite placement marginal.
 """
+from contextlib import contextmanager
 from dataclasses import asdict
 import hashlib
 import json
@@ -172,6 +173,24 @@ def row_identity(run,row,tool,base):
                 and arm.get("input_sha256") == source["reads"]
                 and arm.get("output_sha256") == source["covered_sha256"],
                 "exact likelihood PX arm identity differs")
+
+
+@contextmanager
+def controller_lock(root):
+    """One exact-backfill controller per durable cache, including its pool."""
+    import fcntl
+    import os
+    import stat
+    directory=cache.private_directory(Path(root)/"scheduler")
+    fd=os.open(directory/"worker.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid()
+                and not info.st_mode&0o077,"unsafe exact backfill lock")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
 
 
 class Cache:

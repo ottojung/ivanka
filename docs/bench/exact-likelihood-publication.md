@@ -241,3 +241,12 @@ is stored. An isolated authenticated preview validated 20 fitted stages
 (40 fitted/cross-fitted values) against both the historical and new
 catalogues, with all previously published rows and alignment certificates
 unchanged. This preview does not activate publication.
+
+The eight-family synthetic control panel attempted 61 fits. All 54
+admitted fits and all their training folds converged (maximum recorded
+full-fit gap 8.04e-11 nats); seven complex-mixture variants exceeded the
+work budget. In the seven evaluable families, deletion, fragmentation
+and substitution controls were worse than truth; all four evaluable
+missing-variant controls were worse. Duplicate, short noise, and
+unrelated extra-contig controls tied truth, illustrating the zero-weight
+limitation. These are private model controls, not public benchmark scores.

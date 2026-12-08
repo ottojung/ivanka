@@ -1,0 +1,363 @@
+"""Narrow registration and collection for one ordinary core campaign.
+
+An ordinary campaign covers original canonical physical or synthetic arms of
+a single exact previously measured Ivanka integrated image. Registration
+happens before launch; only sealed terminal receipts reach the existing
+version publication. No score is invented and no grant is consumed here.
+"""
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from benchmarks.assembler_bench import version_publication as v
+from benchmarks.expanded import p0_release_readback as p0rb
+from benchmarks.expanded import p1_full464_controller as controller
+
+SOURCE = "a" * 40
+IMAGE = "b" * 64
+
+
+def campaign_doc(cases, **override):
+    doc = {"schema": "ivanka.core.parallel-campaign.v1", "owner": "tester",
+           "candidate_source_commit": SOURCE, "candidate_image": IMAGE,
+           "explicit_case_list": list(cases),
+           "parallel_contract": {"priority": 0,
+                                 "profile": {"threads": 2, "background": False}},
+           "runner_sha256": "e" * 64, "receipt_sha256": "f" * 64,
+           "armed": True, "calibration_plan_sha256": None,
+           "calibration_rival": None, "admission_wait_seconds": 0,
+           "producer_slots": None, "risk_order_sha256": None,
+           "pregrant_wait_seconds": 0,
+           "original_admission_wait_seconds": 0}
+    doc.update(override)
+    return doc
+
+
+def seed_measured_image(registry):
+    """Publish one prior measurement so the candidate counts as measured."""
+    doc = v.version("ivanka", SOURCE, IMAGE)
+    arm = {"status": "success", "score": 1.5}
+    doc["cases"].append(v.case("R001", None, "real", "c" * 64, arm, "d" * 64))
+    v.validate([doc])
+    ready = Path(registry) / "ready"
+    ready.mkdir(parents=True, exist_ok=True)
+    (ready / "seed.json").write_bytes(v.encode([doc]))
+
+
+def write_campaign(root, cases, **override):
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "campaign.json").write_text(json.dumps(campaign_doc(cases, **override)))
+    return root
+
+
+def fake_cohort(tmp):
+    """Stand in for the pinned canonical cohort without private data."""
+    cohort = Path(tmp) / "data" / "cohort.json"
+    cohort.parent.mkdir(parents=True, exist_ok=True)
+    cases = [{"id": f"clonal-s{i:03d}",
+              "sha256": {"reads/R1.fastq.gz": f"{i:064x}",
+                         "reads/R2.fastq.gz": f"{i + 1:064x}"}}
+             for i in range(464)]
+    cohort.write_text(json.dumps({"cases": cases}))
+    return str(cohort.parent), {"cohort.json": controller.sha256(cohort)}
+
+
+def pinned_data(testcase, tmp):
+    """Redirect pinned canonical reads to scratch data and stub rivals."""
+    data, pins = fake_cohort(tmp)
+    data_patch = patch.object(controller, "DEFAULT_DATA", data)
+    pins_patch = patch.dict(controller.PINS, pins)
+    frozen_patch = patch.object(controller, "load_frozen",
+                                return_value=({}, "f" * 64))
+    rivals_patch = patch.object(p0rb, "canonical_inputs", return_value=({}, {}, None))
+    for entered in (data_patch, pins_patch, frozen_patch, rivals_patch):
+        testcase.addCleanup(entered.stop)
+        entered.start()
+
+
+class CoreCampaignTests(unittest.TestCase):
+    def test_registration_rejects_non_ordinary_campaign(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            for bad in ({"armed": False},
+                        {"calibration_plan_sha256": "c" * 64},
+                        {"calibration_rival": "spades"},
+                        {"explicit_case_list": []},
+                        {"explicit_case_list": ["physical-canary-R001",
+                                                "physical-canary-R001"]},
+                        {"explicit_case_list": ["../escape"]},
+                        {"explicit_case_list": ["not-a-canonical-case"]},
+                        {"candidate_image": "c" * 64}):
+                root = Path(tmp) / "campaign"
+                write_campaign(root, ["physical-canary-R001"], **bad)
+                with self.assertRaises(ValueError, msg=json.dumps(bad, sort_keys=True)):
+                    v.register_core_campaign(root, registry=registry)
+
+    def test_registration_requires_published_measurement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            with self.assertRaises(ValueError):
+                v.register_core_campaign(root, registry=registry)
+            (registry / "ready").mkdir()
+            (registry / "ready" / "corrupt.json").write_text("not json")
+            seed_measured_image(registry)
+            first = v.register_core_campaign(root, registry=registry)
+            second = v.register_core_campaign(root, registry=registry)
+            self.assertEqual(first, second)
+            spec = json.loads((root / "version-source.json").read_bytes())
+            self.assertEqual(spec["schema"], v.CORE_CAMPAIGN)
+
+    def test_registration_accepts_synthetic_roster(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["clonal-s000"])
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            self.assertEqual(req["kind"], "core-campaign")
+
+    def test_collect_keeps_pending_case_unpublished(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = v.pinned(root / "version-source.json", req["sha256"])
+            self.assertEqual(v.core_campaign_versions(req, doc), [])
+
+    def test_collect_rejects_tampered_or_calibrated_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with self.assertRaises(ValueError):
+                v.core_campaign_versions(req, {**doc, "campaign_sha256": "0" * 64})
+            with self.assertRaises(ValueError):
+                v.core_campaign_versions({**req, "preferred": True}, doc)
+            calibrated = write_campaign(Path(tmp) / "calibrated",
+                                        ["physical-canary-R001"],
+                                        calibration_plan_sha256="c" * 64)
+            (calibrated / "version-source.json").write_bytes(v.encode(
+                {"schema": v.CORE_CAMPAIGN,
+                 "campaign_path": str(calibrated / "campaign.json"),
+                 "campaign_sha256": v.digest((calibrated / "campaign.json").read_bytes())}))
+            pin = v.digest((calibrated / "version-source.json").read_bytes())
+            cal_req = {"schema": v.REQUEST, "kind": "core-campaign",
+                       "path": str(calibrated / "version-source.json"),
+                       "sha256": pin, "preferred": False}
+            cal_doc = json.loads((calibrated / "version-source.json").read_bytes())
+            with self.assertRaises(ValueError):
+                v.core_campaign_versions(cal_req, cal_doc)
+
+    def test_physical_sealed_terminal_publishes_verified_score(self):
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            batch = root / "physical-canary-R001" / "result"
+            batch.mkdir(parents=True)
+            (batch / "summary.json").write_text("{}")
+            fingerprint = "c" * 64
+            hashes = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            arm = {"status": "success", "score": 2.5}
+            row = {"case_id": "physical-canary-R001", "case_hashes": hashes,
+                   "result": arm}
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R001": {"input_sha256": fingerprint}},
+                                            {"R001": hashes}, None)), \
+                    patch.object(physical, "read_rows", return_value=[row]), \
+                    patch.object(physical, "batch_rows",
+                                 return_value=iter([("R001", fingerprint, arm)])), \
+                    patch.object(p0rb, "verify_seal",
+                                 return_value="e" * 64) as seal:
+                versions = v.core_campaign_versions(req, doc)
+            seal.assert_called_once_with(batch, row, hashes, IMAGE)
+            v.validate(versions)
+            published = versions[0]["cases"]
+            self.assertEqual(len(published), 1)
+            self.assertEqual(published[0]["canonical_alias"], "R001")
+            self.assertEqual(published[0]["input_sha256"], fingerprint)
+            self.assertEqual(published[0]["covered_score"], 2.5)
+            self.assertEqual(published[0]["outcome"], "success")
+            self.assertEqual(published[0]["evidence_sha256"],
+                             v.digest(v.encode(arm)))
+
+    def test_physical_uncovered_rescore_matches_sealed_outputs(self):
+        from benchmarks import uncovered_scoring
+        from benchmarks.expanded import p0_physical_evidence as physical
+        for recorded in (True, False):
+            with self.subTest(recorded=recorded), tempfile.TemporaryDirectory() as tmp:
+                pinned_data(self, tmp)
+                registry = Path(tmp) / "registry"
+                registry.mkdir()
+                seed_measured_image(registry)
+                root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+                batch = root / "physical-canary-R001" / "result"
+                (batch / "physical-canary-R001").mkdir(parents=True)
+                (batch / "summary.json").write_text("{}")
+                fingerprint = "c" * 64
+                hashes = {"reads/R1.fastq.gz": "1" * 64,
+                          "reads/R2.fastq.gz": "2" * 64}
+                rescore = {"covered": {"score": 2.5, "output_sha256": "a" * 64},
+                           "uncovered": {"score": 1.5, "output_sha256": "b" * 64},
+                           "low_coverage": {}}
+                arm = {"status": "success", "score": 2.5,
+                       "output_sha256": {"conseq.csv": "a" * 64}}
+                if recorded:
+                    arm["uncovered_alignment"] = rescore
+                    arm["output_sha256"]["conseq_all.csv"] = "b" * 64
+                row = {"case_id": "physical-canary-R001", "case_hashes": hashes,
+                       "result": arm}
+                stem = v.register_core_campaign(root, registry=registry)
+                req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+                doc = json.loads((root / "version-source.json").read_bytes())
+                with patch.object(p0rb, "canonical_inputs",
+                                  return_value=({"R001": {"input_sha256": fingerprint}},
+                                                {"R001": hashes}, None)), \
+                        patch.object(physical, "read_rows", return_value=[row]), \
+                        patch.object(physical, "batch_rows",
+                                     return_value=iter([("R001", fingerprint, arm)])), \
+                        patch.object(p0rb, "verify_seal", return_value="e" * 64), \
+                        patch.object(uncovered_scoring, "physical_panel",
+                                     return_value="panel") as panel, \
+                        patch.object(uncovered_scoring, "evaluate",
+                                     return_value=rescore) as evaluate:
+                    versions = v.core_campaign_versions(req, doc)
+                published = versions[0]["cases"][0]
+                self.assertEqual(published["covered_score"], 2.5)
+                if recorded:
+                    panel.assert_called_once()
+                    evaluate.assert_called_once_with(batch / "physical-canary-R001",
+                                                     panel="panel")
+                    self.assertEqual(published["uncovered_score"], 1.5)
+                else:
+                    panel.assert_not_called()
+                    evaluate.assert_not_called()
+                    self.assertIsNone(published["uncovered_score"])
+
+    def test_physical_uncovered_mismatch_is_rejected(self):
+        from benchmarks import uncovered_scoring
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            batch = root / "physical-canary-R001" / "result"
+            (batch / "physical-canary-R001").mkdir(parents=True)
+            (batch / "summary.json").write_text("{}")
+            fingerprint = "c" * 64
+            hashes = {"reads/R1.fastq.gz": "1" * 64,
+                      "reads/R2.fastq.gz": "2" * 64}
+            recorded = {"covered": {"score": 2.5, "output_sha256": "a" * 64},
+                        "uncovered": {"score": 1.5, "output_sha256": "b" * 64},
+                        "low_coverage": {}}
+            arm = {"status": "success", "score": 2.5, "uncovered_alignment": recorded,
+                   "output_sha256": {"conseq.csv": "a" * 64,
+                                     "conseq_all.csv": "b" * 64}}
+            row = {"case_id": "physical-canary-R001", "case_hashes": hashes,
+                   "result": arm}
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            for measured in (recorded, {**recorded, "uncovered": {
+                    "score": 1.5, "output_sha256": "0" * 64}}):
+                with patch.object(p0rb, "canonical_inputs",
+                                  return_value=({"R001": {"input_sha256": fingerprint}},
+                                                {"R001": hashes}, None)), \
+                        patch.object(physical, "read_rows", return_value=[row]), \
+                        patch.object(physical, "batch_rows",
+                                     return_value=iter([("R001", fingerprint, arm)])), \
+                        patch.object(p0rb, "verify_seal", return_value="e" * 64), \
+                        patch.object(uncovered_scoring, "physical_panel",
+                                     return_value="panel"), \
+                        patch.object(uncovered_scoring, "evaluate",
+                                     return_value=measured):
+                    if measured is recorded:
+                        v.core_campaign_versions(req, doc)
+                    else:
+                        with self.assertRaises(ValueError):
+                            v.core_campaign_versions(req, doc)
+
+    def test_synthetic_refusal_does_not_block_other_sealed_arm(self):
+        from benchmarks.expanded import p1_synthetic_readback as p1rb
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign",
+                                  ["clonal-s000", "clonal-s001"])
+            for case_id in ("clonal-s000", "clonal-s001"):
+                batch = root / case_id / "result"
+                batch.mkdir(parents=True)
+                (batch / "summary.json").write_text("{}")
+                (batch / "results.jsonl").write_text(
+                    json.dumps({"case_id": case_id}) + "\n")
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            cohort = json.loads((Path(controller.DEFAULT_DATA) / "cohort.json").read_text())
+            hashes = {row["id"]: row["sha256"] for row in cohort["cases"]}
+            matrix = {"input_sha256": controller.input_fingerprint(hashes["clonal-s000"]),
+                      "results": {"ivanka": {"status": "success", "score": 1.0}}}
+            control = {"clonal-s000": {"truth_validation": {}, "family": "clonal"}}
+
+            def refusal(root, row, source, image, data, case_hashes):
+                return ({"case": row["case_id"]} if row["case_id"] == "clonal-s001"
+                        else None)
+
+            with patch.object(p1rb, "prelaunch_refusal", side_effect=refusal), \
+                    patch.object(p1rb, "validate_batch",
+                                 return_value=[{"case_id": "clonal-s000"}]) as validate, \
+                    patch.object(p1rb, "verify_row",
+                                 return_value={"status": "success", "score": 1.0}), \
+                    patch.object(controller, "load_frozen",
+                                 return_value=(control, "f" * 64)), \
+                    patch.object(controller, "assemble_row", return_value=matrix), \
+                    patch.object(v, "synthetic_rescore", return_value=None):
+                versions = v.core_campaign_versions(req, doc)
+            validate.assert_called_once()
+            self.assertEqual(len(versions[0]["cases"]), 1)
+            self.assertEqual(versions[0]["cases"][0]["canonical_alias"],
+                             v.canonical()["clonal-s000"][0])
+
+    def test_collect_wires_through_existing_publication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            stem = v.register_core_campaign(root, registry=registry)
+            with contextlib.redirect_stdout(io.StringIO()):
+                v._collect(registry, request=stem)
+            ready = json.loads((registry / "ready" / (stem + ".json")).read_bytes())
+            self.assertEqual(ready, [])

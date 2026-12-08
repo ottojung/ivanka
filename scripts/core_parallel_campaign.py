@@ -548,6 +548,18 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                    else "not_launched_after_local_drain"), "returncode": 2}
 
 
+def register_retained_image(a):
+    """Register an exact previously measured image before any grant.
+
+    Check-only preparation is never registered: nothing is published until
+    the campaign is armed. Registration itself issues no grant.
+    """
+    if not (a.retained_image and a.armed):
+        return None
+    from benchmarks.assembler_bench.version_publication import register_core_campaign
+    return register_core_campaign(a.out)
+
+
 def finalize_controller_summary(out, rows):
     """Publish once; a write error is unresolved infrastructure, never an outcome."""
     try:
@@ -668,6 +680,7 @@ def main(argv=None):
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
         "pregrant_wait_seconds": a.pregrant_wait_seconds,
         "original_admission_wait_seconds": a.original_admission_wait_seconds})
+    register_retained_image(a)
     if a.register_calibration_version:
         from benchmarks.assembler_bench.version_publication import register_frozen_calibration
         register_frozen_calibration(a.out,a.calibration_plan,a.calibration_plan_sha256)

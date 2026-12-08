@@ -183,6 +183,22 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual([row["status"] for row in rows],
                              ["not_launched_after_local_drain"] * 2)
 
+    def test_retained_image_registers_only_when_armed(self):
+        from unittest.mock import patch
+        from benchmarks.assembler_bench import version_publication
+        args = SimpleNamespace(retained_image=True, armed=False,
+                               out=Path("/campaign"))
+        with patch.object(version_publication, "register_core_campaign") as register:
+            self.assertIsNone(campaign.register_retained_image(args))
+            register.assert_not_called()
+            args.armed = True
+            campaign.register_retained_image(args)
+            register.assert_called_once_with(Path("/campaign"))
+        args.retained_image = False
+        with patch.object(version_publication, "register_core_campaign") as register:
+            self.assertIsNone(campaign.register_retained_image(args))
+            register.assert_not_called()
+
     def test_waiting_producer_stops_after_ambiguous_failure(self):
         launched = []
         def worker(case):

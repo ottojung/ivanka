@@ -172,6 +172,55 @@ class WorkEvidence(unittest.TestCase):
             self.assertEqual(selected, other)
             self.assertEqual(report["joint_evaluated_candidates"], 1)
 
+    def test_cross_cohort_bridge_and_campaign_costs(self):
+        missing = good_arms()
+        del missing["ivanka"]
+        anchor = panel(physical=("p",), synthetic=("s",),
+                       rows=(row("p", good_arms()), row("s", missing)))
+        pilot = panel(physical=("p",), synthetic=("s",),
+                      rows=(row("p", missing), row("s", good_arms())))
+        other = {**VERSION, "identity": "6" * 64, "container_image_id": "6" * 64,
+                 "source_epoch": 99}
+        third = {**other, "identity": "7" * 64, "container_image_id": "7" * 64}
+        evidence = {"image_versions": [VERSION, other, third]}
+        with patch("benchmarks.work_evidence.panel_from_snapshot",
+                   side_effect=lambda r, e, v: anchor if v["identity"] == IMAGE else pilot):
+            _, _, result = qualification_selection({}, evidence, anchor_identity=IMAGE)
+            self.assertEqual(len(result["matched_comparisons"]), 3)
+            self.assertTrue(all(r["additional_first_attempts"] == 1 for r in result["candidates"]))
+            bridge = result["bridge_plan"]
+            self.assertEqual(bridge["physical_reference"], IMAGE)
+            self.assertEqual(bridge["new_attempts"], 3)
+            self.assertEqual(bridge["kind"], "development_bridge_not_holdout")
+            self.assertEqual([e["first_attempts"] for e in bridge["experiments"]],
+                             [["p"], ["p"], ["s"]])
+            self.assertEqual(qualification_selection({}, evidence, anchor_identity=IMAGE)[2],
+                             result)
+
+    def test_failed_attempts_separate_from_first_attempt_cost(self):
+        failed = good_arms()
+        failed["ivanka"] = {"status": "failed"}
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", good_arms()), row("s", failed)))
+        with patch("benchmarks.work_evidence.panel_from_snapshot", return_value=p):
+            _, _, result = qualification_selection({}, {"image_versions": [VERSION]},
+                                                   anchor_identity=IMAGE)
+            self.assertEqual(result["selected"]["additional_first_attempts"], 0)
+            self.assertEqual(result["selected"]["failed_comparable_attempts"], 1)
+            self.assertFalse(result["selected"]["joint_alignment_obligations_satisfied"])
+
+    def test_equal_joint_progress_does_not_reward_newness(self):
+        newer = {**VERSION, "identity": "6" * 64, "container_image_id": "6" * 64,
+                 "source_epoch": 99}
+        with patch("benchmarks.work_evidence.panel_from_snapshot", return_value=good_panel()):
+            _, _, report = qualification_selection({}, {"image_versions": [newer, VERSION]},
+                                                   anchor_identity=IMAGE)
+            self.assertEqual(report["selected"]["identity"], IMAGE)
+            self.assertIn("stable_tie_break", report["reason"])
+            _, _, report = qualification_selection({}, {"image_versions": [newer, VERSION]})
+            self.assertEqual(report["selected"]["identity"], IMAGE)
+            self.assertFalse(report["bridge_plan"]["needed"])
+
     def test_version_inventory_never_includes_overlay_images(self):
         overlay = {**VERSION, "kind": "overlay", "identity": "5" * 64,
                    "source_epoch": 999}

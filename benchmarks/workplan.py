@@ -38,6 +38,7 @@ class Node:
     check: Callable[[Context], dict]
     description: str
     depends_on: tuple[str, ...] = ()
+    work_requires: tuple[str, ...] = ()
 
 
 def result(done, **details):
@@ -63,7 +64,8 @@ def Qualifications(*names):
 
 def EvidenceComplete(context):
     """Resolve evidence obligations independently of numerical comparison."""
-    return resolve(context.panel, context.resolutions)
+    return resolve(context.panel, context.resolutions,
+                   defer_candidate_execution=context.candidate_selection.get("target_provisional", False))
 
 
 def EvidenceCollection(context):
@@ -219,17 +221,20 @@ NODES = (
          "Establish all 464 synthetic admission witnesses; audit W>0.9 separately."),
     Node("ReliabilityAudit", Fact("synthetic_reliability_audited"),
          "Audit synthetic W>0.9; report violations without silently changing the cohort."),
+    Node("GeneralizationAudit", Fact("current_generalization_audit_verified"),
+         "Evaluate a locked source on genuinely fresh, independently reserved inputs. Report transfer and uncertainty; do not use audit outcomes to select this generation's candidate."),
     Node("DiagnosticValidation", Fact("diagnostic_variants_validated"),
          "Calibrate and pin the six uncovered diagnostic variants on known-truth controls."),
     Node("P0", AllOf(CandidateRuns(Physical),
                      CandidateMetrics(Physical, "covered_alignment"),
                      AlignmentDominance(Physical)),
-         "Achieve QA+ on physical samples."),
+         "Achieve QA+ on physical samples.", work_requires=("CandidateSelection",)),
     Node("P1", AllOf(CandidateRuns(Synthetic),
                      CandidateMetrics(Synthetic, "hybrid_alignment"),
                      AlignmentDominance(Synthetic),
                      Qualifications("QA0")),
-         "Achieve QA0 and QA+ on synthetic samples; admission work proceeds independently."),
+         "Achieve QA0 and QA+ on synthetic samples; admission work proceeds independently.",
+         work_requires=("CandidateSelection",)),
     Node("P2", AllOf(CandidateMetrics(All, "peak_ram", full_rival_row=True),
                      Qualifications("QR0", "QR+")),
          "Achieve pooled RAM qualifications while inheriting QA0 and QA+.",
@@ -266,7 +271,7 @@ class WorkGraph:
             if name not in self.nodes:
                 raise ValueError("unknown dependency: " + name)
             visiting.add(name)
-            for dep in self.nodes[name].depends_on:
+            for dep in (*self.nodes[name].depends_on, *self.nodes[name].work_requires):
                 visit(dep)
             visiting.remove(name)
             visited.add(name)
@@ -288,10 +293,17 @@ class WorkGraph:
             local = node.check(context)
             blocked = [dep for dep, state in parents.items() if not state["done"]]
             done = local["done"] and not blocked
+            # Launch prerequisites govern only outstanding work, not the
+            # truth of an already satisfied numerical/evidence predicate.
+            launch_parents = {dep: visit(dep) for dep in node.work_requires}
+            launch_blocked = [dep for dep, state in launch_parents.items()
+                              if not state["done"]] if not done else []
             ancestors = {ancestor for dep, parent in parents.items()
                          for ancestor in (*parent["ancestors"], dep)}
             summaries = _summaries(local)
-            state = {"done": done, "ready": not done and not blocked,
+            state = {"done": done, "ready": not done and not blocked and not launch_blocked,
+                     "work_requires": list(node.work_requires),
+                     "launch_blocked_by": launch_blocked,
                      "numerical_evidence": summaries,
                      "vacuous": bool(summaries) and all(x["vacuous"] for x in summaries),
                      "contains_vacuous_checks": any(x["vacuous_checks"] for x in summaries),
@@ -304,7 +316,8 @@ class WorkGraph:
         for name in self.nodes:
             visit(name)
         return {"ready": [name for name, s in states.items() if s["ready"]],
-                "blocked": [name for name, s in states.items() if s["blocked_by"]],
+                "blocked": [name for name, s in states.items()
+                            if s["blocked_by"] or s["launch_blocked_by"]],
                 "completed": [name for name, s in states.items() if s["done"]],
                 "nodes": states}
 
@@ -316,5 +329,5 @@ FACTS = (
     "authenticated_adapter_ready", "synthetic_admitted",
     "synthetic_reliability_audited", "diagnostic_variants_validated",
     "current_full_certificate_verified", "tag_noise_calibrated",
-    "private_verifier_trust_configured",
+    "private_verifier_trust_configured", "current_generalization_audit_verified",
 )

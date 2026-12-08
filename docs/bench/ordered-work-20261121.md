@@ -34,8 +34,12 @@ provenance is reported, never replaced with another version's values.
 See [authenticated work evidence](work-evidence.md) for inputs and limits.
 
 The query returns every node, its local check, transitive ancestors,
-blocking dependencies and ready frontier, including numerical evidence
-summaries. Agents investigate every ready node (distributing independent
+blocking dependencies, launch prerequisites and ready frontier, including
+numerical evidence summaries. `work_requires` controls whether unfinished
+work is actionable; `launch_blocked_by` names unsatisfied prerequisites.
+Unlike cumulative `depends_on`, a launch prerequisite does not invalidate
+a locally demonstrated pass. Thus P0 can remain completed on a provisional
+physical checkpoint while P1 is blocked from launching. Agents investigate every ready node (distributing independent
 work among owners). A node is done exactly when its current local check
 is true and every dependency is currently done. No completed flags are
 persisted. New measurements or source changes may reopen any node and
@@ -55,6 +59,8 @@ the private producers and certificate verifier are deployed.
 
 ```mermaid
 flowchart TD
+    CandidateSelection -. launch .-> P0
+    CandidateSelection -. launch .-> P1
     P0 --> P2
     P1 --> P2
     Admission --> P2
@@ -71,7 +77,7 @@ flowchart TD
     ReliabilityAudit --> Release
     VerifierTrust --> Release
     TagBaseline
-    CandidateSelection
+    GeneralizationAudit
     PerformanceTag
     TagNoiseCalibration
     Infrastructure
@@ -92,7 +98,8 @@ flowchart TD
 | P4 | QMET+ and candidate diagnostic obligations |
 | EvidenceAdapter | Maintain signed snapshot adapter; produce private receipt-bound attestations and verify release certificates |
 | VerifierTrust | Administrator provisions separate protected verifier signer and root-owned public trust configuration |
-| CandidateSelection | Resolve an explicit coherent qualification campaign target when only a provisional measured anchor exists |
+| CandidateSelection | Compare all candidates and first-attempt costs; use the bounded matched bridge when needed; select an exact coherent qualification target before P0/P1 launches |
+| GeneralizationAudit | Independently evaluate a locked source on fresh reserved inputs, without using audit outcomes for candidate selection |
 | TagBaseline | Reconcile the latest signed version tag with its exact measured source/image and historical scope |
 | ReliabilityAudit | Audit synthetic W>0.9, without silently altering admission |
 | P5 | Resolve every expected execution and measurement obligation, irrespective of numerical outcome; depends only on PX |
@@ -109,7 +116,10 @@ flowchart TD
 Dependencies make milestones cumulative. For example P3 includes all of
 P2, P0, P1, Admission and Manifest, plus its local QT predicates. P4 is a
 parallel branch after P2. P5 is independent of P0–P4 and depends
-only on PX. A numerical failure does not prevent P5 from completing:
+only on PX. Candidate execution obligations in P5 and EvidenceCollection
+are explicitly deferred while the qualification target is provisional;
+rival recovery and retained-artifact backfills remain actionable.
+A numerical failure does not prevent P5 from completing:
 the check is resolution of evidence obligations, not numerical superiority
 or successful execution by every rival.
 Release joins P3, P4 and P5, together with the verified adapter and
@@ -178,10 +188,40 @@ improvements promptly; preserve earlier achieved quality checks on
 comparable evidence. Individual physical losses are not automatically
 defects. Measure actual experiments, not PR count.
 
-Do not launch a full campaign on a provisional checkpoint anchor merely
-because P1 is open. CandidateSelection and DevelopmentReview compare
-challengers on matched evidence and identify an exact target; keep the
-historical checkpoint separate from the selected challenger. Give ready
+Do not launch a full campaign on a provisional checkpoint anchor.
+CandidateSelection is a launch prerequisite for both P0 and P1. It
+reports each candidate's remaining first attempts (662 minus terminal
+attempts), comparable failures needing investigation, and missing
+alignment observations separately. Counts are execution lower bounds,
+not elapsed-time predictions or guarantees of successful qualification.
+It reports all pairwise comparisons on shared observed samples;
+zero paired observations means unknown performance, not a tie.
+
+When no joint evaluated candidate exists, the graph suggests a bounded
+cross-cohort bridge: up to two synthetic challengers with the broadest
+measured alignment evidence, compared with a measured physical anchor.
+Select up to 12 physical cases with measured anchor alignment and W,
+and up to 12 synthetic cases with measurements for both challengers
+(or the one available challenger). Deterministic quantile sampling of
+rival alignment difficulty and W avoids picking cases by challenger wins.
+For each suggested arm distinguish first attempts, failed attempts to
+investigate, and successful runs with measurements to recover. At most
+36 first attempts are proposed; this is not permission to rerun successful
+arms. A single coordinator reviews and pins the exact bridge plan to the
+current snapshot before launching bounded experiments. Existing active
+arms may finish naturally. Update the plan explicitly if the evidence
+changes. The bridge is development evidence, never a qualification or
+generalization certificate.
+
+After the bridge, compare biological performance before execution cost:
+do not choose an inferior candidate just because it has more runs. The
+coordinator records one exact source/image and expected manifest as the
+campaign target in the existing work coordination system; query that
+target with `--candidate-identity` consistently across agents. This is
+an explicit campaign input, not persisted graph completion state.
+A provisional or explicitly inspected image is not itself a worker
+reservation. Keep the historical checkpoint separate from the selected
+challenger. Give ready
 owned P0/P1 executions first claim on the shared benchmark
 worker while their checks are outstanding, then coordinate ready
 scientific work. PX/remap backfill whenever no ready higher-priority owned execution
@@ -267,3 +307,44 @@ A tag without a unique exact measured image remains an open reconciliation
 task; no tag is requested on guessed source equivalence. Private receipts
 and a signed baseline selection can supplement the public snapshot.
 No stored graph completion state is needed.
+
+
+## Independent generalization audit
+
+The canonical 198 physical and 464 synthetic samples are development
+and qualification data. Repeated candidate selection on them can
+overfit, even if strict numerical predicates and matched comparison
+rules are implemented perfectly. They cannot retroactively become a
+genuine held-out set by taking a random subset today.
+
+GeneralizationAudit is an independent work node, not a new qualification
+or release prerequisite. Before a candidate-selection generation,
+reserve a fresh, independently curated audit panel (new physical
+samples/libraries and synthetic inputs with independent truth genomes or
+generator seeds, representing the intended deployment distribution and
+difficult mixture families). Keep input and outcome access separate
+from development and qualification selection. Record the manifest,
+provenance, input hashes, exclusion of training/development duplicates,
+metric revisions, comparator roster, intended analysis and disclosure
+policy before evaluating the locked source/image. Reuse fixed scientific
+metrics where applicable; report measured denominators, failures,
+paired effect sizes and uncertainty, not just binary passes. A small
+pilot is useful but cannot establish universal generalization.
+
+The independent verifier must attest the actual source-bound protocol
+and completed evaluation, not just the existence of a panel, before
+issuing `current_generalization_audit_verified`. This fact records that
+the audit was performed, not that it found a favorable result. Its
+outcomes do not participate in automatic target ranking, tags or Q
+predicates. Publish the result as an audit; if it informs future tuning,
+the exposed samples become development evidence and reserve a new
+independent panel for the next confirmatory audit. Do not repeatedly
+test alternatives against the same supposedly hidden outcomes.
+
+The automatic qualification target ranking continues to use measured
+canonical qualification progress. Equal-ranked joint candidates prefer
+the verified incumbent where eligible, otherwise a stable older-source
+order; a newer commit alone is not evidence of improvement. The
+matched performance profiles and audit remain distinct. No new held-out
+data or audit result is assumed to exist merely because this node is
+defined.

@@ -31,6 +31,8 @@ def obligations(panel):
 def action_for(record):
     metric, status = record["metric"], record["status"]
     if metric == "execution":
+        if record.get("launch_deferred"):
+            return "defer_candidate_execution_until_target_selected"
         return ("investigate_failed_execution" if status == "failed"
                 else "schedule_missing_execution")
     if metric == "retired_instructions":
@@ -53,7 +55,7 @@ def grouped_pending(pending):
     for row in pending:
         groups[(action_for(row), row["metric"], row["status"])].append(row)
     return [{"action": action, "metric": metric, "status": status,
-             "count": len(rows),
+             "count": len(rows), "launch_deferred": bool(rows[0].get("launch_deferred")),
              "by_assembler": dict(sorted(Counter(r["tool"] for r in rows).items())),
              "sample_count": len({r["sample"] for r in rows}),
              "examples": rows[:5]}
@@ -61,7 +63,7 @@ def grouped_pending(pending):
                 groups.items(), key=lambda item: (-len(item[1]), item[0]))]
 
 
-def resolve(panel, resolutions):
+def resolve(panel, resolutions, *, defer_candidate_execution=False):
     """Accept only separately verified reasons compatible with actual status.
 
     The authenticated input adapter validates the signatures and evidence
@@ -82,6 +84,9 @@ def resolve(panel, resolutions):
         if accepted:
             resolved.append({**record, "reason": reason})
         else:
+            if defer_candidate_execution and tool == CANDIDATE and metric == "execution":
+                record["launch_deferred"] = True
+                record["blocked_by"] = "CandidateSelection"
             pending.append(record)
     return {"done": bool(panel.rows) and not pending,
             "pending_count": len(pending), "pending_groups": grouped_pending(pending),

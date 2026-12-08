@@ -193,10 +193,67 @@ class WorkPlan(unittest.TestCase):
         self.assertIn("P1", state["ready"])
         self.assertNotIn("Tag", state["nodes"])
 
+    def test_provisional_anchor_preserves_p0_but_blocks_candidate_launches(self):
+        synthetic = good_arms()
+        del synthetic["ivanka"]
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", good_arms()), row("s", synthetic)))
+        context = Context(p, frozenset(FACTS),
+                          candidate_selection={"target_provisional": True})
+        state = GRAPH.query(context)
+        self.assertTrue(state["nodes"]["P0"]["done"])
+        self.assertFalse(state["nodes"]["P1"]["done"])
+        self.assertNotIn("P1", state["ready"])
+        self.assertIn("P1", state["blocked"])
+        self.assertEqual(state["nodes"]["P1"]["launch_blocked_by"], ["CandidateSelection"])
+        self.assertIn("CandidateSelection", state["ready"])
+        self.assertIn("EvidenceCollection", state["ready"])
+        self.assertEqual(state["nodes"]["P5"]["depends_on"], ["PX"])
+        self.assertIn("P5", state["ready"])  # rival/evidence work can proceed
+        pending = state["nodes"]["EvidenceCollection"]["check"]["pending"]
+        candidate = [r for r in pending if r["tool"] == "ivanka" and r["metric"] == "execution"]
+        self.assertEqual(len(candidate), 1)
+        self.assertTrue(candidate[0]["launch_deferred"])
+        group = next(g for g in state["nodes"]["P5"]["check"]["pending_groups"]
+                     if g["action"] == "defer_candidate_execution_until_target_selected")
+        self.assertEqual(group["count"], 1)
+        self.assertTrue(group["launch_deferred"])
+        explicit = GRAPH.query(Context(p, frozenset(FACTS),
+                                       candidate_selection={"target_provisional": False}))
+        self.assertIn("P1", explicit["ready"])
+        self.assertFalse(explicit["nodes"]["P1"]["launch_blocked_by"])
+        self.assertFalse(any(g["launch_deferred"]
+                             for g in explicit["nodes"]["P5"]["check"]["pending_groups"]))
+        self.assertEqual(GRAPH.query(context), state)
+
+    def test_provisional_unmeasured_physical_blocks_p0_too(self):
+        arms = good_arms()
+        del arms["ivanka"]
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", arms), row("s", good_arms())))
+        state = GRAPH.query(Context(p, candidate_selection={"target_provisional": True}))
+        self.assertEqual(state["nodes"]["P0"]["launch_blocked_by"], ["CandidateSelection"])
+        self.assertNotIn("P0", state["ready"])
+        self.assertIn("PX", state["ready"])
+        self.assertIn("Infrastructure", state["ready"])
+
+    def test_generalization_audit_is_independent_and_current(self):
+        facts = frozenset(set(FACTS) - {"current_generalization_audit_verified"})
+        before = GRAPH.query(Context(good_panel(), facts))
+        self.assertIn("GeneralizationAudit", before["ready"])
+        self.assertEqual(before["nodes"]["GeneralizationAudit"]["depends_on"], [])
+        self.assertNotIn("GeneralizationAudit", before["nodes"]["Release"]["ancestors"])
+        after = GRAPH.query(Context(good_panel(), frozenset(FACTS)))
+        self.assertIn("GeneralizationAudit", after["completed"])
+        self.assertIn("GeneralizationAudit", GRAPH.query(Context(good_panel(), facts))["ready"])
+
     def test_dag_rejects_cycles_unknown_dependencies_and_duplicates(self):
         yes = lambda _: result(True)
         for nodes in ((Node("a", yes, "", ("a",)),),
                       (Node("a", yes, "", ("missing",)),),
+                      (Node("a", yes, "", work_requires=("missing",)),),
+                      (Node("a", yes, "", work_requires=("b",)),
+                       Node("b", yes, "", ("a",))),
                       (Node("a", yes, ""), Node("a", yes, ""))):
             with self.assertRaises(ValueError):
                 WorkGraph(nodes)

@@ -113,6 +113,9 @@ def profile(version, panel):
             "attempted": sum(r.arms.get("ivanka", {}).get("status") in ("success", "failed")
                              for r in rows),
             "successful": sum(r.success("ivanka") for r in rows),
+            "missing_attempts": len(runs["missing_attempts"]),
+            "candidate_failures": len(runs["candidate_failures"]),
+            "missing_alignment_observations": len(values["missing_candidate_metrics"]),
             "alignment_measured": sum(r.value(metric, "ivanka") is not None for r in rows),
             "candidate_obligations_satisfied": runs["done"] and values["done"],
             "alignment_empirical_pass": evidence["empirical_pass"],
@@ -135,6 +138,8 @@ def profile(version, panel):
     return {"identity": version["identity"], "source": version["source_commit"],
             "display_preferred": version.get("preferred", False), "scopes": scopes,
             "joint_alignment_obligations_satisfied": complete,
+            "additional_first_attempts": sum(s["missing_attempts"] for s in scopes.values()),
+            "failed_comparable_attempts": sum(s["candidate_failures"] for s in scopes.values()),
             "physical_qualified": p0, "synthetic_qualified": p1,
             "observed_empirical_passes": [name for name, report in reports.items()
                                         if report["empirical_pass"]],
@@ -179,11 +184,81 @@ def matched_candidate_comparison(left, right):
     return axes
 
 
+def _bridge_samples(rows, metric, limit=12):
+    """Deterministic quantile panel based on rival difficulty, not pilot wins.
+
+    This is development evidence, not independent validation or qualification.
+    """
+    from fractions import Fraction
+    def key(row):
+        scores = [row.value(metric, a) for a in ROSTER if a != "ivanka"]
+        best = max((v for v in scores if v is not None), default=Fraction(-1))
+        return (best, row.weight if row.weight is not None else Fraction(-1), row.id)
+    ranked = sorted(rows, key=key)
+    n = min(limit, len(ranked))
+    return [ranked[((2 * i + 1) * len(ranked)) // (2 * n)].id for i in range(n)]
+
+
+def bridge_plan(entries, profiles, selected):
+    """Bounded cross-cohort experiments before choosing a full campaign.
+
+    Use at most two broadly measured synthetic challengers and a measured
+    physical anchor. Existing observations are never rerun for this plan.
+    """
+    if selected["joint_alignment_obligations_satisfied"]:
+        return {"needed": False, "experiments": [], "new_attempts": 0}
+    panels = {v["identity"]: p for v, p in entries}
+    physical = [r for r in profiles if r["scopes"]["physical"]["alignment_measured"]]
+    synthetic = [r for r in profiles if r["scopes"]["synthetic"]["alignment_measured"]]
+    if not physical or not synthetic:
+        return {"needed": True, "experiments": [], "new_attempts": 0,
+                "reason": "no cross-cohort evidence anchor; design a bounded matched pilot"}
+    anchor = max(physical, key=lambda r: (
+        r["physical_qualified"], r["scopes"]["physical"]["alignment_measured"],
+        r["identity"] == selected["identity"], r["identity"]))
+    challengers = sorted((r for r in synthetic if r["identity"] != anchor["identity"]),
+                         key=lambda r: (-r["scopes"]["synthetic"]["alignment_measured"], r["identity"]))[:2]
+    if not challengers:
+        return {"needed": True, "experiments": [], "new_attempts": 0,
+                "reason": "no distinct synthetic challenger"}
+    a = panels[anchor["identity"]]
+    physical_ids = _bridge_samples(
+        [r for r in a.select(Physical) if r.value("covered_alignment", "ivanka") is not None
+         and r.weight is not None], "covered_alignment")
+    measured = [{r.id for r in panels[c["identity"]].select(Synthetic)
+                 if r.value("hybrid_alignment", "ivanka") is not None} for c in challengers]
+    common = set.intersection(*measured)
+    synthetic_ids = _bridge_samples(
+        [r for r in a.select(Synthetic) if r.id in common], "hybrid_alignment")
+    experiments = []
+    def add(candidate, ids, scope, metric):
+        rows = {r.id: r for r in panels[candidate["identity"]].select(scope)}
+        first_attempts = [name for name in ids if rows[name].arms.get("ivanka", {}).get("status")
+                          not in ("success", "failed")]
+        failures = [name for name in ids if rows[name].arms.get("ivanka", {}).get("status") == "failed"]
+        missing_values = [name for name in ids if rows[name].success("ivanka")
+                          and rows[name].value(metric, "ivanka") is None]
+        experiments.append({"identity": candidate["identity"], "source": candidate["source"],
+                            "scope": scope.value, "matched_samples": ids,
+                            "first_attempts": first_attempts, "investigate_failures": failures,
+                            "recover_metrics": missing_values})
+    for c in challengers:
+        add(c, physical_ids, Physical, "covered_alignment")
+    add(anchor, synthetic_ids, Synthetic, "hybrid_alignment")
+    return {"needed": True, "kind": "development_bridge_not_holdout",
+            "physical_reference": anchor["identity"],
+            "synthetic_challengers": [c["identity"] for c in challengers],
+            "experiments": experiments,
+            "new_attempts": sum(len(e["first_attempts"]) for e in experiments),
+            "action": "Review and run only bounded missing matched observations before choosing one coherent full campaign. Do not rerun successful arms."}
+
+
 def qualification_selection(report, evidence, *, identity=None, anchor_identity=None):
     """Choose a coherent work target, not the newest presentation pilot.
 
     Full-candidate coverage wins over partial campaigns. Among joint
-    evaluated candidates use ordered measured qualification progress.
+    evaluated candidates use ordered measured qualification progress;
+    ties preserve the verified incumbent or use a stable older-source order.
     When none qualifies for joint comparison, anchor to the verified
     performance checkpoint; otherwise prefer established physical work.
     This is a scheduling choice, not a claim of global Pareto optimality.
@@ -202,9 +277,17 @@ def qualification_selection(report, evidence, *, identity=None, anchor_identity=
             measured = set(r["empirical_qualifications"])
             return (r["physical_qualified"], r["synthetic_qualified"],
                     {"QR0", "QR+"} <= measured, {"QT0", "QT+"} <= measured,
-                    "QMET+" in measured, r["source_epoch"], r["identity"])
+                    "QMET+" in measured)
         if complete:
-            selected, reason = max(complete, key=quality_key), "joint_evaluated_qualification_progress"
+            best = max(map(quality_key, complete))
+            tied = [r for r in complete if quality_key(r) == best]
+            # Do not reward a new commit simply for being newer.
+            selected = min(tied, key=lambda r: (
+                r["identity"] != anchor_identity,
+                r["source_epoch"] <= 0, r["source_epoch"], r["identity"]))
+            reason = "joint_evaluated_qualification_progress"
+            if len(tied) > 1:
+                reason += "_stable_tie_break"
         else:
             anchors = [r for r in profiles if r["identity"] == anchor_identity]
             if anchors:
@@ -215,7 +298,7 @@ def qualification_selection(report, evidence, *, identity=None, anchor_identity=
                     r["scopes"]["physical"]["candidate_obligations_satisfied"],
                     r["scopes"]["physical"]["alignment_measured"],
                     r["scopes"]["synthetic"]["alignment_measured"],
-                    r["source_epoch"], r["identity"]))
+                    -r["source_epoch"], r["identity"]))
                 reason = "physical_evidence_anchor_no_joint_candidate"
     version, panel = next((v, p) for v, p in entries if v["identity"] == selected["identity"])
     # Scope leaders are coverage facts; do not crown a sparse panel a winner.
@@ -226,25 +309,23 @@ def qualification_selection(report, evidence, *, identity=None, anchor_identity=
             "fully_attempted": [r["identity"] for r in profiles
                                 if r["scopes"][scope]["attempted"] == r["scopes"][scope]["expected"]],
         }
-    comparisons = [{"candidate": v["identity"], "reference": version["identity"],
-                    "axes": matched_candidate_comparison(p, panel)}
-                   for v, p in entries if v["identity"] != version["identity"]]
-    # Also compare the two most broadly measured synthetic challengers, even
-    # when the physical checkpoint has no synthetic observations.
-    synthetic = sorted(profiles, key=lambda r: (
-        r["scopes"]["synthetic"]["alignment_measured"], r["identity"]), reverse=True)
-    if len(synthetic) >= 2 and synthetic[1]["scopes"]["synthetic"]["alignment_measured"]:
-        first, second = (r["identity"] for r in synthetic[:2])
-        if version["identity"] not in (first, second):
-            panels = {v["identity"]: p for v, p in entries}
-            comparisons.append({"candidate": first, "reference": second,
-                                "axes": matched_candidate_comparison(panels[first], panels[second])})
+    comparisons = []
+    for i, (left, left_panel) in enumerate(entries):
+        for right, right_panel in entries[i+1:]:
+            axes = matched_candidate_comparison(left_panel, right_panel)
+            comparisons.append({"candidate": left["identity"], "reference": right["identity"],
+                                "axes": axes,
+                                "shared_alignment_samples": (
+                                    axes["physical_alignment"]["pairs"] +
+                                    axes["synthetic_alignment"]["pairs"])})
+    bridge = bridge_plan(entries, profiles, selected)
     return version, panel, {"reason": reason, "selected": selected,
                             "target_provisional": identity is None and not selected["joint_alignment_obligations_satisfied"],
                             "joint_evaluated_candidates": sum(
                                 r["joint_alignment_obligations_satisfied"] for r in profiles),
                             "scope_leaders": scope_leaders,
-                            "candidates": profiles, "matched_comparisons": comparisons}
+                            "candidates": profiles, "matched_comparisons": comparisons,
+                            "bridge_plan": bridge}
 
 
 def _public_metrics(ds):

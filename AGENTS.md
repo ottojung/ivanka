@@ -13,6 +13,11 @@ infrastructure, publication, evidence collection, performance tagging and
 development review. Display-preferred pilots do not replace the qualified
 checkpoint. When CandidateSelection reports a provisional anchor, select
 an exact coherent campaign target before launching full benchmark work.
+P0/P1 launch prerequisites and deferred candidate evidence actions enforce
+this. Review the bounded cross-cohort bridge and remaining first-attempt
+counts; pin the plan and one campaign target through the existing
+coordinator. GeneralizationAudit uses genuinely fresh independent inputs,
+not a subset of the already optimized canonical cohort.
 No historical achievement makes a node permanently done. Numerical
 qualifications pass on available observations, including vacuous passes;
 candidate execution and missing-measurement obligations are separate

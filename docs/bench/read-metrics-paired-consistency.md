@@ -114,8 +114,10 @@ Missing is never zero:
   denominator and classified `ambiguous_pair_bases`; it is never placed.
 * Multiplicity above 8 is the `placements_9_plus` bucket, a documented
   lower bound on that pair's exact count.
-* Occurrence-scan budget exhaustion refuses the evaluation with an explicit
-  error; nothing is truncated or guessed.
+* The scalar occurrence-scan budget is unchanged. When the publication
+  worker encounters that exact refusal, it can attempt the independently
+  bounded exact indexed implementation. If that also exhausts its budget,
+  the affected stage remains unavailable. Nothing is truncated or guessed.
 
 ## Provenance, versioning and configuration
 
@@ -130,7 +132,11 @@ Source binding for publication follows the existing v1 contract: original
 mate hashes, stage source hashes, receipt/seal identity and evaluator
 implementation digest. A separate proof family
 (`ivanka.final-consensus-paired-consistency-proof.v1`) keeps retained v1
-proofs valid and never rewrites them.
+proofs valid and never rewrites them. An exact indexed calculation has
+its own schema, `ivanka.final-consensus-paired-consistency-indexed-proof.v1`,
+with the original scientific implementation map plus the indexed evaluator
+digest. The stage binding, sample, policy, counts and values are unchanged;
+existing scalar proofs retain their original bytes and implementation identity.
 
 ## Bounded resources
 
@@ -138,7 +144,18 @@ The evaluator scans the shared pair sample once, keeps at most 1,000 pairs'
 worth of opaque molecule digests plus bounded occurrence lists, and stores
 one record per pair classification. It reuses the v1 `max_pairs` and
 `max_assembly_bases` budgets and adds an explicit occurrence-scan budget; it
-refuses rather than truncating.
+refuses rather than truncating. The indexed alternative first groups
+requested nonempty exact mate strings by prefixes of at most 16 bases,
+verifies the full string at every candidate occurrence, and retains sorted
+positions per oriented assembly sequence. Binary searches count inward
+placements in the allowed insert interval, with the same multiplicity
+saturation and co-occurrence flags as the scalar evaluator. Prefix work,
+full-string verification, retained positions and pair searches are
+separately charged against explicit bounds (100,000,000 work units and
+1,000,000 retained positions). Repetitive inputs or many distinct prefix
+widths can still refuse explicitly. The scalar evaluator remains the
+default; fallback is permitted only on its occurrence-budget refusal,
+not on invalid input or source errors.
 
 ## Limitations
 
@@ -154,9 +171,10 @@ refuses rather than truncating.
 * Multiplicity above 8 is bucketed, not counted exactly.
 * The bottom-k sample is deterministic but finite; differences between arms
   inherit sampling variance.
-* The occurrence-scan budget bounds assembly length times sampled pairs (about
-  16.7 kb of distinct assembly at 1,000 pairs); larger inputs are refused, not
-  truncated.
+* The scalar occurrence-scan budget bounds assembly length times sampled
+  pairs (about 16.7 kb of distinct assembly at 1,000 pairs). The exact
+  index can recover many such refusals but has independent finite resource
+  bounds; neither calculation truncates the evidence.
 * A pair whose mates occur only on opposite strands pointing outward is
   classified `insert_incompatible` and still counts as mate-concordant; the
   concordance fraction describes co-occurrence, not a valid fragment.
@@ -181,4 +199,7 @@ private cache is append-only, stage-addressed and owner-only; the worker
 recomputes every group twice before writing, and `apply` validates the whole
 proposed projection before mutating any row. Publication remains opt-in.
 An absent proof adds no diagnostic key, and a measured stage with an
-undefined value stays absent rather than zero.
+undefined value stays absent rather than zero. Both independent computations
+must agree, including implementation provenance. A budget refusal in one
+stage does not invalidate an independently verified sibling stage; the
+worker reports that stage's reason separately and caches no partial proof.

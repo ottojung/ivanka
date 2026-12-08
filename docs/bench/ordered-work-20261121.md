@@ -1,4 +1,75 @@
-# Ordered Ivanka qualification and exploratory benchmark programme
+# Ivanka work plan — qualification-driven development
+
+Current proposal, December 8, 2026. The [qualification algebra](../qualifications.md)
+defines objectives; the [benchmark specification](../benchmark-specification.md)
+defines measurement and evidence. This document only orders work. Historical
+plans below are retained for provenance, not current instructions.
+
+## Immediate objective and ordered milestones
+
+The founder's December 8 request for a single coherent integrated P0/P1
+numerical-pass candidate and signed source tag remains the immediate
+milestone under [Intent 021](../intents/021-alignment-ram-qualification.md).
+Do not silently replace it with a stronger new certificate or two images.
+Keep its exact frozen historical gate definitions, including r>=1.
+The December 4 checkpoint remains valid for its exact source; verify
+preservation on the new candidate. No full release claim from this tag.
+
+After that milestone, use the following order (proposed work ordering;
+the qualification definitions do not depend on it):
+
+| Priority | Target | Done means |
+| --- | --- | --- |
+| P0 | Physical numerical baseline, preserve QA+ over Physical and scoped QR0/QR+ | Verified physical pass for the coherent candidate |
+| P1 | Synthetic alignment and scoped RAM; deliver the requested joint P0/P1 tag | Admitted cohort; one coherent candidate satisfies both legacy numerical gates; pursue stronger QA0 and QA+ synthetic |
+| P2 | QA0, QA+, QR0, QR+ across their defined domains | Demonstrated new-spec alignment and RAM numerical passes, including the new 95%-of-worst synthetic floor |
+| P3 | QT0, QT+ | Demonstrated instruction-count numerical passes; wall time remains diagnostic |
+| P4 | QMET+ | Demonstrated broad diagnostic dominance |
+| P5 | Complete[QA0, QA+, QR0, QR+, QT0, QT+, QMET+] | Complete, independently attested evidence and numerical passes; repair missing/failed rivals without rewriting history |
+| Ongoing | QMET! | Improve magnitude on comparable panels while preserving achieved qualifications |
+| PX | Additional ten assemblers and remap | Continuous ordinary guarded measurements and signed publication |
+
+This is ordered acceptance, not serial execution. Keep scientific work,
+metric implementation, admission, diagnostic backfills and operational
+recovery moving concurrently wherever useful. Highest outstanding
+qualification gets priority for candidate optimization; ready P1 work
+gets first claim on the shared worker during the initial milestone.
+Thereafter ready work for the highest outstanding priority gets first
+claim. Never hold the worker idle merely for source/CI readiness; PX
+and remap backfill whenever no higher-priority ready owned execution
+request exists. Let active arms finish naturally. No SAVAGE-specific
+engineering before the evidence-completion phase; ordinary PX continues.
+
+Preserve demonstrated higher-priority qualifications and promote
+independently measured coherent improvements to main promptly.
+Use fast stratified native experiments followed by small frozen-MiCall
+integrated comparisons and formal coherent-version runs; native proxies
+are not formal evidence. Do not optimize individual physical losses
+merely because they exist. Measure progress by real experimental outcomes,
+not PR count. Preserve evidence and publication contracts, never weaken
+guards, and never modify frozen MiCall.
+
+## Migration work
+
+Implement the algebra and versioned evaluator separately from this
+documentation change. Add independent all-real r>=1 proof checks,
+normalization (including ties, reversed preference and missing values),
+floor boundary fixtures, metric direction and scope tests, and
+certificate/completeness reporting. Evaluate the stronger QA0 and new
+resource/diagnostic blocks on authenticated retained evidence first.
+Audit synthetic W>0.9 independently of current admission; report
+violations and seek explicit cohort decisions before replacing cases.
+Validate chosen diagnostic variants on known-truth controls and pin
+their exact versions before using QMET results for qualification.
+Historical absent instruction measurements remain missing; inventory
+coverage and plan any necessary prospective evidence collection explicitly.
+Do not authorize reruns of completed historical arms solely for absent
+metrics, change frozen images, or stall scientific work waiting for new
+evaluator infrastructure. No new-spec pass is claimed by documentation.
+
+## Historical work plan (superseded where inconsistent)
+
+## Ordered Ivanka qualification and exploratory benchmark programme
 
 > **Binding current work order (December 3, 2026 UTC):** P0 remains the first qualification gate, then P1, P2 and P3. Development is concurrent: prioritize unmeasured cases expected to affect strict all-r Psi; progress actual synthetic cohort calibration/witness acquisition; keep PX and infrastructure work moving in parallel. Individual physical score losses are normal, not standalone optimization objectives. Weighted covered alignment governs P0; unweighted covered alignment governs P1. Both retain complete-row RAM checks. Synthetic admission requires one of the 17 assemblers to meet >=95% length and >=50% similarity for every truth. Missing comparator/RAM evidence remains P3 work. Preserve running arms and immutable evidence; no new P1 qualification claim before P0 passes. Historical rules below are superseded where they conflict.
 

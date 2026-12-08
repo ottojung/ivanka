@@ -1,0 +1,143 @@
+# Benchmark specification for Ivanka qualifications
+
+This document defines the private comparison inputs to
+[qualification algebra](qualifications.md). The neutral public benchmark
+continues to report all measured assemblers, metrics, provenance and
+pairwise comparisons without Ivanka-specific acceptance framing.
+Existing detailed measurement contracts are incorporated by reference.
+
+## Cohorts and rosters
+
+- Physical: the existing 198 authentic physical samples.
+- Synthetic: the versioned 464 admitted synthetic samples; preserve parent
+  data and all observations. No generic random-genome substitution.
+- Qualification rivals: IVA, ABySS, Haploflow, MEGAHIT, SPAdes, Velvet.
+  Normalization uses all seven members of this private comparison roster
+  including the exact Ivanka candidate. PX and remap remain public
+  comparators, not extra private rivals or normalization extrema.
+- Synthetic admission: one of the 17 assemblers (original seven and ten
+  PX, excluding remap) must demonstrate >=90% reconstructed length and
+  >=50% identity for every generating truth separately, including truths
+  below 15%. Same witness, same covered alignment per truth, inclusive
+  thresholds, source-attested; see [Intent 021](intents/021-alignment-ram-qualification.md)
+  for the unchanged witness algorithm and [admission](bench/p1-unweighted-admission-20261203.md).
+  No averaging of witnesses, no score proxy for admission.
+
+## Alignment and reliability
+
+Keep covered (conseq.csv) and uncovered (conseq_all.csv) final MAX
+alignment distinct. The neutral public default remains uncovered.
+For private physical alignment use C(S,B), the covered final score, and
+M(S)=max(100, best observed C among the seven). Use W(S)=1-UM(S), where
+UM(S) is the minimum estimated unmapped-to-covered fraction among the
+six original successful rivals. For each rival use
+U=u_raw+(1-u_raw)*D_low/D_total, where u_raw is the raw unmapped read-end
+fraction and D_low is Q15 nucleotide depth below 100 deduplicated by seed
+and query position (maximum across overlapping reports). Zero total
+depth gives U=1. Missing U on an observed successful rival makes W
+unavailable; no valid rival also makes it unavailable. Zero UM is valid.
+W is shared, in [0,1], independent of the Ivanka candidate. Freeze the
+same rival evidence for a comparison. M includes I, as in the original
+weighted alignment definition; use the same M for all tools of a sample.
+
+Extend that same W definition to synthetic samples using integrated
+covered remap evidence. The desired synthetic reliability threshold is
+W(S)>0.9. This is distinct from the existing 90%-length/50%-identity
+admission witness; neither proves the other. Audit and report this new
+reliability requirement separately before changing admission or adopting
+a replacement cohort; do not silently discard cases or manufacture
+weights to satisfy it.
+
+HybridAlignment is unweighted. Physical and single qualifying truth
+synthetic cases use covered final MiCall alignment. Synthetic cases
+with multiple truths of nominal abundance >=15% use
+[exclusive raw assembler alignment](bench/raw-multitruth-alignment-20261205.md):
+distinct reverse-complement-deduplicated contigs assigned to a best
+fitting truth, length-normalized Smith-Waterman, mean over qualifying
+truths including zeros for unreconstructed truths. Retained unstitched
+CSV is the authorized historical fallback with explicit provenance;
+reject known count conflicts. Missing FASTA and usable CSV is unavailable,
+not zero or a final consensus fallback. Both hybrid axes use the same raw
+value for multi-truth inputs. No reruns merely to recover deleted FASTAs.
+
+## Resource metrics
+
+PeakRAM: consistently scoped whole-container sampled process-tree peak
+RSS in bytes, the existing comparable RAM metric; do not substitute
+cgroup charged-memory peak or launcher RSS. RetiredInstructions:
+whole-pipeline userspace retired instructions from the
+[common kernel accounting protocol](bench/kernel-accounting.md), same
+accounting scope, valid full PMU coverage, no extrapolated or partial
+counters. Compare compatible hardware/ISA/accounting versions only.
+Instruction count is computational work, not elapsed time. Wall-clock
+time stays diagnostic; safety timeouts and per-arm resource caps stay
+unchanged (2400 seconds and 4,000,000,000 bytes sampled RSS).
+Offline diagnostics are not included in the timed/counted pipeline.
+
+## Diagnostic metric identities
+
+All six metrics refer to the uncovered final MiCall output, or a
+consistent read-to-output remapping. No covered, raw, or approximate
+fallback for missing uncovered observations. Proposed v1 bindings:
+
+| Quantity | Preference | Definition |
+| --- | --- | --- |
+| ExactCoverage | higher | Full-span exact read coverage breadth >=1 on the longest eligible uncovered final MAX consensus, under [Intent 014](intents/014-exact-read-coverage.md); fraction, not depth or interior coverage |
+| Likelihood | lower | [uncovered_exact_mean_pair_nll](bench/exact-likelihood-publication.md), exact fixed-prior paired marginal, nats per original pair; not seeded or fitted likelihood |
+| Continuity | higher | [v2 longest_supported_segment_nt](bench/read-metrics-continuity-support.md), original-molecule supported junctions, no repeat padding |
+| KmerPrecision | higher | [v2 molecule_kmer_precision](bench/read-metrics-kmer-support.md) |
+| KmerRecall | higher | [v2 molecule_kmer_recall](bench/read-metrics-kmer-support.md) |
+| SoftClipCount | lower | [Intent 013](intents/013-alignment-soft-clipping.md) CIGAR soft-clipped bases per 1000 primary mapped sequenced bases, consistently remapped to the uncovered output; never nuc.csv clip aggregate |
+
+Use the existing deterministic bottom-k sample of up to 1000 original
+pairs for the likelihood and molecule-support metrics, same sampling,
+configuration and input digests across tools. Exact coverage and clipping
+use their specified measurement protocols. These definitions select
+specific variants for review; do not claim already-published metrics of
+different stage/definition implement them. Exact coverage and clipping can
+favor shortened output or reduced mapping: preserve raw numerator,
+denominator, mapping fraction and length; calibrate on known-truth cases,
+retain all individual metrics, and keep alignment qualifications binding.
+Pin implementation/configuration versions; exact ties and numerical
+tolerances must be reproducible, fixed before comparison. No approximate
+likelihood fallback. No new diagnostic evaluation inside Ivanka or
+reference-conditioned selection.
+
+## Evidence and numerical scope
+
+Never fabricate or discard observations. Every measured arm is bound to
+its exact input, source, binary/image, output and metric revision.
+Preserve historical evidence, failures, prior retries and missingness.
+Missing candidate attempt is unresolved; candidate failure with any
+successful rival is a numerical failure for the affected qualification.
+Genuinely all-failed cases remain incomplete, not victories. A failed
+rival never supplies a zero score or a resource win.
+
+- QA0: evaluate against all observed successful original rivals on a
+  sample; missing/unavailable comparison scores remain explicit.
+- QA+: evaluate all comparable paired observations per rival and cohort.
+- QR0/QR+: use complete comparable seven-tool RAM rows, as before.
+- QT0/QT+: use complete comparable seven-tool instruction rows, with
+  compatible valid counter provenance. Do not silently use wall time.
+- QMET+/QMET!: a complete six-metric vector for every roster member,
+  shared W, and comparable normalized ranges are necessary for a sample.
+  No renormalization over a convenient subset or averaging fewer than
+  six metrics. Use a common eligible panel for the objective; missing
+  rows are incomplete, not a zero or a tie.
+
+Numerical passes can be reported on observed admissible subsets with
+explicit counts; no observations or unresolved proof cannot pass.
+Complete requires every required observation for that block and scope,
+including candidate and rival success, consistent evidence and a
+resolved proof. Missing measurements cannot establish full release
+qualification. Compare QMET! values only on an identical panel, roster
+and specification; disclose changing ranges when candidates differ.
+
+Keep frozen MiCall, reference blindness, original-pair evidence, source
+quality, independent signed publication, privacy, resource guards and all
+other compatible intents binding. No free-space admission threshold
+(Intent 018). Retain old certificates and use offline derivation from
+authenticated artifacts wherever possible; the historical prohibition on
+rerunning solely to fill absent resource fields remains unless explicitly
+authorized. New objectives do not authorize changing MiCall or original
+competitor images.

@@ -1,5 +1,8 @@
 # Ivanka's cumulative, binding intents
 
+> Current objective definitions: [qualification algebra](../qualifications.md) and [benchmark specification](../benchmark-specification.md); ordering: [work plan](../bench/ordered-work-20261121.md). Intent 021 remains the legacy P0/P1 tag definition, not the full new catalogue. Older priority and gate descriptions below are historical where inconsistent.
+
+
 **These requirements are conjunctive except where a later founder decision explicitly supersedes an earlier requirement.** Intent 018 supersedes all earlier free-space admission thresholds. Intent 021 supersedes comparative runtime, IVA-only P0 and P0–P2 completeness blockers.
 A release or benchmark result is not a valid completion claim unless it
 meets every applicable architectural, scientific, and numerical requirement.

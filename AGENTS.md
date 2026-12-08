@@ -1,5 +1,22 @@
 # Ivanka contributor and agent orientation
 
+## Qualification algebra and work planning (December 8, 2026)
+
+Read [qualification algebra](docs/qualifications.md),
+[benchmark specification](docs/benchmark-specification.md), and the current
+[work plan](docs/bench/ordered-work-20261121.md). The algebra defines
+objectives; the work plan defines their priority. These supersede conflicting
+older objective/scheduling prose below after adoption. Preserve all
+historical gate evidence and the immediate requested coherent P0/P1 numerical
+milestone and tag under Intent 021. New-spec evaluator implementation and
+certificates are separate migration work; no new pass may be claimed before
+independent evaluation. Retired instructions (not wall-clock runtime) are
+the new computational-work objective. Missing evidence recovery is deferred
+to the new evidence-completion phase; historical P3 references mean that
+phase, not the new instruction priority. MiCall freeze, reference blindness,
+source integrity and neutral publication remain binding.
+
+
 ## Non-negotiable: MiCall is frozen
 
 **Do not fix or modify MiCall, no matter which defect, performance issue,

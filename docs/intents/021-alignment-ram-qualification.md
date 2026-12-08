@@ -1,5 +1,17 @@
 # Intent 021: Alignment and peak RAM qualification
 
+> **Qualification algebra transition (December 8, 2026):** the new
+> [qualification catalogue](../qualifications.md) and
+> [benchmark specification](../benchmark-specification.md) define future
+> qualifications; the [current work plan](../bench/ordered-work-20261121.md)
+> orders them. This intent preserves the exact legacy gate for the founder's
+> requested coherent P0/P1 tag and historical evidence. New QA0 adds the
+> 95%-of-worst floor; new QT blocks use retired instructions, not elapsed
+> time. New-spec claims require a versioned evaluator and evidence.
+> Historical P3 completeness references refer to the new evidence-completion
+> phase. Unchanged admission and measurement definitions remain applicable.
+
+
 **Binding founder decision, 2026-11-30; RAM completeness clarified 2026-12-01 UTC. Supersedes the comparative runtime,
 IVA-only milestone, and completeness-as-a-P0/P1/P2-blocker requirements in
 005, 006 and older workplans.** MiCall and historical results remain frozen.

@@ -11,6 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from benchmarks import read_metrics_paired_consistency as evaluator
+from benchmarks import read_metrics_paired_index as indexed
 from benchmarks.read_metrics_oracle import Config
 
 from . import read_metrics_archive_publication as archive
@@ -22,10 +23,13 @@ KEY = "paired_consistency_evidence"
 STAGES = ("covered", "uncovered")
 METRICS = frozenset(stage + "_" + metric for stage in STAGES for metric in evaluator.VALUES)
 SCHEMA = "ivanka.final-consensus-paired-consistency-proof.v1"
+INDEX_SCHEMA = "ivanka.final-consensus-paired-consistency-indexed-proof.v1"
 POLICY = evaluator.POLICY
 SCIENCE = {**old_policy.SCIENCE,
            "benchmarks.read_metrics_paired_consistency":
            "1f92e79ea35a32d05e7698d67adbb189b32080576fdda54b02bbf8b7bb23a2e2"}
+INDEX_SCIENCE = {**SCIENCE, "benchmarks.read_metrics_paired_index":
+                 "f71d0e269e733aef81a4a4130e2b1d811c556e7f873c65155b00d3d31132dba9"}
 
 
 def require(condition, message):
@@ -39,10 +43,10 @@ def digest(obj):
 
 def verify_implementation():
     from benchmarks import read_metrics_oracle, snv_q15_fastq, uncovered_consensus
-    modules = (evaluator, read_metrics_oracle, snv_q15_fastq, uncovered_consensus)
+    modules = (evaluator, indexed, read_metrics_oracle, snv_q15_fastq, uncovered_consensus)
     actual = {m.__name__: hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
               for m in modules}
-    require(actual == SCIENCE, "paired support science differs from versioned policy")
+    require(actual == INDEX_SCIENCE, "paired support science differs from versioned policy")
 
 
 def stage_binding(base, stage):
@@ -70,9 +74,10 @@ def validate(proof, base, stage):
     binding = stage_binding(base, stage)
     require(set(proof) == {"schema", "policy", "binding_sha256", "implementation",
                            "pairs", "status", "counts", "values"}
-            and proof["schema"] == SCHEMA and proof["policy"] == POLICY
+            and proof["schema"] in (SCHEMA, INDEX_SCHEMA) and proof["policy"] == POLICY
             and proof["binding_sha256"] == digest(binding)
-            and proof["implementation"] == SCIENCE
+            and proof["implementation"] == (SCIENCE if proof["schema"] == SCHEMA
+                                            else INDEX_SCIENCE)
             and type(proof["pairs"]) is int
             and proof["pairs"] == binding["sampling"]["sampled_pairs"],
             "paired support proof differs from source or policy")
@@ -90,14 +95,15 @@ def validate(proof, base, stage):
     return values
 
 
-def make_proof(base, stage, result):
+def make_proof(base, stage, result, *, indexed_calculation=False):
     evaluator.validate(result)
     require(result["config"] == asdict(Config()) and result["policy"] == POLICY
             and result["qualification_claim"] is False,
             "unexpected paired calculation")
-    proof = {"schema": SCHEMA, "policy": POLICY,
+    require(type(indexed_calculation) is bool, "invalid paired calculation identity")
+    proof = {"schema": INDEX_SCHEMA if indexed_calculation else SCHEMA, "policy": POLICY,
              "binding_sha256": digest(stage_binding(base, stage)),
-             "implementation": SCIENCE, "pairs": result["counts"]["pairs"],
+             "implementation": INDEX_SCIENCE if indexed_calculation else SCIENCE, "pairs": result["counts"]["pairs"],
              "status": result["status"], "counts": result["counts"],
              "values": result["values"]}
     validate(proof, base, stage)

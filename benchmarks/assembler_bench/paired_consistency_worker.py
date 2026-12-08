@@ -91,8 +91,23 @@ def measure_once(source_reader, group):
             # canonicalizes reverse complements and collapses exact duplicates.
             key = tuple(sorted(seqs))
             if key not in memo:
-                memo[key] = evaluator.evaluate(key, pairs, CFG)
-            result[stage] = paired.make_proof(job["base"], stage, memo[key])
+                try:
+                    memo[key] = (evaluator.evaluate(key, pairs, CFG), False)
+                except ValueError as exc:
+                    if str(exc) != "paired consistency occurrence budget exceeded":
+                        raise
+                    try:
+                        memo[key] = (paired.indexed.evaluate(key, pairs, CFG), True)
+                    except paired.indexed.BudgetExceeded as limit:
+                        # A missing stage stays missing, never a zero or a
+                        # partially calculated value. Sibling stages may finish.
+                        memo[key] = (str(limit), None)
+            calculation, used_index = memo[key]
+            if used_index is None:
+                result[stage] = {"unavailable": calculation}
+            else:
+                result[stage] = paired.make_proof(job["base"], stage, calculation,
+                                                  indexed_calculation=used_index)
         proofs.append(result)
     paired.require(pins == {m: core.sha(path)
                                 for m, path in zip(("R1", "R2"), paths, strict=True)}
@@ -110,7 +125,8 @@ def measure_group(source_reader, store, group):
                        "independent paired recomputation differs")
     for job, proofs in zip(group, second, strict=True):
         for stage, proof in proofs.items():
-            store.put(job["base"], stage, proof)
+            if "unavailable" not in proof:
+                store.put(job["base"], stage, proof)
     return second
 
 
@@ -121,6 +137,16 @@ def initialize(options, px_root, sibling_path, sibling_pin, versions_dir, cache_
     global STATE
     STATE = (Sources(options, px_root, sibling_path, sibling_pin, versions_dir),
              paired.Cache(cache_root))
+
+
+def outcome(job, proof):
+    refused = {stage: row["unavailable"] for stage, row in proof.items()
+               if "unavailable" in row}
+    measured = {stage: row for stage, row in proof.items() if stage not in refused}
+    return {"source": job["base"]["source"],
+            "status": "partial" if refused and measured else
+                      "budget_exceeded" if refused else "verified",
+            "stages": measured, **({"refused_stages": refused} if refused else {})}
 
 
 def process(group):
@@ -148,11 +174,9 @@ def process(group):
                 result.append({"source": job["base"]["source"], "status": "unavailable",
                                "reason": type(exc).__name__})
             else:
-                result.append({"source": job["base"]["source"], "status": "verified",
-                               "stages": proof})
+                result.append(outcome(job, proof))
         return result
-    return result + [{"source": j["base"]["source"], "status": "verified", "stages": p}
-                     for j, p in zip(usable, proofs, strict=True)]
+    return result + [outcome(j, p) for j, p in zip(usable, proofs, strict=True)]
 
 
 def select_groups(groups, *, limit, shard_count=1, shard_index=0):

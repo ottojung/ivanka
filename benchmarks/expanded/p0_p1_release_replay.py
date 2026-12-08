@@ -37,6 +37,7 @@ BATCH_KEYS = {"path", "prepared_manifest_sha256", "results_sha256",
 P1_KEYS = {"selection", "inventory", "original_registry", "readback_spec",
            "plans"}
 PIN_KEYS = {"path", "sha256"}
+RESOURCE_KEYS = {"path", "receipt_count", "manifest_sha256"}
 BATCH_FILES = (("prepared_manifest.json", "prepared_manifest_sha256"),
                ("results.jsonl", "results_sha256"),
                ("summary.json", "summary_sha256"))
@@ -57,10 +58,20 @@ def exact_keys(value, expected, label):
             f"{label} schema differs")
 
 
+def canonical_path(path, label, *, directory=False):
+    """Reject relative, unresolved, symlinked or wrongly typed input paths."""
+    target = Path(path)
+    kind = target.is_dir() if directory else target.is_file()
+    require(target.is_absolute() and target == target.resolve()
+            and not target.is_symlink() and kind,
+            f"{label} is not a canonical absolute path")
+    return target
+
+
 def pinned_file(item, label):
     exact_keys(item, PIN_KEYS, label)
-    path = Path(item["path"])
-    require(path.is_absolute() and str(path) == item["path"]
+    path = canonical_path(item["path"], label)
+    require(str(path) == item["path"]
             and HEX64.fullmatch(str(item["sha256"])) is not None,
             f"{label} pin is malformed")
     verify_pin(path, item["sha256"], label)
@@ -68,16 +79,13 @@ def pinned_file(item, label):
 
 
 def verify_pin(path, pin, label):
-    path = Path(path)
-    require(not path.is_symlink() and path.is_file(), f"{label} missing or symlink")
+    path = canonical_path(path, label)
     require(sha256(path) == pin, f"{label} pin mismatch")
 
 
 def load_spec(path, pin):
     require(HEX64.fullmatch(str(pin)) is not None, "replay spec SHA pin required")
-    target = Path(path)
-    require(not target.is_symlink() and target.is_file(),
-            "replay spec missing or symlink")
+    target = canonical_path(path, "replay spec")
     require(sha256(target) == pin, "replay spec pin mismatch")
     doc = json.loads(target.read_text())
     exact_keys(doc, SPEC_KEYS, "replay spec")
@@ -100,6 +108,32 @@ def verify_source(repository, commit, verifier=None):
     require(accepted is True, "signed source identity not verified")
 
 
+def checked_resource_identity(identity, label):
+    """Require the exact identity emitted by resource_peak.snapshot()."""
+    exact_keys(identity, RESOURCE_KEYS, label)
+    path = Path(str(identity["path"]))
+    require(path.is_absolute() and str(path) == identity["path"]
+            and path == path.resolve()
+            and HEX64.fullmatch(str(identity["manifest_sha256"])) is not None
+            and type(identity["receipt_count"]) is int
+            and identity["receipt_count"] >= 0,
+            f"{label} is malformed")
+    require(path == Path(p0.DEFAULT_RESOURCES),
+            f"{label} is not the canonical resource directory")
+    return identity
+
+
+def observe_resources():
+    """Independently snapshot the one frozen RAM directory both phases use."""
+    from assembler_bench.resource_peak import snapshot
+    canonical = Path(p0.DEFAULT_RESOURCES)
+    require(canonical == Path(p1.readback.original.DEFAULT_RESOURCES)
+            and canonical.is_absolute() and canonical == canonical.resolve(),
+            "P0 and P1 do not share one canonical resource directory")
+    records, identity = snapshot(canonical)
+    return records, checked_resource_identity(identity, "canonical resource snapshot")
+
+
 def verify_candidate(candidate, verifier=None):
     exact_keys(candidate, CANDIDATE_KEYS, "replay candidate")
     commit, image = candidate["source_commit"], candidate["image"]
@@ -111,7 +145,8 @@ def verify_candidate(candidate, verifier=None):
         candidate["portable_postbuild_receipt"], "portable postbuild receipt")
     receipt = runner.verify_portable_postbuild_receipt(
         receipt_path, expected_sha=receipt_pin, source_commit=commit)
-    require(receipt.get("source_commit") == commit
+    require(receipt.get("receipt_sha256") == receipt_pin
+            and receipt.get("source_commit") == commit
             and receipt.get("image") == image
             and receipt.get("image_identity_verified") is True
             and receipt.get("build_executed") is True,
@@ -132,9 +167,8 @@ def batch_pins(doc):
     paths, pins = [], {}
     for item in batches:
         exact_keys(item, BATCH_KEYS, "P0 replay batch")
-        batch = Path(item["path"])
-        require(batch.is_absolute() and batch not in paths,
-                "P0 replay batch path is not canonical or is duplicated")
+        batch = canonical_path(item["path"], "P0 replay batch", directory=True)
+        require(batch not in paths, "P0 replay batch path is duplicated")
         paths.append(batch)
         for name, key in BATCH_FILES:
             pins[batch / name] = item[key]
@@ -149,8 +183,13 @@ def p1_pins(doc):
         named[name] = pinned_file(doc[name], f"P1 {name}")
     require(isinstance(doc["plans"], list), "P1 replay plans must be a list")
     plans = [pinned_file(item, "P1 replacement plan") for item in doc["plans"]]
-    pins = {path: pin for path, pin in named.values()}
-    pins.update(plans)
+    pins = {}
+    for path, pin in [*named.values(), *plans]:
+        require(path not in pins, "P1 replay path is duplicated")
+        pins[path] = pin
+    plan_pins = [pin for _, pin in plans]
+    require(len(plan_pins) == len(set(plan_pins)),
+            "P1 replacement plan pin is duplicated")
     return named, plans, pins
 
 
@@ -171,7 +210,7 @@ def check_snapshot(pins, before, label):
     require(snapshot(pins) == before, f"{label} drifted during replay")
 
 
-def p0_result(report, commit, image):
+def p0_result(report, commit, image, resources):
     require(report.get("schema") == p0.SCHEMA
             and report.get("candidate") == {"source_commit": commit,
                                             "image": image},
@@ -183,6 +222,9 @@ def p0_result(report, commit, image):
             and report.get("baseline_sha256") == p0.BASELINE_PIN
             and report.get("weight_registry_sha256") == p0.WEIGHTS_PIN,
             "P0 replay input identity differs")
+    require(checked_resource_identity(
+        report.get("resource_snapshot"), "P0 resource snapshot") == resources,
+        "P0 resource snapshot differs from independently observed canonical RAM")
     seals = report.get("terminal_seals") or {}
     require(len(seals) == PHYSICAL_CASES
             and set(seals) == {f"R{i:03d}" for i in range(1, PHYSICAL_CASES + 1)},
@@ -213,7 +255,7 @@ def p0_result(report, commit, image):
             }}
 
 
-def p1_result(report, commit, image):
+def p1_result(report, commit, image, resources):
     require(report.get("schema") == p1.SCHEMA
             and (report.get("candidate") or {}).get("source") == commit
             and (report.get("candidate") or {}).get("image") == image,
@@ -222,6 +264,10 @@ def p1_result(report, commit, image):
             and report.get("qualification_claim") is False
             and report.get("cohort_adopted") is False,
             "P1 reader claimed release authority or adoption")
+    require(checked_resource_identity(
+        report.get("original_ram_evidence"),
+        "P1 original RAM evidence") == resources,
+        "P1 original RAM evidence differs from independently observed canonical RAM")
     counts = report.get("inventory_counts") or {}
     require(counts.get("total") == SYNTHETIC_CASES
             and counts.get("outstanding") == 0
@@ -253,7 +299,7 @@ def p1_result(report, commit, image):
     return {
         "report": report, "report_sha256": digest_json(report),
         "numerical_pass": actual, "errors": list(numerical.get("errors", [])),
-        "original_ram_evidence": report.get("original_ram_evidence"),
+        "original_ram_evidence": resources,
         "p3_missingness": {
             "deferred_count": completeness.get("p3_deferred_count"),
             "deferred_counts": completeness.get("p3_deferred_counts"),
@@ -278,11 +324,15 @@ def evaluate(spec_path, spec_pin, *, source_verifier=None):
             and readback.get("candidate_source") == commit
             and readback.get("candidate_image") == image,
             "P1 readback spec does not select the replay candidate")
+    require(readback.get("inventory_path") == str(named["inventory"][0])
+            and readback.get("inventory_sha256") == named["inventory"][1],
+            "P1 readback spec does not use the pinned inventory")
     p0_before = snapshot(p0_pins)
     p1_before = snapshot(p1_pin_map)
     receipt_pins = {candidate["portable_postbuild_receipt"]["path"]:
                     candidate["portable_postbuild_receipt"]["sha256"]}
     receipt_before = snapshot(receipt_pins)
+    resource_records, resource_evidence = observe_resources()
     p0_report = p0.evaluate(batches, image, commit)
     p1_report = p1.evaluate(
         named["selection"][0], named["selection"][1],
@@ -290,11 +340,16 @@ def evaluate(spec_path, spec_pin, *, source_verifier=None):
         named["original_registry"][0],
         named["readback_spec"][0], named["readback_spec"][1],
         {pin: path for path, pin in plans})
+    late_records, late_evidence = observe_resources()
+    require(late_evidence == resource_evidence
+            and late_records == resource_records,
+            "canonical resource snapshot drifted during replay")
     check_snapshot(p0_pins, p0_before, "P0 replay input")
     check_snapshot(p1_pin_map, p1_before, "P1 replay input")
     check_snapshot(receipt_pins, receipt_before,
                    "portable postbuild receipt")
-    p0_out, p1_out = p0_result(p0_report, commit, image), p1_result(p1_report, commit, image)
+    p0_out = p0_result(p0_report, commit, image, resource_evidence)
+    p1_out = p1_result(p1_report, commit, image, resource_evidence)
     return {
         "schema": REPORT_SCHEMA,
         "candidate": {"source_commit": commit, "image": image},

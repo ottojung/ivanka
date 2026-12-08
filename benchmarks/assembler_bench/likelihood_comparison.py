@@ -46,9 +46,9 @@ def sign(x):
     return 1 if x>TOLERANCE else -1 if x< -TOLERANCE else 0
 
 
-def advantage(a,b,key):
+def advantage(a,b,key,*,higher=("alignment",)):
     """Positive always means the first assembler has the better score."""
-    return a[key]-b[key] if key=="alignment" else b[key]-a[key]
+    return a[key]-b[key] if key in higher else b[key]-a[key]
 
 
 def same_sample(a,b):
@@ -113,7 +113,7 @@ def stages(report):
     return result
 
 
-def compare_orders(cases,left,right):
+def compare_orders(cases,left,right,*,higher=("alignment",)):
     counts=dict.fromkeys(OUTCOMES,0)
     eligible_cases=set()
     comparable_cases=set()
@@ -127,7 +127,7 @@ def compare_orders(cases,left,right):
                 outcome="incompatible_input"
             else:
                 comparable_cases.add(alias)
-                sa,sb=sign(advantage(a,b,left)),sign(advantage(a,b,right))
+                sa,sb=sign(advantage(a,b,left,higher=higher)),sign(advantage(a,b,right,higher=higher))
                 if sa==sb==0:
                     outcome="both_tied"
                 elif sa==0:

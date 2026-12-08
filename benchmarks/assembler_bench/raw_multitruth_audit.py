@@ -14,6 +14,7 @@ from benchmarks import raw_multitruth_alignment as raw
 from benchmarks.weighted_alignment import ROSTER
 from . import branch_data, mixture_canonical as canonical, raw_publication as publication
 from . import likelihood_comparison as lc
+from . import version_publication as version_registry
 from .version_publication import digest, encode
 
 SCHEMA = "ivanka.raw-multitruth-family-audit.v1"
@@ -170,12 +171,14 @@ def compare_versions(a, b, source_rows):
                          for f in sorted(raw.FAMILIES)}}
 
 
-def versions(evidence, registry, source_rows, view, base_by_alias):
-    result, observations = {}, {}
-    for v in evidence.get("image_versions", []):
-        if v["tool"] != "ivanka":
-            continue
-        key = "ivanka--" + v["identity"]
+def observe_versions(evidence, registry, source_rows, view, base_by_alias):
+    """Share exact original-input observations with case-level diagnostics."""
+    selected = [v for v in evidence.get("image_versions", []) if v["tool"] == "ivanka"]
+    identities = [v["identity"] for v in selected]
+    publication.require(len(identities) == len(set(identities)), "duplicate version identity")
+    for v in selected:
+        identity = v["identity"]
+        key = "ivanka--" + identity
         # The canonical catalog may coalesce a legacy image. Do not silently
         # associate that coalesced receipt with a new version identity.
         if key not in view["tools"]:
@@ -192,8 +195,9 @@ def versions(evidence, registry, source_rows, view, base_by_alias):
             publication.require(alias not in cases, "duplicate original version case")
             cases[alias] = c
         if not cases and not excluded:
+            publication.require(all(view["rows"][alias]["values"].get(key) is None
+                                    for alias in source_rows), "unbound version raw value")
             continue
-        groups = {f: [] for f in sorted(raw.FAMILIES)}
         unverified = 0
         observed = {}
         for alias, row in source_rows.items():
@@ -202,12 +206,22 @@ def versions(evidence, registry, source_rows, view, base_by_alias):
                             base["ivanka"])
             observed[alias] = a
             unverified += bool(a.get("original_input_unverified"))
-            groups[row["family"]].append({**base, "ivanka": a, "historical_base": base["ivanka"]})
+        yield v, observed, excluded, unverified
+
+
+def versions(evidence, registry, source_rows, view, base_by_alias):
+    result, observations = {}, {}
+    for v, observed, excluded, unverified in observe_versions(
+            evidence, registry, source_rows, view, base_by_alias):
+        groups = {f: [] for f in sorted(raw.FAMILIES)}
+        for alias, row in source_rows.items():
+            base = base_by_alias[alias]
+            groups[row["family"]].append({**base, "ivanka": observed[alias],
+                                         "historical_base": base["ivanka"]})
         def summarize_group(rows):
             return {"cases": len(rows), "ivanka": tool_summary([r["ivanka"] for r in rows]),
                     "vs_historical_base": compare(rows, "historical_base"),
                     "vs_original_rivals": {t: compare(rows, t) for t in ROSTER if t != "ivanka"}}
-        publication.require(v["identity"] not in result, "duplicate version identity")
         observations[v["identity"]] = observed
         result[v["identity"]] = {
             "kind": v["kind"], "source_commit": v.get("source_commit"),
@@ -226,7 +240,8 @@ def versions(evidence, registry, source_rows, view, base_by_alias):
     return result, pairs
 
 
-def summarize(report, evidence):
+def original_context(report, evidence):
+    """Validate one original cohort and its bound raw evidence."""
     registry = evidence["raw_alignment"]
     publication.validate(registry)
     candidates = [r for r in report["runs"] if r["cohort"] == "synthetic"
@@ -259,6 +274,12 @@ def summarize(report, evidence):
         base_by_alias[row["alias"]] = arms
     publication.require(all(len(rows) == 16 for rows in families.values()),
                         "multi-truth family roster differs")
+    version_registry.validate(evidence.get("image_versions", []))
+    return registry, view, tools, families, source_rows, base_by_alias
+
+
+def summarize(report, evidence):
+    registry, view, tools, families, source_rows, base_by_alias = original_context(report, evidence)
     version_summaries, pairs = versions(evidence, registry, source_rows, view, base_by_alias)
     return {"schema": SCHEMA, "qualification_claim": False,
             "scope": "original 112 synthetic two-scoring-truth base receipt arms and separately bound versions; excludes remap and input variants",

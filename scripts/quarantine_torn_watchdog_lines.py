@@ -7,14 +7,17 @@ This tool lets a coordinator split already-torn lines offline:
 
 - takes an exclusive flock on the journal (serializes with live appenders;
   does NOT pause supervisors or arms),
-- backs up the journal before touching it,
+- revalidates that the locked inode is still the one at the journal path,
+- backs up the locked journal before touching it,
 - splits each unparseable line at its second ``{"action"`` boundary,
 - keeps a line only when the suffix parses as canonical schema JSON,
 - quarantines the truncated prefix bytes (never re-admitted as evidence),
 - atomically replaces the journal and fsyncs the directory.
 
 Refuses to write anything when any torn line is not exactly one truncated
-prefix plus one canonical suffix. Dry-run by default; pass ``--apply`` to
+prefix plus one canonical suffix, or when the journal was replaced while
+this process waited for the lock: the snapshot would be stale and writing it
+back would discard newer evidence. Dry-run by default; pass ``--apply`` to
 replace the journal. Never broadens automatic read-path recovery.
 """
 import argparse
@@ -70,6 +73,28 @@ def split_torn_line(line, schema):
     return prefix, suffix, obj
 
 
+def _locked_identity(fd):
+    info = os.fstat(fd)
+    return info.st_dev, info.st_ino
+
+
+def _require_path_identity(fd, journal):
+    """Fail closed unless the locked inode is still the one at ``journal``.
+
+    Every writer that replaces the journal holds this inode's flock, so the
+    path cannot change while the lock is held. A mismatch means another
+    process replaced the journal while this one waited: the read snapshot is
+    stale and must never be written back over newer evidence.
+    """
+    try:
+        current = os.stat(journal, follow_symlinks=False)
+    except FileNotFoundError:
+        current = None
+    if current is None or _locked_identity(fd) != (current.st_dev, current.st_ino):
+        raise RuntimeError(
+            f"journal was replaced while waiting for its lock: {journal}")
+
+
 def quarantine(root, *, backup_dir, apply):
     """Inspect (and optionally repair) the watchdog journal. Returns report."""
     journal = watchdog.evidence_path(root)
@@ -78,6 +103,7 @@ def quarantine(root, *, backup_dir, apply):
     fd = os.open(journal, os.O_RDWR | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        _require_path_identity(fd, journal)
         with os.fdopen(os.dup(fd), "r") as stream:
             lines = stream.read().splitlines()
         kept, torn = [], []
@@ -107,12 +133,15 @@ def quarantine(root, *, backup_dir, apply):
         backup_dir = Path(backup_dir) / f"watchdog-journal-{stamp}.bak"
         backup_dir.parent.mkdir(parents=True, exist_ok=True)
         with open(backup_dir, "xb") as backup:
-            with open(journal, "rb") as original:
-                while True:
-                    chunk = original.read(1 << 20)
-                    if not chunk:
-                        break
-                    backup.write(chunk)
+            # Copy the exact inode held under the lock; reopening the path
+            # could capture a different file than the one being replaced.
+            offset = 0
+            while True:
+                chunk = os.pread(fd, 1 << 20, offset)
+                if not chunk:
+                    break
+                backup.write(chunk)
+                offset += len(chunk)
             backup.flush()
             os.fsync(backup.fileno())
         report["backup"] = str(backup_dir)
@@ -121,6 +150,7 @@ def quarantine(root, *, backup_dir, apply):
             out.write(("\n".join(kept) + "\n").encode())
             out.flush()
             os.fsync(out.fileno())
+        _require_path_identity(fd, journal)
         os.replace(tmp, journal)
         dir_fd = os.open(str(journal.parent), os.O_RDONLY | os.O_DIRECTORY)
         try:

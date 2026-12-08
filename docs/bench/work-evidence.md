@@ -134,3 +134,29 @@ producers and release-result checks are implemented. Manual panels and
 facts remain useful for provisional calculations; live mode uses shared
 records for consistency. The graph stores no completion state and does
 not itself establish a release certificate.
+
+### Reusing exact-coverage measurements without an assembly rerun
+
+`benchmarks.work_exact_coverage` is a read-only recovery utility for the
+six original frozen rivals. It validates the signed snapshot's archived
+arm proof and existing exact-coverage profile, independently rebinds the
+original read pair and covered/uncovered tables before and after inspection,
+and compares the actual measured covered sequence with the first-longest
+eligible uncovered whole-seed MAX sequence. Regional rows and unknown
+seeds cannot change the uncovered target selection.
+
+When the sequences are exactly identical, the existing full-span
+zero-position count and length yield the exact uncovered breadth
+`(length-zero_count)/length`. A different sequence, missing or inconsistent
+source, or empty eligible output does not produce a metric. There is no
+fallback to covered measurements for changed outputs. The output includes
+both the original coverage table and uncovered source pins and a list of
+ordinary proposed work-evidence records; it does not modify the shared
+campaign, benchmark history or evidence bundle. The selected candidate is
+a binding for the proposal only; no candidate metric is borrowed from a
+different image.
+
+A bounded actual-source pilot on signed snapshot c038b1d5 recovered
+24 of 57 rival arms by exact sequence equality and refused the other 33
+because their uncovered selected sequence differed. This is an artifact
+reuse result, not a qualification pass or a new assembly attempt.

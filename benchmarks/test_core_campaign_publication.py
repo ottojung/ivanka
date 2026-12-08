@@ -208,6 +208,147 @@ class CoreCampaignTests(unittest.TestCase):
             self.assertEqual(published[0]["evidence_sha256"],
                              v.digest(v.encode(arm)))
 
+    def test_physical_uncovered_rescore_matches_sealed_outputs(self):
+        from benchmarks import uncovered_scoring
+        from benchmarks.expanded import p0_physical_evidence as physical
+        for recorded in (True, False):
+            with self.subTest(recorded=recorded), tempfile.TemporaryDirectory() as tmp:
+                pinned_data(self, tmp)
+                registry = Path(tmp) / "registry"
+                registry.mkdir()
+                seed_measured_image(registry)
+                root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+                batch = root / "physical-canary-R001" / "result"
+                (batch / "physical-canary-R001").mkdir(parents=True)
+                (batch / "summary.json").write_text("{}")
+                fingerprint = "c" * 64
+                hashes = {"reads/R1.fastq.gz": "1" * 64,
+                          "reads/R2.fastq.gz": "2" * 64}
+                rescore = {"covered": {"score": 2.5, "output_sha256": "a" * 64},
+                           "uncovered": {"score": 1.5, "output_sha256": "b" * 64},
+                           "low_coverage": {}}
+                arm = {"status": "success", "score": 2.5,
+                       "output_sha256": {"conseq.csv": "a" * 64}}
+                if recorded:
+                    arm["uncovered_alignment"] = rescore
+                    arm["output_sha256"]["conseq_all.csv"] = "b" * 64
+                row = {"case_id": "physical-canary-R001", "case_hashes": hashes,
+                       "result": arm}
+                stem = v.register_core_campaign(root, registry=registry)
+                req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+                doc = json.loads((root / "version-source.json").read_bytes())
+                with patch.object(p0rb, "canonical_inputs",
+                                  return_value=({"R001": {"input_sha256": fingerprint}},
+                                                {"R001": hashes}, None)), \
+                        patch.object(physical, "read_rows", return_value=[row]), \
+                        patch.object(physical, "batch_rows",
+                                     return_value=iter([("R001", fingerprint, arm)])), \
+                        patch.object(p0rb, "verify_seal", return_value="e" * 64), \
+                        patch.object(uncovered_scoring, "physical_panel",
+                                     return_value="panel") as panel, \
+                        patch.object(uncovered_scoring, "evaluate",
+                                     return_value=rescore) as evaluate:
+                    versions = v.core_campaign_versions(req, doc)
+                published = versions[0]["cases"][0]
+                self.assertEqual(published["covered_score"], 2.5)
+                if recorded:
+                    panel.assert_called_once()
+                    evaluate.assert_called_once_with(batch / "physical-canary-R001",
+                                                     panel="panel")
+                    self.assertEqual(published["uncovered_score"], 1.5)
+                else:
+                    panel.assert_not_called()
+                    evaluate.assert_not_called()
+                    self.assertIsNone(published["uncovered_score"])
+
+    def test_physical_uncovered_mismatch_is_rejected(self):
+        from benchmarks import uncovered_scoring
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            batch = root / "physical-canary-R001" / "result"
+            (batch / "physical-canary-R001").mkdir(parents=True)
+            (batch / "summary.json").write_text("{}")
+            fingerprint = "c" * 64
+            hashes = {"reads/R1.fastq.gz": "1" * 64,
+                      "reads/R2.fastq.gz": "2" * 64}
+            recorded = {"covered": {"score": 2.5, "output_sha256": "a" * 64},
+                        "uncovered": {"score": 1.5, "output_sha256": "b" * 64},
+                        "low_coverage": {}}
+            arm = {"status": "success", "score": 2.5, "uncovered_alignment": recorded,
+                   "output_sha256": {"conseq.csv": "a" * 64,
+                                     "conseq_all.csv": "b" * 64}}
+            row = {"case_id": "physical-canary-R001", "case_hashes": hashes,
+                   "result": arm}
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            for measured in (recorded, {**recorded, "uncovered": {
+                    "score": 1.5, "output_sha256": "0" * 64}}):
+                with patch.object(p0rb, "canonical_inputs",
+                                  return_value=({"R001": {"input_sha256": fingerprint}},
+                                                {"R001": hashes}, None)), \
+                        patch.object(physical, "read_rows", return_value=[row]), \
+                        patch.object(physical, "batch_rows",
+                                     return_value=iter([("R001", fingerprint, arm)])), \
+                        patch.object(p0rb, "verify_seal", return_value="e" * 64), \
+                        patch.object(uncovered_scoring, "physical_panel",
+                                     return_value="panel"), \
+                        patch.object(uncovered_scoring, "evaluate",
+                                     return_value=measured):
+                    if measured is recorded:
+                        v.core_campaign_versions(req, doc)
+                    else:
+                        with self.assertRaises(ValueError):
+                            v.core_campaign_versions(req, doc)
+
+    def test_synthetic_refusal_does_not_block_other_sealed_arm(self):
+        from benchmarks.expanded import p1_synthetic_readback as p1rb
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign",
+                                  ["clonal-s000", "clonal-s001"])
+            for case_id in ("clonal-s000", "clonal-s001"):
+                batch = root / case_id / "result"
+                batch.mkdir(parents=True)
+                (batch / "summary.json").write_text("{}")
+                (batch / "results.jsonl").write_text(
+                    json.dumps({"case_id": case_id}) + "\n")
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            cohort = json.loads((Path(controller.DEFAULT_DATA) / "cohort.json").read_text())
+            hashes = {row["id"]: row["sha256"] for row in cohort["cases"]}
+            matrix = {"input_sha256": controller.input_fingerprint(hashes["clonal-s000"]),
+                      "results": {"ivanka": {"status": "success", "score": 1.0}}}
+            control = {"clonal-s000": {"truth_validation": {}, "family": "clonal"}}
+
+            def refusal(root, row, source, image, data, case_hashes):
+                return ({"case": row["case_id"]} if row["case_id"] == "clonal-s001"
+                        else None)
+
+            with patch.object(p1rb, "prelaunch_refusal", side_effect=refusal), \
+                    patch.object(p1rb, "validate_batch",
+                                 return_value=[{"case_id": "clonal-s000"}]) as validate, \
+                    patch.object(p1rb, "verify_row",
+                                 return_value={"status": "success", "score": 1.0}), \
+                    patch.object(controller, "load_frozen",
+                                 return_value=(control, "f" * 64)), \
+                    patch.object(controller, "assemble_row", return_value=matrix), \
+                    patch.object(v, "synthetic_rescore", return_value=None):
+                versions = v.core_campaign_versions(req, doc)
+            validate.assert_called_once()
+            self.assertEqual(len(versions[0]["cases"]), 1)
+            self.assertEqual(versions[0]["cases"][0]["canonical_alias"],
+                             v.canonical()["clonal-s000"][0])
+
     def test_collect_wires_through_existing_publication(self):
         with tempfile.TemporaryDirectory() as tmp:
             pinned_data(self, tmp)

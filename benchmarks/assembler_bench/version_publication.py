@@ -541,17 +541,37 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
                     "physical candidate input differs")
             p0rb.verify_seal(batch, row, pairs[alias], image)
             arm = verified[0][2]
+            rescore = None
+            if arm["status"] == "success" and arm.get("uncovered_alignment") is not None:
+                from benchmarks.uncovered_scoring import evaluate, physical_panel
+                from benchmarks.expanded.p1_physical_score import PANEL, PROJECTS, HXB2
+                folder = batch / case_id
+                rescore = evaluate(folder, panel=physical_panel(PROJECTS, HXB2, PANEL))
+                require(rescore == arm["uncovered_alignment"],
+                        "physical uncovered readback differs")
+                outputs = arm.get("output_sha256") or {}
+                require({"conseq.csv", "conseq_all.csv"} <= set(outputs)
+                        and rescore["covered"]["output_sha256"] == outputs["conseq.csv"]
+                        and rescore["uncovered"]["output_sha256"] == outputs["conseq_all.csv"],
+                        "physical sealed output digests differ")
             v["cases"].append(case(alias, None, "real", verified[0][1], arm,
-                                   digest(encode(arm))))
+                                   digest(encode(arm)), rescore=rescore))
+            continue
+        ledger = batch / "results.jsonl"
+        require(not ledger.is_symlink() and ledger.is_file(), "missing batch ledger")
+        raw_rows = [json.loads(line) for line in ledger.read_text().splitlines()
+                    if line.strip()]
+        if (len(raw_rows) == 1 and raw_rows[0].get("case_id") == case_id
+                and p1rb.prelaunch_refusal(batch, raw_rows[0], source, image, data,
+                                          known[case_id]) is not None):
+            # A refusal is not a measurement and must not block unrelated
+            # sealed arms in the same campaign.
             continue
         rows = p1rb.validate_batch(batch, source, image, known, frozen_hash,
                                    require_sealed=True)
         require(len(rows) == 1 and rows[0]["case_id"] == case_id,
                 "batch ledger differs from singleton case")
         row = rows[0]
-        require(p1rb.prelaunch_refusal(batch, row, source, image, data,
-                                       known[case_id]) is None,
-                "sealed batch holds a prelaunch refusal")
         candidate = p1rb.verify_row(batch, row, source, image, data,
                                     known[case_id], require_sealed=True)
         control = original[case_id]

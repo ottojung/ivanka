@@ -1,7 +1,7 @@
-use super::support::SPAN;
+use super::SPAN;
 
 /// Accept one bounded, independently unsupported junction in a long cycle.
-pub(super) fn locate(core: &[u8], mut present: impl FnMut(&[u8]) -> bool) -> Option<usize> {
+pub(crate) fn locate(core: &[u8], mut present: impl FnMut(&[u8]) -> bool) -> Option<usize> {
     if core.len() < 2500 {
         return None;
     }

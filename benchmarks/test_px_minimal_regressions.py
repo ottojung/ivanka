@@ -404,6 +404,19 @@ class PxMinimalRegressions(unittest.TestCase):
         self.assertIsNotNone(remap_runner.RUN_ID.fullmatch(run_id))
         self.assertIn("r002", token)
 
+    def test_supervisor_cycle_result_is_utc_stamped(self):
+        import logging
+        from assembler_bench import px_execution as ex
+        self.assertEqual(ex.stamped({"status": "error", "remaining": 3}, now=0),
+                         {"status": "error", "remaining": 3,
+                          "at_utc": "1970-01-01T00:00:00Z"})
+        self.assertEqual(ex.stamped("plain"), "plain")
+        record = logging.LogRecord("px", logging.INFO, "", 0, "message", (), None)
+        record.created = 0
+        rendered = ex.UtcFormatter("%(asctime)sZ %(message)s",
+                                   "%Y-%m-%dT%H:%M:%S").format(record)
+        self.assertEqual(rendered, "1970-01-01T00:00:00Z message")
+
 
 if __name__ == "__main__":
     unittest.main()

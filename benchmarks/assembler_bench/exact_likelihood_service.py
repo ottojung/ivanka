@@ -141,7 +141,8 @@ def record_completion(group,store,doc,now,*,token_for=stage_token):
     doc["cursor"]+=1
 
 
-def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False,fit_abundance=False):
+def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False,fit_abundance=False,
+                  retry_import_lock=None):
     """Fetch one exact signed snapshot in an isolated, disposable repository."""
     exact.require(type(fit_abundance) is bool and not (fit_abundance and retry_budget),
                   "budget retry is only available for fixed-prior likelihood")
@@ -154,6 +155,10 @@ def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False,fit
         exact.validate_report(report)
         if fit_abundance:
             mle.validate_report(report)
+        if retry_import_lock is not None:
+            exact.require(not fit_abundance, "retry import is fixed-prior only")
+            from . import exact_likelihood_retry_queue as imports
+            imports.consume_pending(report, tip, store, retry_import_lock)
         groups=worker.jobs(report,store,cohort=cohort,aliases=aliases,tools=tools,
                            retry_budget=retry_budget)
         return tip,groups
@@ -161,11 +166,13 @@ def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False,fit
 
 def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
         cohort=None,aliases=(),tools=(),retry_budget=False,fit_abundance=False,
-        once=False,stopping=lambda:False):
+        once=False,stopping=lambda:False,accept_retry_imports=False):
     exact.require(type(workers) is int and 1<=workers<=2,"exact service requires one or two workers")
     exact.require(limit is None or type(limit) is int and limit>=1,"invalid service group limit")
     exact.require(type(fit_abundance) is bool and not (fit_abundance and retry_budget),
                   "budget retry is only available for fixed-prior likelihood")
+    exact.require(type(accept_retry_imports) is bool and not (fit_abundance and accept_retry_imports),
+                  "retry import is fixed-prior only")
     root=Path(cache_root)
     if fit_abundance:
         mle.verify_implementation()
@@ -187,7 +194,7 @@ def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
             exact.require(not store.root.is_relative_to(p.resolve()),"cache inside source root")
     scheduler=Scheduler(store.root/"scheduler")
     completed=0
-    with exact.controller_lock(store.root), ProcessPoolExecutor(max_workers=workers,
+    with exact.controller_lock(store.root) as controller, ProcessPoolExecutor(max_workers=workers,
             initializer=execution.initialize,initargs=(options,px_root,sibling,pin,versions,store.root)) as pool:
         groups=[]
         refresh_at=0.
@@ -195,7 +202,8 @@ def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
         while not stopping():
             if time.monotonic()>=refresh_at:
                 tip,groups=signed_groups(store,cohort=cohort,aliases=aliases,tools=tools,
-                                         retry_budget=retry_budget,fit_abundance=fit_abundance)
+                                         retry_budget=retry_budget,fit_abundance=fit_abundance,
+                                         retry_import_lock=controller if accept_retry_imports else None)
                 refresh_at=time.monotonic()+REFRESH_SECONDS
                 print("ABUNDANCE_BACKFILL_SNAPSHOT" if fit_abundance else "EXACT_BACKFILL_SNAPSHOT",
                       tip,"groups",len(groups),flush=True)
@@ -247,10 +255,13 @@ def main():
     mode.add_argument("--fit-abundance",action="store_true",
                       help="separate fitted/cross-fitted exact-component cache")
     parser.add_argument("--once",action="store_true")
+    parser.add_argument("--accept-retry-imports", action="store_true",
+                        help="opt-in fixed-prior imports at signed refresh/batch boundaries")
     a=vars(parser.parse_args())
     keys=("px_root","sibling_registry","sibling_sha256","registry_versions","cache",
-          "workers","limit","cohort","alias","tool","retry_budget","fit_abundance","once")
-    root,sibling,pin,versions,cache_root,workers,limit,cohort,aliases,tools,retry_budget,fit_abundance,once=(a.pop(k) for k in keys)
+          "workers","limit","cohort","alias","tool","retry_budget","fit_abundance","once",
+          "accept_retry_imports")
+    root,sibling,pin,versions,cache_root,workers,limit,cohort,aliases,tools,retry_budget,fit_abundance,once,accept_retry_imports=(a.pop(k) for k in keys)
     stopping=False
     def stop(_sig,_frame):
         nonlocal stopping
@@ -259,7 +270,8 @@ def main():
     try:
         run(a,root,sibling,pin,versions,cache_root,workers=workers,limit=limit,
             cohort=cohort,aliases=aliases,tools=tools,retry_budget=retry_budget,
-            fit_abundance=fit_abundance,once=once,stopping=lambda:stopping)
+            fit_abundance=fit_abundance,once=once,stopping=lambda:stopping,
+            accept_retry_imports=accept_retry_imports)
     finally:
         signal.signal(signal.SIGTERM,old)
 

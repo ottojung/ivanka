@@ -247,8 +247,34 @@ def _rss_stop_report(prior, report, cid):
             and valid_proof(guard.get("teardown"), cid))
 
 
+def _watchdog_terminal(prior, report, cid):
+    """Exact terminal identity for a retryable watchdog-evidence failure.
+
+    The launcher records an unreadable watchdog journal with status=failed
+    rather than killed.  Storage retirement may accept that shape only when
+    the report itself binds the exact CID, carries a valid fresh-absence
+    teardown, and names the watchdog error.  The retry-preservation path keeps
+    its own looser rule (it only needs the closed attempt); deletion never
+    inherits that rule.
+    """
+    from fail_closed_guard.teardown import valid_proof
+
+    attempt = prior.get("attempt")
+    guard = report.get("guard_result")
+    error = report.get("watchdog_error")
+    return (prior.get("outcome") == "failure"
+            and prior.get("failure_reason") == "watchdog_evidence_unreadable"
+            and type(attempt) is int
+            and 1 <= attempt <= sched.MAX_INFRA_ATTEMPTS
+            and report.get("status") == "failed"
+            and isinstance(error, str) and bool(error)
+            and isinstance(guard, dict) and guard.get("cid") == cid
+            and valid_proof(guard.get("teardown"), cid))
+
+
 def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
-                  allow_success=False, allow_watchdog_failed=False):
+                  allow_success=False, allow_watchdog_failed=False,
+                  allow_watchdog_terminal=False):
     digest = prior.get("runner_receipt_sha256")
     if not isinstance(digest, str) or not sched.SHA256.fullmatch(digest):
         raise ValueError("missing launcher log digest")
@@ -277,14 +303,18 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
     if prior.get("outcome") == "success" and not success:
         raise ValueError("launcher lacks exact successful teardown proof")
     # The launcher deliberately records watchdog-evidence failures as
-    # status=failed (not killed).  Only retry preservation may accept that
-    # exact terminal shape; deletion/archival callers keep the strict check.
+    # status=failed (not killed).  Retry preservation may accept that shape
+    # with its own looser rule; deletion/archival callers must request the
+    # exact report+CID+teardown binding explicitly.
     watchdog_failed = (allow_watchdog_failed
                        and expected_reason == "watchdog_evidence_unreadable"
                        and report.get("status") == "failed")
+    watchdog_terminal = (allow_watchdog_terminal
+                         and _watchdog_terminal(prior, report, cid))
     if (report.get("tool") != prior["tool_id"] or report.get("mode") != "pilot"
             or (report.get("status") != "killed"
                 and not watchdog_failed
+                and not watchdog_terminal
                 and not (allow_rss_stop and _rss_stop_report(prior, report, cid))
                 and not success)
             or reason != expected_reason

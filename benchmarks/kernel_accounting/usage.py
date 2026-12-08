@@ -37,3 +37,20 @@ def pressure(text, mode):
 
 def number(text):
     return int(text) if isinstance(text, str) and text.isdecimal() else None
+
+
+def memory(group):
+    """Exact live memory state of one measured cgroup.
+
+    ``memory.peak`` is the kernel high-water mark of charged memory (a shared
+    page is charged once, unlike a per-process RSS sum); ``max`` and
+    ``oom_kill`` are the kernel's own event counters. A required file that
+    cannot be read raises instead of inventing a zero.
+    """
+    def read(name):
+        return (group / name).read_text().strip()
+    events = pairs(read("memory.events"))
+    return {"memory_peak_bytes": number(read("memory.peak")),
+            "memory_current_bytes": number(read("memory.current")),
+            "max_events": events.get("max"),
+            "oom_kill": events.get("oom_kill")}

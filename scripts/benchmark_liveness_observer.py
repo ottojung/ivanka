@@ -7,7 +7,9 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -16,6 +18,9 @@ TAIL_BYTES = 1024 * 1024
 PX_STALE = 60 * 60
 PUBLICATION_STALE = 45 * 60
 METRICS_STALE = 15 * 60
+# Keep enough completed-gap history to reconstruct a long unattended outage
+# without letting the status document grow without bound.
+GAP_HISTORY = 8
 LIKELIHOOD_STATUSES = {
     "fixed": ("missing", "measured", "budget_exceeded", "no_reads"),
     "fitted": ("missing", "measured", "budget_exceeded", "matrix_exceeded",
@@ -104,6 +109,59 @@ def likelihood_progress(coverage, prior, now):
     return out
 
 
+def support_counts(raw, sha):
+    """Validate signed support telemetry partitions, not measurement proofs."""
+    from benchmarks.assembler_bench.read_support_coverage import FAMILIES, STATUSES
+    report = json.loads(raw)
+    if (not isinstance(report, dict) or report.get("snapshot_commit") != sha
+            or report.get("denominator") != "source-bound prior read-metric stages"):
+        raise ValueError("support coverage identity mismatch")
+    signed = report.get("signed")
+    if not isinstance(signed, dict) or set(signed) != {"real", "synthetic"}:
+        raise ValueError("invalid support coverage cohorts")
+    for stages in signed.values():
+        if not isinstance(stages, dict) or set(stages) != {"covered", "uncovered"}:
+            raise ValueError("invalid support coverage stages")
+        for row in stages.values():
+            if (not isinstance(row, dict) or set(row) != {"eligible", *FAMILIES}
+                    or type(row["eligible"]) is not int or row["eligible"] < 0):
+                raise ValueError("invalid support coverage row")
+            for name, module in FAMILIES.items():
+                family = row[name]
+                if not isinstance(family, dict) or set(family) != {"statuses", "defined"}:
+                    raise ValueError("invalid support coverage family")
+                counts, defined = family["statuses"], family["defined"]
+                if (not isinstance(counts, dict) or set(counts) != set(STATUSES)
+                        or any(type(v) is not int or v < 0 for v in counts.values())
+                        or sum(counts.values()) != row["eligible"]):
+                    raise ValueError("invalid support coverage partition")
+                if (not isinstance(defined, dict) or set(defined) != set(module.evaluator.VALUES)
+                        or any(type(v) is not int or not 0 <= v <= counts["measured"]
+                               for v in defined.values())):
+                    raise ValueError("invalid support defined-value counts")
+    return signed
+
+
+def support_progress(coverage, prior, now):
+    """Independent high-water marks; eligibility growth cannot mask a stall."""
+    from benchmarks.assembler_bench.read_support_coverage import FAMILIES, STATUSES
+    rows = [row for stages in coverage.values() for row in stages.values()]
+    out = {}
+    for name, module in FAMILIES.items():
+        counts = {s: sum(row[name]["statuses"][s] for row in rows) for s in STATUSES}
+        defined = {k: sum(row[name]["defined"][k] for row in rows)
+                   for k in module.evaluator.VALUES}
+        progress = {"measured": counts["measured"],
+                    "resolved": sum(v for k, v in counts.items() if k != "missing")}
+        old = prior.get(name, {})
+        water = old.get("high_water", {})
+        advanced = any(v > water.get(k, -1) for k, v in progress.items())
+        out[name] = {"counts": counts, "defined": defined, **progress,
+                     "high_water": {k: max(v, water.get(k, 0)) for k, v in progress.items()},
+                     "last_change_epoch": now if advanced else old.get("last_change_epoch", now)}
+    return out
+
+
 def backlog_attention_needed(metrics, errors=()):
     """Pure backlog visibility: queued/cached backlog or collection failure.
 
@@ -141,16 +199,21 @@ def publication_observation(lines):
     raw_report = None
     pending_likelihood = None
     complete_likelihood = None
+    pending_support = None
+    complete_support = None
     attach_report = False
     for line in lines:
         if line.startswith("VERIFIED_BENCHMARK_DATA_BRANCH "):
             pending = line.split(" ", 1)[1].strip()
             pending_likelihood = None
+            pending_support = None
             attach_report = False
         elif line.startswith("VERIFIED_LIKELIHOOD_COVERAGE ") and pending:
             # Duplicate markers are ambiguous, even if one is valid.
             pending_likelihood = (line.split(" ", 1)[1]
                                   if pending_likelihood is None else "")
+        elif line.startswith("VERIFIED_READ_SUPPORT_COVERAGE ") and pending:
+            pending_support = (line.split(" ", 1)[1] if pending_support is None else "")
         elif line.startswith("NEUTRAL_DATA_BRANCH_VERIFIED "):
             if pending and re.fullmatch(r"[0-9a-f]{40}", pending):
                 complete = {
@@ -159,6 +222,7 @@ def publication_observation(lines):
                 }
                 raw_report = None
                 complete_likelihood = pending_likelihood
+                complete_support = pending_support
                 attach_report = True
             else:
                 attach_report = False
@@ -173,6 +237,12 @@ def publication_observation(lines):
                 complete_likelihood, complete["reported_verified_sha"])
         except (ValueError, TypeError, KeyError, AttributeError):
             complete["likelihood_coverage_invalid"] = True
+    if complete_support is not None:
+        try:
+            complete["reported_support_coverage"] = support_counts(
+                complete_support, complete["reported_verified_sha"])
+        except (ValueError, TypeError, KeyError, AttributeError):
+            complete["support_coverage_invalid"] = True
     if raw_report is not None:
         report = json.loads(raw_report)
         counts = {}
@@ -197,8 +267,71 @@ def publication_observation(lines):
     return complete
 
 
+def progress_gaps(prior, now, changed, entries):
+    """Completed PX progress gaps, bounded and recorded exactly once.
+
+    The live stall warning disappears when progress resumes; this history
+    keeps the outage reconstructible from the durable status document.
+    """
+    old = prior.get("progress_gaps")
+    gaps = [dict(row) for row in old if isinstance(row, dict)] if isinstance(old, list) else []
+    gaps = gaps[-GAP_HISTORY:]
+    since = prior.get("last_change_epoch")
+    if changed and type(since) is int and now - since >= PX_STALE:
+        gaps.append({"started_epoch": since, "ended_epoch": now,
+                     "seconds": now - since,
+                     "entries_before": prior.get("observed_index_entries"),
+                     "entries_after": entries})
+        gaps = gaps[-GAP_HISTORY:]
+    return gaps
+
+
+def storage_observation(path, prior, now):
+    """Optional capacity telemetry, never an execution or admission predicate."""
+    before = os.stat(path)
+    fs = os.statvfs(path)
+    after = os.stat(path)
+    if before.st_dev != after.st_dev:
+        raise ValueError("storage filesystem changed during observation")
+    unit = fs.f_frsize
+    if not (type(unit) is int and unit > 0
+            and 0 <= fs.f_bavail <= fs.f_bfree <= fs.f_blocks):
+        raise ValueError("invalid filesystem block counts")
+    total = fs.f_blocks * unit
+    available = fs.f_bavail * unit
+    free = fs.f_bfree * unit
+    out = {
+        "status": "observed", "filesystem_device": before.st_dev,
+        "observed_epoch": now, "fragment_bytes": unit,
+        "total_bytes": total, "allocated_bytes": total-free,
+        "free_bytes": free, "available_bytes": available,
+        "free_not_available_bytes": free-available,
+        "available_change_bytes": None, "elapsed_seconds": None,
+    }
+    if fs.f_files:
+        if not 0 <= fs.f_favail <= fs.f_ffree <= fs.f_files:
+            raise ValueError("invalid filesystem inode counts")
+        out.update(total_inodes=fs.f_files, available_inodes=fs.f_favail,
+                   free_inodes=fs.f_ffree)
+    else:
+        out.update(total_inodes=None, available_inodes=None, free_inodes=None)
+    # Do not compare after a filesystem change, resize, unavailable
+    # observation or nonmonotonic wall clock.
+    if (isinstance(prior, dict) and prior.get("status")=="observed"
+            and all(prior.get(k)==out[k] for k in
+                    ("filesystem_device","fragment_bytes","total_bytes"))
+            and type(prior.get("observed_epoch")) is int
+            and prior["observed_epoch"] < now
+            and type(prior.get("available_bytes")) is int
+            and 0 <= prior["available_bytes"] <= total):
+        out["available_change_bytes"] = available-prior["available_bytes"]
+        out["elapsed_seconds"] = now-prior["observed_epoch"]
+    return out
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
-            require_likelihood_coverage=False):
+            require_likelihood_coverage=False, require_support_coverage=False,
+            storage_path=None, storage_probe=None):
     observations = {}
     errors = []
     try:
@@ -208,10 +341,14 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             raise ValueError("invalid receipt index entries")
         digest = hashlib.sha256(raw).hexdigest()
         prior = previous.get("px", {})
+        changed = prior.get("index_sha256") != digest
+        gaps = progress_gaps(prior, now, changed, len(entries))
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
-            "last_change_epoch": prior.get("last_change_epoch", now)
-            if prior.get("index_sha256") == digest else now,
+            "last_change_epoch": now if changed or "last_change_epoch" not in prior
+            else prior["last_change_epoch"],
+            "progress_gaps": gaps,
+            "last_gap_seconds": gaps[-1]["seconds"] if gaps else 0,
         }
     except (OSError, ValueError, KeyError) as exc:
         errors.append(f"receipt_index: {type(exc).__name__}")
@@ -251,6 +388,16 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
                 current["likelihood_progress"] = deepcopy(prior_likelihood)
             if (prior_likelihood or require_likelihood_coverage) and not current.get("likelihood_coverage_invalid"):
                 current["likelihood_coverage_unavailable"] = True
+        support = current.get("reported_support_coverage")
+        prior_support = prior.get("support_progress", {})
+        if support is not None:
+            current["support_progress"] = support_progress(support, prior_support, now)
+        else:
+            if prior_support:
+                current["support_progress"] = deepcopy(prior_support)
+            if ((prior_support or require_support_coverage)
+                    and not current.get("support_coverage_invalid")):
+                current["support_coverage_unavailable"] = True
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
@@ -309,6 +456,15 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         state["secondary_unchanged_seconds"] = max(0, now-state["secondary_last_change_epoch"])
         if state["counts"]["missing"] and age >= PUBLICATION_STALE:
             warnings.append(f"{family}_likelihood_no_observed_progress")
+    if publication.get("support_coverage_invalid"):
+        warnings.append("support_coverage_invalid")
+    if publication.get("support_coverage_unavailable"):
+        warnings.append("support_coverage_unavailable")
+    for family, state in publication.get("support_progress", {}).items():
+        age = max(0, now - state["last_change_epoch"])
+        state["unchanged_seconds"] = age
+        if state["counts"]["missing"] and age >= PUBLICATION_STALE:
+            warnings.append(f"{family}_support_no_observed_progress")
     if boundary_root is not None:
         from benchmarks.assembler_bench.build_drain_claim import observe
         boundary = (boundary_probe or observe)(boundary_root, now)
@@ -320,6 +476,14 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         if boundary.get("controller_state") not in (None, "live"):
             warnings.append("maintenance_claim_owner_unavailable")
     backlog = backlog_attention_needed(observations.get("metrics"), errors)
+    if storage_path is not None:
+        try:
+            observations["storage"] = (storage_probe or storage_observation)(
+                storage_path, previous.get("storage", {}), now)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            observations["storage"] = {"status": "unavailable", "observed_epoch": now,
+                                       "error_type": type(exc).__name__}
+            warnings.append("storage_observation_unavailable")
     return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
             "qualification_claim": False, "backlog_attention_needed": backlog}
 
@@ -333,9 +497,32 @@ def read_previous(path):
 
 
 def write_status(path, data):
-    temporary = path.with_name(path.name + ".new")
-    temporary.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
-    os.replace(temporary, path)
+    """Atomic complete status replacement; never reuse a partial .new file."""
+    payload = json.dumps(data, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        mode = 0o600
+    else:
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("status target is not a regular file")
+        mode = stat.S_IMODE(info.st_mode)
+    fd, name = tempfile.mkstemp(prefix="."+path.name+".", suffix=".pending", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            os.fchmod(stream.fileno(), mode)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def main():
@@ -343,16 +530,36 @@ def main():
     for name in ("index", "publisher", "worker", "status"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--boundary-root", type=Path, default=None)
+    parser.add_argument("--storage-path", type=Path, default=None,
+                        help="optional read-only capacity telemetry; never controls workers")
     parser.add_argument("--require-likelihood-coverage", action="store_true",
                         help="warn even on first observation without a likelihood marker")
+    parser.add_argument("--require-support-coverage", action="store_true",
+                        help="warn even on first observation without a support marker")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     while True:
         prior = read_previous(args.status)
         report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
                          boundary_root=args.boundary_root,
-                         require_likelihood_coverage=args.require_likelihood_coverage)
-        write_status(args.status, report)
+                         require_likelihood_coverage=args.require_likelihood_coverage,
+                         require_support_coverage=args.require_support_coverage,
+                         storage_path=args.storage_path)
+        try:
+            write_status(args.status, report)
+        except (OSError, ValueError) as exc:
+            # The status file can itself become unwritable. Do not report
+            # this observation as durable, and retain the previous complete
+            # status if replacement was never reached.
+            print("OBSERVER_STATUS_WRITE_FAILED", json.dumps({
+                "observed_epoch": report["observed_epoch"],
+                "error_type": type(exc).__name__,
+                "errno": exc.errno if isinstance(exc, OSError) else None,
+            }, sort_keys=True), flush=True)
+            if args.once:
+                raise
+            time.sleep(60)
+            continue
         if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
             print(json.dumps(report, sort_keys=True), flush=True)
         if args.once:

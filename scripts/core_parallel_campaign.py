@@ -56,8 +56,62 @@ def check_manifest(path, *, case, image, commit, owner, contract, grant, calibra
     return doc
 
 
-def issue_grant(doc, *, slot, case, out, expires):
-    grant = runner.parallel_slot_path(slot)
+class PriorCalibrationGrant(ValueError):
+    """This exact case/rival identity already has issuance evidence."""
+
+
+def historical_grants(grant_dir):
+    """Read and validate the immutable single-slot issuance ledger."""
+    if not grant_dir.is_dir() or grant_dir.is_symlink():
+        raise ValueError("unsafe historical parallel grant directory")
+    for path in sorted(grant_dir.glob("*.json")):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("unsafe historical parallel grant")
+        raw = path.read_bytes()
+        previous = json.loads(raw)
+        if (not isinstance(previous, dict)
+                or previous.get("schema") != "ivanka.p1.operator-slot.v1"
+                or not isinstance(previous.get("slot"), str)
+                or hashlib.sha256(previous["slot"].encode()).hexdigest()+".json" != path.name
+                or any(not isinstance(previous.get(key), str)
+                       or not re.fullmatch(pattern, previous[key])
+                       for key, pattern in (("cases_sha256", r"[0-9a-f]{64}"),
+                                            ("image", r"[0-9a-f]{64}"),
+                                            ("source_commit", r"[0-9a-f]{40}")))):
+            raise ValueError("invalid historical parallel grant")
+        rival = previous.get("calibration_rival")
+        if rival is not None and (not isinstance(rival, dict)
+                or not isinstance(rival.get("tool"), str)):
+            raise ValueError("invalid historical calibration rival")
+        yield path.stem, hashlib.sha256(raw).hexdigest(), previous
+
+
+def matching_frozen_grants(records, bindings):
+    """Match issuance, not execution, using the existing conservative rule."""
+    target = bindings["calibration_rival"]["tool"]
+    for identity, pin, previous in records:
+        rival = previous.get("calibration_rival")
+        if previous["cases_sha256"] == bindings["cases_sha256"] and (
+                (rival is not None and rival["tool"] == target)
+                or previous["image"] == bindings["image"]
+                or previous["source_commit"] == bindings["source_commit"]):
+            yield identity, pin
+
+
+def require_new_frozen_rival(grant_dir, bindings):
+    """Refuse another grant for a previously issued named case/rival.
+
+    Caller holds the global slot lock. A different plan, owner, expiry or
+    evidence directory cannot make the same named calibration case novel.
+    A missing rival label with the same frozen source/image is ambiguous.
+    No historic grant is deleted, retired or declared a scientific result.
+    """
+    for identity, _ in matching_frozen_grants(historical_grants(grant_dir), bindings):
+        raise PriorCalibrationGrant("prior frozen-rival calibration grant: "+identity)
+
+
+def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root=None):
+    grant = runner.parallel_slot_path(slot, auth_root=auth_root)
     grant.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # The checked manifest refers to a separate preparation directory.
     # Bind the exact fresh execution root, not the check directory.
@@ -67,8 +121,18 @@ def issue_grant(doc, *, slot, case, out, expires):
     bindings["image"] = doc["candidate_image_contract"]["image_digest"]
     record = dict(schema="ivanka.p1.operator-slot.v1", slot=slot,
                   expires_utc=expires, **bindings)
-    resource_pool._create(grant, record)
-    runner.verify_operator_slot(slot, path=grant, **bindings)
+    # Serialize the read-before-create operation with other current launchers
+    # and with slot consumption. Older unupgraded launchers are not made
+    # transactional by this change.
+    with resource_pool.locked(grant.parent.parent / runner.SLOT_AUTH_LOCK.name):
+        if require_novel:
+            from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+            if (bindings.get("calibration_rival", {}).get("tool") not in ORIGINAL_RIVALS
+                    or not bindings.get("calibration_plan_sha256")):
+                raise ValueError("novelty check requires frozen original-rival calibration")
+            require_new_frozen_rival(grant.parent, bindings)
+        resource_pool._create(grant, record)
+        runner.verify_operator_slot(slot, path=grant, **bindings)
     return grant
 
 
@@ -120,11 +184,18 @@ def global_preflight_refusal(log):
     return None
 
 
+WATCHDOG_PREFLIGHT_REASONS = frozenset((
+    "watchdog_failed", "watchdog_unavailable", "watchdog_unbound",
+))
+
+
 def preflight_hint(log):
     """Label an already-refused per-case preflight with its actionable cause.
 
-    Purely diagnostic: the row stays ``preflight_refused`` (never global),
-    so admission semantics are unchanged. Two causes were observed on
+    The row stays ``preflight_refused`` (never global), preserving the
+    separate exact watchdog no-dispatch proof and admission semantics.
+    Known watchdog failures additionally stop new submissions in this
+    producer; already-dispatched peers finish. Two other causes observed on
     marceline-dev for fresh P1 s011 (2026-12-06): a stale wrapper RT
     (``profile-live`` absent) surfacing as ``ModuleNotFoundError`` before
     argparse runs, and a torn watchdog journal surfacing as
@@ -134,7 +205,13 @@ def preflight_hint(log):
         stream.seek(0, 2)
         stream.seek(max(0, stream.tell() - 16384))
         tail = stream.read().decode("utf-8", "replace")
-    for line in tail.splitlines():
+    lines = tail.splitlines()
+    marker = ": error: gate failed closed: live watchdog readiness failed: "
+    if lines and marker in lines[-1]:
+        reason = lines[-1].split(marker, 1)[1]
+        if reason in WATCHDOG_PREFLIGHT_REASONS:
+            return reason
+    for line in lines:
         if "ModuleNotFoundError" in line:
             return "runner_runtime_unavailable: " + line.strip()[-300:]
     for line in reversed(tail.splitlines()):
@@ -197,10 +274,26 @@ def run_one(a, case, contract, *, attempt=0):
                              calibration_sha=a.calibration_plan_sha256, rival=rival)
         if not a.armed:
             return {"case": case, "status": "prepared"}
-        if sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256:
-            raise ValueError("pinned campaign launcher/receipt drift")
-        issue_grant(doc, slot=slot, case=case, out=result,
-                    expires=int(time.time()) + 3600)
+        if getattr(a, "register_calibration_version", False):
+            # A known-full shared pool must not consume a permanent
+            # single-issuance grant. This hint is not a reservation; the
+            # armed runner still makes the authoritative admission decision.
+            reason = wait_pregrant_capacity(
+                a.lease_root, getattr(a, "pregrant_wait_seconds", 0),
+                drain=lambda: (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink())
+            if reason:
+                return {"case": case, "status": reason, "returncode": 2}
+        if (sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256
+                or (a.calibration_plan is not None
+                    and sha(a.calibration_plan) != a.calibration_plan_sha256)):
+            raise ValueError("pinned campaign launcher/receipt/plan drift")
+        try:
+            issue_grant(doc, slot=slot, case=case, out=result,
+                        expires=int(time.time()) + 3600,
+                        require_novel=getattr(a, "register_calibration_version", False))
+        except PriorCalibrationGrant as exc:
+            return {"case": case, "status": "prior_calibration_grant",
+                    "returncode": 2, "reason": str(exc)}
         requested = time.time()
         request = {"schema": "ivanka.core.parallel-request.v1", "case": case,
                    "owner": owner, "requested_utc": requested,
@@ -237,6 +330,31 @@ def capacity_hint(root):
         if row["request"]["priority"] in (0, 1, 2):
             count += 1
     return count < budget.core_slots
+
+
+def wait_pregrant_capacity(root, seconds, *, hint=capacity_hint, drain=lambda: False,
+                           sleep=time.sleep, monotonic=time.monotonic):
+    """Wait only before issuing a registered frozen-rival grant.
+
+    A zero wait performs one advisory check. No new resource threshold,
+    reservation, post-issuance retry or maintenance credit is introduced.
+    """
+    deadline = monotonic() + seconds
+    while True:
+        if drain():
+            return "not_launched_after_local_drain"
+        if seconds and monotonic() >= deadline:
+            return "pregrant_capacity_deferred"
+        if hint(root):
+            if drain():
+                return "not_launched_after_local_drain"
+            if seconds and monotonic() >= deadline:
+                return "pregrant_capacity_deferred"
+            return None
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return "pregrant_capacity_deferred"
+        sleep(min(1, remaining))
 
 
 def verified_capacity_refusal(a, case, row):
@@ -386,6 +504,7 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
         pending = {}
         ready = {}
         stopped = False
+        pregrant_deferred = False
         draining = False
 
         def refill():
@@ -407,17 +526,40 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                 ready[index] = row
                 if (stop_on_failure and row.get("returncode", 0) != 0
                         or row.get("status") in ("controller_storage_error", "controller_unsealed",
-                                                 "global_preflight_refused")):
+                                                 "global_preflight_refused")
+                        or (row.get("status") == "preflight_refused"
+                            and row.get("preflight_reason") in WATCHDOG_PREFLIGHT_REASONS)):
                     stopped = True
+                if row.get("status") == "pregrant_capacity_deferred":
+                    stopped = True
+                    pregrant_deferred = True
             refill()
             while emit_index in ready:
                 yield ready.pop(emit_index)
                 emit_index += 1
         for index in range(next_index, len(cases)):
-            reason = ("not_launched_after_failure" if stop_on_failure
+            reason = ("not_launched_after_failure" if stop_on_failure else
+                      "not_launched_after_pregrant_deferral" if pregrant_deferred
                       else "not_launched_after_infrastructure_error")
             yield {"case": cases[index], "status": (reason if stopped
                    else "not_launched_after_local_drain"), "returncode": 2}
+
+
+def finalize_controller_summary(out, rows):
+    """Publish once; a write error is unresolved infrastructure, never an outcome."""
+    try:
+        resource_pool._create(out / "controller-summary.json", {"controllers": rows})
+    except OSError as exc:
+        # A failed directory sync can leave a complete but not durably
+        # committed file. Never replace it, synthesize a seal or authorize
+        # another grant from this observational error marker.
+        print("CONTROLLER_SUMMARY_WRITE_FAILED", json.dumps({
+            "error_type": type(exc).__name__, "errno": exc.errno,
+            "observed_controller_rows": len(rows),
+            "qualification_claim": False,
+        }, sort_keys=True), file=sys.stderr, flush=True)
+        return 1
+    return int(any(r.get("returncode", 0) != 0 for r in rows))
 
 
 def main(argv=None):
@@ -445,6 +587,8 @@ def main(argv=None):
     p.add_argument("--calibration-rival", default=None)
     p.add_argument("--register-calibration-version", action="store_true",
                    help="register an armed frozen original-rival source before any grant")
+    p.add_argument("--pregrant-wait-seconds", type=int, default=0,
+                   help="registered frozen-rival only: bounded advisory wait before first grant, never reissue")
     p.add_argument("--admission-wait-seconds", type=int, default=0,
                    help="calibration-only bounded capacity waiting and exact no-spawn retries")
     p.add_argument("--original-admission-wait-seconds", type=int, default=0,
@@ -469,6 +613,11 @@ def main(argv=None):
         from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
         if not a.armed or a.calibration_rival not in ORIGINAL_RIVALS:
             p.error("version registration requires an armed frozen original-rival calibration")
+        if a.admission_wait_seconds:
+            p.error("registered frozen-rival calibration cannot automatically reissue grants")
+    if (not 0 <= a.pregrant_wait_seconds <= 86400
+            or (a.pregrant_wait_seconds and not a.register_calibration_version)):
+        p.error("pregrant waiting requires registered frozen-rival calibration")
     if (not 0 <= a.admission_wait_seconds <= 86400
             or (a.admission_wait_seconds and (a.calibration_plan is None or not a.armed))):
         p.error("bounded admission waiting requires an armed calibration request")
@@ -509,6 +658,7 @@ def main(argv=None):
         "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
         "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
+        "pregrant_wait_seconds": a.pregrant_wait_seconds,
         "original_admission_wait_seconds": a.original_admission_wait_seconds})
     if a.register_calibration_version:
         from benchmarks.assembler_bench.version_publication import register_frozen_calibration
@@ -530,8 +680,7 @@ def main(argv=None):
                         drain=drain):
         rows.append(row)
         print(json.dumps(row, sort_keys=True), flush=True)
-    resource_pool._create(a.out / "controller-summary.json", {"controllers": rows})
-    return int(any(r.get("returncode", 0) != 0 for r in rows))
+    return finalize_controller_summary(a.out, rows)
 
 
 if __name__ == "__main__":

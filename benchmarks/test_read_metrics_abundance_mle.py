@@ -211,6 +211,49 @@ class FitTests(unittest.TestCase):
         self.assertEqual(result["weights"], [.25,.75])
         self.assertEqual(result["log_likelihood"], float(good.sum()))
 
+    def test_relative_delta_resolves_small_exchange_cancellation(self):
+        # Synthetic sparse mixture with large absolute log offsets, no
+        # source data. The row-log subtraction guard alone refuses at
+        # iteration 153 on the pinned numerical environment.
+        rng=np.random.default_rng(2)
+        rows,cols=800,64
+        noise=-rng.uniform(500,900,rows)
+        logp=noise[:,None]-rng.uniform(40,250,(rows,cols))
+        mask=rng.random((rows,cols))<.0004
+        logp[mask]=(np.broadcast_to(noise[:,None],logp.shape)[mask]
+                    +rng.uniform(10,150,mask.sum()))
+        with patch.object(m,"_small_step_objective_delta",return_value=None):
+            prior=m.fit(logp,noise,.01,max_iterations=2000,tolerance=1e-6)
+        result=m.fit(logp,noise,.01,max_iterations=2000,tolerance=1e-6)
+        self.assertTrue(result["converged"])
+        self.assertLessEqual(result["gradient_gap_upper_bound_nats"],1e-6)
+        # Numerical libraries can round the original path differently.
+        # On the reproduced refusal the recovered gap must strictly improve.
+        if not prior["converged"]:
+            self.assertLess(result["gradient_gap_upper_bound_nats"],
+                            prior["gradient_gap_upper_bound_nats"])
+
+    def test_relative_delta_agrees_with_high_precision_and_refuses_large_transfer(self):
+        from decimal import Decimal, localcontext
+        components=np.array([[-650.,-651.],[-800.,-799.],[-901.,-900.]])
+        weights=np.array([.5,.5])
+        candidate=np.array([.5+1e-8,.5-1e-8])
+        _,logs=m._log_gradient(components,weights)
+        observed=m._small_step_objective_delta(components,weights,candidate,logs)
+        with localcontext() as ctx:
+            ctx.prec=70
+            expected=Decimal(0)
+            for row in components:
+                scaled=[Decimal.from_float(float(x-row.max())).exp() for x in row]
+                old=sum(Decimal.from_float(float(w))*a for w,a in zip(weights,scaled))
+                new=sum(Decimal.from_float(float(w))*a for w,a in zip(candidate,scaled))
+                expected+=(new/old).ln()
+        self.assertAlmostEqual(observed,float(expected),places=17)
+        self.assertLess(observed,0.)
+        self.assertIsNone(m._small_step_objective_delta(
+            components,weights,np.array([1.,0.]),logs))
+        self.assertEqual(m._small_step_objective_delta(components,weights,weights,logs),0.)
+
     def test_single_component_gap_zero(self):
         result = m.fit(np.array([[-3.], [-5.]]), np.array([-10., -12.]), .1)
         self.assertEqual(result["weights"], [1.])

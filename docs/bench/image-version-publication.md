@@ -77,3 +77,29 @@ Calibrated variants keep their separate input fingerprints, never qualify the
 original cohort by substitution, and are not automatic defaults. Check-only
 campaigns are not registered as measured sources. A missing registry or a
 registration refusal stops this opt-in launcher before it submits workers.
+
+For a preregistered frozen original-rival campaign the current launcher also
+checks the historical global parallel-grant directory and creates the new
+grant under the same slot lock used for consumption. A prior grant for the
+same named case and rival (or an ambiguous grant for that frozen image/source)
+blocks reissuance even after expiry, on a different plan, or with a different
+owner. This conservatively protects ambiguous attempts, not just successful
+measurements. It does not infer that a grant actually spawned. In this mode
+automatic capacity-refusal reissuance is forbidden; any repeat requires a
+separate reviewed recovery decision. Legacy routes remain unchanged apart
+from serialization of new grant writes. Older running launchers do not
+participate in the new issuance check; coordinate on the board and use
+the updated launcher for new preregistered campaigns.
+
+For registered calibration only, `--pregrant-wait-seconds N` optionally
+waits at most N seconds before the first grant (default zero: one check).
+The existing advisory capacity hint checks the shared STOP and P1 boundary
+markers and occupied core slots. If unavailable at the deadline, the
+launcher returns `pregrant_capacity_deferred` without creating a grant
+or armed request. Remaining suffix cases are not submitted after this
+deferral. The runner, receipt and calibration plan hashes are rechecked
+after the wait. This check is not a resource reservation; the actual
+armed runner may still refuse after a grant, and the single-issuance
+rule remains binding. Neither automatic reissue nor changing admission
+thresholds is permitted. An earlier registration without an issued grant
+is pending, not a terminal measurement.

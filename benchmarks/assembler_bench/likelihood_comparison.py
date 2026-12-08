@@ -46,9 +46,9 @@ def sign(x):
     return 1 if x>TOLERANCE else -1 if x< -TOLERANCE else 0
 
 
-def advantage(a,b,key):
+def advantage(a,b,key,*,higher=("alignment",)):
     """Positive always means the first assembler has the better score."""
-    return a[key]-b[key] if key=="alignment" else b[key]-a[key]
+    return a[key]-b[key] if key in higher else b[key]-a[key]
 
 
 def same_sample(a,b):
@@ -113,12 +113,13 @@ def stages(report):
     return result
 
 
-def compare_orders(cases,left,right):
+def compare_orders(cases,left,right,*,higher=("alignment",)):
     counts=dict.fromkeys(OUTCOMES,0)
     eligible_cases=set()
     comparable_cases=set()
     reversed_cases=set()
     by_rival={r:dict.fromkeys(OUTCOMES,0) for r in RIVALS}
+    by_case=defaultdict(lambda:dict.fromkeys(OUTCOMES[:-1],0))
     for alias,arms in cases.items():
         complete=[(t,a) for t,a in sorted(arms.items()) if left in a and right in a]
         for (ta,a),(tb,b) in combinations(complete,2):
@@ -127,7 +128,7 @@ def compare_orders(cases,left,right):
                 outcome="incompatible_input"
             else:
                 comparable_cases.add(alias)
-                sa,sb=sign(advantage(a,b,left)),sign(advantage(a,b,right))
+                sa,sb=sign(advantage(a,b,left,higher=higher)),sign(advantage(a,b,right,higher=higher))
                 if sa==sb==0:
                     outcome="both_tied"
                 elif sa==0:
@@ -140,12 +141,30 @@ def compare_orders(cases,left,right):
                     outcome="reversed"
                     reversed_cases.add(alias)
             counts[outcome]+=1
+            if outcome!="incompatible_input":
+                by_case[alias][outcome]+=1
             rival=tb if ta=="ivanka" else ta if tb=="ivanka" else None
             if rival in by_rival:
                 by_rival[rival][outcome]+=1
     return {"eligible_cases":len(eligible_cases), "comparable_cases":len(comparable_cases),
             "reversed_cases":len(reversed_cases), "outcomes":counts,
+            "case_balanced":case_balanced(by_case),
             "ivanka_vs_original_rivals":by_rival}
+
+
+def case_balanced(by_case):
+    """Each case with compatible pairs gets equal weight; no independence claim."""
+    totals=[sum(row.values()) for row in by_case.values()]
+    decisive=[row["same"]+row["reversed"] for row in by_case.values()]
+    return {"comparable_cases":len(totals),
+            "comparable_pairs_per_case":stats(totals),
+            "mean_fraction_by_outcome":{
+                k:stats([row[k]/n for row,n in zip(by_case.values(),totals,strict=True)])["mean"]
+                for k in OUTCOMES[:-1]},
+            "decisive_cases":sum(n>0 for n in decisive),
+            "mean_reversal_fraction_among_decisive_pairs":stats([
+                row["reversed"]/n for row,n in zip(by_case.values(),decisive,strict=True)
+                if n])["mean"]}
 
 
 def compare_ivanka(cases,key):
@@ -168,6 +187,27 @@ def compare_ivanka(cases,key):
     return result
 
 
+def common_panel(cases,cohort):
+    """Compare every ordering on exactly the same complete arms."""
+    keys=("seeded","fixed","fitted","held_out")
+    if cohort=="real":
+        keys+=("alignment",)
+    panel={alias:{tool:a for tool,a in arms.items()
+                  if all(number(a.get(k)) for k in keys)}
+           for alias,arms in cases.items()}
+    ordering={left+"_vs_"+right:compare_orders(panel,left,right)
+              for left,right in combinations(keys,2)}
+    counts=next(iter(ordering.values()))["outcomes"]
+    return {"required_metrics":list(keys),
+            "complete_arms":sum(map(len,panel.values())),
+            "cases_with_complete_arms":sum(bool(a) for a in panel.values()),
+            "eligible_pairs":sum(counts.values()),
+            "comparable_pairs":sum(counts.values())-counts["incompatible_input"],
+            "incompatible_pairs":counts["incompatible_input"],
+            "ordering":ordering,
+            "ivanka_vs_original_rivals":{k:compare_ivanka(panel,k) for k in keys}}
+
+
 def summarize_stage(cases,cohort):
     keys=METRICS if cohort=="real" else tuple(k for k in METRICS if k!="alignment")
     count={k:{"arms":0,"cases":0} for k in keys}
@@ -183,6 +223,7 @@ def summarize_stage(cases,cohort):
                     differences[(left,right)].append(a[left]-a[right])
     return {"source_bound_stages":sum(map(len,cases.values())),
             "cases_with_source":len(cases),"metrics":count,
+            "common_panel":common_panel(cases,cohort),
             "within_arm_differences":{left+"_minus_"+right:stats(differences[(left,right)])
                                       for left,right in DIFFERENCES},
             "ordering":{left+"_vs_"+right:compare_orders(cases,left,right)

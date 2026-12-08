@@ -141,3 +141,52 @@ class ComparisonTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class CommonPanelTests(unittest.TestCase):
+    def test_complete_arms_and_compatible_pairs(self):
+        from benchmarks.assembler_bench.likelihood_comparison import common_panel
+        a=dict(sample="x",seeded=3,fixed=2,fitted=1,held_out=2,alignment=10)
+        b=dict(a,fixed=1,alignment=9)
+        cases={"case":{"ivanka":a,"iva":b,"abyss":dict(a,sample="y"),
+                       "velvet":{k:v for k,v in a.items() if k!="held_out"},
+                       "spades":{k:v for k,v in a.items() if k!="alignment"}}}
+        p=common_panel(cases,"real")
+        self.assertEqual((p["complete_arms"],p["eligible_pairs"],p["comparable_pairs"],p["incompatible_pairs"]),(3,3,1,2))
+        self.assertEqual(len(p["ordering"]),10)
+        for order in p["ordering"].values():
+            self.assertEqual(sum(order["outcomes"].values()),3)
+            self.assertEqual(order["outcomes"]["incompatible_input"],2)
+        self.assertEqual(p["ordering"]["fixed_vs_alignment"]["outcomes"]["reversed"],1)
+        q=common_panel(cases,"synthetic")
+        self.assertEqual(q["complete_arms"],4)
+        self.assertEqual(len(q["ordering"]),6)
+        self.assertEqual(common_panel({},"real")["comparable_pairs"],0)
+
+
+class CaseBalancedTests(unittest.TestCase):
+    def test_equal_case_weight_not_equal_pair_weight(self):
+        # Six agreeing pairs in a four-arm case; one reversal in a
+        # two-arm case; one incomparable case and one all-tie case.
+        cases = {
+            "large": {str(i): {"sample":"x","fixed":i,"fitted":i}
+                      for i in range(4)},
+            "small": {"a":{"sample":"x","fixed":0,"fitted":1},
+                      "b":{"sample":"x","fixed":1,"fitted":0}},
+            "incompatible": {"a":{"sample":"x","fixed":0,"fitted":0},
+                             "b":{"sample":"y","fixed":1,"fitted":1}},
+            "ties": {"a":{"sample":"x","fixed":0,"fitted":0},
+                     "b":{"sample":"x","fixed":0,"fitted":0}}}
+        r=audit.compare_orders(cases,"fixed","fitted")
+        self.assertEqual(r["outcomes"]["same"],6)
+        self.assertEqual(r["outcomes"]["reversed"],1)
+        q=r["case_balanced"]
+        self.assertEqual(q["comparable_cases"],3)
+        self.assertEqual(q["decisive_cases"],2)
+        self.assertEqual(q["mean_fraction_by_outcome"]["reversed"],1/3)
+        self.assertEqual(q["mean_fraction_by_outcome"]["both_tied"],1/3)
+        self.assertEqual(q["mean_reversal_fraction_among_decisive_pairs"],.5)
+        empty=audit.compare_orders({},"fixed","fitted")["case_balanced"]
+        self.assertEqual(empty["comparable_cases"],0)
+        self.assertIsNone(empty["mean_fraction_by_outcome"]["reversed"])
+        self.assertIsNone(empty["mean_reversal_fraction_among_decisive_pairs"])

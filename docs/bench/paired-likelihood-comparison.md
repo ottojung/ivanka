@@ -37,6 +37,13 @@ reversals, including one-sided ties. A case with a reversal is counted once
 even if many assembler pairs reverse. Pair counts are not independent
 statistical observations.
 
+The additive common-panel section restricts every ordering to the same
+complete arms: seeded, exact fixed, fitted, cross-fitted, and (physical
+only) alignment. It reports the shared eligible, compatible and incompatible
+pair denominators and all pairwise metric orderings; this avoids comparing
+reversal rates across different availability panels. It does not remove
+selection bias or within-case dependence.
+
 ## Initial authenticated readback, December 8, 2026 UTC
 
 Snapshot `b2ccc66744f1a1fcf0031466a3eca560d523da3b`:
@@ -68,3 +75,11 @@ about whole-cohort dominance. The results establish complementarity of
 alignment and likelihood, not superior biological accuracy of either
 metric. The audit never changes the active P0/P1 gates or creates a
 composite score.
+
+Every ordering additionally reports case-balanced fractions, averaging
+within-case outcome fractions over cases with compatible pairs. This
+prevents cases with many measured assemblers from dominating the
+descriptive comparison. Ties have their own fractions; the separate
+decisive-pair reversal fraction excludes ties and has an explicit
+case denominator. Neither summary treats pairs as independent samples
+or corrects nonrandom availability.

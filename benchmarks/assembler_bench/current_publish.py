@@ -523,7 +523,7 @@ def main():
     kmer_support_cache=None
     if args.kmer_support_cache:
         from .kmer_support import Cache as KmerSupportCache
-        kmer_support_cache=KmerSupportCache(args.kmer_support_cache)
+        kmer_support_cache=KmerSupportCache(args.kmer_support_cache, readonly=True)
     abundance_likelihood_cache=None
     if args.abundance_likelihood_cache:
         from .abundance_likelihood import Cache as AbundanceLikelihoodCache
@@ -531,11 +531,11 @@ def main():
     continuity_support_cache=None
     if args.continuity_support_cache:
         from .continuity_support import Cache as ContinuitySupportCache
-        continuity_support_cache=ContinuitySupportCache(args.continuity_support_cache)
+        continuity_support_cache=ContinuitySupportCache(args.continuity_support_cache, readonly=True)
     paired_consistency_cache=None
     if args.paired_consistency_cache:
         from .paired_consistency import Cache as PairedConsistencyCache
-        paired_consistency_cache=PairedConsistencyCache(args.paired_consistency_cache)
+        paired_consistency_cache=PairedConsistencyCache(args.paired_consistency_cache, readonly=True)
     update(args.site,args.synthetic,args.real,args.real_data,args.runner,
            args.attestation,images,args.physical_witness,args.physical_attestation,
            migrate=args.migrate,include_workload=args.with_activity,

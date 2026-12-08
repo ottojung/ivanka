@@ -18,7 +18,7 @@ def audit_event(path, event):
 
 def _result(binding, peak, teardown, teardown_error=None, attestation=None,
             identity_observation=None, disk_observation=None, natural_exit=None,
-            sample_gap=None):
+            sample_gap=None, kernel_limit_evidence=None):
     result = {"peak_rss": peak, "cid": binding.get("cid"), "teardown": teardown,
                "enforcement": "userspace_observed", "kernel_enforcement": False}
     # Only a caller that actually ran the bound whole-container sampler may
@@ -42,6 +42,8 @@ def _result(binding, peak, teardown, teardown_error=None, attestation=None,
         result["natural_exit"] = natural_exit
     if sample_gap is not None:
         result["sample_gap"] = sample_gap
+    if kernel_limit_evidence is not None:
+        result["kernel_limit_evidence"] = kernel_limit_evidence
     return result
 
 
@@ -81,7 +83,7 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                 interval=0.5, rss_fn=None, attestation=None, start=None,
                 heartbeat=None, disk_path=None, disk_reserve_bytes=None,
                 disk_usage=None, strict_proof=False, deadline_utc=None,
-                attest_exit=None):
+                attest_exit=None, limit_evidence=None):
     """Sample a bound container tree; fail closed on any unknown state.
 
     `stop(cid)` must be CID-only with teardown proof. The watcher never
@@ -103,6 +105,14 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
     result. A missing ``/proc`` PID or a launcher poll that merely stopped
     reporting liveness is never enough. Without it a caller keeps the legacy
     exit behaviour.
+
+    `limit_evidence` is an optional exact kernel source for the memory
+    decision. When it returns a mapping, its boolean ``reached`` replaces the
+    host process-tree estimate for admission: a shared page counted once per
+    process can no longer stop an arm that the cgroup proves is below its
+    ceiling, while the kernel's own ``max``/``oom_kill`` counters still fail a
+    genuine limit. ``None`` keeps the legacy estimate. The mapping travels
+    with the result and any limit exception.
     """
     del disk_path, disk_reserve_bytes, disk_usage
     if limit <= 0 or wall_seconds <= 0 or interval <= 0:
@@ -116,6 +126,7 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
     natural_exit = None
     sample_gap = None
     disk_observation = None
+    limit_observation = None
     cid = binding.get("cid")
 
     def deadline_expired():
@@ -142,7 +153,7 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
             binding, peak, teardown, teardown_error=exc.teardown_error,
             attestation=attestation, identity_observation=last_identity,
             disk_observation=disk_observation, natural_exit=natural_exit,
-            sample_gap=sample_gap)
+            sample_gap=sample_gap, kernel_limit_evidence=limit_observation)
         # A failed readiness check can observe a marker which is atomically
         # replaced before the attempt finishes. Keep that original observation.
         withdrawal = getattr(exc, "watchdog_withdrawal", None)
@@ -260,11 +271,29 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
                 else:
                     raise
             peak = used if peak is None else max(peak, used)
-            if used > limit:
+            exact = None
+            if limit_evidence is not None:
+                try:
+                    exact = limit_evidence()
+                except GuardExceeded:
+                    raise
+                except Exception as exc:
+                    raise GuardExceeded("measurement_unavailable") from exc
+                if exact is not None:
+                    if (not isinstance(exact, dict)
+                            or type(exact.get("reached")) is not bool):
+                        raise GuardExceeded("measurement_unavailable")
+                    limit_observation = exact
+            # An exact kernel source decides admission; the host-tree sum is
+            # only a fallback when no exact cgroup evidence exists.
+            over = used > limit if exact is None else exact["reached"]
+            if over:
                 event = {"schema": "ivanka.fail-closed-guard.v1",
                          "reason": "observed_rss_limit", "cid": cid,
                          "rss_tree_bytes": used, "members": len(group),
                          "kernel_enforcement": False}
+                if exact is not None:
+                    event["kernel_limit_evidence"] = exact
                 if audit is not None:
                     audit(event)
                 stop_once()
@@ -300,4 +329,5 @@ def watch_bound(binding, *, limit, wall_seconds, running, snapshot, measure,
     return _result(binding, peak, teardown, attestation=attestation,
                    identity_observation=last_identity,
                    disk_observation=disk_observation,
-                   natural_exit=natural_exit, sample_gap=sample_gap)
+                   natural_exit=natural_exit, sample_gap=sample_gap,
+                   kernel_limit_evidence=limit_observation)

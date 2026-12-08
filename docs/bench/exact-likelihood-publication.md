@@ -317,3 +317,36 @@ tolerance produced identical complete proofs: all five folds certified,
 the in-sample NLL remained 569.3670070497217 and held-out NLL became
 569.36887588211. This was an isolated completion, not a claim of
 publication, assembly improvement or full-cohort convergence.
+
+### Completion of an older uncertified in-sample fit
+
+The same corrected solver can recover an older proof whose status was
+`uncertified`, not merely a missing held-out value. This is a distinct
+one-time `ivanka.abundance-final-consensus-fit-completion.v1` transition.
+The prior primary file is immutable and its full proof is embedded; the
+new proof must have exactly the same source binding, work counts, policy,
+uniform NLL, sample and component dimensions. Only a newly certified
+in-sample value and, if every fold certifies, the held-out value may be
+added. No published value can change. A work-budget refusal, matrix
+refusal, no-read result, or already completed proof is ineligible.
+A result still lacking a certificate remains unavailable; there is no
+recursive completion, tolerance relaxation or approximate fallback.
+
+Use the same isolated `abundance_crossfit_completion measure` command
+with explicit `--recover-uncertified` and a bounded group limit to select
+only older uncertified primary fits. The two authenticated full
+calculations must agree exactly. Completions are stored separately under
+`fit-completions/`; the existing cross-fit completion namespace and
+proof identities are unchanged. The same `import` command verifies both
+namespaces under the two controller locks. Duplicate stage files across
+completion namespaces, a missing or mismatched primary, changed uniform
+NLL or unverified signed source all fail closed. Coverage counts a
+recovered stage once, not as a second observation.
+
+The authenticated December 8 isolated pilot recovered three previously
+uncertified physical stages (R146/SPAdes uncovered, R003/ABySS covered,
+R003/Unicycler covered). The older gaps were respectively 2.8582e-5,
+2.1056e-5, and 7.7469e-6 total nats; new gaps were 3.5664e-7, 2.2400e-7,
+and 5.7054e-7. Both complete readbacks agreed exactly and retained each
+uniform NLL; all training folds certified. These are isolated proof
+recoveries, not new assembly measurements or qualification evidence.

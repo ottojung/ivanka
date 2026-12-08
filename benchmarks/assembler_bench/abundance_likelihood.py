@@ -23,6 +23,8 @@ from . import read_metrics_cache as cache
 KEY="abundance_likelihood_evidence"
 SCHEMA="ivanka.abundance-final-consensus-likelihood-proof.v1"
 COMPLETION_SCHEMA="ivanka.abundance-final-consensus-crossfit-completion.v1"
+FIT_COMPLETION_SCHEMA="ivanka.abundance-final-consensus-fit-completion.v1"
+COMPLETION_SCHEMAS=frozenset((COMPLETION_SCHEMA,FIT_COMPLETION_SCHEMA))
 POLICY="exact-component-abundance-mle-v1"
 FIT="abundance_fitted_mean_pair_nll"
 HELD="abundance_cross_fitted_mean_pair_nll"
@@ -89,6 +91,49 @@ def can_complete_crossfit(prior):
             and type(prior.get("pairs")) is int and prior["pairs"]>=2)
 
 
+def can_complete_fit(prior):
+    """A previously uncertified fit, with no published fit or held-out value."""
+    return (isinstance(prior,dict) and set(prior)==PROOF_KEYS
+            and prior.get("schema")==SCHEMA
+            and prior.get("implementation") in HISTORICAL_SCIENCES
+            and prior.get("status")=="uncertified"
+            and prior.get("fit_nll") is None and prior.get("held_out_nll") is None
+            and type(prior.get("pairs")) is int and prior["pairs"]>=1)
+
+
+def is_fit_completion(prior,current):
+    """Only recover an uncertified fit under the corrected solver.
+
+    This preserves all source and work identity, including the original
+    uniform diagnostic; full proof validation certifies both gap bounds.
+    Refusals for work, matrix size or no reads are not eligible.
+    """
+    return (can_complete_fit(prior) and isinstance(current,dict)
+            and set(current)==PROOF_KEYS|{"prior_incomplete"}
+            and current.get("schema")==FIT_COMPLETION_SCHEMA
+            and current.get("prior_incomplete")==prior
+            and current.get("implementation")==SCIENCE
+            and current.get("status")=="measured"
+            and nonnegative(current.get("fit_nll"))
+            and all(current.get(k)==prior.get(k) for k in PROOF_KEYS-{
+                "schema","implementation","status","fit_nll","fit_gap_total_nats",
+                "held_out_nll","fold_gaps_total_nats"}))
+
+
+def is_completion(prior,current):
+    return is_crossfit_completion(prior,current) or is_fit_completion(prior,current)
+
+
+def complete_fit(prior,recomputed,base,stage):
+    """Build a one-time, source-bound recovery from a fresh certified fit."""
+    validate(prior,base,stage)
+    validate(recomputed,base,stage)
+    require(recomputed["schema"]==SCHEMA,"fit completion must be primary recomputation")
+    result={**recomputed,"schema":FIT_COMPLETION_SCHEMA,"prior_incomplete":prior}
+    validate(result,base,stage)
+    return result
+
+
 def is_crossfit_completion(prior,current):
     """Only append a missing held-out value; retain the original fit proof.
 
@@ -119,6 +164,16 @@ def complete_crossfit(prior,recomputed,base,stage):
 
 def validate(proof,base,stage):
     """Return the exact set of authorized diagnostic numbers for this stage."""
+    if isinstance(proof,dict) and proof.get("schema")==FIT_COMPLETION_SCHEMA:
+        prior=proof.get("prior_incomplete")
+        require(is_fit_completion(prior,proof),"invalid fit completion history")
+        old=validate(prior,base,stage)
+        new=validate({k:(SCHEMA if k=="schema" else v)
+                      for k,v in proof.items() if k!="prior_incomplete"},base,stage)
+        require(not old and stage+"_"+FIT in new
+                and set(new)<={stage+"_"+FIT,stage+"_"+HELD},
+                "fit completion did not recover an unavailable score")
+        return new
     if isinstance(proof,dict) and proof.get("schema")==COMPLETION_SCHEMA:
         prior=proof.get("prior_incomplete")
         require(is_crossfit_completion(prior,proof),"invalid crossfit completion history")
@@ -282,9 +337,12 @@ class Cache:
     def __init__(self,root):
         self.root=cache.private_directory(root)
         self.completions=cache.private_directory(self.root/"crossfit-completions")
+        self.fit_completions=cache.private_directory(self.root/"fit-completions")
 
-    def path(self,base,stage,*,completion=False):
-        return (self.completions if completion else self.root)/(exact.digest(binding(base,stage))+".json")
+    def path(self,base,stage,*,completion=False,fit_completion=False):
+        require(not (completion and fit_completion),"ambiguous abundance completion path")
+        directory=self.fit_completions if fit_completion else self.completions if completion else self.root
+        return directory/(exact.digest(binding(base,stage))+".json")
 
     def _read(self,path,base,stage):
         if not path.exists() and not path.is_symlink():
@@ -303,12 +361,18 @@ class Cache:
     def get(self,base,stage):
         original=self._read(self.path(base,stage),base,stage)
         upgraded=self._read(self.path(base,stage,completion=True),base,stage)
+        fit_upgraded=self._read(self.path(base,stage,fit_completion=True),base,stage)
+        require(upgraded is None or fit_upgraded is None,"multiple abundance completion files")
         require(original is None or original["schema"]==SCHEMA,
                 "abundance cache original is not a primary proof")
         if upgraded is not None:
             require(is_crossfit_completion(original,upgraded),
                     "crossfit completion has no matching immutable primary proof")
             return upgraded
+        if fit_upgraded is not None:
+            require(is_fit_completion(original,fit_upgraded),
+                    "fit completion has no matching immutable primary proof")
+            return fit_upgraded
         return original
 
     def put(self,base,stage,proof):
@@ -316,10 +380,11 @@ class Cache:
         previous=self.get(base,stage)
         if previous==proof:
             return False
-        completion=proof["schema"]==COMPLETION_SCHEMA
-        require((completion and is_crossfit_completion(previous,proof))
+        completion=proof["schema"] in COMPLETION_SCHEMAS
+        require((completion and is_completion(previous,proof))
                 or (not completion and previous is None),"immutable abundance proof differs")
-        path=self.path(base,stage,completion=completion)
+        path=self.path(base,stage,completion=proof["schema"]==COMPLETION_SCHEMA,
+                       fit_completion=proof["schema"]==FIT_COMPLETION_SCHEMA)
         fd,name=tempfile.mkstemp(prefix=".mle-",dir=path.parent)
         temporary=Path(name)
         try:
@@ -396,7 +461,7 @@ def apply(report,store):
                     if p is not None:
                         found[stage]=p
                         values.update(validate(p,base,stage))
-                require(all(found.get(s)==p or is_crossfit_completion(p,found.get(s))
+                require(all(found.get(s)==p or is_completion(p,found.get(s))
                             for s,p in old.items()),
                         "existing abundance likelihood proof changed or disappeared")
                 if found:

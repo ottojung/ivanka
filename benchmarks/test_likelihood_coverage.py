@@ -67,6 +67,24 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(result["cache"]["real"]["covered"]["fitted"]["measured"],1)
         self.assertEqual(result["cache_ahead"]["fitted"],1)
 
+    def test_fit_completion_reclassifies_stage_without_double_counting(self):
+        fresh=m.evaluate(self.b,"covered",["ACGT"*40],PAIRS)
+        prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+               "status":"uncertified","fit_nll":None,"fit_gap_total_nats":1e-5,
+               "held_out_nll":None,"fold_gaps_total_nats":[]}
+        self.fitted.put(self.b,"covered",prior)
+        m.apply(self.r,self.fitted)
+        self.fitted.put(self.b,"covered",m.complete_fit(prior,fresh,self.b,"covered"))
+        result=c.summarize(self.r,fitted_store=self.fitted)
+        old=result["signed"]["real"]["covered"]
+        new=result["cache"]["real"]["covered"]
+        self.assertEqual(old["eligible"],new["eligible"])
+        self.assertEqual(old["fitted"]["uncertified"],1)
+        self.assertEqual(new["fitted"]["uncertified"],0)
+        self.assertEqual(new["fitted"]["measured"],1)
+        self.assertEqual(new["cross_fitted_measured"],1)
+        self.assertEqual(result["cache_ahead"]["fitted"],1)
+
     def test_signed_cache_missing_fails_closed(self):
         self.fixed.put(self.b,"covered",proof(self.b))
         e.apply(self.r,self.fixed)

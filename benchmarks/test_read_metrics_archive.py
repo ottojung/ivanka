@@ -343,6 +343,29 @@ class ArchivedReadMetricTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"abundance likelihood"):
             current_publish.monotone(old,bad)
 
+    def test_uncertified_fit_completion_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import abundance_likelihood as mle
+        old=self.public()
+        self.registry().apply(old)
+        fresh=mle.evaluate(self.proof,"covered",[self.seq],self.pairs)
+        prior={**fresh,"implementation":mle.PRE_CANCELLATION_SCIENCE,
+               "status":"uncertified","fit_nll":None,"fit_gap_total_nats":1e-5,
+               "held_out_nll":None,"fold_gaps_total_nats":[]}
+        store=mle.Cache(self.root/"fit-completion-cache")
+        store.put(self.proof,"covered",prior)
+        mle.apply(old,store)
+        completion=mle.complete_fit(prior,fresh,self.proof,"covered")
+        store.put(self.proof,"covered",completion)
+        new=deepcopy(old)
+        mle.apply(new,store)
+        current_publish.monotone(old,new)
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(new,old)
+        bad=deepcopy(new)
+        bad["runs"][0]["samples"][0][mle.KEY]["ivanka"]["covered"]["prior_incomplete"]["fit_gap_total_nats"]+=1
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(old,bad)
+
     def test_exact_budget_retry_is_monotone_only_from_matching_refusal(self):
         from benchmarks.assembler_bench import exact_likelihood as exact
         from benchmarks import read_metrics_exact_factorized as evaluator

@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from benchmarks import read_metrics_oracle as oracle
-from . import branch_data
+from . import branch_data, diagnostic_pool
 from . import exact_likelihood as exact
 from . import read_metrics_archive_publication as archive_pub
 from . import read_metrics_core as core
@@ -263,12 +263,12 @@ def run(options,px_root,sibling_path,sibling_pin,versions_dir,cache_root,report,
     for p in (*options.values(),px_root):
         if isinstance(p,Path) and p.is_dir():
             exact.require(not store.root.is_relative_to(p.resolve()),"cache inside source root")
-    with exact.controller_lock(store.root):
+    with exact.controller_lock(store.root) as controller:
         groups=select_groups(jobs(report,store,cohort=cohort,aliases=aliases,tools=tools,retry_budget=retry_budget),
                              limit=limit,shard_count=shard_count,shard_index=shard_index)
         print("EXACT_LIKELIHOOD_GROUPS",len(groups),flush=True)
-        with ProcessPoolExecutor(max_workers=workers,initializer=initialize,
-                initargs=(options,px_root,sibling_path,sibling_pin,versions_dir,store.root)) as pool:
+        with ProcessPoolExecutor(max_workers=workers, **diagnostic_pool.kwargs(
+                controller, initialize, (options,px_root,sibling_path,sibling_pin,versions_dir,store.root))) as pool:
             futures=[pool.submit(process,g) for g in groups]
             for future in as_completed(futures):
                 for row in future.result():

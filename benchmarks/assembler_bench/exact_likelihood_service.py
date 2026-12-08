@@ -15,7 +15,7 @@ import stat
 import tempfile
 import time
 
-from . import branch_data
+from . import branch_data, diagnostic_pool
 from . import abundance_likelihood as mle
 from . import abundance_likelihood_worker as mle_worker
 from . import exact_likelihood as exact
@@ -195,7 +195,8 @@ def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
     scheduler=Scheduler(store.root/"scheduler")
     completed=0
     with exact.controller_lock(store.root) as controller, ProcessPoolExecutor(max_workers=workers,
-            initializer=execution.initialize,initargs=(options,px_root,sibling,pin,versions,store.root)) as pool:
+            **diagnostic_pool.kwargs(controller, execution.initialize,
+                (options,px_root,sibling,pin,versions,store.root))) as pool:
         groups=[]
         refresh_at=0.
         idle_announced=False

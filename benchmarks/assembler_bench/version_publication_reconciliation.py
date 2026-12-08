@@ -1,0 +1,203 @@
+"""Read-only reconciliation of registered, ready and signed version evidence.
+
+Ready files are collector outputs, not independent terminal readbacks.
+An empty or missing ready file proves neither failure nor nonexecution.
+This audit writes no source archive, ready record or public snapshot.
+"""
+import argparse
+from collections import Counter
+import json
+import re
+from pathlib import Path
+import tempfile
+
+from . import branch_data
+from . import version_publication as v
+
+SCHEMAS = {"selected":"ivanka.p1.selected-readback.v1",
+           "overlay":"ivanka.p1.development-campaign.v1",
+           "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1",
+           "frozen-calibration":v.CALIBRATION}
+
+
+def safe_directory(path):
+    path=Path(path)
+    v.require(path.is_absolute() and path.resolve()==path and path.is_dir()
+              and not path.is_symlink(), "unsafe publication directory")
+    return path
+
+
+def source_document(registry, req):
+    """Check the original and any archive; never create a missing archive."""
+    path=v._source_path(req["path"],req["sha256"])
+    archive=v._archive_path(registry,req["sha256"])
+    archived=None
+    if archive.exists() or archive.is_symlink():
+        archived=v._pinned_bytes(archive,req["sha256"])
+    if path.exists() or path.is_symlink():
+        raw=v._pinned_bytes(path,req["sha256"])
+        v.require(archived is None or archived==raw,"archived source differs")
+        origin="original_and_archive" if archived is not None else "original_only"
+    else:
+        v.require(archived is not None,"registered source unavailable")
+        raw=archived;origin="archive_only"
+    doc=json.loads(raw)
+    v.require(isinstance(doc,dict) and doc.get("schema")==SCHEMAS[req["kind"]],
+              "registered source schema differs")
+    return doc,origin
+
+
+def rows_by_identity(versions):
+    """Identify a receipt independent of its primary/additional placement."""
+    v.validate(versions)
+    rows={}
+    for version in versions:
+        for row in version["cases"]+version.get("other_attempts",[]):
+            key=(version["tool"],version["identity"],row["evidence_sha256"])
+            v.require(key not in rows,"duplicate version receipt identity")
+            rows[key]=row
+    return rows
+
+
+def reconcile_ready(public, ready):
+    """Use the same conflict rules as the publisher, count immutable receipts."""
+    signed=rows_by_identity(public)
+    available=rows_by_identity(ready)
+    # Validate compatibility, including cross-version inputs, not only hashes.
+    v.merge(public,ready)
+    found=set(signed)&set(available)
+    v.require(all(signed[k]==available[k] for k in found),"signed receipt differs")
+    ready_versions={(r["tool"],r["identity"]):r for r in ready}
+    signed_versions={(r["tool"],r["identity"]):r for r in public}
+    missing_versions=set(ready_versions)-set(signed_versions)
+    preferred_pending=sum(
+        r["preferred"] and not signed_versions.get(k,{}).get("preferred",False)
+        for k,r in ready_versions.items())
+    return {"ready_receipts":len(available),"signed_receipts":len(found),
+            "pending_receipts":len(available)-len(found),
+            "ready_outcomes":dict(Counter(row["outcome"] for row in available.values())),
+            "signed_outcomes":dict(Counter(available[k]["outcome"] for k in found)),
+            "pending_versions":len(missing_versions),
+            "pending_preferred_flags":preferred_pending}
+
+
+def calibration_summary(spec):
+    """Inspect a pinned source and observed controller status, not execution proof."""
+    from benchmarks.expanded import calibration_readback as rb
+    path=Path(spec["campaign_path"])
+    v.require(path.name=="campaign.json","invalid calibration campaign path")
+    campaign=v.pinned(path,spec["campaign_sha256"])
+    cases=rb.campaign_identity(campaign,tool=campaign["calibration_rival"],
+        source=campaign["candidate_source_commit"],image=campaign["candidate_image"],
+        plan_sha=spec["plan_sha256"],receipt_sha=campaign["receipt_sha256"])
+    v._pinned_bytes(spec["plan_path"],spec["plan_sha256"])
+    result={"tool":campaign["calibration_rival"],"source_commit":campaign["candidate_source_commit"],
+            "image":campaign["candidate_image"],"requested_cases":len(cases),
+            "observed_controller_statuses":None,
+            "observed_armed_requests":0,"observed_seal_files":0}
+    root=path.parent
+    for case in cases:
+        v.require(isinstance(case,str) and re.fullmatch(r"[a-zA-Z0-9_-]+",case),
+                  "unsafe campaign case")
+        home=root/case
+        v.require(not home.is_symlink(),"unsafe campaign case path")
+        for attempt in (home,*sorted(home.glob("retry-*"))):
+            v.require(not attempt.is_symlink(),"unsafe attempt path")
+            result["observed_armed_requests"]+=int((attempt/"request.json").is_file())
+            result["observed_seal_files"]+=int((attempt/"result"/case/"terminal_evidence.json.sha256").is_file())
+    summary=root/"controller-summary.json"
+    if summary.exists() or summary.is_symlink():
+        v.require(summary.is_file() and not summary.is_symlink(),"unsafe controller summary")
+        raw=summary.read_bytes()
+        doc=json.loads(raw)
+        rows=doc["controllers"]
+        v.require(isinstance(rows,list) and len(rows)==len(cases)
+                  and {r["case"] for r in rows}==set(cases)
+                  and all(isinstance(r["status"],str) for r in rows),
+                  "controller summary roster differs")
+        # These labels are untrusted observations. Do not infer a terminal
+        # outcome from them; the signed ready receipt comparison is separate.
+        statuses={"controller_terminal","controller_error","controller_storage_error",
+                  "controller_infrastructure_error","pregrant_capacity_deferred",
+                  "not_launched_after_pregrant_deferral","not_launched_after_infrastructure_error",
+                  "not_launched_after_failure","not_launched_after_local_drain",
+                  "global_preflight_refused","prior_calibration_grant","admission_wait_expired",
+                  "check_only","check_refused","controller_no_terminal_evidence"}
+        result["observed_controller_statuses"]=dict(Counter(
+            r["status"] if r["status"] in statuses else "other" for r in rows))
+        result["controller_summary_sha256"]=v.digest(raw)
+    return result
+
+
+def summarize(public, registry):
+    signed=rows_by_identity(public)
+    registry=safe_directory(registry)
+    requests=safe_directory(registry/"requests")
+    ready=safe_directory(registry/"ready")
+    report=[]
+    for path in sorted(requests.glob("*.json")):
+        row={"request_sha256":path.stem}
+        try:
+            req=v.pinned(path,path.stem)
+            v.require(req["schema"]==v.REQUEST and req["kind"] in SCHEMAS
+                      and type(req["preferred"]) is bool
+                      and (req["kind"] not in ("overlay","frozen-calibration")
+                           or req["preferred"] is False),
+                      "invalid publication request")
+            row["kind"]=req["kind"]
+            try:
+                spec,origin=source_document(registry,req)
+                row["source_origin"]=origin
+                if req["kind"]=="frozen-calibration":
+                    row["calibration"]=calibration_summary(spec)
+            except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
+                row["source_error"]=("missing_source_document"
+                    if isinstance(exc,ValueError) and str(exc)=="registered source unavailable"
+                    else "source_validation_failed")
+            target=ready/path.name
+            if not target.exists() and not target.is_symlink():
+                row["status"]="awaiting_collection"
+            else:
+                v.require(target.is_file() and not target.is_symlink(),"unsafe ready file")
+                raw=target.read_bytes()
+                row["ready_sha256"]=v.digest(raw)
+                values=json.loads(raw)
+                row.update(reconcile_ready(public,values))
+                row["status"]=("no_verified_ready_receipts" if not row["ready_receipts"]
+                    else "awaiting_signed_publication"
+                    if row["pending_receipts"] or row["pending_versions"] or row["pending_preferred_flags"]
+                    else "ready_receipts_signed")
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
+            row.update(status="unavailable_or_conflict",reason=type(exc).__name__)
+        report.append(row)
+    request_names={p.name for p in requests.glob("*.json")}
+    orphaned=sorted(p.stem for p in ready.glob("*.json") if p.name not in request_names)
+    return {"schema":"ivanka.version-publication-reconciliation.v1",
+            "qualification_claim":False,"signed_versions":len(public),
+            "signed_receipts":len(signed),"request_statuses":dict(Counter(r["status"] for r in report)),
+            "requests_with_source_errors":sum("source_error" in r for r in report),
+            "source_errors":dict(Counter(r["source_error"] for r in report if "source_error" in r)),
+            "orphaned_ready_request_sha256":orphaned,"requests":report,
+            "limitations":"read-only observed registry; ready bytes may advance during observation; no independent terminal readback or execution authority; receipt counts across requests can overlap"}
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--registry",type=Path,default=v.DEFAULT)
+    p.add_argument("--snapshot-repository",type=Path)
+    p.add_argument("--snapshot")
+    a=p.parse_args()
+    v.require((a.snapshot_repository is None)==(a.snapshot is None),
+              "both local signed repository and exact snapshot are required")
+    if a.snapshot_repository is None:
+        with tempfile.TemporaryDirectory(prefix="version-reconciliation-") as tmp:
+            br=branch_data.Branch(tmp);tip=br.tip();frame=br.read(tip)
+    else:
+        tip=a.snapshot;frame=branch_data.read_local_commit(a.snapshot_repository,tip)
+    public=json.loads(branch_data.unpack(frame)["assembler-evidence.json"])["image_versions"]
+    result=summarize(public,a.registry)
+    print(json.dumps({"snapshot_commit":tip,**result},sort_keys=True,allow_nan=False))
+
+
+if __name__=="__main__":
+    main()

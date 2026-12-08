@@ -196,7 +196,8 @@ def release_case_manifest(args):
 
 def physical_spec_pin(args):
     return (RELEASE_PHYSICAL_SPEC_SHA256
-            if getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+            if (getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+                or getattr(args, "retained_image_evidence", None) is not None)
             else PINS_V2["physical_spec"])
 
 
@@ -207,7 +208,8 @@ def request_case_manifest(args):
     admission mechanism. Derive the full parent roster from the already
     pinned cohort bytes, never from scores, an external wrapper or a plan.
     """
-    if getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE:
+    if (getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+            or getattr(args, "retained_image_evidence", None) is not None):
         return release_case_manifest(args)
     if not getattr(args, "canonical_calibration_roster", False):
         return load_case_manifest()
@@ -1829,15 +1831,32 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
                 or getattr(args, "portable_postbuild_receipt", None) is not None
                 or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
             raise ValueError("frozen rival requires explicit calibration-only request and attestation")
+    retained_path = getattr(args, "retained_image_evidence", None)
+    retained_sha = getattr(args, "retained_image_evidence_sha256", None)
+    retained = None
+    if (retained_path is None) != (retained_sha is None):
+        raise ValueError("retained integrated image record and digest required together")
+    if retained_path is not None:
+        if (rival is not None or calibration is not None
+                or getattr(args, "portable_postbuild_receipt", None) is not None
+                or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
+            raise ValueError("retained integrated images require original canonical candidate inputs")
+        from . import retained_integrated_image
+        retained, portable_candidate = retained_integrated_image.load(
+            retained_path, retained_sha, args.commit, args.image)
     portable_postbuild = None
     contract_manifest = image_doc or image_manifest
     layer_expected_sha = None
-    portable_plan = load_portable_plan(source_commit=args.commit)
-    verify_portable_plan(portable_plan)
-    portable_candidate = next(
-        (row for row in portable_plan["candidates"]
-         if row["source_commit"] == args.commit), None)
-    if rival is not None:
+    if retained is None:
+        portable_plan = load_portable_plan(source_commit=args.commit)
+        verify_portable_plan(portable_plan)
+        portable_candidate = next(
+            (row for row in portable_plan["candidates"]
+             if row["source_commit"] == args.commit), None)
+    if retained is not None:
+        contract_manifest = portable_image_contract(portable_candidate)
+        layer_expected_sha = portable_candidate["portable_binary_sha256"]
+    elif rival is not None:
         if portable_candidate is not None:
             raise ValueError("frozen rival cannot name an Ivanka portable candidate")
     elif getattr(args, "portable_postbuild_receipt", None):
@@ -1901,6 +1920,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         layer = verify_image_layer_contract(
             args.image, env=verified_env, inspect=image_inspect,
             graphroot=store["graphroot"], expected_sha=layer_expected_sha)
+        if retained is not None and layer["added_digest"] != retained["added_layer_digest"]:
+            raise ValueError("retained integrated image added layer differs")
 
     # Founder Intent 018: no available-space admission gate.
     owner = args.owner or f"p1-pilot:{os.getpid()}"
@@ -1916,7 +1937,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         "candidate_source_commit": args.commit,
         "candidate_image": args.image,
         "candidate_portable_role": (portable_candidate["role"]
-                                    if portable_postbuild else None),
+                                    if portable_postbuild or retained is not None else None),
         "candidate_image_contract": contract,
         "added_layer_evidence": layer,
         "cases_manifest_sha256": cases_sha,
@@ -1954,6 +1975,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         "heartbeat": "shared guard real durable heartbeat (not caller injected)",
         "spawned": False,
     }
+    if retained is not None:
+        manifest["retained_integrated_image"] = retained
     if parallel is not None:
         manifest["parallel_contract"] = parallel
     if calibration is not None:
@@ -2235,6 +2258,9 @@ def main(argv=None):
                         help="SHA-pinned postbuild receipt for a portable COPY-only build")
     parser.add_argument("--portable-postbuild-receipt-sha256", default=None,
                         help="required SHA-256 pin of --portable-postbuild-receipt")
+    parser.add_argument("--retained-image-evidence", type=Path, default=None,
+                        help="reuse metadata for an already measured exact integrated image")
+    parser.add_argument("--retained-image-evidence-sha256", default=None)
     parser.add_argument("--storage-conf", type=Path, default=Path(DEFAULT_STORAGE_CONF))
     parser.add_argument("--lock", default=DEFAULT_LOCK)
     parser.add_argument("--stop", default=DEFAULT_STOP)

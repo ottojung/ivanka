@@ -394,7 +394,10 @@ AMBIENT_CONTAINER_SELECTORS = ("CONTAINERS_CONF", "CONTAINERS_STORAGE_CONF",
 # accepted identity and neither bypasses a source or live check.
 LEGACY_REVIEWED_GUARD_HEAD = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 PREVIOUS_REVIEWED_GUARD_HEAD = "1e5104082c4366f30c93fd759e3f46307a142e63"
-REVIEWED_GUARD_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
+# Exact signed source amendment closing the observer-capability admission
+# hole. It is a source identity only; no live watchdog cutover is claimed.
+GUARD_PARALLEL_SPAWN_AMENDMENT = "bb12f0ae1b35ecb017409f304d394e94c48950d9"
+REVIEWED_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 # The sampling-gap receipt amendment changes diagnostic fields only. Bind
 # its exact source commit separately from the original guard lineage. It
 # does not amend the independently pinned PX deployment or claim live readiness.
@@ -421,7 +424,7 @@ REVIEWED_GUARD_DIGESTS = {
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "b509cd819853f7b8d531ed67c141ed8bb6990de0dd2c4f6f28f452837cb35ff0"),
     "lease": ("fail_closed_guard/lease.py", "63651ccdc2b868c3282ad444339cbffd7ea287e26ec88fdaa71614ac66d4a28b"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "139558b2cffad3190a6b3cc6a3cf73f02010df1d10d747a68cb7d585799f6863"),
+                     "a2832e390c15de73da1c13a8282e9103671b405ee8cbc8c17afb274726f5cb27"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
                             "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
     "build": ("fail_closed_guard/build.py",
@@ -445,19 +448,22 @@ REVIEWED_GUARD_DIGESTS = {
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
-                   "dc18b64e0f076e34c645a47a96fb7400a9a47cf8c4629bfdd6e720106a1125c2"),
+                   "d491b4e7091e79dab99f602ee0b1a811ff9cfe396bef78a99ca647d9fee8cf36"),
 }
 
 
 # The merged concurrent guard changes the harness, not the frozen assembly
 # or scorer. Bind the resource admission and kernel profile alongside it.
-PARALLEL_GUARD_HEAD = "e8c627a5f37d09ff51ec84e26b51191a91c8d520"
+PARALLEL_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
-    'fail_closed_guard/p1_harness.py': '8eac090d7a36fa0f3f1f6811a305ae9c372472d93a8d6649c332f5ea2802bdbd',
+    'fail_closed_guard/p1_harness.py': 'd491b4e7091e79dab99f602ee0b1a811ff9cfe396bef78a99ca647d9fee8cf36',
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
-    'fail_closed_guard/resource_pool.py': 'feb39e7c0d0194592346971cc5795a668e63c5cfc15cec610b12d35792241abf',
+    'fail_closed_guard/resource_pool.py': 'f06a37a39486ce3444cbeea57d8041556dbfb685438bd9063549c9cd5ad92e89',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
+    'fail_closed_guard/parallel_spawn_permit.py': '496798b4a4082562fdffbe4e479c23e38fb519a054dfc4424e3661005f6f8cf1',
+    'fail_closed_guard/parallel_p1_reservation.py': '9c4a3decb552953e55d136e6c6b05940f9f4e5e9e923f9171f6bd2252a226e29',
+    'fail_closed_guard/parallel_recovery.py': '50f006beda2fabf010a76dd6bad76537605c1af11be213d71c345bfdaaf7394e',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',
     'kernel_accounting/attempt.py': '281c7e2534763601f35b9e2fe34ca21ffb827cc699fc97c30c57ad139b30bfb3',
 }
@@ -471,7 +477,6 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
     if parallel:
         pins.update({relative: (relative, digest)
                      for relative, digest in PARALLEL_GUARD_DIGESTS.items()})
-        pins.pop("p1_harness")
     for name, (relative, expected) in pins.items():
         path = base / relative
         if path.is_symlink() or not path.is_file():
@@ -481,6 +486,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             raise ValueError(f"reviewed guard pin mismatch: {name}")
         got[name] = actual
     return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
+            "parallel_spawn_amendment": GUARD_PARALLEL_SPAWN_AMENDMENT,
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
             "rss_reread_amendment": GUARD_RSS_REREAD_AMENDMENT,
             "bounded_rss_reread_amendment": GUARD_BOUNDED_RSS_REREAD_AMENDMENT,
@@ -509,7 +515,7 @@ COPY_OVERLAY_ADMISSION_DIGESTS = {
     "build": ("fail_closed_guard/build.py",
               "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "watchdog_cli": ("fail_closed_guard/watchdog_cli.py",
-                     "0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d"),
+                     "41e203ea7391b6e6800e5306a51ebd3ee84bdb53d60ce47d60cd684d1064f2b7"),
 }
 
 
@@ -535,6 +541,7 @@ def verify_copy_overlay_admission_pins(bench_dir=None):
     return {"merge": COPY_OVERLAY_ADMISSION_MERGE,
             "pr_head": COPY_OVERLAY_ADMISSION_PR_HEAD, "digests": got,
             "race_amendment": COPY_OVERLAY_RACE_AMENDMENT,
+            "parallel_spawn_amendment": GUARD_PARALLEL_SPAWN_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False, "build_executed": False}
 

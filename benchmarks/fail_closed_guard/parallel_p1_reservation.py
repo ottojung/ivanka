@@ -1,0 +1,147 @@
+"""Exact P1-only pre-spawn reservations bound to a prospective claim.
+
+No directory sweep, inferred owner, CID deletion or historical retrofit.
+The pinned marker is retained as a non-reusable tombstone; exact bytes of
+both auxiliary reservations are archived with the pre-spawn claim proof.
+"""
+import base64
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import stat
+import time
+
+from .errors import GuardExceeded
+
+SCHEMA = "ivanka.parallel.p1-reservation.v1"
+STOP_TOKEN = re.compile(r"[0-9a-f]{24}\Z")
+CLAIM_TOKEN = re.compile(r"[0-9a-f]{32}\Z")
+
+
+def require(ok):
+    if not ok:
+        raise GuardExceeded("parallel_p1_reservation_unavailable")
+
+
+def paths(root, claim):
+    bound = claim["spawn_permit"].get("p1_reservation")
+    if bound is None:
+        require("p1_reservation" not in claim["spawn_permit"])
+        return None
+    require(isinstance(bound, dict) and set(bound) == {"schema", "stop_token", "claim_token"}
+            and bound["schema"] == SCHEMA
+            and isinstance(bound["stop_token"], str) and STOP_TOKEN.fullmatch(bound["stop_token"])
+            and isinstance(bound["claim_token"], str) and CLAIM_TOKEN.fullmatch(bound["claim_token"])
+            and bound["claim_token"] == claim["token"]
+            and claim["lease_id"] == "p1-"+claim["lease_owner"]+"-"+bound["stop_token"])
+    root = Path(root)
+    base = root/"cidfiles"
+    require(root.is_absolute() and root.resolve() == root
+            and not base.is_symlink() and (not base.exists() or base.is_dir()))
+    return {"stop": root/("STOP."+bound["stop_token"]),
+            "pinned": base/(bound["claim_token"]+".pinned"),
+            "cidfile": base/(bound["claim_token"]+".cid")}
+
+
+def read_exact(path):
+    """Bounded exact bytes; no symlink, special file, or inode substitution."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise GuardExceeded("parallel_p1_reservation_unavailable") from exc
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode))
+        raw = stream.read(4097)
+        named = path.lstat()
+        require(len(raw) <= 4096 and len(raw) == info.st_size
+                and stat.S_ISREG(named.st_mode)
+                and (named.st_dev, named.st_ino, named.st_size) ==
+                    (info.st_dev, info.st_ino, info.st_size))
+    return raw, info.st_dev, info.st_ino
+
+
+def evidence(path, observed):
+    if observed is None:
+        return None
+    raw, device, inode = observed
+    return {"path": str(path), "sha256": hashlib.sha256(raw).hexdigest(),
+            "size": len(raw), "bytes_base64": base64.b64encode(raw).decode("ascii"),
+            "device": device, "inode": inode}
+
+
+def observe(root, claim, active=None, *, require_stop=False):
+    """Verify the exact claim-derived paths, including actual CID absence."""
+    from .parallel_spawn_permit import absent
+    names = paths(root, claim)
+    if names is None:
+        return None
+    require(absent(names["cidfile"]))
+    stop, marker = read_exact(names["stop"]), read_exact(names["pinned"])
+    if stop is not None:
+        require(stop[0] == (claim["lease_owner"]+"\n").encode())
+    if require_stop:
+        require(stop is not None)
+    if marker is not None:
+        try:
+            row = json.loads(marker[0])
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise GuardExceeded("parallel_p1_reservation_unavailable") from exc
+        require(isinstance(row, dict)
+                and set(row) == {"schema", "lease", "owner", "claim_token", "at_utc"}
+                and row["schema"] == SCHEMA and row["lease"] == claim["lease_id"]
+                and row["owner"] == claim["lease_owner"] and row["claim_token"] == claim["token"]
+                and type(row["at_utc"]) in (float, int) and math.isfinite(row["at_utc"]))
+    if active is not None:
+        require(marker is not None and active["cidfile"] == str(names["cidfile"]))
+    return {"stop": evidence(names["stop"], stop), "pinned": evidence(names["pinned"], marker),
+            "cidfile": str(names["cidfile"]), "cidfile_absent": True}
+
+
+def reserve(root, claim):
+    """Publish exact deterministic marker before initial lease acquisition."""
+    from . import parallel_spawn_permit as permit, resource_pool
+    authority, history = permit.check(root, claim)
+    require(permit.absent(authority) and not history)
+    names = paths(root, claim)
+    require(names is not None)
+    prior = observe(root, claim, require_stop=True)
+    require(prior["pinned"] is None)
+    names["pinned"].parent.mkdir(mode=0o700, exist_ok=True)
+    require(not names["pinned"].parent.is_symlink())
+    resource_pool._sync(Path(root))
+    resource_pool._create(names["pinned"], {"schema": SCHEMA, "lease": claim["lease_id"],
+        "owner": claim["lease_owner"], "claim_token": claim["token"], "at_utc": time.time()})
+    require(observe(root, claim, require_stop=True)["pinned"] is not None)
+    return str(names["cidfile"])
+
+
+def retained_match(root, claim, active, recorded):
+    """A previous archived close may have moved STOP, never its CID marker."""
+    current = observe(root, claim, active)
+    if current is None:
+        return recorded is None
+    return (isinstance(recorded, dict) and set(recorded) == set(current)
+            and recorded["pinned"] == current["pinned"]
+            and recorded["cidfile"] == current["cidfile"]
+            and recorded["cidfile_absent"] is True
+            and (current["stop"] is None or recorded["stop"] == current["stop"]))
+
+
+def archive_stop(root, claim, active, observed, archive):
+    """Retire only the exact arm's sentinel, after its close is proven."""
+    if observed is None or observed["stop"] is None:
+        return
+    require(observe(root, claim, active) == observed)
+    source = paths(root, claim)["stop"]
+    target = archive/source.name
+    require(not target.exists() and not target.is_symlink())
+    os.rename(source, target)
+    from . import resource_pool
+    resource_pool._sync(Path(root))
+    resource_pool._sync(archive)

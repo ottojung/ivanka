@@ -243,3 +243,28 @@ rebound to 58402e0e; the ordinary shared work query then reported 12,901
 pending obligations instead of 16,530, with only the provisional
 candidate's 198 exact-coverage values still missing. This does not
 select a campaign, resolve other metrics, or claim release qualification.
+
+### Refresh retained original-rival clipping evidence
+
+The offline uncovered-reference clipping reports can be combined into a
+new proposal without rerunning any assembler:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_rival_softclip_bundle \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --candidate-identity CURRENT_INSPECTED_IMAGE \
+  --aligner-sha EXACT_ALIGNER_SHA256 --aligner-version EXACT_VERSION \
+  --existing-root /path/to/current/work-evidence \
+  --report /path/to/report1.json /path/to/report2.json \
+  --out /path/to/new/proposal
+```
+
+Only matching original-rival source and uncovered-stage identities with
+positive mapped-primary denominators become metric records. The reader
+checks exact rational clipping rates, original pair counts, explicit
+missingness and (when supplied) histograms and shared calculations.
+No Ivanka metric is copied across candidates. Existing evidence must
+already match the snapshot and candidate, and unrelated resolutions
+are unchanged. The output is a proposal for separate scientific review
+and ordinary coordinator adoption, not a release qualification.

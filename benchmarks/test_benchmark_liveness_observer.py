@@ -422,3 +422,129 @@ class ObserverTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_capacity_observation_distinguishes_available_free_and_allocated(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        stat = SimpleNamespace(st_dev=7)
+        fs = SimpleNamespace(f_frsize=4096, f_blocks=100, f_bfree=25,
+                             f_bavail=15, f_files=1000, f_ffree=300, f_favail=250)
+        with patch.object(observer.os,"stat",return_value=stat), \
+             patch.object(observer.os,"statvfs",return_value=fs):
+            first=observer.storage_observation(Path("/workspace"),{},10)
+            self.assertEqual(first["total_bytes"],409600)
+            self.assertEqual(first["allocated_bytes"],307200)
+            self.assertEqual(first["available_bytes"],61440)
+            self.assertEqual(first["free_not_available_bytes"],40960)
+            self.assertEqual(first["available_inodes"],250)
+            self.assertIsNone(first["available_change_bytes"])
+            fs.f_bavail=10
+            later=observer.storage_observation(Path("/workspace"),first,20)
+            self.assertEqual(later["available_change_bytes"],-20480)
+            self.assertEqual(later["elapsed_seconds"],10)
+            self.assertIsNone(observer.storage_observation(Path("/workspace"),later,20)
+                              ["available_change_bytes"])
+            fs.f_blocks=120
+            self.assertIsNone(observer.storage_observation(Path("/workspace"),later,30)
+                              ["available_change_bytes"])
+            fs.f_files=0
+            self.assertIsNone(observer.storage_observation(Path("/workspace"),{},40)
+                              ["available_inodes"])
+
+    def test_capacity_telemetry_is_opt_in_not_progress_or_admission(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            index,publisher,worker=(root/name for name in ("index","pub","worker"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH "+"a"*40
+                                 +"\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,"cached_awaiting_publication":0}\n')
+            with patch.object(observer.os,"statvfs",side_effect=AssertionError("unexpected query")):
+                plain=observer.collect(index,publisher,worker,{},0)
+            with_capacity=observer.collect(index,publisher,worker,{},0,storage_path=root,
+                storage_probe=lambda *args: {"status":"observed","available_bytes":0})
+            self.assertEqual(with_capacity.pop("storage")["available_bytes"],0)
+            self.assertEqual(with_capacity,plain)
+            def fail(*args):
+                raise OSError("unavailable")
+            bad=observer.collect(index,publisher,worker,plain,1,storage_path=root,storage_probe=fail)
+            self.assertEqual(bad["storage"]["status"],"unavailable")
+            self.assertEqual(bad["warnings"],["storage_observation_unavailable"])
+            self.assertEqual(bad["errors"],[])
+            self.assertFalse(bad["backlog_attention_needed"])
+
+    def test_invalid_capacity_counts_or_device_change_are_unavailable(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        fs=SimpleNamespace(f_frsize=4096,f_blocks=100,f_bfree=25,f_bavail=26,
+                           f_files=0,f_ffree=0,f_favail=0)
+        a,b=SimpleNamespace(st_dev=7),SimpleNamespace(st_dev=8)
+        with patch.object(observer.os,"stat",return_value=a), \
+             patch.object(observer.os,"statvfs",return_value=fs):
+            with self.assertRaisesRegex(ValueError,"block counts"):
+                observer.storage_observation(Path("/workspace"),{},0)
+        with patch.object(observer.os,"stat",side_effect=[a,b]), \
+             patch.object(observer.os,"statvfs",return_value=fs):
+            with self.assertRaisesRegex(ValueError,"filesystem changed"):
+                observer.storage_observation(Path("/workspace"),{},0)
+
+    def test_status_write_is_atomic_and_failed_flush_preserves_prior(self):
+        import errno
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            path=root/"status.json"
+            path.write_text('{"prior":true}\n')
+            path.chmod(0o640)
+            before=path.read_bytes()
+            with patch.object(observer.os,"fsync",side_effect=OSError(errno.ENOSPC,"full")):
+                with self.assertRaises(OSError):
+                    observer.write_status(path,{"new":True})
+            self.assertEqual(path.read_bytes(),before)
+            self.assertEqual(list(root.iterdir()),[path])
+            with patch.object(observer.os,"replace",side_effect=OSError(errno.EDQUOT,"quota")):
+                with self.assertRaises(OSError):
+                    observer.write_status(path,{"new":True})
+            self.assertEqual(path.read_bytes(),before)
+            self.assertEqual(list(root.iterdir()),[path])
+            observer.write_status(path,{"new":True})
+            self.assertEqual(json.loads(path.read_bytes()),{"new":True})
+            self.assertEqual(path.stat().st_mode&0o777,0o640)
+            self.assertEqual(list(root.iterdir()),[path])
+
+    def test_status_write_refuses_symlink_and_nonfinite_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            target=root/"target"
+            target.write_text("unchanged")
+            link=root/"status"
+            link.symlink_to(target)
+            with self.assertRaisesRegex(ValueError,"not a regular file"):
+                observer.write_status(link,{"new":True})
+            self.assertEqual(target.read_text(),"unchanged")
+            link.unlink()
+            with self.assertRaises(ValueError):
+                observer.write_status(link,{"bad":float("nan")})
+            self.assertFalse(link.exists())
+
+    def test_once_reports_actual_write_error_and_exits_unsuccessfully(self):
+        import contextlib
+        import errno
+        import io
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            args=["observer","--index",str(root/"index"),"--publisher",str(root/"pub"),
+                  "--worker",str(root/"worker"),"--status",str(root/"status"),"--once"]
+            output=io.StringIO()
+            with patch.object(observer.sys,"argv",args), \
+                 patch.object(observer,"collect",return_value={"observed_epoch":1}), \
+                 patch.object(observer,"write_status",side_effect=OSError(errno.ENOSPC,"full")), \
+                 contextlib.redirect_stdout(output):
+                with self.assertRaises(OSError):
+                    observer.main()
+            self.assertEqual(output.getvalue().split(" ",1)[0],"OBSERVER_STATUS_WRITE_FAILED")
+            self.assertEqual(json.loads(output.getvalue().split(" ",1)[1]),{
+                "observed_epoch":1,"error_type":"OSError","errno":errno.ENOSPC})
+            self.assertFalse((root/"status").exists())

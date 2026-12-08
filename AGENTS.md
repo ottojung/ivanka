@@ -71,7 +71,7 @@ MiCall's execution. Never propose, merge or deploy a MiCall patch as a
 benchmark fix. See [binding frozen-base policy](docs/bench/frozen-micall-base.md).
 
 
-**Start with [README: Pipeline objective](README.md#pipeline-objective-enable-dominant-recovery-in-micall)
+**Start with [README: Pipeline objective](README.md#objective-maximize-end-to-end-micall-benchmark-scores)
 and [docs/assembly-objective.md](docs/assembly-objective.md).**
 
 

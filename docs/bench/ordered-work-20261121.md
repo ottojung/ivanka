@@ -223,8 +223,8 @@ generalization certificate.
 After the bridge, compare biological performance before execution cost:
 do not choose an inferior candidate just because it has more runs. The
 coordinator records one exact source/image and expected manifest as the
-campaign target in the existing work coordination system; query that
-target with `--candidate-identity` consistently across agents. This is
+campaign target in the ordinary shared `campaign.json`; use the default live
+query consistently across agents. `--candidate-identity` is inspection only. This is
 an explicit campaign input, not persisted graph completion state.
 A provisional or explicitly inspected image is not itself a worker
 reservation. Keep the historical checkpoint separate from the selected

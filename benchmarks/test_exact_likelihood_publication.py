@@ -114,6 +114,45 @@ class ExactProofTests(unittest.TestCase):
         p={**proof(zero),"pairs":0,"charged_cells":0,"status":"no_reads","value":None}
         self.assertIsNone(e.validate(p,zero,"covered"))
 
+    def test_publication_reads_each_binding_once_during_append(self):
+        b=base(uncovered=False)
+        p=proof(b)
+        r=report(b)
+        store=Mock()
+        store.get.side_effect=[None,p]
+        e.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        self.assertNotIn(e.KEY,r["runs"][0]["samples"][0])
+        self.assertNotIn(e.KEY,r["runs"][1]["samples"][0])
+        store.get.side_effect=[p,None]
+        store.get.reset_mock()
+        e.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        first,second=(run["samples"][0][e.KEY]["ivanka"]["covered"] for run in r["runs"])
+        self.assertEqual(first,second)
+        self.assertIsNot(first,second)
+
+    def test_publication_retry_uses_one_coherent_observation(self):
+        b=base(uncovered=False)
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        retry={**prior,"schema":e.RETRY_SCHEMA,"cell_budget":e.RETRY_CELL_BUDGET,
+               "charged_cells":e.CELL_BUDGET+2,"status":"measured","value":2.,
+               "prior_refusal":prior}
+        self.cache.put(b,"covered",prior)
+        r=report(b)
+        e.apply(r,self.cache)
+        store=Mock()
+        store.get.side_effect=[prior,retry]
+        e.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        for run in r["runs"]:
+            self.assertEqual(run["samples"][0][e.KEY]["ivanka"]["covered"],prior)
+        store.get.side_effect=[retry,prior]
+        e.apply(r,store)
+        for run in r["runs"]:
+            self.assertEqual(run["samples"][0][e.KEY]["ivanka"]["covered"],retry)
+
     def test_larger_budget_retry_preserves_original_refusal(self):
         b=base()
         prior={**proof(b),"status":"budget_exceeded","value":None,

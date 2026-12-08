@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock,patch
 
 from benchmarks.assembler_bench import abundance_likelihood as m
 from benchmarks.assembler_bench import abundance_likelihood_worker as w
@@ -49,6 +49,24 @@ class AbundanceProofTests(unittest.TestCase):
         with patch.object(m,"SCIENCE",m.LEGACY_SCIENCE):
             with self.assertRaisesRegex(ValueError,"science differs"):
                 m.verify_implementation()
+
+    def test_publication_reads_each_binding_once_during_append(self):
+        b=base(uncovered=False)
+        p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        r=report(b)
+        store=Mock()
+        store.get.side_effect=[None,p]
+        m.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        self.assertNotIn(m.KEY,r["runs"][0]["samples"][0])
+        self.assertNotIn(m.KEY,r["runs"][1]["samples"][0])
+        store.get.side_effect=[p,None]
+        store.get.reset_mock()
+        m.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        first,second=(run["samples"][0][m.KEY]["ivanka"]["covered"] for run in r["runs"])
+        self.assertEqual(first,second)
+        self.assertIsNot(first,second)
 
     def test_projection_preserves_fixed_prior_and_rejects_tampering(self):
         for kind in ("archive","px"):

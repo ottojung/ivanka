@@ -298,10 +298,36 @@ def validate_report(report):
         require(canonical == combined,"combined exact likelihood differs from source cohort")
 
 
+class PublicationReadback:
+    """One immutable cache observation per scientific binding in a cycle.
+
+    The combined cohort repeats canonical rows. A worker may append a new
+    proof (or a budget retry) between those reads. Cache absent observations
+    too, but revalidate each nonmissing proof against the local base and
+    keep the row dictionaries independent.
+    """
+    def __init__(self,store,binding_for,validate_proof):
+        self.store=store
+        self.binding_for=binding_for
+        self.validate=validate_proof
+        self.observed={}
+
+    def get(self,base,stage):
+        from copy import deepcopy
+        key=digest(self.binding_for(base,stage))
+        if key not in self.observed:
+            self.observed[key]=self.store.get(base,stage)
+        proof=self.observed[key]
+        if proof is not None:
+            self.validate(proof,base,stage)
+        return deepcopy(proof)
+
+
 def apply(report, store):
     """Project independently measured cache entries without replacing old evidence."""
     validate_report(report)
     plans = []
+    readback=PublicationReadback(store,stage_binding,validate)
     for run in report["runs"]:
         for row in run["samples"]:
             for tool in run["tools"]:
@@ -315,7 +341,7 @@ def apply(report, store):
                 for stage in STAGES:
                     if base["stages"][stage]["status"] != "measured":
                         continue
-                    proof = store.get(base,stage)
+                    proof = readback.get(base,stage)
                     if proof is not None:
                         found[stage] = proof
                 require(all(found.get(stage)==proof or is_budget_retry(proof,found.get(stage))

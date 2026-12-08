@@ -225,3 +225,28 @@ numerical CLI does not itself establish a release certificate. Follow
 [Intent 023](intents/023-cooperative-benchmark-development.md). In particular, missing synthetic W>0.9
 validation remains an admission-policy audit rather than a hidden
 filter in the evaluator.
+
+### Proposed uncovered soft-clipping measurement procedure
+
+A read-only diagnostic can be collected with
+`python -m benchmarks.work_uncovered_softclips` on explicitly selected
+original-rival cases. This is a proposed implementation of the clipping
+definition above, not a replacement for the historical MiCall scratch SAM
+and not an automatic qualification input. The caller pins one native
+minimap2 binary and its version; the method uses `-a -x sr --secondary=no -t 2`
+with the entire original paired FASTQs. The reference consists of the
+verified uncovered whole-seed MAX sequences, normalized to uppercase
+ACGT/N, with exact and reverse-complement duplicates collapsed and sorted
+by their canonical orientation. The same policy applies to every arm.
+The primary mapped and unmapped record count must equal twice the original
+pair count. Secondary and supplementary records do not enter the numerator
+or denominator. Empty references and zero mapped-base denominators are
+unavailable, not zero clipping. The report retains raw counts, mapped
+fraction, reference and SAM digests and source identities; SAM scratch is
+temporary and no sequence or read identity is exported. Identical reference
+content may share one calculation within a case with identical input pairs.
+
+Review the policy and compare controls before adoption into P4. In
+particular, zero clipping with low mapping coverage is not evidence of
+superior reconstruction. The clipping measurement is not a substitute
+for coverage, likelihood, or alignment qualification.

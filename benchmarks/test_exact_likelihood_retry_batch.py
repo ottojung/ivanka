@@ -1,4 +1,6 @@
 """The pinned batch executor only writes independently validated isolated retries."""
+import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -118,3 +120,60 @@ class BatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "distinct and nonnested"):
             b.run(self.report, None, self.primary, e.Cache(self.primary.root),
                   self.plan, SNAPSHOT, max_measured=1, max_cells=1, max_refused=0)
+
+    def test_refused_limit_is_independent_of_measured_cell_limit(self):
+        rows = [{**self.row, "binding_sha256": c*64,
+                 "retry_charged_cells": e.RETRY_CELL_BUDGET+n,
+                 "status": "retry_budget_exceeded"}
+                for c, n in (("d", 3), ("c", 1), ("b", 1))]
+        plan = {**self.plan, "rows": rows + [self.row]}
+        chosen, cells = b.select(plan, SNAPSHOT, max_measured=0,
+                                 max_cells=0, max_refused=2)
+        self.assertEqual(list(chosen), ["b"*64, "c"*64])
+        self.assertEqual(cells, 0)
+        chosen, cells = b.select(plan, SNAPSHOT, max_measured=1,
+                                 max_cells=e.RETRY_CELL_BUDGET, max_refused=0)
+        self.assertEqual(list(chosen), [self.pin])
+        self.assertEqual(cells, self.row["retry_charged_cells"])
+
+    def test_cli_rejects_wrong_plan_pin_and_overlapping_paths_before_writes(self):
+        plan = self.root / "plan.json"
+        raw = json.dumps(self.plan).encode()
+        plan.write_bytes(raw)
+        pin = hashlib.sha256(raw).hexdigest()
+        sources = self.root / "sources"
+        sources.mkdir()
+        repo = self.root / "signed-repo"
+        repo.mkdir()
+        argv = ["retry-batch"]
+        for name in ("real-root", "real-data", "real-runner", "synthetic-root",
+                     "synthetic-data", "synthetic-runner", "images", "attestation",
+                     "physical-witness", "physical-attestation", "px-root"):
+            argv.extend(["--" + name, str(sources)])
+        argv.extend(["--primary-cache", str(self.primary.root),
+                     "--snapshot-repository", str(repo), "--snapshot", SNAPSHOT,
+                     "--plan", str(plan), "--max-measured", "1",
+                     "--max-cells", "100", "--max-refused", "1"])
+        target = self.root / "new-isolated"
+        before = self.primary.path(self.pin).read_bytes()
+        with patch.object(b.branch_data, "read_local_commit") as read, \
+                patch.object(b, "run") as execute:
+            for dest, digest, error in (
+                    (target, "0"*64, "plan digest differs"),
+                    (self.primary.root, pin, "overlaps source evidence"),
+                    (self.primary.root / "child", pin, "overlaps source evidence"),
+                    (sources / "child", pin, "overlaps source evidence"),
+                    (repo / "child", pin, "overlaps source evidence"),
+                    (self.root, pin, "overlaps source evidence")):
+                with self.subTest(dest=dest, digest=digest), \
+                        patch("sys.argv", argv + ["--isolated-cache", str(dest),
+                                                 "--plan-sha256", digest]), \
+                        self.assertRaisesRegex(ValueError, error):
+                    b.main()
+            read.assert_not_called()
+            execute.assert_not_called()
+        self.assertFalse(target.exists())
+        self.assertFalse((self.primary.root / "child").exists())
+        self.assertFalse((sources / "child").exists())
+        self.assertFalse((repo / "child").exists())
+        self.assertEqual(self.primary.path(self.pin).read_bytes(), before)

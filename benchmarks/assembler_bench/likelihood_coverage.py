@@ -69,7 +69,7 @@ def summarize(report,*,fixed_store=None,fitted_store=None):
                     b=fitted_store.get(base,stage) if fitted_store is not None else q
                     fixed.require(p is None or p==a or fixed.is_budget_retry(p,a),
                                   "signed fixed likelihood proof missing or changed in cache")
-                    fixed.require(q is None or q==b,
+                    fixed.require(q is None or q==b or fitted.is_crossfit_completion(q,b),
                                   "signed fitted likelihood proof missing or changed in cache")
                     count(cached[cohort][stage],a,b)
                     ahead["fixed"]+=a is not None and a!=p

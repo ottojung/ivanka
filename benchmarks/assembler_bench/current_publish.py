@@ -203,10 +203,11 @@ def monotone(prior,current, *, migrate_alignment=False):
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in KMER_KEYS)):
                     raise ValueError("previously verified k-mer support changed or disappeared")
-                from .abundance_likelihood import KEY as MLE_KEY, METRICS as MLE_KEYS
+                from .abundance_likelihood import KEY as MLE_KEY, METRICS as MLE_KEYS, is_crossfit_completion
                 prior_mle = row.get(MLE_KEY,{}).get(tool,{})
                 new_mle = newer.get(MLE_KEY,{}).get(tool,{})
-                if (any(new_mle.get(stage)!=proof for stage,proof in prior_mle.items())
+                if (any(new_mle.get(stage)!=proof and not is_crossfit_completion(proof,new_mle.get(stage))
+                        for stage,proof in prior_mle.items())
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in MLE_KEYS)):
                     raise ValueError("previously verified abundance likelihood changed or disappeared")

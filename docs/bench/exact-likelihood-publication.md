@@ -281,3 +281,39 @@ The command verifies the signed snapshot and the bound cached proofs.
 A cache entry that is newer than the public stage is counted as awaiting
 publication, never as already published. A missing or changed previously
 signed proof fails closed.
+
+### One-time completion of an older uncertified training fold
+
+The December 8 correction compares the row-wise objective differences
+with a compensated sum rather than subtracting separately rounded totals.
+An adverse EM step transitions to safeguarded exchange without accepting
+the adverse step. The simplex certificate, tolerance (1e-6 total nats),
+sample, model, work/matrix allowance and fold assignments are unchanged.
+
+A new fit uses the new solver digest; both exact older solver digests
+remain accepted for their immutable historical proofs. A prior certified
+in-sample fit with a missing held-out value may receive a one-time
+`crossfit-completions/` proof. It embeds the entire prior proof, including
+failed training-fold gaps, and requires a fully certified recomputation
+with identical already-measured fit NLL, uniform NLL and source/work
+identity. A different fitted value or another nonconverged training fold
+does not authorize an append. No already-measured value is overwritten.
+
+Use `python -m benchmarks.assembler_bench.abundance_crossfit_completion
+measure` with the same source arguments as the fitted worker, explicit
+`--limit`, an existing signed snapshot repository/commit, `--source`
+pointing to the primary fitted cache and a distinct owner-only
+`--destination` isolated cache. It selects only older incomplete
+cross-fits and computes the complete source-bound proof twice. The
+`import` subcommand takes the isolated source, destination primary cache
+and signed snapshot repository/commit. Both controller locks must be free,
+the signed stage and destination primary must match, and every isolated
+completion is checked before append. A successful import is idempotent.
+
+On authenticated R136/SPAdes covered consensus (1,000 original pairs),
+the older two failed training gaps were 6.35e-6 and 2.85e-5 nats.
+Independent shared-component and scalar readbacks at the unchanged
+tolerance produced identical complete proofs: all five folds certified,
+the in-sample NLL remained 569.3670070497217 and held-out NLL became
+569.36887588211. This was an isolated completion, not a claim of
+publication, assembly improvement or full-cohort convergence.

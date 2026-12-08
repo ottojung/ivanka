@@ -54,6 +54,19 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(result["cache"]["real"]["covered"]["fixed"]["measured"],0)
         self.assertEqual(result["cache_ahead"]["fixed"],1)
 
+    def test_crossfit_completion_counts_as_cache_ahead_not_second_stage(self):
+        fresh=m.evaluate(self.b,"covered",["ACGT"*40],PAIRS)
+        prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+               "held_out_nll":None,"fold_gaps_total_nats":[None,0.]}
+        self.fitted.put(self.b,"covered",prior)
+        m.apply(self.r,self.fitted)
+        self.fitted.put(self.b,"covered",m.complete_crossfit(prior,fresh,self.b,"covered"))
+        result=c.summarize(self.r,fitted_store=self.fitted)
+        self.assertEqual(result["signed"]["real"]["covered"]["cross_fitted_measured"],0)
+        self.assertEqual(result["cache"]["real"]["covered"]["cross_fitted_measured"],1)
+        self.assertEqual(result["cache"]["real"]["covered"]["fitted"]["measured"],1)
+        self.assertEqual(result["cache_ahead"]["fitted"],1)
+
     def test_signed_cache_missing_fails_closed(self):
         self.fixed.put(self.b,"covered",proof(self.b))
         e.apply(self.r,self.fixed)

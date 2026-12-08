@@ -2,6 +2,7 @@ import json
 import math
 import random
 import unittest
+from unittest.mock import patch
 from dataclasses import replace
 
 import numpy as np
@@ -158,6 +159,58 @@ class MarginalTests(unittest.TestCase):
 
 
 class FitTests(unittest.TestCase):
+    def test_large_total_cancellation_does_not_reject_em_step(self):
+        # Permuting row terms preserves the mathematical objective. An
+        # independently rounded total can nevertheless appear smaller.
+        # Mock the computed row terms, not the solver's acceptance logic.
+        rng = np.random.default_rng(314)
+        old = -rng.uniform(300, 1000, 1000)
+        new = rng.permutation(old)
+        self.assertLess(abs(math.fsum(new-old)), 1e-10)
+        grad = np.array([0., 1.])
+        with patch.object(m, "_log_gradient", side_effect=[(grad,old),(grad,new)]), \
+                patch.object(m, "_gap_from_log_gradient", side_effect=[1., 0.]):
+            result = m.fit(np.tile([-600.,-601.], (1000,1)), np.full(1000,-800.),
+                           .1, max_iterations=1, tolerance=1e-6)
+        self.assertEqual(result["log_likelihood"], float(new.sum()))
+        self.assertTrue(result["converged"])
+
+    def test_sparse_large_negative_marginals_reach_gap_tolerance(self):
+        # Synthetic matrix, no patient data. Many pairs are better explained
+        # by noise; a few strongly support individual components. The old
+        # whole-total guard exits at iteration 65 above 5e-6 on pinned NumPy.
+        rng = np.random.default_rng(956)
+        rows, cols = 800, 9
+        noise = -rng.uniform(360,420,rows)
+        logp = noise[:,None]-rng.uniform(100,500,(rows,cols))
+        mask = rng.random((rows,cols))<.005
+        logp[mask] = (np.broadcast_to(noise[:,None],logp.shape)[mask]
+                      +rng.uniform(2,200,np.count_nonzero(mask)))
+        result = m.fit(logp,noise,.01,max_iterations=2000,tolerance=1e-6)
+        self.assertTrue(result["converged"])
+        self.assertLessEqual(result["gradient_gap_upper_bound_nats"],1e-6)
+        self.assertGreaterEqual(result["log_likelihood"],
+                                m.log_likelihood(logp,noise,.01,np.full(cols,1/cols)))
+
+    def test_rejected_em_step_transitions_to_safeguarded_exchange(self):
+        # A genuinely adverse floating-point EM step must not be accepted
+        # or end the fit before the exchange route is tried.
+        grad = np.array([0., 1.])
+        old = np.array([-2., -3.])
+        bad = np.array([-3., -3.])
+        good = np.array([-1., -3.])
+        with patch.object(m, "_log_gradient", side_effect=[(grad,old),(grad,bad),(grad,good)]), \
+                patch.object(m, "_gap_from_log_gradient", side_effect=[1.,1.,0.]), \
+                patch.object(m, "_exchange", return_value=np.array([.25,.75])) as exchange:
+            result = m.fit(np.array([[-2.,-3.],[-3.,-2.]]),
+                           np.array([-5.,-5.]), .1,
+                           max_iterations=2, tolerance=1e-6)
+        exchange.assert_called_once()
+        np.testing.assert_array_equal(exchange.call_args.args[1], [.5,.5])
+        self.assertTrue(result["converged"])
+        self.assertEqual(result["weights"], [.25,.75])
+        self.assertEqual(result["log_likelihood"], float(good.sum()))
+
     def test_single_component_gap_zero(self):
         result = m.fit(np.array([[-3.], [-5.]]), np.array([-10., -12.]), .1)
         self.assertEqual(result["weights"], [1.])

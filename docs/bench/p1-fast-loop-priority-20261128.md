@@ -1,5 +1,8 @@
 # P1 fast loop and benchmark-worker priority (operational)
 
+> Current ordering and qualification objectives are defined by the [work plan](ordered-work-20261121.md) and [qualification algebra](../qualifications.md). This note retains the fast-loop process, ownership and no-idle worker policy; historical gate and priority descriptions are superseded where inconsistent.
+
+
 > **Binding current work order (December 3, 2026 UTC):** P0 is reopened; P1 after demonstrated P0 numerical pass, then P2 and P3; PX continuously parallel. P1 uses unweighted covered alignment and strict all-r Psi; synthetic admission requires a single 17-tool witness of >=90% length and >=50% similarity for each truth. See [implementation plan](p1-unweighted-admission-20261203.md). [Intent 021](../intents/021-alignment-ram-qualification.md) requires complete seven-assembler RAM rows for both RAM floors and RAM Ψ. Incomplete RAM is P3 work, never a numerical failure. Do not launch P1 optimization until P0 passes or optimize incomplete RAM rows such as R098. All conflicting dated instructions below are historical; the MiCall freeze and scientific evidence requirements remain binding.
 
 > **Current policy:** [Intent 021](../intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.

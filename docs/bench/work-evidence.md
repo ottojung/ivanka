@@ -1,0 +1,136 @@
+# Live work-graph inputs
+
+The private live query uses the existing benchmark-data publisher's pinned
+signer, exact Git ref and snapshot digest checks. It reads the current
+published canonical manifest and one explicitly selected integrated image,
+never per-case maxima from different Ivanka versions or overlay builds.
+Display preference is not a qualification choice. Without a shared
+campaign, the default recommends a jointly evaluated coherent image by measured qualification progress,
+preferring the verified incumbent on ties and otherwise using stable
+older-source order. If no such image exists, it anchors to the verified
+performance checkpoint or established physical evidence and marks the
+target provisional. All unselected recommendations are provisional.
+No samples are combined across candidate images.
+
+The query reports every integrated candidate's scoped qualifications,
+measurement coverage, additional first attempts, comparable failures and
+all matched pairwise descriptions. If cohorts do not overlap, it proposes
+a bounded development bridge of up to 36 new attempts. CandidateSelection
+is a launch prerequisite for P0/P1; a provisional anchor retains its
+local measured pass, but its unfinished campaign cannot launch. Candidate
+execution gaps in P5 and EvidenceCollection are explicitly deferred.
+See the [work plan](ordered-work-20261121.md) for the bridge protocol
+and independent fresh-input generalization audit. A coordinator selects
+one exact integrated image in the ordinary shared campaign.json file.
+The --candidate-identity option only inspects an image and does not
+select a campaign. The query does not allocate workers or change main,
+the publisher, or the measured source.
+
+```sh
+PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work
+```
+
+An already fetched local snapshot repository can be supplied with
+`--snapshot-repository`; its pinned commit must match the current remote
+benchmark-data tip. The main and benchmark-data refs are re-read after
+the query inputs have been collected. If they changed, retry. The default
+remote read uses an isolated temporary bare repository and deletes it on
+completion. It does not mutate any live benchmark checkout.
+
+## Public projection
+
+The adapter derives canonical manifest verification, conservative PX
+terminal progress, synthetic reliability audit coverage and available
+alignment, sampled RAM, reliability and stage-explicit diagnostic values
+from the verified snapshot. It uses the covered alignment axis for
+physical and single-truth synthetic rows, and the exact bound raw
+registry for multi-truth synthetic rows. Missing raw values do not fall
+back to final alignment. Replacement variants cannot silently alias the
+original published sample IDs. The existing signed publisher's canonical
+source/input binding is the trust boundary for public cases.
+
+The adapter does not infer uncovered exact coverage from a generic
+coverage metric, uncovered clipping from a mapping metric of unknown
+stage, instruction comparability from an unbound public counter, or
+exact byte counts from rounded MiB. Such values require private evidence.
+It never asserts synthetic admission from the benchmark alignment score,
+or interprets a mere failed outcome as irreducible.
+
+The newest annotated semantic version tag is discovered numerically
+(including alpha/beta/rc number). Verify its exact annotated tag and
+pinned signer. For a signed tag that explicitly names the measured
+assembler source and frozen-MiCall image, verify that exact image in
+the signed version registry and compare the tagged and measured Git
+trees for src, Cargo.toml, Cargo.lock, build.rs, source_lints and tests.
+This reconciles documentation-inclusive checkpoints without rerunning
+them or pretending the tag target was the measured executable.
+Alpha.8 is a physical-only checkpoint: its missing synthetic evidence
+stays missing. Compare only measured matched axes and retain current
+candidate obligations; never require a historical full-cohort rerun
+merely to reconstruct a tag identity. A tag without matching evidence
+is explicit TagBaseline work. Do not silently fall back to an older
+tag. An explicit tag argument is for inspection; a conflicting private
+tag record is reported, not adopted. Existing tags are
+immutable. The query never creates a tag.
+
+## Shared coordination and evidence
+
+Follow [Intent 023](../intents/023-cooperative-benchmark-development.md).
+Assume honest cooperating agents. The shared directory defaults to
+/workspace/ivanka-work-evidence; override with IVANKA_WORK_EVIDENCE or
+--evidence-root for experiments. Use ordinary files; no signatures,
+keys, protected accounts, artifact envelope or receipt store.
+
+- campaign.json selects one coherent source and image for all agents.
+  Its fields are source (commit), identity (integrated image digest)
+  and manifest (real and synthetic source manifest digests). Copy the
+  current manifest from the query's provenance.candidate_selection.manifest
+  and the agreed candidate's exact source and identity from its profile.
+  Agree on the change through normal coordination; replace the JSON
+  file atomically. No special authorization mechanism is required.
+  The selection remains valid when benchmark-data advances on the same
+  source/image and expected cohorts. Missing or incompatible campaign
+  records leave the recommendation provisional, without launching its
+  full campaign. Inspection flags do not change the shared record.
+- current.json is a single ordinary JSON document with schema
+  ivanka.work-evidence.v2, snapshot, source, identity, and records (list).
+  Each record has a kind and an evidence string locating the actual
+  measurement, receipt, or reproducible check. Bind to the snapshot
+  being evaluated to avoid accidentally mixing incompatible evidence.
+
+Example evidence record (illustrative only):
+
+```json
+{"kind":"fact","name":"synthetic_admitted","verified":true,"evidence":"path/to/admission-readback.json"}
+```
+
+| kind | Payload (in addition to evidence reference) |
+| --- | --- |
+| fact | name from FACTS, verified=true |
+| resolution | sample, tool, metric (or execution), reason |
+| resolution_batch | metric, reason, members: list of {sample, tool} missing-metric obligations |
+| metric | sample, tool, metric, exact value; supplement missing value or confirm equal one |
+| repeat_noise | axis (ram/instructions), sample, nonnegative measured span |
+| tag_baseline | tag (exact annotated performance checkpoint) |
+
+Resolution reasons are irreducible_assembler_failure for a genuine
+failed execution, or historical_unrecoverable / not_applicable for an
+unavailable metric. An unattempted execution cannot be resolved as a
+failure. A failed candidate against a successful rival remains work.
+
+A batch records the exact missing metric obligations covered by one
+actual investigation. For example, inventory retained pre-counter
+receipts and record which sample/tool members lack instruction counts.
+The reader checks compatible source/image/snapshot, metric domains,
+duplicates and conflicts with measured observations. Preserve the
+underlying evidence for reproducibility. These checks address accidental
+scientific errors; they do not attempt to defend against malicious
+agents. No need to copy or sign receipts merely to report a fact.
+
+Live output groups pending obligations by action, metric and status,
+with counts by assembler and examples. Use --details for the individual
+rows. The EvidenceAdapter node remains work until the missing evidence
+producers and release-result checks are implemented. Manual panels and
+facts remain useful for provisional calculations; live mode uses shared
+records for consistency. The graph stores no completion state and does
+not itself establish a release certificate.

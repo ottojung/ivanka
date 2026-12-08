@@ -1,0 +1,45 @@
+"""Canonical executable catalogue; ordinary Python syntax, no eval or parser tricks."""
+from benchmarks.qualification_dsl import (
+    Advantage, Dominate, Efficiency, Floor, Input, Maximize, Normalize,
+    Physical, PSI, Q, ScaleByBest, Synthetic, Weighted,
+)
+
+Alignment = Input("hybrid_alignment")
+CoveredAlignment = Input("covered_alignment")
+PhysicalAlign = Weighted(ScaleByBest(CoveredAlignment, minimum=100))
+RAM = Input("peak_ram", higher=False, full_row=True)
+Time = Input("retired_instructions", higher=False, full_row=True)
+
+ExactCoverage = Input("exact_coverage")
+Likelihood = Input("likelihood", higher=False)
+Continuity = Input("continuity")
+KmerPrecision = Input("kmer_precision")
+KmerRecall = Input("kmer_recall")
+SoftClipCount = Input("soft_clip_count", higher=False)
+
+VAR = (
+    Advantage(Normalize(ExactCoverage)),
+    Advantage(Normalize(Likelihood)),
+    Advantage(Normalize(Continuity)),
+    Advantage(Normalize(KmerPrecision)),
+    Advantage(Normalize(KmerRecall)),
+    Advantage(Normalize(SoftClipCount)),
+)
+MET = Weighted(PSI(0, VAR))
+MAG = Weighted(PSI(1, VAR))
+
+QA0 = Q(Floor("0.90", "0.95", Alignment, over=Synthetic))
+QA_PHYSICAL = Dominate(Advantage(PhysicalAlign), over=Physical)
+QA_SYNTHETIC = Dominate(Advantage(Alignment), over=Synthetic)
+QA_PLUS = Q(QA_PHYSICAL, QA_SYNTHETIC)
+QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM)))
+QR_PLUS = Q(Dominate(Advantage(RAM)))
+QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))
+QT_PLUS = Q(Dominate(Advantage(Time)))
+QMET_PLUS = Q(Dominate(MET))
+QMET_MAX = Q(Maximize(MAG))
+
+CATALOGUE = {
+    "QA0": QA0, "QA+": QA_PLUS, "QR0": QR0, "QR+": QR_PLUS,
+    "QT0": QT0, "QT+": QT_PLUS, "QMET+": QMET_PLUS, "QMET!": QMET_MAX,
+}

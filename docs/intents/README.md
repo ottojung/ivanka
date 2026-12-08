@@ -1,5 +1,8 @@
 # Ivanka's cumulative, binding intents
 
+> Current objective definitions: [qualification algebra](../qualifications.md) and [benchmark specification](../benchmark-specification.md); ordering: [work plan](../bench/ordered-work-20261121.md). Intent 021 records historical qualification definitions and evidence; it is not a current milestone or tag requirement. Older priority and gate descriptions below are historical where inconsistent.
+
+
 **These requirements are conjunctive except where a later founder decision explicitly supersedes an earlier requirement.** Intent 018 supersedes all earlier free-space admission thresholds. Intent 021 supersedes comparative runtime, IVA-only P0 and P0–P2 completeness blockers.
 A release or benchmark result is not a valid completion claim unless it
 meets every applicable architectural, scientific, and numerical requirement.
@@ -45,6 +48,8 @@ seven-way gate is not optional or deferred.
 | [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r weighted P0 / unweighted P1 covered alignment; 17-tool per-truth synthetic admission; complete-row RAM bounds/dominance; incomplete RAM deferred to P3 | **Binding now; P0 reopened; P1 deferred; historical timing and alignment floors superseded** |
 
 | [022 — opt-in benchmark artifact retention](022-opt-in-benchmark-artifact-retention.md) | Explicit per-arm allowlist, sealed metric evidence, standalone historical cleanup | **Binding; no generic file extension retention** |
+
+| [023 — cooperative benchmark development](023-cooperative-benchmark-development.md) | Assume honest agents and benchmark optimizers; simple shared coordination and scientific provenance, no adversarial internal security machinery | **Binding immediately** |
 
 ## Rules for changes and claims
 

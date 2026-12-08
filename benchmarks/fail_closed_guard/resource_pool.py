@@ -236,6 +236,8 @@ class Slot:
         self.barrier = None
         self.claim_guard = None
         self.claim_fd = None
+        self.pid_ns = None
+        self.capability = None
         if type(spawn_permit) is not bool:
             raise ValueError("explicit spawn permit protocol required")
         self.spawn_permit = spawn_permit
@@ -256,6 +258,14 @@ class Slot:
                 ready = self.readiness()
                 if not isinstance(ready, dict) or ready.get("ready") is not True or ready.get("identity_bound") is not True:
                     raise GuardExceeded("watchdog_unavailable")
+                if self.spawn_permit:
+                    # Refuse an old or foreign observer BEFORE publishing a
+                    # claim: the capability must name the same live ALIVE
+                    # process in this exact PID namespace and source/store.
+                    self.pid_ns = ready.get("pid_ns")
+                    self.capability = parallel_spawn_permit.require_live_capability(
+                        self.root, snapshot=self.snapshot,
+                        controller_pid_ns=self.pid_ns)
                 budget, digest = read_budget(self.root)
                 peers = active_claims(self.root, digest, snapshot=self.snapshot,
                                       new_ident=self.ident)
@@ -299,6 +309,14 @@ class Slot:
             if json.loads(raw) != self.record or heartbeat.identity(
                     os.getpid(), self.snapshot()) != self.record["controller"]:
                 raise GuardExceeded("parallel_claim_identity_lost")
+            # Recheck immediately before durable authority: a capability may
+            # have been replaced or withdrawn since admission. It must be the
+            # exact same observer that admitted this claim, not merely another
+            # currently valid one.
+            if parallel_spawn_permit.require_live_capability(
+                    self.root, snapshot=self.snapshot,
+                    controller_pid_ns=self.pid_ns) != self.capability:
+                raise GuardExceeded("parallel_spawn_authority_unavailable")
             marker = parallel_spawn_permit.authorize(
                 self.root, self.record, hashlib.sha256(raw).hexdigest())
             # An authority record may survive a failed recheck, which is

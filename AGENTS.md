@@ -34,6 +34,30 @@ objective. Follow the work graph rather than stale board comments or
 historical phase names. MiCall freeze, reference blindness, source
 integrity and neutral publication remain binding.
 
+## Human-facing work graph reports
+
+When answering a human about development priorities, progress, or work
+selection, prefer to include an SVG of the work graph alongside the
+written report. Generate it from the current graph query, not a separate
+hand-maintained plan. Include all current nodes and distinguish ordinary
+completion dependencies from launch prerequisites (for example, solid
+versus dashed arrows). Show completed, ready and blocked nodes with a
+clear legend; separately highlight the nodes you chose to work on in
+this report or work session. A highlight is a selection, not proof of
+execution or completion. Distinguish planned work from work actually
+performed, identify the candidate and evidence snapshot, and label
+provisional or stale evidence honestly. Use readable labels, sufficient
+contrast, and status text so that color is not the only signal. Include
+an inline rendering when supported, otherwise provide the SVG as an
+attachment or link. Do not commit generated status SVGs to the source
+repository merely to report progress.
+
+Produce these report visualizations only for human-facing answers. For
+agent-to-agent messages, board handoffs, machine queries, logs and other
+automated consumers, use the structured work-graph output or concise
+text instead; do not generate SVGs. The visualization is presentation,
+not a source of scheduling authority or a new work obligation.
+
 ## Non-negotiable: MiCall is frozen
 
 **Do not fix or modify MiCall, no matter which defect, performance issue,

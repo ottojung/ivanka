@@ -396,7 +396,7 @@ LEGACY_REVIEWED_GUARD_HEAD = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 PREVIOUS_REVIEWED_GUARD_HEAD = "1e5104082c4366f30c93fd759e3f46307a142e63"
 # Exact signed source amendment closing the observer-capability admission
 # hole. It is a source identity only; no live watchdog cutover is claimed.
-GUARD_PARALLEL_SPAWN_AMENDMENT = "bb12f0ae1b35ecb017409f304d394e94c48950d9"
+GUARD_PARALLEL_SPAWN_AMENDMENT = "fe0b2906ebd59b05975ca8aece4d110e766968b6"
 REVIEWED_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 # The sampling-gap receipt amendment changes diagnostic fields only. Bind
 # its exact source commit separately from the original guard lineage. It
@@ -461,7 +461,7 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': 'f06a37a39486ce3444cbeea57d8041556dbfb685438bd9063549c9cd5ad92e89',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
-    'fail_closed_guard/parallel_spawn_permit.py': '496798b4a4082562fdffbe4e479c23e38fb519a054dfc4424e3661005f6f8cf1',
+    'fail_closed_guard/parallel_spawn_permit.py': '57305d7061a94464be8ca7bb1f8bc4c5d5713510a6234711cda7063cacc66874',
     'fail_closed_guard/parallel_p1_reservation.py': '9c4a3decb552953e55d136e6c6b05940f9f4e5e9e923f9171f6bd2252a226e29',
     'fail_closed_guard/parallel_recovery.py': '50f006beda2fabf010a76dd6bad76537605c1af11be213d71c345bfdaaf7394e',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',

@@ -176,3 +176,34 @@ A bounded actual-source pilot on signed snapshot c038b1d5 recovered
 24 of 57 rival arms by exact sequence equality and refused the other 33
 because their uncovered selected sequence differed. This is an artifact
 reuse result, not a qualification pass or a new assembly attempt.
+
+### Recalculate missing uncovered coverage from retained outputs
+
+`benchmarks.work_uncovered_coverage_backfill` accepts the same archived
+source arguments, signed snapshot and candidate identity as the reuse
+audit. Set PX_EXACT_COVERAGE_MODULE to the frozen MiCall exact-coverage
+source (its bytes must match SOURCE_SHA256). Use a fresh output
+directory. The calculator runs serially on the original pair per case,
+selecting exactly the longest eligible uncovered whole-seed MAX sequence
+for each successful original rival. Equal sequences within one case
+share a calculation; distinct sequences are separate contigs in the
+same exact coverage call. Never share a result across input pairs.
+The frozen algorithm counts every exact placement independently for
+each contig. This groups only the offline diagnostic, not assembly or
+mapping. Source bindings are checked before and after calculation.
+`--compare-scalar --no-reuse --aliases ...` independently measures
+each distinct sequence and checks both complete depth-track digests and
+summaries against the grouped calculation. The first actual-source
+control on snapshot 8db58d94 covered 41 successful rival arms across
+eight physical and synthetic cases, with exact grouped/scalar agreement.
+
+For unchanged sequences the existing profile can be reused. A different
+uncovered sequence is recalculated rather than substituted. Retain the
+full and interior track summaries, exact count ratios and depth-vector
+digests for fresh calculations, and the original profile/coverage-table
+binding for reused measurements. Missing or inconsistent source evidence
+is explicit; a missing eligible sequence is not a zero-coverage contig.
+The per-case journal records completed work even if a later calculation
+fails. A complete report proposes ordinary metric records for the
+inspected candidate's evidence bundle. It does not adopt the shared
+campaign, change signed benchmark history, or assert qualification.

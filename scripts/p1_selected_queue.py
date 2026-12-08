@@ -100,7 +100,7 @@ def command(doc, b, path, root, index):
     return args
 
 
-def readback(doc, b, path, index):
+def readback(doc, b, path, index, *, require_sealed=False):
     camp = path/"campaign.json"
     c = json.loads(camp.read_bytes())
     require(c["owner"] == f'{doc["owner"]}-{index:04d}' and c["armed"]
@@ -116,7 +116,8 @@ def readback(doc, b, path, index):
             "nonterminal or refused controller; explicit recovery required")
     if b["kind"] == "original":
         records, status = original.collect([r["evidence_root"] for r in rows],
-                                           b["source"],b["image"],evaluate=False)
+                                           b["source"],b["image"],evaluate=False,
+                                           require_sealed=require_sealed)
         require({x["id"] for x in records} == set(b["cases"]),
                 "missing original terminal readback")
         report = {"records":records,"summary":status}

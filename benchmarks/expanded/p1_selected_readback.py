@@ -32,7 +32,7 @@ def add(arms, key, result, evidence):
     arms[key]={"result":result,"evidence":evidence}
 
 
-def verify_replacement(record, chosen, contract):
+def verify_replacement(record, chosen, contract, *, require_sealed=False):
     require(selected.matching_record(record,chosen,contract),
             "replacement result does not match selected reads and image")
     proof=selected.verify_existing(record,chosen,contract)
@@ -40,12 +40,12 @@ def verify_replacement(record, chosen, contract):
     row=calibration.execution.read(folder/"case.json")
     result=original.verify_row(folder.parent,row,contract["source"],
                                contract["image"],Path(chosen["candidate_root"]),
-                               chosen["candidate_sha256"])
+                               chosen["candidate_sha256"], require_sealed=require_sealed)
     return result,proof
 
 
-def replacement_record(record, chosen, contract, arms):
-    result, proof = verify_replacement(record,chosen,contract)
+def replacement_record(record, chosen, contract, arms, *, require_sealed=False):
+    result, proof = verify_replacement(record,chosen,contract,require_sealed=require_sealed)
     add(arms,(chosen["parent"],record["tool"]),result,proof)
 
 
@@ -118,7 +118,7 @@ def partial_batch(doc, b, path, index):
     return {"records":records}
 
 
-def completed_lane(doc, root, pin, *, include_partial=False):
+def completed_lane(doc, root, pin, *, include_partial=False, require_sealed=False):
     """Yield sealed batches and optionally a separate live terminal snapshot."""
     root=Path(root)
     if not root.exists():
@@ -145,7 +145,7 @@ def completed_lane(doc, root, pin, *, include_partial=False):
                     "summary_sha256":sha256(path/"controller-summary.json"),
                     "campaign_sha256":sha256(path/"campaign.json"),
                     "qualification_claim":False},"lane terminal digest differs")
-        measured=queue.readback(doc,b,path,index)
+        measured=queue.readback(doc,b,path,index,require_sealed=require_sealed)
         require(measured==queue.pinned(report,r["readback_sha256"]),
                 "sealed readback differs from independent reconstruction")
         yield b,path,measured
@@ -207,9 +207,12 @@ def missing_existing_folder(entry):
     return folder.is_absolute() and folder.resolve()==folder and not folder.exists() and not folder.is_symlink()
 
 
-def collect(spec, *, include_partial=False, report_missing_existing=False, historical_max=False):
+def collect(spec, *, include_partial=False, report_missing_existing=False, historical_max=False,
+            require_sealed=False):
     require(spec["schema"]==SCHEMA and spec["qualification_claim"] is False,
             "invalid selected readback request")
+    require(not require_sealed or not (include_partial or report_missing_existing),
+            "qualification cannot use partial or missing evidence")
     inv=queue.pinned(spec["inventory_path"],spec["inventory_sha256"])
     require(inv["schema"]==selected.SCHEMA and inv["all_witnessed"] and
             inv["cohort_adopted"] is False,"invalid selected inventory")
@@ -221,7 +224,7 @@ def collect(spec, *, include_partial=False, report_missing_existing=False, histo
     originals={}
     arms={}
     prior, _ = original.collect(spec["original_batches"],candidate["source"],
-                               candidate["image"],evaluate=False)
+                               candidate["image"],evaluate=False,require_sealed=require_sealed)
     # Prior diagnostic panels can contain original reads of a replacement
     # parent. These are explicitly excluded, never used as replacement data.
     for row in prior:
@@ -248,7 +251,8 @@ def collect(spec, *, include_partial=False, report_missing_existing=False, histo
         for rec in report["records"]:
             require(rec["tool"]==tool,"prior report tool differs")
             choice=choices[rec["case"]]
-            replacement_record(rec,choice,candidate if tool=="ivanka" else contracts[tool],arms)
+            replacement_record(rec,choice,candidate if tool=="ivanka" else contracts[tool],arms,
+                               require_sealed=require_sealed and tool=="ivanka")
     partial=[]
     for lane in spec["lanes"]:
         doc=queue.pinned(lane["plan_path"],lane["plan_sha256"])
@@ -256,7 +260,7 @@ def collect(spec, *, include_partial=False, report_missing_existing=False, histo
                 doc["inventory_sha256"]==spec["inventory_sha256"],"lane inventory differs")
         queue.validate(doc,inv)
         for b,path,report in completed_lane(doc,Path(lane["out"]),lane["plan_sha256"],
-                                             include_partial=include_partial):
+                                             include_partial=include_partial,require_sealed=require_sealed):
             if report.get("unsealed_batch"):
                 partial.append({"path":str(path),"tool":b["tool"],"arms":len(report["records"])})
             tool=b["tool"]
@@ -271,7 +275,8 @@ def collect(spec, *, include_partial=False, report_missing_existing=False, histo
             else:
                 for rec in report["records"]:
                     require(rec["tool"]==tool,"lane readback tool differs")
-                    replacement_record(rec,choices[rec["case"]],contract,arms)
+                    replacement_record(rec,choices[rec["case"]],contract,arms,
+                                       require_sealed=require_sealed and tool=="ivanka")
     from .calibration_execution import parent_rows
     frozen,_=load_frozen(DEFAULT_FROZEN,PINS["phase-synthetic464/results.jsonl"],
                          parent_rows(Path(DEFAULT_DATA)))

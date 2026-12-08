@@ -1,4 +1,7 @@
 import unittest
+from pathlib import Path
+import tempfile
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -97,7 +100,7 @@ class CandidateMatrix(unittest.TestCase):
             return q.candidate_matrix("/spec", "s" * 64, inv, expected)
 
     def rows(self):
-        return [{"id": f"case-{i:03d}", "results": {"ivanka": {}}} for i in range(464)]
+        return [{"id": f"case-{i:03d}", "results": {"ivanka": {"sha256": "d" * 64, "status": "success"}}} for i in range(464)]
 
     def test_valid_sealed_matrix(self):
         doc, inv = selection_fixture()
@@ -116,6 +119,14 @@ class CandidateMatrix(unittest.TestCase):
         for bad_rows, progress in cases:
             with self.subTest(progress=progress), self.assertRaises(ValueError):
                 self.run_matrix(bad_rows, progress, inv)
+
+    def test_candidate_arm_requires_exact_image_and_terminal_status(self):
+        _, inv = selection_fixture()
+        for changes in ({"sha256": "e" * 64}, {"status": "pending"}, {"status": None}):
+            rows = self.rows()
+            rows[0]["results"]["ivanka"].update(changes)
+            with self.assertRaises(ValueError):
+                self.run_matrix(rows, self.progress(), inv)
 
     def test_frozen_or_malformed_candidate_identity_refused(self):
         doc, inv = selection_fixture()
@@ -231,6 +242,37 @@ class ReuseIdentity(unittest.TestCase):
             q.reuse_identity(rows, frozen, frozen_hash, inv)
 
 
+class QualificationResources(unittest.TestCase):
+    def test_only_original_rivals_receive_frozen_resource_observation(self):
+        from benchmarks.assembler_bench.resource_peak import SCHEMA
+        from benchmarks.expanded.gate_metrics import RAM_ORIGIN
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            name = "ivanka-bench-synth-x-iva"
+            (root / "run-1.json").write_text(json.dumps({
+                "schema": SCHEMA, "container_id": "run-1", "container_name": name,
+                "samples": 2, "observation_ended": True, "peak_tree_rss_bytes_sampled": 100}))
+            arm = {"status": "success", "container_name": name}
+            rows = [{"id": "original", "results": {"ivanka": arm, "iva": arm}},
+                    {"id": "replacement", "results": {"ivanka": arm, "iva": arm}}]
+            inv = {"original_candidate_cases": ["original"]}
+            with patch.object(readback.original, "DEFAULT_RESOURCES", str(root)):
+                bound, proof = q.attach_original_resources(rows, inv, None)
+                self.assertEqual(proof["receipt_count"], 1)
+                self.assertEqual(bound[0]["results"]["iva"]["ram_origin"], RAM_ORIGIN)
+                self.assertEqual(bound[0]["results"]["ivanka"], arm)
+                self.assertEqual(bound[1], rows[1])
+                with self.assertRaisesRegex(ValueError, "canonical frozen RAM"):
+                    q.attach_original_resources(rows, inv, root / "other")
+
+    def test_admission_keeps_actual_witness_tool(self):
+        registry = SimpleNamespace(witness=lambda row: ["abyss"])
+        selected = q.SelectedAdmission(registry, ["replacement"], {
+            "replacement_witnesses": {"replacement": {"status": "verified", "tool": "iva"}}})
+        self.assertEqual(selected.witness({"id": "original"}), ["abyss"])
+        self.assertEqual(selected.witness({"id": "replacement"}), ["iva"])
+
+
 class EvaluateAssembly(unittest.TestCase):
     def gate_report(self, passed=True):
         return {"pass": passed, "errors": [] if passed else ["rival:score:psi"],
@@ -239,7 +281,7 @@ class EvaluateAssembly(unittest.TestCase):
                     {"rival": "iva", "metric": "score", "reason": "no_pairs"}]}},
                 "score_origins": {"synthetic": "origin"}, "alignment_revisions":
                 {"synthetic": "revision"}, "psi_minimum_exponent": 1,
-                "candidate_images_by_cohort": {"synthetic": ["a" * 64]},
+                "candidate_images_by_cohort": {"synthetic": ["d" * 64]},
                 "benchmark_complete": False}
 
     def run_evaluate(self, passed=True):
@@ -266,6 +308,7 @@ class EvaluateAssembly(unittest.TestCase):
                 patch.object(q, "reuse_identity", return_value={
                     "original_reused_arms": 0, "original_cases": 0,
                     "replacement_cases": 64}), \
+                patch.object(q, "attach_original_resources", return_value=([], {"receipt_count": 0})), \
                 patch.object(q.gate, "summarize_gate", return_value=self.gate_report(passed)):
             return q.evaluate("/selection", SELECTION, "/inventory", "i" * 64,
                               "/original", "/spec", "s" * 64, {"p" * 64: "/plan"})

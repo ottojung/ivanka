@@ -87,6 +87,7 @@ def verified_inventory(selection_path, selection_pin, inventory_path, inventory_
                        frozen=controller.DEFAULT_FROZEN):
     """Replay the selection and require an exact independent inventory rebuild."""
     require(isinstance(plan_paths, dict), "replacement execution plans must be a mapping")
+    parent = Path(parent)
     doc = selected.selection(selection_path, selection_pin, parent, original_path)
     inv = queue.pinned(inventory_path, inventory_pin)
     roster = inventory_identity(doc, inv, selection_pin)
@@ -148,7 +149,7 @@ def candidate_matrix(spec_path, spec_pin, inv, expected_cases):
             and spec.get("qualification_claim") is False,
             "invalid selected readback request")
     contract = candidate_contract(spec)
-    rows, progress = readback.collect(spec, include_partial=False)
+    rows, progress = readback.collect(spec, include_partial=False, require_sealed=True)
     require(progress.get("unsealed_batch_snapshots") == []
             and progress.get("missing_existing_evidence") == [],
             "unsealed or absent selected evidence")
@@ -156,7 +157,9 @@ def candidate_matrix(spec_path, spec_pin, inv, expected_cases):
     require(len(ids) == CANONICAL_CASES and len(set(ids)) == len(ids)
             and set(ids) == set(expected_cases),
             "selected candidate attempts are missing or duplicated")
-    require(all("ivanka" in r.get("results", {}) for r in rows)
+    require(all(r.get("results", {}).get("ivanka", {}).get("sha256") == contract["image"]
+                and r["results"]["ivanka"].get("status") in ("success", "failed")
+                for r in rows)
             and progress.get("candidate_observed") == CANONICAL_CASES
             and progress.get("original_candidate_observed")
             == len(inv["original_candidate_cases"])
@@ -280,7 +283,7 @@ class SelectedAdmission:
         if row["id"] not in self.replacements:
             return self.original.witness(row)
         proof = self.audit["replacement_witnesses"][row["id"]]
-        return ["ivanka"] if proof.get("status") == "verified" else []
+        return [proof["tool"]] if proof.get("status") == "verified" else []
 
 
 def deferred_label(item):
@@ -297,11 +300,34 @@ def deferred_label(item):
     return "case:missing_rival"
 
 
+def attach_original_resources(rows, inv, resources):
+    """Do not omit frozen RAM receipts or apply them to a new candidate."""
+    from assembler_bench.resource_peak import snapshot
+    from .gate_ram_evidence import attach_resources
+    canonical = Path(readback.original.DEFAULT_RESOURCES)
+    require(resources is None or Path(resources) == canonical,
+            "qualification must use the canonical frozen RAM evidence")
+    records, identity = snapshot(canonical)
+    originals = set(inv["original_candidate_cases"])
+    attached = []
+    for row in rows:
+        if row["id"] not in originals:
+            attached.append(row)
+            continue
+        rivals = {tool: arm for tool, arm in row["results"].items() if tool != "ivanka"}
+        measured = attach_resources([{**row, "results": rivals}], records)[0]["results"]
+        attached.append({**row, "results": {"ivanka": row["results"]["ivanka"], **measured}})
+    return attached, identity
+
+
 def evaluate(selection_path, selection_pin, inventory_path, inventory_pin,
              original_path, spec_path, spec_pin, plan_paths, *,
              parent=controller.DEFAULT_DATA, frozen=controller.DEFAULT_FROZEN,
              resources=None):
     """Return a fail-closed numerical P1 report that never adopts the selection."""
+    require(Path(parent) == Path(controller.DEFAULT_DATA)
+            and Path(frozen) == Path(controller.DEFAULT_FROZEN),
+            "qualification requires canonical parent and frozen ledger paths")
     doc, inv, roster = verified_inventory(
         selection_path, selection_pin, inventory_path, inventory_pin,
         original_path, plan_paths, parent=parent, frozen=frozen)
@@ -319,13 +345,15 @@ def evaluate(selection_path, selection_pin, inventory_path, inventory_pin,
             "selected readback does not use the verified inventory")
     bound, bindings = bind_rows(rows, inv, frozen_rows, registry, parents)
     reuse = reuse_identity(bound, frozen_rows, frozen_hash, inv)
-    from assembler_bench.resource_peak import load
+    bound, resource_identity = attach_original_resources(bound, inv, resources)
     gate_report = gate.summarize_gate(
         bound, cohorts=("synthetic",),
-        resources=load(Path(resources)) if resources else None,
         admission_registry=SelectedAdmission(
             registry, roster["replacement"], witness_report),
         raw_inventory=inv)
+    require(gate_report["psi_minimum_exponent"] == 1
+            and gate_report["candidate_images_by_cohort"].get("synthetic") == [contract["image"]],
+            "gate candidate identity or PSI domain differs")
     comparisons = gate_report["comparisons"].get("synthetic", {})
     completeness = gate_report["completeness"].get("synthetic", {})
     deferred = completeness.get("deferred_to_p3", [])
@@ -369,6 +397,7 @@ def evaluate(selection_path, selection_pin, inventory_path, inventory_pin,
             "replacements": sum(b["replacement"] for b in bindings.values()),
             "by_parent": bindings,
         },
+        "original_ram_evidence": resource_identity,
         "original_rival_reuse": {**reuse,
             "only_for_original_inputs": True},
         "selected_readback": {

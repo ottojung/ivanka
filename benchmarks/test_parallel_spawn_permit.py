@@ -22,12 +22,37 @@ from benchmarks.kernel_accounting.profile import ResourceProfile
 from assembler_bench.exploratory_runtime import launch
 
 GRAPHROOT = "/fixture/store"
-OWNER = {"pid": 101, "fingerprint": [200, 300], "cmdline_sha": "c"*64}
+PID_NS = os.stat("/proc/self/ns/pid").st_ino
+OWNER = {"pid": 101, "fingerprint": [200, PID_NS], "cmdline_sha": "c"*64}
+OBSERVER = {"pid": 111, "fingerprint": [211, PID_NS], "cmdline_sha": "e"*64}
 CID = "a"*64
 
 
 def ready():
-    return {"ready": True, "identity_bound": True, "starttime": 1, "pid_ns": 7}
+    return {"ready": True, "identity_bound": True, "starttime": 1, "pid_ns": PID_NS}
+
+
+def observer_table(owner=OBSERVER):
+    return {owner["pid"]: {"starttime": owner["fingerprint"][0],
+                           "pid_ns": owner["fingerprint"][1],
+                           "cmdline_sha": owner["cmdline_sha"]}}
+
+
+def install_observer(root, graphroot=GRAPHROOT, owner=OBSERVER):
+    """Write the exact ALIVE/capability pair for one process identity."""
+    conf = Path(root)/"storage.conf"
+    heartbeat.alive_path(root).write_text(json.dumps({
+        "schema": heartbeat.ALIVE_SCHEMA, "at_utc": time.time(),
+        "pid": owner["pid"], "fingerprint": owner["fingerprint"],
+        "cmdline_sha": owner["cmdline_sha"], "graphroot": graphroot}))
+    permit.capability_path(root).write_text(json.dumps({
+        "schema": permit.CAPABILITY, "controller": owner, "graphroot": graphroot,
+        "storage_sha256": recovery.digest(conf),
+        "sources": permit._source_identity()}))
+
+
+def observer_identity(pid, table=None):
+    return OBSERVER if pid == OBSERVER["pid"] else OWNER
 
 
 class PermitRecoveryTests(unittest.TestCase):
@@ -40,25 +65,25 @@ class PermitRecoveryTests(unittest.TestCase):
         resource_pool.initialize(self.root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
         _, self.budget = resource_pool.read_budget(self.root)
         self.request = Request("core:target", 1, ResourceProfile(10, 4*GIB, False))
+        self.table = {}
+        self.snapshot = lambda: {**self.table, **observer_table()}
+        install_observer(self.root)
         self.slot = resource_pool.Slot(self.root, self.request, "target", "owner",
-                                      readiness=ready, spawn_permit=True)
-        with patch.object(heartbeat, "identity", return_value=OWNER):
+                                      readiness=ready, spawn_permit=True,
+                                      snapshot=self.snapshot)
+        with patch.object(heartbeat, "identity", side_effect=observer_identity):
             self.slot.__enter__()
         self.claim = self.slot.target
         self.row = self.slot.record
         self.marker = permit.directory(self.root)/(self.row["spawn_permit"]["permit_key"]+".json")
         self.cidfile = self.root/"target.cid"
-        self.table = {}
         self.inspect = Mock(return_value=False)
         self.kw = dict(ident="target", claim_sha=recovery.digest(self.claim),
                        storage_sha=recovery.digest(self.conf), graphroot=GRAPHROOT,
-                       snapshot=lambda: self.table, probe=lambda p: p not in self.table,
+                       snapshot=self.snapshot, probe=lambda p: p not in self.table,
                        inspect=self.inspect, namespace=lambda env, graphroot: graphroot,
                        wall=lambda: 2000, env={})
         self.crashed = False
-        cap = patch.object(permit, "require_capability", return_value="f"*64)
-        self.capability = cap.start()
-        self.addCleanup(cap.stop)
         self.addCleanup(self.crash)
 
     def crash(self):
@@ -76,7 +101,7 @@ class PermitRecoveryTests(unittest.TestCase):
         lease.acquire(self.root, "target", "pilot", owner="owner", cidfile=self.cidfile)
 
     def authorize(self):
-        with patch.object(heartbeat, "identity", return_value=OWNER):
+        with patch.object(heartbeat, "identity", side_effect=observer_identity):
             return self.slot.authorize_spawn()
 
     def recover(self, **kwargs):
@@ -151,7 +176,7 @@ class PermitRecoveryTests(unittest.TestCase):
 
         def replaced_snapshot():
             self.replace_claim_inode()
-            return {}
+            return observer_table()
 
         with self.assertRaisesRegex(GuardExceeded, "parallel_claim_identity_lost"):
             self.recover(snapshot=replaced_snapshot)
@@ -161,8 +186,18 @@ class PermitRecoveryTests(unittest.TestCase):
 
     def test_missing_compatible_watchdog_refuses(self):
         self.acquire()
-        self.capability.side_effect = GuardExceeded("parallel_spawn_authority_unavailable")
+        permit.capability_path(self.root).unlink()
         self.refuse()
+
+    def test_observer_replaced_after_admission_cannot_authorize(self):
+        self.acquire()
+        other = {"pid": 112, "fingerprint": [212, PID_NS], "cmdline_sha": "f"*64}
+        install_observer(self.root, owner=other)
+        with self.assertRaises(GuardExceeded):
+            self.authorize()
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(any(r.get("event") == "parallel_spawn_authorized"
+                             for r in lease.events(self.root)))
 
     def test_global_boundary_refuses(self):
         self.acquire()
@@ -460,6 +495,7 @@ class ActualCrashBoundaryTests(unittest.TestCase):
         conf = root/"storage.conf"
         conf.write_text('[storage]\ngraphroot = "/fixture/store"\n')
         resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        install_observer(root, owner=heartbeat.identity(os.getpid()))
         program = """
 import os, sys
 from pathlib import Path
@@ -469,7 +505,8 @@ from benchmarks.kernel_accounting.profile import ResourceProfile
 root, stage = Path(sys.argv[1]), sys.argv[2]
 request = Request("core:crash", 1, ResourceProfile(10, 4*GIB, False))
 slot = resource_pool.Slot(root, request, "crash", "owner",
-    readiness=lambda: {"ready":True,"identity_bound":True}, spawn_permit=True)
+    readiness=lambda: {"ready":True,"identity_bound":True,
+        "pid_ns":os.stat("/proc/self/ns/pid").st_ino}, spawn_permit=True)
 slot.__enter__()
 if stage != "claim":
     heartbeat.Emitter(root, "crash").before_spawn()
@@ -599,6 +636,49 @@ class WatchdogCapabilityTests(unittest.TestCase):
                     permit.require_capability(root, sha, GRAPHROOT, snapshot=lambda: {})
 
 
+class AdmissionCapabilityTests(unittest.TestCase):
+    """An old or mismatched observer is refused before a claim is published."""
+
+    def root(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        (root/"storage.conf").write_text('[storage]\ngraphroot = "/fixture/store"\n')
+        resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        return root
+
+    def slot(self, root):
+        return resource_pool.Slot(
+            root, Request("core:admit", 1, ResourceProfile(10, 4*GIB, False)),
+            "admit", "owner", readiness=ready, spawn_permit=True,
+            snapshot=observer_table)
+
+    def refuse(self, root):
+        with patch.object(heartbeat, "identity", side_effect=observer_identity):
+            with self.assertRaises(GuardExceeded):
+                with self.slot(root):
+                    self.fail("old or mismatched observer admitted")
+        self.assertFalse(any(resource_pool._directory(root).iterdir()))
+
+    def test_legacy_observer_without_capability_refuses_before_claim(self):
+        root = self.root()
+        # Legacy readiness: a valid live ALIVE record but no source capability.
+        heartbeat.alive_path(root).write_text(json.dumps({
+            "schema": heartbeat.ALIVE_SCHEMA, "at_utc": time.time(),
+            "pid": OBSERVER["pid"], "fingerprint": OBSERVER["fingerprint"],
+            "cmdline_sha": OBSERVER["cmdline_sha"], "graphroot": GRAPHROOT}))
+        self.refuse(root)
+
+    def test_capability_from_other_live_observer_refuses_before_claim(self):
+        root = self.root()
+        install_observer(root)
+        row = json.loads(permit.capability_path(root).read_bytes())
+        row["controller"] = {"pid": 112, "fingerprint": [212, PID_NS],
+                             "cmdline_sha": "f"*64}
+        permit.capability_path(root).write_text(json.dumps(row))
+        self.refuse(root)
+
+
 class P1ReservationRecoveryTests(unittest.TestCase):
     """Exact new P1 reservations; no scan or cleanup of unrelated peers."""
 
@@ -613,11 +693,12 @@ class P1ReservationRecoveryTests(unittest.TestCase):
         resource_pool.initialize(self.root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
         self.stop_token = "a"*24
         self.ident = "p1-owner-"+self.stop_token
+        install_observer(self.root)
         self.slot = resource_pool.Slot(self.root,
             Request("core:p1", 1, ResourceProfile(10, 4*GIB, False)),
             self.ident, "owner", readiness=ready, spawn_permit=True,
-            p1_stop_token=self.stop_token)
-        with patch.object(heartbeat, "identity", return_value=OWNER):
+            p1_stop_token=self.stop_token, snapshot=observer_table)
+        with patch.object(heartbeat, "identity", side_effect=observer_identity):
             self.slot.__enter__()
         self.claim = self.slot.target
         self.row = self.slot.record
@@ -625,11 +706,8 @@ class P1ReservationRecoveryTests(unittest.TestCase):
         self.inspect = Mock(return_value=False)
         self.args = dict(ident=self.ident, claim_sha=recovery.digest(self.claim),
             storage_sha=recovery.digest(self.conf), graphroot=GRAPHROOT,
-            snapshot=lambda: {}, probe=lambda pid: True, inspect=self.inspect,
+            snapshot=observer_table, probe=lambda pid: True, inspect=self.inspect,
             namespace=lambda env, graphroot: graphroot, wall=lambda: 2000, env={})
-        cap = patch.object(permit, "require_capability", return_value="f"*64)
-        cap.start()
-        self.addCleanup(cap.stop)
         self.addCleanup(self.crash)
 
     def crash(self):
@@ -909,7 +987,9 @@ time.sleep(60)
 
 class SpawnOrderingTests(unittest.TestCase):
     def setup_root(self, root):
+        (root/"storage.conf").write_text('[storage]\ngraphroot = "/fixture/store"\n')
         resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        install_observer(root, owner=heartbeat.identity(os.getpid()))
 
     def assert_authorized(self, root):
         paths = list(resource_pool._directory(root).glob("*.json"))

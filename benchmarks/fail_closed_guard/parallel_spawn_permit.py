@@ -273,6 +273,30 @@ def require_capability(root, storage_sha, graphroot, *, snapshot, controller_pid
     return digest(raw)
 
 
+def require_live_capability(root, *, snapshot, controller_pid_ns):
+    """Admission must bind the capability to the SAME live ALIVE observer.
+
+    A capability record from an older observer, or from a different PID
+    namespace, is not readiness for this admission even when its own recorded
+    process is still alive. Readiness has already validated the ALIVE record's
+    freshness and live fingerprint; this adds the exact source/store identity
+    and proves both records name one process before any claim or spawn
+    authority is created.
+    """
+    alive = heartbeat.read_alive(root, snapshot=snapshot)
+    conf = Path(root) / "storage.conf"
+    require(conf.is_file() and not conf.is_symlink())
+    graphroot = alive.get("graphroot")
+    require(isinstance(graphroot, str) and graphroot)
+    result = require_capability(root, digest(conf.read_bytes()), graphroot,
+                                snapshot=snapshot, controller_pid_ns=controller_pid_ns)
+    owner = json.loads(capability_path(root).read_bytes())["controller"]
+    require(owner["pid"] == alive.get("pid")
+            and owner["fingerprint"] == alive.get("fingerprint")
+            and owner["cmdline_sha"] == alive.get("cmdline_sha"))
+    return result
+
+
 def released_proof(root, ident, *, storage_sha, graphroot):
     """Read-only recognition of a previously archived exact pre-spawn close."""
     from . import resource_pool

@@ -243,6 +243,9 @@ def run_one(a, case, contract, *, attempt=0):
         base += ["--calibration-rival", a.calibration_rival,
                  "--frozen-rival-attestation", str(a.receipt),
                  "--frozen-rival-attestation-sha256", a.receipt_sha256]
+    elif getattr(a, "retained_image", False):
+        base += ["--retained-image-evidence", str(a.receipt),
+                 "--retained-image-evidence-sha256", a.receipt_sha256]
     else:
         base += ["--portable-postbuild-receipt", str(a.receipt),
                  "--portable-postbuild-receipt-sha256", a.receipt_sha256]
@@ -570,6 +573,8 @@ def main(argv=None):
     p.add_argument("--commit", required=True)
     p.add_argument("--receipt", type=Path, required=True)
     p.add_argument("--receipt-sha256", required=True)
+    p.add_argument("--retained-image", action="store_true",
+                   help="--receipt is a previously measured integrated-image reuse record")
     p.add_argument("--cases", required=True)
     p.add_argument("--owner", required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -604,6 +609,8 @@ def main(argv=None):
     if ((a.calibration_plan is None) != (a.calibration_plan_sha256 is None)
             or (a.calibration_plan is not None and sha(a.calibration_plan) != a.calibration_plan_sha256)):
         p.error("exact calibration plan and digest required")
+    if a.retained_image and (a.calibration_plan is not None or a.calibration_rival is not None):
+        p.error("retained integrated image requires original canonical candidate inputs")
     if a.calibration_rival is not None:
         from benchmarks.expanded.calibration_rival import RIVALS, attestation_identity
         if (a.calibration_plan is None or a.calibration_rival not in RIVALS
@@ -656,6 +663,7 @@ def main(argv=None):
         "explicit_case_list": cases, "parallel_contract": contract,
         "runner_sha256": a.runner_sha256, "receipt_sha256": a.receipt_sha256,
         "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
+        **({"retained_integrated_image": True} if a.retained_image else {}),
         "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
         "pregrant_wait_seconds": a.pregrant_wait_seconds,

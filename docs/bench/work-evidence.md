@@ -295,3 +295,30 @@ The ordinary bundle reader validates the result on the signed snapshot.
 The command emits a proposal and before/after digests; a coordinator
 checks that the publication and original bundle have not advanced
 before atomically adopting it.
+
+### Reuse an existing measured integrated candidate
+
+An already published integrated image can be measured on additional canonical
+inputs without rebuilding it or reconstructing a historical COPY receipt.
+The reuse record binds the exact source/image in a signed benchmark-data
+snapshot to the present immutable image, its frozen MiCall parent, and the
+actual sole added binary layer. It is not a build or qualification claim.
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.expanded.retained_integrated_image \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_BENCHMARK_DATA_COMMIT --source EXACT_SOURCE_COMMIT \
+  --image EXACT_IMAGE_ID --out /path/to/retained-image.json
+```
+
+Pass that ordinary record as `--receipt` and its SHA-256 as
+`--receipt-sha256`, together with `--retained-image`, to the existing
+`scripts/core_parallel_campaign.py`. The existing bounded runner selects
+the canonical physical or synthetic roster, rechecks measured identity and
+the actual added layer, and retains the reuse record in the prepared manifest.
+It does not invent a portable-postbuild receipt. All live guard, resource,
+input, reference-blindness and terminal evidence checks remain unchanged.
+Check-only preparation does not launch any arm. Coordinate first attempts
+with the current bridge or selected campaign, and register the execution
+source with the publication collector before any armed run. A retained image
+record alone does not authorize an experiment.

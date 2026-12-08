@@ -267,6 +267,7 @@ def apply(report,store):
     """Validate the complete additive projection before mutating input."""
     validate_report(report)
     candidate=deepcopy(report)
+    readback=exact.PublicationReadback(store,binding,validate)
     count=0
     for run in candidate["runs"]:
         for row in run["samples"]:
@@ -282,7 +283,7 @@ def apply(report,store):
                 for stage in exact.STAGES:
                     if base["stages"][stage]["status"]!="measured":
                         continue
-                    p=store.get(base,stage)
+                    p=readback.get(base,stage)
                     if p is not None:
                         found[stage]=p
                         values.update(validate(p,base,stage))

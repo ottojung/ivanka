@@ -11,7 +11,7 @@ import signal
 import tempfile
 import time
 
-from . import branch_data
+from . import branch_data, diagnostic_pool
 from . import continuity_support as continuity
 from . import continuity_support_worker as continuity_worker
 from . import exact_likelihood as exact
@@ -85,7 +85,7 @@ def run(options, px_root, sibling, pin, versions, root, *, limit=None,
     root = cache.private_directory(root)
     exact.require(all(p.name in {*FAMILIES, "scheduler"} for p in root.iterdir()),
                   "unexpected support cache layout")
-    with exact.controller_lock(root):
+    with exact.controller_lock(root) as controller:
         stores = {}
         states = {}
         for name, (module, _) in FAMILIES.items():
@@ -97,8 +97,8 @@ def run(options, px_root, sibling, pin, versions, root, *, limit=None,
         refresh_at = 0.
         idle = False
         groups = {}
-        with ProcessPoolExecutor(max_workers=1, initializer=initialize,
-                                 initargs=(options, px_root, sibling, pin, versions, root)) as pool:
+        with ProcessPoolExecutor(max_workers=1, **diagnostic_pool.kwargs(
+                controller, initialize, (options, px_root, sibling, pin, versions, root))) as pool:
             while not stopping():
                 if time.monotonic() >= refresh_at:
                     tip, groups = signed_groups(stores, cohort=cohort, aliases=aliases, tools=tools)

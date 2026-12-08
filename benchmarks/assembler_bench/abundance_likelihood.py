@@ -132,10 +132,8 @@ def validate(proof,base,stage):
     return values
 
 
-def evaluate(base,stage,seqs,pairs,*,histogram=False):
-    """Full exact component marginals and certified-to-tolerance fit only."""
-    seqs=tuple(seqs)
-    pairs,lengths=budget.pair_lengths(pairs,CFG)
+def prepare(base,stage,seqs,pairs,lengths,*,histogram=False):
+    """Construct the immutable stage identity and exact budget decision."""
     n=len(pairs)
     require(n==base["sampling"]["sampled_pairs"],"abundance sample differs")
     components,charge,refused=budget.plan(seqs,lengths,CFG,CELL_BUDGET,histogram=histogram)
@@ -151,34 +149,80 @@ def evaluate(base,stage,seqs,pairs,*,histogram=False):
     elif refused:
         p["status"]="budget_exceeded"
     else:
+        p["status"]="pending"
+    return p
+
+
+def finish(p,r):
+    """Use the same fail-closed numerical gate for either complete readback."""
+    require(p["status"]=="pending","abundance fit was not admitted")
+    f=r["fitted"]
+    gap=f["gradient_gap_upper_bound_nats"]
+    p["fit_gap_total_nats"]=gap
+    uniform=r["uniform_same_model_mean_log_likelihood"]
+    if p["components"]==0:
+        uniform=f["mean_log_likelihood"]
+    p["uniform_nll"]=_nll(uniform)
+    if not f["converged"] or gap is None or gap>TOLERANCE:
+        p["status"]="uncertified"
+    else:
+        p.update(status="measured",fit_nll=_nll(f["mean_log_likelihood"]))
+        h=r["cross_fitted"]
+        if h is not None:
+            gaps=[fold["fit"]["gradient_gap_upper_bound_nats"] for fold in h["per_fold"]]
+            p["fold_gaps_total_nats"]=gaps
+            if h["all_training_fits_converged"] and all(
+                    g is not None and g<=TOLERANCE for g in gaps):
+                p["held_out_nll"]=_nll(h["mean_held_out_log_likelihood"])
+    return p
+
+
+def evaluate(base,stage,seqs,pairs,*,histogram=False):
+    """Full exact component marginals and certified-to-tolerance fit only."""
+    seqs=tuple(seqs)
+    pairs,lengths=budget.pair_lengths(pairs,CFG)
+    p=prepare(base,stage,seqs,pairs,lengths,histogram=histogram)
+    if p["status"]=="pending":
         r=model.evaluate(seqs,pairs,CFG,cell_budget=CELL_BUDGET,
                          max_matrix_entries=MATRIX_LIMIT,folds=FOLDS,
                          max_iterations=MAX_ITERATIONS,tolerance=TOLERANCE)
         require(r["schema"]==model.SCHEMA and r["config"]==asdict(CFG)
-                and r["pairs"]==n and r["components"]==components
-                and r["matrix_entries"]==p["matrix_entries"]
-                and r["charged_cells"]==charge and r["qualification_claim"] is False
+                and all(r[k]==p[k] for k in ("pairs","components","matrix_entries","charged_cells"))
+                and r["qualification_claim"] is False
                 and r["noise_fitted"] is False,"abundance evaluator result differs from policy")
-        f=r["fitted"]
-        gap=f["gradient_gap_upper_bound_nats"]
-        p["fit_gap_total_nats"]=gap
-        uniform=r["uniform_same_model_mean_log_likelihood"]
-        if components==0:
-            uniform=f["mean_log_likelihood"]
-        p["uniform_nll"]=_nll(uniform)
-        if not f["converged"] or gap is None or gap>TOLERANCE:
-            p["status"]="uncertified"
-        else:
-            p.update(status="measured",fit_nll=_nll(f["mean_log_likelihood"]))
-            h=r["cross_fitted"]
-            if h is not None:
-                gaps=[fold["fit"]["gradient_gap_upper_bound_nats"] for fold in h["per_fold"]]
-                p["fold_gaps_total_nats"]=gaps
-                if h["all_training_fits_converged"] and all(
-                        g is not None and g<=TOLERANCE for g in gaps):
-                    p["held_out_nll"]=_nll(h["mean_held_out_log_likelihood"])
+        finish(p,r)
     validate(p,base,stage)
     return p
+
+
+def evaluate_many(requests,pairs):
+    """First independent readback, with shared exact component placement sums."""
+    from itertools import islice
+    from benchmarks import read_metrics_abundance_grouped as grouped
+    from benchmarks.read_metrics_exact_grouped import MAX_ASSEMBLIES
+    requests=list(islice(requests,MAX_ASSEMBLIES+1))
+    require(len(requests)<=MAX_ASSEMBLIES,"grouped abundance request count exceeded")
+    requests=[(b,s,tuple(seqs)) for b,s,seqs in requests]
+    pairs,lengths=budget.pair_lengths(pairs,CFG)
+    plans=[prepare(b,s,seqs,pairs,lengths,histogram=True) for b,s,seqs in requests]
+    pending=[i for i,p in enumerate(plans) if p["status"]=="pending"]
+    indices=iter(pending)
+    for batch in grouped.marginal_batches((requests[i][2] for i in pending),pairs,CFG,
+            cell_budget=CELL_BUDGET,max_matrix_entries=MATRIX_LIMIT):
+        for matrix in batch:
+            i=next(indices)
+            p=plans[i]
+            _,logp,_,work,_=matrix
+            require((logp.shape[0],logp.shape[1],logp.size,work)==(
+                p["pairs"],p["components"],p["matrix_entries"],p["charged_cells"]),
+                "grouped abundance evaluator differs from policy")
+            finish(p,grouped.fit_report(matrix,CFG,max_iterations=MAX_ITERATIONS,
+                                       tolerance=TOLERANCE,folds=FOLDS))
+        del matrix,batch
+    require(next(indices,None) is None,"grouped abundance evaluation incomplete")
+    for (base,stage,_),p in zip(requests,plans,strict=True):
+        validate(p,base,stage)
+    return plans
 
 
 class Cache:

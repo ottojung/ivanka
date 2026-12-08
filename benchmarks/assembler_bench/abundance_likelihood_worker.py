@@ -14,15 +14,26 @@ def measure_once(source,group,*,histogram=False):
     mle.verify_implementation()
     with worker.authenticated_group(source,group) as (pairs,bound):
         memo={}
-        outputs=[]
+        plans=[]
         # Distinct bindings may share identical assemblies, but the
         # proof always binds each stage's own source.
         for job,(_,stages) in zip(group,bound,strict=True):
-            results={}
+            stage_plan={}
             for stage,seqs in stages.items():
                 key=tuple(sorted(seqs))
-                if key not in memo:
-                    memo[key]=mle.evaluate(job["base"],stage,key,pairs,histogram=histogram)
+                memo.setdefault(key,(job["base"],stage,key))
+                stage_plan[stage]=key
+            plans.append(stage_plan)
+        if histogram:
+            values=mle.evaluate_many(memo.values(),pairs)
+        else:
+            values=[mle.evaluate(base,stage,seqs,pairs)
+                    for base,stage,seqs in memo.values()]
+        memo=dict(zip(memo,values,strict=True))
+        outputs=[]
+        for job,plan in zip(group,plans,strict=True):
+            results={}
+            for stage,key in plan.items():
                 p={**memo[key],"binding_sha256":exact.digest(mle.binding(job["base"],stage))}
                 mle.validate(p,job["base"],stage)
                 results[stage]=p

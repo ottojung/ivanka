@@ -42,3 +42,40 @@ P3 missingness rules and owner-controlled reconciliation apply.
 The final coherent qualification is separate from planning and requires
 the two sealed readbacks and common candidate identity under the
 r >= 1 dominance policy. A plan has no qualification or tag authority.
+
+## Independent P0 preparation
+
+P1 admission must be complete before preparing the combined synthetic lanes,
+but it is not a prerequisite for preparing P0 for the same exact release
+candidate. Once a real verified guarded COPY postbuild receipt exists:
+
+```sh
+PYTHONPATH=.:benchmarks python scripts/p0_p1_fresh_release_plan.py \
+  --physical-only --receipt /absolute/receipt.json \
+  --receipt-sha256 RECEIPT_SHA256 --owner UNIQUE_OWNER \
+  --out /absolute/new-physical-plan-directory
+```
+
+This verifies the same source-specific candidate contract and pinned 198-case
+physical specification, then writes only `physical-campaign-plan.json`.
+The intended campaign directory does not exist yet. The descriptor is not
+a grant or permission to execute. The live guard is still authoritative
+for every arm; no physical execution or pass is implied.
+
+When subsequently preparing the complete combined plan, explicitly provide
+`--prior-physical-plan /absolute/physical-campaign-plan.json` and
+`--prior-physical-plan-sha256 EXACT_SHA256`. This retains the earlier
+physical owner, campaign output and source/image/receipt/launcher identity
+without creating a second physical lane. The earlier descriptor and its
+evidence are not edited; a separate combined output directory is required.
+If an earlier physical plan or campaign exists, do not omit these flags
+and create a fresh one. This is explicit identity binding, not automatic
+discovery or automatic resumption of earlier work.
+
+A read-only recheck of the canonical physical inputs on December 8 verified
+all 396 original FASTQ files (2,287,447,535 bytes) against the canonical
+physical specification and frozen matrix fingerprints. No copies or
+assemblies were produced. The result is retained at
+`/workspace/ivanka-continuation-20261208T194919Z/physical-input-readback.json`
+(SHA-256 `5febc1aef9c9da25503d9c0b4124738de69bf924b4d1913eaa9904961b82fbe6`).
+The real runner must still reverify actual input bytes before execution.

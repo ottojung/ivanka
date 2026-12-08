@@ -1,5 +1,6 @@
 """The host stop reading must not silently replace the container peak."""
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +10,15 @@ from unittest.mock import patch
 
 from assembler_bench import px_cohort_scheduler as sched, px_ram_semantics as ram
 from fail_closed_guard import legacy_resource as legacy
+
+
+def accounting(peak, max_events=0, oom_kill=0):
+    """One kernel cgroup record in the shape the launcher persists."""
+    return {"cgroup": {
+        "memory.peak": str(peak),
+        "memory.current": "0",
+        "memory.events": ("low 0\nhigh 0\nmax %d\noom 0\noom_kill %d\n"
+                          "oom_group_kill 0" % (max_events, oom_kill))}}
 
 
 class ResourceStopTests(unittest.TestCase):
@@ -28,12 +38,15 @@ class ResourceStopTests(unittest.TestCase):
             log.write_text(json.dumps(event) + "\n")
             journal = [{"lease": "run", "at_utc": 10, "state": "active"},
                        {"lease": "run", "at_utc": 13, "state": "released"}]
+            kernel = accounting(3_999_997_952, max_events=611)
             with patch.object(legacy.lease, "events", return_value=journal):
                 bound = legacy.attributed_resource_event(
-                    root, "run", log, path=log, argv=argv)
+                    root, "run", log, path=log, argv=argv,
+                    kernel_accounting=kernel)
                 self.assertEqual(bound, event)
                 self.assertIsNone(legacy.attributed_resource_event(
-                    root, "other", log, path=log, argv=argv))
+                    root, "other", log, path=log, argv=argv,
+                    kernel_accounting=kernel))
             proof = legacy.resource_stop_proof(bound)
             self.assertEqual(proof["rss_bytes"], event["rss_tree_bytes"])
             arm = {"tool_id": "savage-denovo", "cohort": "physical",
@@ -57,6 +70,54 @@ class ResourceStopTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid resource-stop"):
                 ram.stop_observation(dict(receipt, failure_reason="error"))
 
+
+    def _host_event(self, root):
+        argv = ["micall", "analyze", "sample", "/reads/R1.fastq.gz",
+                "/reads/R2.fastq.gz", "/results", "--denovo",
+                "--keep_scratch", "--all_projects"]
+        event = {"schema": legacy.SCHEMA,
+                 "command_sha256": next(iter(legacy.command_hashes_from_argv(argv))),
+                 "action": "SIGTERM", "observed_utc": 12,
+                 "rss_tree_bytes": 3_704_631_296,
+                 "memory_max_bytes": legacy.LIMIT,
+                 "soft_trip_bytes": legacy.TRIP}
+        log = root / "events.jsonl"
+        log.write_text(json.dumps(event) + "\n")
+        journal = [{"lease": "run", "at_utc": 10, "state": "active"},
+                   {"lease": "run", "at_utc": 13, "state": "released"}]
+        return argv, event, log, journal
+
+    def test_host_tree_event_needs_exact_cgroup_corroboration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            argv, event, log, journal = self._host_event(root)
+            with patch.object(legacy.lease, "events", return_value=journal):
+                # No kernel record at all is no proof, not a default success.
+                self.assertIsNone(legacy.attributed_resource_event(
+                    root, "run", log, path=log, argv=argv))
+                # The actual container peaked far below the guard's trip and
+                # never hit its ceiling: the host-tree sum overcounted it.
+                self.assertIsNone(legacy.attributed_resource_event(
+                    root, "run", log, path=log, argv=argv,
+                    kernel_accounting=accounting(583_446_528)))
+                # A real cgroup limit hit is preserved.
+                self.assertEqual(legacy.attributed_resource_event(
+                    root, "run", log, path=log, argv=argv,
+                    kernel_accounting=accounting(
+                        3_999_997_952, max_events=611)), event)
+
+    def test_stale_guard_journal_never_classifies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            argv, event, log, journal = self._host_event(root)
+            # An append-only journal written for this lease cannot be older
+            # than the lease itself.
+            os.utime(log, (0, 0))
+            with patch.object(legacy.lease, "events", return_value=journal):
+                self.assertIsNone(legacy.attributed_resource_event(
+                    root, "run", log, path=log, argv=argv,
+                    kernel_accounting=accounting(
+                        3_999_997_952, max_events=611)))
 
     def test_case_modal_explains_stop_without_comparing_failed_peak(self):
         node = shutil.which("node")

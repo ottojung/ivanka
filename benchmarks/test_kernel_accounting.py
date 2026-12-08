@@ -48,6 +48,23 @@ class KernelAccountingTests(unittest.TestCase):
         rows = [r for r in data["raw"] if r["cpu"] != 16]
         self.assertTrue(all(v is None for v in totals(rows, [], {0, 16}, {0, 16}).values()))
 
+    def test_live_memory_state_is_exact_or_unavailable(self):
+        from benchmarks.kernel_accounting import usage
+        with tempfile.TemporaryDirectory() as tmp:
+            group = Path(tmp)
+            (group / "memory.peak").write_text("583446528\n")
+            (group / "memory.current").write_text("162111488\n")
+            (group / "memory.events").write_text(
+                "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n")
+            self.assertEqual(usage.memory(group), {
+                "memory_peak_bytes": 583446528,
+                "memory_current_bytes": 162111488,
+                "max_events": 0, "oom_kill": 0})
+            # An unreadable kernel file is never an invented zero.
+            (group / "memory.events").unlink()
+            with self.assertRaises(OSError):
+                usage.memory(group)
+
     def test_argv_fallback_and_detached_prefix(self):
         argv = ["podman", "run", "--rm", "--name", "fixture", "image"]
         with tempfile.TemporaryDirectory() as tmp:

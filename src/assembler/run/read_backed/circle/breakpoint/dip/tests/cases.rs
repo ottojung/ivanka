@@ -23,3 +23,13 @@ fn uniform_circular_fragments_leave_no_dip() {
     let sequence = cycle(&genome);
     assert_eq!(locate(&sequence, 300, &reads(&genome, true)), None);
 }
+
+#[test]
+fn genuine_internal_repeat_does_not_create_a_breakpoint() {
+    let mut genome = haplotype(29, 2600);
+    let source = 300..900;
+    let repeat = genome[source.clone()].to_vec();
+    genome[1500..2100].copy_from_slice(&repeat);
+    let sequence = cycle(&genome);
+    assert_eq!(locate(&sequence, 300, &reads(&genome, true)), None);
+}

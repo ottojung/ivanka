@@ -1,4 +1,4 @@
-#[cfg(feature = "experimental-pair-linked-extension")]
+#[cfg(any(feature = "experimental-pair-linked-extension", test))]
 mod linked;
 #[cfg(feature = "experimental-pair-linked-extension")]
 pub(crate) use linked::choose_linked_extension;

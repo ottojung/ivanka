@@ -26,20 +26,6 @@ jobs:
       - name: Clippy (deny correctness, suspicious, perf and complexity)
         run: cargo clippy --locked --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
 
-  rust-experimental-pair-linked:
-    name: Experimental pair-linked feature tests and lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-      - name: Feature-enabled unit tests
-        run: cargo test --locked --all-targets --features experimental-pair-linked-extension
-      - name: Feature-enabled Clippy
-        run: cargo clippy --locked --all-targets --features experimental-pair-linked-extension -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
-
   python:
     name: Python tests and lint
     runs-on: ubuntu-latest

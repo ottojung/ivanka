@@ -67,7 +67,8 @@ def finite_positive(number):
 
 def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                    families=ACTIVE_FAMILIES, resources=None, cohorts=("real", "synthetic"),
-                   historical_covered=False, weight_registry=None, admission_registry=None):
+                   historical_covered=False, weight_registry=None, admission_registry=None,
+                   raw_inventory=None):
     """Evaluate both cohorts under Intent 021, with explicit missingness."""
     records = attach_resources(records, resources or {})
     if weight_registry is not None and not historical_covered:
@@ -88,7 +89,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
     # evidence after verifying the original MAX receipt.
     use_raw=canonical and not historical_covered and "synthetic" in cohorts
     if use_raw:
-        records=project_rows(records)
+        records=project_rows(records,inventory=raw_inventory)
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
                if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
     report = {"psi_minimum_exponent": 0 if historical_covered else 1,

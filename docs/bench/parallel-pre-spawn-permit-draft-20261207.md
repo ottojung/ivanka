@@ -37,9 +37,9 @@ Remaining review/cutover requirements:
 - Exercise real process death and fork/exec lock ownership at every boundary,
   archive interruption, mixed-version observer/controller, and durable
   journal/permit namespace replacement. Current tests are isolated fixtures.
-- Bind and archive the exact per-arm STOP/pinned-CID reservation on proven
-  pre-spawn retirement; current code leaves those unique sentinels as
-  forensic evidence. Define explicit terminal permit retention before GC.
+- Independently review the exact P1 per-arm STOP/pinned-CID reservation
+  binding and archival added below. Define explicit terminal permit and
+  pinned marker retention before GC.
 - Post-permit/pre-CID crashes are still ambiguous and require separate proof;
   no auto-close in that case. Existing positive pre-spawn abort after profile
   refusal remains distinct from crash recovery.
@@ -116,3 +116,29 @@ live capability, which becomes unusable when that process exits.
 This is a process-lifetime test, not an s6 deployment or a proof that an old
 and a new observer cannot coexist. Single-observer cutover and immutable
 executing source still require independent operator attestation.
+
+## P1-only reservation binding
+
+For prospective parallel P1 calls, the immutable claim now binds the
+24-hex STOP token and the claim's 32-hex token for the deterministic pinned
+CID pathname. Before acquisition the harness publishes a durable marker
+containing the exact lease, owner and claim token. The authority write checks
+that the initial lease names that CID pathname, the marker and STOP are
+exact, and the CID file is genuinely absent. The nonparallel P1 and PX
+reservation paths are unchanged.
+
+Pre-spawn recovery observes only these claim-derived paths, never scans a
+directory for ownership. It checks bounded regular-file bytes and exact
+device/inode, requires the marker for an acquired lease and refuses late CID,
+foreign owner, missing marker, symlink or evidence drift. Its recovery
+record archives the exact bytes and digests; only the arm-owned STOP is
+renamed after proven closure. The marker stays as a non-reusable tombstone
+and the CID file stays absent. An interruption after STOP archival can
+resume without another lease close. Neutral watchdog recognition rechecks
+the retained marker and requires either the recorded STOP or its absence.
+
+The new binding is prospective only. Old claims without the new field gain
+no reservation ownership. Ordinary normal exits and terminal marker garbage
+collection are separate from this crash-recovery transaction. This draft
+still requires an independent review and prospective pin amendment; no
+live claims, deployed source identity, historical image or receipt changed.

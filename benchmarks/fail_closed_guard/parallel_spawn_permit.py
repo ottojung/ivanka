@@ -109,7 +109,7 @@ def permit_key(ident, token):
     return digest(json.dumps([ident, token], separators=(",", ":")).encode())
 
 
-def prepare(root, ident, token):
+def prepare(root, ident, token, *, p1_stop_token=None):
     """Called under the pool lock before publishing the new claim."""
     namespace = _namespace(root, create=True)
     frontier, _, rows = _journal(root, create=True)
@@ -117,18 +117,25 @@ def prepare(root, ident, token):
     key = permit_key(ident, token)
     path = directory(root) / (key + ".json")
     require(not path.exists() and not path.is_symlink())
-    return {"schema": BINDING, "namespace": namespace,
-            "lease_journal_frontier": frontier, "permit_key": key}
+    bound = {"schema": BINDING, "namespace": namespace,
+             "lease_journal_frontier": frontier, "permit_key": key}
+    if p1_stop_token is not None:
+        from .parallel_p1_reservation import SCHEMA as RESERVATION_SCHEMA
+        bound["p1_reservation"] = {"schema": RESERVATION_SCHEMA,
+                                   "stop_token": p1_stop_token, "claim_token": token}
+    return bound
 
 
 def check(root, claim):
     """Rebind namespace, exact append-only journal prefix, and unique permit key."""
     bound = claim.get("spawn_permit")
-    require(isinstance(bound, dict) and set(bound) == {
+    require(isinstance(bound, dict) and set(bound)-{"p1_reservation"} == {
         "schema", "namespace", "lease_journal_frontier", "permit_key"}
         and bound["schema"] == BINDING
         and bound["permit_key"] == permit_key(claim["lease_id"], claim["token"])
         and bound["namespace"] == _namespace(root))
+    from . import parallel_p1_reservation
+    parallel_p1_reservation.paths(root, claim)
     current, raw, rows = _journal(root)
     frontier = bound["lease_journal_frontier"]
     require(isinstance(frontier, dict) and set(frontier) == {
@@ -202,11 +209,15 @@ def authorize(root, claim, claim_sha):
     require(absent(path))
     active = initial_active(root, claim, events)
     beat = unbound_heartbeat(root, claim, required=True)
+    from . import parallel_p1_reservation
+    reservations = parallel_p1_reservation.observe(root, claim, active, require_stop=True)
     record = {"schema": SCHEMA, "claim_sha256": claim_sha,
               "lease_id": claim["lease_id"], "lease_owner": claim["lease_owner"],
               "token": claim["token"], "controller": claim["controller"],
               "initial_lease_sha256": digest(resource_pool.canonical(active)),
               "heartbeat_sha256": beat, "namespace": claim["spawn_permit"]["namespace"]}
+    if reservations is not None:
+        record["p1_reservations"] = reservations
     resource_pool._create(path, record)
     # Independent append-only evidence makes an accidentally removed permit
     # insufficient to claim that spawn authority was never issued. Neither
@@ -229,7 +240,7 @@ def _source_identity():
     """The observer and recovery must agree on these exact module bytes."""
     here = Path(__file__).resolve().parent
     return {name: digest((here/name).read_bytes()) for name in (
-        "parallel_spawn_permit.py", "watchdog.py", "watchdog_cli.py")}
+        "parallel_spawn_permit.py", "parallel_p1_reservation.py", "watchdog.py", "watchdog_cli.py")}
 
 
 def advertise_capability(root, *, storage_conf, graphroot, env):
@@ -297,6 +308,9 @@ def released_proof(root, ident, *, storage_sha, graphroot):
         marker, current = check(root, claim)
         require(current == events and absent(marker))
         initial_active(root, claim, [initial])
+        from . import parallel_p1_reservation
+        require(parallel_p1_reservation.retained_match(
+            root, claim, initial, record.get("p1_reservations")))
         return scoped(lease.events(root), ident) == events
     except (GuardExceeded, OSError, KeyError, TypeError, ValueError):
         return False

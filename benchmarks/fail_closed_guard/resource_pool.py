@@ -222,7 +222,7 @@ class Slot:
     """
 
     def __init__(self, root, request, ident, owner, *, readiness, snapshot=None,
-                 spawn_permit=False):
+                 spawn_permit=False, p1_stop_token=None):
         self.root = Path(root)
         self.request, self.ident, self.owner = request, ident, owner
         if not callable(readiness) or not isinstance(request, Request):
@@ -239,6 +239,9 @@ class Slot:
         if type(spawn_permit) is not bool:
             raise ValueError("explicit spawn permit protocol required")
         self.spawn_permit = spawn_permit
+        if p1_stop_token is not None and not spawn_permit:
+            raise ValueError("P1 reservation requires spawn permit protocol")
+        self.p1_stop_token = p1_stop_token
 
     def __enter__(self):
         self.barrier = locked(self.root / ".global-worker.lock",
@@ -267,7 +270,9 @@ class Slot:
                                "controller": controller}
                 if self.spawn_permit:
                     self.record["spawn_permit"] = parallel_spawn_permit.prepare(
-                        self.root, self.ident, self.token)
+                        self.root, self.ident, self.token, p1_stop_token=self.p1_stop_token)
+                    from . import parallel_p1_reservation
+                    parallel_p1_reservation.paths(self.root, self.record)
                 _create(self.target, self.record)
                 if self.spawn_permit:
                     guard = claim_lock(self.target)

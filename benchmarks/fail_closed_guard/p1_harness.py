@@ -432,7 +432,7 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         stop_path = Path(lease_root) / ("STOP." + token)
         ctx = resource_pool.Slot(
             lease_root, parallel_request, ident, str(owner), readiness=ready,
-            spawn_permit=True)
+            spawn_permit=True, p1_stop_token=token)
 
     with ctx:
         if parallel_request is None:
@@ -444,7 +444,11 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         ready()
 
         # Gate 3: durable ownership and a unique pinned cidfile BEFORE spawn.
-        cidfile = pin_cidfile(lease_root, ident)
+        if parallel_request is None:
+            cidfile = pin_cidfile(lease_root, ident)
+        else:
+            from . import parallel_p1_reservation
+            cidfile = parallel_p1_reservation.reserve(lease_root, ctx.record)
         # Ordering correction: publish the real controller heartbeat BEFORE
         # the lease is visible to the watchdog. The watchdog discovers work
         # from active leases; an absent heartbeat can no longer be observed

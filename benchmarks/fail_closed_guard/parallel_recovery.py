@@ -10,7 +10,7 @@ import secrets
 import time
 
 from . import binding, heartbeat, lease, proc, resource_pool, store, teardown
-from . import parallel_spawn_permit as permit
+from . import parallel_spawn_permit as permit, parallel_p1_reservation
 from .errors import GuardExceeded
 
 SCHEMA = "ivanka.parallel.claim-recovery.v2"
@@ -104,6 +104,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
                     "parallel_recovery_lease_mismatch")
         else:
             require(len(history) == 1, "parallel_recovery_lease_mismatch")
+    reservations = parallel_p1_reservation.observe(root, row, active)
     beat = permit.unbound_heartbeat(root, row, required=active is not None)
     if beat is not None:
         at = json.loads(heartbeat.path(root, ident).read_bytes()).get("at_utc")
@@ -116,6 +117,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
         again, events = permit.check(root, row)
         require(again == marker and permit.absent(again) and events == history
                 and permit.unbound_heartbeat(root, row, required=active is not None) == beat
+                and parallel_p1_reservation.observe(root, row, active) == reservations
                 and digest(path) == claim_sha and digest(conf) == storage_sha
                 and namespace(pinned, graphroot) == str(graphroot)
                 and permit.require_capability(root, storage_sha, graphroot, snapshot=snapshot,
@@ -145,7 +147,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
         "schema": PRE_SPAWN_SCHEMA, "at_utc": now, "claim": row,
         "claim_sha256": claim_sha, "lease_history": history,
         "storage_sha256": storage_sha, "graphroot": str(graphroot),
-        "proof": proof, "scientific_attempt": False})
+        "proof": proof, "scientific_attempt": False, "p1_reservations": reservations})
     resource_pool._sync(archive_base)
     resource_pool._sync(archive_base.parent)
     if active is not None and closed is None:
@@ -165,6 +167,8 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
     resource_pool._create(archive/"lease-outcome.json", {
         "state": "never_acquired" if closed is None else "closed_pre_spawn",
         "closed_lease": closed})
+    resource_pool.require_claim_inode(path, claim_fd)
+    parallel_p1_reservation.archive_stop(root, row, active, reservations, archive)
     resource_pool.require_claim_inode(path, claim_fd)
     os.rename(path, archive/path.name)
     resource_pool._sync(archive)

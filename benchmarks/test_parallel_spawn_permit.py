@@ -599,6 +599,198 @@ class WatchdogCapabilityTests(unittest.TestCase):
                     permit.require_capability(root, sha, GRAPHROOT, snapshot=lambda: {})
 
 
+class P1ReservationRecoveryTests(unittest.TestCase):
+    """Exact new P1 reservations; no scan or cleanup of unrelated peers."""
+
+    def setUp(self):
+        from fail_closed_guard import parallel_p1_reservation as reservation
+        self.reservation = reservation
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.conf = self.root/"storage.conf"
+        self.conf.write_text('[storage]\ngraphroot = "/fixture/store"\n')
+        resource_pool.initialize(self.root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))
+        self.stop_token = "a"*24
+        self.ident = "p1-owner-"+self.stop_token
+        self.slot = resource_pool.Slot(self.root,
+            Request("core:p1", 1, ResourceProfile(10, 4*GIB, False)),
+            self.ident, "owner", readiness=ready, spawn_permit=True,
+            p1_stop_token=self.stop_token)
+        with patch.object(heartbeat, "identity", return_value=OWNER):
+            self.slot.__enter__()
+        self.claim = self.slot.target
+        self.row = self.slot.record
+        self.names = reservation.paths(self.root, self.row)
+        self.inspect = Mock(return_value=False)
+        self.args = dict(ident=self.ident, claim_sha=recovery.digest(self.claim),
+            storage_sha=recovery.digest(self.conf), graphroot=GRAPHROOT,
+            snapshot=lambda: {}, probe=lambda pid: True, inspect=self.inspect,
+            namespace=lambda env, graphroot: graphroot, wall=lambda: 2000, env={})
+        cap = patch.object(permit, "require_capability", return_value="f"*64)
+        cap.start()
+        self.addCleanup(cap.stop)
+        self.addCleanup(self.crash)
+
+    def crash(self):
+        if self.slot.claim_guard is not None:
+            self.slot.claim_guard.__exit__(None, None, None)
+            self.slot.claim_guard = None
+            self.slot.barrier.__exit__(None, None, None)
+
+    def arm(self):
+        from fail_closed_guard import stop
+        stop.ensure_armed(self.names["stop"], "owner")
+
+    def reserve(self):
+        self.arm()
+        self.assertEqual(self.reservation.reserve(self.root, self.row),
+                         str(self.names["cidfile"]))
+
+    def acquire(self):
+        self.reserve()
+        heartbeat.path(self.root, self.ident).write_text(json.dumps({
+            "schema": heartbeat.SCHEMA, "lease": self.ident, "cid": None,
+            "at_utc": 1000, "at_monotonic": 900, **OWNER}))
+        lease.acquire(self.root, self.ident, "pilot", owner="owner",
+                      cidfile=self.names["cidfile"])
+
+    def recover(self):
+        self.crash()
+        return recovery.recover(self.root, **self.args)
+
+    def report(self, archive):
+        return json.loads((archive/"recovery.json").read_bytes())
+
+    def refuse(self):
+        claim = self.claim.read_bytes()
+        history = lease.events(self.root)
+        with self.assertRaises(GuardExceeded):
+            self.recover()
+        self.assertEqual(self.claim.read_bytes(), claim)
+        self.assertEqual(lease.events(self.root), history)
+        self.inspect.assert_not_called()
+
+    def test_claim_before_any_reservation(self):
+        archive = self.recover()
+        observed = self.report(archive)["p1_reservations"]
+        self.assertIsNone(observed["stop"])
+        self.assertIsNone(observed["pinned"])
+        self.assertTrue(observed["cidfile_absent"])
+        self.assertFalse(self.claim.exists())
+        self.assertNotIn(self.ident, lease.latest(lease.events(self.root)))
+
+    def test_stop_before_pin_archives_only_owned_stop(self):
+        self.arm()
+        peer = self.root/("STOP."+"b"*24)
+        peer.write_bytes(b"peer\n")
+        archive = self.recover()
+        self.assertEqual((archive/self.names["stop"].name).read_bytes(), b"owner\n")
+        self.assertFalse(self.names["stop"].exists())
+        self.assertEqual(peer.read_bytes(), b"peer\n")
+        self.assertIsNone(self.report(archive)["p1_reservations"]["pinned"])
+
+    def test_pin_before_lease_keeps_tombstone_and_archives_bytes(self):
+        self.reserve()
+        raw = self.names["pinned"].read_bytes()
+        peer = self.names["pinned"].parent/("b"*32+".pinned")
+        peer.write_bytes(b"peer")
+        archive = self.recover()
+        record = self.report(archive)["p1_reservations"]
+        import base64
+        self.assertEqual(base64.b64decode(record["pinned"]["bytes_base64"]), raw)
+        self.assertEqual(self.names["pinned"].read_bytes(), raw)
+        self.assertEqual(peer.read_bytes(), b"peer")
+        self.assertFalse(self.names["stop"].exists())
+        self.assertFalse(self.claim.exists())
+        self.assertNotIn(self.ident, lease.latest(lease.events(self.root)))
+
+    def test_acquired_lease_archives_and_remains_neutral(self):
+        self.acquire()
+        archive = self.recover()
+        record = self.report(archive)
+        self.assertFalse(record["scientific_attempt"])
+        self.assertTrue(record["p1_reservations"]["cidfile_absent"])
+        self.assertEqual((archive/self.names["stop"].name).read_bytes(), b"owner\n")
+        self.assertTrue(self.names["pinned"].is_file())
+        self.assertTrue(permit.released_proof(self.root, self.ident,
+            storage_sha=self.args["storage_sha"], graphroot=GRAPHROOT))
+        self.names["pinned"].write_text("{}")
+        self.assertFalse(permit.released_proof(self.root, self.ident,
+            storage_sha=self.args["storage_sha"], graphroot=GRAPHROOT))
+
+    def test_foreign_stop_refused(self):
+        self.reserve()
+        self.names["stop"].write_text("foreign\n")
+        self.refuse()
+        self.assertEqual(self.names["stop"].read_text(), "foreign\n")
+
+    def test_missing_or_foreign_pin_after_acquire_refused(self):
+        self.acquire()
+        self.names["pinned"].unlink()
+        self.refuse()
+        self.names["pinned"].write_text("{}")
+        self.refuse()
+
+    def test_late_cid_or_symlink_refused(self):
+        self.reserve()
+        self.names["cidfile"].write_text(CID+"\n")
+        self.refuse()
+        self.names["cidfile"].unlink()
+        target = self.root/"foreign-pin"
+        target.write_bytes(self.names["pinned"].read_bytes())
+        self.names["pinned"].unlink()
+        self.names["pinned"].symlink_to(target)
+        self.refuse()
+        self.assertTrue(self.names["pinned"].is_symlink())
+
+    def test_same_bytes_new_inode_during_proof_refused(self):
+        self.acquire()
+        pin = self.names["pinned"]
+        original = pin.stat().st_ino
+        raw = pin.read_bytes()
+        original_namespace = self.args["namespace"]
+        calls = 0
+
+        def changed_namespace(env, graphroot):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                prior = pin.with_suffix(".prior")
+                pin.rename(prior)
+                pin.write_bytes(raw)
+                self.assertNotEqual(pin.stat().st_ino, original)
+            return original_namespace(env, graphroot)
+
+        self.args["namespace"] = changed_namespace
+        self.refuse()
+        self.assertEqual(pin.read_bytes(), raw)
+
+    def test_interruption_after_stop_archive_is_recoverable(self):
+        self.acquire()
+        rename = os.rename
+
+        def fail_claim(src, dst, *args, **kwargs):
+            if Path(src) == self.claim:
+                raise OSError("fixture interruption after STOP")
+            return rename(src, dst, *args, **kwargs)
+
+        with patch.object(recovery.os, "rename", side_effect=fail_claim):
+            with self.assertRaisesRegex(OSError, "fixture interruption"):
+                self.recover()
+        self.assertTrue(self.claim.exists())
+        self.assertFalse(self.names["stop"].exists())
+        prior = lease.events(self.root)
+        self.assertEqual(lease.latest(prior)[self.ident]["state"], "reconciled")
+        self.assertTrue(permit.released_proof(self.root, self.ident,
+            storage_sha=self.args["storage_sha"], graphroot=GRAPHROOT))
+        archive = self.recover()
+        self.assertFalse(self.claim.exists())
+        self.assertEqual(lease.events(self.root), prior)
+        self.assertIsNone(self.report(archive)["p1_reservations"]["stop"])
+        self.assertTrue(self.names["pinned"].is_file())
+
+
 class ActualObserverRestartTests(unittest.TestCase):
     """Actual CLI processes and /proc; a disposable store command stub only."""
 
@@ -732,6 +924,16 @@ class SpawnOrderingTests(unittest.TestCase):
         self.assertEqual(history[0]["state"], "active")
         self.assertEqual(history[1]["event"], "parallel_spawn_authorized")
         self.assertEqual(history[1]["permit_sha256"], permit.digest(raw))
+        if "p1_reservation" in claim["spawn_permit"]:
+            from fail_closed_guard import parallel_p1_reservation
+            reservation = parallel_p1_reservation.observe(root, claim, history[0], require_stop=True)
+            self.assertEqual(record["p1_reservations"], reservation)
+            self.assertEqual(reservation["cidfile"], history[0]["cidfile"])
+            self.assertTrue(reservation["cidfile_absent"])
+            self.assertIsNotNone(reservation["pinned"])
+            self.assertIsNotNone(reservation["stop"])
+        else:
+            self.assertNotIn("p1_reservations", record)
 
     def test_real_p1_parallel_harness_authorizes_before_spawn(self):
         with tempfile.TemporaryDirectory() as tmp:

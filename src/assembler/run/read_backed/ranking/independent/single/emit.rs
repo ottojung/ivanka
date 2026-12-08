@@ -16,7 +16,8 @@ pub(in super::super) fn emit(
             "IVANKA_INDEPENDENT_CONDITIONED_PAIR component={index} len={}",
             seq.len()
         );
-        if let Some(repaired) = repair_cycle
+        let reopen = repair_cycle || super::super::super::super::circle::cyclic(seq);
+        if let Some(repaired) = reopen
             .then(|| {
                 super::super::super::super::output::repair_secondary(
                     index,

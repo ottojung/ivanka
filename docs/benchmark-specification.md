@@ -135,8 +135,11 @@ vacuously when no comparisons are available. No data is not a measured
 win. An unresolved proof on nonempty evidence is not a pass.
 Complete requires every required observation for that block and scope,
 including candidate and rival success, consistent evidence and a
-resolved proof. Missing measurements cannot establish full release
-qualification. Compare QMET! values only on an identical panel, roster
+resolved proof. Numerical Complete remains distinct from P5's
+evidence-resolution check. A full release requires the scientific graph
+and resolution of all evidence obligations; an independently attested
+irreducible failure or genuinely unrecoverable historical metric may
+resolve an obligation without making a numerical comparison available. Compare QMET! values only on an identical panel, roster
 and specification, with identical available rival observations and W
 for every sample/metric; disclose candidate-dependent ranges. The
 work graph checks the expected rival-derived diagnostic pair mask
@@ -212,11 +215,13 @@ different origins. The example lacks S001's observations and full resource
 and diagnostic rows, so it cannot be complete. Unknown metric keys and
 out-of-domain values are rejected rather than silently ignored.
 
-The adapter from signed benchmark snapshots/receipts to this panel format
-must verify cohort admission, candidate/image identity, metric revisions,
-measurement provenance and comparable hardware before handing it to the
-DSL. It is not implemented by the numerical CLI. A full-panel certificate
-requires those independent checks; the CLI deliberately never claims
-authenticated qualification. In particular, missing synthetic W>0.9
+The [live work adapter](bench/work-evidence.md) verifies the signed
+benchmark-data snapshot and selects a single exact image and manifest.
+It uses only compatible published metrics; private stage and counter
+measurements, admission witnesses and other facts require signed
+source-bound receipt attestations. Their production and independent
+release certificate verification remain work. The provisional numeric
+CLI never claims authenticated qualification; live mode authenticates
+inputs, not a complete release certificate. In particular, missing synthetic W>0.9
 validation remains an admission-policy audit rather than a hidden
 filter in the evaluator.

@@ -6,7 +6,7 @@ No Git mutation or evidence authentication is performed here.
 from dataclasses import dataclass
 from fractions import Fraction
 
-from benchmarks.qualification_dsl import CANDIDATE, Panel, Pass, Physical, RIVALS
+from benchmarks.qualification_dsl import CANDIDATE, EvidenceSummary, Panel, Physical, RIVALS, rational
 from benchmarks.qualifications import CATALOGUE
 
 AXES = (
@@ -32,28 +32,53 @@ def _report(done, reason, **details):
 
 
 def _measured_pass(report):
-    """A vacuous pass is not an achieved performance qualification."""
-    if not Pass(report):
-        return False
-    if "checks" in report:
-        return all(_measured_pass(check) for check in report["checks"])
-    if "comparisons" in report:
-        return all(_measured_pass(check) for check in report["comparisons"].values())
-    return report.get("measured", 0) > 0
+    return EvidenceSummary(report)["empirical_pass"]
 
 
 def _mean(values):
     return sum(values, Fraction()) / len(values) if values else None
 
 
-def _axis_report(differences):
+# Provisional practical deadbands for tag decisions ONLY. Never use in Q.
+# Resource floors are conservative operational defaults, not measured noise.
+PRACTICAL = {"physical_alignment": Fraction(1, 10000),
+             "synthetic_alignment": Fraction(1),
+             "diagnostics": Fraction(1, 1000)}
+RESOURCE_FLOORS = {"ram": Fraction(4096), "instructions": Fraction(1000)}
+RESOURCE_RELATIVE = {"ram": Fraction(1, 100), "instructions": Fraction(1, 1000)}
+
+
+def _axis_report(differences, tolerance, *, calibration):
     mean = _mean(differences)
     return {"pairs": len(differences), "mean_advantage_exact": str(mean) if mean is not None else None,
-            "sign": (mean > 0) - (mean < 0) if mean is not None else None}
+            "tolerance_exact": str(tolerance), "calibration": calibration,
+            "sign": (mean > tolerance) - (mean < -tolerance) if mean is not None else None}
 
 
-def check_performance_tag(panel, source, baseline):
-    """A strict Pareto improvement over the latest verified performance tag.
+def _resource_tolerance(axis, baselines, repeat_noise):
+    if not baselines:
+        return RESOURCE_FLOORS[axis], "no_comparable_measurements"
+    spans = repeat_noise.get(axis, {})
+    observed = {}
+    for name in baselines:
+        if name in spans:
+            value = rational(spans[name])
+            if value < 0:
+                raise ValueError("negative repeat noise")
+            observed[name] = value
+    # Known repeat variation is never discarded because other cases lack
+    # repeats. Missing cases retain an explicitly provisional deadband.
+    tolerances = [max(RESOURCE_FLOORS[axis],
+                      RESOURCE_RELATIVE[axis] * value,
+                      observed.get(name, 0))
+                  for name, value in baselines.items()]
+    calibration = ("repeat_span_and_practical_floor" if len(observed) == len(baselines)
+                   else "partial_repeat_span_and_provisional_floor" if observed
+                   else "provisional_not_empirically_calibrated")
+    return _mean(tolerances), calibration
+
+def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
+    """A meaningful Pareto improvement over the latest verified performance tag.
 
     Compare both versions with the same manifest and immutable rival values.
     Keep every previously measured candidate observation; no incomplete
@@ -103,9 +128,10 @@ def check_performance_tag(panel, source, baseline):
         return _report(False, "candidate_evidence_obligations",
                        baseline=baseline.tag, missing=missing, failures=failures)
 
+    repeat_noise = repeat_noise or {}
     axes = {}
     for axis, key, scope, direction in AXES:
-        differences = []
+        differences, baselines = [], {}
         for name, row in current.items():
             if axis == "physical_alignment" and row.scope is not scope:
                 continue
@@ -123,7 +149,12 @@ def check_performance_tag(panel, source, baseline):
                 differences.append(row.weight * (x - y) / scale)
             else:
                 differences.append(direction * (x - y))
-        axes[axis] = _axis_report(differences)
+                baselines[name] = y
+        if axis in RESOURCE_FLOORS:
+            tolerance, calibration = _resource_tolerance(axis, baselines, repeat_noise)
+        else:
+            tolerance, calibration = PRACTICAL[axis], "practical_threshold"
+        axes[axis] = _axis_report(differences, tolerance, calibration=calibration)
 
     # Use the established QMET! operator only if its comparator pair mask is
     # identical. Newly observed diagnostic pairs are not a measured gain.
@@ -135,7 +166,8 @@ def check_performance_tag(panel, source, baseline):
             and previous_objective["value_exact"] is not None):
         diag = [Fraction(objective["value_exact"]) -
                 Fraction(previous_objective["value_exact"])]
-    axes["diagnostics"] = _axis_report(diag)
+    axes["diagnostics"] = _axis_report(diag, PRACTICAL["diagnostics"],
+                                       calibration="practical_threshold")
 
     qualifications = {}
     for name, q in CATALOGUE.items():
@@ -158,7 +190,9 @@ def check_performance_tag(panel, source, baseline):
                    gained_qualifications=gained, lost_qualifications=lost)
     if losses or lost:
         return _report(True, "performance_regression", **details)
-    if not gains and not gained:
+    # Qualification crossings remain informative, but must not create a tag
+    # solely because noisy measurements crossed a strict numerical boundary.
+    if not gains:
         return _report(True, "no_demonstrated_improvement", **details)
     return {"done": False, "reason": "new_performance_checkpoint",
             "tag_requested": True, **details}

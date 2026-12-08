@@ -3,15 +3,16 @@
 No saved achievements, no scheduler, and no authority to run benchmark jobs.
 Checks describe current obligations; agents investigate manual nodes every query.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 from typing import Callable
 
 from benchmarks.qualification_dsl import (
-    All, CANDIDATE, Complete, Panel, Pass, Physical, Q, RIVALS, Synthetic,
+    All, CANDIDATE, EvidenceSummary, Panel, Pass, Physical, Q, RIVALS, Synthetic,
 )
 from benchmarks.performance_tag import TaggedVersion, check_performance_tag
+from benchmarks.evidence_resolution import resolve
 from benchmarks.qualifications import (
     CATALOGUE, QA_PHYSICAL, QA_SYNTHETIC,
 )
@@ -25,6 +26,8 @@ class Context:
     facts: frozenset[str] = frozenset()
     source: str | None = None
     tag_baseline: TaggedVersion | None = None
+    resolutions: dict = field(default_factory=dict)
+    repeat_noise: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -51,16 +54,28 @@ def Fact(name):
 def Qualifications(*names):
     def check(context):
         reports = {name: CATALOGUE[name].evaluate(context.panel) for name in names}
-        return result(all(Pass(r) for r in reports.values()), qualifications=reports)
+        return result(all(Pass(r) for r in reports.values()), qualifications=reports,
+                      evidence={name: EvidenceSummary(r) for name, r in reports.items()})
     return check
 
 
-def EvidenceComplete(*names):
-    """Evidence collection is independent of whether numerical values win."""
-    def check(context):
-        reports = {name: CATALOGUE[name].evaluate(context.panel) for name in names}
-        return result(all(Complete(r) for r in reports.values()), qualifications=reports)
-    return check
+def EvidenceComplete(context):
+    """Resolve evidence obligations independently of numerical comparison."""
+    return resolve(context.panel, context.resolutions)
+
+
+def EvidenceCollection(context):
+    report = EvidenceComplete(context)
+    return result(False, standing_duty=True, pending=report["pending"],
+                  resolved=report["resolved"])
+
+
+def _summaries(local):
+    """Expose numerical evidence even on completed or blocked milestones."""
+    found = list(local.get("evidence", {}).values())
+    for child in local.get("checks", []):
+        found.extend(_summaries(child))
+    return found
 
 
 def AllOf(*checks):
@@ -144,12 +159,14 @@ def AlignmentDominance(scope):
     def check(context):
         report = qualification.evaluate(context.panel)
         return result(Pass(report), qualification="QA+",
-                      scope=scope.value, numerical=report)
+                      scope=scope.value, numerical=report,
+                      evidence={"QA+:" + scope.value: EvidenceSummary(report)})
     return check
 
 
 def PerformanceTag(context):
-    return check_performance_tag(context.panel, context.source, context.tag_baseline)
+    return check_performance_tag(context.panel, context.source, context.tag_baseline,
+                                 repeat_noise=context.repeat_noise)
 
 
 NODES = (
@@ -159,7 +176,7 @@ NODES = (
          "Inspect storage, guard/worker liveness, failures and actual throughput; repair concrete problems."),
     Node("Publication", AlwaysWork,
          "Check signed version publication and verified terminal receipt progress; recover stalls."),
-    Node("EvidenceCollection", AlwaysWork,
+    Node("EvidenceCollection", EvidenceCollection,
          "Collect new metrics prospectively, backfill retained artifacts and audit missingness without unauthorized reruns."),
     Node("Manifest", Fact("canonical_manifest_verified"),
          "Verify the current candidate's expected physical/synthetic sample identities and cohort revision."),
@@ -167,8 +184,10 @@ NODES = (
          "Inspect measured performance against the latest verified performance tag; tag a coherent improved source when requested."),
     Node("DevelopmentReview", AlwaysWork,
          "Review measured candidate improvements, promote the best coherent source, and maintain focused tests and code quality."),
+    Node("TagNoiseCalibration", Fact("tag_noise_calibrated"),
+         "Calibrate tag-only resource noise envelopes from comparable same-source repeated measurements; do not launch unauthorized reruns."),
     Node("EvidenceAdapter", Fact("authenticated_adapter_ready"),
-         "Integrate and validate the signed-snapshot panel adapter and certificate verification."),
+         "Maintain the signed-snapshot adapter; produce and verify private receipt-bound attestations, missing stage metrics and release certificates."),
     Node("Admission", Fact("synthetic_admitted"),
          "Establish all 464 synthetic admission witnesses; audit W>0.9 separately."),
     Node("ReliabilityAudit", Fact("synthetic_reliability_audited"),
@@ -193,7 +212,7 @@ NODES = (
          "Improve absolute instruction-count efficiency whenever comparable evidence exists.", ("P2",)),
     Node("P4", AllOf(DiagnosticPanel, Qualifications("QMET+")),
          "Achieve broad weighted diagnostic superiority.", ("P2", "DiagnosticValidation")),
-    Node("P5", EvidenceComplete("QA0", "QA+", "QR0", "QR+", "QT0", "QT+", "QMET+"),
+    Node("P5", EvidenceComplete,
          "Complete comparative evidence; recover absent rival data and measurements independently of numerical superiority.",
          ("PX",)),
     Node("QMET!", AllOf(DiagnosticPanel, AlwaysWork),
@@ -228,7 +247,10 @@ class WorkGraph:
         for name in self.nodes:
             visit(name)
 
-    def query(self, context):
+    def query(self, context=None):
+        if context is None:
+            from benchmarks.work_evidence import live_context
+            context, _ = live_context()
         states = {}
 
         def visit(name):
@@ -241,7 +263,11 @@ class WorkGraph:
             done = local["done"] and not blocked
             ancestors = {ancestor for dep, parent in parents.items()
                          for ancestor in (*parent["ancestors"], dep)}
+            summaries = _summaries(local)
             state = {"done": done, "ready": not done and not blocked,
+                     "numerical_evidence": summaries,
+                     "vacuous": bool(summaries) and all(x["vacuous"] for x in summaries),
+                     "contains_vacuous_checks": any(x["vacuous_checks"] for x in summaries),
                      "ancestors": sorted(ancestors),
                      "blocked_by": blocked, "depends_on": list(node.depends_on),
                      "description": node.description, "check": local}
@@ -262,5 +288,5 @@ FACTS = (
     "px_and_remap_complete", "canonical_manifest_verified",
     "authenticated_adapter_ready", "synthetic_admitted",
     "synthetic_reliability_audited", "diagnostic_variants_validated",
-    "current_full_certificate_verified",
+    "current_full_certificate_verified", "tag_noise_calibrated",
 )

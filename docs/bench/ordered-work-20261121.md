@@ -11,29 +11,39 @@ is retained in Git history, including its historical policies and evidence.
 
 ## Query
 
-From the repository root, using the current candidate's prevalidated panel:
+From the repository root on the benchmark host:
 
 ```sh
-python -m benchmarks.qualification_cli panel.json --work
+PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work
 ```
 
+The live query reads the canonical current signed benchmark-data commit,
+validates its signer and snapshot digests, selects one exact integrated
+Ivanka image from the signed version registry, and evaluates the complete
+published 198+464 sample manifest. It automatically discovers the latest
+annotated semantic version tag, verifies its signature and exact source
+when available, and reads the corresponding measured image. Unknown or
+ambiguous version identity, missing baseline or unsupported metric
+provenance is reported, never replaced with another version's values.
+See [authenticated work evidence](work-evidence.md) for inputs and limits.
+
 The query returns every node, its local check, transitive ancestors,
-blocking dependencies and the ready frontier. Agents should investigate
-every ready node (distributing independent work among owners). A node is
-done exactly when its current local check is true and every dependency is
-currently done. There are no stored completed flags or once-passed nodes.
-New measurements or source changes may reopen any qualification node
-and invalidate the completion of its descendants. A blocked node's local
+blocking dependencies and ready frontier, including numerical evidence
+summaries. Agents investigate every ready node (distributing independent
+work among owners). A node is done exactly when its current local check
+is true and every dependency is currently done. No completed flags are
+persisted. New measurements or source changes may reopen any node and
+invalidate the completion of its descendants. A blocked node's local
 check is still evaluated, so useful preparation is visible.
 
-The graph takes externally verified current facts for checks that need
-admission witnesses, signed snapshots, or calibrated metrics.
-Use the Python interface `GRAPH.query(Context(panel, facts))` or explicit
-`--fact NAME` options; absence is false. These facts are inputs to the
-query, not persisted achievements, and must be independently verified
-against the exact current source/evidence.
-The CLI is not an authenticator. The signed-snapshot adapter remains
-work in the graph, not a prerequisite to provisional analysis.
+For tests and provisional arithmetic only, provide a numerical JSON
+panel: `python -m benchmarks.qualification_cli panel.json --work`.
+Manual `--fact` flags and the explicit `Context(panel, facts)` interface
+are not authenticated operational input. Live mode rejects manual facts,
+panels and source assertions. Facts requiring private receipt checks
+must be supplied by signed, source-bound evidence, with each referenced
+verifier receipt hash checked. The graph retains open adapter work until
+the private producers and certificate verifier are deployed.
 
 ## Graph
 
@@ -54,6 +64,7 @@ flowchart TD
     EvidenceAdapter --> Release
     ReliabilityAudit --> Release
     PerformanceTag
+    TagNoiseCalibration
     Infrastructure
     Publication
     EvidenceCollection
@@ -70,23 +81,25 @@ flowchart TD
 | P3 | QT0, QT+ and candidate counter observations where complete rival rows exist |
 | DiagnosticValidation | Calibrate and pin the six diagnostic variants |
 | P4 | QMET+ and candidate diagnostic obligations |
-| EvidenceAdapter | Verified signed-snapshot panel adapter and certificate verifier |
+| EvidenceAdapter | Maintain signed snapshot adapter; produce private receipt-bound attestations and verify release certificates |
 | ReliabilityAudit | Audit synthetic W>0.9, without silently altering admission |
-| P5 | Complete comparative evidence for all seven Boolean qualifications, regardless of their numerical outcome; depends only on PX |
+| P5 | Resolve every expected execution and measurement obligation, irrespective of numerical outcome; depends only on PX |
 | QMET! | Continuous optimization on matched panels; never done |
 | Release | Independently verify full current certificate and deployment readiness; joins the scientific and evidence-completion branches |
-| PerformanceTag | Tag a coherent measured source when it demonstrates a performance improvement over the latest verified performance tag without a measured regression |
+| PerformanceTag | Tag a coherent measured source after a meaningful performance gain without a material regression or loss of an established qualification |
+| TagNoiseCalibration | Derive comparable repeated-measurement resource noise spans from retained evidence; do not launch unauthorized reruns |
 | PX | All ten additional assemblers and ordinary remap benchmark observations complete; otherwise continue |
 | Infrastructure | Always false: inspect actual operational state and recover real stalls |
 | Publication | Always false: verify signed publication and terminal receipt progress |
-| EvidenceCollection | Always false: collect prospective metrics, backfill retained artifacts, audit missing evidence |
+| EvidenceCollection | Always false: list unresolved obligations, collect prospective metrics, backfill retained artifacts and audit missing evidence |
 | DevelopmentReview | Always false: review measured candidates, promote improvements, maintain code/test quality |
 
 Dependencies make milestones cumulative. For example P3 includes all of
 P2, P0, P1, Admission and Manifest, plus its local QT predicates. P4 is a
 parallel branch after P2. P5 is independent of P0–P4 and depends
 only on PX. A numerical failure does not prevent P5 from completing:
-the check is evidence completeness, not numerical superiority.
+the check is resolution of evidence obligations, not numerical superiority
+or successful execution by every rival.
 Release joins P3, P4 and P5, together with the verified adapter and
 reliability audit. PX, PerformanceTag and standing operational duties
 have no prerequisite and cannot be blocked by scientific qualification. A standing false check explicitly requests agent
@@ -98,6 +111,24 @@ No data means no numerical counterexample, so a Boolean Q may pass
 vacuously. QT0 and QT+ can pass before instruction data exist and reopen
 when newly measured evidence disproves them. Numerical uncertainty on
 nonempty observations is still unresolved. Do not invent values.
+The graph reports whether a node is wholly or partly vacuous, the measured
+comparison counts, empirical passes and numerical evidence completeness.
+These fields do not alter completion of qualification nodes. The
+independent EvidenceCollection node lists pending execution/metric
+obligations even when all qualification nodes pass vacuously.
+
+P5 is separate from the numerical `Complete(Q)` predicate. Every expected
+arm must have a verified terminal outcome. Successful arms require their
+applicable measurements; missing observations remain pending. A failed
+rival is resolved only with an independently verified
+`irreducible_assembler_failure` attestation; an infrastructure failure
+or unattempted run is not resolved. A missing metric may be resolved by
+a verified `historical_unrecoverable` or `not_applicable` attestation
+with the relevant receipt, never by pretending a measurement exists.
+Candidate failures where any rival succeeds remain unresolved.
+Resolved unavailability does not count as a numeric observation or turn
+`Complete(Q)` true. Release requires P5 resolution, the scientific nodes,
+and independently verified source/receipt evidence.
 
 The work graph separately checks that the candidate has attempted all
 expected samples, has not failed where a rival succeeds, and has
@@ -163,10 +194,26 @@ objective. Physical alignment uses a common scale including both versions
 and available rivals. No-data axes are not victories. Newly observed
 pairs alone are not improvements.
 
-Request a tag if at least one measured axis strictly improves or a
-previously failed qualification becomes a measured pass, while no
-comparable axis regresses and no previously demonstrated qualification
-is lost. Do not count vacuous passes as newly demonstrated superiority.
+Request a tag if at least one measured axis improves beyond its
+tag-only deadband, no comparable axis deteriorates beyond its deadband,
+and no previously demonstrated qualification is lost. A qualification
+crossing is reported but cannot by itself trigger a tag on a tiny
+measurement fluctuation. Do not count vacuous passes as demonstrated
+superiority. These thresholds do not change any numerical qualification.
+
+The provisional practical thresholds are 0.0001 weighted physical
+alignment, 1 synthetic alignment point, and 0.001 QMET! (mean changes).
+For RAM and instructions, average the per-sample absolute deadbands
+over the matched observations: RAM max(4096 bytes, 1% of tagged RAM,
+verified repeat span); instructions max(1000 instructions, 0.1% of
+tagged instructions, verified repeat span). Changes inside or on the
+deadband are equivalent for tagging. These floors are provisional
+operational choices, not empirically established uncertainty estimates.
+Use retained same-image/input distinct successful receipts to measure
+observed RAM spans; accept independently attested comparable repeat
+spans for resource axes. Report complete, partial or absent calibration.
+The independent TagNoiseCalibration node remains open until a verified
+calibration exists; do not rerun historical arms without authorization.
 The current candidate must retain every prior measured candidate metric,
 attempt every expected sample, and satisfy candidate evidence obligations
 where comparable rival values exist. Do not tag a failure in place of
@@ -180,14 +227,16 @@ and signed evidence independently before actually creating it. The
 numerical check neither authenticates inputs nor writes Git tags.
 
 For a provisional query, supply a prevalidated baseline JSON of the form
-\`{"tag": "...", "source": "...", "panel": {...}}\` and the current
+`{"tag": "...", "source": "...", "panel": {...}}` and the current
 measured source identity:
 
-\`\`\`sh
+```sh
 python -m benchmarks.qualification_cli panel.json --work \
   --source CURRENT_SOURCE --tag-baseline tagged-panel.json
-\`\`\`
+```
 
-The signed-snapshot adapter must eventually supply the current source and
-verified tagged comparison panel automatically. No stored graph
-completion state is needed.
+Live mode discovers the signed snapshot and latest annotated version tag.
+A tag without a unique exact measured image remains an open reconciliation
+task; no tag is requested on guessed source equivalence. Private receipts
+and a signed baseline selection can supplement the public snapshot.
+No stored graph completion state is needed.

@@ -164,3 +164,15 @@ not a claim that it is the canonical 198+464 cohort. The evidence adapter
 must independently verify that manifest and provenance before making a
 release claim. QMET! is a scalar on its reported common measured sample
 panel, never a Boolean pass; compare it only on matched panels.
+
+
+## Numerical evidence versus work
+
+A numerical report distinguishes vacuous or partly vacuous passes,
+measured empirical passes and numerical completeness. The work graph
+does not require nonempty measurements merely to advance a mathematical
+qualification. Its independent EvidenceCollection and P5 checks address
+unmeasured data. P5 may resolve independently verified unavailable
+measurements or irreducible failures without making a Q complete.
+Performance tagging has separate practical thresholds for measurement
+noise; no such tolerance is inserted into these Q predicates.

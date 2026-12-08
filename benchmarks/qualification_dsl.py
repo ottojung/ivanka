@@ -402,6 +402,26 @@ def Q(*expressions: Predicate | Objective) -> Qualification:
     return Qualification(expressions)
 
 
+def EvidenceSummary(report):
+    """Distinguish empirical pass, partial/no observations and completeness."""
+    children = report.get("checks")
+    if children is None and "comparisons" in report:
+        children = list(report["comparisons"].values())
+    if children is not None:
+        summaries = [EvidenceSummary(c) for c in children]
+        measured = sum(x["measured"] for x in summaries)
+        vacuous = sum(x["vacuous_checks"] for x in summaries)
+        total = sum(x["checks"] for x in summaries)
+    else:
+        measured = report.get("measured", 0)
+        vacuous = int(measured == 0)
+        total = 1
+    return {"measured": measured, "vacuous_checks": vacuous, "checks": total,
+            "vacuous": measured == 0, "partly_vacuous": 0 < vacuous < total,
+            "empirical_pass": Pass(report) and total > 0 and vacuous == 0,
+            "evidence_complete": Complete(report)}
+
+
 def Pass(report):
     return report["status"] == "pass"
 

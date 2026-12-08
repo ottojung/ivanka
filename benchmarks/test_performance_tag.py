@@ -76,9 +76,31 @@ class PerformanceTags(unittest.TestCase):
         self.assertFalse(report["tag_requested"])
         self.assertEqual(report["reason"], "no_demonstrated_improvement")
 
+    def test_noise_does_not_block_real_gain_or_trigger_spurious_tag(self):
+        before = make_panel()
+        baseline = TaggedVersion("v1", "old-source", before)
+        real = make_panel(synthetic=good_arms(hybrid_alignment=1110, peak_ram=901))
+        report = check_performance_tag(real, "new-source", baseline)
+        self.assertTrue(report["tag_requested"])
+        self.assertEqual(report["axes"]["ram"]["sign"], 0)
+        jitter = make_panel(synthetic=good_arms(peak_ram=899))
+        self.assertFalse(check_performance_tag(jitter, "new-source", baseline)["tag_requested"])
+
+    def test_verified_repeat_span_expands_tag_deadband(self):
+        before = make_panel(physical=good_arms(peak_ram=900000),
+                            synthetic=good_arms(peak_ram=900000))
+        after = make_panel(physical=good_arms(peak_ram=880000),
+                           synthetic=good_arms(peak_ram=880000))
+        baseline = TaggedVersion("v1", "old-source", before)
+        self.assertTrue(check_performance_tag(after, "new", baseline)["tag_requested"])
+        report = check_performance_tag(after, "new", baseline,
+                                       repeat_noise={"ram": {"p": 30000, "s": 30000}})
+        self.assertFalse(report["tag_requested"])
+        self.assertEqual(report["axes"]["ram"]["calibration"], "repeat_span_and_practical_floor")
+
     def test_ram_gain_is_enough_without_waiting_for_full_qualification(self):
-        before = make_panel(synthetic=good_arms(hybrid_alignment=900))
-        after = make_panel(synthetic=good_arms(hybrid_alignment=900, peak_ram=800))
+        before = make_panel(synthetic=good_arms(hybrid_alignment=900, peak_ram=900000))
+        after = make_panel(synthetic=good_arms(hybrid_alignment=900, peak_ram=800000))
         report = check_performance_tag(after, "new-source",
                                        TaggedVersion("v1", "old-source", before))
         self.assertTrue(report["tag_requested"])

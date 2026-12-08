@@ -41,7 +41,10 @@ class WorkPlan(unittest.TestCase):
             self.assertFalse(Complete(report))
         graph = GRAPH.query(Context(p, frozenset(FACTS)))
         self.assertTrue(graph["nodes"]["P3"]["done"])
+        self.assertTrue(graph["nodes"]["P3"]["vacuous"])
         self.assertFalse(graph["nodes"]["P5"]["done"])
+        self.assertTrue(any(r["metric"] == "retired_instructions"
+                            for r in graph["nodes"]["EvidenceCollection"]["check"]["pending"]))
 
     def test_missing_candidate_can_pass_math_but_reopens_work(self):
         bad = good_arms(covered_alignment=0)
@@ -140,6 +143,33 @@ class WorkPlan(unittest.TestCase):
         self.assertFalse(state["nodes"]["P5"]["ready"])
         self.assertEqual(state["nodes"]["P5"]["blocked_by"], ["PX"])
         self.assertFalse(AlwaysWork(Context(p, facts))["done"])
+
+    def test_p5_verified_terminal_resolution_not_omission(self):
+        arms = good_arms()
+        arms["abyss"] = {"status": "failed"}
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", arms), row("s", good_arms())))
+        facts = frozenset({"px_and_remap_complete"})
+        self.assertFalse(GRAPH.query(Context(p, facts))["nodes"]["P5"]["done"])
+        resolutions = {("p", "abyss", "execution"): "irreducible_assembler_failure"}
+        resolved = GRAPH.query(Context(p, facts, resolutions=resolutions))
+        self.assertTrue(resolved["nodes"]["P5"]["done"])
+        del arms["abyss"]
+        missing = panel(physical=("p",), synthetic=("s",),
+                        rows=(row("p", arms), row("s", good_arms())))
+        self.assertFalse(GRAPH.query(Context(missing, facts,
+                                            resolutions=resolutions))["nodes"]["P5"]["done"])
+
+    def test_p5_historical_metric_resolution(self):
+        arms = good_arms()
+        del arms["iva"]["metrics"]["retired_instructions"]
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", arms), row("s", good_arms())))
+        resolutions = {("p", "iva", "retired_instructions"): "historical_unrecoverable"}
+        state = GRAPH.query(Context(p, frozenset({"px_and_remap_complete"}),
+                                    resolutions=resolutions))
+        self.assertTrue(state["nodes"]["P5"]["done"])
+        self.assertFalse(Complete(q.QT_PLUS.evaluate(p)))
 
     def test_p5_is_independent_of_scientific_passes(self):
         p = panel(physical=("p",), synthetic=("s",),

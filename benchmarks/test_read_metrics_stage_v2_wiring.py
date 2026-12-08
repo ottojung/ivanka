@@ -1,9 +1,9 @@
-"""Stage-policy v2 snapshot extension: one promoted k-mer diagnostic.
+"""Stage-policy v2 snapshot extension: promoted k-mer diagnostics.
 
 Locks the additive contract only: the frozen v1 ``SNAPSHOT_KEYS``, collector
 code identity and publication proof schema are untouched; molecule k-mer
-recall appears as an opt-in v2 key whose absent evidence is None, never zero.
-Synthetic fixtures only; no patient reads.
+recall and precision appear as opt-in v2 keys whose absent evidence is None,
+never zero. Synthetic fixtures only; no patient reads.
 """
 import random
 import unittest
@@ -57,12 +57,15 @@ class StageV2WiringTests(unittest.TestCase):
         # present on the record.
         self.assertEqual(v1_only, stage.snapshot_values(stages))
         self.assertNotIn("covered_molecule_kmer_recall", v1_only)
+        self.assertNotIn("covered_molecule_kmer_precision", v1_only)
         with_v2 = stage.snapshot_values(stages, include_v2=True)
         self.assertEqual(
             with_v2,
             {**v1_only,
              "covered_molecule_kmer_recall": 1,
-             "uncovered_molecule_kmer_recall": 0},
+             "covered_molecule_kmer_precision": 1,
+             "uncovered_molecule_kmer_recall": 0,
+             "uncovered_molecule_kmer_precision": None},
         )
         # Stage attribution is real, not one shared record reused twice.
         self.assertNotEqual(with_v2["covered_molecule_kmer_recall"],
@@ -71,7 +74,9 @@ class StageV2WiringTests(unittest.TestCase):
             stage.v2_snapshot_values({"covered": self.v2,
                                       "uncovered": empty}),
             {"covered_molecule_kmer_recall": 1,
-             "uncovered_molecule_kmer_recall": 0},
+             "covered_molecule_kmer_precision": 1,
+             "uncovered_molecule_kmer_recall": 0,
+             "uncovered_molecule_kmer_precision": None},
         )
 
     def test_absent_v2_artifact_is_missing_not_zero(self):
@@ -80,10 +85,12 @@ class StageV2WiringTests(unittest.TestCase):
         values = stage.snapshot_values(missing, include_v2=True)
         for prefix in stage.PRODUCTION_STAGES:
             self.assertIsNone(values[f"{prefix}_molecule_kmer_recall"])
+            self.assertIsNone(values[f"{prefix}_molecule_kmer_precision"])
         # An empty but valid assembly is a measured zero, not missing.
         empty = kmer.evaluate([], self.pairs, self.cfg)
         kmer.validate(empty)
         self.assertEqual(empty["values"]["molecule_kmer_recall"], 0)
+        self.assertIsNone(empty["values"]["molecule_kmer_precision"])
         zero = stage.snapshot_values(
             self.stages(covered=self.record(v2=empty),
                         uncovered=self.record(v2=empty)),
@@ -91,17 +98,20 @@ class StageV2WiringTests(unittest.TestCase):
         )
         self.assertEqual(zero["covered_molecule_kmer_recall"], 0)
         self.assertIsNotNone(zero["covered_molecule_kmer_recall"])
+        self.assertIsNone(zero["covered_molecule_kmer_precision"])
         # No reads is unavailable, never zero, for both families.
         no_reads = kmer.evaluate([self.genome], [], self.cfg)
         v1_no_reads = evaluate([self.genome], [], self.cfg)
         self.assertEqual(no_reads["status"], "no_reads")
         self.assertIsNone(no_reads["values"]["molecule_kmer_recall"])
+        self.assertIsNone(no_reads["values"]["molecule_kmer_precision"])
         unavailable = stage.snapshot_values(
             self.stages(covered=self.record(v1=v1_no_reads, v2=no_reads),
                         uncovered=self.record(v1=v1_no_reads, v2=no_reads)),
             include_v2=True,
         )
         self.assertIsNone(unavailable["covered_molecule_kmer_recall"])
+        self.assertIsNone(unavailable["covered_molecule_kmer_precision"])
         self.assertIsNone(unavailable["covered_read_kmer_recall"])
 
     def test_ambiguous_and_empty_inputs(self):
@@ -109,17 +119,22 @@ class StageV2WiringTests(unittest.TestCase):
         kmer.validate(ambiguous)
         self.assertGreater(ambiguous["counts"]["assembly_ambiguous_windows"], 0)
         self.assertEqual(ambiguous["values"]["molecule_kmer_recall"], 0)
+        # Ambiguous assembly windows contribute no ACGT k-mers, so precision
+        # denominator is empty (missing), not a measured zero.
+        self.assertIsNone(ambiguous["values"]["molecule_kmer_precision"])
         values = stage.snapshot_values(
             self.stages(covered=self.record(v2=ambiguous),
                         uncovered=self.record(v2=ambiguous)),
             include_v2=True,
         )
         self.assertEqual(values["covered_molecule_kmer_recall"], 0)
+        self.assertIsNone(values["covered_molecule_kmer_precision"])
         # Reads with no usable ACGT window are missing evidence, not absence.
         n_pairs = [(("N" * 10, QUAL * 10), ("N" * 10, QUAL * 10))] * 5
         no_words = kmer.evaluate([self.genome], n_pairs, self.cfg)
         kmer.validate(no_words)
         self.assertIsNone(no_words["values"]["molecule_kmer_recall"])
+        self.assertIsNone(no_words["values"]["molecule_kmer_precision"])
         v1_no_words = evaluate([self.genome], n_pairs, self.cfg)
         values = stage.snapshot_values(
             self.stages(covered=self.record(v1=v1_no_words, v2=no_words),
@@ -127,22 +142,26 @@ class StageV2WiringTests(unittest.TestCase):
             include_v2=True,
         )
         self.assertIsNone(values["covered_molecule_kmer_recall"])
-        self.assertIsNone(stage.v2_snapshot_values(
-            {"covered": None, "uncovered": None}
-        )["covered_molecule_kmer_recall"])
+        self.assertIsNone(values["covered_molecule_kmer_precision"])
+        none_vals = stage.v2_snapshot_values({"covered": None, "uncovered": None})
+        self.assertIsNone(none_vals["covered_molecule_kmer_recall"])
+        self.assertIsNone(none_vals["covered_molecule_kmer_precision"])
 
     def test_old_snapshots_remain_backward_compatible(self):
         self.assertEqual(tuple(stage.SNAPSHOT_KEYS), tuple(sidecar.PUBLIC_VALUES))
-        self.assertEqual(len(stage.V2_SNAPSHOT_KEYS), 1)
+        self.assertEqual(tuple(stage.V2_SNAPSHOT_KEYS),
+                         ("molecule_kmer_recall", "molecule_kmer_precision"))
         self.assertFalse(set(stage.SNAPSHOT_KEYS) & set(stage.V2_SNAPSHOT_KEYS))
         old = self.stages(covered=self.record(v2=None),
                           uncovered=self.record(v2=None))
         legacy = stage.snapshot_values(old)
         self.assertFalse(any(key.endswith("_molecule_kmer_recall")
+                             or key.endswith("_molecule_kmer_precision")
                              for key in legacy))
         extended = stage.snapshot_values(old, include_v2=True)
         self.assertEqual({k: v for k, v in extended.items()
-                          if not k.endswith("_molecule_kmer_recall")}, legacy)
+                          if not k.endswith("_molecule_kmer_recall")
+                          and not k.endswith("_molecule_kmer_precision")}, legacy)
         # A record carrying v2 evidence is still ignored by the default
         # mapping, exactly as the old code ignored unknown collector keys.
         carried = self.stages()
@@ -157,6 +176,7 @@ class StageV2WiringTests(unittest.TestCase):
         }
         proof_values = stage.proof_snapshot_values(proof_stages)
         self.assertFalse(any(key.endswith("_molecule_kmer_recall")
+                             or key.endswith("_molecule_kmer_precision")
                              for key in proof_values))
 
     def test_v2_denominator_and_shape_fail_closed(self):
@@ -214,7 +234,9 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertEqual(
             stage.v2_snapshot_values({"covered": proof, "uncovered": proof}),
             {"covered_molecule_kmer_recall": 1,
-             "uncovered_molecule_kmer_recall": 1},
+             "covered_molecule_kmer_precision": 1,
+             "uncovered_molecule_kmer_recall": 1,
+             "uncovered_molecule_kmer_precision": 1},
         )
         sampled = {**self.v2,
                    "sampling": {"method": "bottom-k",
@@ -253,6 +275,63 @@ class StageV2WiringTests(unittest.TestCase):
                     self.assertTrue(metric[field], f"{key}.{field}")
                 self.assertIn(f'"{prefix}_{key}"', descriptions)
                 self.assertIn(f'"{prefix}_{key}"', categories)
+
+
+    def test_precision_semantics_through_snapshot_surface(self):
+        # Perfect assembly: both recall and precision are 1.
+        perfect = stage.v2_snapshot_values(
+            {"covered": self.v2, "uncovered": self.v2})
+        self.assertEqual(perfect["covered_molecule_kmer_recall"], 1)
+        self.assertEqual(perfect["covered_molecule_kmer_precision"], 1)
+
+        # Reverse-complement assembly is the same evidence (canonical k-mers).
+        rc_report = kmer.evaluate([rc(self.genome)], self.pairs, self.cfg)
+        kmer.validate(rc_report)
+        rc_vals = stage.v2_snapshot_values(
+            {"covered": rc_report, "uncovered": rc_report})
+        self.assertEqual(rc_vals["covered_molecule_kmer_recall"], 1)
+        self.assertEqual(rc_vals["covered_molecule_kmer_precision"], 1)
+
+        # A wholly foreign assembly: no shared reliable k-mers, so recall is 0
+        # and precision is 0 (denominator exists but nothing is supported).
+        foreign = "TTTT" * 20
+        foreign_report = kmer.evaluate([foreign], self.pairs, self.cfg)
+        kmer.validate(foreign_report)
+        foreign_vals = stage.v2_snapshot_values(
+            {"covered": foreign_report, "uncovered": foreign_report})
+        self.assertEqual(foreign_vals["covered_molecule_kmer_recall"], 0)
+        self.assertEqual(foreign_vals["covered_molecule_kmer_precision"], 0)
+
+        # Fragmented correct contigs keep precision 1 but may lower recall only
+        # if coverage is lost; here every fragment is an exact substring.
+        mid = len(self.genome) // 2
+        frags = [self.genome[: mid + 6], self.genome[mid - 6:]]
+        frag_report = kmer.evaluate(frags, self.pairs, self.cfg)
+        kmer.validate(frag_report)
+        frag_vals = stage.v2_snapshot_values(
+            {"covered": frag_report, "uncovered": frag_report})
+        self.assertEqual(frag_vals["covered_molecule_kmer_precision"], 1)
+        self.assertGreaterEqual(frag_vals["covered_molecule_kmer_recall"], 0)
+        self.assertLessEqual(frag_vals["covered_molecule_kmer_recall"], 1)
+
+        # Mixed correct + foreign contig: recall stays 1, precision drops.
+        mixed = kmer.evaluate([self.genome, foreign], self.pairs, self.cfg)
+        kmer.validate(mixed)
+        mixed_vals = stage.v2_snapshot_values(
+            {"covered": mixed, "uncovered": mixed})
+        self.assertEqual(mixed_vals["covered_molecule_kmer_recall"], 1)
+        self.assertLess(mixed_vals["covered_molecule_kmer_precision"], 1)
+        self.assertGreater(mixed_vals["covered_molecule_kmer_precision"], 0)
+
+        # A false join (chimeric) that keeps one real part but adds junk:
+        # precision must not be 1.
+        chimera = self.genome + "G" * 20
+        chim_report = kmer.evaluate([chimera], self.pairs, self.cfg)
+        kmer.validate(chim_report)
+        chim_vals = stage.v2_snapshot_values(
+            {"covered": chim_report, "uncovered": chim_report})
+        self.assertLess(chim_vals["covered_molecule_kmer_precision"], 1)
+        self.assertGreater(chim_vals["covered_molecule_kmer_recall"], 0)
 
 
 if __name__ == "__main__":

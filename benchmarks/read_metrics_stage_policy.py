@@ -27,7 +27,7 @@ SNAPSHOT_KEYS = (
 # public proof family, collector code identity and publication schema are
 # frozen, while v2 evidence has its own validated schema and proof family.
 # Names match the existing covered_/uncovered_ v2 catalogue and website keys.
-V2_SNAPSHOT_KEYS = ("molecule_kmer_recall",)
+V2_SNAPSHOT_KEYS = ("molecule_kmer_recall", "molecule_kmer_precision")
 
 
 def production_config():
@@ -99,11 +99,23 @@ def describe_production_likelihood_policy():
 def describe_v2_snapshot_policy():
     """Human-readable v2 snapshot extension; a diagnostic, never a gate.
 
-    Describes exactly one promoted v2 value, ``molecule_kmer_recall``, from
-    the experimental ``read-metrics-kmer-support-v2`` evaluator. It is
-    additive to the frozen v1 policy above; the two are never combined into
-    a composite and neither is a qualification input.
+    Describes the promoted v2 values from the experimental
+    ``read-metrics-kmer-support-v2`` evaluator. It is additive to the frozen
+    v1 policy above; the two are never combined into a composite and neither
+    is a qualification input.
     """
+    shared = {
+        "model": (
+            "exact set fraction, not a likelihood and not a fitted "
+            "heuristic; ambiguous windows are excluded from word sets and "
+            "counted separately"
+        ),
+        "evaluator": "benchmarks/read_metrics_kmer_support.py",
+        "min_pairs_note": (
+            "reliable means at least min_pairs distinct original molecules "
+            "(exact duplicate pairs collapse to one molecule)"
+        ),
+    }
     return {
         "schema": kmer_support.SCHEMA,
         "policy": kmer_support.POLICY,
@@ -121,12 +133,18 @@ def describe_v2_snapshot_policy():
                     "unavailable with no sampled pairs or no reliable read "
                     "k-mers; zero means no reliable read k-mer was recovered"
                 ),
-                "model": (
-                    "exact set fraction, not a likelihood and not a fitted "
-                    "heuristic; ambiguous windows are excluded from word sets "
-                    "and counted separately"
+                **shared,
+            },
+            "molecule_kmer_precision": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct canonical ACGT assembly k-mers",
+                "missing": (
+                    "unavailable with no sampled pairs, no reliable read "
+                    "k-mers, or an empty assembly denominator; zero means no "
+                    "assembly k-mer was supported by a reliable read k-mer"
                 ),
-                "evaluator": "benchmarks/read_metrics_kmer_support.py",
+                **shared,
             },
         },
     }
@@ -205,9 +223,10 @@ def v2_snapshot_values(stages):
 
     ``stages`` maps a production stage name to a validated-shape v2 report or
     proof, or None when that stage's v2 artifact is absent. Returns
-    ``{stage_molecule_kmer_recall: fraction-or-None}``. None means missing or
-    undefined evidence and stays distinct from a measured zero. This mapping
-    is additive to, never a replacement for, the frozen v1 snapshot keys.
+    ``{stage_<key>: fraction-or-None}`` for every key in
+    ``V2_SNAPSHOT_KEYS``. None means missing or undefined evidence and stays
+    distinct from a measured zero. This mapping is additive to, never a
+    replacement for, the frozen v1 snapshot keys.
     """
     return _v2_stage_values(stages)[0]
 

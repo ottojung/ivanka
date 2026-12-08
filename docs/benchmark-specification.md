@@ -12,8 +12,8 @@ Existing detailed measurement contracts are incorporated by reference.
 - Synthetic: the versioned 464 admitted synthetic samples; preserve parent
   data and all observations. No generic random-genome substitution.
 - Qualification rivals: IVA, ABySS, Haploflow, MEGAHIT, SPAdes, Velvet.
-  Normalization uses all seven members of this private comparison roster
-  including the exact Ivanka candidate. PX and remap remain public
+  Normalization uses available comparable measurements from this seven-member
+  private comparison roster, including the exact Ivanka candidate. PX and remap remain public
   comparators, not extra private rivals or normalization extrema.
 - Synthetic admission: one of the 17 assemblers (original seven and ten
   PX, excluding remap) must demonstrate >=90% reconstructed length and
@@ -36,7 +36,9 @@ fraction and D_low is Q15 nucleotide depth below 100 deduplicated by seed
 and query position (maximum across overlapping reports). Zero total
 depth gives U=1. Missing U on an observed successful rival makes W
 unavailable; no valid rival also makes it unavailable. Zero UM is valid.
-W is shared, in [0,1], independent of the Ivanka candidate. Freeze the
+W estimates the reliability of the entire sample as a scientific
+observation, including for reference-independent diagnostics. W is shared,
+in [0,1], independent of the Ivanka candidate. Freeze the
 same rival evidence for a comparison. M includes I, as in the original
 weighted alignment definition; use the same M for all tools of a sample.
 
@@ -108,10 +110,11 @@ reference-conditioned selection.
 Never fabricate or discard observations. Every measured arm is bound to
 its exact input, source, binary/image, output and metric revision.
 Preserve historical evidence, failures, prior retries and missingness.
-Missing candidate attempt is unresolved; candidate failure with any
-successful rival is a numerical failure for the affected qualification.
-Genuinely all-failed cases remain incomplete, not victories. A failed
-rival never supplies a zero score or a resource win.
+Missing and failed attempts supply no numeric metric. Genuinely all-failed
+cases remain incomplete, not empirical victories. A failed rival never
+supplies a zero score or a resource win. The work graph, not the numerical
+qualifications, separately requires candidate attempts and measurements
+where relevant comparator evidence exists.
 
 - QA0: evaluate against all observed successful original rivals on a
   sample; missing/unavailable comparison scores remain explicit.
@@ -119,19 +122,27 @@ rival never supplies a zero score or a resource win.
 - QR0/QR+: use complete comparable seven-tool RAM rows, as before.
 - QT0/QT+: use complete comparable seven-tool instruction rows, with
   compatible valid counter provenance. Do not silently use wall time.
-- QMET+/QMET!: a complete six-metric vector for every roster member,
-  shared W, and comparable normalized ranges are necessary for a sample.
-  No renormalization over a convenient subset or averaging fewer than
-  six metrics. Use a common eligible panel for the objective; missing
-  rows are incomplete, not a zero or a tie.
+- QMET+/QMET!: normalize each metric over every available comparable
+  roster member (candidate and at least one rival). Each pair requires
+  all six advantages and shared W, not a complete seven-tool row.
+  A missing metric invalidates that pair, not another rival's pair.
+  For QMET! average available complete pairs per sample, then average
+  nonempty sample means. Report the sample/rival mask. Missing rows
+  are incomplete, not a zero or a tie.
 
-Numerical passes can be reported on observed admissible subsets with
-explicit counts; no observations or unresolved proof cannot pass.
+Numerical predicates pass on available admissible subsets, including
+vacuously when no comparisons are available. No data is not a measured
+win. An unresolved proof on nonempty evidence is not a pass.
 Complete requires every required observation for that block and scope,
 including candidate and rival success, consistent evidence and a
 resolved proof. Missing measurements cannot establish full release
 qualification. Compare QMET! values only on an identical panel, roster
-and specification; disclose changing ranges when candidates differ.
+and specification, with identical available rival observations and W
+for every sample/metric; disclose candidate-dependent ranges. The
+work graph checks the expected rival-derived diagnostic pair mask
+against the candidate's actual mask before accepting objective values
+for selection. The authenticated adapter must use the entire fixed
+manifest and all relevant immutable receipts, not a selected subset.
 
 Keep frozen MiCall, reference blindness, original-pair evidence, source
 quality, independent signed publication, privacy, resource guards and all
@@ -146,7 +157,7 @@ competitor images.
 
 The private numerical evaluator accepts JSON with this structure:
 
-\`\`\`json
+```json
 {
   "physical": ["R001"],
   "synthetic": ["S001"],
@@ -180,7 +191,7 @@ The private numerical evaluator accepts JSON with this structure:
     }
   ]
 }
-\`\`\`
+```
 
 This intentionally incomplete example is illustrative, not actual evidence.
 Physical and synthetic lists declare the expected sample IDs, including

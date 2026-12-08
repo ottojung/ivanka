@@ -76,13 +76,16 @@ class Operators(unittest.TestCase):
         self.assertEqual(Normalize(q.Alignment).get(r, "ivanka"), 1)
         self.assertEqual(Advantage(Normalize(q.Alignment)).get(r, "iva"), 0)
 
-    def test_normalize_uses_shared_complete_roster_and_no_fallback(self):
+    def test_normalize_available_roster_and_no_pair_fallback(self):
         arms = complete_arms()
         del arms["velvet"]["metrics"]["likelihood"]
         r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
-        self.assertIsNone(Normalize(q.Likelihood).get(r, "iva"))
-        self.assertIsNone(q.MET.get(r, "iva"))
-        self.assertIsNone(q.MAG.get(r, "iva"))
+        self.assertEqual(Normalize(q.Likelihood).get(r, "iva"), 1)
+        self.assertEqual(q.MET.get(r, "iva"), 0)
+        self.assertEqual(q.MAG.get(r, "iva"), 0)
+        self.assertIsNone(Normalize(q.Likelihood).get(r, "velvet"))
+        self.assertIsNone(q.MET.get(r, "velvet"))
+        self.assertIsNone(q.MAG.get(r, "velvet"))
 
     def test_weight_and_legacy_physical_scale(self):
         r = panel(physical=("p",), rows=(row("p", complete_arms(
@@ -150,10 +153,13 @@ class QualificationTests(unittest.TestCase):
         report = q.QA0.evaluate(p)
         self.assertTrue(Pass(report))
         self.assertFalse(Complete(report))
-        for qualification in (q.QR0, q.QR_PLUS, q.QT0, q.QT_PLUS, q.QMET_PLUS):
+        for qualification in (q.QR0, q.QR_PLUS, q.QT0, q.QT_PLUS):
             report = qualification.evaluate(p)
-            self.assertEqual(report["status"], "unmeasured")
+            self.assertTrue(Pass(report))
             self.assertFalse(Complete(report))
+        report = q.QMET_PLUS.evaluate(p)
+        self.assertEqual(report["status"], "fail")  # observed ties, not strict wins
+        self.assertFalse(Complete(report))
 
     def test_expected_missing_sample_never_looks_complete(self):
         p = panel(synthetic=("s", "missing"), rows=(row("s", complete_arms()),))
@@ -175,9 +181,9 @@ class QualificationTests(unittest.TestCase):
                 self.assertIsNone(report["value"])
                 self.assertEqual(report["candidate_failures"], ["p", "s"])
             else:
-                self.assertEqual(report["status"], "fail")
+                self.assertTrue(Pass(report))  # no measured numeric counterexample
         p = panel(synthetic=("s",), rows=(row("s", {"ivanka": {"status": "failed"}}),))
-        self.assertEqual(q.QA0.evaluate(p)["status"], "unmeasured")
+        self.assertTrue(Pass(q.QA0.evaluate(p)))
 
     def test_dominance_not_pooled_across_rivals_or_alignment_cohorts(self):
         arms = complete_arms(ivanka={"hybrid_alignment": 1200},

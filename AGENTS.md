@@ -1,21 +1,25 @@
 # Ivanka contributor and agent orientation
 
-## Qualification algebra and work planning (December 8, 2026)
+## Current development authority
 
-Read [qualification algebra](docs/qualifications.md),
-[benchmark specification](docs/benchmark-specification.md), and the current
-[work plan](docs/bench/ordered-work-20261121.md). The algebra defines
-objectives; the work plan defines their priority. These supersede conflicting
-older objective/scheduling prose below after adoption. Preserve all
-historical gate evidence and the immediate requested coherent P0/P1 numerical
-milestone and tag under Intent 021. New-spec evaluator implementation and
-certificates are separate migration work; no new pass may be claimed before
-independent evaluation. Retired instructions (not wall-clock runtime) are
-the new computational-work objective. Missing evidence recovery is deferred
-to the new evidence-completion phase; historical P3 references mean that
-phase, not the new instruction priority. MiCall freeze, reference blindness,
-source integrity and neutral publication remain binding.
-
+Fetch the current default branch before accepting work. Read the
+[qualification algebra](docs/qualifications.md),
+[benchmark specification](docs/benchmark-specification.md), and
+[work graph guide](docs/bench/ordered-work-20261121.md).
+Query the stateless [work graph](benchmarks/workplan.py) with the
+current candidate panel; investigate all ready nodes, including PX,
+infrastructure, publication, evidence collection and development review.
+No historical achievement makes a node permanently done. Numerical
+qualifications pass on available observations, including vacuous passes;
+candidate execution and missing-measurement obligations are separate
+work checks. Do not claim full evidence or release qualification from
+a vacuous pass. The signed-snapshot adapter and independent verification
+are required before authenticating results. The current legacy P0/P1
+tag request remains a graph node; historical certificates stay immutable.
+Retired instructions, not elapsed time, are the new computational-work
+objective. Follow the work graph rather than stale board comments or
+historical phase names. MiCall freeze, reference blindness, source
+integrity and neutral publication remain binding.
 
 ## Non-negotiable: MiCall is frozen
 
@@ -56,72 +60,16 @@ values. Native-only runs are not comparable integrated MiCall measurements;
 register their subsequent integrated executions, not native scores in disguise.
 
 
-## Current work order (binding, December 1, 2026 UTC)
+## Scheduling and scientific scope
 
-Before accepting an assignment or launching a run, fetch the current default
-branch and read its latest AGENTS.md and Intent 021. Do not use a stale
-worktree or historical board comment as policy authority.
-
-**Historical founder override, December 3, 2026: parallel development.** P0 was
-reopened and remained the first qualification gate until the December 4 numerical pass below. P0/P1/P2/P3 acceptance
-order is unchanged, but independent work must proceed concurrently:
-prioritize high-impact unmeasured physical cases for strict all-r Psi,
-advance synthetic cohort calibration and witness acquisition, maintain PX
-throughput, and fix concrete infrastructure problems. Do not simply wait
-for P0 runs or investigate isolated physical alignment losses as defects.
-Individual negative physical differences are normal; aggregate strict
-Psi dominance against each qualifying competitor is the objective.
-Allow running arms to finish naturally. Share available resources with
-synthetic calibration while preserving ordinary PX execution; no new
-qualification or speculative P1 assembler optimization is implied.
-The latest founder correction uses weighted covered alignment for P0;
-uncovered alignment remains a separate diagnostic. Use verified retained
-scores; no mixed origins or fabricated values.
-Incomplete RAM rows remain P3 work, not a P0 numerical failure.
-A scheduling decision is not a fabricated formal release proof.
-
-Founder decision, December 1: **defer SAVAGE-specific engineering until P3.**
-Keep the currently verified adaptive SAVAGE image in ordinary PX scheduling;
-preserve successful and failed observations, including timeouts and resource
-limits. No dedicated optimization, repair builds/pilots, special scheduling
-tie-break, or SAVAGE-specific staffing before P3. Generic recovery required
-for honest ordinary benchmarking remains allowed. Do not interrupt existing
-arms. This supersedes older SAVAGE-specific urgency, not the PX roster or
-scientific evidence rules.
-
-## Founder metric correction — December 3, 2026 UTC
-
-Publish **covered** and **uncovered** final MiCall alignment separately.
-For P0, weighted covered alignment (1-UM)*C/M is the active alignment
-qualification metric; the founder confirmed no per-sample alignment floor. UM is the shared minimum estimated unmapped-to-covered fraction
-among the six original rivals, never Ivanka, remap or PX. Use actual
-weighted differences for strict all-r dominance, without a new per-case
-floor. M=max(100,best observed covered C in the comparison roster).
-Zero UM is valid; missing UM remains unavailable. See Intent 021 and
-Antonina issue `pJp3feSMFUO2LCsvzbct45-rigid`.
-For P1, use unweighted hybrid alignment and strict all-r Psi against each original
-rival. No UM/M weighting. Require Ivanka >=90% of the best observed qualifying rival on each sample (combined hybrid score); no worst-rival or individual-truth floor. Every synthetic
-case requires ONE of the original seven or ten PX assemblers (17 total,
-excluding remap) to witness >=90% reconstructed length and >=50% nucleotide
-similarity for every generating truth separately, including both in mixtures.
-The same witness assembler must satisfy both thresholds for all truths.
-This replaces the >=9000 admission rule. See Intent 021 and
-docs/bench/p1-unweighted-admission-20261203.md. Preserve parent data and
-results; new calibration candidates require new guarded execution evidence.
-MiCall, provenance, abundance and reference blindness stay frozen.
-Founder correction, December 5: for synthetic inputs with multiple truths at
-nominal abundance >=15%, use exclusive raw assembler alignment, not final
-MiCall consensus. Founder override: historical unstitched CSV is an accepted fallback when native FASTA is absent. Both coverage axes use the
-same raw value. Physical and single-truth synthetic inputs retain final
-MiCall scores. Missing both usable FASTA and unstitched CSV is unavailable, never zero or a final-score
-fallback. Do not launch benchmark reruns to recover deleted historical FASTAs
-without separate authorization. Admission and RAM remain unchanged. See
-[raw scoring](docs/bench/raw-multitruth-alignment-20261205.md).
-Founder correction, December 4 (Pacific time): the per-sample worst-RAM
-bound allows up to 105% of the worst rival; the 70% inverse-RAM efficiency
-floor and strict all-r RAM dominance remain unchanged.
-Track implementation and calibration in Antonina issue
-`uXqQqZcuAoj6zJhrFuRPO8-resident`. P0 remains the first qualification gate; develop calibration concurrently.
+The work graph and benchmark specification define current priorities and
+measurement rules. The [fast-loop process](docs/bench/p1-fast-loop-priority-20261128.md)
+governs shared worker handoff and experiments. Prioritize actual ready
+executions, not idle reservations. Ordinary PX/remap continue; no dedicated
+SAVAGE engineering before the evidence-completion phase. Preserve all
+observations and let active arms finish naturally. Do not modify frozen
+MiCall or rerun completed historical arms solely to recover missing
+metrics without explicit authorization.
 
 ## Founder metric migration — December 1, 2026 UTC (recorded December 7, 2026)
 
@@ -154,12 +102,10 @@ is tracked in the migration issue.
 The numerical P0 gate is now demonstrated by the exact promoted PR807
 candidate on all 198 physical samples, with strict all-real-r alignment
 dominance against all six frozen rivals and no per-sample errors.
-Comparable seven-way RAM remains deferred to P3; this is not full
+Comparable seven-way RAM remains incomplete; this is not full
 qualification. See [the pinned numerical P0 readback](docs/bench/p0-numerical-pass-20261204.md).
-Following the existing founder order, advance P1 while preserving this
-P0 evidence and continuing ordinary PX work. The earlier P0-reopen
-instructions explain the historical priority, not a requirement to
-repeat an already demonstrated numerical pass.
+Preserve the historical evidence. Recompute current work-node status
+for the current candidate, not the historical checkpoint.
 
 **Founder priority, December 4:** ensure unattended PX and automatic
 new-measurement collection/publication liveness. Track real terminal receipt
@@ -174,7 +120,7 @@ parallel. See Antonina issue `6OOON8wW7uVmwUblvp5G9t-moderate`.
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka
 implementation on the default branch, not stranded on experimental branches,
 draft PRs or release-only tags. Promote demonstrated improvements promptly;
-do not wait for unrelated milestones or completion of P1/P2/P3. Main is the
+do not wait for unrelated milestones. Main is the
 development champion, not necessarily a fully qualified production release.
 Full release acceptance and all immutable evidence requirements remain unchanged.
 
@@ -186,7 +132,7 @@ disclose unmeasured scope and regressions. Native proxies alone are not sufficie
 improvement. Prefer the best defensible coherent source, never a per-sample
 maximum assembled from different versions. Integrate source without
 overwriting newer infrastructure; preserve exact benchmark source/image
-provenance and old tags. Do not recover missing P3 RAM solely to promote a development improvement.
+provenance and old tags. Do not recover missing historical RAM solely to promote a development improvement.
 Preserve the demonstrated December 4 P0 numerical pass. Revert a demonstrated
 regression or replace the champion with a better evidenced source promptly.
 
@@ -195,8 +141,7 @@ is the initial established champion: physical-198 milestone, no claim of
 P1 or full production qualification. Historical P1 experiments are retained; synthetic cohort preparation and actual admission-witness runs proceed alongside P0.
 Alpha.8 is the signed December 4 numerical P0 source checkpoint
 (`dab46923ab98aa92f664d9d79a45008d959af43e`), with the same assembler
-source as the exact measured PR807 candidate. Advance P1 while preserving
-the P0 checkpoint; the tag is not a production release.
+source as the exact measured PR807 candidate. Preserve the P0 checkpoint; the tag is not a production release.
 The current development champion retains the scoped disjoint-component
 membership, secondary-cycle repair, ordered compact read-index and joint
 original-pair cover fallback, and adds conservative read-backed reservoir
@@ -218,16 +163,6 @@ and [preceding combined champion](docs/bench/p1-combined-development-champion-20
 This is not a second P0 gate evaluation or a P1 pass.
 Review stale stacked PRs and close or supersede only proven incorporated or
 abandoned proposals, preserving their branches, provenance and negative results.
-
-## Durable priority and scheduling board
-
-The founder-approved P1 scientific fast-loop and benchmark-worker priority
-policy is recorded on the durable Antonina board issue
-`13mh3jxJbwPnB2hIZ9JdZx-blush`. Operational details are in
-[docs/bench/p1-fast-loop-priority-20261128.md](docs/bench/p1-fast-loop-priority-20261128.md).
-This is scheduling/process guidance only: it does not change the intents or
-any frozen qualification or resource acceptance condition, except that Intent 018 supersedes free-space admission and Intent 021 supersedes comparative runtime and phase completeness requirements.
-
 
 ## Required execution intents
 
@@ -261,29 +196,16 @@ descriptions of what the existing qualifying image already implements:
   contig completeness, full-length reconstruction, or minority recall gates
   beyond the specified multi-truth raw alignment metric;
   do not fabricate phase or corrupt original-pair evidence.
-- **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
-  Supersedes earlier comparative runtime and IVA-only P0 requirements in
-  005/006. P0 uses weighted covered alignment; P1 uses unweighted hybrid alignment.
-  P1 additionally requires the 90%-of-best-rival combined hybrid score floor. Both require strict alignment and RAM Ψ(r)>0 for every finite real r>=1 against each original
-  rival, and 70% inverse-RAM efficiency and 105%-of-worst-RAM bounds on
-  complete RAM rows. Synthetic admission requires a single witness among 17 assemblers
-  with >=90% reconstructed length and >=50% similarity for every truth.
-  Founder 2026-12-08: Ψ(0) is descriptive, not a gate; demonstrate P0 and P1
-  on one exact coherent integrated candidate and tag the verified numerical
-  milestone, without claiming full release completeness.
-  RAM and missingness
-  remain as specified in Intent 021. Qualification order is P0, P1, P2, P3; independent development runs concurrently.
-  Do not make
-  recovery of missing evidence a P0–P2 priority or blocker; resolve in P3.
-  Keep existing timing instrumentation, collection and publication unchanged;
-  timing is diagnostic only, never a qualification or optimization objective.
-  Preserve safety timeouts. Never change MiCall. Investigate asymptotic bounds later.
-  Collect the new [prospective kernel resource metrics](docs/bench/kernel-accounting.md)
-  for every newly executed sample and every assembler. Never rerun an already
-  analyzed sample solely to fill these metrics; absent historical fields stay
-  absent. The new metrics are additional diagnostics, not new acceptance inputs.
-  Use the shared collector before workload execution in every new benchmark
-  launcher, including source-pinned ports; do not modify frozen MiCall.
+- **[Intent 021: historical alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
+  Preserves the exact legacy criteria and current coherent P0/P1 tag request.
+  The new [qualification catalogue](docs/qualifications.md) and
+  [benchmark specification](docs/benchmark-specification.md) define current
+  numerical objectives; the [work graph](benchmarks/workplan.py) defines
+  dependencies and candidate work obligations. Preserve safety timeouts,
+  collect prospective [kernel resource metrics](docs/bench/kernel-accounting.md)
+  for every new sample/assembler using the common pre-workload collector.
+  Never rerun a completed historical arm solely to fill these fields
+  without explicit authorization. Wall-clock timing remains diagnostic.
 - **[Intent 007: independent, cohort-driven Assembler Bench](docs/intents/007-assembler-bench.md).**
   Assembler Bench is a **separate benchmark application**, currently hosted
   under `/bench/`, not an Ivanka product dashboard. Each cohort declares its
@@ -473,8 +395,8 @@ truth out of every candidate container/mount/CLI/environment. Clustered
 **read errors** may be studied, but **truth mutations** must be uniformly
 sampled at ≤5%, not intentionally clustered.
 
-**Benchmark-integrity contract.** The current canonical cohort is 198 physical + 464 synthetic (662 total), and the per-arm current resource policy is 2,400 seconds / 4,000,000,000 bytes sampled RSS; the historical 400-case and 3,000-second/5-GiB policies are superseded, not retroactive. Sampled RSS does not prove kernel-enforced memory isolation. See [ordered work](docs/bench/ordered-work-20261121.md). Current qualification is governed by Intent 021 (weighted covered alignment and complete-row RAM); historical IVA/runtime and alignment-floor
-proofs are not current release certificates. Preserve every observation and
+**Benchmark-integrity contract.** The current canonical cohort is 198 physical + 464 synthetic (662 total), and the per-arm current resource policy is 2,400 seconds / 4,000,000,000 bytes sampled RSS; the historical 400-case and 3,000-second/5-GiB policies are superseded, not retroactive. Sampled RSS does not prove kernel-enforced memory isolation. See [ordered work](docs/bench/ordered-work-20261121.md). Current numerical objectives are defined in the qualification catalogue;
+historical proofs retain their exact revision and are not current release certificates. Preserve every observation and
 do not silently change acceptance criteria or introduce extra requirements.
 **Storage discipline:** reuse existing immutable image layers instead of
 creating duplicate full OCI stores and transfer archives. For prospective
@@ -507,7 +429,7 @@ introduce host-wide launch caps or a PX-specific incremental storage limit.
 Keep inputs, image lineage, measurements and scoring authentic. For synthetic inputs with multiple qualifying truths, the mandatory seven-way
 alignment gate uses **exclusive raw assembler FASTA-to-truth scores**.
 Physical and single-truth synthetic inputs use final MiCall output.
-Other standalone scores are diagnostic only. The canonical
+Reference-independent quality metrics are defined in the private qualification catalogue; the public benchmark remains neutral. The canonical
 source-pinned Assembler Bench must also publish privacy-safe, useful
 side-by-side result reports on Ivanka GitHub Pages under `/bench/`.
 Only the newly required HXB2-derived synthetic-truth cohort can satisfy
@@ -530,6 +452,6 @@ random-genome tests.
   defensible. Optimize the specified hybrid benchmark, not unrelated
   standalone contig length or apparently complete haplotype assembly.
 - Follow [docs/testing-improvement-procedure.md](docs/testing-improvement-procedure.md)
-  for historical procedures; Intent 021 governs the current numerical gates.
+  for historical procedures; the qualification catalogue governs the new numerical predicates.
 - Never modify frozen originals or import controls from a different
   MiCall image. Report failures and negative findings explicitly.

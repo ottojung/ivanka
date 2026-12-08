@@ -4,7 +4,7 @@ This document defines what Ivanka should achieve, not when work is scheduled.
 See [benchmark specification](benchmark-specification.md) for metric identities,
 domains and evidence, and [work plan](bench/ordered-work-20261121.md) for
 priorities. These are private Ivanka objectives, never public Assembler Bench
-eligibility criteria. Revision 1 (December 8, 2026). The executable specification is
+eligibility criteria. Revision 2 (December 8, 2026). The executable specification is
 [benchmarks/qualifications.py](../benchmarks/qualifications.py), using the
 [Python DSL](../benchmarks/qualification_dsl.py). Evidence authentication and
 migration to the integrated benchmark controller are separate from arithmetic.
@@ -22,7 +22,8 @@ Operators act pointwise unless an aggregation domain is explicit.
   otherwise. The result is a larger-is-better metric in [0,1].
   If H=L, return 1 for every B; all advantages are zero. Normalize the
   original metric, not its signed advantage. Use the same roster and
-  denominator for all B; missingness is defined in the benchmark specification.
+  denominator over available comparable observations of B, including I
+  and at least one rival. Missing values remain missing.
 - `Efficiency[X] = 1/X` for positive resource consumption; larger is better.
 - `PSI(r)[V] = sum(sign(v)*abs(v)^r for v in V)/len(V)` for a finite
   nonempty vector V and finite real r>=0. Ties contribute zero even at r=0.
@@ -35,9 +36,12 @@ Operators act pointwise unless an aggregation domain is explicit.
 - `Dominate[D]`: for each rival A independently, require
   PSI(r)[(D(S,A)) over S] > 0 for every finite real r>=1, including r=1.
   D is an already signed advantage or composite, not a raw metric.
-  A rigorous all-real proof is required; finite grids alone are insufficient.
+  A rigorous all-real proof is required on each nonempty paired vector;
+  finite grids alone are insufficient. An empty vector imposes no condition.
 - `Maximize[D]`: maximize PSI(1) over S of PSI(1) over A of D(S,A).
-  This is a continuous objective, not a Boolean condition.
+  Use available complete six-metric pairs, then average the nonempty
+  per-sample rival means. This is a continuous objective, not a Boolean
+  condition; no measured pairs means no objective value.
 - `Q[...]` declares a qualification (conjunction of predicates), or a
   continuous objective when its argument is Maximize.
 - `over Physical` and `over Synthetic` restrict the sample domain of
@@ -56,7 +60,7 @@ in [qualifications.py](../benchmarks/qualifications.py). The string labels
 in its CATALOGUE map the Python identifiers QA_PLUS, QR_PLUS, QT_PLUS,
 QMET_PLUS and QMET_MAX to QA+, QR+, QT+, QMET+ and QMET!, respectively.
 
-\`\`\`python
+```python
 PhysicalAlign = Weighted(ScaleByBest(CoveredAlignment, minimum=100))
 
 VAR = (
@@ -79,7 +83,7 @@ QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))
 QT_PLUS = Q(Dominate(Advantage(Time)))
 QMET_PLUS = Q(Dominate(MET))
 QMET_MAX = Q(Maximize(MAG))
-\`\`\`
+```
 
 The string coefficients represent exact rational numbers (20/21 = 1/1.05).
 PhysicalAlign retains the existing common M(S) normalization in addition
@@ -115,11 +119,14 @@ claim absolute biological significance from normalized scores alone.
 A certificate identifies the exact coherent source and integrated image,
 cohort and comparator versions, metric/normalization definitions,
 qualification revision, proof algorithm and signed evidence snapshot.
-For each Boolean block and applicable scope report numerical pass, fail,
-unresolved or unmeasured, and separately complete/incomplete evidence with
-paired/expected counts and missing reasons. For QMET! report the objective
+For each Boolean block and applicable scope report numerical pass
+(including explicitly vacuous comparisons), fail or unresolved, and
+separately complete/incomplete evidence with paired/expected counts and
+missing reasons. A pass with no observations is not an empirical win. For QMET! report the objective
 value, roster, panel, and coverage, not pass/fail; compare candidates on a
-fixed common panel. Preserve all prior certificates and their semantics.
+fixed common comparator panel, including the same per-metric available
+rival observations and weights. The work graph checks candidate obligations.
+Preserve all prior certificates and their semantics.
 Do not convert old P0/P1 tags into claims under this revision without
 independent evaluation.
 
@@ -127,11 +134,11 @@ independent evaluation.
 
 From the repository root:
 
-\`\`\`sh
+```sh
 python -m benchmarks.qualification_cli --list
 python -m benchmarks.qualification_cli panel.json
 python -m benchmarks.qualification_cli panel.json --qualification 'QA+' --qualification 'QMET!'
-\`\`\`
+```
 
 The CLI takes a prevalidated panel as specified in
 [benchmark specification: executable input](benchmark-specification.md#executable-input).
@@ -142,14 +149,14 @@ as **not an authenticated qualification certificate**. It never runs
 MiCall, fills absent observations or verifies receipt signatures.
 The same catalogue is importable by Python callers:
 
-\`\`\`python
+```python
 from benchmarks.qualification_dsl import Panel, Pass, Complete
 from benchmarks.qualifications import CATALOGUE
 
 report = CATALOGUE["QA+"].evaluate(Panel.parse(data))
 numerical_pass = Pass(report)
 complete_on_supplied_panel = Complete(report)
-\`\`\`
+```
 
 Completeness is relative to the explicitly supplied expected manifest,
 not a claim that it is the canonical 198+464 cohort. The evidence adapter

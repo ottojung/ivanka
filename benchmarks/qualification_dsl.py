@@ -12,7 +12,7 @@ from typing import Callable
 
 from benchmarks.assembler_bench.exact_psi import exact_grouped
 
-REVISION = "qualification-algebra-v1"
+REVISION = "qualification-algebra-v2"
 CANDIDATE = "ivanka"
 RIVALS = ("iva", "abyss", "haploflow", "megahit", "spades", "velvet")
 ROSTER = (CANDIDATE, *RIVALS)
@@ -179,15 +179,16 @@ def Advantage(metric: Metric) -> Delta:
 
 def Normalize(metric: Metric) -> Metric:
     def value(row, tool):
+        x = metric.get(row, tool)
         values = [metric.get(row, b) for b in ROSTER]
-        if any(v is None for v in values):
+        observed = [v for v in values if v is not None]
+        if x is None or values[0] is None or len(observed) < 2:
             return None
-        lo, hi = min(values), max(values)
+        lo, hi = min(observed), max(observed)
         if lo == hi:
             return Fraction(1)
-        x = metric.get(row, tool)
         return (x - lo if metric.direction == 1 else hi - x) / (hi - lo)
-    return Metric(f"Normalize[{metric.name}]", 1, value, True)
+    return Metric(f"Normalize[{metric.name}]", 1, value)
 
 
 def Efficiency(metric: Metric) -> Metric:
@@ -252,11 +253,9 @@ def PSI(r: int, vector: tuple[Delta, ...]) -> Delta:
     return Delta(f"PSI({r})", value)
 
 
-def _report(status, rows, measured, *, objective=False, **extra):
+def _report(status, rows, measured, **extra):
     missing = [row.id for row in rows if row.id not in measured]
     failed = [row.id for row in rows if row.candidate_failed]
-    if failed and not objective:
-        status = "fail"
     return {"status": status,
             "complete": bool(rows) and not missing and not failed
             and status not in ("unresolved", "unmeasured"),
@@ -265,7 +264,7 @@ def _report(status, rows, measured, *, objective=False, **extra):
 
 
 def _combine_status(parts):
-    for status in ("fail", "unresolved", "unmeasured"):
+    for status in ("fail", "unresolved"):
         if any(p["status"] == status for p in parts):
             return status
     return "pass"
@@ -304,10 +303,10 @@ def Floor(best, worst, metric: Metric, *, over=All) -> Predicate:
             if i < floor:
                 violations.append({"sample": row.id, "actual": str(i),
                                    "required": str(floor)})
-        status = "fail" if violations else "pass" if measured else "unmeasured"
+        status = "fail" if violations else "pass"
         report = _report(status, rows, measured, metric=metric.name,
                          scope=over.value, violations=violations,
-                         partial_rival_samples=incomplete)
+                         vacuous=not measured, partial_rival_samples=incomplete)
         if incomplete:
             report["complete"] = False
         return report
@@ -339,7 +338,7 @@ def Dominate(delta: Delta, *, over=All) -> Predicate:
             pairs = {row.id: delta.get(row, rival) for row in rows}
             pairs = {name: x for name, x in pairs.items() if x is not None}
             proof = None
-            status = "unmeasured"
+            status = "pass"
             if pairs:
                 try:
                     proof = exact_grouped(tuple(sorted(Counter(pairs.values()).items())),
@@ -347,7 +346,8 @@ def Dominate(delta: Delta, *, over=All) -> Predicate:
                     status = _proof_status(proof)
                 except (ValueError, ArithmeticError):
                     status = "unresolved"
-            comparisons[rival] = _report(status, rows, pairs, proof=proof)
+            comparisons[rival] = _report(status, rows, pairs, proof=proof,
+                                         vacuous=not pairs)
         parts = tuple(comparisons.values())
         return {"status": _combine_status(parts),
                 "complete": all(p["complete"] for p in parts),
@@ -362,17 +362,22 @@ def Maximize(delta: Delta, *, over=All) -> Objective:
 
     def evaluate(panel):
         rows = panel.select(over)
-        measured = {}
+        measured, pair_mask = {}, {}
         for row in rows:
-            values = [delta.get(row, rival) for rival in RIVALS]
-            if all(x is not None for x in values):
-                measured[row.id] = signed_power_mean(1, values)
+            values = {rival: delta.get(row, rival) for rival in RIVALS}
+            observed = {a: x for a, x in values.items() if x is not None}
+            if observed:
+                measured[row.id] = signed_power_mean(1, list(observed.values()))
+                pair_mask[row.id] = list(observed)
         value = signed_power_mean(1, list(measured.values())) if measured else None
-        return _report("objective" if measured else "unmeasured", rows, measured,
-                       objective=True, metric=delta.name, scope=over.value,
-                       measured_samples=list(measured),
+        report = _report("objective" if measured else "unmeasured", rows, measured,
+                       metric=delta.name, scope=over.value,
+                       measured_samples=list(measured), pair_mask=pair_mask,
                        value_exact=str(value) if value is not None else None,
                        value=float(value) if value is not None else None)
+        report["complete"] = report["complete"] and all(
+            len(v) == len(RIVALS) for v in pair_mask.values())
+        return report
     return Objective(evaluate)
 
 

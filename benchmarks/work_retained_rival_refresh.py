@@ -63,6 +63,53 @@ def historical_counter_records(public, report, reference):
     return proposed
 
 
+
+def historical_ram_records(public, report, reference):
+    """Rebind reviewed missing original-run RAM, never a numeric estimate."""
+    require(report.get("schema") == "ivanka.ram-audit.v1"
+            and report.get("scope") == "original_six_successful_real_arms_without_published_peak_ram"
+            and report.get("qualification_claim") is False
+            and report.get("proposed_records") == [],
+            "unexpected historical RAM report")
+    run = manifest(public)["real"]
+    rows = {row["alias"]: row for row in run["samples"]}
+    expected = {(alias, tool) for alias, row in rows.items() for tool in RIVALS
+                if row["score"].get(tool) is not None
+                and tool not in row.get("failures", [])
+                and row.get("diagnostics", {}).get(tool, {}).get("peak_ram_observed_mib") is None}
+    arms = report["arms"]
+    seen = set()
+    for obs in arms:
+        key = obs["sample"], obs["tool"]
+        require(key in expected and key not in seen, "unexpected historical RAM arm")
+        seen.add(key)
+        row = rows[key[0]]
+        base = row[archive.KEY][key[1]]
+        archive.validate_row(run, row, key[1], base)
+        require(base["source"]["receipt_file_sha256"] == obs["terminal_receipt_sha256"]
+                and base["source"]["image_sha256"] == obs["arm_image_sha256"]
+                and base["archive"]["covered_score"] == obs["terminal_measurement_score"]
+                and obs["terminal_status"] == "success"
+                and obs["terminal_receipt_kind"] == "original"
+                and obs["status"] == "absent" and obs["unrecoverable_class"] == "absence"
+                and obs["observer_name_verified_absent"] is True
+                and obs["observer_exact_name"] is None and obs["observer_by_container_id"] is None
+                and obs["matching_receipts"] == []
+                and obs["peak_tree_rss_bytes_sampled"] is None
+                and obs["published_comparable_peak_present"] is False
+                and obs["observer_manifest_sha256"] == report["observer"]["manifest_sha256"]
+                and obs["alternates"]["matching_container_id"] == 0
+                and not obs["alternates"]["by_category"].get("same_tool")
+                and not obs["alternates"]["by_category"].get("retry_same_tool"),
+                "historical RAM source or absence differs")
+    require(seen == expected and len(seen) == report["audited_arms"] == report["expected_arms"]
+            and report["counts"] == {"absent": len(seen)} and seen,
+            "historical RAM absence roster differs")
+    return [{"kind": "resolution_batch", "metric": "peak_ram",
+             "reason": "historical_unrecoverable", "evidence": reference,
+             "members": [{"sample": sample, "tool": tool} for sample, tool in sorted(seen)]}]
+
+
 def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None):
     """Every existing record must be justified by its own cited report."""
     reader = reader or (lambda ref: json.loads(Path(ref).read_bytes()))
@@ -70,14 +117,15 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     for record in records:
         kind, metric = record["kind"], record.get("metric")
         require((kind, metric) in {("metric", "exact_coverage"), ("metric", "soft_clip_count"),
-                                   ("resolution_batch", "retired_instructions")},
+                                   ("resolution_batch", "retired_instructions"), ("resolution_batch", "peak_ram")},
                 "unrelated record needs separate reconciliation: " + str((kind, metric)))
         grouped[(kind, metric, record["evidence"])].append(record)
     counts = defaultdict(int)
     for (kind, metric, reference), old in grouped.items():
         report = reader(reference)
         if kind == "resolution_batch":
-            fresh = historical_counter_records(public, report, reference)
+            fresh = (historical_counter_records if metric == "retired_instructions"
+                     else historical_ram_records)(public, report, reference)
             require(old == fresh, "historical counter resolution changed")
             counts[metric] += len(old[0]["members"])
             continue

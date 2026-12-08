@@ -6,6 +6,7 @@ from unittest.mock import patch
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.work_retained_rival_refresh import (
     historical_counter_records,
+    historical_ram_records,
     revalidate_records,
 )
 
@@ -47,6 +48,49 @@ class RetainedRivalRefresh(unittest.TestCase):
             run["samples"][0]["failures"] = ["iva"]
             with self.assertRaises(ValueError):
                 historical_counter_records({}, report, "counter")
+
+    def test_ram_absence_revalidated_without_imputing_value(self):
+        source = {"receipt_file_sha256": "a"*64, "image_sha256": "b"*64}
+        base = {"source": source, "archive": {"covered_score": 42}}
+        row = {"alias": "R001", "score": {"iva": 42}, archive.KEY: {"iva": base}}
+        run = {"samples": [row]}
+        obs = {"sample": "R001", "tool": "iva", "terminal_receipt_sha256": "a"*64,
+               "arm_image_sha256": "b"*64, "terminal_measurement_score": 42,
+               "terminal_status": "success", "terminal_receipt_kind": "original",
+               "status": "absent", "unrecoverable_class": "absence",
+               "observer_name_verified_absent": True, "observer_exact_name": None,
+               "observer_by_container_id": None, "matching_receipts": [],
+               "peak_tree_rss_bytes_sampled": None, "published_comparable_peak_present": False,
+               "observer_manifest_sha256": "c"*64,
+               "alternates": {"matching_container_id": 0, "by_category": {"other_tool": 2}}}
+        report = {"schema": "ivanka.ram-audit.v1",
+                  "scope": "original_six_successful_real_arms_without_published_peak_ram",
+                  "qualification_claim": False, "proposed_records": [],
+                  "arms": [obs], "expected_arms": 1, "audited_arms": 1,
+                  "counts": {"absent": 1}, "observer": {"manifest_sha256": "c"*64}}
+        expected = {"kind": "resolution_batch", "metric": "peak_ram",
+                    "reason": "historical_unrecoverable", "evidence": "ram",
+                    "members": [{"sample": "R001", "tool": "iva"}]}
+        with patch("benchmarks.work_retained_rival_refresh.manifest", return_value={"real": run}), \
+                patch("benchmarks.work_retained_rival_refresh.archive.validate_row"):
+            self.assertEqual(historical_ram_records({}, report, "ram"), [expected])
+            self.assertEqual(revalidate_records({}, [expected], aligner_sha="a"*64,
+                             aligner_version="test", reader=lambda ref: report), {"peak_ram": 1})
+            for key, value in (("terminal_receipt_sha256", "d"*64),
+                               ("arm_image_sha256", "d"*64),
+                               ("terminal_measurement_score", 43),
+                               ("observer_by_container_id", {"id": "existing"}),
+                               ("peak_tree_rss_bytes_sampled", 1024),
+                               ("matching_receipts", ["existing"]),
+                               ("alternates", {"matching_container_id": 0,
+                                               "by_category": {"same_tool": 1}})):
+                bad = copy.deepcopy(report)
+                bad["arms"][0][key] = value
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    historical_ram_records({}, bad, "ram")
+            row["diagnostics"] = {"iva": {"peak_ram_observed_mib": 42}}
+            with self.assertRaises(ValueError):
+                historical_ram_records({}, report, "ram")
 
     def test_refresh_only_adopted_records(self):
         c = {"kind": "metric", "sample": "R001", "tool": "iva",

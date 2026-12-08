@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only operational progress observer; never qualifies data or controls workers."""
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -36,7 +37,7 @@ def likelihood_counts(raw, sha):
             raise ValueError("invalid likelihood coverage stages")
         for row in stages.values():
             if not isinstance(row, dict):
-                raise ValueError("invalid likelihood coverage row")
+                raise TypeError("invalid likelihood coverage row")
             for name in ("eligible", "fixed_retry_proofs", "cross_fitted_measured"):
                 if type(row.get(name)) is not int or row[name] < 0:
                     raise ValueError("invalid likelihood coverage count")
@@ -57,9 +58,9 @@ def likelihood_progress(coverage, prior, now):
     """Independent family clocks; growing eligibility alone is not progress."""
     out = {}
     rows = [row for stages in coverage.values() for row in stages.values()]
-    for family in LIKELIHOOD_STATUSES:
+    for family, statuses in LIKELIHOOD_STATUSES.items():
         counts = {status: sum(row[family][status] for row in rows)
-                  for status in LIKELIHOOD_STATUSES[family]}
+                  for status in statuses}
         progress = {"measured": counts["measured"],
                     "resolved": sum(v for k, v in counts.items() if k != "missing")}
         secondary = ("retry_proofs" if family == "fixed" else "cross_fitted_measured")
@@ -174,7 +175,8 @@ def publication_observation(lines):
     return complete
 
 
-def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None):
+def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
+            require_likelihood_coverage=False):
     observations = {}
     errors = []
     try:
@@ -222,9 +224,11 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         prior_likelihood = prior.get("likelihood_progress", {})
         if likelihood is not None:
             current["likelihood_progress"] = likelihood_progress(likelihood, prior_likelihood, now)
-        elif prior_likelihood:
-            current["likelihood_progress"] = prior_likelihood
-            current["likelihood_coverage_unavailable"] = True
+        else:
+            if prior_likelihood:
+                current["likelihood_progress"] = deepcopy(prior_likelihood)
+            if (prior_likelihood or require_likelihood_coverage) and not current.get("likelihood_coverage_invalid"):
+                current["likelihood_coverage_unavailable"] = True
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
@@ -317,12 +321,15 @@ def main():
     for name in ("index", "publisher", "worker", "status"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--boundary-root", type=Path, default=None)
+    parser.add_argument("--require-likelihood-coverage", action="store_true",
+                        help="warn even on first observation without a likelihood marker")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     while True:
         prior = read_previous(args.status)
         report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
-                         boundary_root=args.boundary_root)
+                         boundary_root=args.boundary_root,
+                         require_likelihood_coverage=args.require_likelihood_coverage)
         write_status(args.status, report)
         if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
             print(json.dumps(report, sort_keys=True), flush=True)

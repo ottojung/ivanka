@@ -215,6 +215,11 @@ class ObserverTests(unittest.TestCase):
             report["signed"]["real"]["covered"][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
                 observer.likelihood_counts(json.dumps(report), sha)
+        for field, value in (("snapshot_commit", "b"*40), ("denominator", "all potential arms")):
+            report = json.loads(raw)
+            report[field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                observer.likelihood_counts(json.dumps(report), sha)
         report = json.loads(raw)
         report["signed"]["synthetic"].pop("covered")
         with self.assertRaises(ValueError):
@@ -263,6 +268,30 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(again["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],5504)
             self.assertNotIn("likelihood_coverage_unavailable", again["warnings"])
             self.assertFalse(again["qualification_claim"])
+
+    def test_required_marker_is_fail_visible_on_first_observation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root/name for name in ("index","pub","worker"))
+            index.write_text('{"entries":{}}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,"cached_awaiting_publication":0}\n')
+            sha = "a"*40
+            branch = "VERIFIED_BENCHMARK_DATA_BRANCH "+sha+"\n"
+            done = "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z\n"
+            publisher.write_text(branch+done)
+            optional = observer.collect(index,publisher,worker,{},0)
+            self.assertNotIn("likelihood_coverage_unavailable", optional["warnings"])
+            required = observer.collect(index,publisher,worker,{},0,require_likelihood_coverage=True)
+            self.assertIn("likelihood_coverage_unavailable", required["warnings"])
+            publisher.write_text(branch+self.likelihood_marker(sha)+"\n"+done)
+            first = observer.collect(index,publisher,worker,{},1,require_likelihood_coverage=True)
+            prior_copy = json.loads(json.dumps(first))
+            publisher.write_text(branch+"VERIFIED_LIKELIHOOD_COVERAGE {\n"+done)
+            invalid = observer.collect(index,publisher,worker,first,2,require_likelihood_coverage=True)
+            self.assertIn("likelihood_coverage_invalid", invalid["warnings"])
+            self.assertNotIn("likelihood_coverage_unavailable", invalid["warnings"])
+            self.assertEqual(first, prior_copy)
+            self.assertEqual(invalid["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],1)
 
     def test_completed_likelihood_backlog_does_not_warn(self):
         coverage = observer.likelihood_counts(

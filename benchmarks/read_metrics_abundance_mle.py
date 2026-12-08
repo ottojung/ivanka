@@ -338,7 +338,14 @@ def fit(logp,lognoise,noise,*,max_iterations=DEFAULT_MAX_ITERATIONS,
             candidate=_exchange(components,weights,log_grad)
             exchanges+=1
         new_grad,new_logs=_log_gradient(components,candidate)
-        if float(new_logs.sum())+1e-10<float(logs.sum()):
+        # Compare changes before summing: two large negative totals can
+        # round differently even when the row-wise objective is unchanged.
+        # A rejected EM step should try a safeguarded exchange, not end
+        # the fit with an unnecessarily large simplex gap.
+        if math.fsum(new_logs-logs)<-1e-10:
+            if warm_start and iterations<=32:
+                warm_start=False
+                continue
             break
         if np.array_equal(candidate,weights):
             if warm_start and iterations<=32:

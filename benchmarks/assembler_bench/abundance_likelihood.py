@@ -22,6 +22,7 @@ from . import read_metrics_cache as cache
 
 KEY="abundance_likelihood_evidence"
 SCHEMA="ivanka.abundance-final-consensus-likelihood-proof.v1"
+COMPLETION_SCHEMA="ivanka.abundance-final-consensus-crossfit-completion.v1"
 POLICY="exact-component-abundance-mle-v1"
 FIT="abundance_fitted_mean_pair_nll"
 HELD="abundance_cross_fitted_mean_pair_nll"
@@ -41,7 +42,10 @@ FIT_POLICY={"cell_budget":CELL_BUDGET,"matrix_limit":MATRIX_LIMIT,
 # Preserve the exact old implementation identity for immutable proofs, but
 # require the reviewed, corrected implementation for new measurements.
 LEGACY_SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"ab0617cf146f56039020f0cc36becb3a741e6ffc06e5ee886c58f58dde3c090b"}
-SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"f1b87c7a4b51ea986895402390e9719b819428396efb176da226d94dfca089ce"}
+PRE_CANCELLATION_SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"f1b87c7a4b51ea986895402390e9719b819428396efb176da226d94dfca089ce"}
+# Corrected objective-difference guard; prior signed proofs retain their exact hashes.
+SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"bb89b5f2a3d7aa20bd7e5fa76ca11f880d9c1737c16cc8f17d0ad4ae31b6bf21"}
+HISTORICAL_SCIENCES=(LEGACY_SCIENCE,PRE_CANCELLATION_SCIENCE)
 require=exact.require
 
 
@@ -71,17 +75,65 @@ def _gap(value):
     return value
 
 
+PROOF_KEYS=frozenset({
+    "schema","policy","binding_sha256","implementation","fit_policy","pairs",
+    "components","matrix_entries","charged_cells","status","fit_nll",
+    "fit_gap_total_nats","uniform_nll","held_out_nll","fold_gaps_total_nats"})
+
+
+def can_complete_crossfit(prior):
+    """A prior certified fit with a missing cross-fit under an older solver."""
+    return (isinstance(prior,dict) and set(prior)==PROOF_KEYS
+            and prior.get("schema")==SCHEMA and prior.get("implementation") in HISTORICAL_SCIENCES
+            and prior.get("status")=="measured" and prior.get("held_out_nll") is None
+            and type(prior.get("pairs")) is int and prior["pairs"]>=2)
+
+
+def is_crossfit_completion(prior,current):
+    """Only append a missing held-out value; retain the original fit proof.
+
+    Full validation of both proofs against the source occurs at the cache
+    and publication boundaries. A different already-measured fit requires
+    separate review, not a replacement under this completion protocol.
+    """
+    return (can_complete_crossfit(prior) and isinstance(current,dict)
+            and set(current)==PROOF_KEYS|{"prior_incomplete"}
+            and current.get("schema")==COMPLETION_SCHEMA
+            and current.get("prior_incomplete")==prior
+            and current.get("implementation")==SCIENCE
+            and nonnegative(current.get("held_out_nll"))
+            and all(current.get(k)==prior.get(k) for k in PROOF_KEYS-{
+                "schema","implementation","held_out_nll","fold_gaps_total_nats",
+                "fit_gap_total_nats"}))
+
+
+def complete_crossfit(prior,recomputed,base,stage):
+    """Build a one-time completion from an independently recomputed proof."""
+    validate(prior,base,stage)
+    validate(recomputed,base,stage)
+    require(recomputed["schema"]==SCHEMA,"crossfit completion must be primary recomputation")
+    result={**recomputed,"schema":COMPLETION_SCHEMA,"prior_incomplete":prior}
+    validate(result,base,stage)
+    return result
+
+
 def validate(proof,base,stage):
     """Return the exact set of authorized diagnostic numbers for this stage."""
+    if isinstance(proof,dict) and proof.get("schema")==COMPLETION_SCHEMA:
+        prior=proof.get("prior_incomplete")
+        require(is_crossfit_completion(prior,proof),"invalid crossfit completion history")
+        old=validate(prior,base,stage)
+        new=validate({k:(SCHEMA if k=="schema" else v)
+                      for k,v in proof.items() if k!="prior_incomplete"},base,stage)
+        require(set(old)=={stage+"_"+FIT} and set(new)=={stage+"_"+FIT,stage+"_"+HELD}
+                and all(new[k]==v for k,v in old.items()),"crossfit completion changed a measured score")
+        return new
     source=binding(base,stage)
     n=source["sampling"]["sampled_pairs"]
-    require(isinstance(proof,dict) and set(proof)=={
-        "schema","policy","binding_sha256","implementation","fit_policy","pairs",
-        "components","matrix_entries","charged_cells","status","fit_nll",
-        "fit_gap_total_nats","uniform_nll","held_out_nll","fold_gaps_total_nats"}
+    require(isinstance(proof,dict) and set(proof)==PROOF_KEYS
         and proof["schema"]==SCHEMA and proof["policy"]==POLICY
         and proof["binding_sha256"]==exact.digest(source)
-        and proof["implementation"] in (SCIENCE,LEGACY_SCIENCE) and proof["fit_policy"]==FIT_POLICY
+        and proof["implementation"] in (SCIENCE,*HISTORICAL_SCIENCES) and proof["fit_policy"]==FIT_POLICY
         and type(proof["pairs"]) is int and proof["pairs"]==n
         and type(proof["components"]) is int and 0<=proof["components"]<=CFG.max_assembly_bases
         and type(proof["matrix_entries"]) is int
@@ -229,12 +281,12 @@ class Cache:
     """Append-only proof files, separately scoped from fixed-prior cache."""
     def __init__(self,root):
         self.root=cache.private_directory(root)
+        self.completions=cache.private_directory(self.root/"crossfit-completions")
 
-    def path(self,base,stage):
-        return self.root/(exact.digest(binding(base,stage))+".json")
+    def path(self,base,stage,*,completion=False):
+        return (self.completions if completion else self.root)/(exact.digest(binding(base,stage))+".json")
 
-    def get(self,base,stage):
-        path=self.path(base,stage)
+    def _read(self,path,base,stage):
         if not path.exists() and not path.is_symlink():
             return None
         info=path.lstat()
@@ -248,14 +300,27 @@ class Cache:
         validate(doc["proof"],base,stage)
         return doc["proof"]
 
+    def get(self,base,stage):
+        original=self._read(self.path(base,stage),base,stage)
+        upgraded=self._read(self.path(base,stage,completion=True),base,stage)
+        require(original is None or original["schema"]==SCHEMA,
+                "abundance cache original is not a primary proof")
+        if upgraded is not None:
+            require(is_crossfit_completion(original,upgraded),
+                    "crossfit completion has no matching immutable primary proof")
+            return upgraded
+        return original
+
     def put(self,base,stage,proof):
         validate(proof,base,stage)
-        path=self.path(base,stage)
         previous=self.get(base,stage)
-        if previous is not None:
-            require(previous==proof,"immutable abundance proof differs")
+        if previous==proof:
             return False
-        fd,name=tempfile.mkstemp(prefix=".mle-",dir=self.root)
+        completion=proof["schema"]==COMPLETION_SCHEMA
+        require((completion and is_crossfit_completion(previous,proof))
+                or (not completion and previous is None),"immutable abundance proof differs")
+        path=self.path(base,stage,completion=completion)
+        fd,name=tempfile.mkstemp(prefix=".mle-",dir=path.parent)
         temporary=Path(name)
         try:
             with os.fdopen(fd,"wb") as f:
@@ -267,7 +332,7 @@ class Cache:
             except FileExistsError:
                 require(self.get(base,stage)==proof,"immutable abundance proof differs")
                 return False
-            dfd=os.open(self.root,os.O_RDONLY|os.O_DIRECTORY)
+            dfd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
             try:
                 os.fsync(dfd)
             finally:
@@ -331,7 +396,8 @@ def apply(report,store):
                     if p is not None:
                         found[stage]=p
                         values.update(validate(p,base,stage))
-                require(all(found.get(s)==p for s,p in old.items()),
+                require(all(found.get(s)==p or is_crossfit_completion(p,found.get(s))
+                            for s,p in old.items()),
                         "existing abundance likelihood proof changed or disappeared")
                 if found:
                     row.setdefault(KEY,{})[tool]=found

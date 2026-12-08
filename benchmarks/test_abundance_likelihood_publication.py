@@ -50,6 +50,56 @@ class AbundanceProofTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"science differs"):
                 m.verify_implementation()
 
+    def test_crossfit_completion_retains_immutable_primary(self):
+        b=base(uncovered=False)
+        fresh=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+               "held_out_nll":None,"fold_gaps_total_nats":[None,0.]}
+        completion=m.complete_crossfit(prior,fresh,b,"covered")
+        self.assertEqual(completion["prior_incomplete"],prior)
+        self.assertFalse(m.is_crossfit_completion(completion,completion))
+        with self.assertRaises(ValueError):
+            self.cache.put(b,"covered",completion)
+        self.assertTrue(self.cache.put(b,"covered",prior))
+        original=self.cache.path(b,"covered").read_bytes()
+        report_before=report(b)
+        m.apply(report_before,self.cache)
+        self.assertTrue(self.cache.put(b,"covered",completion))
+        self.assertFalse(self.cache.put(b,"covered",completion))
+        self.assertEqual(self.cache.path(b,"covered").read_bytes(),original)
+        self.assertEqual(self.cache.get(b,"covered"),completion)
+        m.apply(report_before,self.cache)
+        m.validate_report(report_before)
+        for run in report_before["runs"]:
+            row=run["samples"][0]
+            self.assertEqual(row[m.KEY]["ivanka"]["covered"],completion)
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.FIT],prior["fit_nll"])
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.HELD],fresh["held_out_nll"])
+
+    def test_crossfit_completion_rejects_nonadditive_changes(self):
+        b=base(uncovered=False)
+        fresh=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+               "held_out_nll":None,"fold_gaps_total_nats":[None,0.]}
+        completion=m.complete_crossfit(prior,fresh,b,"covered")
+        for key,value in (("fit_nll",fresh["fit_nll"]*.9),
+                          ("held_out_nll",None),
+                          ("fold_gaps_total_nats",[None,0.]),
+                          ("charged_cells",fresh["charged_cells"]+1),
+                          ("implementation",m.PRE_CANCELLATION_SCIENCE),
+                          ("prior_incomplete",fresh)):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                m.validate({**completion,key:value},b,"covered")
+        with self.assertRaises(ValueError):
+            m.complete_crossfit({**prior,"implementation":m.SCIENCE},fresh,b,"covered")
+        with self.assertRaises(ValueError):
+            m.complete_crossfit({**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE},fresh,b,"covered")
+        self.cache.put(b,"covered",prior)
+        self.cache.put(b,"covered",completion)
+        self.cache.path(b,"covered").unlink()
+        with self.assertRaisesRegex(ValueError,"matching immutable"):
+            self.cache.get(b,"covered")
+
     def test_publication_reads_each_binding_once_during_append(self):
         b=base(uncovered=False)
         p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)

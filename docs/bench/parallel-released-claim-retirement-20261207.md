@@ -42,8 +42,8 @@ serialized pool lock:
    absent, with null CID and PID.
 4. No live lease remains for that lease identity or owner, and no
    `STOP.<token>` names that owner.
-5. Every recorded cidfile is absent, the controller PID and fingerprint are
-   kernel-absent (proved twice), the heartbeat is stale and matches the claim
+5. Every recorded cidfile is absent, the original controller identity is
+   kernel-absent (proved twice, including a well-formed reused PID record), the heartbeat is stale and matches the claim
    identity, no process names the claim identity, and the pinned graphroot
    inventory is empty.
 6. The storage namespace and every digest are re-proved after the first

@@ -41,11 +41,18 @@ def sweep(root, *, graphroot, storage_sha, limit=16,
             pid = owner["pid"]
             if type(pid) is not int or pid <= 0:
                 raise GuardExceeded("parallel_recovery_invalid_identity")
+            finger = owner.get("fingerprint")
         except (GuardExceeded, OSError, ValueError, KeyError, TypeError) as exc:
             rows.append({"state": "refused", "claim": path.name,
                          "reason": getattr(exc, "reason", type(exc).__name__)})
             continue
-        if pid in table:
+        # A reused PID number is not the original controller. Only skip when
+        # the original identity is still present somewhere in the process
+        # table; PID reuse means the original is absent and the claim is a
+        # candidate for exact recovery/retirement.
+        if (isinstance(finger, list) and len(finger) == 2
+                and any([v.get("starttime"), v.get("pid_ns")] == finger
+                        for v in table.values())):
             continue
         attempted += 1
         try:

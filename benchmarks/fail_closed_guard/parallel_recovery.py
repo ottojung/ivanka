@@ -43,7 +43,18 @@ def dead_task(pid, fingerprint, table, probe):
             and len(fingerprint) == 2
             and all(type(x) is int and x > 0 for x in fingerprint),
             "parallel_recovery_invalid_identity")
-    require(pid not in table and probe(pid) is True, "parallel_recovery_task_present")
+    if pid in table:
+        # A reused PID number is not the original controller. The original
+        # identity must still be absent from the whole process table.
+        record = table[pid]
+        observed = [record.get("starttime"), record.get("pid_ns")]
+        require(observed != fingerprint,
+                "parallel_recovery_task_present")
+        require(record.get("structural_unavailable") is not True
+                and all(type(x) is int and x > 0 for x in observed),
+                "parallel_recovery_task_present")
+    else:
+        require(probe(pid) is True, "parallel_recovery_task_present")
     require(not any([v.get("starttime"), v.get("pid_ns")] == fingerprint
                     for v in table.values()), "parallel_recovery_identity_present")
 

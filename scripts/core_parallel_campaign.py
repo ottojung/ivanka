@@ -56,8 +56,43 @@ def check_manifest(path, *, case, image, commit, owner, contract, grant, calibra
     return doc
 
 
-def issue_grant(doc, *, slot, case, out, expires):
-    grant = runner.parallel_slot_path(slot)
+class PriorCalibrationGrant(ValueError):
+    """This exact case/rival identity already has issuance evidence."""
+
+
+def require_new_frozen_rival(grant_dir, bindings):
+    """Conservatively refuse another grant for a previously issued case/rival.
+
+    Caller holds the global slot lock. A different plan, owner, expiry or
+    evidence directory cannot make the same named calibration case novel.
+    A missing rival label with the same frozen source/image is ambiguous.
+    No historic grant is deleted, retired or declared a scientific result.
+    """
+    target = bindings["calibration_rival"]["tool"]
+    for path in sorted(grant_dir.glob("*.json")):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("unsafe historical parallel grant")
+        previous = json.loads(path.read_bytes())
+        if (previous.get("schema") != "ivanka.p1.operator-slot.v1"
+                or not isinstance(previous.get("slot"), str)
+                or hashlib.sha256(previous["slot"].encode()).hexdigest()+".json" != path.name
+                or not re.fullmatch(r"[0-9a-f]{64}", previous.get("cases_sha256", ""))
+                or not re.fullmatch(r"[0-9a-f]{64}", previous.get("image", ""))
+                or not re.fullmatch(r"[0-9a-f]{40}", previous.get("source_commit", ""))):
+            raise ValueError("invalid historical parallel grant")
+        rival = previous.get("calibration_rival")
+        if rival is not None and (not isinstance(rival, dict)
+                or not isinstance(rival.get("tool"), str)):
+            raise ValueError("invalid historical calibration rival")
+        if previous["cases_sha256"] == bindings["cases_sha256"] and (
+                (rival is not None and rival["tool"] == target)
+                or previous["image"] == bindings["image"]
+                or previous["source_commit"] == bindings["source_commit"]):
+            raise PriorCalibrationGrant("prior frozen-rival calibration grant: "+path.stem)
+
+
+def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root=None):
+    grant = runner.parallel_slot_path(slot, auth_root=auth_root)
     grant.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # The checked manifest refers to a separate preparation directory.
     # Bind the exact fresh execution root, not the check directory.
@@ -67,8 +102,18 @@ def issue_grant(doc, *, slot, case, out, expires):
     bindings["image"] = doc["candidate_image_contract"]["image_digest"]
     record = dict(schema="ivanka.p1.operator-slot.v1", slot=slot,
                   expires_utc=expires, **bindings)
-    resource_pool._create(grant, record)
-    runner.verify_operator_slot(slot, path=grant, **bindings)
+    # Serialize the read-before-create operation with other current launchers
+    # and with slot consumption. Older unupgraded launchers are not made
+    # transactional by this change.
+    with resource_pool.locked(grant.parent.parent / runner.SLOT_AUTH_LOCK.name):
+        if require_novel:
+            from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+            if (bindings.get("calibration_rival", {}).get("tool") not in ORIGINAL_RIVALS
+                    or not bindings.get("calibration_plan_sha256")):
+                raise ValueError("novelty check requires frozen original-rival calibration")
+            require_new_frozen_rival(grant.parent, bindings)
+        resource_pool._create(grant, record)
+        runner.verify_operator_slot(slot, path=grant, **bindings)
     return grant
 
 
@@ -199,8 +244,13 @@ def run_one(a, case, contract, *, attempt=0):
             return {"case": case, "status": "prepared"}
         if sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256:
             raise ValueError("pinned campaign launcher/receipt drift")
-        issue_grant(doc, slot=slot, case=case, out=result,
-                    expires=int(time.time()) + 3600)
+        try:
+            issue_grant(doc, slot=slot, case=case, out=result,
+                        expires=int(time.time()) + 3600,
+                        require_novel=getattr(a, "register_calibration_version", False))
+        except PriorCalibrationGrant as exc:
+            return {"case": case, "status": "prior_calibration_grant",
+                    "returncode": 2, "reason": str(exc)}
         requested = time.time()
         request = {"schema": "ivanka.core.parallel-request.v1", "case": case,
                    "owner": owner, "requested_utc": requested,
@@ -469,6 +519,8 @@ def main(argv=None):
         from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
         if not a.armed or a.calibration_rival not in ORIGINAL_RIVALS:
             p.error("version registration requires an armed frozen original-rival calibration")
+        if a.admission_wait_seconds:
+            p.error("registered frozen-rival calibration cannot automatically reissue grants")
     if (not 0 <= a.admission_wait_seconds <= 86400
             or (a.admission_wait_seconds and (a.calibration_plan is None or not a.armed))):
         p.error("bounded admission waiting requires an armed calibration request")

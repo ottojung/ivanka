@@ -137,6 +137,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
                 prior.get("metric_coverage_last_change_epoch", now)
                 if measured == old_measured and value_counts == old_value_counts else now
             )
+        elif "metric_coverage_last_change_epoch" in prior:
+            current["metric_coverage_last_change_epoch"] = prior["metric_coverage_last_change_epoch"]
+            current["metric_coverage_unavailable"] = True
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
@@ -181,6 +184,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
     if "metric_coverage_last_change_epoch" in publication:
         age = max(0, now - publication["metric_coverage_last_change_epoch"])
         publication["metric_coverage_unchanged_seconds"] = age
+        if publication.get("metric_coverage_unavailable"):
+            warnings.append("metric_coverage_unavailable")
         if metrics.get("cached_awaiting_publication", 0) and age >= PUBLICATION_STALE:
             warnings.append("metric_coverage_no_observed_progress")
     if boundary_root is not None:

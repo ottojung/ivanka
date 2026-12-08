@@ -150,6 +150,32 @@ class ObserverTests(unittest.TestCase):
             third = observer.collect(index, publisher, worker, second, 2702)
             self.assertNotIn("metric_coverage_no_observed_progress", third["warnings"])
 
+    def test_missing_metric_coverage_line_keeps_stall_tracking_fail_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {}}))
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 1, "pending_compute": 0, "cached_awaiting_publication": 1}\n')
+            report = {k: {"successful": 9, "covered_measured": 7,
+                          "uncovered_measured": 7, "unbound": 0}
+                      for k in ("archive", "px")}
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n"
+                                 + "READ_METRICS_PUBLICATION_PROGRESS "
+                                 + json.dumps(report) + "\n")
+            first = observer.collect(index, publisher, worker, {}, 0)
+            self.assertEqual(first["publication"]["metric_coverage_last_change_epoch"], 0)
+            # Same verified snapshot but the metric-coverage line disappeared.
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            second = observer.collect(index, publisher, worker, first, 3601)
+            self.assertEqual(second["errors"], [])
+            self.assertEqual(second["publication"]["metric_coverage_last_change_epoch"], 0)
+            self.assertEqual(second["publication"]["metric_coverage_unchanged_seconds"], 3601)
+            self.assertIn("metric_coverage_unavailable", second["warnings"])
+            self.assertIn("metric_coverage_no_observed_progress", second["warnings"])
+            self.assertTrue(second["backlog_attention_needed"])
+
     def test_queue_identity_progress_at_constant_counts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

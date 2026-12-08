@@ -37,6 +37,13 @@ reversals, including one-sided ties. A case with a reversal is counted once
 even if many assembler pairs reverse. Pair counts are not independent
 statistical observations.
 
+The additive common-panel section restricts every ordering to the same
+complete arms: seeded, exact fixed, fitted, cross-fitted, and (physical
+only) alignment. It reports the shared eligible, compatible and incompatible
+pair denominators and all pairwise metric orderings; this avoids comparing
+reversal rates across different availability panels. It does not remove
+selection bias or within-case dependence.
+
 ## Initial authenticated readback, December 8, 2026 UTC
 
 Snapshot `b2ccc66744f1a1fcf0031466a3eca560d523da3b`:

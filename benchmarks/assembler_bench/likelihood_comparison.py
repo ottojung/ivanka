@@ -168,6 +168,27 @@ def compare_ivanka(cases,key):
     return result
 
 
+def common_panel(cases,cohort):
+    """Compare every ordering on exactly the same complete arms."""
+    keys=("seeded","fixed","fitted","held_out")
+    if cohort=="real":
+        keys+=("alignment",)
+    panel={alias:{tool:a for tool,a in arms.items()
+                  if all(number(a.get(k)) for k in keys)}
+           for alias,arms in cases.items()}
+    ordering={left+"_vs_"+right:compare_orders(panel,left,right)
+              for left,right in combinations(keys,2)}
+    counts=next(iter(ordering.values()))["outcomes"]
+    return {"required_metrics":list(keys),
+            "complete_arms":sum(map(len,panel.values())),
+            "cases_with_complete_arms":sum(bool(a) for a in panel.values()),
+            "eligible_pairs":sum(counts.values()),
+            "comparable_pairs":sum(counts.values())-counts["incompatible_input"],
+            "incompatible_pairs":counts["incompatible_input"],
+            "ordering":ordering,
+            "ivanka_vs_original_rivals":{k:compare_ivanka(panel,k) for k in keys}}
+
+
 def summarize_stage(cases,cohort):
     keys=METRICS if cohort=="real" else tuple(k for k in METRICS if k!="alignment")
     count={k:{"arms":0,"cases":0} for k in keys}
@@ -183,6 +204,7 @@ def summarize_stage(cases,cohort):
                     differences[(left,right)].append(a[left]-a[right])
     return {"source_bound_stages":sum(map(len,cases.values())),
             "cases_with_source":len(cases),"metrics":count,
+            "common_panel":common_panel(cases,cohort),
             "within_arm_differences":{left+"_minus_"+right:stats(differences[(left,right)])
                                       for left,right in DIFFERENCES},
             "ordering":{left+"_vs_"+right:compare_orders(cases,left,right)

@@ -21,12 +21,17 @@ import time
 
 from benchmarks import retained_artifacts as r
 from benchmarks.assembler_bench.exploratory_runtime import pilot
-from benchmarks.clean_run import SharedStore, clean_one, discover
+from benchmarks.clean_run import (SharedStore, clean_one, discover,
+                                  unsealed_px_identity)
 from benchmarks.retention_policy import POLICY
 
 SCHEMA = r.RECEIPT_SCHEMA
 MANIFEST_SCHEMA = "ivanka.auto-terminal-retire.manifest.v1"
 ELIGIBLE = "sealed_reclaimable"
+# Audit-only: exact watchdog terminal identity on an unsealed PX arm.  Actual
+# deletion of these arms stays with the reviewed clean_run plan, not the
+# automatic sealed-only apply below.
+WATCHDOG_ELIGIBLE = "watchdog_terminal_reclaimable"
 
 
 def _sha256(path):
@@ -146,7 +151,17 @@ def _index_status(attempt_id, index, *, sealed):
     return None
 
 
-def _unsealed_record(folder, index):
+def _watchdog_binding(folder, store):
+    """Exact retryable-watchdog attribution, or None for any other arm."""
+    bound = unsealed_px_identity(folder, store, watchdog_only=True)
+    if bound is None:
+        return None
+    ident, _, _, cid, proof, _ = bound
+    return {"status": WATCHDOG_ELIGIBLE, "ident": ident,
+            "launcher_container_id": cid, "launcher_binding": proof}
+
+
+def _unsealed_record(folder, index, *, store=None, watchdog_binding=None):
     record = {"path": str(folder)}
     plan = _json_file(folder / "plan.json")
     receipt = _json_file(folder / "receipt.json")
@@ -178,6 +193,15 @@ def _unsealed_record(folder, index):
     if index is not None and attempt_id is not None:
         record["canonical_receipt_indexed"] = attempt_id in index
     record["status"] = "missing_terminal_evidence"
+    if (watchdog_binding is not None and store is not None
+            and folder.parent == store.root / "outputs"):
+        try:
+            bound = watchdog_binding(folder, store)
+        except Exception as exc:  # noqa: BLE001 - refusal is recorded verbatim
+            record["binding_refusal"] = str(exc)
+        else:
+            if isinstance(bound, dict):
+                record.update(bound)
     return record
 
 
@@ -193,7 +217,7 @@ def _check_root(root, shared_root):
         raise ValueError("refusing a root that contains the shared store")
 
 
-def audit(root, *, shared_root=pilot.ROOT, binding=None):
+def audit(root, *, shared_root=pilot.ROOT, binding=None, watchdog_binding=None):
     """Read-only classification. Never takes locks and never deletes."""
     root = Path(root)
     shared_root = Path(shared_root)
@@ -227,7 +251,8 @@ def audit(root, *, shared_root=pilot.ROOT, binding=None):
                            "binding_key": canonical[3] if len(canonical) > 3 else None}
             rows.append(row)
         else:
-            rows.append(_unsealed_record(folder, index))
+            rows.append(_unsealed_record(folder, index, store=store,
+                                         watchdog_binding=watchdog_binding))
     return rows
 
 
@@ -372,7 +397,8 @@ def main(argv=None):
         if not _outside(path, root):
             parser.error(f"manifest and audit log must be outside the root: {path}")
     index = _receipt_index(root)
-    rows = audit(root, shared_root=args.shared_root)
+    rows = audit(root, shared_root=args.shared_root,
+                 watchdog_binding=_watchdog_binding)
     _write_audit_log(rows, args.audit_log)
     receipts = receipt_summary(rows, index)
     if args.apply:

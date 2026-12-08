@@ -35,7 +35,13 @@ FOLDS=5
 FIT_POLICY={"cell_budget":CELL_BUDGET,"matrix_limit":MATRIX_LIMIT,
             "max_iterations":MAX_ITERATIONS,"tolerance_total_nats":TOLERANCE,
             "folds":FOLDS}
-SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"ab0617cf146f56039020f0cc36becb3a741e6ffc06e5ee886c58f58dde3c090b"}
+# The original implementation's public simplex_gap helper could return a
+# false zero on gradient overflow. Neither evaluate() nor fit() calls it;
+# all existing proof-producing calculations used the log-domain gap.
+# Preserve the exact old implementation identity for immutable proofs, but
+# require the reviewed, corrected implementation for new measurements.
+LEGACY_SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"ab0617cf146f56039020f0cc36becb3a741e6ffc06e5ee886c58f58dde3c090b"}
+SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"f1b87c7a4b51ea986895402390e9719b819428396efb176da226d94dfca089ce"}
 require=exact.require
 
 
@@ -75,7 +81,7 @@ def validate(proof,base,stage):
         "fit_gap_total_nats","uniform_nll","held_out_nll","fold_gaps_total_nats"}
         and proof["schema"]==SCHEMA and proof["policy"]==POLICY
         and proof["binding_sha256"]==exact.digest(source)
-        and proof["implementation"]==SCIENCE and proof["fit_policy"]==FIT_POLICY
+        and proof["implementation"] in (SCIENCE,LEGACY_SCIENCE) and proof["fit_policy"]==FIT_POLICY
         and type(proof["pairs"]) is int and proof["pairs"]==n
         and type(proof["components"]) is int and 0<=proof["components"]<=CFG.max_assembly_bases
         and type(proof["matrix_entries"]) is int

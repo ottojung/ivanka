@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.assembler_bench.resource_peak import SCHEMA, load, peak_mib
+from benchmarks.assembler_bench.resource_peak import SCHEMA, load, peak_mib, snapshot
 from benchmarks.expanded.gate_metrics import (
     RAM_ORIGIN,
     complete_ram,
@@ -164,6 +164,23 @@ class ResourcePeakLoadTests(unittest.TestCase):
             # A non-directory path is refused before it is globbed.
             self.assertEqual(load(Path(tmp) / "run-1.json"), {})
         self.assertEqual(load(None), {})
+
+    def test_snapshot_commits_to_exact_bytes_and_rejects_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.write(root, self.record())
+            records, proof = snapshot(root)
+            self.assertEqual(records, load(root))
+            self.assertEqual(proof["receipt_count"], 1)
+            self.assertEqual(len(proof["manifest_sha256"]), 64)
+            original = root / "run-1.json"
+            original.write_text(original.read_text() + "\n")
+            self.assertNotEqual(snapshot(root)[1]["manifest_sha256"], proof["manifest_sha256"])
+            target = root / "elsewhere"
+            original.rename(target)
+            original.symlink_to(target)
+            with self.assertRaisesRegex(ValueError, "unsafe RAM"):
+                snapshot(root)
 
     def test_load_rejects_unverified_receipts(self):
         cases = {

@@ -10,7 +10,10 @@ Receipt identity uses the tool, executable identity, and evidence hash;
 the complete receipt must match, including metrics and input identity.
 An additional attempt can match a signed primary receipt and vice versa.
 The normal publisher's merge validator checks compatibility; missing
-receipts and version/preferred metadata are counted separately. Request
+receipts and version/preferred metadata are counted separately. Ready
+records also merge into a read-only projection in publisher order, so
+conflicts between unpublished ready files are distinguished from conflicts
+with already signed receipts. Request
 counts can overlap because the same receipt can be registered more than
 once. An empty ready file is not a failed assembly or proof of no launch.
 

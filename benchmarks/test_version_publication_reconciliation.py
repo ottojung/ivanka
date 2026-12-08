@@ -76,6 +76,27 @@ class ReconciliationTests(unittest.TestCase):
             self.assertEqual(r.summarize([version()],root)["request_statuses"],
                              {"unavailable_or_conflict":1})
 
+    def test_conflicting_unpublished_ready_rows_follow_publisher_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"ready").mkdir()
+            pins=[]
+            for i in range(3):
+                source=root/("source-%s.json"%i)
+                source.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1","index":i}))
+                pins.append(v.register("selected",source,v.digest(source.read_bytes()),registry=root))
+            first,second,third=sorted(pins)
+            good=version()
+            bad=deepcopy(good)
+            bad["cases"][0]["runtime_seconds"]=1
+            for pin,rows in ((first,[good]),(second,[bad]),(third,[version("4"*64)])):
+                (root/"ready"/(pin+".json")).write_bytes(v.encode(rows))
+            report=r.summarize([],root)
+            self.assertEqual([row["status"] for row in report["requests"]],
+                             ["awaiting_signed_publication","ready_registry_merge_conflict",
+                              "awaiting_signed_publication"])
+            self.assertEqual(report["requests"][1]["pending_receipts"],1)
+
     def test_calibration_observed_deferral_is_not_verified_measurement(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()

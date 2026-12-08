@@ -135,6 +135,7 @@ def summarize(public, registry):
     requests=safe_directory(registry/"requests")
     ready=safe_directory(registry/"ready")
     report=[]
+    projected=public
     for path in sorted(requests.glob("*.json")):
         row={"request_sha256":path.stem}
         try:
@@ -163,6 +164,14 @@ def summarize(public, registry):
                 row["ready_sha256"]=v.digest(raw)
                 values=json.loads(raw)
                 row.update(reconcile_ready(public,values))
+                # Follow the publisher's sorted ready-file order. A conflict
+                # must not alter the projection for subsequent ready files.
+                try:
+                    projected=v.merge(projected,values)
+                except (ValueError,KeyError,TypeError) as exc:
+                    row.update(status="ready_registry_merge_conflict",reason=type(exc).__name__)
+                    report.append(row)
+                    continue
                 row["status"]=("no_verified_ready_receipts" if not row["ready_receipts"]
                     else "awaiting_signed_publication"
                     if row["pending_receipts"] or row["pending_versions"] or row["pending_preferred_flags"]

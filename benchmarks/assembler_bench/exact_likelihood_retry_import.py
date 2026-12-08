@@ -2,7 +2,7 @@
 
 Only immutable retry proofs for already recorded primary refusals may enter
 the destination. Both caches must be owner-controlled; the signed snapshot
-provides the stage identities, not the numerical evidence. No assembler or
+provides the stage identities and constrains any already-published proof. No assembler or
 likelihood calculation is executed here.
 """
 import argparse
@@ -16,7 +16,10 @@ from . import read_metrics_publication as px_pub
 
 
 def import_retries(report, source, destination):
-    exact.require(source.root!=destination.root,"retry caches must be distinct")
+    exact.require(source.root!=destination.root
+                  and source.root not in destination.root.parents
+                  and destination.root not in source.root.parents,
+                  "retry caches must be distinct and nonnested")
     exact.validate_report(report)
     with exact.controller_lock(destination.root):
         # Source is independently locked too: never import an unfinished batch.
@@ -50,6 +53,10 @@ def import_retries(report, source, destination):
                             retry=source.get(base,stage)
                             exact.require(retry is not None and retry["schema"]==exact.RETRY_SCHEMA,
                                           "retry file does not contain a complete retry")
+                            published=row.get(exact.KEY,{}).get(tool,{}).get(stage)
+                            exact.require(published is None or published==retry
+                                          or exact.is_budget_retry(published,retry),
+                                          "signed exact primary differs from isolated retry")
                             existing=destination.get(base,stage)
                             exact.require(existing==retry or exact.is_budget_retry(existing,retry),
                                           "destination lacks matching immutable primary refusal")

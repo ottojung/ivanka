@@ -107,6 +107,59 @@ def likelihood_progress(coverage, prior, now):
     return out
 
 
+def support_counts(raw, sha):
+    """Validate signed support telemetry partitions, not measurement proofs."""
+    from benchmarks.assembler_bench.read_support_coverage import FAMILIES, STATUSES
+    report = json.loads(raw)
+    if (not isinstance(report, dict) or report.get("snapshot_commit") != sha
+            or report.get("denominator") != "source-bound prior read-metric stages"):
+        raise ValueError("support coverage identity mismatch")
+    signed = report.get("signed")
+    if not isinstance(signed, dict) or set(signed) != {"real", "synthetic"}:
+        raise ValueError("invalid support coverage cohorts")
+    for stages in signed.values():
+        if not isinstance(stages, dict) or set(stages) != {"covered", "uncovered"}:
+            raise ValueError("invalid support coverage stages")
+        for row in stages.values():
+            if (not isinstance(row, dict) or set(row) != {"eligible", *FAMILIES}
+                    or type(row["eligible"]) is not int or row["eligible"] < 0):
+                raise ValueError("invalid support coverage row")
+            for name, module in FAMILIES.items():
+                family = row[name]
+                if not isinstance(family, dict) or set(family) != {"statuses", "defined"}:
+                    raise ValueError("invalid support coverage family")
+                counts, defined = family["statuses"], family["defined"]
+                if (not isinstance(counts, dict) or set(counts) != set(STATUSES)
+                        or any(type(v) is not int or v < 0 for v in counts.values())
+                        or sum(counts.values()) != row["eligible"]):
+                    raise ValueError("invalid support coverage partition")
+                if (not isinstance(defined, dict) or set(defined) != set(module.evaluator.VALUES)
+                        or any(type(v) is not int or not 0 <= v <= counts["measured"]
+                               for v in defined.values())):
+                    raise ValueError("invalid support defined-value counts")
+    return signed
+
+
+def support_progress(coverage, prior, now):
+    """Independent high-water marks; eligibility growth cannot mask a stall."""
+    from benchmarks.assembler_bench.read_support_coverage import FAMILIES, STATUSES
+    rows = [row for stages in coverage.values() for row in stages.values()]
+    out = {}
+    for name, module in FAMILIES.items():
+        counts = {s: sum(row[name]["statuses"][s] for row in rows) for s in STATUSES}
+        defined = {k: sum(row[name]["defined"][k] for row in rows)
+                   for k in module.evaluator.VALUES}
+        progress = {"measured": counts["measured"],
+                    "resolved": sum(v for k, v in counts.items() if k != "missing")}
+        old = prior.get(name, {})
+        water = old.get("high_water", {})
+        advanced = any(v > water.get(k, -1) for k, v in progress.items())
+        out[name] = {"counts": counts, "defined": defined, **progress,
+                     "high_water": {k: max(v, water.get(k, 0)) for k, v in progress.items()},
+                     "last_change_epoch": now if advanced else old.get("last_change_epoch", now)}
+    return out
+
+
 def backlog_attention_needed(metrics, errors=()):
     """Pure backlog visibility: queued/cached backlog or collection failure.
 
@@ -144,16 +197,21 @@ def publication_observation(lines):
     raw_report = None
     pending_likelihood = None
     complete_likelihood = None
+    pending_support = None
+    complete_support = None
     attach_report = False
     for line in lines:
         if line.startswith("VERIFIED_BENCHMARK_DATA_BRANCH "):
             pending = line.split(" ", 1)[1].strip()
             pending_likelihood = None
+            pending_support = None
             attach_report = False
         elif line.startswith("VERIFIED_LIKELIHOOD_COVERAGE ") and pending:
             # Duplicate markers are ambiguous, even if one is valid.
             pending_likelihood = (line.split(" ", 1)[1]
                                   if pending_likelihood is None else "")
+        elif line.startswith("VERIFIED_READ_SUPPORT_COVERAGE ") and pending:
+            pending_support = (line.split(" ", 1)[1] if pending_support is None else "")
         elif line.startswith("NEUTRAL_DATA_BRANCH_VERIFIED "):
             if pending and re.fullmatch(r"[0-9a-f]{40}", pending):
                 complete = {
@@ -162,6 +220,7 @@ def publication_observation(lines):
                 }
                 raw_report = None
                 complete_likelihood = pending_likelihood
+                complete_support = pending_support
                 attach_report = True
             else:
                 attach_report = False
@@ -176,6 +235,12 @@ def publication_observation(lines):
                 complete_likelihood, complete["reported_verified_sha"])
         except (ValueError, TypeError, KeyError, AttributeError):
             complete["likelihood_coverage_invalid"] = True
+    if complete_support is not None:
+        try:
+            complete["reported_support_coverage"] = support_counts(
+                complete_support, complete["reported_verified_sha"])
+        except (ValueError, TypeError, KeyError, AttributeError):
+            complete["support_coverage_invalid"] = True
     if raw_report is not None:
         report = json.loads(raw_report)
         counts = {}
@@ -220,7 +285,7 @@ def progress_gaps(prior, now, changed, entries):
 
 
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
-            require_likelihood_coverage=False):
+            require_likelihood_coverage=False, require_support_coverage=False):
     observations = {}
     errors = []
     try:
@@ -277,6 +342,16 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
                 current["likelihood_progress"] = deepcopy(prior_likelihood)
             if (prior_likelihood or require_likelihood_coverage) and not current.get("likelihood_coverage_invalid"):
                 current["likelihood_coverage_unavailable"] = True
+        support = current.get("reported_support_coverage")
+        prior_support = prior.get("support_progress", {})
+        if support is not None:
+            current["support_progress"] = support_progress(support, prior_support, now)
+        else:
+            if prior_support:
+                current["support_progress"] = deepcopy(prior_support)
+            if ((prior_support or require_support_coverage)
+                    and not current.get("support_coverage_invalid")):
+                current["support_coverage_unavailable"] = True
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
@@ -335,6 +410,15 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         state["secondary_unchanged_seconds"] = max(0, now-state["secondary_last_change_epoch"])
         if state["counts"]["missing"] and age >= PUBLICATION_STALE:
             warnings.append(f"{family}_likelihood_no_observed_progress")
+    if publication.get("support_coverage_invalid"):
+        warnings.append("support_coverage_invalid")
+    if publication.get("support_coverage_unavailable"):
+        warnings.append("support_coverage_unavailable")
+    for family, state in publication.get("support_progress", {}).items():
+        age = max(0, now - state["last_change_epoch"])
+        state["unchanged_seconds"] = age
+        if state["counts"]["missing"] and age >= PUBLICATION_STALE:
+            warnings.append(f"{family}_support_no_observed_progress")
     if boundary_root is not None:
         from benchmarks.assembler_bench.build_drain_claim import observe
         boundary = (boundary_probe or observe)(boundary_root, now)
@@ -371,13 +455,16 @@ def main():
     parser.add_argument("--boundary-root", type=Path, default=None)
     parser.add_argument("--require-likelihood-coverage", action="store_true",
                         help="warn even on first observation without a likelihood marker")
+    parser.add_argument("--require-support-coverage", action="store_true",
+                        help="warn even on first observation without a support marker")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     while True:
         prior = read_previous(args.status)
         report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
                          boundary_root=args.boundary_root,
-                         require_likelihood_coverage=args.require_likelihood_coverage)
+                         require_likelihood_coverage=args.require_likelihood_coverage,
+                         require_support_coverage=args.require_support_coverage)
         write_status(args.status, report)
         if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
             print(json.dumps(report, sort_keys=True), flush=True)

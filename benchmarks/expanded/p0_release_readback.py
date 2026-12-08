@@ -15,6 +15,7 @@ from benchmarks.weighted_alignment import WeightRegistry
 from . import p0_physical_evidence as physical
 from .p1_full464_controller import DEFAULT_TIMER, PINS, input_fingerprint, sha256
 from .p1_bounded_pilot_runner import build_command, load_pinned_json
+from .p1_synthetic_readback import DEFAULT_RESOURCES
 
 SCHEMA = "ivanka.p0.sealed-release-readback.v1"
 BASELINE = Path("/workspace/ivanka-intent021-readback-20261130T2016Z/physical-matrix.jsonl")
@@ -53,7 +54,7 @@ def canonical_inputs():
     return by_id, pairs, WeightRegistry(WEIGHTS, WEIGHTS_PIN)
 
 
-def verify_seal(batch, row, hashes, image):
+def verify_seal(batch, row, hashes, image, *, expected_threads=None):
     folder = batch / row["case_id"]
     require(folder == folder.resolve(), "physical terminal path is not canonical")
     result = row["result"]
@@ -76,12 +77,15 @@ def verify_seal(batch, row, hashes, image):
     require(len(cpus) == 1 and re.fullmatch(r"--cpus=[1-9][0-9]*", cpus[0])
             and argv.count("--cidfile") == 1 and argv.index("--cidfile") + 1 < len(argv),
             "physical terminal argv identity invalid")
+    threads = int(cpus[0].split("=")[1])
+    require(expected_threads is None or (type(expected_threads) is int and expected_threads == threads),
+            "physical terminal CPU setting differs from prepared resource contract")
     timer = Path(DEFAULT_TIMER)
     require(sha256(timer) == PINS["inside_container_timing.py"], "physical timer pin drift")
     require(argv == build_command(batch / "physical-inputs" / row["case_id"],
                                   folder, image, timer, result["container_name"],
                                   argv[argv.index("--cidfile") + 1],
-                                  threads=int(cpus[0].split("=")[1])),
+                                  threads=threads),
             "physical terminal integrated invocation differs")
     try:
         receipt = _load_sealed_evidence(folder / "terminal_evidence.json", source)
@@ -100,6 +104,19 @@ def verify_seal(batch, row, hashes, image):
     return sha256(folder / "terminal_evidence.json")
 
 
+def attach_frozen_rival_resources(rows):
+    """Attach the canonical existing RAM receipts, never change candidate RAM."""
+    from assembler_bench.resource_peak import snapshot
+    from .gate_ram_evidence import attach_resources
+    records, identity = snapshot(Path(DEFAULT_RESOURCES))
+    attached = []
+    for row in rows:
+        rivals = {tool: arm for tool, arm in row["results"].items() if tool != "ivanka"}
+        measured = attach_resources([{**row, "results": rivals}], records)[0]["results"]
+        attached.append({**row, "results": {**measured, "ivanka": row["results"]["ivanka"]}})
+    return attached, identity
+
+
 def evaluate(batches, image, commit):
     require(re.fullmatch(r"[0-9a-f]{64}", image) is not None
             and re.fullmatch(r"[0-9a-f]{40}", commit) is not None,
@@ -115,14 +132,17 @@ def evaluate(batches, image, commit):
                 == {"physical-canary-" + k for k in original}
                 and prepared.get("shared_px_boundary", {}).get("shared") is True,
                 "physical prepared manifest does not bind canonical guarded design")
+        parallel = prepared.get("parallel_contract")
+        threads = 2 if parallel is None else parallel["profile"]["threads"]
         raw = physical.read_rows(batch / "results.jsonl")
         for (alias, fingerprint, arm), row in zip(verified, raw, strict=True):
             require(alias not in joined and fingerprint == original[alias]["input_sha256"],
                     "duplicate or different physical candidate input")
-            seals[alias] = {"batch": str(batch), "receipt_sha256": verify_seal(batch, row, pairs[alias], image)}
+            seals[alias] = {"batch": str(batch), "receipt_sha256": verify_seal(batch, row, pairs[alias], image, expected_threads=threads)}
             old = original[alias]
             joined[alias] = {**old, "results": {**old["results"], "ivanka": arm}}
-    report = physical.evaluate(list(joined.values()), weight_registry=registry)
+    rows, resource_identity = attach_frozen_rival_resources(list(joined.values()))
+    report = physical.evaluate(rows, weight_registry=registry)
     gate = report.get("gate")
     if gate is not None:
         require(gate["psi_minimum_exponent"] == 1
@@ -130,7 +150,8 @@ def evaluate(batches, image, commit):
                 "physical numerical report candidate/domain mismatch")
     return {"schema": SCHEMA, "candidate": {"source_commit": commit, "image": image},
             "physical_spec_sha256": SPEC_PIN, "baseline_sha256": BASELINE_PIN,
-            "weight_registry_sha256": WEIGHTS_PIN, "terminal_seals": seals,
+            "weight_registry_sha256": WEIGHTS_PIN, "resource_snapshot": resource_identity,
+            "terminal_seals": seals,
             "p0_numerical_pass": report["p0_pass"], "numerical_result": report,
             "qualification_claim": False, "tag_authorized": False}
 

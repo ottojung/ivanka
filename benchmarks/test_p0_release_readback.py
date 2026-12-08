@@ -36,7 +36,9 @@ class SealedPhysical(unittest.TestCase):
                     replay.verify_seal(batch, row, hashes, image)
                 seal_terminal_evidence(folder, {"candidate": result, "guard": {},
                     "metrics": {"outputs": {"conseq.csv": {"sha256": "d"*64}}}}, source)
-                self.assertEqual(len(replay.verify_seal(batch, row, hashes, image)), 64)
+                self.assertEqual(len(replay.verify_seal(batch, row, hashes, image, expected_threads=2)), 64)
+                with self.assertRaisesRegex(ValueError, "CPU setting"):
+                    replay.verify_seal(batch, row, hashes, image, expected_threads=10)
                 with self.assertRaisesRegex(ValueError, "source identity"):
                     replay.verify_seal(batch, row, hashes, "e"*64)
                 result["output_sha256"]["conseq.csv"] = "e"*64
@@ -44,8 +46,30 @@ class SealedPhysical(unittest.TestCase):
                     replay.verify_seal(batch, row, hashes, image)
 
     def test_no_batches_not_a_pass(self):
-        with patch.object(replay, "canonical_inputs", return_value=({}, {}, None)):
+        with patch.object(replay, "canonical_inputs", return_value=({}, {}, None)), \
+                patch.object(replay, "attach_frozen_rival_resources", return_value=([], {})):
             report = replay.evaluate([], "a"*64, "b"*40)
         self.assertFalse(report["p0_numerical_pass"])
         self.assertFalse(report["tag_authorized"])
         self.assertFalse(report["qualification_claim"])
+
+    def test_frozen_resource_snapshot_does_not_relabel_candidate(self):
+        from assembler_bench import resource_peak
+        from benchmarks.expanded.gate_metrics import RAM_ORIGIN
+        same = "ivanka-bench-iva-fixture"
+        rows = [{"id":"R001","results":{
+            "ivanka":{"container_name":same,"peak_sampled_rss_bytes":999},
+            "iva":{"container_name":same},
+            "abyss":{"container_name":"absent"}}}]
+        identity = {"manifest_sha256":"a"*64,"receipt_count":1}
+        resources = {same: {"samples":2,"observation_ended":True,
+                            "peak_tree_rss_bytes_sampled":1234}}
+        with patch.object(resource_peak, "snapshot", return_value=(resources,identity)) as read:
+            attached, proof = replay.attach_frozen_rival_resources(rows)
+        read.assert_called_once_with(Path(replay.DEFAULT_RESOURCES))
+        self.assertEqual(proof, identity)
+        self.assertEqual(attached[0]["results"]["ivanka"],rows[0]["results"]["ivanka"])
+        self.assertEqual(attached[0]["results"]["iva"]["ram_origin"],RAM_ORIGIN)
+        self.assertEqual(attached[0]["results"]["iva"]["peak_sampled_rss_bytes"],1234)
+        self.assertNotIn("ram_origin",attached[0]["results"]["abyss"])
+        self.assertNotIn("ram_origin",rows[0]["results"]["iva"])

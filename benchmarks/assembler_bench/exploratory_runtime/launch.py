@@ -301,8 +301,12 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
                 # stop and outranks any watchdog reason; it is not a recoverable
                 # infrastructure failure merely because the runner said "error".
                 # No proof means no attribution and no change to the reason.
+                # The host-tree journal alone is never proof: the same arm's
+                # live cgroup accounting must confirm the limit was reached.
                 resource = legacy_resource.attributed_resource_event(
-                    root, ident, log, argv=argv) if mode == "pilot" else None
+                    root, ident, log, argv=argv,
+                    kernel_accounting=state.get("kernel_accounting")
+                ) if mode == "pilot" else None
                 if resource is not None:
                     state["status"] = "failed"
                     state["reason"] = "observed_rss_limit"

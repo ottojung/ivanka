@@ -10,6 +10,7 @@ import math
 import re
 
 from benchmarks.read_metrics_oracle import Config
+from benchmarks.read_metrics_stage_policy import proof_snapshot_values
 from . import metric_catalog_read as catalog
 from . import read_metrics_sidecar as sidecar
 from . import read_metrics_policy as policy
@@ -131,8 +132,7 @@ def make_proof(report):
 
 
 def proof_values(proof):
-    return {stage+"_"+key:val for stage,r in proof["stages"].items()
-            if r["status"]=="measured" for key,val in r["values"].items() if val is not None}
+    return proof_snapshot_values(proof["stages"])
 
 
 def attach_proof(case, tool, proof):

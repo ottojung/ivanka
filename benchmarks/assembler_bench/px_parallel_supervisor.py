@@ -66,8 +66,9 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         and sched.verify_receipt(root,arm)==prior)
             if not unchanged():
                 return False
-            cid, proof = retention._bound_report(root,prior,retention._reports(root),
-                                                  retention._leases(root))
+            cid, proof = retention._bound_report(
+                root, prior, retention._reports(root), retention._leases(root),
+                allow_watchdog_failed=True)
             output = arm_output_dir(root,arm)
             archive = root/"outputs"/"attempts"/(
                 arm["tool_id"]+"-"+arm["alias"]+f".attempt-{attempt:03d}")

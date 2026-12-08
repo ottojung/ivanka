@@ -146,6 +146,44 @@ def load_case_manifest():
                             label="cases")
 
 
+def request_case_manifest(args):
+    """Select the legacy pinned design or the exact canonical calibration roster.
+
+    The latter is a narrow frozen-rival path, not an alternative candidate
+    admission mechanism. Derive the full parent roster from the already
+    pinned cohort bytes, never from scores, an external wrapper or a plan.
+    """
+    if not getattr(args, "canonical_calibration_roster", False):
+        return load_case_manifest()
+    from .calibration_rival import ORIGINAL_RIVALS
+    case = getattr(args, "cases", None)
+    if (getattr(args, "calibration_rival", None) not in ORIGINAL_RIVALS
+            or getattr(args, "parallel_priority", None) != 1
+            or not isinstance(case, str) or not re.fullmatch(r"[a-z0-9_]+-s[0-9]{3}-bg[0-9]+", case)
+            or getattr(args, "calibration_plan", None) is None
+            or getattr(args, "calibration_plan_sha256", None) is None
+            or getattr(args, "frozen_rival_attestation", None) is None
+            or getattr(args, "frozen_rival_attestation_sha256", None) is None
+            or getattr(args, "portable_postbuild_receipt", None) is not None
+            or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
+        raise ValueError("canonical calibration roster requires one explicit P1 frozen original rival arm")
+    path = Path(args.data) / "cohort.json"
+    pin = PINS["cohort.json"]
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("canonical calibration cohort missing or symlink")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError("canonical calibration cohort digest differs")
+    cohort = json.loads(raw)
+    doc = {"schema": "ivanka.p1.bounded-pilot-cases.v1",
+           "synthetic_cohort": {"case_ids": [row["id"] for row in cohort["cases"]],
+                                "cohort_sha256": pin},
+           "residual_cases": [], "control_cases": []}
+    p1_synthetic_cohort.full_cases(doc)
+    return doc, hashlib.sha256(json.dumps(
+        doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def load_image_manifest():
     return load_pinned_json(IMAGE_MANIFEST, PINS_V2["image_manifest"],
                             label="image")
@@ -318,12 +356,18 @@ GUARD_ACQUISITION_FRONTIER_AMENDMENT = "b21ea39773c441f5b712d95e62b477ee3ab0838b
 # Clean COPY discovery/release proof is independently bound to its exact
 # source amendment; historical releases and live readiness remain separate.
 GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
+# Proven-absent and PID-reuse lease reconciliation is bound to the exact
+# reviewed stack tip (the guard source change is in its parent); admission
+# still fails closed while any lease blocks and no deployment is claimed.
+GUARD_LEASE_RECONCILE_AMENDMENT = "abf198c257384622e34392c1046620fda9e321a2"
 REVIEWED_GUARD_DIGESTS = {
-    "journal_append": ("fail_closed_guard/journal_append.py", "2cff337eb7b3a06dd0514690b3954ee3bfd1194b8fda9f03590765c7ed020b81"),
-    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "0a3df61e946f2b5172c073417ad85566baea4b8fd41ee0480c8934f9a3ff076e"),
-    "lease": ("fail_closed_guard/lease.py", "665b521a71cd6ddf5588c5af7c018cf92ed3848f9612e4a4e6858ec3be401cf7"),
+    "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "b509cd819853f7b8d531ed67c141ed8bb6990de0dd2c4f6f28f452837cb35ff0"),
+    "lease": ("fail_closed_guard/lease.py", "63651ccdc2b868c3282ad444339cbffd7ea287e26ec88fdaa71614ac66d4a28b"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "48b454f5de8f6647c8b5c2bf100c6b2c821520ac3a16977bbf25da53657f6070"),
+                     "139558b2cffad3190a6b3cc6a3cf73f02010df1d10d747a68cb7d585799f6863"),
+    "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
+                            "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
     "build": ("fail_closed_guard/build.py",
                      "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "errors": ("fail_closed_guard/errors.py",
@@ -335,13 +379,13 @@ REVIEWED_GUARD_DIGESTS = {
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
-              "9b8dbe77de5a50959dcce8b19a56f64e18b5a3c79588553cfc2fc14cc110494d"),
+              "b65085574c5ec8dc428f4334eac82d041463c6a1be67ea54ff2aad9b722b724d"),
     "pilot_resnapshot": ("fail_closed_guard/pilot_resnapshot.py",
                          "057b05d870ba3905def4a2f86ebe07c7e2b6c257bf219b8bfca46a46cc273097"),
     "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
                           "bf6547a2ea73cfe72f981f0fe324b1968b0085607337c1de6c21efd899b759ea"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
-                "59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63"),
+                "fb0da08d53a93b288c890e24bf4924d75a60e3902478ddfb49d6707fe7dbefb5"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
@@ -386,6 +430,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             "bounded_rss_reread_amendment": GUARD_BOUNDED_RSS_REREAD_AMENDMENT,
             "acquisition_frontier_amendment": GUARD_ACQUISITION_FRONTIER_AMENDMENT,
             "copy_release_amendment": GUARD_COPY_RELEASE_AMENDMENT,
+            "lease_reconcile_amendment": GUARD_LEASE_RECONCILE_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}
 
@@ -1655,7 +1700,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
             store_conf=None, disk_usage_fn=None, wall=None,
             postbuild_receipt_sha256=None, copy_overlay_root=None):
     """Read-only gate evaluation and durable prepared manifest, no spawn."""
-    cases_manifest, cases_sha = load_case_manifest()
+    cases_manifest, cases_sha = request_case_manifest(args)
     image_doc, image_sha = load_image_manifest()
     selected = explicit_cases(cases_manifest)
     calibration = None
@@ -1943,6 +1988,10 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         raise ValueError("execution must use the shared PX lock and lease root")
     if manifest["paths"]["stop"] != DEFAULT_STOP:
         raise ValueError("pilot must use its own owner-bound STOP")
+    cases_doc, cases_sha = request_case_manifest(args)
+    if (getattr(args, "canonical_calibration_roster", False)
+            and cases_sha != manifest["cases_manifest_sha256"]):
+        raise ValueError("canonical calibration roster changed after preparation")
     summary["slot"] = slot["slot"]
     claim_slot(out, args.slot, owner=manifest["owner"],
                cases_sha256=explicit_cases_sha, wall=wall,
@@ -1950,7 +1999,6 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
 
     case_hashes, _frozen, frozen_hash = load_case_hashes(args.data,
                                                           args.frozen_results)
-    cases_doc, _cases_sha = load_case_manifest()
     role_by_id = {}
     for cid in cases_doc["residual_cases"]:
         role_by_id[cid] = "residual"
@@ -2115,6 +2163,8 @@ def main(argv=None):
     parser.add_argument("--calibration-plan", type=Path, default=None)
     parser.add_argument("--calibration-plan-sha256", default=None)
     parser.add_argument("--calibration-rival", default=None)
+    parser.add_argument("--canonical-calibration-roster", action="store_true",
+                        help="one frozen original-rival P1 calibration using the pinned 464-case parent cohort")
     parser.add_argument("--frozen-rival-attestation", type=Path, default=None)
     parser.add_argument("--frozen-rival-attestation-sha256", default=None)
     parser.add_argument("--check", action="store_true",

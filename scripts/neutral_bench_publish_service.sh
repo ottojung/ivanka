@@ -263,6 +263,21 @@ while :; do
         set -- "$@" --automatic-read-metrics-registry-versions "$EXTENDED_UNCOVERED_REFRESH_DIR"
       fi
     fi
+    if [ -n "${EXACT_LIKELIHOOD_CACHE:-}" ]; then
+      set -- "$@" --exact-likelihood-cache "$EXACT_LIKELIHOOD_CACHE"
+    fi
+    if [ -n "${ABUNDANCE_LIKELIHOOD_CACHE:-}" ]; then
+      set -- "$@" --abundance-likelihood-cache "$ABUNDANCE_LIKELIHOOD_CACHE"
+    fi
+    if [ -n "${KMER_SUPPORT_CACHE:-}" ]; then
+      set -- "$@" --kmer-support-cache "$KMER_SUPPORT_CACHE"
+    fi
+    if [ -n "${CONTINUITY_SUPPORT_CACHE:-}" ]; then
+      set -- "$@" --continuity-support-cache "$CONTINUITY_SUPPORT_CACHE"
+    fi
+    if [ -n "${PAIRED_CONSISTENCY_CACHE:-}" ]; then
+      set -- "$@" --paired-consistency-cache "$PAIRED_CONSISTENCY_CACHE"
+    fi
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
       benchmarks.assembler_bench.current_publish "$@" \
       --site "$PUBLISH_SITE" \

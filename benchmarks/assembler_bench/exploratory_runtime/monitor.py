@@ -63,6 +63,45 @@ def _disk(config, margin, measure, retries=2):
     return None
 
 
+def _cgroup_limit_evidence(proc_handle):
+    """Exact live memory source for one measured pilot attempt, or None.
+
+    The dedicated per-attempt cgroup charges a shared page once, unlike the
+    host process-tree RSS sum. Only a cgroup with a programmed kernel ceiling
+    participates; an unprofiled legacy pilot keeps the existing sampler.
+    """
+    attempt = getattr(proc_handle, "_ivanka_kernel_attempt", None)
+    group = getattr(attempt, "group", None)
+    if group is None:
+        return None
+    try:
+        ceiling = (group / "memory.max").read_text().strip()
+    except OSError:
+        return None
+    if not ceiling.isdecimal():
+        return None
+    ceiling_bytes = int(ceiling)
+
+    def evidence():
+        from benchmarks.kernel_accounting import usage
+        reading = usage.memory(group)
+        if (reading["memory_peak_bytes"] is None
+                or reading["max_events"] is None
+                or reading["oom_kill"] is None):
+            raise OSError("incomplete cgroup memory evidence")
+        return {"source": "cgroup_v2",
+                "memory_peak_bytes": reading["memory_peak_bytes"],
+                "memory_current_bytes": reading["memory_current_bytes"],
+                "memory_max_bytes": ceiling_bytes,
+                "max_events": reading["max_events"],
+                "oom_kill": reading["oom_kill"],
+                # The high-water mark cannot exceed memory.max; reaching it,
+                # or the kernel's own max/OOM counters, is a genuine limit.
+                "reached": bool(reading["max_events"] or reading["oom_kill"]
+                                or reading["memory_peak_bytes"] >= ceiling_bytes)}
+    return evidence
+
+
 def _bind_started(proc_handle, cidfile, env, *, start, wall_seconds, interval,
                   clock, sleep, disk, snapshot):
     """Bind the issued CID inside the arm's total wall budget.
@@ -147,7 +186,8 @@ def watch_pilot(proc_handle, config, *, cidfile, env, interval=0.5,
         running=(lambda: proc_handle.poll() is None), snapshot=take,
         measure=disk, stop=terminate, clock=clock, sleep=sleep, interval=interval,
         attestation=BOUND_ATTESTATION, start=start, heartbeat=heartbeat,
-        attest_exit=attest_natural)
+        attest_exit=attest_natural,
+        limit_evidence=_cgroup_limit_evidence(proc_handle))
 
 
 def watch_build(proc_handle, config, *, interval=0.5, margin=1024**3,

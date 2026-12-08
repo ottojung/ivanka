@@ -28,6 +28,7 @@ ALIAS = re.compile(r"(?:R[0-9]{3}|H[0-9]{3})(?:-[0-9a-f]{16})?\Z")
 DESCRIBE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,119}\Z")
 SCHEMA = "ivanka.assembler-bench.image-version.v1"
 REQUEST = "ivanka.assembler-bench.version-source.v1"
+CALIBRATION = "ivanka.assembler-bench.frozen-calibration-source.v1"
 
 
 def require(ok, reason):
@@ -141,10 +142,11 @@ def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=Non
     doc=json.loads(raw)
     schemas={"selected":"ivanka.p1.selected-readback.v1",
              "overlay":"ivanka.p1.development-campaign.v1",
-             "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1"}
+             "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1",
+             "frozen-calibration":CALIBRATION}
     require(kind in schemas and doc.get("schema")==schemas[kind],"unsupported version source")
-    require(type(preferred) is bool and (kind!="overlay" or not preferred),
-            "development overlay cannot be automatic default")
+    require(type(preferred) is bool and (kind not in ("overlay","frozen-calibration") or not preferred),
+            "experimental source cannot be automatic default")
     req={"schema":REQUEST,"kind":kind,"path":str(path),"sha256":pin,"preferred":preferred}
     if kind=="physical-pair":
         require(baseline is not None and HEX.fullmatch(baseline_sha256 or "")
@@ -315,6 +317,91 @@ def selected_versions(req, spec, *, mixture_registry=None):
                     raw_version_score(mixture_registry,v,item,folder,data,covered=covered,
                                       source_hashes=arm["source_hashes"])
     return list(groups.values())
+
+
+
+def register_frozen_calibration(root, plan, plan_sha, *, registry=DEFAULT):
+    """Archive an exact armed campaign source before any grant is issued."""
+    from benchmarks.expanded import calibration_readback as rb
+    from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
+    root=Path(root).resolve()
+    campaign_path=root/"campaign.json"
+    pin=digest(campaign_path.read_bytes())
+    campaign=pinned(campaign_path,pin)
+    tool=campaign.get("calibration_rival")
+    require(tool in ORIGINAL_RIVALS,"publication requires frozen original rival")
+    selected=rb.campaign_identity(campaign,tool=tool,
+        source=campaign["candidate_source_commit"],image=campaign["candidate_image"],
+        plan_sha=plan_sha,receipt_sha=campaign["receipt_sha256"])
+    plan=Path(plan).absolute()
+    _pinned_bytes(plan,plan_sha)
+    rb.execution.load_plan(plan,plan_sha,Path(DEFAULT_DATA),selected)
+    spec={"schema":CALIBRATION,"campaign_path":str(campaign_path),
+          "campaign_sha256":pin,"plan_path":str(plan),"plan_sha256":plan_sha}
+    path=root/"version-source.json"
+    run_storage.atomic_write(path,encode(spec))
+    return register("frozen-calibration",path,digest(path.read_bytes()),registry=registry)
+
+
+def frozen_calibration_versions(req, spec, *, mixture_registry=None):
+    """Replay guarded terminal observations, never publish prelaunch refusals."""
+    from benchmarks.expanded import calibration_readback as rb
+    from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA,input_fingerprint
+    require(set(spec)=={"schema","campaign_path","campaign_sha256","plan_path","plan_sha256"}
+            and spec["schema"]==CALIBRATION and not req["preferred"],
+            "invalid frozen calibration source")
+    campaign_path=Path(spec["campaign_path"])
+    require(campaign_path.name=="campaign.json","invalid calibration campaign path")
+    campaign=pinned(campaign_path,spec["campaign_sha256"])
+    tool=campaign["calibration_rival"]
+    require(tool in ORIGINAL_RIVALS,"publication requires frozen original rival")
+    source,image=campaign["candidate_source_commit"],campaign["candidate_image"]
+    plan_path=Path(spec["plan_path"])
+    plan_sha=spec["plan_sha256"]
+    _pinned_bytes(plan_path,plan_sha)
+    report=rb.collect(campaign_path.parent,campaign_sha=spec["campaign_sha256"],
+        plan_path=plan_path,plan_sha=plan_sha,parent_root=Path(DEFAULT_DATA),
+        tool=tool,source=source,image=image,receipt_sha=campaign["receipt_sha256"])
+    if not report["records"]:
+        return []
+    aliases=canonical()
+    v=version(tool,source,image)
+    for record in report["records"]:
+        require(record["tool"]==tool and record["source_commit"]==source
+                and record["image"]==image and record["plan_sha256"]==plan_sha,
+                "calibration readback identity differs")
+        cid=record["case"]
+        plan=rb.execution.load_plan(plan_path,plan_sha,Path(DEFAULT_DATA),[cid])
+        entry=plan["cases"][cid]
+        require(entry["parent_id"]==record["parent"]
+                and entry["candidate_sha256"]==record["candidate_sha256"],
+                "calibration candidate identity differs")
+        data=Path(plan["candidate_root"])
+        folder=Path(record["evidence_root"])
+        row=pinned(folder/"case.json",record["case_sha256"])
+        pinned(folder/"terminal_evidence.json",record["terminal_sha256"])
+        arm=rb.historical.verify_row(folder.parent,row,source,image,data,entry["candidate_sha256"])
+        require(record["status"]==("verified" if arm["status"]=="success" else "failed"),
+                "calibration terminal outcome differs")
+        alias,original,family=aliases[record["parent"]]
+        fingerprint=input_fingerprint(entry["candidate_sha256"])
+        require(fingerprint!=original,"calibration variant equals original input")
+        rescore=synthetic_rescore(arm,data/cid) if arm["status"]=="success" else None
+        item=case(alias,family,"synthetic",fingerprint,arm,digest(encode(arm)),
+                  variant=True,rescore=rescore)
+        v["cases"].append(item)
+        if mixture_registry is not None and arm["status"]=="success":
+            from .mixture_publication import version_score
+            from .raw_publication import version_score as raw_version_score
+            covered=arm["final_dominant"]["conseq_csv_sha256"]
+            pins=mixture_table_pins(folder,covered,source_hashes=arm["source_hashes"])
+            version_score(mixture_registry,v,item,folder,data/cid,rescore,
+                          covered_pin=covered,table_pins=pins)
+            raw_version_score(mixture_registry,v,item,folder,data/cid,covered=covered,
+                              source_hashes=arm["source_hashes"])
+    return [v]
 
 
 def physical_pair_versions(req, doc):
@@ -504,9 +591,9 @@ def _collect(registry, *, request=None):
             require(req["schema"]==REQUEST,"unknown version request")
             doc=_request_document(registry,req)
             adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
-                     "overlay":overlay_versions}[req["kind"]]
+                     "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions}[req["kind"]]
             values=(adapter(req,doc,mixture_registry=registry)
-                    if req["kind"] in ("selected","overlay") else adapter(req,doc))
+                    if req["kind"] in ("selected","overlay","frozen-calibration") else adapter(req,doc))
             validate(values)
             target=ready/path.name
             prior=json.loads(target.read_bytes()) if target.exists() else []

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 pub(crate) fn record_extension_support(
-    suffixes: &[Vec<u8>],
+    suffixes: &[impl AsRef<[u8]>],
     ids: &[u32],
     extension: &[u8],
     support: &mut HashSet<u32>,
@@ -10,6 +10,7 @@ pub(crate) fn record_extension_support(
         return;
     }
     for (suffix, &id) in suffixes.iter().zip(ids.iter()) {
+        let suffix = suffix.as_ref();
         if !suffix.is_empty()
             && suffix.iter().zip(extension).all(|(a, b)| a == b)
             && suffix[0] == extension[0]

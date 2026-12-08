@@ -8,10 +8,12 @@ PX_REGISTRY="${PX_REGISTRY:-/workspace/ivanka-px-batch-runner-20261123/benchmark
 PX_CODE="${PX_CODE:-/workspace/ivanka-px-batch-runner-20261123}"
 LOCK="$PX_ROOT/.global-worker.lock"
 STOP="$PX_ROOT/STOP"
+CLAIM="$PX_ROOT/P1_BOUNDARY_CLAIM"
+. "${PX_SERVICE_LOG_LIB:-$(dirname "$0")/px_service_log.sh}"
 case "${PX_PARALLEL:-0}" in
     0) probe=-x; set -- ;;
     1) probe=-s; set -- --parallel ;;
-    *) echo "Invalid PX_PARALLEL setting" >&2; exit 1 ;;
+    *) px_log px_service_invalid_parallel_setting "PX_PARALLEL=$PX_PARALLEL"; exit 1 ;;
 esac
 exec 9>"$LOCK"
 while :; do
@@ -23,12 +25,13 @@ while :; do
         PYTHONPATH="$PX_CODE:$PX_CODE/benchmarks" python3 \
             -m fail_closed_guard.terminal consume --root "$PX_ROOT" \
             >/dev/null 2>&1 || true
-        echo "PX STOP present; waiting for worker handoff" >&2
+        px_log_state px_service_waiting_stop "stop=$STOP retry_seconds=2"
         sleep 2
         continue
     fi
-    if [ -e "$PX_ROOT/P1_BOUNDARY_CLAIM" ]; then
-        echo "PX maintenance claim present; waiting for worker handoff" >&2
+    if [ -e "$CLAIM" ]; then
+        px_log_state px_service_waiting_maintenance_claim \
+            "claim=$CLAIM mtime=$(px_mtime_utc "$CLAIM") age_seconds=$(px_age_seconds "$CLAIM") retry_seconds=2"
         sleep 2
         continue
     fi
@@ -38,14 +41,15 @@ while :; do
         if PYTHONPATH="$PX_CODE:$PX_CODE/benchmarks" python3 \
             -m assembler_bench.px_execution \
             --registry "$PX_REGISTRY" --root "$PX_ROOT" --check-ready --check-admission "$@"; then
+            px_log px_service_starting_supervisor "parallel=${PX_PARALLEL:-0}"
             PYTHONPATH="$PX_CODE:$PX_CODE/benchmarks" exec python3 \
                 -m assembler_bench.px_execution \
                 --registry "$PX_REGISTRY" --root "$PX_ROOT" \
                 --supervise --armed "$@"
         fi
-        echo "PX images, handoffs, or admission not ready; retrying in 5s" >&2
+        px_log_state px_service_admission_not_ready "retry_seconds=5"
     else
-        echo "PX maintenance barrier held; retrying in 5s" >&2
+        px_log_state px_service_maintenance_barrier_held "retry_seconds=5"
     fi
     sleep 5
 done

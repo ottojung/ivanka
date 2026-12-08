@@ -280,6 +280,121 @@ class ArchivedReadMetricTests(unittest.TestCase):
         self.registry().apply(new)
         current_publish.monotone(old,new)
 
+    def test_exact_likelihood_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import exact_likelihood as exact
+        from benchmarks import read_metrics_exact_factorized as evaluator
+        old=self.public()
+        self.registry().apply(old)
+        result=evaluator.evaluate([self.seq],self.pairs,Config(),cell_budget=exact.CELL_BUDGET,
+                                  compare_seeded=False)
+        proof=exact.make_proof(self.proof,"covered",result)
+        store=exact.Cache(self.root/"exact-cache")
+        store.put(self.proof,"covered",proof)
+        new=deepcopy(old)
+        exact.apply(new,store)
+        current_publish.monotone(old,new)
+        current_publish.monotone(new,deepcopy(new))
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(new,old)
+        tampered=deepcopy(new)
+        row=tampered["runs"][0]["samples"][0]
+        row["diagnostics"]["ivanka"]["covered_exact_mean_pair_nll"]+=1
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(new,tampered)
+
+    def test_fitted_likelihood_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import abundance_likelihood as mle
+        old=self.public()
+        self.registry().apply(old)
+        p=mle.evaluate(self.proof,"covered",[self.seq],self.pairs)
+        store=mle.Cache(self.root/"fitted-cache")
+        store.put(self.proof,"covered",p)
+        new=deepcopy(old)
+        mle.apply(new,store)
+        current_publish.monotone(old,new)
+        current_publish.monotone(new,deepcopy(new))
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(new,old)
+        for key in ("covered_"+mle.FIT,"covered_"+mle.HELD):
+            bad=deepcopy(new)
+            bad["runs"][0]["samples"][0]["diagnostics"]["ivanka"][key]+=1
+            with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+                current_publish.monotone(new,bad)
+
+    def test_fitted_crossfit_completion_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import abundance_likelihood as mle
+        old=self.public()
+        self.registry().apply(old)
+        fresh=mle.evaluate(self.proof,"covered",[self.seq],self.pairs)
+        prior={**fresh,"implementation":mle.PRE_CANCELLATION_SCIENCE,
+               "held_out_nll":None,"fold_gaps_total_nats":[None]*min(mle.FOLDS,len(self.pairs))}
+        store=mle.Cache(self.root/"crossfit-cache")
+        store.put(self.proof,"covered",prior)
+        mle.apply(old,store)
+        completion=mle.complete_crossfit(prior,fresh,self.proof,"covered")
+        store.put(self.proof,"covered",completion)
+        new=deepcopy(old)
+        mle.apply(new,store)
+        current_publish.monotone(old,new)
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(new,old)
+        bad=deepcopy(new)
+        bad["runs"][0]["samples"][0][mle.KEY]["ivanka"]["covered"]["prior_incomplete"]["fit_gap_total_nats"]+=1
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(old,bad)
+
+    def test_uncertified_fit_completion_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import abundance_likelihood as mle
+        old=self.public()
+        self.registry().apply(old)
+        fresh=mle.evaluate(self.proof,"covered",[self.seq],self.pairs)
+        prior={**fresh,"implementation":mle.PRE_CANCELLATION_SCIENCE,
+               "status":"uncertified","fit_nll":None,"fit_gap_total_nats":1e-5,
+               "held_out_nll":None,"fold_gaps_total_nats":[]}
+        store=mle.Cache(self.root/"fit-completion-cache")
+        store.put(self.proof,"covered",prior)
+        mle.apply(old,store)
+        completion=mle.complete_fit(prior,fresh,self.proof,"covered")
+        store.put(self.proof,"covered",completion)
+        new=deepcopy(old)
+        mle.apply(new,store)
+        current_publish.monotone(old,new)
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(new,old)
+        bad=deepcopy(new)
+        bad["runs"][0]["samples"][0][mle.KEY]["ivanka"]["covered"]["prior_incomplete"]["fit_gap_total_nats"]+=1
+        with self.assertRaisesRegex(ValueError,"abundance likelihood"):
+            current_publish.monotone(old,bad)
+
+    def test_exact_budget_retry_is_monotone_only_from_matching_refusal(self):
+        from benchmarks.assembler_bench import exact_likelihood as exact
+        from benchmarks import read_metrics_exact_factorized as evaluator
+        old=self.public()
+        self.registry().apply(old)
+        result={"schema":evaluator.SCHEMA,"config":pub.asdict(Config()),
+                "cell_budget":exact.CELL_BUDGET,"seeded_status":"not_requested",
+                "qualification_claim":False,"charged_cells":exact.CELL_BUDGET+1,
+                "pairs":len(self.pairs),"exact_status":"budget_exceeded",
+                "exact_mean_pair_nll":None}
+        prior=exact.make_proof(self.proof,"covered",result)
+        store=exact.Cache(self.root/"retry-cache")
+        store.put(self.proof,"covered",prior)
+        exact.apply(old,store)
+        retry=exact.make_proof(self.proof,"covered",
+            {**result,"cell_budget":exact.RETRY_CELL_BUDGET,
+             "charged_cells":exact.CELL_BUDGET+2,"exact_status":"measured",
+             "exact_mean_pair_nll":0.0},prior_refusal=prior)
+        store.put(self.proof,"covered",retry)
+        new=deepcopy(old)
+        exact.apply(new,store)
+        current_publish.monotone(old,new)
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(new,old)
+        bad=deepcopy(new)
+        bad["runs"][0]["samples"][0][exact.KEY]["ivanka"]["covered"]["prior_refusal"]["charged_cells"]+=1
+        with self.assertRaisesRegex(ValueError,"exact likelihood"):
+            current_publish.monotone(old,bad)
+
     def test_empty_pinned_stage_not_missing(self):
         self.uncovered.write_text("seed,region,q-cutoff,consensus-percent-cutoff,seed-offset,sequence\n")
         stages=core.stage_result(self.pairs,Config(),self.covered,self.pin,

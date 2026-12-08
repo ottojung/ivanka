@@ -4,7 +4,8 @@ Selection is still unadopted. Verify the exact chosen witness against its
 pinned historical report, actual terminal files and actual covered consensus.
 Missing evidence is reported explicitly; never substitute another attempt or
 alter the selection. The report also inventories existing rival evidence for
-operators considering scratch reclamation.
+operators considering scratch reclamation. An explicit partial-selection mode
+replays the available chosen witnesses without asserting cohort completeness.
 """
 import argparse
 import json
@@ -19,6 +20,7 @@ from . import p1_full464_controller as controller
 from scripts import p1_selected_queue as queue
 
 SCHEMA="ivanka.p1.selected-evidence-audit.v1"
+PARTIAL_SCHEMA="ivanka.p1.selected-evidence-partial-audit.v1"
 
 
 def require(ok,reason):
@@ -63,32 +65,87 @@ def verify_witness(chosen,witness,records,*,verify=selected.verify_existing,
             "source":contract["source"],"image":contract["image"],**proof}
 
 
+def verify_overlay_witness(chosen, witness):
+    """Selection reconstruction already replayed the exact overlay evidence.
+
+    Match the independently verified admission input to the execution inventory;
+    never send an overlay to the ordinary OCI receipt verifier.
+    """
+    require(witness["formal_comparison_eligible"] is False
+            and witness["tool"] == "ivanka"
+            and witness["case"] == chosen["case"]
+            and witness["plan_sha256"] == chosen["plan_sha256"]
+            and witness["calibration_plan_path"] == chosen["plan_path"]
+            and witness["input_sha256"] == chosen["input_sha256"]
+            and witness["sha256"] == chosen["candidate_sha256"]
+            and witness["candidate_manifest_sha256"] == chosen["candidate_manifest_sha256"],
+            "selected overlay witness does not bind exact input")
+    score = admission.assess(Path(witness["evidence_root"]),
+        Path(chosen["candidate_root"])/chosen["case"]/"hidden-truth/haplotypes.fasta",
+        expected_output=witness["output_sha256"],
+        expected_truth=chosen["candidate_sha256"]["hidden-truth/haplotypes.fasta"])
+    require(score["pass"] is True and score["truths"] == witness["truths"],
+            "selected overlay admission alignment differs")
+    return {"status":"verified","witness_kind":"development_overlay","tool":"ivanka",
+            "case":chosen["case"],"formal_comparison_eligible":False,
+            "overlay":witness["overlay"],"terminal_sha256":witness["terminal_sha256"]}
+
+
 def audit(selection_path,selection_pin,inventory_path,inventory_pin,original_path,
-          *,parent=Path(controller.DEFAULT_DATA)):
+          *,parent=Path(controller.DEFAULT_DATA),allow_incomplete=False):
     doc=selected.selection(selection_path,selection_pin,parent,original_path)
     inv=queue.pinned(inventory_path,inventory_pin)
     require(inv["schema"]==selected.SCHEMA and inv["selection_sha256"]==selection_pin
-            and inv["all_witnessed"] is True and inv["cohort_adopted"] is False,
+            and inv["parent_cohort_sha256"]==doc["parent_cohort_sha256"]
+            and inv["all_witnessed"] is doc["all_witnessed"]
+            and (inv["all_witnessed"] is True or allow_incomplete is True)
+            and inv["cohort_adopted"] is False
+            and inv["qualification_claim"] is False,
             "selected execution inventory differs")
     originals={r["parent"] for r in doc["rows"] if r["status"]=="original_witness"}
     replacements={r["parent"]:r["replacement"] for r in doc["rows"]
                   if r["status"]=="replacement_witness"}
+    outstanding={r["parent"] for r in doc["rows"] if r["status"]=="outstanding"}
     choices={r["parent"]:r for r in inv["replacement_candidate_cases"]}
-    require(originals==set(inv["original_candidate_cases"])
+    require(len(doc["rows"])==len(originals)+len(replacements)+len(outstanding)
+            and not (originals & set(replacements) or originals & outstanding
+                     or set(replacements) & outstanding)
+            and doc["all_witnessed"] is (not outstanding)
+            and len(inv["original_candidate_cases"])==len(originals)
+            and len(inv["unresolved_parents"])==len(outstanding)
+            and outstanding==set(inv["unresolved_parents"])
+            and originals==set(inv["original_candidate_cases"])
             and set(replacements)==set(choices)
             and len(choices)==len(inv["replacement_candidate_cases"]),
             "selected input roster differs")
+    # Overlay selection verification replays the evidence from its own pinned
+    # plans. Rebind the separately supplied execution inventory to those plans
+    # too: matching hash labels alone do not authenticate candidate_root.
+    from . import p1_overlay_admission_selection as overlay
+    if doc.get("schema") == overlay.SCHEMA:
+        paths = {}
+        for choice in choices.values():
+            pin, path = choice["plan_sha256"], choice["plan_path"]
+            require(pin not in paths or paths[pin] == path,
+                    "conflicting selected execution plan paths")
+            paths[pin] = path
+        verified = selected.verified_inputs(doc["rows"], paths, parent)
+        require(choices == {k: {"parent": k, **v} for k,v in verified.items()},
+                "selected execution input differs from pinned plan")
     reports=[]
     for path,pin in doc["calibration_readback_sha256"].items():
         reports.extend(inventory.read_pinned(path,pin)["records"])
     witness_rows={}
     for parent_id,witness in sorted(replacements.items()):
+        is_overlay = witness.get("witness_kind") == "development_overlay"
         try:
-            result=verify_witness(choices[parent_id],witness,reports)
+            result = (verify_overlay_witness(choices[parent_id],witness) if is_overlay
+                      else verify_witness(choices[parent_id],witness,reports))
         except (ValueError,OSError,KeyError,TypeError) as exc:
             result={"status":"unverified","reason":type(exc).__name__+": "+str(exc)[:250]}
         witness_rows[parent_id]={"expected_evidence_root":witness["evidence_root"],
-            "expected_case_sha256":witness["case_sha256"],
+            **({"expected_overlay_diagnostic_sha256":witness["overlay"]["diagnostic_sha256"]}
+               if is_overlay else {"expected_case_sha256":witness["case_sha256"]}),
             "expected_terminal_sha256":witness["terminal_sha256"],**result}
     rival_rows=[]
     contracts=selected.comparator_contracts()
@@ -103,7 +160,13 @@ def audit(selection_path,selection_pin,inventory_path,inventory_pin,original_pat
              "expected_evidence_root":entry["evidence_root"],
              "expected_case_sha256":entry["case_sha256"],
              "expected_terminal_sha256":entry["terminal_sha256"],**row})
-    return {"schema":SCHEMA,"qualification_claim":False,"cohort_adopted":False,
+    # Keep the established full-audit schema/fields unchanged unless the
+    # caller explicitly requests a partial replay.
+    completeness = {"all_witnessed":doc["all_witnessed"],
+                    "outstanding_parents":sorted(outstanding)} if allow_incomplete else {}
+    return {"schema":PARTIAL_SCHEMA if allow_incomplete else SCHEMA,
+            "qualification_claim":False,"cohort_adopted":False,
+            **completeness,
             "selection_sha256":selection_pin,"inventory_sha256":inventory_pin,
             "original_registry_sha256":doc["original_admission_sha256"],
             "calibration_readback_sha256":doc["calibration_readback_sha256"],
@@ -122,14 +185,20 @@ def main():
     p.add_argument("--inventory-sha256",required=True)
     p.add_argument("--original-registry",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--allow-incomplete-selection",action="store_true",
+                   help="Replay chosen evidence in a partial selection; exit 2 if only completeness is missing")
     a=p.parse_args()
-    report=audit(a.selection,a.selection_sha256,a.inventory,a.inventory_sha256,a.original_registry)
+    report=audit(a.selection,a.selection_sha256,a.inventory,a.inventory_sha256,a.original_registry,
+                 allow_incomplete=a.allow_incomplete_selection)
     with a.out.open("x") as f:
         json.dump(report,f,sort_keys=True,indent=2); f.write("\n")
     print("SELECTED_EVIDENCE_AUDIT",report["replacement_witness_counts"],
           report["existing_rival_counts"],flush=True)
-    return int(any(r["status"]!="verified" for r in report["replacement_witnesses"].values())
+    invalid = (any(r["status"]!="verified" for r in report["replacement_witnesses"].values())
                or any(r["status"]!="verified_terminal" for r in report["existing_rivals"]))
+    if invalid:
+        return 1
+    return 2 if report.get("all_witnessed") is False else 0
 
 
 if __name__=="__main__":

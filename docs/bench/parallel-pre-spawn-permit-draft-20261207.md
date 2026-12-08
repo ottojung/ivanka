@@ -1,7 +1,7 @@
 # Draft: prospective exact pre-spawn recovery
 
 **Not approved for deployment.** This candidate does not resolve the legacy
-IDBA-UD unbound lease and must not be used against live guard state. The
+unbound lease and must not be used against live guard state. The
 historical absence of a CID is not evidence of absence of spawn authority.
 
 A new opted-in parallel claim binds a private permit namespace inode and
@@ -93,3 +93,12 @@ exits and recovery remains blocked until that descendant exits; a descendant
 that executes a new program closes the descriptor through `O_CLOEXEC`.
 Both use temporary claim files, bounded waits and no live worker or Podman.
 These tests do not establish watchdog service cutover or legacy recovery.
+
+## Merge-forward: controller PID reuse
+
+Mainline PR #1070 distinguishes a reused PID number with a complete,
+different kernel identity from the original controller. Pre-spawn recovery
+now uses that same conservative absence predicate. Incomplete structural
+identity, a live original identity, another PID with the original fingerprint
+and an unconfirmed absence still refuse. Tests cover all these cases. This
+does not authorize any legacy unbound recovery or alter deployment pins.

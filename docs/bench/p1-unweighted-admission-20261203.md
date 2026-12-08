@@ -83,3 +83,53 @@ pins. Independent readback rebinds the archived attestation and checks the
 entire prepared image contract before re-evaluating the retained output.
 Selection preserves the PX identity alongside its qualifying truth evidence.
 Neither original-seven qualification nor ordinary PX publication changes.
+
+### Durable canonical frozen-rival calibration entrypoint
+
+The temporary full-roster comparator wrappers are no longer required for a
+new original-rival P1 calibration request. Use
+`scripts/p1_frozen_calibration_runner.py` from an exact clean, independently
+reviewed signed repository checkout as the SHA-pinned runner passed to
+`scripts/core_parallel_campaign.py`. It selects the canonical calibration
+roster from the existing pinned `cohort.json` bytes. The 464 parent IDs,
+cohort digest and derived manifest digest are independent of scores and
+replacement proposals. The historical pilot manifest and its pin remain
+unchanged.
+
+This narrow entrypoint requires a single explicit calibrated case, P1
+parallel priority, one of the six frozen original rivals (not Ivanka or
+remap), the exact calibration plan and frozen comparator attestation.
+Candidate post-build receipts are forbidden. The bounded runner checks
+the final parsed arguments, not the first occurrence of a command-line
+flag, and rebinds the roster before consuming the operator slot. Existing
+guard/source pins, original frozen inputs, image labels, resource pool,
+watchdog, slot consumption, retention and independent readback all still
+apply. The entrypoint issues no grant by itself.
+
+Example check-only invocation (the source/image and plan must be the
+actual reviewed request; the output must be fresh):
+
+    PYTHONPATH=.:benchmarks python3 scripts/core_parallel_campaign.py \
+      --runner "$PWD/scripts/p1_frozen_calibration_runner.py" \
+      --runner-sha256 "$(sha256sum scripts/p1_frozen_calibration_runner.py | cut -d' ' -f1)" \
+      --image "$FROZEN_IMAGE" --commit "$FROZEN_SOURCE" \
+      --receipt "$FROZEN_ATTESTATION" --receipt-sha256 "$ATTESTATION_PIN" \
+      --calibration-plan "$PLAN" --calibration-plan-sha256 "$PLAN_PIN" \
+      --calibration-rival haploflow --cases "$ONE_CASE" \
+      --priority 1 --slots 1 --owner "$UNIQUE_OWNER" --out "$CHECK_ROOT"
+
+Without `--armed`, only the check and prepared manifest are written. A
+successful check is not a capacity reservation or authorization. Before
+an armed execution, independently review the exact runner source and
+the target, confirm the case/rival has no prior ambiguous issued arm,
+and use the existing operator-approved parallel launcher with its fresh
+exact grant and evidence root. Never substitute this entrypoint for a
+lost historical runner when authenticating an old receipt; that receipt's
+original hash remains binding.
+
+December 8 UTC check-only conformance: the pinned canonical roster
+digest is `6a6ee474ea8f09ac37c53e0944031ec4f009c1f4c30edc825dd0d8576da33cc3`,
+matching the earlier isolated comparator wrapper. An explicit never-issued
+Haploflow calibration request (hcv_hiv_30pct-s001-bg180) produced a
+prepared manifest with no spawn, no operator grant and no qualification
+claim. This is preparation evidence, not a witnessed reconstruction.

@@ -212,6 +212,45 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(launched, ["a","b"])
         self.assertEqual(rows[-1]["status"], "not_launched_after_infrastructure_error")
 
+    def test_exact_watchdog_preflight_refusal_stops_new_submissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "controller.log"
+            prefix = "runner.py: error: gate failed closed: live watchdog readiness failed: "
+            for reason in campaign.WATCHDOG_PREFLIGHT_REASONS:
+                log.write_text(prefix + reason + "\n")
+                self.assertEqual(campaign.preflight_hint(log), reason)
+                self.assertIsNone(campaign.global_preflight_refusal(log))
+            for content in (prefix + "unknown\n", prefix + "watchdog_failed extra\n",
+                            prefix + "watchdog_failed\nmissing read file\n"):
+                log.write_text(content)
+                self.assertIsNone(campaign.preflight_hint(log))
+        launched = []
+        def worker(case):
+            launched.append(case)
+            return {"case": case, "status": "preflight_refused", "returncode": 2,
+                    "preflight_reason": "watchdog_failed"}
+        rows = list(campaign.run_many(["a", "b"], 1, worker))
+        self.assertEqual(launched, ["a"])
+        self.assertEqual(rows[0]["status"], "preflight_refused")
+        self.assertEqual(rows[1]["status"], "not_launched_after_infrastructure_error")
+
+    def test_watchdog_preflight_refusal_preserves_dispatched_peer(self):
+        barrier = threading.Barrier(2, timeout=3)
+        released = threading.Event()
+        def worker(case):
+            barrier.wait()
+            if case == "a":
+                return {"case": case, "status": "preflight_refused", "returncode": 2,
+                        "preflight_reason": "watchdog_unavailable"}
+            if not released.wait(3):
+                raise RuntimeError("peer was not allowed to complete")
+            return {"case": case, "status": "controller_terminal", "returncode": 0}
+        rows = campaign.run_many(["a", "b", "c"], 2, worker)
+        self.assertEqual(next(rows)["status"], "preflight_refused")
+        released.set()
+        self.assertEqual([row["status"] for row in rows],
+                         ["controller_terminal", "not_launched_after_infrastructure_error"])
+
     def test_global_preflight_refusal_does_not_cancel_peer(self):
         barrier = threading.Barrier(2, timeout=3)
         released = threading.Event()
@@ -356,3 +395,44 @@ class CampaignTests(unittest.TestCase):
             root=Path(tmp)
             (root/"P1_BOUNDARY_CLAIM").write_text("hold")
             self.assertFalse(campaign.capacity_hint(root))
+
+    def test_controller_summary_write_failure_is_observational_only(self):
+        import contextlib
+        import errno
+        import io
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            rows=[{"case":"a","status":"controller_unsealed","returncode":1}]
+            for number in (errno.ENOSPC,errno.EDQUOT,errno.EIO):
+                err=io.StringIO()
+                with patch.object(campaign.resource_pool,"_create",
+                                  side_effect=OSError(number,"failure")) as create, \
+                        contextlib.redirect_stderr(err):
+                    self.assertEqual(campaign.finalize_controller_summary(root,rows),1)
+                create.assert_called_once_with(root/"controller-summary.json",{"controllers":rows})
+                prefix,raw=err.getvalue().split(" ",1)
+                self.assertEqual(prefix,"CONTROLLER_SUMMARY_WRITE_FAILED")
+                self.assertEqual(json.loads(raw),{"error_type":"OSError","errno":number,
+                    "observed_controller_rows":1,"qualification_claim":False})
+                self.assertEqual(list(root.iterdir()),[])
+
+    def test_controller_summary_never_overwrites_existing_evidence(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            good=[{"case":"a","status":"controller_terminal","returncode":0}]
+            self.assertEqual(campaign.finalize_controller_summary(root,good),0)
+            path=root/"controller-summary.json"
+            before=path.read_bytes()
+            with contextlib.redirect_stderr(io.StringIO()) as log:
+                self.assertEqual(campaign.finalize_controller_summary(root,[]),1)
+            self.assertIn("CONTROLLER_SUMMARY_WRITE_FAILED",log.getvalue())
+            self.assertEqual(path.read_bytes(),before)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            bad=[{"case":"a","status":"controller_unsealed","returncode":1}]
+            self.assertEqual(campaign.finalize_controller_summary(root,bad),1)
+            self.assertEqual(json.loads((root/"controller-summary.json").read_bytes()),
+                             {"controllers":bad})

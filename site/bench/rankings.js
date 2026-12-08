@@ -16,7 +16,14 @@ const BenchRanks = (() => {
     (run?.raw_alignment_revision==="hybrid_raw_multitruth_final_v1"||
       run?.alignment_revision==="hybrid_raw_multitruth_final_v1");
   function metricKeys(catalog,run) {
-    return [...new Set([...(rawAvailable(run)?[rawKey]:[]),...Object.keys(catalog||{})])];
+    const keys=Object.keys(catalog||{});
+    // Prefer exact likelihood in the catalogue without aliasing historical
+    // seeded measurements, even when exact coverage is still partial.
+    const preferred=["uncovered_exact_mean_pair_nll","covered_exact_mean_pair_nll",
+      "uncovered_abundance_fitted_mean_pair_nll","covered_abundance_fitted_mean_pair_nll",
+      "uncovered_abundance_cross_fitted_mean_pair_nll","covered_abundance_cross_fitted_mean_pair_nll"]
+      .filter(key=>keys.includes(key));
+    return [...new Set([...(rawAvailable(run)?[rawKey]:[]),...preferred,...keys])];
   }
   function definition(key,catalog,run) {
     if(key===rawKey)return rawAvailable(run)?{

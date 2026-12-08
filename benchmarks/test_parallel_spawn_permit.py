@@ -288,12 +288,32 @@ class PermitRecoveryTests(unittest.TestCase):
         target.write_text(json.dumps(row))
         self.refuse()
 
-    def test_controller_present_or_reused_pid_refused(self):
+    def test_original_controller_present_refused(self):
         self.acquire()
-        self.table[101] = {"starttime": 999, "pid_ns": 300}
+        self.table[101] = dict(zip(("starttime", "pid_ns"), OWNER["fingerprint"]))
         self.refuse()
         self.table.clear()
         self.refuse(probe=lambda _pid: False)
+
+    def test_reused_pid_with_incomplete_identity_refused(self):
+        self.acquire()
+        self.table[101] = {"starttime": 999, "pid_ns": 300,
+                           "structural_unavailable": True}
+        self.refuse()
+        self.table[101] = {"starttime": 999}
+        self.refuse()
+
+    def test_unambiguous_reused_pid_reconciles(self):
+        self.acquire()
+        self.table[101] = {"starttime": 999, "pid_ns": 300}
+        archive = self.recover()
+        self.assertFalse(self.claim.exists())
+        current = lease.latest(lease.events(self.root))["target"]
+        self.assertEqual(current["state"], "reconciled")
+        self.assertIsNone(current["cid"])
+        self.assertEqual(current["proof"]["method"], "parallel_spawn_authority_absent")
+        self.assertFalse(json.loads((archive/"recovery.json").read_bytes())["scientific_attempt"])
+        self.inspect.assert_not_called()
 
     def test_other_pid_same_kernel_fingerprint_refuses(self):
         self.acquire()

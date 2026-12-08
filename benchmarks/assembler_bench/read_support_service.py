@@ -1,0 +1,174 @@
+"""One bounded backfill worker for all three independent v2 support families.
+
+The durable scheduler is not evidence. Every measurement is produced by the
+existing source-bound double-readback worker and retained in its own cache.
+"""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+import json
+from pathlib import Path
+import signal
+import tempfile
+import time
+
+from . import branch_data
+from . import continuity_support as continuity
+from . import continuity_support_worker as continuity_worker
+from . import exact_likelihood as exact
+from . import exact_likelihood_service as scheduler
+from . import kmer_support as kmer
+from . import kmer_support_worker as kmer_worker
+from . import paired_consistency as paired
+from . import paired_consistency_worker as paired_worker
+from . import read_metrics_cache as cache
+from . import read_metrics_core as core
+
+FAMILIES = {
+    "kmer": (kmer, kmer_worker),
+    "continuity": (continuity, continuity_worker),
+    "paired": (paired, paired_worker),
+}
+
+
+def token_for(name):
+    module, _ = FAMILIES[name]
+    return lambda job, stage: module.digest(module.stage_binding(job["base"], stage))
+
+
+def signed_groups(stores, *, cohort=None, aliases=(), tools=()):
+    with tempfile.TemporaryDirectory(prefix="read-support-snapshot-") as tmp:
+        branch = branch_data.Branch(tmp)
+        tip = branch.tip()
+        exact.require(tip is not None, "signed benchmark-data unavailable")
+        report = json.loads(branch_data.unpack(branch.read(tip))["runs.json"])
+        for module, _ in FAMILIES.values():
+            module.validate_report(report)
+        return tip, {
+            name: worker.jobs(report, stores[name], cohort=cohort,
+                              aliases=aliases, tools=tools)
+            for name, (_, worker) in FAMILIES.items()
+        }
+
+
+def choose(groups, stores, states, cursor, now):
+    names = tuple(FAMILIES)
+    for offset in range(len(names)):
+        index = (cursor + offset) % len(names)
+        name = names[index]
+        batch = scheduler.choose(groups[name], stores[name], states[name], now, 1,
+                                 token_for=token_for(name))
+        if batch:
+            return name, batch[0], (index + 1) % len(names)
+    return None
+
+
+def initialize(options, px_root, sibling, pin, versions, root):
+    for name, (_, worker) in FAMILIES.items():
+        worker.initialize(options, px_root, sibling, pin, versions, root / name)
+
+
+def process(name, group):
+    return FAMILIES[name][1].process(group)
+
+
+def run(options, px_root, sibling, pin, versions, root, *, limit=None,
+        cohort=None, aliases=(), tools=(), once=False, stopping=lambda: False):
+    exact.require(limit is None or type(limit) is int and limit >= 1,
+                  "invalid support service group limit")
+    root = Path(root).absolute()
+    for p in (*options.values(), px_root, sibling, versions):
+        if isinstance(p, Path) and p.is_dir():
+            exact.require(not root.resolve().is_relative_to(p.resolve())
+                          and not p.resolve().is_relative_to(root.resolve()),
+                          "support cache overlaps source root")
+    # Do not adopt an existing likelihood or unrelated cache as a support root.
+    root = cache.private_directory(root)
+    exact.require(all(p.name in {*FAMILIES, "scheduler"} for p in root.iterdir()),
+                  "unexpected support cache layout")
+    with exact.controller_lock(root):
+        stores = {}
+        states = {}
+        for name, (module, _) in FAMILIES.items():
+            module.verify_implementation()
+            stores[name] = module.Cache(root / name)
+            states[name] = scheduler.Scheduler(root / name / "scheduler")
+        rotation = scheduler.Scheduler(root / "scheduler")
+        completed = 0
+        refresh_at = 0.
+        idle = False
+        groups = {}
+        with ProcessPoolExecutor(max_workers=1, initializer=initialize,
+                                 initargs=(options, px_root, sibling, pin, versions, root)) as pool:
+            while not stopping():
+                if time.monotonic() >= refresh_at:
+                    tip, groups = signed_groups(stores, cohort=cohort, aliases=aliases, tools=tools)
+                    refresh_at = time.monotonic() + scheduler.REFRESH_SECONDS
+                    print("READ_SUPPORT_BACKFILL_SNAPSHOT", tip,
+                          json.dumps({n: len(g) for n, g in groups.items()}, sort_keys=True),
+                          flush=True)
+                    idle = False
+                now = time.time()
+                docs = {n: state.read(now) for n, state in states.items()}
+                turn = rotation.read(now)
+                exact.require(not turn["cooldown"] and turn["cursor"] < len(FAMILIES),
+                              "invalid support family rotation")
+                selected = choose(groups, stores, docs, turn["cursor"], now)
+                if not selected:
+                    if not idle:
+                        print("READ_SUPPORT_BACKFILL_IDLE", flush=True)
+                        idle = True
+                    if once:
+                        return
+                    time.sleep(min(10, max(0., refresh_at - time.monotonic())))
+                    continue
+                if stopping():
+                    return
+                idle = False
+                name, group, next_cursor = selected
+                for row in pool.submit(process, name, group).result():
+                    print(json.dumps({"family": name, **row}, sort_keys=True, allow_nan=False),
+                          flush=True)
+                scheduler.record_completion(group, stores[name], docs[name], time.time(),
+                                            token_for=token_for(name))
+                states[name].write(docs[name])
+                turn["cursor"] = next_cursor
+                rotation.write(turn)
+                completed += 1
+                if limit is not None and completed >= limit:
+                    return
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    core.arguments(parser)
+    parser.add_argument("--px-root", type=Path, required=True)
+    parser.add_argument("--sibling-registry", type=Path)
+    parser.add_argument("--sibling-sha256")
+    parser.add_argument("--registry-versions", type=Path)
+    parser.add_argument("--cache", type=Path, required=True)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--cohort", choices=("real", "synthetic"))
+    parser.add_argument("--alias", action="append", default=[])
+    parser.add_argument("--tool", action="append", default=[])
+    parser.add_argument("--once", action="store_true")
+    a = vars(parser.parse_args())
+    keys = ("px_root", "sibling_registry", "sibling_sha256", "registry_versions", "cache",
+            "limit", "cohort", "alias", "tool", "once")
+    root, sibling, pin, versions, dest, limit, cohort, aliases, tools, once = (
+        a.pop(k) for k in keys)
+    stopping = False
+
+    def stop(_sig, _frame):
+        nonlocal stopping
+        stopping = True
+
+    old = signal.signal(signal.SIGTERM, stop)
+    try:
+        run(a, root, sibling, pin, versions, dest, limit=limit, cohort=cohort,
+            aliases=aliases, tools=tools, once=once, stopping=lambda: stopping)
+    finally:
+        signal.signal(signal.SIGTERM, old)
+
+
+if __name__ == "__main__":
+    main()

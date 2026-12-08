@@ -72,6 +72,14 @@ for (const stage of ['covered','uncovered']) {
     assert.match(copy.get(stage+'_read_kmer_precision')[0],/90%/);
     assert.match(copy.get(stage+'_paired_read_consistency')[0],/opposite ends of the same DNA fragment/);
 }
+const ordered=ranks.metricKeys(catalog,run);
+for(const stage of ['covered','uncovered']){
+    const exact=stage+'_exact_mean_pair_nll',approx=stage+'_seeded_mean_pair_nll_upper_bound';
+    assert.ok(ordered.indexOf(exact)<ordered.indexOf(approx));
+    assert.match(copy.get(exact)[2],/every feasible fragment/);
+    assert.match(copy.get(exact)[0],/not just placements/);
+    assert.equal(ranks.definition(exact,catalog,run).direction,'lower');
+}
 assert.equal(ranks.definition('unknown',catalog,run),null);
 assert.equal(ranks.definition('native_read_kmer_recall',{native_read_kmer_recall:{label:"native"}},run),null);
 assert.equal(ranks.definition('minimum_unmapped_to_covered_fraction',catalog,run).competitive,false);

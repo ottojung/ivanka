@@ -8,6 +8,7 @@ distinct from zero. Reference-blind, bounded streaming memory.
 
 from dataclasses import asdict
 
+from benchmarks import read_metrics_continuity as continuity_support
 from benchmarks import read_metrics_kmer_support as kmer_support
 from benchmarks.read_metrics_oracle import Config, evaluate
 
@@ -27,7 +28,24 @@ SNAPSHOT_KEYS = (
 # public proof family, collector code identity and publication schema are
 # frozen, while v2 evidence has its own validated schema and proof family.
 # Names match the existing covered_/uncovered_ v2 catalogue and website keys.
-V2_SNAPSHOT_KEYS = ("molecule_kmer_recall", "molecule_kmer_precision")
+# Each family keeps its own evaluator and proof family; this registry only
+# assigns display keys, so adding a family never rewrites another family's
+# report or the frozen v1 surface.
+V2_FAMILIES = (
+    ("kmer", kmer_support, (
+        "molecule_kmer_recall",
+        "molecule_kmer_precision",
+    )),
+    ("continuity", continuity_support, (
+        "nonredundant_supported_nt",
+        "longest_supported_segment_nt",
+        "assembly_supported_fraction",
+        "read_word_covered_fraction",
+    )),
+)
+V2_FAMILY = {name: (module, keys) for name, module, keys in V2_FAMILIES}
+V2_SNAPSHOT_KEYS = tuple(key for _, _, keys in V2_FAMILIES for key in keys)
+V2_POLICY_SCHEMA = "read-metrics-v2-snapshot"
 
 
 def production_config():
@@ -99,78 +117,189 @@ def describe_production_likelihood_policy():
 def describe_v2_snapshot_policy():
     """Human-readable v2 snapshot extension; a diagnostic, never a gate.
 
-    Describes the promoted v2 values from the experimental
-    ``read-metrics-kmer-support-v2`` evaluator. It is additive to the frozen
-    v1 policy above; the two are never combined into a composite and neither
-    is a qualification input.
+    Describes the promoted v2 values from the experimental per-family
+    evaluators. It is additive to the frozen v1 policy above; families are
+    never combined into a composite and none is a qualification input.
     """
-    shared = {
-        "model": (
-            "exact set fraction, not a likelihood and not a fitted "
-            "heuristic; ambiguous windows are excluded from word sets and "
-            "counted separately"
-        ),
-        "evaluator": "benchmarks/read_metrics_kmer_support.py",
-        "min_pairs_note": (
-            "reliable means at least min_pairs distinct original molecules "
-            "(exact duplicate pairs collapse to one molecule)"
-        ),
+    molecule_note = (
+        "reliable means at least min_pairs distinct original molecules "
+        "(exact duplicate pairs collapse to one molecule)"
+    )
+    families = {
+        "kmer": {
+            "schema": kmer_support.SCHEMA,
+            "policy": kmer_support.POLICY,
+            "evaluator": "benchmarks/read_metrics_kmer_support.py",
+            "model": (
+                "exact set fraction, not a likelihood and not a fitted "
+                "heuristic; ambiguous windows are excluded from word sets "
+                "and counted separately"
+            ),
+            "min_pairs_note": molecule_note,
+            "metrics": {
+                "molecule_kmer_recall": {
+                    "unit": "fraction",
+                    "direction": "higher",
+                    "denominator": (
+                        "distinct reliable read k-mers, where reliable means "
+                        "at least min_pairs distinct original molecules "
+                        "(exact duplicate pairs collapse to one molecule)"
+                    ),
+                    "missing": (
+                        "unavailable with no sampled pairs or no reliable "
+                        "read k-mers; zero means no reliable read k-mer was "
+                        "recovered"
+                    ),
+                },
+                "molecule_kmer_precision": {
+                    "unit": "fraction",
+                    "direction": "higher",
+                    "denominator": "distinct canonical ACGT assembly k-mers",
+                    "missing": (
+                        "unavailable with no sampled pairs, no reliable read "
+                        "k-mers, or an empty assembly denominator; zero "
+                        "means no assembly k-mer was supported by a "
+                        "reliable read k-mer"
+                    ),
+                },
+            },
+        },
+        "continuity": {
+            "schema": continuity_support.SCHEMA,
+            "policy": continuity_support.POLICY,
+            "evaluator": "benchmarks/read_metrics_continuity.py",
+            "model": (
+                "exact set/count construction, not a likelihood: maximal "
+                "duplicate-free runs of reliable k-mers joined by reliable "
+                "(k+1)-mer links, credited longest first so duplicates and "
+                "shared backbone count once; a repeat or unsupported join "
+                "breaks a run, and read-only links do not establish phase"
+            ),
+            "min_pairs_note": molecule_note,
+            "metrics": {
+                "nonredundant_supported_nt": {
+                    "unit": "nt",
+                    "direction": "higher",
+                    "denominator": (
+                        "none (base-union total over distinct canonical "
+                        "assembly sequences)"
+                    ),
+                    "missing": (
+                        "unavailable with no sampled pairs or no usable read "
+                        "k-mer; zero means no supported run was credited at "
+                        "the reliability threshold"
+                    ),
+                },
+                "longest_supported_segment_nt": {
+                    "unit": "nt",
+                    "direction": "higher",
+                    "denominator": "none (maximum over supported runs)",
+                    "missing": (
+                        "unavailable with no sampled pairs or no usable read "
+                        "k-mer; zero means no supported run reached the "
+                        "reliability threshold"
+                    ),
+                },
+                "assembly_supported_fraction": {
+                    "unit": "fraction",
+                    "direction": "higher",
+                    "denominator": (
+                        "distinct canonical ACGT assembly k-mers"
+                    ),
+                    "missing": (
+                        "unavailable for an empty assembly or no usable read "
+                        "k-mer; zero means no assembly k-mer lies in a "
+                        "supported run"
+                    ),
+                },
+                "read_word_covered_fraction": {
+                    "unit": "fraction",
+                    "direction": "higher",
+                    "denominator": "distinct reliable read k-mers",
+                    "missing": (
+                        "unavailable with no reliable read k-mer; zero means "
+                        "no reliable read k-mer was reconstructed in a "
+                        "supported run"
+                    ),
+                },
+            },
+        },
     }
     return {
-        "schema": kmer_support.SCHEMA,
-        "policy": kmer_support.POLICY,
+        "schema": V2_POLICY_SCHEMA,
+        "policy": V2_POLICY_SCHEMA,
         "config": asdict(Config()),
+        "families": families,
         "metrics": {
-            "molecule_kmer_recall": {
-                "unit": "fraction",
-                "direction": "higher",
-                "denominator": (
-                    "distinct reliable read k-mers, where reliable means at "
-                    "least min_pairs distinct original molecules (exact "
-                    "duplicate pairs collapse to one molecule)"
-                ),
-                "missing": (
-                    "unavailable with no sampled pairs or no reliable read "
-                    "k-mers; zero means no reliable read k-mer was recovered"
-                ),
-                **shared,
-            },
-            "molecule_kmer_precision": {
-                "unit": "fraction",
-                "direction": "higher",
-                "denominator": "distinct canonical ACGT assembly k-mers",
-                "missing": (
-                    "unavailable with no sampled pairs, no reliable read "
-                    "k-mers, or an empty assembly denominator; zero means no "
-                    "assembly k-mer was supported by a reliable read k-mer"
-                ),
-                **shared,
-            },
+            key: {**fields, "family": family}
+            for family, description in families.items()
+            for key, fields in description["metrics"].items()
         },
     }
 
 
-def _v2_report(evidence):
-    """Validate v2 k-mer support evidence and return its canonical report.
+def _v2_family(evidence):
+    """Infer one v2 evidence family from its schema or policy.
+
+    Legacy evidence without either field is treated as k-mer support, which
+    preserves the original single-family record shape. Ambiguous evidence is
+    rejected rather than guessed.
+    """
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v2 evidence")
+    matches = [
+        name for name, module, _ in V2_FAMILIES
+        if evidence.get("schema") == module.SCHEMA
+        or evidence.get("policy") == module.POLICY
+    ]
+    if len(matches) > 1:
+        raise ValueError("ambiguous v2 evidence family")
+    return matches[0] if matches else "kmer"
+
+
+def _v2_evidence(evidence):
+    """Normalize a record's v2 evidence to ``{family: report-or-proof}``.
+
+    The historical single k-mer report/proof remains accepted unchanged; a
+    mapping adds further families. None, including an explicit None value, is
+    an absent artifact rather than zero evidence.
+    """
+    if evidence is None:
+        return {}
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v2 evidence")
+    if evidence and set(evidence) <= set(V2_FAMILY) and all(
+            value is None or isinstance(value, dict)
+            for value in evidence.values()):
+        return {name: value for name, value in evidence.items()
+                if value is not None}
+    return {_v2_family(evidence): evidence}
+
+
+def _v2_report(evidence, family):
+    """Validate one family's v2 evidence and return its canonical report.
 
     Accepts either a raw evaluator report or a stage proof payload
     (``status``, ``counts``, ``values`` plus optional config, sampling and
     provenance keys). Provenance fields owned by the v2 proof family
     (schema name, binding digest, implementation pins) are ignored exactly
     as the existing snapshot ignores collector provenance; the payload is
-    revalidated by the v2 evaluator so count identities, fractions and
+    revalidated by that family's evaluator so count identities, values and
     missingness cannot drift. A claimed qualification is rejected.
     """
+    if family not in V2_FAMILY:
+        raise ValueError("unknown v2 evidence family")
+    module, keys = V2_FAMILY[family]
     if not isinstance(evidence, dict):
-        raise ValueError("invalid v2 k-mer support evidence")
+        raise ValueError(f"invalid v2 {family} evidence")
     if evidence.get("qualification_claim", False) is not False:
-        raise ValueError("v2 k-mer support claims qualification")
+        raise ValueError(f"v2 {family} evidence claims qualification")
     counts, values = evidence.get("counts"), evidence.get("values")
     if not isinstance(counts, dict) or not isinstance(values, dict):
-        raise ValueError("v2 k-mer support evidence lacks counts or values")
+        raise ValueError(f"v2 {family} evidence lacks counts or values")
     report = {
-        "schema": kmer_support.SCHEMA,
-        "policy": kmer_support.POLICY,
+        "schema": module.SCHEMA,
+        "policy": module.POLICY,
         "qualification_claim": False,
         "config": evidence.get("config", asdict(Config())),
         "status": evidence.get("status"),
@@ -179,11 +308,13 @@ def _v2_report(evidence):
     }
     if "sampling" in evidence:
         report["sampling"] = evidence["sampling"]
-    if "policy" in evidence and evidence["policy"] != kmer_support.POLICY:
-        raise ValueError("v2 k-mer support policy differs from the evaluator")
+    if "policy" in evidence and evidence["policy"] != module.POLICY:
+        raise ValueError(f"v2 {family} policy differs from the evaluator")
     if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
-        raise ValueError("v2 k-mer support proof denominator differs")
-    kmer_support.validate(report)
+        raise ValueError(f"v2 {family} proof denominator differs")
+    module.validate(report)
+    if not set(keys) <= set(report["values"]):
+        raise ValueError(f"v2 {family} evidence lacks a snapshot key")
     return report
 
 
@@ -193,7 +324,7 @@ def _v2_stage_values(stages):
     ``stages`` maps a production stage name to v2 evidence or None. None is
     a missing artifact, never zero. Every present report must share one pair
     denominator, because each stage scores the identical original-pair
-    sample.
+    sample. A family absent from a stage contributes None for its keys only.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -205,28 +336,31 @@ def _v2_stage_values(stages):
     for name, evidence in stages.items():
         if name not in PRODUCTION_STAGES:
             raise ValueError(f"stage {name!r} is not a snapshot production stage")
-        if evidence is None:
-            for key in V2_SNAPSHOT_KEYS:
-                values[f"{name}_{key}"] = None
-            continue
-        report = _v2_report(evidence)
-        denominators.add(report["counts"]["pairs"])
-        for key in V2_SNAPSHOT_KEYS:
-            values[f"{name}_{key}"] = report["values"][key]
+        present = _v2_evidence(evidence)
+        for family, _, keys in V2_FAMILIES:
+            if family in present:
+                report = _v2_report(present[family], family)
+                denominators.add(report["counts"]["pairs"])
+                for key in keys:
+                    values[f"{name}_{key}"] = report["values"][key]
+            else:
+                for key in keys:
+                    values[f"{name}_{key}"] = None
     if len(denominators) > 1:
         raise ValueError("v2 stage denominators differ; use one shared pair sample")
     return values, denominators
 
 
 def v2_snapshot_values(stages):
-    """Map v2 k-mer support evidence onto additive snapshot display keys.
+    """Map v2 evidence onto additive snapshot display keys.
 
-    ``stages`` maps a production stage name to a validated-shape v2 report or
-    proof, or None when that stage's v2 artifact is absent. Returns
-    ``{stage_<key>: fraction-or-None}`` for every key in
-    ``V2_SNAPSHOT_KEYS``. None means missing or undefined evidence and stays
-    distinct from a measured zero. This mapping is additive to, never a
-    replacement for, the frozen v1 snapshot keys.
+    ``stages`` maps a production stage name to validated-shape v2 evidence
+    (one family report/proof or a ``{family: report}`` mapping), or None
+    when that stage's v2 artifacts are absent. Returns ``{stage_<key>:
+    value-or-None}`` for every key in ``V2_SNAPSHOT_KEYS``. None means
+    missing or undefined evidence and stays distinct from a measured zero.
+    This mapping is additive to, never a replacement for, the frozen v1
+    snapshot keys.
     """
     return _v2_stage_values(stages)[0]
 
@@ -271,12 +405,12 @@ def snapshot_values(stages, include_v2=False):
     into snapshot diagnostics. Fail-closed on malformed records.
 
     With ``include_v2=True`` the additive v2 extension is also flattened:
-    a record may carry ``"v2"`` evidence (a v2 k-mer support report or proof)
-    and the V2_SNAPSHOT_KEYS appear as ``{stage}_{key}``. An absent v2
-    artifact defaults to None, never zero, so old snapshots stay readable;
-    the default False keeps the frozen v1 mapping byte-identical. Present v2
-    evidence must share the v1 pair denominator and one denominator across
-    stages.
+    a record may carry ``"v2"`` evidence (one family report/proof or a
+    ``{family: report}`` mapping) and the V2_SNAPSHOT_KEYS appear as
+    ``{stage}_{key}``. An absent v2 artifact defaults to None, never zero,
+    so old snapshots stay readable; the default False keeps the frozen v1
+    mapping byte-identical. Present v2 evidence must share the v1 pair
+    denominator and one denominator across stages.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")

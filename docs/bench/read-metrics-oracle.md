@@ -543,10 +543,13 @@ migration, so the collector side stays locked by conformance tests
 instead of by call.
 
 The additive v2 extension is separate from all of the above:
-`V2_SNAPSHOT_KEYS` currently names `molecule_kmer_recall`, available
-through `snapshot_values(..., include_v2=True)` or `v2_snapshot_values`
-when a collector record carries validated v2 k-mer support evidence
-under `v2`. It defaults to absent (`None`, never zero), must share the v1
-pair denominator, and never changes the five v1 keys or the retained
-proof path. See
-[the k-mer support specification](read-metrics-kmer-support.md).
+`V2_SNAPSHOT_KEYS` names the display keys of independent evidence families
+(currently `molecule_kmer_recall`/`molecule_kmer_precision` from k-mer
+support and the four continuity values), available through
+`snapshot_values(..., include_v2=True)` or `v2_snapshot_values` when a
+collector record carries validated v2 evidence under `v2` (a single
+report/proof, or a `{family: evidence}` mapping). It defaults to absent
+(`None`, never zero), must share the v1 pair denominator, and never changes
+the five v1 keys or the retained proof path. See
+[the k-mer support specification](read-metrics-kmer-support.md) and
+[the continuity support specification](read-metrics-continuity-support.md).

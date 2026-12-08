@@ -192,3 +192,34 @@ proposed projection before mutating any row. Publication remains opt-in
 through `current_publish --continuity-support-cache`. An absent proof adds no
 diagnostic key, and a measured stage with an undefined value stays absent
 rather than zero.
+
+## Stage-policy snapshot extension
+
+`benchmarks/read_metrics_stage_policy.py` exposes the four continuity values
+through the additive, default-off v2 snapshot surface:
+`nonredundant_supported_nt`, `longest_supported_segment_nt`,
+`assembly_supported_fraction` and `read_word_covered_fraction` are members of
+`V2_SNAPSHOT_KEYS` and appear as `covered_*`/`uncovered_*` keys only when a
+caller asks for `snapshot_values(..., include_v2=True)` or calls
+`v2_snapshot_values` directly. The frozen v1 `SNAPSHOT_KEYS`, publication
+proof schema, collector code identity and `proof_snapshot_values` path are
+unchanged.
+
+Continuity is one family in the v2 namespace; k-mer support is the other.
+Evidence is a continuity report or stage proof carrying `status`, `counts`
+and `values`, supplied either as the historical single `v2` evidence object
+(inferred from its schema/policy) or under a `v2` mapping
+`{"continuity": evidence}` together with other families. The stage policy
+re-validates it with `read_metrics_continuity.validate`, so count identities,
+the reliability threshold from the report's own `config`, and every value
+formula cannot drift. All present families and stages must share one original
+pair denominator, which must equal the v1 denominator.
+
+Missing is never zero: an absent continuity artifact maps every continuity key
+to `None`; `no_reads` and `no_usable_reads` reports also map to `None`; a
+low-depth sample with no reliable read k-mer maps the supported totals and
+assembly fraction to `0` and `read_word_covered_fraction` to `None`, exactly
+as the evaluator documents. Units and directions are nt/higher for the two
+lengths and fraction/higher for the two coverage values, matching
+`metric_catalog_continuity` and the website descriptions. This remains a
+diagnostic extension, never a gate, composite or qualification input.

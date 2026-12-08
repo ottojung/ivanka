@@ -121,6 +121,18 @@ def register(report, snapshot, source, destination):
         return request
 
 
+def validate_completion(record, request_doc, request):
+    """Validate completion record shape, not current proof or publication state."""
+    exact.require(isinstance(record, dict)
+                  and set(record) == {"schema", "request_sha256", "snapshot", "verified", "imported"}
+                  and record["schema"] == COMPLETION and record["request_sha256"] == request
+                  and isinstance(record["snapshot"], str) and COMMIT.fullmatch(record["snapshot"])
+                  and type(record["verified"]) is int
+                  and record["verified"] == len(request_doc["proof_pins"])
+                  and type(record["imported"]) is int and 0 <= record["imported"] <= record["verified"],
+                  "invalid retry import completion")
+
+
 def consume_one(report, snapshot, destination, token, path, completed):
     """Called only by the owning fixed controller at a quiescent batch boundary."""
     exact.require_controller_lock(destination.root, token)
@@ -136,13 +148,7 @@ def consume_one(report, snapshot, destination, token, path, completed):
     receipt = completed / path.name
     if receipt.exists() or receipt.is_symlink():
         old = json.loads(read_private(receipt))
-        exact.require(set(old) == {"schema", "request_sha256", "snapshot", "verified", "imported"}
-                      and old["schema"] == COMPLETION and old["request_sha256"] == request
-                      and isinstance(old["snapshot"], str) and COMMIT.fullmatch(old["snapshot"])
-                      and type(old["verified"]) is int
-                      and old["verified"] == len(doc["proof_pins"])
-                      and type(old["imported"]) is int and 0 <= old["imported"] <= old["verified"],
-                      "invalid retry import completion")
+        validate_completion(old, doc, request)
         return None
     source = exact.Cache(Path(doc["source"]), readonly=True)
     imp.distinct_caches(source, destination)

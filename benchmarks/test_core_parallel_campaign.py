@@ -356,3 +356,44 @@ class CampaignTests(unittest.TestCase):
             root=Path(tmp)
             (root/"P1_BOUNDARY_CLAIM").write_text("hold")
             self.assertFalse(campaign.capacity_hint(root))
+
+    def test_controller_summary_write_failure_is_observational_only(self):
+        import contextlib
+        import errno
+        import io
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            rows=[{"case":"a","status":"controller_unsealed","returncode":1}]
+            for number in (errno.ENOSPC,errno.EDQUOT,errno.EIO):
+                err=io.StringIO()
+                with patch.object(campaign.resource_pool,"_create",
+                                  side_effect=OSError(number,"failure")) as create, \
+                        contextlib.redirect_stderr(err):
+                    self.assertEqual(campaign.finalize_controller_summary(root,rows),1)
+                create.assert_called_once_with(root/"controller-summary.json",{"controllers":rows})
+                prefix,raw=err.getvalue().split(" ",1)
+                self.assertEqual(prefix,"CONTROLLER_SUMMARY_WRITE_FAILED")
+                self.assertEqual(json.loads(raw),{"error_type":"OSError","errno":number,
+                    "observed_controller_rows":1,"qualification_claim":False})
+                self.assertEqual(list(root.iterdir()),[])
+
+    def test_controller_summary_never_overwrites_existing_evidence(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            good=[{"case":"a","status":"controller_terminal","returncode":0}]
+            self.assertEqual(campaign.finalize_controller_summary(root,good),0)
+            path=root/"controller-summary.json"
+            before=path.read_bytes()
+            with contextlib.redirect_stderr(io.StringIO()) as log:
+                self.assertEqual(campaign.finalize_controller_summary(root,[]),1)
+            self.assertIn("CONTROLLER_SUMMARY_WRITE_FAILED",log.getvalue())
+            self.assertEqual(path.read_bytes(),before)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            bad=[{"case":"a","status":"controller_unsealed","returncode":1}]
+            self.assertEqual(campaign.finalize_controller_summary(root,bad),1)
+            self.assertEqual(json.loads((root/"controller-summary.json").read_bytes()),
+                             {"controllers":bad})

@@ -75,12 +75,13 @@ class SharedStore:
         return any(x.get("cid")==cid and x.get("state") not in ("released","reconciled")
                    for x in self.latest.values())
 
-    def launcher_proof(self,receipt):
+    def launcher_proof(self,receipt,*,allow_watchdog_terminal=False):
         self.lease_active("")
         if self.reports is None:
             self.reports=attempts._reports(self.root)
         return attempts._bound_report(self.root,receipt,self.reports,self.lease_rows,
-                                      allow_rss_stop=True,allow_success=True)
+                                      allow_rss_stop=True,allow_success=True,
+                                      allow_watchdog_terminal=allow_watchdog_terminal)
 
 
 @contextmanager
@@ -232,29 +233,72 @@ def clean_sealed(folder,store,apply=False,*,reviewed=None):
                                  compress_tables=False)
         return {**plan,**result,"status":"cleaned"}
 
-def clean_unsealed_px(folder,store,apply=False,*,reviewed=None):
-    root=store.root
+def px_arm_identity(folder):
     tool,alias=folder.name.rsplit("-PX-",1)
     alias="PX-"+alias
-    ident=f"{tool}-{'physical' if alias.startswith('PX-R') else 'synthetic'}-{alias}"
-    with arm_lock(root,"px:"+ident):
-        arm=sched.arm_from_receipt(root,ident)
-        if arm is None or px.arm_output_dir(root,arm)!=folder:
-            raise ValueError("missing indexed terminal PX receipt")
-        receipt=sched.verify_receipt(root,arm)
-        cid,_=store.launcher_proof(receipt)
-        if store.lease_active(cid) or not store.dead(cid) or _active_fds(folder,os.getpid()) is not None:
-            raise ValueError("PX terminal ownership unresolved")
-        if receipt["outcome"]=="success":
-            # Both external result and diagnostics must already be attested.
-            final=folder/"conseq.csv"
-            if not final.is_file() or r._hash(final)!=receipt["output_sha256"]:
-                raise ValueError("unsealed PX final differs")
-            diag=px._verified_json(root/"diagnostics"/(ident+".json"))
-            if (px._verified_json(root/"results"/(ident+"-results.json")) is None
-                    or not px.diagnostics_complete(diag)
-                    or diag["output_sha256"]!=receipt["output_sha256"]):
-                raise ValueError("unsealed PX diagnostics incomplete")
+    return f"{tool}-{'physical' if alias.startswith('PX-R') else 'synthetic'}-{alias}"
+
+
+def _retry_preserved(root,arm,receipt):
+    """True when a prior attempt is already preserved for an ordinary retry.
+
+    Retiring that attempt's scratch would consume the retry's saved input.
+    Unknown attempt identity fails closed.
+    """
+    attempt=receipt.get("attempt")
+    if type(attempt) is not int:
+        return True
+    name=arm["tool_id"]+"-"+arm["alias"]
+    archive=root/"outputs"/"attempts"/(name+f".attempt-{attempt:03d}")
+    marker=(root/"state"/"parallel-retry-preservation"
+            /(hashlib.sha256(("px:"+sched.receipt_id(arm)).encode()).hexdigest()
+              +f".attempt-{attempt:03d}.json"))
+    return (archive.exists() or archive.is_symlink()
+            or marker.exists() or marker.is_symlink())
+
+
+def unsealed_px_identity(folder,store,*,watchdog_only=False):
+    """Exact indexed receipt and terminal ownership proof for one PX arm.
+
+    Read-only.  A caller that uses this proof to authorize deletion must hold
+    the arm lock; the audit path may use it without mutation.  With
+    ``watchdog_only`` the function returns None unless the canonical receipt
+    is the retryable watchdog-evidence failure.
+    """
+    root=store.root
+    ident=px_arm_identity(folder)
+    arm=sched.arm_from_receipt(root,ident)
+    if arm is None or px.arm_output_dir(root,arm)!=folder:
+        raise ValueError("missing indexed terminal PX receipt")
+    receipt=sched.verify_receipt(root,arm)
+    if receipt is None:
+        raise ValueError("missing indexed terminal PX receipt")
+    watchdog=(receipt.get("outcome")=="failure"
+              and receipt.get("failure_reason")=="watchdog_evidence_unreadable")
+    if watchdog_only and not watchdog:
+        return None
+    if watchdog and _retry_preserved(root,arm,receipt):
+        raise ValueError("prior attempt is preserved for retry")
+    cid,proof=store.launcher_proof(receipt,allow_watchdog_terminal=watchdog)
+    if store.lease_active(cid) or not store.dead(cid) or _active_fds(folder,os.getpid()) is not None:
+        raise ValueError("PX terminal ownership unresolved")
+    if receipt["outcome"]=="success":
+        # Both external result and diagnostics must already be attested.
+        final=folder/"conseq.csv"
+        if not final.is_file() or r._hash(final)!=receipt["output_sha256"]:
+            raise ValueError("unsealed PX final differs")
+        diag=px._verified_json(root/"diagnostics"/(ident+".json"))
+        if (px._verified_json(root/"results"/(ident+"-results.json")) is None
+                or not px.diagnostics_complete(diag)
+                or diag["output_sha256"]!=receipt["output_sha256"]):
+            raise ValueError("unsealed PX diagnostics incomplete")
+    return ident,arm,receipt,cid,proof,watchdog
+
+
+def clean_unsealed_px(folder,store,apply=False,*,reviewed=None):
+    root=store.root
+    with arm_lock(root,"px:"+px_arm_identity(folder)):
+        _,arm,receipt,cid,_,_=unsealed_px_identity(folder,store)
         files,_=r.deletion_plan(folder)
         plan={"path":str(folder),"policy":POLICY,"planned_files":len(files),
               "planned_bytes":sum(p.lstat().st_blocks*512 for p in files if p.lstat().st_nlink==1)}

@@ -199,6 +199,25 @@ class PermitRecoveryTests(unittest.TestCase):
         self.assertFalse(any(r.get("event") == "parallel_spawn_authorized"
                              for r in lease.events(self.root)))
 
+    def test_valid_new_observer_after_admission_refused_by_digest(self):
+        self.acquire()
+        other = {"pid": 112, "fingerprint": [212, PID_NS], "cmdline_sha": "f"*64}
+        self.table.update(observer_table(other))
+        install_observer(self.root, owner=other)
+        # Both observers really are live in the fixture and the new pair
+        # is internally valid. Only its mismatch with the admitted digest
+        # can refuse authority here.
+        with patch.object(heartbeat, "identity", side_effect=lambda pid, table=None:
+                          other if pid == other["pid"] else observer_identity(pid, table)):
+            valid = permit.require_live_capability(self.root, snapshot=self.snapshot,
+                                                   controller_pid_ns=PID_NS)
+            self.assertNotEqual(valid, self.slot.capability)
+            with self.assertRaisesRegex(GuardExceeded, "parallel_spawn_authority_unavailable"):
+                self.slot.authorize_spawn()
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(any(r.get("event") == "parallel_spawn_authorized"
+                             for r in lease.events(self.root)))
+
     def test_global_boundary_refuses(self):
         self.acquire()
         (self.root/"STOP").touch()
@@ -677,6 +696,77 @@ class AdmissionCapabilityTests(unittest.TestCase):
                              "cmdline_sha": "f"*64}
         permit.capability_path(root).write_text(json.dumps(row))
         self.refuse(root)
+
+
+    def live_pair(self, root):
+        install_observer(root)
+        other = {"pid": 112, "fingerprint": [212, PID_NS], "cmdline_sha": "f"*64}
+        table = {**observer_table(), **observer_table(other)}
+        row = json.loads(permit.capability_path(root).read_bytes())
+        row["controller"] = other
+        permit.capability_path(root).write_text(json.dumps(row))
+        return other, lambda: table
+
+    def test_distinct_individually_live_observers_refused(self):
+        root = self.root()
+        other, snapshot = self.live_pair(root)
+        self.assertEqual(heartbeat.read_alive(root, snapshot=snapshot)["pid"], OBSERVER["pid"])
+        pin = permit.require_capability(root, recovery.digest(root/"storage.conf"),
+                                       GRAPHROOT, snapshot=snapshot, controller_pid_ns=PID_NS)
+        self.assertEqual(pin, recovery.digest(permit.capability_path(root)))
+        self.assertNotEqual(other["pid"], OBSERVER["pid"])
+        with self.assertRaisesRegex(GuardExceeded, "parallel_spawn_authority_unavailable"):
+            permit.require_live_capability(root, snapshot=snapshot, controller_pid_ns=PID_NS)
+
+    def test_capability_replacement_after_verification_refused(self):
+        root = self.root()
+        _, snapshot = self.live_pair(root)
+        verify = permit.require_capability
+
+        def swapped(*args, **kwargs):
+            result = verify(*args, **kwargs)
+            # The previously verified capability named the OTHER live
+            # observer. The subsequent read must not authenticate this one.
+            install_observer(root)
+            self.assertNotEqual(result, recovery.digest(permit.capability_path(root)))
+            return result
+
+        with patch.object(permit, "require_capability", side_effect=swapped):
+            with self.assertRaisesRegex(GuardExceeded, "parallel_spawn_authority_unavailable"):
+                permit.require_live_capability(root, snapshot=snapshot, controller_pid_ns=PID_NS)
+
+    def test_readiness_withdrawn_during_capability_verification_refused(self):
+        root = self.root()
+        install_observer(root)
+        verify = permit.require_capability
+
+        def withdrawn(*args, **kwargs):
+            result = verify(*args, **kwargs)
+            heartbeat.withdraw(root, reason="fixture")
+            return result
+
+        with patch.object(permit, "require_capability", side_effect=withdrawn):
+            with self.assertRaises(GuardExceeded):
+                permit.require_live_capability(root, snapshot=observer_table, controller_pid_ns=PID_NS)
+
+
+
+    def test_same_observer_readiness_refresh_is_allowed(self):
+        root = self.root()
+        install_observer(root)
+        verify = permit.require_capability
+
+        def refreshed(*args, **kwargs):
+            result = verify(*args, **kwargs)
+            alive = heartbeat.read_alive(root, snapshot=observer_table)
+            alive["at_utc"] = time.time()
+            heartbeat._write(heartbeat.alive_path(root), alive)
+            return result
+
+        with patch.object(permit, "require_capability", side_effect=refreshed):
+            self.assertEqual(permit.require_live_capability(
+                root, snapshot=observer_table, controller_pid_ns=PID_NS),
+                recovery.digest(permit.capability_path(root)))
 
 
 class P1ReservationRecoveryTests(unittest.TestCase):

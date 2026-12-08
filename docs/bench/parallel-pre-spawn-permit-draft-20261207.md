@@ -28,9 +28,9 @@ Remaining review/cutover requirements:
 
 - Independently review actual final code (the design-only review identified
   the compatibility, lifetime lock, exact history and ordering requirements).
-- Coherently amend prospective and live source-pin identities without
-  rewriting historical fixtures or silently changing the deployed identity.
-  The current pin check intentionally refuses this new guard until reviewed.
+- Keep prospective source pins aligned with the exact reviewed implementation.
+  Live deployment pins remain separate; no historical fixture or deployed
+  identity may be changed by source-only integration.
 - Prove observer capability lifetime and namespace across a real isolated
   service restart; verify single-observer deployment, PID namespace,
   source immutability and cutover ordering. No live service restart here.
@@ -142,3 +142,22 @@ no reservation ownership. Ordinary normal exits and terminal marker garbage
 collection are separate from this crash-recovery transaction. This draft
 still requires an independent review and prospective pin amendment; no
 live claims, deployed source identity, historical image or receipt changed.
+
+
+## Observer record replacement during verification
+
+The prospective capability proof now compares the exact bytes read after
+capability verification against the verified digest, before interpreting
+their controller identity. It also rechecks ALIVE against that identity,
+including the graphroot, and rechecks capability and storage configuration
+bytes. A fresh heartbeat by the same observer is permitted; a withdrawal
+or replacement cannot certify this check. It does not claim continuous
+observer liveness across arbitrary future process exits.
+
+Before the change, deterministic isolated tests demonstrated acceptance
+of a different capability between verification and owner readback, and
+acceptance of a withdrawn ALIVE record. Both now refuse. Further tests
+prove individually live mismatched observers are refused and a valid
+replacement observer is refused at spawn authority by the originally
+admitted digest. No live state, historical claims, or deployment pins
+were changed.

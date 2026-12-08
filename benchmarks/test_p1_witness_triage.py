@@ -80,6 +80,31 @@ class TriageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "truth differs"):
             self.o.ingest_readback({**report, "records": [corrupt]}, "corrupt")
 
+    def test_family_local_ranking_does_not_pool_other_mixtures(self):
+        other = candidate("hcv_hiv_30pct-s002", "4")
+        other_fp = input_fingerprint(other["candidate_sha256"])
+        o = t.Observations({self.fp: self.c, other_fp: other})
+        # The pooled majority favours haploflow, but IVA is the only tool
+        # with a retained passing witness on the 30% family.
+        for i in range(3):
+            o.passes["haploflow"].add((f"hcv_hiv_15pct-s{i+10:03}", str(i)*64))
+        o.passes["iva"].add(("hcv_hiv_30pct-s010", "7"*64))
+        rows, pooled, _ = o.triage(["haploflow", "iva"])
+        self.assertEqual(pooled, {"haploflow": 3, "iva": 1})
+        self.assertEqual([r["first_review_option"] for r in rows], ["haploflow", "iva"])
+        self.assertEqual(rows[1]["family_retained_pass_counts"], {"haploflow": 0, "iva": 1})
+        self.assertTrue(all(not r["execution_authority"] for r in rows))
+
+    def test_execution_outcomes_do_not_cross_family_boundary(self):
+        other = candidate("hcv_hiv_30pct-s002", "4")
+        other_fp = input_fingerprint(other["candidate_sha256"])
+        o = t.Observations({self.fp: self.c, other_fp: other})
+        o.ingest_versions([version("haploflow", self.fp)], "signed")
+        rows, _, pooled = o.triage(["abyss", "haploflow"])
+        self.assertEqual(pooled["haploflow"], {"success": 1})
+        self.assertEqual(rows[1]["family_known_execution_outcomes"]["haploflow"], {})
+        self.assertEqual(rows[1]["first_review_option"], "abyss")
+
     def test_selection_inventory_and_actual_plan_binding(self):
         doc = {"schema": t.admission.SCHEMA, "cohort_adopted": False, "p1_pass": False,
                "all_witnessed": False, "parent_cohort_sha256": "1"*64,

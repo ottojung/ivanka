@@ -14,9 +14,12 @@ readbacks. Both failures and successes count as observations. Multiple
 projections of the same evidence/image identity are not new attempts.
 The report records evidence hashes, version identities and source pins.
 
-The remaining tools are ranked by distinct same-family parents with reported
-passing retained readbacks, then by observed successful execution history
-among the outstanding inputs. This is a heuristic, not a claim that the
+In report schema v2, each unresolved case's remaining tools are ranked by
+distinct parents in that case's own family with reported passing retained
+readbacks, then by observed successful execution history among outstanding
+inputs in that same family. The row records the family and both underlying
+counts. The pooled top-level counts remain descriptive and do not drive
+ranking; v1 pooled across all outstanding families. This is a heuristic, not a claim that the
 first tool will pass. Only comparator images that pass the existing exact
 frozen source/image/label verification in the pinned shared store appear in
 the shortlist. An image failure is recorded explicitly.

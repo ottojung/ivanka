@@ -175,6 +175,27 @@ def row_identity(run,row,tool,base):
                 "exact likelihood PX arm identity differs")
 
 
+class _ControllerLock:
+    """Process-local capability valid only inside the owning lock context."""
+    def __init__(self, root, fd):
+        import os
+        self.root = Path(root).absolute()
+        self.fd = fd
+        self.pid = os.getpid()
+        self.active = True
+
+
+def require_controller_lock(root, token):
+    import os
+    require(isinstance(token, _ControllerLock) and token.active
+            and token.pid == os.getpid() and token.root == Path(root).absolute(),
+            "exact controller lock is not held by this context")
+    info = os.fstat(token.fd)
+    path_info = (token.root/"scheduler"/"worker.lock").lstat()
+    require((info.st_dev, info.st_ino)==(path_info.st_dev,path_info.st_ino),
+            "exact controller lock identity changed")
+
+
 @contextmanager
 def controller_lock(root):
     """One exact-backfill controller per durable cache, including its pool."""
@@ -188,7 +209,11 @@ def controller_lock(root):
         require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid()
                 and not info.st_mode&0o077,"unsafe exact backfill lock")
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        yield
+        token = _ControllerLock(root, fd)
+        try:
+            yield token
+        finally:
+            token.active = False
     finally:
         os.close(fd)
 

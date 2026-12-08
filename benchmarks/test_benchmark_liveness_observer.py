@@ -1,5 +1,7 @@
 """Operational progress signals are not qualification or worker controls."""
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -194,6 +196,19 @@ class ObserverTests(unittest.TestCase):
             result = observer.collect(missing, missing, missing, {}, 0)
             self.assertEqual(len(result["errors"]), 3)
             self.assertNotIn("px", result)
+
+    def test_status_write_failure_keeps_observation_alive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            blocked = Path(directory) / "absent" / "status.json"
+            report = {"observed_epoch": 7, "warnings": []}
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertFalse(observer.record_status(blocked, report))
+            self.assertIn("status_write_error", output.getvalue())
+            self.assertFalse(blocked.exists())
+            blocked.parent.mkdir()
+            self.assertTrue(observer.record_status(blocked, report))
+            self.assertEqual(json.loads(blocked.read_text()), report)
 
 
 if __name__ == "__main__":

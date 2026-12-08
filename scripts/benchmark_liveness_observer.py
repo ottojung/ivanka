@@ -208,8 +208,31 @@ def read_previous(path):
 
 def write_status(path, data):
     temporary = path.with_name(path.name + ".new")
-    temporary.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
-    os.replace(temporary, path)
+    try:
+        temporary.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
+        os.replace(temporary, path)
+    except OSError:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def record_status(path, report):
+    """Persist a report; a write failure must not end unattended observation.
+
+    The caller keeps the report in memory as the next prior, so progress ages
+    stay honest across a full or unwritable filesystem until a write succeeds.
+    """
+    try:
+        write_status(path, report)
+        return True
+    except OSError as exc:
+        print(json.dumps({"status_write_error": type(exc).__name__,
+                          "observed_epoch": report.get("observed_epoch")},
+                         sort_keys=True), flush=True)
+        return False
 
 
 def main():
@@ -219,15 +242,19 @@ def main():
     parser.add_argument("--boundary-root", type=Path, default=None)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
+    prior = read_previous(args.status)
     while True:
-        prior = read_previous(args.status)
         report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
                          boundary_root=args.boundary_root)
-        write_status(args.status, report)
-        if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
+        wrote = record_status(args.status, report)
+        if wrote and (args.once or prior.get("warnings") != report["warnings"]
+                      or prior.get("errors") != report["errors"]):
             print(json.dumps(report, sort_keys=True), flush=True)
         if args.once:
+            if not wrote:
+                raise SystemExit(1)
             return
+        prior = report
         time.sleep(60)
 
 

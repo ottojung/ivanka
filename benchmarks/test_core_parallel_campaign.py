@@ -212,6 +212,45 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(launched, ["a","b"])
         self.assertEqual(rows[-1]["status"], "not_launched_after_infrastructure_error")
 
+    def test_exact_watchdog_preflight_refusal_stops_new_submissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "controller.log"
+            prefix = "runner.py: error: gate failed closed: live watchdog readiness failed: "
+            for reason in campaign.WATCHDOG_PREFLIGHT_REASONS:
+                log.write_text(prefix + reason + "\n")
+                self.assertEqual(campaign.preflight_hint(log), reason)
+                self.assertIsNone(campaign.global_preflight_refusal(log))
+            for content in (prefix + "unknown\n", prefix + "watchdog_failed extra\n",
+                            prefix + "watchdog_failed\nmissing read file\n"):
+                log.write_text(content)
+                self.assertIsNone(campaign.preflight_hint(log))
+        launched = []
+        def worker(case):
+            launched.append(case)
+            return {"case": case, "status": "preflight_refused", "returncode": 2,
+                    "preflight_reason": "watchdog_failed"}
+        rows = list(campaign.run_many(["a", "b"], 1, worker))
+        self.assertEqual(launched, ["a"])
+        self.assertEqual(rows[0]["status"], "preflight_refused")
+        self.assertEqual(rows[1]["status"], "not_launched_after_infrastructure_error")
+
+    def test_watchdog_preflight_refusal_preserves_dispatched_peer(self):
+        barrier = threading.Barrier(2, timeout=3)
+        released = threading.Event()
+        def worker(case):
+            barrier.wait()
+            if case == "a":
+                return {"case": case, "status": "preflight_refused", "returncode": 2,
+                        "preflight_reason": "watchdog_unavailable"}
+            if not released.wait(3):
+                raise RuntimeError("peer was not allowed to complete")
+            return {"case": case, "status": "controller_terminal", "returncode": 0}
+        rows = campaign.run_many(["a", "b", "c"], 2, worker)
+        self.assertEqual(next(rows)["status"], "preflight_refused")
+        released.set()
+        self.assertEqual([row["status"] for row in rows],
+                         ["controller_terminal", "not_launched_after_infrastructure_error"])
+
     def test_global_preflight_refusal_does_not_cancel_peer(self):
         barrier = threading.Barrier(2, timeout=3)
         released = threading.Event()

@@ -64,5 +64,7 @@ class AbundanceServiceTests(unittest.TestCase):
                 patch.object(s,"signed_groups") as jobs:
             s.run({},self.root/"unused",None,None,None,self.store.root,
                   fit_abundance=True,once=True,stopping=lambda:True)
-            self.assertIs(pool.call_args.kwargs["initializer"],s.mle_worker.initialize)
+            self.assertIs(pool.call_args.kwargs["initializer"], s.diagnostic_pool.initialize)
+            self.assertIs(pool.call_args.kwargs["initargs"][3], s.mle_worker.initialize)
+            self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "fork")
             jobs.assert_not_called()

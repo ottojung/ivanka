@@ -443,6 +443,8 @@ def main(argv=None):
     p.add_argument("--calibration-plan", type=Path, default=None)
     p.add_argument("--calibration-plan-sha256", default=None)
     p.add_argument("--calibration-rival", default=None)
+    p.add_argument("--register-calibration-version", action="store_true",
+                   help="register an armed frozen original-rival source before any grant")
     p.add_argument("--admission-wait-seconds", type=int, default=0,
                    help="calibration-only bounded capacity waiting and exact no-spawn retries")
     p.add_argument("--original-admission-wait-seconds", type=int, default=0,
@@ -463,6 +465,10 @@ def main(argv=None):
         if (a.calibration_plan is None or a.calibration_rival not in RIVALS
                 or a.receipt_sha256 != attestation_identity(a.calibration_rival)[1]):
             p.error("frozen rival requires a pinned calibration-only request")
+    if a.register_calibration_version:
+        from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+        if not a.armed or a.calibration_rival not in ORIGINAL_RIVALS:
+            p.error("version registration requires an armed frozen original-rival calibration")
     if (not 0 <= a.admission_wait_seconds <= 86400
             or (a.admission_wait_seconds and (a.calibration_plan is None or not a.armed))):
         p.error("bounded admission waiting requires an armed calibration request")
@@ -504,6 +510,9 @@ def main(argv=None):
         "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
         "original_admission_wait_seconds": a.original_admission_wait_seconds})
+    if a.register_calibration_version:
+        from benchmarks.assembler_bench.version_publication import register_frozen_calibration
+        register_frozen_calibration(a.out,a.calibration_plan,a.calibration_plan_sha256)
     rows = []
     # Every worker gets independent grants and directories. Exact shared-pool
     # admission remains authoritative even if an unrelated core producer races.

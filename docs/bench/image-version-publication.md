@@ -65,3 +65,15 @@ comparisons; older images and development overlays have a version suffix even
 when selected alone. Naming uses the entire published inventory (not the
 selected subset or cohort). The Assembler builds table always uses plain
 assembler names, with commits and image IDs in separate columns.
+
+A standalone armed frozen original-rival calibration may use
+`scripts/core_parallel_campaign.py --register-calibration-version` alongside
+the explicit calibration plan and rival pins. The launcher archives an
+immutable source registration before issuing any grant. Collection replays
+the campaign and plan pins, input hashes, terminal receipts, actual guarded
+invocation and retained outputs using the calibration readback verifier.
+Pending, deferred and unsealed attempts do not become numeric observations.
+Calibrated variants keep their separate input fingerprints, never qualify the
+original cohort by substitution, and are not automatic defaults. Check-only
+campaigns are not registered as measured sources. A missing registry or a
+registration refusal stops this opt-in launcher before it submits workers.

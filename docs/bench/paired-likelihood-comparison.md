@@ -1,7 +1,14 @@
 # Paired comparison of signed likelihood diagnostics
 
-Run `python -m benchmarks.assembler_bench.likelihood_comparison` to read
-the current independently verified signed benchmark-data snapshot. For a
+From the repository root, run
+
+```sh
+PYTHONPATH=.:benchmarks python3 -m benchmarks.assembler_bench.likelihood_comparison
+```
+
+to read the current independently verified signed benchmark-data snapshot.
+The benchmarks directory on the module search path is required by the
+existing bounded-cohort helpers. For a
 historical reproducible audit, pass both `--snapshot-repository` (an
 existing local repository) and `--snapshot` (the exact signed commit).
 No benchmark arms, raw reads, caches, source data or signed snapshots

@@ -100,6 +100,86 @@ class AbundanceProofTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"matching immutable"):
             self.cache.get(b,"covered")
 
+    def test_fit_completion_preserves_old_refusal_and_adds_only_certified_values(self):
+        b=base(uncovered=False)
+        fresh=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+               "status":"uncertified","fit_nll":None,"fit_gap_total_nats":1e-5,
+               "held_out_nll":None,"fold_gaps_total_nats":[]}
+        completion=m.complete_fit(prior,fresh,b,"covered")
+        self.assertEqual(completion["prior_incomplete"],prior)
+        self.assertEqual(m.validate(prior,b,"covered"),{})
+        self.assertEqual(m.validate(completion,b,"covered"),m.validate(fresh,b,"covered"))
+        self.assertFalse(m.is_completion(completion,completion))
+        with self.assertRaisesRegex(ValueError,"immutable"):
+            self.cache.put(b,"covered",completion)
+        self.cache.put(b,"covered",prior)
+        original=self.cache.path(b,"covered").read_bytes()
+        r=report(b)
+        m.apply(r,self.cache)
+        self.assertTrue(self.cache.put(b,"covered",completion))
+        self.assertFalse(self.cache.put(b,"covered",completion))
+        self.assertEqual(self.cache.path(b,"covered").read_bytes(),original)
+        self.assertTrue(self.cache.path(b,"covered",fit_completion=True).is_file())
+        self.assertFalse(self.cache.path(b,"covered",completion=True).exists())
+        m.apply(r,self.cache)
+        m.validate_report(r)
+        for run in r["runs"]:
+            row=run["samples"][0]
+            self.assertEqual(row[m.KEY]["ivanka"]["covered"],completion)
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.FIT],fresh["fit_nll"])
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.HELD],fresh["held_out_nll"])
+        # A second, conflicting completion file must never shadow the first.
+        self.cache.path(b,"covered",completion=True).write_bytes(
+            self.cache.path(b,"covered",fit_completion=True).read_bytes())
+        self.cache.path(b,"covered",completion=True).chmod(0o600)
+        with self.assertRaisesRegex(ValueError,"multiple abundance completion"):
+            self.cache.get(b,"covered")
+
+    def test_fit_completion_rejects_tampering_and_nonfit_refusals(self):
+        b=base(uncovered=False)
+        fresh=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+               "status":"uncertified","fit_nll":None,"fit_gap_total_nats":1e-5,
+               "held_out_nll":None,"fold_gaps_total_nats":[]}
+        completion=m.complete_fit(prior,fresh,b,"covered")
+        for key,value in (("uniform_nll",fresh["uniform_nll"]+1),
+                          ("charged_cells",fresh["charged_cells"]+1),
+                          ("fit_gap_total_nats",1e-5),
+                          ("implementation",m.PRE_CANCELLATION_SCIENCE),
+                          ("fit_nll",None),
+                          ("fold_gaps_total_nats",[None,0.]),
+                          ("prior_incomplete",completion)):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                m.validate({**completion,key:value},b,"covered")
+        refused={**prior,"status":"budget_exceeded","uniform_nll":None,
+                 "fit_gap_total_nats":None,"charged_cells":m.CELL_BUDGET+1}
+        with self.assertRaises(ValueError):
+            m.complete_fit(refused,fresh,b,"covered")
+        with self.assertRaises(ValueError):
+            m.complete_fit({**prior,"implementation":m.SCIENCE},fresh,b,"covered")
+        with self.assertRaises(ValueError):
+            m.complete_fit({**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE},fresh,b,"covered")
+        self.cache.put(b,"covered",prior)
+        self.cache.put(b,"covered",completion)
+        self.cache.path(b,"covered").unlink()
+        with self.assertRaisesRegex(ValueError,"matching immutable"):
+            self.cache.get(b,"covered")
+
+    def test_fit_only_completion_is_not_a_recursive_crossfit_transition(self):
+        b=base(uncovered=False)
+        fresh=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+               "status":"uncertified","fit_nll":None,"fit_gap_total_nats":1e-5,
+               "held_out_nll":None,"fold_gaps_total_nats":[]}
+        partial={**fresh,"held_out_nll":None,"fold_gaps_total_nats":[None,0.]}
+        completion=m.complete_fit(prior,partial,b,"covered")
+        self.assertEqual(set(m.validate(completion,b,"covered")),{"covered_"+m.FIT})
+        with self.assertRaises(ValueError):
+            m.complete_crossfit(completion,fresh,b,"covered")
+        with self.assertRaises(ValueError):
+            m.complete_fit(completion,fresh,b,"covered")
+
     def test_publication_reads_each_binding_once_during_append(self):
         b=base(uncovered=False)
         p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)

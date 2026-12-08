@@ -1,4 +1,4 @@
-"""Recompute and import missing cross-fits without changing primary proofs."""
+"""Recompute and import older uncertified fits or cross-fits without rewriting primary proofs."""
 import argparse
 import json
 from pathlib import Path
@@ -38,12 +38,13 @@ def signed_proofs(report):
             for p in stages.values()}
 
 
-def measure_group(sources,primary,isolated,group,*,signed=None):
+def measure_group(sources,primary,isolated,group,*,signed=None,recover_uncertified=False):
     """Both full calculations must agree; only additive completions persist."""
     before={(i,s):primary.get(job["base"],s)
             for i,job in enumerate(group) for s in job["stages"]}
-    exact.require(all(mle.can_complete_crossfit(p) for p in before.values()),
-                  "crossfit primary no longer incomplete")
+    eligible=mle.can_complete_fit if recover_uncertified else mle.can_complete_crossfit
+    exact.require(all(eligible(p) for p in before.values()),
+                  "abundance primary no longer eligible for requested completion")
     if signed is not None:
         exact.require(all(signed.get(p["binding_sha256"],p)==p for p in before.values()),
                       "crossfit cache primary differs from signed snapshot")
@@ -59,10 +60,16 @@ def measure_group(sources,primary,isolated,group,*,signed=None):
             exact.require(primary.get(base,stage)==prior,
                           "crossfit primary changed during recomputation")
             result={"source":base["source"],"stage":stage}
-            if p["held_out_nll"] is None or p["fit_nll"]!=prior["fit_nll"]:
-                results.append({**result,"status":"still_incomplete"})
-                continue
-            completion=mle.complete_crossfit(prior,p,base,stage)
+            if recover_uncertified:
+                if p["status"]!="measured" or p["uniform_nll"]!=prior["uniform_nll"]:
+                    results.append({**result,"status":"still_incomplete"})
+                    continue
+                completion=mle.complete_fit(prior,p,base,stage)
+            else:
+                if p["held_out_nll"] is None or p["fit_nll"]!=prior["fit_nll"]:
+                    results.append({**result,"status":"still_incomplete"})
+                    continue
+                completion=mle.complete_crossfit(prior,p,base,stage)
             previous=isolated.get(base,stage)
             exact.require(previous in (None,prior,completion),
                           "isolated completion differs")
@@ -73,24 +80,27 @@ def measure_group(sources,primary,isolated,group,*,signed=None):
     return results
 
 
-def measure(report,sources,primary,isolated,*,limit,cohort=None,aliases=(),tools=()):
+def measure(report,sources,primary,isolated,*,limit,cohort=None,aliases=(),tools=(),recover_uncertified=False):
     distinct(primary,isolated)
     exact.require(type(limit) is int and limit>=1,"explicit crossfit group limit required")
     mle.verify_implementation()
     with exact.controller_lock(isolated.root):
-        groups=validated_jobs(report,lambda b,s:mle.can_complete_crossfit(primary.get(b,s))
-                              and (isolated.get(b,s) or {}).get("schema")!=mle.COMPLETION_SCHEMA,
+        eligible=mle.can_complete_fit if recover_uncertified else mle.can_complete_crossfit
+        groups=validated_jobs(report,lambda b,s:eligible(primary.get(b,s))
+                              and (isolated.get(b,s) or {}).get("schema") not in mle.COMPLETION_SCHEMAS,
                               cohort=cohort,aliases=aliases,tools=tools)
         signed=signed_proofs(report)
         results=[]
         for group in groups[:limit]:
             try:
-                rows=measure_group(sources,primary,isolated,group,signed=signed)
+                rows=measure_group(sources,primary,isolated,group,signed=signed,
+                                   recover_uncertified=recover_uncertified)
             except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
                 rows=[]
                 for job in group:
                     try:
-                        rows.extend(measure_group(sources,primary,isolated,[job],signed=signed))
+                        rows.extend(measure_group(sources,primary,isolated,[job],signed=signed,
+                                                  recover_uncertified=recover_uncertified))
                     except (OSError,ValueError,KeyError,TypeError,RuntimeError) as arm_exc:
                         rows.append({"source":job["base"]["source"],"status":"unavailable",
                                      "reason":type(arm_exc).__name__})
@@ -105,6 +115,9 @@ def import_completions(report,source,destination):
     distinct(source,destination)
     with exact.controller_lock(destination.root),exact.controller_lock(source.root):
         remaining={p.name for p in source.completions.iterdir()}
+        fits={p.name for p in source.fit_completions.iterdir()}
+        exact.require(not remaining & fits,"multiple abundance completion files")
+        remaining.update(fits)
         plans=[]
         groups=validated_jobs(report,lambda b,s:source.path(b,s,completion=True).name in remaining)
         signed=signed_proofs(report)
@@ -114,14 +127,14 @@ def import_completions(report,source,destination):
                 for stage in job["stages"]:
                     name=source.path(base,stage,completion=True).name
                     completion=source.get(base,stage)
-                    exact.require(completion is not None and completion["schema"]==mle.COMPLETION_SCHEMA,
+                    exact.require(completion is not None and completion["schema"] in mle.COMPLETION_SCHEMAS,
                                   "isolated completion file is invalid")
                     published=signed.get(completion["binding_sha256"])
                     exact.require(published is None or published==completion
-                                  or mle.is_crossfit_completion(published,completion),
+                                  or mle.is_completion(published,completion),
                                   "signed crossfit primary differs from isolated completion")
                     existing=destination.get(base,stage)
-                    exact.require(existing==completion or mle.is_crossfit_completion(existing,completion),
+                    exact.require(existing==completion or mle.is_completion(existing,completion),
                                   "destination lacks matching immutable primary proof")
                     plans.append((base,stage,completion))
                     remaining.remove(name)
@@ -139,6 +152,8 @@ def main():
     calculate.add_argument("--sibling-sha256")
     calculate.add_argument("--registry-versions",type=Path)
     calculate.add_argument("--limit",type=int,required=True)
+    calculate.add_argument("--recover-uncertified",action="store_true",
+                           help="select older uncertified in-sample fits instead of missing cross-fits")
     calculate.add_argument("--cohort",choices=("real","synthetic"))
     calculate.add_argument("--alias",action="append",default=[])
     calculate.add_argument("--tool",action="append",default=[])
@@ -155,15 +170,15 @@ def main():
     if command=="import":
         result=import_completions(report,mle.Cache(source),mle.Cache(destination))
     else:
-        root,sibling,pin,versions,limit,cohort,aliases,tools=(args.pop(k) for k in
-            ("px_root","sibling_registry","sibling_sha256","registry_versions","limit","cohort","alias","tool"))
+        root,sibling,pin,versions,limit,cohort,aliases,tools,recover_uncertified=(args.pop(k) for k in
+            ("px_root","sibling_registry","sibling_sha256","registry_versions","limit","cohort","alias","tool","recover_uncertified"))
         for p in (*args.values(),root):
             if isinstance(p,Path) and p.is_dir():
                 exact.require(not destination.resolve().is_relative_to(p.resolve()),
                               "completion cache inside source root")
         sources=worker.Sources(args,root,sibling,pin,versions)
         result=measure(report,sources,mle.Cache(source),mle.Cache(destination),limit=limit,
-                       cohort=cohort,aliases=aliases,tools=tools)
+                       cohort=cohort,aliases=aliases,tools=tools,recover_uncertified=recover_uncertified)
     print(json.dumps({"snapshot":commit,"result":result},sort_keys=True,allow_nan=False),flush=True)
 
 

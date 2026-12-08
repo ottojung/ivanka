@@ -104,6 +104,68 @@ class CompletionTests(unittest.TestCase):
                                 signed=c.signed_proofs(r))
             measure.assert_not_called()
 
+    def fit_refusal(self):
+        return {**self.fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+                "status":"uncertified","fit_nll":None,"fit_gap_total_nats":1e-5,
+                "held_out_nll":None,"fold_gaps_total_nats":[]}
+
+    def test_measure_and_import_older_uncertified_fit_explicitly(self):
+        old=self.fit_refusal()
+        primary=m.Cache(self.root/"fit-primary")
+        primary.put(self.b,"covered",old)
+        r=self.archive.public()
+        self.archive.registry().apply(r)
+        m.apply(r,primary)
+        before=primary.path(self.b,"covered").read_bytes()
+        with patch.object(c.fitted_worker,"measure_once",return_value=[{"covered":self.fresh}]) as measure:
+            self.assertEqual(c.measure(r,None,primary,self.isolated,limit=1),[])
+            measure.assert_not_called()
+            result=c.measure(r,None,primary,self.isolated,limit=1,recover_uncertified=True)
+            self.assertEqual(len(result),1)
+            self.assertEqual(result[0]["status"],"verified")
+            self.assertEqual(result[0]["proof"]["schema"],m.FIT_COMPLETION_SCHEMA)
+            self.assertEqual([call.kwargs for call in measure.call_args_list],
+                             [{"histogram":True},{}])
+        self.assertEqual(primary.get(self.b,"covered"),old)
+        self.assertEqual(c.import_completions(r,self.isolated,primary),
+                         {"verified":1,"imported":1})
+        self.assertEqual(c.import_completions(r,self.isolated,primary),
+                         {"verified":1,"imported":0})
+        self.assertEqual(primary.path(self.b,"covered").read_bytes(),before)
+        self.assertEqual(primary.get(self.b,"covered"),result[0]["proof"])
+
+    def test_fit_recovery_refuses_changed_uniform_or_uncertified_result(self):
+        old=self.fit_refusal()
+        primary=m.Cache(self.root/"fit-primary")
+        primary.put(self.b,"covered",old)
+        for new in ({**self.fresh,"uniform_nll":old["uniform_nll"]+1},
+                    {**old,"implementation":m.SCIENCE}):
+            with self.subTest(new_status=new["status"]), \
+                    patch.object(c.fitted_worker,"measure_once",return_value=[{"covered":new}]):
+                rows=c.measure_group(None,primary,self.isolated,self.group,recover_uncertified=True)
+                self.assertEqual(rows[0]["status"],"still_incomplete")
+                self.assertIsNone(self.isolated.get(self.b,"covered"))
+        with patch.object(c.fitted_worker,"measure_once") as measure:
+            with self.assertRaisesRegex(ValueError,"no longer eligible"):
+                c.measure_group(None,primary,self.isolated,self.group)
+            measure.assert_not_called()
+
+    def test_fit_import_rejects_duplicate_directories_before_writing(self):
+        old=self.fit_refusal()
+        primary=m.Cache(self.root/"fit-primary")
+        primary.put(self.b,"covered",old)
+        r=self.archive.public()
+        self.archive.registry().apply(r)
+        m.apply(r,primary)
+        self.isolated.put(self.b,"covered",old)
+        self.isolated.put(self.b,"covered",m.complete_fit(old,self.fresh,self.b,"covered"))
+        wrong=self.isolated.path(self.b,"covered",completion=True)
+        wrong.write_bytes(self.isolated.path(self.b,"covered",fit_completion=True).read_bytes())
+        wrong.chmod(0o600)
+        with self.assertRaisesRegex(ValueError,"multiple abundance completion"):
+            c.import_completions(r,self.isolated,primary)
+        self.assertEqual(primary.get(self.b,"covered"),old)
+
     def test_measure_selects_only_incomplete_stages(self):
         sources=object()
         with patch.object(c.fitted_worker,"measure_once",return_value=[{"covered":self.fresh}]):

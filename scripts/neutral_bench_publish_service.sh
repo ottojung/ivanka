@@ -269,6 +269,9 @@ while :; do
     if [ -n "${ABUNDANCE_LIKELIHOOD_CACHE:-}" ]; then
       set -- "$@" --abundance-likelihood-cache "$ABUNDANCE_LIKELIHOOD_CACHE"
     fi
+    if [ -n "${KMER_SUPPORT_CACHE:-}" ]; then
+      set -- "$@" --kmer-support-cache "$KMER_SUPPORT_CACHE"
+    fi
     if [ -n "${CONTINUITY_SUPPORT_CACHE:-}" ]; then
       set -- "$@" --continuity-support-cache "$CONTINUITY_SUPPORT_CACHE"
     fi

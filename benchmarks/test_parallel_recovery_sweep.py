@@ -45,7 +45,8 @@ class SweepTests(unittest.TestCase):
             exact = Mock(return_value=Path("/audit/verified"))
             # PID 5 exists but is a different process; original identity absent.
             table = {5: {"starttime": 999, "pid_ns": 999}}
-            with patch.object(resource_pool, "read_budget", return_value=(None, "pin")),                  patch.object(resource_pool, "_parse", side_effect=parse):
+            with patch.object(resource_pool, "read_budget", return_value=(None, "pin")), \
+                 patch.object(resource_pool, "_parse", side_effect=parse):
                 rows = s.sweep(root, graphroot="/fixture", storage_sha="f"*64,
                                snapshot=lambda: table, recover=exact)
             self.assertEqual([r["state"] for r in rows], ["recovered"])

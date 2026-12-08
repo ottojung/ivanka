@@ -50,7 +50,8 @@ def dead_task(pid, fingerprint, table, probe):
         observed = [record.get("starttime"), record.get("pid_ns")]
         require(observed != fingerprint,
                 "parallel_recovery_task_present")
-        require(all(type(x) is int and x > 0 for x in observed),
+        require(record.get("structural_unavailable") is not True
+                and all(type(x) is int and x > 0 for x in observed),
                 "parallel_recovery_task_present")
     else:
         require(probe(pid) is True, "parallel_recovery_task_present")

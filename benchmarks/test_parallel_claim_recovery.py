@@ -94,18 +94,15 @@ class ClaimRecoveryTests(unittest.TestCase):
         self.assertEqual(closed["proof"], report["proof"])
         self.peer_unchanged()
 
-    def test_reused_pid_number_with_original_identity_absent_recovers(self):
-        """A recycled controller PID number is not the original controller."""
-        # PID 101 is live again but is not the original identity and the
-        # original fingerprint is absent from the whole table.
-        self.table[101] = dict(starttime=999, pid_ns=999)
-        archive = recovery.recover(self.root, **self.kw)
-        self.assertFalse(self.target.exists())
-        report = json.loads((archive/"recovery.json").read_bytes())
-        closed = lease.latest(lease.events(self.root))["target"]
-        self.assertEqual(closed["state"], "reconciled")
-        self.assertEqual(closed["proof"], report["proof"])
-        self.peer_unchanged()
+    def test_reused_pid_record_with_structural_error_refuses(self):
+        # The record can carry numeric identity fields after an observation
+        # race; they are not sufficient if the sampler marked them unstable.
+        self.table[101] = dict(starttime=999, pid_ns=300, structural_unavailable=True)
+        self.refuse()
+
+    def test_reused_pid_with_missing_identity_refuses(self):
+        self.table[101] = dict(starttime=999, pid_ns=None)
+        self.refuse()
 
     def test_live_init_refuses(self):
         self.table[102] = dict(starttime=201, pid_ns=301)

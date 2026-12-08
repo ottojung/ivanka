@@ -11,7 +11,7 @@ from benchmarks.test_qualification_dsl import panel, row
 from benchmarks.work_evidence import (
     SCHEMA, latest_tag, load_bundle, manifest, read_campaign,
     panel_from_snapshot, ram_repeat_spans, integrated_versions, qualification_selection,
-    baseline_from_snapshot,
+    baseline_from_snapshot, synthetic_reliability_audit,
 )
 
 MAIN, SNAPSHOT, SOURCE, IMAGE = "1" * 40, "2" * 40, "3" * 40, "4" * 64
@@ -27,6 +27,35 @@ class WorkEvidence(unittest.TestCase):
         doc = {"schema": SCHEMA, **BINDING, "records": [
             {"evidence": "fixture receipt", **a} for a in artifacts]}
         (root / "current.json").write_text(json.dumps(doc))
+
+    def test_reliability_audit_distinguishes_missing_from_low(self):
+        data = {"physical": [], "synthetic": ["above", "tie", "low", "unknown", "failed"],
+                "rows": []}
+        for name, value in (("above", "0.01"), ("tie", "0.1"), ("low", "0.25"),
+                            ("unknown", None)):
+            data["rows"].append({"id": name, "arms": {
+                "iva": {"status": "success", "metrics": {
+                    "unmapped_to_covered_fraction": value}},
+                "abyss": {"status": "failed"},
+                "ivanka": {"status": "success", "metrics": {
+                    "unmapped_to_covered_fraction": 0}},
+            }})
+        data["rows"].append({"id": "failed", "arms": {
+            "iva": {"status": "failed"}, "ivanka": {"status": "success"}}})
+        from benchmarks.qualification_dsl import Panel
+        audit = synthetic_reliability_audit(Panel.parse(data), {
+            name: "family" for name in data["synthetic"]})
+        self.assertEqual((audit["expected"], audit["measured"], audit["above_0_9"]), (5, 3, 1))
+        self.assertEqual(audit["below_or_equal_0_9"], ["tie", "low"])
+        self.assertEqual(audit["unknown"], ["unknown", "failed"])
+        self.assertEqual(audit["by_family"]["family"], {
+            "above_threshold": 1, "below_or_equal_threshold": 2,
+            "missing_rival_weight": 1, "no_successful_rival": 1})
+        self.assertEqual(audit["records"][1]["weight_exact"], "9/10")
+        self.assertEqual(audit["records"][3]["missing_rival_weights"], ["iva"])
+        self.assertIsNone(audit["records"][4]["weight_exact"])
+        self.assertFalse(audit["all_weights_measured"])
+        self.assertFalse(audit["admission_changed"])
 
     def test_plain_fact_and_resolution_binding(self):
         with tempfile.TemporaryDirectory() as folder:

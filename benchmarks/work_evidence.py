@@ -651,6 +651,54 @@ def baseline_from_snapshot(report, evidence, tag, *, binding=None):
                          version["identity"])
 
 
+def synthetic_reliability_audit(panel, families):
+    """Audit every expected original synthetic case without changing admission.
+
+    Unknown reliability is not a low weight. Distinguish the absence of a
+    successful rival from missing evidence for a successful rival. Preserve
+    exact decimal threshold semantics used by the qualification algebra.
+    """
+    from collections import Counter, defaultdict
+    from benchmarks.qualification_dsl import RIVALS
+
+    threshold = rational("0.9")
+    records = []
+    counts = defaultdict(Counter)
+    for row in panel.select(Synthetic):
+        family = families.get(row.id, "unknown")
+        successful = [tool for tool in RIVALS if row.success(tool)]
+        missing = [tool for tool in successful
+                   if row.value("unmapped_to_covered_fraction", tool) is None]
+        weight = row.weight
+        if not successful:
+            status = "no_successful_rival"
+        elif missing:
+            status = "missing_rival_weight"
+        elif weight > threshold:
+            status = "above_threshold"
+        else:
+            status = "below_or_equal_threshold"
+        counts[family][status] += 1
+        records.append({"sample": row.id, "family": family, "status": status,
+                        "weight_exact": str(weight) if weight is not None else None,
+                        "successful_rivals": successful,
+                        "missing_rival_weights": missing})
+    below = [r["sample"] for r in records if r["status"] == "below_or_equal_threshold"]
+    unknown = [r["sample"] for r in records if r["weight_exact"] is None]
+    measured = len(records) - len(unknown)
+    return {
+        "threshold": "0.9", "comparison": "strictly_greater",
+        "measured": measured, "expected": len(records),
+        "above_0_9": measured - len(below),
+        "below_or_equal_0_9": below,
+        "unknown": unknown,
+        "by_family": {family: dict(sorted(c.items())) for family, c in sorted(counts.items())},
+        "records": records,
+        "all_weights_measured": bool(records) and not unknown,
+        "admission_changed": False,
+    }
+
+
 def live_context(*, root=None, identity=None, tag=None, repository=None):
     """Read current live refs and the trusted snapshot; never write Git state."""
     from benchmarks.workplan import Context
@@ -710,14 +758,10 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
             errors.append("work evidence: " + str(exc))
     else:
         errors.append("private work evidence records unavailable")
-    synthetic = [r for r in panel.rows if r.scope.value == "synthetic"]
-    reliability = {
-        "measured": sum(r.weight is not None for r in synthetic),
-        "expected": len(synthetic),
-        "below_or_equal_0_9": [r.id for r in synthetic
-                               if r.weight is not None and r.weight <= rational("0.9")],
-    }
-    if reliability["measured"] == reliability["expected"] and synthetic:
+    families = {row["alias"]: row.get("family", "unknown")
+                for row in manifest(report)["synthetic"]["samples"]}
+    reliability = synthetic_reliability_audit(panel, families)
+    if reliability["all_weights_measured"]:
         facts.add("synthetic_reliability_audited")
     if tag is None:
         errors.append("verified performance tag baseline not selected")

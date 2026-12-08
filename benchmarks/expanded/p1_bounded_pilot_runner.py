@@ -488,20 +488,32 @@ def verify_copy_overlay_admission_pins(bench_dir=None):
 # artifact must be retargeted and newly pinned, never silently substituted.
 PORTABLE_PLAN = Path(__file__).with_name("p1_pilot_portable_image_manifest.json")
 PORTABLE_PLAN_SHA256 = "0384d9d5bb1bb7f68725e833cae081ee0317dd456df91400e941098299f19afc"
+RELEASE_PORTABLE_SOURCE = "1cf107dae36c71a3b407669016ca68d51d5e7f4a"
+RELEASE_PORTABLE_PLAN = Path(__file__).with_name("p0_p1_release_portable_image_manifest.json")
+RELEASE_PORTABLE_PLAN_SHA256 = "084afa590e10b2da52380c5755af0ccedebf0877e72397fc4066fe7cace95a25"
+RELEASE_PORTABLE_SCHEMA = "ivanka.p1.release-portable-artifact-plan.v1"
 PORTABLE_INTERP = "/lib64/ld-linux-x86-64.so.2"
 PORTABLE_NEEDED = ("libgcc_s.so.1", "libc.so.6", "ld-linux-x86-64.so.2")
 PORTABLE_MAX_GLIBC_MINOR = 34
 
 
-def load_portable_plan(expected_sha=None):
-    """Read the pinned plan; a changed plan is refused, not reinterpreted."""
-    if PORTABLE_PLAN.is_symlink() or not PORTABLE_PLAN.is_file():
+def portable_plan_identity(source_commit=None):
+    """Select an explicitly reviewed plan without rewriting historical pins."""
+    if source_commit == RELEASE_PORTABLE_SOURCE:
+        return RELEASE_PORTABLE_PLAN, RELEASE_PORTABLE_PLAN_SHA256, RELEASE_PORTABLE_SCHEMA
+    return PORTABLE_PLAN, PORTABLE_PLAN_SHA256, "ivanka.p1.portable-artifact-plan.v1"
+
+
+def load_portable_plan(expected_sha=None, *, source_commit=None):
+    """Read the source-specific pinned plan; no fallback on a changed pin."""
+    path, pin, schema = portable_plan_identity(source_commit)
+    if path.is_symlink() or not path.is_file():
         raise ValueError("portable artifact plan missing or symlink")
-    actual = sha256(PORTABLE_PLAN)
-    if actual != (expected_sha or PORTABLE_PLAN_SHA256):
+    actual = sha256(path)
+    if actual != (expected_sha or pin) or (schema == RELEASE_PORTABLE_SCHEMA and actual != pin):
         raise ValueError(f"portable artifact plan pin mismatch: {actual}")
-    doc = json.loads(PORTABLE_PLAN.read_text())
-    if doc.get("schema") != "ivanka.p1.portable-artifact-plan.v1":
+    doc = json.loads(path.read_text())
+    if doc.get("schema") != schema:
         raise ValueError("unknown portable artifact plan schema")
     return doc
 
@@ -530,7 +542,13 @@ def verify_portable_plan(plan=None):
     # The two original reviewed candidates remain pinned and preserved; the
     # third row is the separately measured 87ce + native-fragment candidate.
     # Extra rows are never accepted implicitly: each must pass every pin below.
-    if not isinstance(candidates, list) or len(candidates) not in (2, 3):
+    if doc.get("schema") == RELEASE_PORTABLE_SCHEMA:
+        if (doc != load_portable_plan(source_commit=RELEASE_PORTABLE_SOURCE)
+                or not isinstance(candidates, list) or len(candidates) != 1
+                or candidates[0].get("source_commit") != RELEASE_PORTABLE_SOURCE):
+            raise ValueError("release portable plan differs from exact source pin")
+    elif (doc.get("schema") != "ivanka.p1.portable-artifact-plan.v1"
+          or not isinstance(candidates, list) or len(candidates) not in (2, 3)):
         raise ValueError("portable plan must cover only reviewed exact candidates")
     produced = 0
     for row in candidates:
@@ -648,7 +666,7 @@ def inspect_elf_portability(path):
 
 def verify_portable_binary(path, source_commit=None, *, plan=None):
     """Fail closed on Guix-interpreter binaries; require an exact new pin."""
-    doc = plan or load_portable_plan()
+    doc = plan or load_portable_plan(source_commit=source_commit)
     verify_portable_plan(doc)
     digest = sha256(Path(path))
     rows = [row for row in doc["candidates"]
@@ -896,9 +914,12 @@ def verify_portable_postbuild_receipt(path, *, expected_sha,
     """
     doc, receipt_sha = load_portable_postbuild_receipt(
         path, expected_sha=expected_sha)
-    prebuild = plan or load_portable_plan()
+    selected_source = source_commit or doc.get("source_commit")
+    _, expected_plan_pin, expected_schema = portable_plan_identity(selected_source)
+    prebuild = plan or load_portable_plan(source_commit=selected_source)
     verify_portable_plan(prebuild)
-    if doc.get("prebuild_plan_sha256") != PORTABLE_PLAN_SHA256:
+    if (doc.get("prebuild_plan_sha256") != expected_plan_pin
+            or prebuild.get("schema") != expected_schema):
         raise ValueError("portable postbuild receipt not bound to prebuild plan")
     if not doc.get("build_executed") or not doc.get("image_identity_verified"):
         raise ValueError("portable postbuild receipt missing verified build evidence")
@@ -948,7 +969,7 @@ def require_portable_image_identity_verified(source_commit, image_digest,
     accepted, and the image/layer contract is independently inspected by the
     caller before this identity is used.
     """
-    prebuild = plan or load_portable_plan()
+    prebuild = plan or load_portable_plan(source_commit=source_commit)
     verify_portable_plan(prebuild)
     if not isinstance(image_digest, str) or len(image_digest) != 64:
         raise ValueError("portable image digest must be a full sha256")
@@ -1748,7 +1769,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     portable_postbuild = None
     contract_manifest = image_doc or image_manifest
     layer_expected_sha = None
-    portable_plan = load_portable_plan()
+    portable_plan = load_portable_plan(source_commit=args.commit)
     verify_portable_plan(portable_plan)
     portable_candidate = next(
         (row for row in portable_plan["candidates"]

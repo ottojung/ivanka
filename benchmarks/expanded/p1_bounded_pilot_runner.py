@@ -146,6 +146,60 @@ def load_case_manifest():
                             label="cases")
 
 
+# The complete physical specification used by the earlier P0 campaigns is
+# distinct from the historical single-canary specification.
+RELEASE_PHYSICAL_SPEC = Path(
+    "/workspace/p0-observed-fragments-physical198-20261130T2124Z/physical-spec.json")
+RELEASE_PHYSICAL_SPEC_SHA256 = "8c352cd8ff6f3ce3a5dc0812e0b0c7950160b66267690698644b46a21c585cc5"
+
+
+def release_case_manifest(args):
+    """Derive one exact canonical roster for the source-pinned candidate.
+
+    This is read-only preparation, not an operator slot or admission witness.
+    Calibration still requires the separately pinned plan and parallel grant.
+    Never allow a caller-supplied physical spec, reduced roster, or mixed arm.
+    """
+    case_text = getattr(args, "cases", None)
+    if not isinstance(case_text, str) or not case_text:
+        raise ValueError("release candidate requires explicit case IDs")
+    ids = case_text.split(",")
+    if len(set(ids)) != len(ids) or any(not cid for cid in ids):
+        raise ValueError("invalid release case request")
+    if getattr(args, "calibration_rival", None) is not None:
+        raise ValueError("release source cannot identify a frozen rival")
+    physical = [cid.startswith("physical-canary-") for cid in ids]
+    doc = {"schema": "ivanka.p1.bounded-pilot-cases.v1",
+           "residual_cases": [], "control_cases": []}
+    if any(physical):
+        if not all(physical) or getattr(args, "calibration_plan", None) is not None:
+            raise ValueError("physical and synthetic release requests cannot mix")
+        expected = [f"physical-canary-R{i:03d}" for i in range(1, 199)]
+        spec, _ = load_pinned_json(RELEASE_PHYSICAL_SPEC, RELEASE_PHYSICAL_SPEC_SHA256,
+                                  label="release physical spec")
+        if set(spec["cases"]) != set(expected) or not set(ids) <= set(expected):
+            raise ValueError("release physical roster differs")
+        doc["physical_cohort"] = {
+            "case_ids": expected, "spec_path": str(RELEASE_PHYSICAL_SPEC),
+            "spec_sha256": RELEASE_PHYSICAL_SPEC_SHA256}
+    else:
+        path = Path(args.data) / "cohort.json"
+        cohort, _ = load_pinned_json(path, PINS["cohort.json"],
+                                     label="release synthetic cohort")
+        doc["synthetic_cohort"] = {
+            "case_ids": [row["id"] for row in cohort["cases"]],
+            "cohort_sha256": PINS["cohort.json"]}
+        p1_synthetic_cohort.full_cases(doc)
+    return doc, hashlib.sha256(json.dumps(
+        doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def physical_spec_pin(args):
+    return (RELEASE_PHYSICAL_SPEC_SHA256
+            if getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+            else PINS_V2["physical_spec"])
+
+
 def request_case_manifest(args):
     """Select the legacy pinned design or the exact canonical calibration roster.
 
@@ -153,6 +207,8 @@ def request_case_manifest(args):
     admission mechanism. Derive the full parent roster from the already
     pinned cohort bytes, never from scores, an external wrapper or a plan.
     """
+    if getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE:
+        return release_case_manifest(args)
     if not getattr(args, "canonical_calibration_roster", False):
         return load_case_manifest()
     from .calibration_rival import ORIGINAL_RIVALS
@@ -1746,10 +1802,10 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
 
     if "physical_cohort" in cases_manifest:
         cohort = cases_manifest["physical_cohort"]
-        if cohort["spec_sha256"] != PINS_V2["physical_spec"]:
+        if cohort["spec_sha256"] != physical_spec_pin(args):
             raise ValueError("physical spec manifest pin differs")
         spec, _ = load_pinned_json(
-            cohort["spec_path"], PINS_V2["physical_spec"], label="physical spec")
+            cohort["spec_path"], physical_spec_pin(args), label="physical spec")
         if set(spec["cases"]) != set(physical_specs):
             raise ValueError("physical spec roster differs from pinned physical cohort")
         pairs = [(item["r1_sha256"], item["r2_sha256"])
@@ -2010,9 +2066,8 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
     if manifest["paths"]["stop"] != DEFAULT_STOP:
         raise ValueError("pilot must use its own owner-bound STOP")
     cases_doc, cases_sha = request_case_manifest(args)
-    if (getattr(args, "canonical_calibration_roster", False)
-            and cases_sha != manifest["cases_manifest_sha256"]):
-        raise ValueError("canonical calibration roster changed after preparation")
+    if cases_sha != manifest["cases_manifest_sha256"]:
+        raise ValueError("case roster changed after preparation")
     summary["slot"] = slot["slot"]
     claim_slot(out, args.slot, owner=manifest["owner"],
                cases_sha256=explicit_cases_sha, wall=wall,
@@ -2054,10 +2109,10 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         physical = case_id in physical_specs
         if physical:
             canary = physical_specs[case_id]
-            if canary["spec_sha256"] != PINS_V2["physical_spec"]:
+            if canary["spec_sha256"] != physical_spec_pin(args):
                 raise ValueError("physical spec manifest pin differs")
             spec, _ = load_pinned_json(
-                canary["spec_path"], PINS_V2["physical_spec"], label="physical spec")
+                canary["spec_path"], physical_spec_pin(args), label="physical spec")
             if "physical_cohort" in cases_doc and set(spec["cases"]) != set(physical_specs):
                 raise ValueError("physical spec roster differs from pinned physical cohort")
             case_dir, hashes = stage_physical_canary(out, case_id, spec)

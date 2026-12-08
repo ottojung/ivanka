@@ -103,3 +103,26 @@ armed runner may still refuse after a grant, and the single-issuance
 rule remains binding. Neither automatic reissue nor changing admission
 thresholds is permitted. An earlier registration without an issued grant
 is pending, not a terminal measurement.
+
+An ordinary armed campaign over one exact previously measured Ivanka
+integrated image can register itself before launch with
+`scripts/core_parallel_campaign.py --retained-image` (the image must already
+have a published measurement). The equivalent standalone command is:
+
+```sh
+python -m benchmarks.assembler_bench.version_publication register-core-campaign --campaign CAMPAIGN_ROOT
+```
+
+Registration happens immediately after `campaign.json` is written and before
+any grant; a check-only campaign (without `--armed`) is never registered.
+The explicit roster must contain only original canonical physical
+(`physical-canary-RNNN`) or synthetic cohort cases, and the campaign must be
+ordinary (no calibration plan or rival). Collection reads the expected
+`<campaign>/<case>/result` paths and accepts only sealed terminal receipts:
+physical scores and diagnostics come from the actual verified output, while
+synthetic arms reuse the existing sealed readback plus covered/uncovered
+rescore, raw and mixture publication. Covered and uncovered scores stay
+distinct, failures remain failure rows, pending cases stay unpublished, and
+prelaunch refusals are never turned into observations. No new scheduler or
+capacity threshold is introduced, and registration alone authorizes no
+launch.

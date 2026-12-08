@@ -146,6 +146,44 @@ def load_case_manifest():
                             label="cases")
 
 
+def request_case_manifest(args):
+    """Select the legacy pinned design or the exact canonical calibration roster.
+
+    The latter is a narrow frozen-rival path, not an alternative candidate
+    admission mechanism. Derive the full parent roster from the already
+    pinned cohort bytes, never from scores, an external wrapper or a plan.
+    """
+    if not getattr(args, "canonical_calibration_roster", False):
+        return load_case_manifest()
+    from .calibration_rival import ORIGINAL_RIVALS
+    case = getattr(args, "cases", None)
+    if (getattr(args, "calibration_rival", None) not in ORIGINAL_RIVALS
+            or getattr(args, "parallel_priority", None) != 1
+            or not isinstance(case, str) or not re.fullmatch(r"[a-z0-9_]+-s[0-9]{3}-bg[0-9]+", case)
+            or getattr(args, "calibration_plan", None) is None
+            or getattr(args, "calibration_plan_sha256", None) is None
+            or getattr(args, "frozen_rival_attestation", None) is None
+            or getattr(args, "frozen_rival_attestation_sha256", None) is None
+            or getattr(args, "portable_postbuild_receipt", None) is not None
+            or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
+        raise ValueError("canonical calibration roster requires one explicit P1 frozen original rival arm")
+    path = Path(args.data) / "cohort.json"
+    pin = PINS["cohort.json"]
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("canonical calibration cohort missing or symlink")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError("canonical calibration cohort digest differs")
+    cohort = json.loads(raw)
+    doc = {"schema": "ivanka.p1.bounded-pilot-cases.v1",
+           "synthetic_cohort": {"case_ids": [row["id"] for row in cohort["cases"]],
+                                "cohort_sha256": pin},
+           "residual_cases": [], "control_cases": []}
+    p1_synthetic_cohort.full_cases(doc)
+    return doc, hashlib.sha256(json.dumps(
+        doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def load_image_manifest():
     return load_pinned_json(IMAGE_MANIFEST, PINS_V2["image_manifest"],
                             label="image")
@@ -1662,7 +1700,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
             store_conf=None, disk_usage_fn=None, wall=None,
             postbuild_receipt_sha256=None, copy_overlay_root=None):
     """Read-only gate evaluation and durable prepared manifest, no spawn."""
-    cases_manifest, cases_sha = load_case_manifest()
+    cases_manifest, cases_sha = request_case_manifest(args)
     image_doc, image_sha = load_image_manifest()
     selected = explicit_cases(cases_manifest)
     calibration = None
@@ -1950,6 +1988,10 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         raise ValueError("execution must use the shared PX lock and lease root")
     if manifest["paths"]["stop"] != DEFAULT_STOP:
         raise ValueError("pilot must use its own owner-bound STOP")
+    cases_doc, cases_sha = request_case_manifest(args)
+    if (getattr(args, "canonical_calibration_roster", False)
+            and cases_sha != manifest["cases_manifest_sha256"]):
+        raise ValueError("canonical calibration roster changed after preparation")
     summary["slot"] = slot["slot"]
     claim_slot(out, args.slot, owner=manifest["owner"],
                cases_sha256=explicit_cases_sha, wall=wall,
@@ -1957,7 +1999,6 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
 
     case_hashes, _frozen, frozen_hash = load_case_hashes(args.data,
                                                           args.frozen_results)
-    cases_doc, _cases_sha = load_case_manifest()
     role_by_id = {}
     for cid in cases_doc["residual_cases"]:
         role_by_id[cid] = "residual"
@@ -2122,6 +2163,8 @@ def main(argv=None):
     parser.add_argument("--calibration-plan", type=Path, default=None)
     parser.add_argument("--calibration-plan-sha256", default=None)
     parser.add_argument("--calibration-rival", default=None)
+    parser.add_argument("--canonical-calibration-roster", action="store_true",
+                        help="one frozen original-rival P1 calibration using the pinned 464-case parent cohort")
     parser.add_argument("--frozen-rival-attestation", type=Path, default=None)
     parser.add_argument("--frozen-rival-attestation-sha256", default=None)
     parser.add_argument("--check", action="store_true",

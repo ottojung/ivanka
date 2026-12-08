@@ -14,6 +14,8 @@ class CoreParallelEntrypointTests(unittest.TestCase):
     def test_source_pins_bind_concurrent_guard_and_profiles(self):
         proof = runner.verify_guard_source_pins(parallel=True)
         self.assertEqual(proof["head"], runner.PARALLEL_GUARD_HEAD)
+        self.assertEqual(proof["parallel_spawn_amendment"],
+                         runner.GUARD_PARALLEL_SPAWN_AMENDMENT)
         self.assertEqual(proof["diagnostic_amendment"], runner.GUARD_DIAGNOSTIC_AMENDMENT)
         self.assertEqual(proof["rss_reread_amendment"], runner.GUARD_RSS_REREAD_AMENDMENT)
         self.assertEqual(proof["bounded_rss_reread_amendment"], runner.GUARD_BOUNDED_RSS_REREAD_AMENDMENT)
@@ -24,8 +26,11 @@ class CoreParallelEntrypointTests(unittest.TestCase):
             self.assertEqual(proof["digests"][name], runner.REVIEWED_GUARD_DIGESTS[name][1])
         self.assertEqual(proof["digests"]["proc"], runner.REVIEWED_GUARD_DIGESTS["proc"][1])
         self.assertFalse(proof["deployed"])
-        self.assertEqual(proof["digests"]["fail_closed_guard/resource_pool.py"],
-                         runner.PARALLEL_GUARD_DIGESTS["fail_closed_guard/resource_pool.py"])
+        for name in ("resource_pool.py", "parallel_spawn_permit.py",
+                     "parallel_p1_reservation.py", "parallel_recovery.py"):
+            relative = "fail_closed_guard/" + name
+            self.assertEqual(proof["digests"][relative],
+                             runner.PARALLEL_GUARD_DIGESTS[relative])
 
     def test_exact_profile_and_slot_authorization(self):
         with tempfile.TemporaryDirectory() as tmp:

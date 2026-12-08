@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only operational progress observer; never qualifies data or controls workers."""
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -15,6 +16,70 @@ TAIL_BYTES = 1024 * 1024
 PX_STALE = 60 * 60
 PUBLICATION_STALE = 45 * 60
 METRICS_STALE = 15 * 60
+LIKELIHOOD_STATUSES = {
+    "fixed": ("missing", "measured", "budget_exceeded", "no_reads"),
+    "fitted": ("missing", "measured", "budget_exceeded", "matrix_exceeded",
+               "uncertified", "no_reads"),
+}
+
+
+def likelihood_counts(raw, sha):
+    """Validate the publisher's coverage marker, not the underlying proofs."""
+    report = json.loads(raw)
+    if (not isinstance(report, dict) or report.get("snapshot_commit") != sha
+            or report.get("denominator") != "source-bound prior read-metric stages"):
+        raise ValueError("likelihood coverage identity mismatch")
+    signed = report.get("signed")
+    if not isinstance(signed, dict) or set(signed) != {"real", "synthetic"}:
+        raise ValueError("invalid likelihood coverage cohorts")
+    for stages in signed.values():
+        if not isinstance(stages, dict) or set(stages) != {"covered", "uncovered"}:
+            raise ValueError("invalid likelihood coverage stages")
+        for row in stages.values():
+            if not isinstance(row, dict):
+                raise TypeError("invalid likelihood coverage row")
+            for name in ("eligible", "fixed_retry_proofs", "cross_fitted_measured"):
+                if type(row.get(name)) is not int or row[name] < 0:
+                    raise ValueError("invalid likelihood coverage count")
+            for family, statuses in LIKELIHOOD_STATUSES.items():
+                counts = row.get(family)
+                if (not isinstance(counts, dict) or set(counts) != set(statuses)
+                        or any(type(v) is not int or v < 0 for v in counts.values())
+                        or sum(counts.values()) != row["eligible"]):
+                    raise ValueError("invalid likelihood coverage partition")
+            if (row["cross_fitted_measured"] > row["fitted"]["measured"]
+                    or row["fixed_retry_proofs"] >
+                    row["fixed"]["measured"] + row["fixed"]["budget_exceeded"]):
+                raise ValueError("invalid likelihood coverage subset")
+    return signed
+
+
+def likelihood_progress(coverage, prior, now):
+    """Independent family clocks; growing eligibility alone is not progress."""
+    out = {}
+    rows = [row for stages in coverage.values() for row in stages.values()]
+    for family, statuses in LIKELIHOOD_STATUSES.items():
+        counts = {status: sum(row[family][status] for row in rows)
+                  for status in statuses}
+        progress = {"measured": counts["measured"],
+                    "resolved": sum(v for k, v in counts.items() if k != "missing")}
+        secondary = ("retry_proofs" if family == "fixed" else "cross_fitted_measured")
+        source = "fixed_retry_proofs" if family == "fixed" else "cross_fitted_measured"
+        secondary_count = sum(row[source] for row in rows)
+        old = prior.get(family, {})
+        water = old.get("high_water", {})
+        advanced = any(v > water.get(k, -1) for k, v in progress.items())
+        out[family] = {
+            "counts": counts,
+            **progress,
+            "high_water": {k: max(v, water.get(k, 0)) for k, v in progress.items()},
+            "last_change_epoch": now if advanced else old.get("last_change_epoch", now),
+            secondary: secondary_count,
+            "secondary_high_water": max(secondary_count, old.get("secondary_high_water", 0)),
+            "secondary_last_change_epoch": (now if secondary_count > old.get("secondary_high_water", -1)
+                                             else old.get("secondary_last_change_epoch", now)),
+        }
+    return out
 
 
 def backlog_attention_needed(metrics, errors=()):
@@ -52,11 +117,18 @@ def publication_observation(lines):
     pending = None
     complete = None
     raw_report = None
+    pending_likelihood = None
+    complete_likelihood = None
     attach_report = False
     for line in lines:
         if line.startswith("VERIFIED_BENCHMARK_DATA_BRANCH "):
             pending = line.split(" ", 1)[1].strip()
+            pending_likelihood = None
             attach_report = False
+        elif line.startswith("VERIFIED_LIKELIHOOD_COVERAGE ") and pending:
+            # Duplicate markers are ambiguous, even if one is valid.
+            pending_likelihood = (line.split(" ", 1)[1]
+                                  if pending_likelihood is None else "")
         elif line.startswith("NEUTRAL_DATA_BRANCH_VERIFIED "):
             if pending and re.fullmatch(r"[0-9a-f]{40}", pending):
                 complete = {
@@ -64,6 +136,7 @@ def publication_observation(lines):
                     "reported_verified_utc": line.split(" ", 1)[1].strip(),
                 }
                 raw_report = None
+                complete_likelihood = pending_likelihood
                 attach_report = True
             else:
                 attach_report = False
@@ -72,6 +145,12 @@ def publication_observation(lines):
             raw_report = line.split(" ", 1)[1]
     if not complete or not complete["reported_verified_utc"]:
         raise ValueError("publication marker unavailable")
+    if complete_likelihood is not None:
+        try:
+            complete["reported_likelihood_coverage"] = likelihood_counts(
+                complete_likelihood, complete["reported_verified_sha"])
+        except (ValueError, TypeError, KeyError, AttributeError):
+            complete["likelihood_coverage_invalid"] = True
     if raw_report is not None:
         report = json.loads(raw_report)
         counts = {}
@@ -96,7 +175,8 @@ def publication_observation(lines):
     return complete
 
 
-def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None):
+def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
+            require_likelihood_coverage=False):
     observations = {}
     errors = []
     try:
@@ -140,6 +220,15 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         elif "metric_coverage_last_change_epoch" in prior:
             current["metric_coverage_last_change_epoch"] = prior["metric_coverage_last_change_epoch"]
             current["metric_coverage_unavailable"] = True
+        likelihood = current.get("reported_likelihood_coverage")
+        prior_likelihood = prior.get("likelihood_progress", {})
+        if likelihood is not None:
+            current["likelihood_progress"] = likelihood_progress(likelihood, prior_likelihood, now)
+        else:
+            if prior_likelihood:
+                current["likelihood_progress"] = deepcopy(prior_likelihood)
+            if (prior_likelihood or require_likelihood_coverage) and not current.get("likelihood_coverage_invalid"):
+                current["likelihood_coverage_unavailable"] = True
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
@@ -188,6 +277,16 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             warnings.append("metric_coverage_unavailable")
         if metrics.get("cached_awaiting_publication", 0) and age >= PUBLICATION_STALE:
             warnings.append("metric_coverage_no_observed_progress")
+    if publication.get("likelihood_coverage_invalid"):
+        warnings.append("likelihood_coverage_invalid")
+    if publication.get("likelihood_coverage_unavailable"):
+        warnings.append("likelihood_coverage_unavailable")
+    for family, state in publication.get("likelihood_progress", {}).items():
+        age = max(0, now - state["last_change_epoch"])
+        state["unchanged_seconds"] = age
+        state["secondary_unchanged_seconds"] = max(0, now-state["secondary_last_change_epoch"])
+        if state["counts"]["missing"] and age >= PUBLICATION_STALE:
+            warnings.append(f"{family}_likelihood_no_observed_progress")
     if boundary_root is not None:
         from benchmarks.assembler_bench.build_drain_claim import observe
         boundary = (boundary_probe or observe)(boundary_root, now)
@@ -222,12 +321,15 @@ def main():
     for name in ("index", "publisher", "worker", "status"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--boundary-root", type=Path, default=None)
+    parser.add_argument("--require-likelihood-coverage", action="store_true",
+                        help="warn even on first observation without a likelihood marker")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     while True:
         prior = read_previous(args.status)
         report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
-                         boundary_root=args.boundary_root)
+                         boundary_root=args.boundary_root,
+                         require_likelihood_coverage=args.require_likelihood_coverage)
         write_status(args.status, report)
         if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
             print(json.dumps(report, sort_keys=True), flush=True)

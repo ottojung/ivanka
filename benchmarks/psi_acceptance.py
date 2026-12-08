@@ -143,3 +143,42 @@ def summarize(values, *, search_roots=True, interval_certificate=False):
             return result
     except (InvalidOperation, OverflowError, ArithmeticError) as exc:
         raise ValueError("Unresolved PSI") from exc
+
+
+# Current founder-approved domain. The older summarize() function remains
+# the explicitly historical r>=0 evaluator for immutable reports and audits.
+MINIMUM_EXPONENT = 1
+DOMAIN = "real_r_ge_1"
+
+
+def summarize_gate(values):
+    """Exact conservative certificate on every finite real r>=1.
+
+    Decimal spellings are converted to rational numbers, not rounded
+    logarithms or sampled exponents. Unresolved bounded interval searches
+    remain non-passes. The r=0 moment is diagnostic only.
+    """
+    from collections import Counter
+    from fractions import Fraction
+    from benchmarks.assembler_bench.exact_psi import exact_grouped
+    try:
+        data = [Fraction(str(v)) for v in values]
+        if not data:
+            raise ValueError("empty PSI cohort")
+        return exact_grouped(tuple(sorted(Counter(data).items())),
+                             minimum_exponent=MINIMUM_EXPONENT)
+    except (ValueError, ArithmeticError, OverflowError) as exc:
+        raise ValueError("Unresolved PSI") from exc
+
+
+def certified_gate(proof):
+    """A new gate never interprets a legacy certificate as its own domain."""
+    return (isinstance(proof, dict)
+            and type(proof.get("minimum_exponent")) is int
+            and proof["minimum_exponent"] == MINIMUM_EXPONENT
+            and proof.get("positive_all_r_ge_1") is True
+            and proof.get("zeros_r_ge_1") == []
+            and not proof.get("proof_incomplete")
+            and "negative_witness_r" not in proof
+            and type(proof.get("psi1")) in (int, float)
+            and 0 < proof["psi1"] < float("inf"))

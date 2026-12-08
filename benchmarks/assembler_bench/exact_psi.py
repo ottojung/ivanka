@@ -54,8 +54,17 @@ def power(a,r):
     return integer_power(a,r.numerator)
 
 
-def exact_grouped(grouped):
+def exact_grouped(grouped, *, minimum_exponent=0):
+    """Certify strict positivity on the requested closed half-line.
+
+    The legacy r>=0 proof keys are intentionally unchanged. The current
+    qualification domain has its own fields, never a mislabeled old proof.
+    """
+    if type(minimum_exponent) is not int or minimum_exponent not in (0,1):
+        raise ValueError("unsupported PSI exponent boundary")
     if not grouped:return None
+    positive_key = "positive_all_nonnegative" if minimum_exponent == 0 else "positive_all_r_ge_1"
+    zeros_key = "zeros_nonnegative" if minimum_exponent == 0 else "zeros_r_ge_1"
     values=[(Fraction(str(v)),n) for v,n in grouped]
     if any(type(n) is not int or n<=0 for _,n in values):
         raise ValueError("invalid signed-power multiplicity")
@@ -67,20 +76,22 @@ def exact_grouped(grouped):
              sum(v*abs(v)*n for v,n in values)/total]
     result={**{"psi"+str(i):float(x) for i,x in enumerate(moments)},
             "gains":gains,"losses":losses,"ties":total-gains-losses,
-            "positive_all_nonnegative":False,"zeros_nonnegative":None,
+            positive_key:False,zeros_key:None,
             "psi_at_positive_infinity":"0"}
+    if minimum_exponent == 1:
+        result["minimum_exponent"] = 1
     counts=Counter()
     for v,n in values:
         if v:counts[abs(v)]+=n if v>0 else -n
     counts={v:n for v,n in counts.items() if n}
     if not counts:
-        result.update(zeros_nonnegative="R>=0",certificate="exact_cancellation")
+        result.update({zeros_key:f"R>={minimum_exponent}","certificate":"exact_cancellation"})
         return result
     scale=max(counts);top=counts[scale]
     result["psi_at_positive_infinity"]=("+inf" if top>0 else "-inf") if scale>1 else (
         float(Fraction(top,total)) if scale==1 else "0")
     for i,x in enumerate(moments):
-        if x<=0:
+        if i>=minimum_exponent and x<=0:
             result.update(negative_witness_r=i,certificate="exact_rational_moment")
             return result
     if top<0:
@@ -88,11 +99,15 @@ def exact_grouped(grouped):
         return result
     tail=0
     for v in sorted(counts,reverse=True):
-        tail+=counts[v]
+        tail+=counts[v]*(v if minimum_exponent else 1)
         if tail<0:break
     else:
-        result.update(positive_all_nonnegative=True,zeros_nonnegative=[],
-                      certificate="exact_nonnegative_tail_counts")
+        # Summation by parts, with signed coefficients c_v*v^m and
+        # monotone v^(r-m) for r>=m. The highest surviving coefficient
+        # is strictly positive, and the boundary moment is positive.
+        result.update({positive_key:True,zeros_key:[],
+                       "certificate":("exact_nonnegative_weighted_tails" if minimum_exponent
+                                      else "exact_nonnegative_tail_counts")})
         return result
 
     terms=[]
@@ -129,7 +144,7 @@ def exact_grouped(grouped):
     else:
         result["proof_incomplete"]=True
         return result
-    stack=[(Fraction(0),Fraction(r))]
+    stack=[(Fraction(minimum_exponent),Fraction(r))]
     visited=0
     while stack:
         lo,hi=stack.pop()
@@ -144,7 +159,7 @@ def exact_grouped(grouped):
         mid=(lo+hi)/2
         if refuted(mid):return result
         stack.extend(((lo,mid),(mid,hi)))
-    result.update(positive_all_nonnegative=True,zeros_nonnegative=[],
-                  certificate="exact_outward_dyadic_interval_bounds",
-                  certificate_intervals=visited,certificate_tail_start=r)
+    result.update({positive_key:True,zeros_key:[],
+                   "certificate":"exact_outward_dyadic_interval_bounds",
+                   "certificate_intervals":visited,"certificate_tail_start":r})
     return result

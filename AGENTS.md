@@ -247,10 +247,13 @@ descriptions of what the existing qualifying image already implements:
 - **[Intent 021: alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
   Supersedes earlier comparative runtime and IVA-only P0 requirements in
   005/006. P0 uses weighted covered alignment; P1 uses unweighted hybrid alignment.
-  P1 additionally requires the 90%-of-best-rival combined hybrid score floor. Both require strict all-r alignment and RAM dominance against each original
+  P1 additionally requires the 90%-of-best-rival combined hybrid score floor. Both require strict alignment and RAM Ψ(r)>0 for every finite real r>=1 against each original
   rival, and 70% inverse-RAM efficiency and 105%-of-worst-RAM bounds on
   complete RAM rows. Synthetic admission requires a single witness among 17 assemblers
   with >=90% reconstructed length and >=50% similarity for every truth.
+  Founder 2026-12-08: Ψ(0) is descriptive, not a gate; demonstrate P0 and P1
+  on one exact coherent integrated candidate and tag the verified numerical
+  milestone, without claiming full release completeness.
   RAM and missingness
   remain as specified in Intent 021. Qualification order is P0, P1, P2, P3; independent development runs concurrently.
   Do not make

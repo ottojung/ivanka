@@ -1,0 +1,25 @@
+# validation 2026-12-08T06:07:34Z
+$ cargo fmt --all -- --check
+rc=0
+$ cargo test --locked --all-targets
+rc=0
+     Running unittests src/main.rs (/tmp/opencode/m86lRjV-tenotomy-target/debug/deps/ivanka-908b4bddfa5b4a47)
+test result: ok. 163 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+     Running tests/contract/main.rs (/tmp/opencode/m86lRjV-tenotomy-target/debug/deps/contract-a49f768249f22b29)
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+     Running source_lints/mod.rs (/tmp/opencode/m86lRjV-tenotomy-target/debug/deps/source_lints-46a3753b432cc7e0)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo clippy --locked --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+rc=0
+# exact structural-lint counts (code_lines) and directory entries
+ 37  src/assembler/ranking/evaluation.rs
+ 43  src/assembler/ranking/selection.rs
+ 20  src/assembler/ranking/mod.rs
+ 36  src/assembler/ranking_tests/mod.rs
+ 19  src/assembler/ranking_tests/end_snv.rs
+ 25  src/assembler/ranking_tests/end_snv_negatives.rs
+ 35  src/assembler/run/finish/audit.rs
+ 46  src/assembler/run/finish.rs
+ 37  src/assembler/run/mod.rs
+ranking_tests entries: 6
+run entries: 10

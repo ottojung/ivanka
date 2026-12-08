@@ -1,7 +1,6 @@
 use super::{
     append_preserving_diversity, canonical_kmer, native_fragments, rolling_canonical_kmers,
-    select_supported_contigs, select_supported_contigs_with_kmers, write_results, write_snv_audit,
-    Reads,
+    select_supported_contigs_with_kmers, write_results, write_snv_audit, Reads,
 };
 use std::error::Error;
 mod audit;
@@ -31,7 +30,6 @@ pub(super) fn write(
         supporting_counts,
         max,
         protected_seed_count,
-        audit_path,
         &reads,
     );
     if let Some(rescue) = rescue {

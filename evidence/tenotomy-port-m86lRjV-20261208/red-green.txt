@@ -1,0 +1,12 @@
+# red/green for end_proximal_supported_snv_neighbour_is_kept
+# rustc 1.93.0 (254b59607 2026-01-19) (built from a source tarball) / cargo 1.93.0 (083ac5135 2025-12-15) (built from a source tarball)
+## guard forced off - RED required
+$ cargo test --locked --bin ivanka end_proximal_supported_snv_neighbour_is_kept
+rc=101
+test assembler::ranking_tests::end_snv::end_proximal_supported_snv_neighbour_is_kept ... FAILED
+thread 'assembler::ranking_tests::end_snv::end_proximal_supported_snv_neighbour_is_kept' (3650786) panicked at src/assembler/ranking_tests/end_snv.rs:9:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 162 filtered out; finished in 0.00s
+## ported guard - GREEN required
+$ cargo test --locked --bin ivanka end_proximal_supported_snv_neighbour_is_kept
+rc=0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 162 filtered out; finished in 0.00s

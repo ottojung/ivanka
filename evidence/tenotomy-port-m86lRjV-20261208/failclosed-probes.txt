@@ -1,0 +1,22 @@
+# fail-closed probes: each mutation must make its named test FAIL
+## unauditable forced false
+$ cargo test --locked --bin ivanka end_proximal_supported_snv_neighbour_is_kept
+rc=101
+test assembler::ranking_tests::end_snv::end_proximal_supported_snv_neighbour_is_kept ... FAILED
+thread 'assembler::ranking_tests::end_snv::end_proximal_supported_snv_neighbour_is_kept' (3651855) panicked at src/assembler/ranking_tests/end_snv.rs:9:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 162 filtered out; finished in 0.00s
+## unauditable forced true
+$ cargo test --locked --bin ivanka end_proximal_low
+rc=101
+test assembler::ranking_tests::end_snv::end_proximal_low_relative_abundance_is_still_suppressed ... FAILED
+test assembler::ranking_tests::end_snv::end_proximal_low_absolute_support_is_still_suppressed ... FAILED
+thread 'assembler::ranking_tests::end_snv::end_proximal_low_relative_abundance_is_still_suppressed' (3652314) panicked at src/assembler/ranking_tests/end_snv.rs:23:5:
+thread 'assembler::ranking_tests::end_snv::end_proximal_low_absolute_support_is_still_suppressed' (3652313) panicked at src/assembler/ranking_tests/end_snv.rs:16:5:
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 161 filtered out; finished in 0.00s
+## relative-abundance floor removed
+$ cargo test --locked --bin ivanka end_proximal_low_relative_abundance_is_still_suppressed
+rc=101
+test assembler::ranking_tests::end_snv::end_proximal_low_relative_abundance_is_still_suppressed ... FAILED
+thread 'assembler::ranking_tests::end_snv::end_proximal_low_relative_abundance_is_still_suppressed' (3652933) panicked at src/assembler/ranking_tests/end_snv.rs:23:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 162 filtered out; finished in 0.00s
+source restored byte-identically

@@ -39,3 +39,31 @@ molecule recall, and 176 each for molecule precision and assembly
 supported fraction. This is descriptive, not a claim that any single
 metric is superior on the complete benchmark. Read support can favor a
 shorter reconstruction and exact matches can miss reads with errors.
+
+### Case-balanced ordering and selection regret
+
+Each ordering also reports a case-balanced summary. Every case with at
+least one compatible pair contributes equally, regardless of the number
+of available assemblers. Strict reversals among all compatible pairs
+include ties in the denominator; the separate decisive-pair fraction
+excludes ties, and only cases with at least one decisive pair contribute.
+Incompatible pairs do not enter either fraction. These remain descriptive,
+not confidence intervals or adjustments for missingness.
+
+For the same complete panel, selection regret measures the loss in
+alignment points relative to the best available truth-aligned assembly
+for that case. All metric-optimal arms within the existing absolute tie
+tolerance are considered. Best and worst tie-resolution regret are
+reported separately; no arbitrary alphabetical tie-breaking or uniform
+tie assumption is imposed. Cases with incompatible samples or fewer
+than two complete arms do not contribute. A zero regret on a case with
+all truth-alignment scores equal is not evidence of discrimination, so
+the number of cases with an alignment spread is also reported.
+
+On signed snapshot c81574d2, the common-all panel has 9 comparable cases
+per stage (178 covered and 451 uncovered pairs). For the uncovered
+panel, mean best-to-worst tie-resolution regret in alignment points is
+3.46–3.46 for exact/fitted/held-out/seeded likelihood, 0–3.46 for joint
+placement, 0–263.80 for molecule recall and 215.41–417.36 for molecule
+precision and assembly supported fraction. This very small, nonrandom
+panel does not support a general ranking of metrics.

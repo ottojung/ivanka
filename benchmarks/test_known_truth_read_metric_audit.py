@@ -68,3 +68,40 @@ class KnownTruthAuditTests(unittest.TestCase):
         self.assertEqual(result["stages"]["uncovered"]["individual_panels"]["fixed"]
                          ["comparisons"]["fixed"]["outcomes"]["reversed"], 1)
         self.assertEqual(report, before)
+
+
+class SelectionRegretTests(unittest.TestCase):
+    def test_tie_bounds_and_sample_exclusion(self):
+        panel={
+            "tie":{"a":{"sample":"x","alignment":100,"fixed":1},
+                   "b":{"sample":"x","alignment":90,"fixed":1},
+                   "c":{"sample":"x","alignment":50,"fixed":2}},
+            "loss":{"a":{"sample":"x","alignment":100,"fixed":2},
+                    "b":{"sample":"x","alignment":60,"fixed":1}},
+            "flat":{"a":{"sample":"x","alignment":10,"fixed":1},
+                    "b":{"sample":"x","alignment":10,"fixed":2}},
+            "incompatible":{"a":{"sample":"x","alignment":100,"fixed":1},
+                            "b":{"sample":"y","alignment":0,"fixed":2}},
+            "single":{"a":{"sample":"x","alignment":100,"fixed":1}}}
+        r=audit.selection_regret(panel,"fixed")
+        self.assertEqual(r["eligible_cases"],4)
+        self.assertEqual(r["incompatible_cases"],1)
+        self.assertEqual(r["comparable_cases"],3)
+        self.assertEqual(r["cases_with_alignment_spread"],2)
+        self.assertEqual(r["tied_metric_best_cases"],1)
+        self.assertEqual(r["any_best_alignment_cases"],2)
+        self.assertEqual(r["all_best_alignment_cases"],1)
+        self.assertEqual(r["best_tie_resolution_regret"]["mean"],40/3)
+        self.assertEqual(r["worst_tie_resolution_regret"]["mean"],50/3)
+        empty=audit.selection_regret({},"fixed")
+        self.assertIsNone(empty["best_tie_resolution_regret"]["mean"])
+
+    def test_support_direction_and_same_complete_panel(self):
+        arms={"a":{"sample":"x","alignment":100,"fixed":1,"molecule_kmer_recall":.3},
+              "b":{"sample":"x","alignment":80,"fixed":2,"molecule_kmer_recall":.9},
+              "c":{"sample":"x","alignment":200,"fixed":0}}
+        r=audit.summarize_panel({"case":arms},("fixed","molecule_kmer_recall"))
+        self.assertEqual(r["complete_arms"],2)
+        self.assertEqual(r["selection_regret"]["fixed"]["worst_tie_resolution_regret"]["mean"],0)
+        self.assertEqual(r["selection_regret"]["molecule_kmer_recall"]
+                         ["worst_tie_resolution_regret"]["mean"],20)

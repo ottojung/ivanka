@@ -13,6 +13,7 @@ import tempfile
 
 from . import branch_data
 from . import version_publication as v
+from . import version_source_dependencies as dependencies
 
 SCHEMAS = {"selected":"ivanka.p1.selected-readback.v1",
            "overlay":"ivanka.p1.development-campaign.v1",
@@ -149,6 +150,7 @@ def summarize(public, registry):
             try:
                 spec,origin=source_document(registry,req)
                 row["source_origin"]=origin
+                row["replay_dependencies"]=dependencies.summarize(req,spec)
                 if req["kind"]=="frozen-calibration":
                     row["calibration"]=calibration_summary(spec)
             except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
@@ -186,6 +188,10 @@ def summarize(public, registry):
             "signed_receipts":len(signed),"request_statuses":dict(Counter(r["status"] for r in report)),
             "requests_with_source_errors":sum("source_error" in r for r in report),
             "source_errors":dict(Counter(r["source_error"] for r in report if "source_error" in r)),
+            "requests_with_dependency_issues":sum(
+                d["manifest_structure_error"] or any(
+                    status not in ("verified","present_unverified") for status in d["statuses"])
+                for r in report if (d:=r.get("replay_dependencies")) is not None),
             "orphaned_ready_request_sha256":orphaned,"requests":report,
             "limitations":"read-only observed registry; ready bytes may advance during observation; no independent terminal readback or execution authority; receipt counts across requests can overlap"}
 

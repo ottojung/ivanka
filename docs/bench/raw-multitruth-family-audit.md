@@ -1,6 +1,6 @@
 # Read-only original-input raw multi-truth audit
 
-Run `python -m benchmarks.assembler_bench.raw_multitruth_audit` from the
+Run `PYTHONPATH=.:benchmarks python -m benchmarks.assembler_bench.raw_multitruth_audit` from the
 repository with the benchmark dependencies installed. The default reads one
 authenticated signed benchmark-data frame; use both
 `--snapshot-repository PATH --snapshot COMMIT` to reproduce a locally available

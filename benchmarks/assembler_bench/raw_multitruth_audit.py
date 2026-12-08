@@ -55,6 +55,10 @@ def scored_arm(row, proof, pair, image, covered, uncovered):
                         and all(p["length"] == refs[name]["length"]
                                 for name, p in proof["per_truth"].items()),
                         "raw proof truth roster differs")
+    publication.require(all(isinstance(refs[name].get("sequence_sha256"), str)
+                            and refs[name]["sequence_sha256"] == p["truth_sha256"]
+                            for name, p in proof["per_truth"].items()),
+                        "raw proof truth digest differs or is missing")
     publication.require(pair == [proof["score"], proof["score"]],
                         "canonical raw axes differ")
     fractions = [p["fraction"] for p in proof["per_truth"].values()]

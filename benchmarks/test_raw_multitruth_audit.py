@@ -24,6 +24,8 @@ class RawAuditTests(unittest.TestCase):
                                                         "output_sha256": "c"*64}},
                     "score": {"ivanka": 9000}, "diagnostics": {"ivanka": {c.COVERED: 8000}}}
         self.p = proof(contigs=False)
+        for name, item in self.p["per_truth"].items():
+            self.row["truth_reference"][name]["sequence_sha256"] = item["truth_sha256"]
         self.registry = {"base": {base_key("H001", "ivanka", "b"*64, "c"*64): self.p}}
         self.view = {"values": {"ivanka": [5000, 5000]}}
 
@@ -54,6 +56,17 @@ class RawAuditTests(unittest.TestCase):
         self.row["truth_reference"]["truth_0"]["length"] = 7
         with self.assertRaisesRegex(ValueError, "truth roster"):
             audit.arm(self.row, "ivanka", self.registry, self.view)
+
+    def test_same_length_foreign_truth_or_missing_digest_refused(self):
+        for wrong in ("9"*64, None):
+            with self.subTest(wrong=wrong):
+                refs = self.row["truth_reference"]["truth_0"]
+                refs["sequence_sha256"] = wrong
+                with self.assertRaisesRegex(ValueError, "truth digest"):
+                    audit.arm(self.row, "ivanka", self.registry, self.view)
+                refs.pop("sequence_sha256")
+                with self.assertRaisesRegex(ValueError, "truth digest"):
+                    audit.arm(self.row, "ivanka", self.registry, self.view)
 
     def test_matched_input_pairs_only(self):
         a = audit.arm(self.row, "ivanka", self.registry, self.view)
@@ -128,6 +141,53 @@ class RawAuditTests(unittest.TestCase):
         reverse = audit.compare_versions(b, a, rows)["all"]
         self.assertEqual(reverse["losses"], 1)
         self.assertEqual(reverse["weaker_truth_difference"]["mean"], -1.0)
+
+    def version_fixture(self):
+        rows = {alias: {**self.row, "alias": alias} for alias in ("H001", "H002")}
+        base = audit.arm(self.row, "ivanka", self.registry, self.view)
+        bases = {alias: {tool: base for tool in audit.ROSTER} for alias in rows}
+        registry = {"versions": {}}
+        view = {"tools": [], "rows": {alias: {"values": {}} for alias in rows}}
+
+        def add(identity, alias, *, visible=True, extra=()):
+            key = "ivanka--" + identity
+            pin = identity
+            case = {"canonical_alias": alias, "cohort": "synthetic",
+                    "family": self.row["family"], "outcome": "success",
+                    "input_sha256": "a"*64, "evidence_sha256": pin}
+            registry["versions"][pin] = {**proof(), "alias": alias, "identity": identity}
+            if visible:
+                view["tools"].append(key)
+                view["rows"][alias]["values"][key] = [10000, 10000]
+            return {"identity": identity, "tool": "ivanka", "kind": "artifact",
+                    "image_sha256": "b"*64, "cases": [case, *extra]}
+
+        return rows, bases, registry, view, add
+
+    def test_versions_preserve_exact_identity_and_isolate_overlays(self):
+        rows, bases, registry, view, add = self.version_fixture()
+        a, b, legacy, other = ("1"*64, "2"*64, "3"*64, "4"*64)
+        variant = {"canonical_alias": "H002", "cohort": "synthetic",
+                   "family": self.row["family"], "input_variant": "calibrated"}
+        nonoriginal = {**variant, "canonical_alias": "H999", "input_variant": None}
+        evidence = {"image_versions": [add(a, "H001", extra=(variant, nonoriginal)),
+                                       add(b, "H001"), add(legacy, "H001", visible=False),
+                                       add(other, "H002")]}
+        versions, pairs = audit.versions(evidence, registry, rows, view, bases)
+        self.assertEqual(set(versions), {a, b, other})
+        self.assertEqual(versions[a]["excluded_variant_or_nonoriginal_cases"], 2)
+        self.assertEqual(versions[a]["all"]["ivanka"]["measured"], 1)
+        self.assertEqual([(p["a"], p["b"]) for p in pairs], [(a, b)])
+        self.assertEqual(pairs[0]["all"]["compatible_pairs"], 1)
+
+    def test_versions_reject_duplicate_case_and_identity(self):
+        rows, bases, registry, view, add = self.version_fixture()
+        v = add("1"*64, "H001")
+        with self.assertRaisesRegex(ValueError, "duplicate version identity"):
+            audit.versions({"image_versions": [v, v]}, registry, rows, view, bases)
+        v["cases"].append(v["cases"][0])
+        with self.assertRaisesRegex(ValueError, "duplicate original version case"):
+            audit.versions({"image_versions": [v]}, registry, rows, view, bases)
 
     def test_provenance_weakest_csv(self):
         p = copy.deepcopy(self.p)

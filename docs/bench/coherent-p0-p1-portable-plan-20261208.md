@@ -47,3 +47,14 @@ The selected synthetic cohort also remains incomplete. No historical
 measurement can be transferred to the new source merely because the native
 bytes are identical. P0 and P1 still require one exact guarded image and
 the existing admission, score and resource rules.
+
+### Canonical case request
+
+For the exact release source above, the runner derives either the full
+198-alias physical roster from its existing SHA-pinned physical spec, or
+the full 464-case synthetic roster from the canonical cohort digest.
+Every request still names its cases explicitly. Physical and synthetic
+requests cannot mix; the independently pinned calibration plan and
+selected-readback rules remain mandatory for replacement inputs. The
+prepared roster digest is rechecked before execution. Historical runners
+retain their original pinned manifest and physical canary.

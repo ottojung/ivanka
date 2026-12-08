@@ -11,7 +11,7 @@ from pathlib import Path
 
 from benchmarks.p2_archived_physical import bound_archive
 from benchmarks.p2_physical_pareto import load_records, read_fingerprint
-from benchmarks.psi_acceptance import summarize
+from benchmarks.psi_acceptance import summarize_gate
 from benchmarks.weighted_alignment import (
     WeightRegistry, covered_arm, covered_scores, row_weight, sample_scale,
     weighted_difference,
@@ -24,7 +24,7 @@ from .p1_full464_controller import sha256
 from .p1_physical_score import score_final_max
 from .gate_metrics import successful
 
-SCHEMA = "ivanka.p0.paired-archive-diagnostic.v1"
+SCHEMA = "ivanka.p0.paired-archive-diagnostic.v2"
 
 
 def pinned(path, pin):
@@ -99,7 +99,7 @@ def compare(rows, archive, plan, by_input, frozen, *, scorer=score_final_max):
     return {"schema":SCHEMA,"observed":len(rows),"paired":len(pairs),
             "wins":sum(d>0 for d in pairs),"losses":sum(d<0 for d in pairs),
             "ties":sum(d==0 for d in pairs),
-            "psi":summarize(pairs,interval_certificate=True) if pairs else None,
+            "psi":summarize_gate(pairs) if pairs else None,
             "cohort_complete":len(rows)==198 and len(pairs)==198,
             "qualification_claim":False,"rows":results}
 

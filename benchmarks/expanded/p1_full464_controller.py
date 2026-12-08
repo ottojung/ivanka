@@ -599,7 +599,7 @@ def evaluate(records, resources=None, admission_registry=None):
     if len(rows) != 464 or len({row["id"] for row in rows}) != 464:
         result["errors"].append("expected exactly 464 unique synthetic cases")
         result["pass"] = False
-    return {**result, "schema": "ivanka.p1.synthetic-candidate-evaluation.v2",
+    return {**result, "schema": "ivanka.p1.synthetic-candidate-evaluation.v3",
             "status": STATUS, "qualification_claim": "NONE", "cases": len(rows),
             "all_r_psi": result["comparisons"]}
 

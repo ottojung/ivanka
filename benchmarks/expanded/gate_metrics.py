@@ -1,7 +1,7 @@
 """Private Intent 021 metrics; missing observations never become wins."""
 import math
 
-from psi_acceptance import summarize
+from psi_acceptance import summarize, summarize_gate, certified_gate, MINIMUM_EXPONENT
 from .gate_multitruth import check_sample
 
 RAM_ORIGIN = "whole_container_sampled_rss_bytes"
@@ -82,7 +82,8 @@ def p1_bounds(name, candidate, rivals, *, multi, competitors, ram_rivals=None):
     return errors
 
 
-def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
+def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False,
+                   historical_psi=False):
     if weighted and p1:
         raise ValueError("P1 uses unweighted covered alignment")
     errors, deferred, per_case = [], [], []
@@ -183,7 +184,8 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
         result = {}
         for axis, delta in axes.items():
             try:
-                proof = summarize(delta, interval_certificate=(axis == "weighted_alignment" or (p1 and axis == "score"))) if delta else None
+                proof = (summarize(delta, interval_certificate=(axis == "weighted_alignment" or
+                                   (p1 and axis == "score"))) if historical_psi else summarize_gate(delta)) if delta else None
             except ValueError:
                 proof = None
             result[axis + "_psi"] = proof
@@ -191,7 +193,8 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
             if not delta:
                 result[axis + "_status"] = "deferred_to_p3_no_pairs"
                 deferred.append({"rival": tool, "metric": axis, "reason": "no_pairs"})
-            elif proof is None or not proof["positive_all_nonnegative"]:
+            elif not (proof and proof["positive_all_nonnegative"] if historical_psi
+                      else certified_gate(proof)):
                 result[axis + "_status"] = "not_proven_positive"
                 errors.append(f"{tool}:{axis}:psi_not_proven_positive_for_all_r")
             else:
@@ -202,5 +205,6 @@ def compare_cohort(rows, competitors, *, multi=False, weighted=False, p1=False):
                           None if "deferred_to_p3_no_pairs" in statuses else True)
         comparisons[tool] = result
     return {"pass": not errors, "errors": errors, "comparisons": comparisons,
+            "psi_minimum_exponent": 0 if historical_psi else MINIMUM_EXPONENT,
             "per_case": per_case, "completeness": {"complete": not deferred,
                                                      "deferred_to_p3": deferred}}

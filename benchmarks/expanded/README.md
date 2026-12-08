@@ -1,6 +1,6 @@
 # Expanded seven-assembler benchmark — mandatory v2 acceptance gate
 
-> **Current policy:** [Intent 021](../../docs/intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3.
+> **Current policy:** [Intent 021](../../docs/intents/021-alignment-ram-qualification.md) supersedes older runtime gates, IVA-only P0 and failure/completeness blockers for P0–P2 below. Historical evidence is unchanged; use alignment and peak RAM, and defer competitor failures to P3. From 2026-12-08, every current PSI gate requires strict positivity for every real r >= 1; PSI(0) is diagnostic only. The older thresholds below are historical where superseded by Intent 021.
 
 > **FROZEN MiCall baseline — unconditional.** Never patch, rebuild with
 > altered MiCall code, swap or update the shared MiCall base image or

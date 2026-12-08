@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from benchmarks.psi_acceptance import summarize
+from benchmarks.psi_acceptance import summarize_gate
 from benchmarks.weighted_alignment import WeightRegistry, covered_arm
 from .gate_metrics import successful
 from .p0_candidate_comparison import compare_one
@@ -14,7 +14,7 @@ from .p0_physical_evidence import (
     identity_failure_retry_plan, recover_identity_failures, evaluate,
 )
 
-SCHEMA = "ivanka.p0.paired-guarded-diagnostic.v1"
+SCHEMA = "ivanka.p0.paired-guarded-diagnostic.v2"
 
 
 def indexed(rows):
@@ -57,7 +57,7 @@ def compare(experiment, incumbent):
             "incumbent_observed": len(incumbent), "paired": len(pairs),
             "wins": sum(d > 0 for d in pairs), "losses": sum(d < 0 for d in pairs),
             "ties": sum(d == 0 for d in pairs),
-            "psi": summarize(pairs, interval_certificate=True) if pairs else None,
+            "psi": summarize_gate(pairs) if pairs else None,
             "cohort_complete": len(pairs) == len(ROSTER),
             "qualification_claim": False, "rows": rows}
 
@@ -102,7 +102,7 @@ def review_identity_retries(rows, batches, image, commit, *, proposal,
 def gate_reports(incumbent, experiment, registry, *, paired_sha, baseline_sha,
                  weight_sha, incumbent_identity, experiment_identity):
     """Re-evaluate both private gates with their own seven-tool denominators."""
-    reports = {"schema":"ivanka.p0.guarded-candidate-gates.v1",
+    reports = {"schema":"ivanka.p0.guarded-candidate-gates.v2",
                "paired_report_sha256":paired_sha,
                "baseline_sha256":baseline_sha,
                "weight_registry_sha256":weight_sha}

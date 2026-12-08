@@ -9,11 +9,11 @@ import json
 from typing import Callable
 
 from benchmarks.qualification_dsl import (
-    Advantage, All, CANDIDATE, Complete, Dominate, Efficiency, Floor, Panel,
-    Pass, Physical, Q, RIVALS, Synthetic,
+    All, CANDIDATE, Complete, Panel, Pass, Physical, Q, RIVALS, Synthetic,
 )
+from benchmarks.performance_tag import TaggedVersion, check_performance_tag
 from benchmarks.qualifications import (
-    Alignment, CATALOGUE, PhysicalAlign, RAM,
+    CATALOGUE, QA_PHYSICAL, QA_SYNTHETIC,
 )
 
 
@@ -23,6 +23,8 @@ class Context:
     # Facts must refer to this exact current candidate and evidence snapshot.
     # An absent/unverified fact is false; the CLI itself cannot authenticate.
     facts: frozenset[str] = frozenset()
+    source: str | None = None
+    tag_baseline: TaggedVersion | None = None
 
 
 @dataclass(frozen=True)
@@ -46,11 +48,18 @@ def Fact(name):
     return lambda context: result(name in context.facts, fact=name)
 
 
-def Qualifications(*names, complete=False):
+def Qualifications(*names):
     def check(context):
         reports = {name: CATALOGUE[name].evaluate(context.panel) for name in names}
-        return result(all(Pass(r) and (not complete or Complete(r))
-                          for r in reports.values()), qualifications=reports)
+        return result(all(Pass(r) for r in reports.values()), qualifications=reports)
+    return check
+
+
+def EvidenceComplete(*names):
+    """Evidence collection is independent of whether numerical values win."""
+    def check(context):
+        reports = {name: CATALOGUE[name].evaluate(context.panel) for name in names}
+        return result(all(Complete(r) for r in reports.values()), qualifications=reports)
     return check
 
 
@@ -126,20 +135,21 @@ def DiagnosticPanel(context):
                   objective=report)
 
 
-def Legacy(scope):
-    """Requested historical P0/P1 milestone, not a new-spec certificate."""
-    alignment = PhysicalAlign if scope is Physical else Alignment
-    checks = [Dominate(Advantage(alignment), over=scope),
-              Floor("0.70", "20/21", Efficiency(RAM), over=scope),
-              Dominate(Advantage(RAM), over=scope)]
-    if scope is Synthetic:
-        checks.append(Floor("0.90", "0", Alignment, over=scope))
-    qualification = Q(*checks)
+def AlignmentDominance(scope):
+    """Reuse the corresponding predicate from QA+, not a second gate."""
+    if scope not in (Physical, Synthetic):
+        raise ValueError("expected a physical or synthetic alignment scope")
+    qualification = Q(QA_PHYSICAL if scope is Physical else QA_SYNTHETIC)
 
     def check(context):
         report = qualification.evaluate(context.panel)
-        return result(Pass(report), numerical=report)
+        return result(Pass(report), qualification="QA+",
+                      scope=scope.value, numerical=report)
     return check
+
+
+def PerformanceTag(context):
+    return check_performance_tag(context.panel, context.source, context.tag_baseline)
 
 
 NODES = (
@@ -153,6 +163,8 @@ NODES = (
          "Collect new metrics prospectively, backfill retained artifacts and audit missingness without unauthorized reruns."),
     Node("Manifest", Fact("canonical_manifest_verified"),
          "Verify the current candidate's expected physical/synthetic sample identities and cohort revision."),
+    Node("PerformanceTag", PerformanceTag,
+         "Inspect measured performance against the latest verified performance tag; tag a coherent improved source when requested."),
     Node("DevelopmentReview", AlwaysWork,
          "Review measured candidate improvements, promote the best coherent source, and maintain focused tests and code quality."),
     Node("EvidenceAdapter", Fact("authenticated_adapter_ready"),
@@ -165,33 +177,31 @@ NODES = (
          "Calibrate and pin the six uncovered diagnostic variants on known-truth controls."),
     Node("P0", AllOf(CandidateRuns(Physical),
                      CandidateMetrics(Physical, "covered_alignment"),
-                     CandidateMetrics(Physical, "peak_ram", full_rival_row=True),
-                     Legacy(Physical)),
-         "Achieve the scoped physical numerical baseline."),
+                     AlignmentDominance(Physical)),
+         "Achieve QA+ on physical samples."),
     Node("P1", AllOf(CandidateRuns(Synthetic),
                      CandidateMetrics(Synthetic, "hybrid_alignment"),
-                     CandidateMetrics(Synthetic, "peak_ram", full_rival_row=True),
-                     Legacy(Synthetic)),
-         "Achieve the scoped synthetic numerical baseline; admission work proceeds independently."),
-    Node("Tag", Fact("current_joint_p0_p1_tag_verified"),
-         "Verify and tag one coherent P0/P1 integrated source under the exact legacy gate.",
+                     AlignmentDominance(Synthetic),
+                     Qualifications("QA0")),
+         "Achieve QA0 and QA+ on synthetic samples; admission work proceeds independently."),
+    Node("P2", AllOf(CandidateMetrics(All, "peak_ram", full_rival_row=True),
+                     Qualifications("QR0", "QR+")),
+         "Achieve pooled RAM qualifications while inheriting QA0 and QA+.",
          ("P0", "P1", "Admission", "Manifest")),
-    Node("P2", Qualifications("QA0", "QA+", "QR0", "QR+"),
-         "Achieve the stronger alignment and RAM catalogue.", ("P0", "P1", "Admission", "Manifest")),
     Node("P3", AllOf(CandidateMetrics(All, "retired_instructions", full_rival_row=True),
                      Qualifications("QT0", "QT+")),
          "Improve absolute instruction-count efficiency whenever comparable evidence exists.", ("P2",)),
     Node("P4", AllOf(DiagnosticPanel, Qualifications("QMET+")),
          "Achieve broad weighted diagnostic superiority.", ("P2", "DiagnosticValidation")),
-    Node("P5", Qualifications("QA0", "QA+", "QR0", "QR+", "QT0", "QT+", "QMET+",
-                              complete=True),
-         "Complete independently authenticated evidence; recover absent rival data and measurements.",
-         ("P3", "P4", "EvidenceAdapter", "ReliabilityAudit")),
+    Node("P5", EvidenceComplete("QA0", "QA+", "QR0", "QR+", "QT0", "QT+", "QMET+"),
+         "Complete comparative evidence; recover absent rival data and measurements independently of numerical superiority.",
+         ("PX",)),
     Node("QMET!", AllOf(DiagnosticPanel, AlwaysWork),
          "Improve the objective only on identical comparator panels; preserve all attained current checks.",
          ("P4",)),
     Node("Release", Fact("current_full_certificate_verified"),
-         "Verify full release certificate and deployment readiness.", ("P5", "Tag")),
+         "Verify full release certificate and deployment readiness.",
+         ("P3", "P4", "P5", "EvidenceAdapter", "ReliabilityAudit")),
 )
 
 
@@ -252,5 +262,5 @@ FACTS = (
     "px_and_remap_complete", "canonical_manifest_verified",
     "authenticated_adapter_ready", "synthetic_admitted",
     "synthetic_reliability_audited", "diagnostic_variants_validated",
-    "current_joint_p0_p1_tag_verified", "current_full_certificate_verified",
+    "current_full_certificate_verified",
 )

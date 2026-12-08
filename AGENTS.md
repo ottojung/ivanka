@@ -8,14 +8,15 @@ Fetch the current default branch before accepting work. Read the
 [work graph guide](docs/bench/ordered-work-20261121.md).
 Query the stateless [work graph](benchmarks/workplan.py) with the
 current candidate panel; investigate all ready nodes, including PX,
-infrastructure, publication, evidence collection and development review.
+infrastructure, publication, evidence collection, performance tagging and
+development review.
 No historical achievement makes a node permanently done. Numerical
 qualifications pass on available observations, including vacuous passes;
 candidate execution and missing-measurement obligations are separate
 work checks. Do not claim full evidence or release qualification from
 a vacuous pass. The signed-snapshot adapter and independent verification
-are required before authenticating results. The current legacy P0/P1
-tag request remains a graph node; historical certificates stay immutable.
+are required before authenticating results. Historical certificates and
+tags stay immutable but are not current work-graph prerequisites.
 Retired instructions, not elapsed time, are the new computational-work
 objective. Follow the work graph rather than stale board comments or
 historical phase names. MiCall freeze, reference blindness, source
@@ -197,7 +198,8 @@ descriptions of what the existing qualifying image already implements:
   beyond the specified multi-truth raw alignment metric;
   do not fabricate phase or corrupt original-pair evidence.
 - **[Intent 021: historical alignment and RAM qualification](docs/intents/021-alignment-ram-qualification.md).**
-  Preserves the exact legacy criteria and current coherent P0/P1 tag request.
+  Preserves the exact historical criteria and evidence; no longer a current
+  work-graph qualification or tag prerequisite.
   The new [qualification catalogue](docs/qualifications.md) and
   [benchmark specification](docs/benchmark-specification.md) define current
   numerical objectives; the [work graph](benchmarks/workplan.py) defines

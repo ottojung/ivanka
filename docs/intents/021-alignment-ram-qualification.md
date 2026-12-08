@@ -4,8 +4,8 @@
 > [qualification catalogue](../qualifications.md) and
 > [benchmark specification](../benchmark-specification.md) define future
 > qualifications; the [current work plan](../bench/ordered-work-20261121.md)
-> orders them. This intent preserves the exact legacy gate for the founder's
-> requested coherent P0/P1 tag and historical evidence. New QA0 adds the
+> orders them. This intent preserves historical criteria and evidence only;
+> it is not a current qualification or tag requirement. New QA0 adds the
 > 95%-of-worst floor; new QT blocks use retired instructions, not elapsed
 > time. New-spec claims require a versioned evaluator and evidence.
 > Historical P3 completeness references refer to the new evidence-completion
@@ -42,7 +42,7 @@ certificates remain immutable under their original meaning. New gate
 proofs explicitly identify the exponent domain and must not claim
 positivity below it. Unresolved proofs are not passes.
 
-The next requested source milestone is a single exact coherent integrated
+Historical December 8 source milestone request (superseded by the work graph): a single exact coherent integrated
 candidate demonstrating both P0 and P1 numerical passes under this rule;
 tag that verified source, with its image and evidence pins. Separate
 P0 and P1 images, native-only results and incomplete synthetic admission

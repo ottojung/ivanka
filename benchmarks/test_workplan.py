@@ -138,7 +138,28 @@ class WorkPlan(unittest.TestCase):
                      "EvidenceCollection", "DevelopmentReview"):
             self.assertIn(name, state["ready"])
         self.assertFalse(state["nodes"]["P5"]["ready"])
+        self.assertEqual(state["nodes"]["P5"]["blocked_by"], ["PX"])
         self.assertFalse(AlwaysWork(Context(p, facts))["done"])
+
+    def test_p5_is_independent_of_scientific_passes(self):
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", good_arms(covered_alignment=900)),
+                        row("s", good_arms(hybrid_alignment=900))))
+        state = GRAPH.query(Context(p, frozenset(FACTS)))
+        self.assertEqual(state["nodes"]["P5"]["depends_on"], ["PX"])
+        self.assertEqual(state["nodes"]["P5"]["ancestors"], ["PX"])
+        self.assertTrue(state["nodes"]["P5"]["done"])
+        self.assertFalse(state["nodes"]["P2"]["done"])
+        self.assertFalse(state["nodes"]["Release"]["done"])
+        arms = good_arms(covered_alignment=900)
+        del arms["iva"]["metrics"]["retired_instructions"]
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", arms), row("s", good_arms(hybrid_alignment=900))))
+        state = GRAPH.query(Context(p, frozenset({"px_and_remap_complete"})))
+        self.assertIn("P5", state["ready"])
+        self.assertIn("P0", state["ready"])
+        self.assertIn("P1", state["ready"])
+        self.assertNotIn("Tag", state["nodes"])
 
     def test_dag_rejects_cycles_unknown_dependencies_and_duplicates(self):
         yes = lambda _: result(True)

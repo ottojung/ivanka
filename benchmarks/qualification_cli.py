@@ -7,6 +7,7 @@ from pathlib import Path
 
 from benchmarks.qualification_dsl import Panel, REVISION
 from benchmarks.qualifications import CATALOGUE
+from benchmarks.performance_tag import TaggedVersion
 from benchmarks.workplan import Context, FACTS, GRAPH
 
 
@@ -22,6 +23,9 @@ def main(argv=None):
     parser.add_argument("--work", action="store_true", help="query the stateless work graph")
     parser.add_argument("--fact", action="append", choices=FACTS, default=[],
                         help="externally verified current fact (not authenticated by CLI)")
+    parser.add_argument("--source", help="exact current measured source identity")
+    parser.add_argument("--tag-baseline", type=Path,
+                        help="prevalidated JSON containing tag, source and panel")
     parser.add_argument("--qualification", action="append", choices=CATALOGUE)
     args = parser.parse_args(argv)
     if args.list:
@@ -29,15 +33,20 @@ def main(argv=None):
         return
     if args.panel is None:
         parser.error("a panel JSON file is required")
-    if args.fact and not args.work:
-        parser.error("--fact requires --work")
+    if (args.fact or args.source or args.tag_baseline) and not args.work:
+        parser.error("--fact, --source and --tag-baseline require --work")
     if args.work and args.qualification:
         parser.error("--work and --qualification are mutually exclusive")
     raw = args.panel.read_bytes()
     data = json.loads(raw, parse_float=Decimal)
     if args.work:
         # Only explicitly supplied facts, never flags hidden in the panel.
-        results = GRAPH.query(Context(Panel.parse(data), frozenset(args.fact)))
+        baseline = None
+        if args.tag_baseline is not None:
+            b = json.loads(args.tag_baseline.read_bytes(), parse_float=Decimal)
+            baseline = TaggedVersion(b["tag"], b["source"], Panel.parse(b["panel"]))
+        results = GRAPH.query(Context(Panel.parse(data), frozenset(args.fact),
+                                      args.source, baseline))
     else:
         results = evaluate(data, args.qualification or CATALOGUE)
     report = {

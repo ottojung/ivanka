@@ -29,8 +29,9 @@ MET = Weighted(PSI(0, VAR))
 MAG = Weighted(PSI(1, VAR))
 
 QA0 = Q(Floor("0.90", "0.95", Alignment, over=Synthetic))
-QA_PLUS = Q(Dominate(Advantage(PhysicalAlign), over=Physical),
-            Dominate(Advantage(Alignment), over=Synthetic))
+QA_PHYSICAL = Dominate(Advantage(PhysicalAlign), over=Physical)
+QA_SYNTHETIC = Dominate(Advantage(Alignment), over=Synthetic)
+QA_PLUS = Q(QA_PHYSICAL, QA_SYNTHETIC)
 QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM)))
 QR_PLUS = Q(Dominate(Advantage(RAM)))
 QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))

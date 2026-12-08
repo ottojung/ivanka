@@ -14,16 +14,17 @@ CODE="${WATCHDOG_CODE:-}"
 STORAGE_CONF="${WATCHDOG_STORAGE_CONF:-}"
 GRAPHROOT="${WATCHDOG_GRAPHROOT:-}"
 STOP="${WATCHDOG_STOP:-}"
+. "${PX_SERVICE_LOG_LIB:-$(dirname "$0")/px_service_log.sh}"
 
 if [ "${WATCHDOG_ARMED:-0}" != "1" ]; then
-    echo "watchdog not armed; idle" >&2
+    px_log px_watchdog_not_armed "idle_seconds=60"
     sleep 60
     exit 0
 fi
 
 if [ -z "$ROOT" ] || [ -z "$CODE" ] || [ -z "$STORAGE_CONF" ] || \
    [ -z "$GRAPHROOT" ]; then
-    echo "watchdog pins incomplete; idle" >&2
+    px_log px_watchdog_pins_incomplete "idle_seconds=60"
     sleep 60
     exit 0
 fi
@@ -31,7 +32,7 @@ fi
 # Dedicated advisory lock: never the PX/P1 exclusive worker lock.
 exec 9>"$ROOT/.watchdog.lock"
 if ! flock -n 9; then
-    echo "another watchdog owns this root; idle" >&2
+    px_log px_watchdog_another_owner "root=$ROOT idle_seconds=60"
     sleep 60
     exit 0
 fi
@@ -54,5 +55,6 @@ if [ -n "${WATCHDOG_MAX_AGE:-}" ]; then
 fi
 
 cd "$ROOT"
+px_log px_watchdog_starting "root=$ROOT graphroot=$GRAPHROOT"
 exec env PYTHONPATH="$CODE:$CODE/benchmarks" python3 \
     -m fail_closed_guard.watchdog_cli "$@"

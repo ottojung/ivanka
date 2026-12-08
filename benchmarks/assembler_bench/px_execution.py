@@ -8,9 +8,11 @@ worker; no live process is started by importing or testing this module.
 import argparse
 import csv
 import json
+import logging
 import os
 import secrets
 import subprocess
+import time
 from pathlib import Path
 
 from . import exploratory_policy, job_temp, px_metrics, px_retention
@@ -28,6 +30,33 @@ TIMER = Path(__file__).resolve().parents[2] / "benchmarks/inside_container_timin
 RESERVE_BYTES = 1024**3
 # Only read-pair mounts and the in-container timer enter an assembler.
 REFERENCE_TOKENS = ("truth", "hidden", "hxb2", "reference", "subtype", "panel")
+
+
+class UtcFormatter(logging.Formatter):
+    """Render log records in UTC; local time is ambiguous in a shared log."""
+    converter = time.gmtime
+
+
+def configure_logging():
+    """Timestamp service output once; never duplicate an existing handler."""
+    root = logging.getLogger()
+    if not any(isinstance(handler, logging.StreamHandler)
+               for handler in root.handlers):
+        handler = logging.StreamHandler()
+        handler.setFormatter(UtcFormatter(
+            "%(asctime)sZ %(levelname)s %(name)s %(message)s",
+            "%Y-%m-%dT%H:%M:%S"))
+        root.addHandler(handler)
+    root.setLevel(logging.INFO)
+
+
+def utc_now(now=None):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+
+
+def stamped(result, now=None):
+    """Attach observation time to a cycle result without changing its fields."""
+    return {**result, "at_utc": utc_now(now)} if isinstance(result, dict) else result
 
 
 def load_physical(root=PHYSICAL_ROOT, expected_sha=None):
@@ -628,8 +657,15 @@ def main():
         result = start_parallel(supervisor)
     else:
         result = supervisor.start(armed=True)
-    print(json.dumps(result, sort_keys=True))
+    print(json.dumps(stamped(result), sort_keys=True))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    configure_logging()
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except BaseException:
+        logging.exception("PX supervisor terminated without a terminal result")
+        raise

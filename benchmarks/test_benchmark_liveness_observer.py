@@ -375,6 +375,50 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(len(result["errors"]), 3)
             self.assertNotIn("px", result)
 
+    def test_completed_progress_gaps_are_recorded_once_and_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            stalled = observer.collect(index, publisher, worker, first, 7200)
+            self.assertEqual(stalled["px"]["progress_gaps"], [])
+            index.write_text(json.dumps({"entries": {"a": "digest", "b": "other"}}))
+            recovered = observer.collect(index, publisher, worker, stalled, 7300)
+            self.assertEqual(recovered["px"]["progress_gaps"], [{
+                "started_epoch": 0, "ended_epoch": 7300, "seconds": 7300,
+                "entries_before": 1, "entries_after": 2}])
+            self.assertEqual(recovered["px"]["last_gap_seconds"], 7300)
+            again = observer.collect(index, publisher, worker, recovered, 7400)
+            self.assertEqual(again["px"]["progress_gaps"],
+                             recovered["px"]["progress_gaps"])
+            for count in range(3, 13):
+                index.write_text(json.dumps(
+                    {"entries": {str(n): "digest" for n in range(count)}}))
+                again = observer.collect(index, publisher, worker, again,
+                                         7400 + (count - 2) * 3601)
+            self.assertEqual(len(again["px"]["progress_gaps"]), observer.GAP_HISTORY)
+            self.assertEqual(again["px"]["last_gap_seconds"], 3601)
+
+    def test_short_progress_pause_is_not_a_gap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            index.write_text(json.dumps({"entries": {"a": "digest", "b": "other"}}))
+            short = observer.collect(index, publisher, worker, first, observer.PX_STALE - 1)
+            self.assertEqual(short["px"]["progress_gaps"], [])
+            self.assertEqual(short["px"]["last_gap_seconds"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

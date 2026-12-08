@@ -176,6 +176,102 @@ class ObserverTests(unittest.TestCase):
             self.assertIn("metric_coverage_no_observed_progress", second["warnings"])
             self.assertTrue(second["backlog_attention_needed"])
 
+    @staticmethod
+    def likelihood_marker(sha, fixed=2, fitted=1, cross=1, eligible=5, retries=0):
+        from benchmarks.assembler_bench.likelihood_coverage import empty
+        signed = empty()
+        row = signed["real"]["covered"]
+        row["eligible"] = eligible
+        row["fixed"].update(measured=fixed, missing=eligible-fixed)
+        row["fitted"].update(measured=fitted, missing=eligible-fitted)
+        row["cross_fitted_measured"] = cross
+        row["fixed_retry_proofs"] = retries
+        return "VERIFIED_LIKELIHOOD_COVERAGE " + json.dumps({
+            "snapshot_commit": sha, "denominator": "source-bound prior read-metric stages",
+            "signed": signed})
+
+    def test_likelihood_marker_only_attaches_to_its_completed_snapshot(self):
+        a, b = "a"*40, "b"*40
+        branch = lambda sha: "VERIFIED_BENCHMARK_DATA_BRANCH " + sha
+        done = "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z"
+        marker = self.likelihood_marker(a)
+        old = observer.publication_observation([branch(a), marker, done, branch(b)])
+        self.assertEqual(old["reported_verified_sha"], a)
+        self.assertEqual(old["reported_likelihood_coverage"]["real"]["covered"]["eligible"], 5)
+        no_marker = observer.publication_observation([branch(a), marker, done, branch(b), done])
+        self.assertNotIn("reported_likelihood_coverage", no_marker)
+        for invalid in ([branch(b), marker, done], [branch(a), marker, marker, done],
+                        [branch(a), "VERIFIED_LIKELIHOOD_COVERAGE {", done]):
+            observation = observer.publication_observation(invalid)
+            self.assertTrue(observation["likelihood_coverage_invalid"])
+            self.assertNotIn("reported_likelihood_coverage", observation)
+
+    def test_likelihood_marker_rejects_invalid_partitions_and_subsets(self):
+        sha = "a"*40
+        raw = self.likelihood_marker(sha).split(" ", 1)[1]
+        for field, value in (("eligible", 4), ("eligible", True),
+                             ("cross_fitted_measured", 2), ("fixed_retry_proofs", 3)):
+            report = json.loads(raw)
+            report["signed"]["real"]["covered"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                observer.likelihood_counts(json.dumps(report), sha)
+        report = json.loads(raw)
+        report["signed"]["synthetic"].pop("covered")
+        with self.assertRaises(ValueError):
+            observer.likelihood_counts(json.dumps(report), sha)
+
+    def test_likelihood_stalls_are_independent_of_snapshot_and_eligibility_growth(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root/name for name in ("index","pub","worker"))
+            index.write_text('{"entries":{}}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,"cached_awaiting_publication":0}\n')
+            def publish(sha, **kwargs):
+                publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH "+sha+"\n"
+                                     + self.likelihood_marker(sha, **kwargs)+"\n"
+                                     + "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z\n")
+            publish("a"*40)
+            first = observer.collect(index,publisher,worker,{},0)
+            publish("b"*40, fixed=3, eligible=6)
+            next_report = observer.collect(index,publisher,worker,first,2701)
+            self.assertIn("fitted_likelihood_no_observed_progress", next_report["warnings"])
+            self.assertNotIn("fixed_likelihood_no_observed_progress", next_report["warnings"])
+            self.assertNotIn("publication_no_observed_progress", next_report["warnings"])
+            # Loss and subsequent recovery of existing counts is not new work.
+            publish("c"*40, fixed=2, eligible=7)
+            lost = observer.collect(index,publisher,worker,next_report,2800)
+            publish("d"*40, fixed=3, eligible=8)
+            stalled = observer.collect(index,publisher,worker,lost,5502)
+            self.assertIn("fixed_likelihood_no_observed_progress", stalled["warnings"])
+            # A retry proof cannot hide a stalled primary family.
+            publish("e"*40, fixed=3, fitted=2, cross=2, eligible=8, retries=1)
+            secondary = observer.collect(index,publisher,worker,stalled,5503)
+            self.assertNotIn("fitted_likelihood_no_observed_progress", secondary["warnings"])
+            self.assertIn("fixed_likelihood_no_observed_progress", secondary["warnings"])
+            self.assertEqual(secondary["publication"]["likelihood_progress"]["fixed"]["secondary_last_change_epoch"],5503)
+            publish("0"*40, fixed=4, fitted=2, cross=2, eligible=8, retries=1)
+            recovered = observer.collect(index,publisher,worker,secondary,5504)
+            self.assertNotIn("fixed_likelihood_no_observed_progress", recovered["warnings"])
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH "+"f"*40
+                                 +"\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z\n")
+            absent = observer.collect(index,publisher,worker,recovered,5505)
+            self.assertIn("likelihood_coverage_unavailable", absent["warnings"])
+            self.assertNotIn("reported_likelihood_coverage", absent["publication"])
+            self.assertEqual(absent["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],5504)
+            publish("1"*40, fixed=4, fitted=2, cross=2, eligible=8, retries=1)
+            again = observer.collect(index,publisher,worker,absent,5506)
+            self.assertEqual(again["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],5504)
+            self.assertNotIn("likelihood_coverage_unavailable", again["warnings"])
+            self.assertFalse(again["qualification_claim"])
+
+    def test_completed_likelihood_backlog_does_not_warn(self):
+        coverage = observer.likelihood_counts(
+            self.likelihood_marker("a"*40, fixed=5, fitted=5, cross=4).split(" ",1)[1], "a"*40)
+        state = observer.likelihood_progress(coverage, {}, 0)
+        self.assertEqual(state["fixed"]["counts"]["missing"], 0)
+        self.assertEqual(state["fitted"]["counts"]["missing"], 0)
+        self.assertEqual(state["fitted"]["cross_fitted_measured"], 4)
+
     def test_queue_identity_progress_at_constant_counts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -58,3 +58,14 @@ requests cannot mix; the independently pinned calibration plan and
 selected-readback rules remain mandatory for replacement inputs. The
 prepared roster digest is rechecked before execution. Historical runners
 retain their original pinned manifest and physical canary.
+
+
+### Separate prepared checks
+
+For this release source, the rendered default `pilot_check` is a synthetic
+request at P1 priority, and `pilot_check_physical` is a separate physical
+request at P0 priority with its own output path. Explicit mixed-cohort
+requests are refused by the renderer as well as the guarded runner. These
+are check-only commands, not launches, and the guarded COPY result and
+watchdog must still pass before either check can prepare a manifest.
+Historical sources retain their original seven-case check.

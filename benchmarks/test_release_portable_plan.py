@@ -1,6 +1,7 @@
 """A release-specific immutable plan must never rewrite historical receipts."""
 import copy
 import json
+import shlex
 from pathlib import Path
 import tempfile
 import unittest
@@ -78,3 +79,34 @@ class ReleasePortablePlan(unittest.TestCase):
                                             receipt_sha="a"*64, out="/out", source_commit=source)
         self.assertIn("expected_commit=" + repr(source), inv["guarded_build"])
         self.assertIn("--commit " + source, inv["pilot_check"])
+
+    def test_default_release_checks_have_separate_canonical_rosters(self):
+        source = runner.RELEASE_PORTABLE_SOURCE
+        inv = admission.render_invocations(plan_path="/plan", receipt_path="/receipt",
+                                            receipt_sha="a"*64, out="/out", source_commit=source)
+        def args(text):
+            parts=shlex.split(text)
+            return {name:parts[parts.index(name)+1] for name in
+                    ("--cases","--out","--parallel-priority")}
+        synthetic=args(inv["pilot_check"])
+        physical=args(inv["pilot_check_physical"])
+        self.assertFalse(any(c.startswith("physical-canary-") for c in synthetic["--cases"].split(",")))
+        self.assertEqual(physical["--cases"],"physical-canary-R042")
+        self.assertEqual(synthetic["--parallel-priority"],"1")
+        self.assertEqual(physical["--parallel-priority"],"0")
+        self.assertNotEqual(synthetic["--out"],physical["--out"])
+        self.assertNotIn("--armed",inv["pilot_check"])
+        self.assertNotIn("--armed",inv["pilot_check_physical"])
+        with self.assertRaisesRegex(ValueError,"mixed"):
+            admission.render_invocations(plan_path="/plan",receipt_path="/receipt",
+                receipt_sha="a"*64,out="/out",source_commit=source,
+                cases="physical-canary-R001,equal_strains-s000")
+        only=admission.render_invocations(plan_path="/plan",receipt_path="/receipt",
+            receipt_sha="a"*64,out="/out",source_commit=source,cases="physical-canary-R001")
+        self.assertEqual(args(only["pilot_check"])["--parallel-priority"],"0")
+        self.assertNotIn("pilot_check_physical",only)
+        historical=admission.render_invocations(plan_path="/plan",receipt_path="/receipt",
+            receipt_sha="a"*64,out="/out")
+        self.assertIn("physical-canary-R042",historical["pilot_check"])
+        self.assertNotIn("pilot_check_physical",historical)
+        self.assertNotIn("--parallel-priority",historical["pilot_check"])

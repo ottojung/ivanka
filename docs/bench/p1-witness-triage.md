@@ -42,6 +42,14 @@ copy instead. The report includes all observed ready and readback digests,
 the snapshot and asset digests, input pins, generator digests and image
 contracts. Live image observations are time-bound.
 
+Optionally supply `--grant-directory /absolute/captured-grants` to screen
+the shortlist against historical single-case issuance, using the same exact
+binding matcher as the launcher. The screen validates the captured ledger
+and reports matched grants separately from terminal observations. An issued
+but interrupted or deferred attempt is not a new measurement. The captured
+ledger may change; historical multi-case grants may not match the single-case
+bindings. This advisory screen does not authorize execution or reissuance.
+
 **Absence from this bounded set of evidence is not proof of never-issued
 execution.** Independently check the exact prior execution journal, grants,
 operator ownership, current image identities and watchdog readiness before

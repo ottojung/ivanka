@@ -250,3 +250,17 @@ and substitution controls were worse than truth; all four evaluable
 missing-variant controls were worse. Duplicate, short noise, and
 unrelated extra-contig controls tied truth, illustrating the zero-weight
 limitation. These are private model controls, not public benchmark scores.
+
+### Scheduled abundance-fitted backfill
+
+The same restartable controller can run fitted/cross-fitted diagnostics
+with `--fit-abundance`, using its own owner-only cache directory.
+It re-fetches the signed benchmark snapshot periodically, verifies both
+likelihood proof families, and schedules outstanding authenticated stages
+with the existing three-physical-to-one-synthetic work-conserving policy.
+Each stage has a fitted-model-specific cooldown identity; a missing
+source does not suppress good peers, and a controller restart never
+promotes a partial calculation. The worker recomputes complete
+source-bound evidence twice before storing a proof. Use a separate cache
+from fixed-prior likelihood; `--retry-budget` applies only to that
+fixed-prior policy. Neither mode launches an assembler.

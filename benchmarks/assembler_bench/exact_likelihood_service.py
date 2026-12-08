@@ -1,4 +1,4 @@
-"""Bounded, restartable full-marginal backfill from signed benchmark snapshots.
+"""Bounded, restartable exact likelihood backfill from signed benchmark snapshots.
 
 Scheduling state is not measurement evidence. The same source-bound worker
 writes the only proofs accepted by publication. The supervisor never
@@ -16,6 +16,8 @@ import tempfile
 import time
 
 from . import branch_data
+from . import abundance_likelihood as mle
+from . import abundance_likelihood_worker as mle_worker
 from . import exact_likelihood as exact
 from . import exact_likelihood_worker as worker
 from . import read_metrics_core as core
@@ -32,6 +34,12 @@ def stage_token(job,stage):
     prior=job.get("prior_refusals",{}).get(stage)
     return exact.digest({"binding":exact.stage_binding(job["base"],stage),
                          "retry":exact.digest(prior) if prior is not None else None})
+
+
+def abundance_token(job,stage):
+    """A fitted proof has its own policy identity, not a fixed-prior retry."""
+    exact.require(not job.get("prior_refusals"),"abundance retries need a separate policy")
+    return exact.digest(mle.binding(job["base"],stage))
 
 
 class Scheduler:
@@ -86,24 +94,24 @@ def outstanding(job,stage,store):
     return proof==prior if prior is not None else proof is None
 
 
-def eligible_groups(groups,store,doc,now):
+def eligible_groups(groups,store,doc,now,*,token_for=stage_token):
     """Filter each stage independently; one missing source cannot starve peers."""
     for group in groups:
         remaining=[]
         for job in group:
             stages=[stage for stage in job["stages"] if outstanding(job,stage,store)
-                    and doc["cooldown"].get(stage_token(job,stage),0)<=now]
+                    and doc["cooldown"].get(token_for(job,stage),0)<=now]
             if stages:
                 remaining.append({**job,"stages":stages})
         if remaining:
             yield remaining
 
 
-def choose(groups,store,doc,now,limit):
+def choose(groups,store,doc,now,limit,*,token_for=stage_token):
     """Three physical case groups per synthetic, with work-conserving fallback."""
     buckets={"real":[],"synthetic":[]}
     present={g[0]["base"]["source"]["cohort"] for g in groups}
-    for group in eligible_groups(groups,store,doc,now):
+    for group in eligible_groups(groups,store,doc,now,token_for=token_for):
         source=group[0]["base"]["source"]
         bucket=buckets[source["cohort"]]
         if len(bucket)<limit:
@@ -121,11 +129,11 @@ def choose(groups,store,doc,now,limit):
     return selected
 
 
-def record_completion(group,store,doc,now):
+def record_completion(group,store,doc,now,*,token_for=stage_token):
     """Re-read the actual durable cache; stdout alone cannot prove success."""
     for job in group:
         for stage in job["stages"]:
-            token=stage_token(job,stage)
+            token=token_for(job,stage)
             if outstanding(job,stage,store):
                 doc["cooldown"][token]=now+RETRY_SECONDS
             else:
@@ -133,8 +141,10 @@ def record_completion(group,store,doc,now):
     doc["cursor"]+=1
 
 
-def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False):
+def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False,fit_abundance=False):
     """Fetch one exact signed snapshot in an isolated, disposable repository."""
+    exact.require(type(fit_abundance) is bool and not (fit_abundance and retry_budget),
+                  "budget retry is only available for fixed-prior likelihood")
     with tempfile.TemporaryDirectory(prefix="exact-backfill-snapshot-") as tmp:
         branch=branch_data.Branch(tmp)
         tip=branch.tip()
@@ -142,42 +152,64 @@ def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False):
         frame=branch.read(tip)
         report=json.loads(branch_data.unpack(frame)["runs.json"])
         exact.validate_report(report)
+        if fit_abundance:
+            mle.validate_report(report)
         groups=worker.jobs(report,store,cohort=cohort,aliases=aliases,tools=tools,
                            retry_budget=retry_budget)
         return tip,groups
 
 
 def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
-        cohort=None,aliases=(),tools=(),retry_budget=False,once=False,stopping=lambda:False):
+        cohort=None,aliases=(),tools=(),retry_budget=False,fit_abundance=False,
+        once=False,stopping=lambda:False):
     exact.require(type(workers) is int and 1<=workers<=2,"exact service requires one or two workers")
     exact.require(limit is None or type(limit) is int and limit>=1,"invalid service group limit")
-    store=exact.Cache(cache_root)
+    exact.require(type(fit_abundance) is bool and not (fit_abundance and retry_budget),
+                  "budget retry is only available for fixed-prior likelihood")
+    root=Path(cache_root)
+    if fit_abundance:
+        mle.verify_implementation()
+        exact.require(not (root/"budget-upgrades").exists() and
+                      not (root/"budget-upgrades").is_symlink(),"fixed-prior cache cannot hold fitted proofs")
+        store=mle.Cache(root)
+        execution=mle_worker
+        token_for=abundance_token
+    else:
+        # Existing fixed-prior caches always have this child. Do not turn
+        # an existing nonempty fitted cache into a mixed-policy directory.
+        exact.require((root/"budget-upgrades").is_dir() or not any(root.glob("*.json")),
+                      "existing nonempty cache lacks fixed-prior layout")
+        store=exact.Cache(root)
+        execution=worker
+        token_for=stage_token
     for p in (*options.values(),px_root):
         if isinstance(p,Path) and p.is_dir():
             exact.require(not store.root.is_relative_to(p.resolve()),"cache inside source root")
     scheduler=Scheduler(store.root/"scheduler")
     completed=0
     with exact.controller_lock(store.root), ProcessPoolExecutor(max_workers=workers,
-            initializer=worker.initialize,initargs=(options,px_root,sibling,pin,versions,store.root)) as pool:
+            initializer=execution.initialize,initargs=(options,px_root,sibling,pin,versions,store.root)) as pool:
         groups=[]
         refresh_at=0.
         idle_announced=False
         while not stopping():
             if time.monotonic()>=refresh_at:
                 tip,groups=signed_groups(store,cohort=cohort,aliases=aliases,tools=tools,
-                                         retry_budget=retry_budget)
+                                         retry_budget=retry_budget,fit_abundance=fit_abundance)
                 refresh_at=time.monotonic()+REFRESH_SECONDS
-                print("EXACT_BACKFILL_SNAPSHOT",tip,"groups",len(groups),flush=True)
+                print("ABUNDANCE_BACKFILL_SNAPSHOT" if fit_abundance else "EXACT_BACKFILL_SNAPSHOT",
+                      tip,"groups",len(groups),flush=True)
                 idle_announced=False
             now=time.time()
             doc=scheduler.read(now)
             n=workers if limit is None else min(workers,limit-completed)
             if n<=0:
                 return
-            batch=choose(groups,store,doc,now,n)
+            batch=choose(groups,store,doc,now,n,token_for=token_for)
             if not batch:
                 if not idle_announced:
-                    print("EXACT_BACKFILL_IDLE",len(doc["cooldown"]),flush=True)
+                    print("ABUNDANCE_BACKFILL_IDLE" if fit_abundance else "EXACT_BACKFILL_IDLE",
+                          len(doc["cooldown"]),flush=True)
                     idle_announced=True
                 if once:
                     return
@@ -185,12 +217,12 @@ def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
                 time.sleep(min(10,max(0.,refresh_at-time.monotonic())))
                 continue
             idle_announced=False
-            futures={pool.submit(worker.process,group):group for group in batch}
+            futures={pool.submit(execution.process,group):group for group in batch}
             for future in as_completed(futures):
                 group=futures[future]
                 for row in future.result():
                     print(json.dumps(row,sort_keys=True,allow_nan=False),flush=True)
-                record_completion(group,store,doc,time.time())
+                record_completion(group,store,doc,time.time(),token_for=token_for)
                 scheduler.write(doc)
                 completed+=1
             if limit is not None and completed>=limit:
@@ -210,12 +242,15 @@ def main():
     parser.add_argument("--cohort",choices=("real","synthetic"))
     parser.add_argument("--alias",action="append",default=[])
     parser.add_argument("--tool",action="append",default=[])
-    parser.add_argument("--retry-budget",action="store_true")
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument("--retry-budget",action="store_true")
+    mode.add_argument("--fit-abundance",action="store_true",
+                      help="separate fitted/cross-fitted exact-component cache")
     parser.add_argument("--once",action="store_true")
     a=vars(parser.parse_args())
     keys=("px_root","sibling_registry","sibling_sha256","registry_versions","cache",
-          "workers","limit","cohort","alias","tool","retry_budget","once")
-    root,sibling,pin,versions,cache_root,workers,limit,cohort,aliases,tools,retry_budget,once=(a.pop(k) for k in keys)
+          "workers","limit","cohort","alias","tool","retry_budget","fit_abundance","once")
+    root,sibling,pin,versions,cache_root,workers,limit,cohort,aliases,tools,retry_budget,fit_abundance,once=(a.pop(k) for k in keys)
     stopping=False
     def stop(_sig,_frame):
         nonlocal stopping
@@ -224,7 +259,7 @@ def main():
     try:
         run(a,root,sibling,pin,versions,cache_root,workers=workers,limit=limit,
             cohort=cohort,aliases=aliases,tools=tools,retry_budget=retry_budget,
-            once=once,stopping=lambda:stopping)
+            fit_abundance=fit_abundance,once=once,stopping=lambda:stopping)
     finally:
         signal.signal(signal.SIGTERM,old)
 

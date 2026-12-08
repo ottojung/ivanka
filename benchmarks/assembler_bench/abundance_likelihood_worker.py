@@ -52,6 +52,50 @@ def measure_group(source,store,group):
     return second
 
 
+def process_group(source,store,group):
+    """One bounded case group; preserve valid peers when one arm fails."""
+    rows=[]
+    usable=[]
+    for job in group:
+        try:
+            source.bind(job)
+            usable.append(job)
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
+            rows.append({"source":job["base"]["source"],"status":"unavailable",
+                         "reason":type(exc).__name__})
+    if not usable:
+        return rows
+    try:
+        results=measure_group(source,store,usable)
+    except (OSError,ValueError,KeyError,TypeError,RuntimeError):
+        for job in usable:
+            try:
+                results=measure_group(source,store,[job])
+            except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
+                rows.append({"source":job["base"]["source"],"status":"unavailable",
+                             "reason":type(exc).__name__})
+            else:
+                rows.append({"source":job["base"]["source"],"status":"verified",
+                             "stages":results[0]})
+    else:
+        rows.extend({"source":job["base"]["source"],"status":"verified","stages":proofs}
+                    for job,proofs in zip(usable,results,strict=True))
+    return rows
+
+
+STATE=None
+
+
+def initialize(options,px_root,sibling,pin,versions,root):
+    global STATE
+    STATE=worker.Sources(options,px_root,sibling,pin,versions),mle.Cache(root)
+
+
+def process(group):
+    source,store=STATE
+    return process_group(source,store,group)
+
+
 def run(options,px_root,sibling,pin,versions,root,report,*,limit,cohort=None,aliases=(),tools=()):
     exact.require(type(limit) is int and limit>=1,"explicit bounded MLE group limit required")
     store=mle.Cache(root)
@@ -64,32 +108,8 @@ def run(options,px_root,sibling,pin,versions,root,report,*,limit,cohort=None,ali
         print("ABUNDANCE_LIKELIHOOD_GROUPS",len(groups),flush=True)
         source=worker.Sources(options,px_root,sibling,pin,versions)
         for group in groups:
-            usable=[]
-            for job in group:
-                try:
-                    source.bind(job)
-                    usable.append(job)
-                except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
-                    print(json.dumps({"source":job["base"]["source"],"status":"unavailable",
-                                      "reason":type(exc).__name__}),flush=True)
-            if not usable:
-                continue
-            try:
-                results=measure_group(source,store,usable)
-            except (OSError,ValueError,KeyError,TypeError,RuntimeError):
-                for job in usable:
-                    try:
-                        results=measure_group(source,store,[job])
-                    except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
-                        print(json.dumps({"source":job["base"]["source"],"status":"unavailable",
-                                          "reason":type(exc).__name__}),flush=True)
-                    else:
-                        print(json.dumps({"source":job["base"]["source"],"status":"verified",
-                                          "stages":results[0]},allow_nan=False),flush=True)
-            else:
-                for job,proofs in zip(usable,results,strict=True):
-                    print(json.dumps({"source":job["base"]["source"],"status":"verified",
-                                      "stages":proofs},allow_nan=False),flush=True)
+            for row in process_group(source,store,group):
+                print(json.dumps(row,sort_keys=True,allow_nan=False),flush=True)
 
 
 def main():

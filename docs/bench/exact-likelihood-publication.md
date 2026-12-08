@@ -264,3 +264,20 @@ promotes a partial calculation. The worker recomputes complete
 source-bound evidence twice before storing a proof. Use a separate cache
 from fixed-prior likelihood; `--retry-budget` applies only to that
 fixed-prior policy. Neither mode launches an assembler.
+
+### Verified numerical coverage and cache backlog
+
+The data publisher emits `VERIFIED_LIKELIHOOD_COVERAGE` only after a
+successful signed branch readback. Its denominator is the distinct
+source-bound stages whose prior read-metric source is measured, not
+all possible tool/sample combinations. Counts distinguish missing,
+measured, explicit refusals, fixed-prior budget retries and available
+cross-fitted values. The combined view is not counted again.
+
+For an independent status check, run
+`python -m benchmarks.assembler_bench.likelihood_coverage` with the
+optional separate `--fixed-cache` and `--fitted-cache` directories.
+The command verifies the signed snapshot and the bound cached proofs.
+A cache entry that is newer than the public stage is counted as awaiting
+publication, never as already published. A missing or changed previously
+signed proof fails closed.

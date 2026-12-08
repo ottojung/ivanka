@@ -530,6 +530,23 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                    else "not_launched_after_local_drain"), "returncode": 2}
 
 
+def finalize_controller_summary(out, rows):
+    """Publish once; a write error is unresolved infrastructure, never an outcome."""
+    try:
+        resource_pool._create(out / "controller-summary.json", {"controllers": rows})
+    except OSError as exc:
+        # A failed directory sync can leave a complete but not durably
+        # committed file. Never replace it, synthesize a seal or authorize
+        # another grant from this observational error marker.
+        print("CONTROLLER_SUMMARY_WRITE_FAILED", json.dumps({
+            "error_type": type(exc).__name__, "errno": exc.errno,
+            "observed_controller_rows": len(rows),
+            "qualification_claim": False,
+        }, sort_keys=True), file=sys.stderr, flush=True)
+        return 1
+    return int(any(r.get("returncode", 0) != 0 for r in rows))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--runner", type=Path, required=True)
@@ -648,8 +665,7 @@ def main(argv=None):
                         drain=drain):
         rows.append(row)
         print(json.dumps(row, sort_keys=True), flush=True)
-    resource_pool._create(a.out / "controller-summary.json", {"controllers": rows})
-    return int(any(r.get("returncode", 0) != 0 for r in rows))
+    return finalize_controller_summary(a.out, rows)
 
 
 if __name__ == "__main__":

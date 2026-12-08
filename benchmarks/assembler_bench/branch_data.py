@@ -227,6 +227,17 @@ def stage(branch, source, destination, prior):
     prior.write_text((sha or "absent")+"\n")
 
 
+def publish_with_coverage(branch,frame,expected):
+    """Log counts only after the exact signed frame has been read back."""
+    from .likelihood_coverage import summarize
+    coverage=summarize(json.loads(unpack(frame)["runs.json"]))
+    sha=branch.publish(frame,expected)
+    print("VERIFIED_BENCHMARK_DATA_BRANCH",sha,flush=True)
+    print("VERIFIED_LIKELIHOOD_COVERAGE",json.dumps(
+        {"snapshot_commit":sha,**coverage},sort_keys=True),flush=True)
+    return sha
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("stage", "publish"))
@@ -253,8 +264,7 @@ def main():
                 apply_mixtures(args.site, DEFAULT, DEFAULT/"mixture-base.json",canonical=False)
             from .raw_publication import apply as apply_raw
             apply_raw(args.site, DEFAULT, DEFAULT/"raw-base.json")
-            sha = branch.publish(prepare(args.site), expected)
-            print("VERIFIED_BENCHMARK_DATA_BRANCH", sha, flush=True)
+            publish_with_coverage(branch,prepare(args.site),expected)
 
 
 if __name__ == "__main__":

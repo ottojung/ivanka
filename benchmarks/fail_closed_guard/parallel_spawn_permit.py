@@ -288,12 +288,25 @@ def require_live_capability(root, *, snapshot, controller_pid_ns):
     require(conf.is_file() and not conf.is_symlink())
     graphroot = alive.get("graphroot")
     require(isinstance(graphroot, str) and graphroot)
-    result = require_capability(root, digest(conf.read_bytes()), graphroot,
+    storage_sha = digest(conf.read_bytes())
+    result = require_capability(root, storage_sha, graphroot,
                                 snapshot=snapshot, controller_pid_ns=controller_pid_ns)
-    owner = json.loads(capability_path(root).read_bytes())["controller"]
-    require(owner["pid"] == alive.get("pid")
-            and owner["fingerprint"] == alive.get("fingerprint")
-            and owner["cmdline_sha"] == alive.get("cmdline_sha"))
+    path = capability_path(root)
+    require(path.is_file() and not path.is_symlink())
+    raw = path.read_bytes()
+    # Do not authenticate a second observer using the first observer's digest.
+    require(digest(raw) == result)
+    owner = json.loads(raw)["controller"]
+    keys = ("pid", "fingerprint", "cmdline_sha")
+    require(all(owner[k] == alive.get(k) for k in keys))
+    # A normal ALIVE refresh by the same observer is fine. Withdrawal,
+    # replacement, or a changed store while checking capability is not.
+    current = heartbeat.read_alive(root, snapshot=snapshot)
+    require(current.get("graphroot") == graphroot
+            and all(owner[k] == current.get(k) for k in keys)
+            and path.is_file() and not path.is_symlink() and path.read_bytes() == raw
+            and conf.is_file() and not conf.is_symlink()
+            and digest(conf.read_bytes()) == storage_sha)
     return result
 
 

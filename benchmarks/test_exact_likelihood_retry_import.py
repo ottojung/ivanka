@@ -53,3 +53,28 @@ class RetryImportTests(unittest.TestCase):
             with e.controller_lock(store.root),self.assertRaises(BlockingIOError):
                 imp.import_retries(self.r,self.src,self.dst)
         self.assertEqual(self.dst.get(self.b,"covered"),self.prior)
+
+    def test_signed_primary_and_signed_retry_are_accepted(self):
+        self.dst.put(self.b,"covered",self.prior)
+        e.apply(self.r,self.dst)
+        with patch.object(imp.archive_pub,"validate_row"):
+            self.assertEqual(imp.import_retries(self.r,self.src,self.dst)["imported"],1)
+            e.apply(self.r,self.dst)
+            self.assertEqual(imp.import_retries(self.r,self.src,self.dst)["imported"],0)
+
+    def test_conflicting_signed_primary_refuses_before_writing(self):
+        self.dst.put(self.b,"covered",self.prior)
+        signed=e.Cache(self.dst.root.parent/"signed")
+        signed.put(self.b,"covered",{**self.prior,"charged_cells":e.CELL_BUDGET+2})
+        e.apply(self.r,signed)
+        with patch.object(imp.archive_pub,"validate_row"),self.assertRaisesRegex(
+                ValueError,"signed exact primary differs"):
+            imp.import_retries(self.r,self.src,self.dst)
+        self.assertEqual(self.dst.get(self.b,"covered"),self.prior)
+        self.assertEqual(list(self.dst.upgrades.iterdir()),[])
+
+    def test_nested_cache_roots_refused_in_both_directions(self):
+        nested=e.Cache(self.src.root/"nested")
+        for source,destination in ((self.src,nested),(nested,self.src)):
+            with self.assertRaisesRegex(ValueError,"nonnested"):
+                imp.import_retries(self.r,source,destination)

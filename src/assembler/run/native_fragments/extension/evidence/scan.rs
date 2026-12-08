@@ -1,9 +1,5 @@
 use super::{overlap, rolling_canonical_kmers, HashMap, HashSet, Reads};
 
-fn identity<'a>(a: &'a [u8], b: &'a [u8]) -> &'a [u8] {
-    a.min(b)
-}
-
 /// Each distinct original mate-pair identity votes once per local k-mer.
 /// Count only keys requested by possible extensions; no hidden truth
 /// and no claim that distinct sequences imply distinct original molecules.
@@ -16,8 +12,8 @@ pub(super) fn collect(
     let mut witnessed = HashSet::new();
     let mut local = HashSet::new();
     for pair in reads.seqs.chunks_exact(4) {
-        let a = identity(&pair[0], &pair[1]);
-        let b = identity(&pair[2], &pair[3]);
+        let a = overlap::identity(&pair[0], &pair[1]);
+        let b = overlap::identity(&pair[2], &pair[3]);
         if !pairs.insert((a.min(b), a.max(b))) {
             continue;
         }

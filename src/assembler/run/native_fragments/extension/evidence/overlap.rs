@@ -10,6 +10,11 @@ pub(super) fn canonical(seq: &[u8]) -> Vec<u8> {
     }
 }
 
+/// A pair's two ends are interchangeable, so deduplicate on their order.
+pub(super) fn identity<'a>(a: &'a [u8], b: &'a [u8]) -> &'a [u8] {
+    a.min(b)
+}
+
 /// Reject equally long exact overlaps that imply different fragments.
 /// A single observed pair establishes only a witness, not independent
 /// full-fragment abundance or even proof against a library chimera.

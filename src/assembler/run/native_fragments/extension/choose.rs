@@ -8,16 +8,20 @@ pub(super) struct Extension {
     support: usize,
 }
 
+/// First exact occurrence of an intact old sequence in this orientation.
+pub(super) fn position(old: &[u8], seq: &[u8]) -> Option<usize> {
+    (seq.len() > old.len() && !old.is_empty())
+        .then(|| seq.windows(old.len()).position(|w| w == old))
+        .flatten()
+}
+
 /// Keep the old orientation and require every old base to remain intact.
 pub(super) fn containing(old: &[u8], seq: &[u8]) -> Option<Vec<u8>> {
-    if seq.len() <= old.len() || old.is_empty() {
-        return None;
-    }
-    if seq.windows(old.len()).any(|w| w == old) {
+    if position(old, seq).is_some() {
         return Some(seq.to_vec());
     }
     let reversed = rc(seq);
-    (rc(&reversed) == seq && reversed.windows(old.len()).any(|w| w == old)).then_some(reversed)
+    (rc(&reversed) == seq && position(old, &reversed).is_some()).then_some(reversed)
 }
 
 pub(super) fn best(
@@ -35,11 +39,10 @@ pub(super) fn best(
                 .filter(|k| !represented.contains(k))
                 .collect::<HashSet<_>>()
                 .len();
-            if gain > 0
-                && best
-                    .as_ref()
-                    .is_none_or(|b| (gain, *support) > (b.gain, b.support))
-            {
+            let better = best
+                .as_ref()
+                .is_none_or(|b| (gain, *support) > (b.gain, b.support));
+            if gain > 0 && better {
                 best = Some(Extension {
                     slot,
                     seq,

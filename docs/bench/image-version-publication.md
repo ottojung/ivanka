@@ -77,3 +77,16 @@ Calibrated variants keep their separate input fingerprints, never qualify the
 original cohort by substitution, and are not automatic defaults. Check-only
 campaigns are not registered as measured sources. A missing registry or a
 registration refusal stops this opt-in launcher before it submits workers.
+
+For a preregistered frozen original-rival campaign the current launcher also
+checks the historical global parallel-grant directory and creates the new
+grant under the same slot lock used for consumption. A prior grant for the
+same named case and rival (or an ambiguous grant for that frozen image/source)
+blocks reissuance even after expiry, on a different plan, or with a different
+owner. This conservatively protects ambiguous attempts, not just successful
+measurements. It does not infer that a grant actually spawned. In this mode
+automatic capacity-refusal reissuance is forbidden; any repeat requires a
+separate reviewed recovery decision. Legacy routes remain unchanged apart
+from serialization of new grant writes. Older running launchers do not
+participate in the new issuance check; coordinate on the board and use
+the updated launcher for new preregistered campaigns.

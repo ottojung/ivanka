@@ -1,6 +1,6 @@
 # Ivanka (experimental development)
 
-> **Current policy (December 4, 2026 UTC):** [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md) govern current work. The [alpha.8 source milestone](https://github.com/ottojung/ivanka/tree/v0.1.0-alpha.8) records the verified numerical P0 pass: 198 physical candidate observations, strict all-r weighted covered alignment dominance against all six frozen rivals. The [current development champion](docs/bench/p1-development-champion-20261204.md) incorporates PR #845, with integrated P1 improvements and physical regression controls; the alpha.8 checkpoint is unchanged. P1 synthetic qualification is now active; P3 comparator/RAM completeness and full production qualification remain outstanding. Ordinary PX backfill and automatic read-metric publication continue concurrently. See the [pinned numerical readback](docs/bench/p0-numerical-pass-20261204.md).
+> **Current policy (December 8, 2026 UTC):** [AGENTS.md](AGENTS.md), the [qualification algebra](docs/qualifications.md), [benchmark specification](docs/benchmark-specification.md) and [stateless work graph](docs/bench/ordered-work-20261121.md) govern current work. The [alpha.8 checkpoint](https://github.com/ottojung/ivanka/tree/v0.1.0-alpha.8) demonstrated physical P0 on available evidence, not a joint P0/P1 pass. Query the live graph for current candidate selection, evidence and priorities. Older milestones below retain their original meaning; they are not current qualification criteria.
 
 Ivanka is a standalone **Rust** implementation of IVA-style abundant-k-mer
 seeding and iterative bidirectional extension. It indexes single reads and
@@ -49,23 +49,22 @@ The complete **198 physical + 464 synthetic × seven-assembler** benchmark is te
 
 ## Current development order
 
-Follow [AGENTS.md](AGENTS.md) and [Intent 021](docs/intents/021-alignment-ram-qualification.md):
-P0 physical weighted covered alignment and complete-row RAM checks first, then P1
-synthetic qualification, P2 physical diagnostic improvement, and P3
-comparator completeness. PX (ten additional assemblers plus ordinary
-MiCall remap) backfills under the assembler-neutral shared resource pool.
-Already running arms finish naturally. See the [parallel execution contract](docs/bench/parallel-balancer-20261201.md).
-[Intent 018](docs/intents/018-no-free-space-admission.md) prohibits available-space
-admission thresholds; independent cleanup and actual I/O error handling remain.
-The historical 198-case IVA pass and sealed 464-case candidate do not
-establish current qualification. Preserve both original cohorts and their
-measurements; any calibrated synthetic replacements require actual integrated
-witnesses from one of 17 assemblers demonstrating >=90% reconstructed length
-and >=50% similarity for every generating truth. P1 uses unweighted hybrid
-alignment with strict all-r Psi against the original six rivals. Multiple
-qualifying synthetic truths use exclusive raw assembly alignment; physical
-and single-truth synthetic cases retain final MiCall alignment. Main retains the best established
-assembler; no mixed-source cohort claim.
+Run `PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work` on
+the benchmark host. The graph derives work from the current evidence rather
+than permanent milestone flags. Select one coherent candidate using shared
+`campaign.json`; `--candidate-identity` only inspects a candidate. P0 is
+physical alignment dominance; P1 is synthetic combined alignment floors and
+dominance; P2 adds pooled RAM efficiency; P3 adds retired-instruction
+efficiency; P4 adds six diagnostic metrics. P5 resolves execution and
+measurement evidence independently of scientific superiority, after PX.
+Ordinary PX/remap, admission and evidence collection continue independently.
+No full campaign on a provisional candidate. Follow the [work graph](docs/bench/ordered-work-20261121.md).
+
+[Intent 018](docs/intents/018-no-free-space-admission.md) prohibits free-space
+admission thresholds. [Intent 023](docs/intents/023-cooperative-benchmark-development.md)
+requires simple coordination among honest agents. Main retains the best
+established assembler; no mixed-source qualification claim. A measured
+performance tag need not be a complete release certificate.
 
 ## MiCall base is frozen — no clinical MiCall fixes
 
@@ -125,16 +124,11 @@ See [Rust-only execution](docs/intents/001-rust-only-execution.md) and
 [default-invocation parity](docs/intents/002-default-invocation-parity.md)
 for the precise contracts and acceptance evidence.
 
-**These are additions, not substitutes** for Ivanka's
-[complete set of binding intents](docs/intents/README.md): reference-blind
-assembly, abundant viral diversity, the authentic 198-sample
-≥90%-of-IVA alignment floor, and positive alignment **and runtime Ψ(r) for
-every real r≥0**. The expanded seven-assembler benchmark adds a further
-real-plus-synthetic **mandatory completion gate**, effective now; neither
-numerical gate can be waived because the Rust-only architecture is completed.
-Until Ivanka passes the full seven-assembler benchmark on all 662 samples
-with both strict all-r Ψ gates per competitor and cohort, the expanded
-qualification is **NOT PASSED**, regardless of previous IVA-only results.
+The Rust-only and default-invocation requirements remain binding alongside
+the current [qualification algebra](docs/qualifications.md). Historical
+IVA-only alignment floors and runtime gates are not current prerequisites.
+A full release requires the current work graph's Release node, not merely
+a Rust-only implementation or a historical numerical pass.
 
 **Public Assembler Bench is also mandatory:** all assemblers must be tested
 as integrated into MiCall, with useful, independently verifiable comparisons
@@ -160,10 +154,10 @@ and 464 synthetic cases**: 25 historical HXB2/read-stress families
 plus 4 new HCV/HIV and HCV/V3 mixtures. Synthetic evaluation selects **all generating truths with abundance ≥15%**.
 A single truth is scored against final MiCall MAX output; multiple truths
 use exclusive best-truth assignment of distinct raw assembler contigs.
-Take the **equal-weight average of each truth's length-normalized
-local-alignment score ×10,000**.
+For multi-truth cases take the **equal-weight average of each truth's length-normalized
+local-alignment score ×10,000**; single-truth cases use the covered final alignment points.
 This prevents a long HCV genome from dominating a short V3 target.
-P1 requires Ivanka to reach 90% of the best qualifying rival combined hybrid score per sample. There is no individual-truth Ivanka floor. The separate synthetic admission
+P1 requires the combined hybrid score to reach both 90% of the best and 95% of the worst observed original rival per sample, plus strict dominance for every finite real r ≥ 1. There is no individual-truth Ivanka floor. The separate synthetic admission
 test requires one of the 17 assemblers to meet both length and similarity
 thresholds on every generating truth.
 MiCall may represent closely related truths using mixtures and indels;
@@ -179,7 +173,7 @@ and [the assembly objective](docs/assembly-objective.md).
 
 ## Historical development milestone: superseded benchmark gates
 
-**Ivanka is not complete until BOTH required numerical gates pass**, under
+The following two historical gates were once required under
 the Rust-only, reference-blind, unconfigured MiCall invocation contract:
 
 - **Original physical 198:** 33-reference best-final-MAX alignment,
@@ -213,17 +207,16 @@ pass is not a separate clinical production authorization.
 
     cargo build --release
     target/release/ivanka --reads1 R1.fastq.gz --reads2 R2.fastq.gz --output contigs.fasta
-    # Optional: --max-contigs 12 --max-pairs N
+    # Optional: --max-contigs 16 --max-pairs N
 
 Input FASTQ files must contain paired records in matching order. Ivanka now
 checks each original read identifier in order and rejects a mismatch.
 CASAVA mate metadata (`1:N:0:...` / `2:N:0:...`), legacy `/1` /
 `/2` suffixes, matching plain IDs and SRA-style descriptive fields
 (`@SRR123.1 1 length=250`) are accepted. A bare numeric second header
-word is metadata, not a CASAVA mate designation. **Mate relationships are
-validated but are not currently used for joint placement, extension or
-pair-based scoring.** The assembler indexes each read and reverse
-complement independently; this cannot establish long-range molecular phase.
+word is metadata, not a CASAVA mate designation. Mate relationships are validated and used in read-backed selection and
+residual assembly. Short read pairs do not necessarily establish long-range
+molecular phase.
 
 A read longer than 65,535 bases is rejected explicitly because index
 positions are 16-bit. The default `--max-pairs` is **unlimited**:
@@ -239,9 +232,9 @@ support for assembly. `--max-pairs 0` can also intentionally produce an
 empty output. Input errors, such as invalid paired FASTQ identifiers or
 reads exceeding the index length limit, still fail explicitly.
 
-## Current 198-sample qualification (authoritative)
+## Historical 198-sample qualification (superseded)
 
-The current full-MiCall milestone evaluates 198 frozen genuine samples, not the older
+The historical full-MiCall milestone evaluated 198 frozen genuine samples, not the older
 18-sample alpha or HXB2-only prototype. Both arms use the same **33-reference**
 panel; every sample requires a final MAX Ivanka score at least **90%** of its
 verified IVA control and a **1,800-second per-sample wall-clock cap**. Reuse
@@ -273,7 +266,7 @@ container can therefore control tail dominance; repeatability is a
 scientific diagnostic, not permission to weaken or reinterpret the gate.
 
 The frozen 198 run passed numerical qualification and subsequent independent
-hash attestation under the current Psi convention. **That is not a proof of
+hash attestation under its historical Psi convention. **That is not a proof of
 independent physical molecules or valid full-length HCV haplotype phase.**
 The candidate's optional remapping can project one original pair onto several
 compatible contig hypotheses: those projections are correlated and must never
@@ -281,7 +274,7 @@ be counted as new molecules. Scientific release validation remains open.
 
 ## Diagnostic metrics and known-truth synthetic controls
 
-The end-to-end benchmark additionally reports separate, *nonqualifying*
+The public benchmark reports separate, assembler-neutral
 signed-power PSI comparisons for average/total read depth, concordance,
 missing exact-coverage bases, soft clips, Q15 max/fractional multi-mapping
 depth, original fragment counts and capped mapping groups. Exact coverage
@@ -289,8 +282,7 @@ must include both MiCall's **full-span exact read matches** and its
 **interior-only exact matching depth** (default 70-base trim on each
 read end), as separately defined in
 [Intent 014](docs/intents/014-exact-read-coverage.md). A missing artifact
-is reported as unavailable, never as zero. Metrics can guide development
-but **cannot** alter the real-data alignment and runtime acceptance criteria.
+is reported as unavailable, never as zero. The private P4 and QMET! objectives now use six precisely specified uncovered-stage diagnostic variants; see the [benchmark specification](docs/benchmark-specification.md). Other public diagnostics do not add private gates.
 
 For reproducible synthetic FASTQs, truth-alignment controls, source
 definitions, an exact_coverage.csv regeneration command, and required

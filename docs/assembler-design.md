@@ -1,4 +1,6 @@
-# Ivanka assembly design and evidence gates
+# Ivanka early assembly design notes
+
+> Historical architectural plan. Current assembly objectives and experiment policy are in [assembly-objective.md](assembly-objective.md), [qualification algebra](qualifications.md), and [the work graph](bench/ordered-work-20261121.md). The implementation-gap and ordering descriptions below predate the current Rust implementation (including residual reassembly and paired-read evidence). The reference boundary remains binding.
 
 Ivanka is a **reference-free** seed-and-read assembler. MiCall, not Ivanka,
 provides reference assignment, referenceless/reference-informed contig
@@ -21,7 +23,7 @@ phased recombinants or corrupt MiCall allele-frequency measurements.
 A locally best reference alignment is not proof of a true phased genome.
 Start with [Primary assembly objective](assembly-objective.md).
 
-## Current implementation gap
+## Historical implementation gap
 
 The Rust implementation currently takes high-count 31-mers from an early
 subset of reads, builds a sparse exact k-mer read index, greedily chooses
@@ -39,7 +41,7 @@ merges supported overlaps, and generates additional seeds.
 That gap is architectural. Changing the vote ratio or allowing more
 contigs alone must not be mistaken for equivalent IVA functionality.
 
-## Development order
+## Historical development order
 
 1. **Paired-end placement and evidence.** Implement a deterministic,
    reference-free local read-to-contig placement interface. Validate
@@ -65,7 +67,7 @@ contigs alone must not be mistaken for equivalent IVA functionality.
    to rank paths. Bound search deterministically, with synthetic
    mixtures and unsupported-recombinant controls.
 
-## Evidence policy
+## Historical evidence policy
 
 - Integration and the only active PR: #7, branch
   `fix/podman-seeded-comparison`. Do not create independent integration

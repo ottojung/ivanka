@@ -230,11 +230,16 @@ def stage(branch, source, destination, prior):
 def publish_with_coverage(branch,frame,expected):
     """Log counts only after the exact signed frame has been read back."""
     from .likelihood_coverage import summarize
-    coverage=summarize(json.loads(unpack(frame)["runs.json"]))
+    from .read_support_coverage import summarize as summarize_support
+    report=json.loads(unpack(frame)["runs.json"])
+    coverage=summarize(report)
+    support=summarize_support(report)
     sha=branch.publish(frame,expected)
     print("VERIFIED_BENCHMARK_DATA_BRANCH",sha,flush=True)
     print("VERIFIED_LIKELIHOOD_COVERAGE",json.dumps(
         {"snapshot_commit":sha,**coverage},sort_keys=True),flush=True)
+    print("VERIFIED_READ_SUPPORT_COVERAGE",json.dumps(
+        {"snapshot_commit":sha,**support},sort_keys=True),flush=True)
     return sha
 
 

@@ -15,57 +15,69 @@ from . import read_metrics_archive_publication as archive_pub
 from . import read_metrics_publication as px_pub
 
 
-def import_retries(report, source, destination):
+def distinct_caches(source, destination):
     exact.require(source.root!=destination.root
                   and source.root not in destination.root.parents
                   and destination.root not in source.root.parents,
                   "retry caches must be distinct and nonnested")
+
+
+def _validated_retries(report, source, destination):
+    """Read-only preflight; callers hold the isolated source controller lock."""
+    distinct_caches(source, destination)
     exact.validate_report(report)
-    with exact.controller_lock(destination.root):
-        # Source is independently locked too: never import an unfinished batch.
-        with exact.controller_lock(source.root):
-            remaining={p.name for p in source.upgrades.iterdir()}
-            plans=[]
-            for run in report["runs"]:
-                if run["cohort"] not in ("real","synthetic"):
+    remaining={p.name for p in source.upgrades.iterdir()}
+    plans=[]
+    for run in report["runs"]:
+        if run["cohort"] not in ("real","synthetic"):
+            continue
+        for row in run["samples"]:
+            for tool in run["tools"]:
+                base=exact.base_proof(row,tool)
+                if base is None:
                     continue
-                for row in run["samples"]:
-                    for tool in run["tools"]:
-                        base=exact.base_proof(row,tool)
-                        if base is None:
-                            continue
-                        for stage in exact.STAGES:
-                            if base["stages"][stage]["status"]!="measured":
-                                continue
-                            name=exact.digest(exact.stage_binding(base,stage))+".json"
-                            if name not in remaining:
-                                continue
-                            exact.row_identity(run,row,tool,base)
-                            if tool in row.get(archive_pub.KEY,{}):
-                                archive_pub.validate_row(run,row,tool,base)
-                            else:
-                                s=base["source"]
-                                case={"cohort":s["cohort"],"canonical_alias":s["alias"],
-                                      "image_sha256":s["image_sha256"],"input_sha256":s["reads"],
-                                      "output_sha256":s["covered_sha256"],"outcome":"success",
-                                      "diagnostics":px_pub.proof_values(base),px_pub.KEY:base}
-                                px_pub.validate(case,tool)
-                            retry=source.get(base,stage)
-                            exact.require(retry is not None and retry["schema"]==exact.RETRY_SCHEMA,
-                                          "retry file does not contain a complete retry")
-                            published=row.get(exact.KEY,{}).get(tool,{}).get(stage)
-                            exact.require(published is None or published==retry
-                                          or exact.is_budget_retry(published,retry),
-                                          "signed exact primary differs from isolated retry")
-                            existing=destination.get(base,stage)
-                            exact.require(existing==retry or exact.is_budget_retry(existing,retry),
-                                          "destination lacks matching immutable primary refusal")
-                            plans.append((base,stage,retry))
-                            remaining.remove(name)
-            exact.require(not remaining,"isolated cache contains unmatched retry files")
-            # Entire batch is validated before writing. A crash mid-append is
-            # safe: repeat imports are idempotent, not mutable transactions.
-            return {"verified":len(plans),"imported":sum(destination.put(*p) for p in plans)}
+                for stage in exact.STAGES:
+                    if base["stages"][stage]["status"]!="measured":
+                        continue
+                    name=exact.digest(exact.stage_binding(base,stage))+".json"
+                    if name not in remaining:
+                        continue
+                    exact.row_identity(run,row,tool,base)
+                    if tool in row.get(archive_pub.KEY,{}):
+                        archive_pub.validate_row(run,row,tool,base)
+                    else:
+                        s=base["source"]
+                        case={"cohort":s["cohort"],"canonical_alias":s["alias"],
+                              "image_sha256":s["image_sha256"],"input_sha256":s["reads"],
+                              "output_sha256":s["covered_sha256"],"outcome":"success",
+                              "diagnostics":px_pub.proof_values(base),px_pub.KEY:base}
+                        px_pub.validate(case,tool)
+                    retry=source.get(base,stage)
+                    exact.require(retry is not None and retry["schema"]==exact.RETRY_SCHEMA,
+                                  "retry file does not contain a complete retry")
+                    published=row.get(exact.KEY,{}).get(tool,{}).get(stage)
+                    exact.require(published is None or published==retry
+                                  or exact.is_budget_retry(published,retry),
+                                  "signed exact primary differs from isolated retry")
+                    existing=destination.get(base,stage)
+                    exact.require(existing==retry or exact.is_budget_retry(existing,retry),
+                                  "destination lacks matching immutable primary refusal")
+                    plans.append((base,stage,retry))
+                    remaining.remove(name)
+    exact.require(not remaining,"isolated cache contains unmatched retry files")
+    return plans
+
+
+def _append_validated(destination, plans):
+    # Entire batch is validated before writing. A crash mid-append is
+    # safe: repeat imports are idempotent, not mutable transactions.
+    return {"verified":len(plans),"imported":sum(destination.put(*p) for p in plans)}
+
+
+def import_retries(report, source, destination):
+    distinct_caches(source, destination)
+    with exact.controller_lock(destination.root), exact.controller_lock(source.root):
+        return _append_validated(destination, _validated_retries(report,source,destination))
 
 
 def main():

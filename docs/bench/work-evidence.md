@@ -150,3 +150,60 @@ On the signed 2026-12-08 snapshot `c038b1d5ad169de4eb796106fcb38a86c390216b`,
 16 low-depth samples H289–H304 had no successful original rival. Every
 successful-rival row had sufficient weight evidence. This original-input
 audit is distinct from the separate admission and calibration selection.
+
+### Reusing exact-coverage measurements without an assembly rerun
+
+`benchmarks.work_exact_coverage` is a read-only recovery utility for the
+six original frozen rivals. It validates the signed snapshot's archived
+arm proof and existing exact-coverage profile, independently rebinds the
+original read pair and covered/uncovered tables before and after inspection,
+and compares the actual measured covered sequence with the first-longest
+eligible uncovered whole-seed MAX sequence. Regional rows and unknown
+seeds cannot change the uncovered target selection.
+
+When the sequences are exactly identical, the existing full-span
+zero-position count and length yield the exact uncovered breadth
+`(length-zero_count)/length`. A different sequence, missing or inconsistent
+source, or empty eligible output does not produce a metric. There is no
+fallback to covered measurements for changed outputs. The output includes
+both the original coverage table and uncovered source pins and a list of
+ordinary proposed work-evidence records; it does not modify the shared
+campaign, benchmark history or evidence bundle. The selected candidate is
+a binding for the proposal only; no candidate metric is borrowed from a
+different image.
+
+A bounded actual-source pilot on signed snapshot c038b1d5 recovered
+24 of 57 rival arms by exact sequence equality and refused the other 33
+because their uncovered selected sequence differed. This is an artifact
+reuse result, not a qualification pass or a new assembly attempt.
+
+### Recalculate missing uncovered coverage from retained outputs
+
+`benchmarks.work_uncovered_coverage_backfill` accepts the same archived
+source arguments, signed snapshot and candidate identity as the reuse
+audit. Set PX_EXACT_COVERAGE_MODULE to the frozen MiCall exact-coverage
+source (its bytes must match SOURCE_SHA256). Use a fresh output
+directory. The calculator runs serially on the original pair per case,
+selecting exactly the longest eligible uncovered whole-seed MAX sequence
+for each successful original rival. Equal sequences within one case
+share a calculation; distinct sequences are separate contigs in the
+same exact coverage call. Never share a result across input pairs.
+The frozen algorithm counts every exact placement independently for
+each contig. This groups only the offline diagnostic, not assembly or
+mapping. Source bindings are checked before and after calculation.
+`--compare-scalar --no-reuse --aliases ...` independently measures
+each distinct sequence and checks both complete depth-track digests and
+summaries against the grouped calculation. The first actual-source
+control on snapshot 8db58d94 covered 41 successful rival arms across
+eight physical and synthetic cases, with exact grouped/scalar agreement.
+
+For unchanged sequences the existing profile can be reused. A different
+uncovered sequence is recalculated rather than substituted. Retain the
+full and interior track summaries, exact count ratios and depth-vector
+digests for fresh calculations, and the original profile/coverage-table
+binding for reused measurements. Missing or inconsistent source evidence
+is explicit; a missing eligible sequence is not a zero-coverage contig.
+The per-case journal records completed work even if a later calculation
+fails. A complete report proposes ordinary metric records for the
+inspected candidate's evidence bundle. It does not adopt the shared
+campaign, change signed benchmark history, or assert qualification.

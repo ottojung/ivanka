@@ -1,0 +1,79 @@
+"""Test scheduling independently of biological evidence."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch, MagicMock
+
+from benchmarks.assembler_bench import read_support_service as service
+from benchmarks.test_exact_likelihood_service import job
+
+
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = Path(t.name)
+        self.stores = {n: m.Cache(self.root / n) for n, (m, _) in service.FAMILIES.items()}
+        self.schedulers = {n: service.scheduler.Scheduler(s.root / "scheduler")
+                           for n, s in self.stores.items()}
+        self.groups = {n: [[job("R001")], [job("H001", cohort="synthetic")]]
+                       for n in self.stores}
+        self.docs = {n: s.read(10) for n, s in self.schedulers.items()}
+
+    def test_rotation_and_work_conservation(self):
+        cursor = 0
+        seen = []
+        for _ in range(6):
+            n, group, cursor = service.choose(self.groups, self.stores, self.docs, cursor, 10)
+            seen.append(n)
+            self.assertEqual(group[0]["base"]["source"]["alias"], "R001")
+        self.assertEqual(seen, list(service.FAMILIES) * 2)
+        self.groups["kmer"] = []
+        self.assertEqual(service.choose(self.groups, self.stores, self.docs, 0, 10)[0],
+                         "continuity")
+
+    def test_missing_stage_cooldown_does_not_starve_other_family(self):
+        n = "kmer"
+        group = self.groups[n][0]
+        service.scheduler.record_completion(group, self.stores[n], self.docs[n], 10,
+                                            token_for=service.token_for(n))
+        self.schedulers[n].write(self.docs[n])
+        self.docs[n] = self.schedulers[n].read(11)
+        self.groups[n] = [group]
+        self.assertEqual(service.choose(self.groups, self.stores, self.docs, 0, 11)[0],
+                         "continuity")
+        self.assertIsNone(self.stores[n].get(group[0]["base"], "covered"))
+        self.docs[n] = self.schedulers[n].read(3611)
+        self.assertEqual(service.choose(self.groups, self.stores, self.docs, 0, 3611)[0], n)
+
+    def test_scope_and_signed_readback(self):
+        with patch.object(service.branch_data, "Branch") as branch, \
+                patch.object(service.branch_data, "unpack", return_value={"runs.json": b"{}"}):
+            branch.return_value.tip.return_value = "a" * 40
+            mocks = {n: (MagicMock(), MagicMock()) for n in self.stores}
+            with patch.object(service, "FAMILIES", mocks):
+                tip, groups = service.signed_groups(self.stores, cohort="real",
+                                                    aliases=["R001"], tools=["ivanka"])
+                self.assertEqual(tip, "a" * 40)
+                self.assertEqual(set(groups), set(mocks))
+                for n, (module, worker) in mocks.items():
+                    module.validate_report.assert_called_once_with({})
+                    worker.jobs.assert_called_once_with({}, self.stores[n], cohort="real",
+                                                       aliases=["R001"], tools=["ivanka"])
+                mocks["paired"][0].validate_report.side_effect = ValueError("invalid evidence")
+                for _, worker in mocks.values():
+                    worker.jobs.reset_mock()
+                with self.assertRaisesRegex(ValueError, "invalid evidence"):
+                    service.signed_groups(self.stores)
+                for _, worker in mocks.values():
+                    worker.jobs.assert_not_called()
+
+    def test_refuses_overlapping_source_or_likelihood_root(self):
+        with self.assertRaisesRegex(ValueError, "overlaps source"):
+            service.run({"data": self.root}, self.root, None, None, None,
+                        self.root / "child", limit=1)
+        bad = self.root / "bad"
+        bad.mkdir(mode=0o700)
+        (bad / "prior.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "layout"):
+            service.run({}, None, None, None, None, bad, limit=1)

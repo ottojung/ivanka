@@ -119,6 +119,7 @@ def compare_orders(cases,left,right,*,higher=("alignment",)):
     comparable_cases=set()
     reversed_cases=set()
     by_rival={r:dict.fromkeys(OUTCOMES,0) for r in RIVALS}
+    by_case=defaultdict(lambda:dict.fromkeys(OUTCOMES[:-1],0))
     for alias,arms in cases.items():
         complete=[(t,a) for t,a in sorted(arms.items()) if left in a and right in a]
         for (ta,a),(tb,b) in combinations(complete,2):
@@ -140,12 +141,30 @@ def compare_orders(cases,left,right,*,higher=("alignment",)):
                     outcome="reversed"
                     reversed_cases.add(alias)
             counts[outcome]+=1
+            if outcome!="incompatible_input":
+                by_case[alias][outcome]+=1
             rival=tb if ta=="ivanka" else ta if tb=="ivanka" else None
             if rival in by_rival:
                 by_rival[rival][outcome]+=1
     return {"eligible_cases":len(eligible_cases), "comparable_cases":len(comparable_cases),
             "reversed_cases":len(reversed_cases), "outcomes":counts,
+            "case_balanced":case_balanced(by_case),
             "ivanka_vs_original_rivals":by_rival}
+
+
+def case_balanced(by_case):
+    """Each case with compatible pairs gets equal weight; no independence claim."""
+    totals=[sum(row.values()) for row in by_case.values()]
+    decisive=[row["same"]+row["reversed"] for row in by_case.values()]
+    return {"comparable_cases":len(totals),
+            "comparable_pairs_per_case":stats(totals),
+            "mean_fraction_by_outcome":{
+                k:stats([row[k]/n for row,n in zip(by_case.values(),totals,strict=True)])["mean"]
+                for k in OUTCOMES[:-1]},
+            "decisive_cases":sum(n>0 for n in decisive),
+            "mean_reversal_fraction_among_decisive_pairs":stats([
+                row["reversed"]/n for row,n in zip(by_case.values(),decisive,strict=True)
+                if n])["mean"]}
 
 
 def compare_ivanka(cases,key):

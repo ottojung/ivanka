@@ -94,6 +94,41 @@ def stages(report):
     return len(eligible), result
 
 
+def selection_regret(panel, key):
+    """Best/worst alignment regret among metric-optimal tied arms.
+
+    Cases with multiple original input/sample bindings are excluded rather
+    than treating a cross-input score as a selectable alternative.
+    """
+    lower, upper = [], []
+    eligible = incompatible = truth_spread = ambiguous = any_best = all_best = 0
+    for arms in panel.values():
+        if len(arms) < 2:
+            continue
+        eligible += 1
+        if len({a["sample"] for a in arms.values()}) != 1:
+            incompatible += 1
+            continue
+        truth = max(a["alignment"] for a in arms.values())
+        truth_spread += truth - min(a["alignment"] for a in arms.values()) > lc.TOLERANCE
+        values = [a[key] if key in HIGHER else -a[key] for a in arms.values()]
+        best = max(values)
+        choices = [a for a, value in zip(arms.values(), values, strict=True)
+                   if best-value <= lc.TOLERANCE]
+        regrets = [truth-a["alignment"] for a in choices]
+        lo,hi = min(regrets),max(regrets)
+        lower.append(lo);upper.append(hi)
+        ambiguous += len(choices)>1
+        any_best += lo <= lc.TOLERANCE
+        all_best += hi <= lc.TOLERANCE
+    return {"eligible_cases":eligible, "incompatible_cases":incompatible,
+            "comparable_cases":len(lower), "cases_with_alignment_spread":truth_spread,
+            "tied_metric_best_cases":ambiguous, "any_best_alignment_cases":any_best,
+            "all_best_alignment_cases":all_best,
+            "best_tie_resolution_regret":lc.stats(lower),
+            "worst_tie_resolution_regret":lc.stats(upper)}
+
+
 def summarize_panel(cases, keys):
     panel = {alias: {tool: a for tool, a in arms.items()
                      if all(lc.number(a.get(k)) for k in ("alignment", *keys))}
@@ -106,7 +141,8 @@ def summarize_panel(cases, keys):
             "eligible_pairs": sum(counts.values()),
             "comparable_pairs": sum(counts.values()) - counts["incompatible_input"],
             "incompatible_pairs": counts["incompatible_input"],
-            "comparisons": comparisons}
+            "comparisons": comparisons,
+            "selection_regret": {k:selection_regret(panel,k) for k in keys}}
 
 
 def summarize(report):

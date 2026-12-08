@@ -162,3 +162,31 @@ class CommonPanelTests(unittest.TestCase):
         self.assertEqual(q["complete_arms"],4)
         self.assertEqual(len(q["ordering"]),6)
         self.assertEqual(common_panel({},"real")["comparable_pairs"],0)
+
+
+class CaseBalancedTests(unittest.TestCase):
+    def test_equal_case_weight_not_equal_pair_weight(self):
+        # Six agreeing pairs in a four-arm case; one reversal in a
+        # two-arm case; one incomparable case and one all-tie case.
+        cases = {
+            "large": {str(i): {"sample":"x","fixed":i,"fitted":i}
+                      for i in range(4)},
+            "small": {"a":{"sample":"x","fixed":0,"fitted":1},
+                      "b":{"sample":"x","fixed":1,"fitted":0}},
+            "incompatible": {"a":{"sample":"x","fixed":0,"fitted":0},
+                             "b":{"sample":"y","fixed":1,"fitted":1}},
+            "ties": {"a":{"sample":"x","fixed":0,"fitted":0},
+                     "b":{"sample":"x","fixed":0,"fitted":0}}}
+        r=audit.compare_orders(cases,"fixed","fitted")
+        self.assertEqual(r["outcomes"]["same"],6)
+        self.assertEqual(r["outcomes"]["reversed"],1)
+        q=r["case_balanced"]
+        self.assertEqual(q["comparable_cases"],3)
+        self.assertEqual(q["decisive_cases"],2)
+        self.assertEqual(q["mean_fraction_by_outcome"]["reversed"],1/3)
+        self.assertEqual(q["mean_fraction_by_outcome"]["both_tied"],1/3)
+        self.assertEqual(q["mean_reversal_fraction_among_decisive_pairs"],.5)
+        empty=audit.compare_orders({},"fixed","fitted")["case_balanced"]
+        self.assertEqual(empty["comparable_cases"],0)
+        self.assertIsNone(empty["mean_fraction_by_outcome"]["reversed"])
+        self.assertIsNone(empty["mean_reversal_fraction_among_decisive_pairs"])

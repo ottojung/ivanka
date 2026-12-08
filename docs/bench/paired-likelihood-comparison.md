@@ -75,3 +75,11 @@ about whole-cohort dominance. The results establish complementarity of
 alignment and likelihood, not superior biological accuracy of either
 metric. The audit never changes the active P0/P1 gates or creates a
 composite score.
+
+Every ordering additionally reports case-balanced fractions, averaging
+within-case outcome fractions over cases with compatible pairs. This
+prevents cases with many measured assemblers from dominating the
+descriptive comparison. Ties have their own fractions; the separate
+decisive-pair reversal fraction excludes ties and has an explicit
+case denominator. Neither summary treats pairs as independent samples
+or corrects nonrandom availability.

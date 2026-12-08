@@ -180,10 +180,42 @@ def render_invocations(*, plan_path, receipt_path, receipt_sha, out,
         "         'PATH': os.environ['PATH'], 'HOME': os.environ['HOME']},\n"
         "    reserve_bytes=" + str(GUARD_RESERVE) + ")\n"
         "print(json.dumps(res, sort_keys=True))\n")
-    chosen = cases or (
+    synthetic = (
         "equal_strains-s000,equal_strains-s002,equal_strains-s006,"
-        "equal_strains-s015,clonal-s000,coverage_hole-s002,"
-        "physical-canary-R042")
+        "equal_strains-s015,clonal-s000,coverage_hole-s002")
+    physical = "physical-canary-R042"
+    release = source_commit == runner.RELEASE_PORTABLE_SOURCE
+    chosen = (synthetic if cases is None else cases) if release else (
+        cases or synthetic + "," + physical)
+
+    def pilot_check(selected, *, kind=None, priority=None):
+        suffix = "<run-id>" if kind is None else "<run-id>-" + kind
+        return (
+            "PYTHONPATH=.:benchmarks python3 -m expanded.p1_bounded_pilot_runner"
+            " --check --out " + shlex.quote(str(Path(out) / "evidence" / suffix)) +
+            " --image <postbuild-digest> --commit " + shlex.quote(source_commit) +
+            " --portable-postbuild-receipt " + shlex.quote(str(receipt_path)) +
+            " --portable-postbuild-receipt-sha256 " + shlex.quote(str(receipt_sha)) +
+            " --watchdog-path " + shlex.quote(runner.SHARED_PX_BOUNDARY["watchdog_alive"]) +
+            " --storage-conf " + shlex.quote(runner.SHARED_PX_BOUNDARY["storage_conf"]) +
+            (" --parallel-priority " + str(priority) if priority is not None else "") +
+            " --cases " + shlex.quote(selected) + "\n")
+
+    checks = {}
+    if release:
+        ids = chosen.split(",")
+        if any(not case for case in ids) or len(ids) != len(set(ids)):
+            raise ValueError("release checks require explicit unique case IDs")
+        physical_ids = [case.startswith("physical-canary-") for case in ids]
+        if any(physical_ids) and not all(physical_ids):
+            raise ValueError("mixed physical and synthetic release check")
+        is_physical = all(physical_ids)
+        checks["pilot_check"] = pilot_check(chosen,
+            kind="physical" if is_physical else "synthetic", priority=0 if is_physical else 1)
+        if cases is None:
+            checks["pilot_check_physical"] = pilot_check(physical, kind="physical", priority=0)
+    else:
+        checks["pilot_check"] = pilot_check(chosen)
     return {
         "guarded_build": (
             "PYTHONPATH=.:benchmarks python3 - <<'PY'\n" + build_py + "PY\n"),
@@ -198,15 +230,7 @@ def render_invocations(*, plan_path, receipt_path, receipt_sha, out,
             "PYTHONPATH=.:benchmarks python3 -m "
             "expanded.p1_portable_build_admission verify --receipt " +
             shlex.quote(str(receipt_path)) + " --sha256 " + shlex.quote(str(receipt_sha)) + "\n"),
-        "pilot_check": (
-            "PYTHONPATH=.:benchmarks python3 -m expanded.p1_bounded_pilot_runner"
-            " --check --out " + shlex.quote(str(Path(out) / "evidence/<run-id>")) +
-            " --image <postbuild-digest> --commit " + shlex.quote(source_commit) +
-            " --portable-postbuild-receipt " + shlex.quote(str(receipt_path)) +
-            " --portable-postbuild-receipt-sha256 " + shlex.quote(str(receipt_sha)) +
-            " --watchdog-path " + shlex.quote(runner.SHARED_PX_BOUNDARY["watchdog_alive"]) +
-            " --storage-conf " + shlex.quote(runner.SHARED_PX_BOUNDARY["storage_conf"]) +
-            " --cases " + shlex.quote(chosen) + "\n"),
+        **checks,
     }
 
 

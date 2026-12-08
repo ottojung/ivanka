@@ -212,7 +212,8 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         def injected(root, **kw):
             kw.update(namespace=lambda env, graphroot: graphroot,
                       list_containers=lambda env: [],
-                      references=lambda needles: [])
+                      references=lambda needles: [],
+                      probe=lambda pid: True)
             return real(root, **kw)
 
         with patch.object(retirement, "retire_released", injected):

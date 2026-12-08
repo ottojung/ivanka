@@ -242,8 +242,19 @@ def run_one(a, case, contract, *, attempt=0):
                              calibration_sha=a.calibration_plan_sha256, rival=rival)
         if not a.armed:
             return {"case": case, "status": "prepared"}
-        if sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256:
-            raise ValueError("pinned campaign launcher/receipt drift")
+        if getattr(a, "register_calibration_version", False):
+            # A known-full shared pool must not consume a permanent
+            # single-issuance grant. This hint is not a reservation; the
+            # armed runner still makes the authoritative admission decision.
+            reason = wait_pregrant_capacity(
+                a.lease_root, getattr(a, "pregrant_wait_seconds", 0),
+                drain=lambda: (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink())
+            if reason:
+                return {"case": case, "status": reason, "returncode": 2}
+        if (sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256
+                or (a.calibration_plan is not None
+                    and sha(a.calibration_plan) != a.calibration_plan_sha256)):
+            raise ValueError("pinned campaign launcher/receipt/plan drift")
         try:
             issue_grant(doc, slot=slot, case=case, out=result,
                         expires=int(time.time()) + 3600,
@@ -287,6 +298,31 @@ def capacity_hint(root):
         if row["request"]["priority"] in (0, 1, 2):
             count += 1
     return count < budget.core_slots
+
+
+def wait_pregrant_capacity(root, seconds, *, hint=capacity_hint, drain=lambda: False,
+                           sleep=time.sleep, monotonic=time.monotonic):
+    """Wait only before issuing a registered frozen-rival grant.
+
+    A zero wait performs one advisory check. No new resource threshold,
+    reservation, post-issuance retry or maintenance credit is introduced.
+    """
+    deadline = monotonic() + seconds
+    while True:
+        if drain():
+            return "not_launched_after_local_drain"
+        if seconds and monotonic() >= deadline:
+            return "pregrant_capacity_deferred"
+        if hint(root):
+            if drain():
+                return "not_launched_after_local_drain"
+            if seconds and monotonic() >= deadline:
+                return "pregrant_capacity_deferred"
+            return None
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return "pregrant_capacity_deferred"
+        sleep(min(1, remaining))
 
 
 def verified_capacity_refusal(a, case, row):
@@ -436,6 +472,7 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
         pending = {}
         ready = {}
         stopped = False
+        pregrant_deferred = False
         draining = False
 
         def refill():
@@ -459,12 +496,16 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                         or row.get("status") in ("controller_storage_error", "controller_unsealed",
                                                  "global_preflight_refused")):
                     stopped = True
+                if row.get("status") == "pregrant_capacity_deferred":
+                    stopped = True
+                    pregrant_deferred = True
             refill()
             while emit_index in ready:
                 yield ready.pop(emit_index)
                 emit_index += 1
         for index in range(next_index, len(cases)):
-            reason = ("not_launched_after_failure" if stop_on_failure
+            reason = ("not_launched_after_failure" if stop_on_failure else
+                      "not_launched_after_pregrant_deferral" if pregrant_deferred
                       else "not_launched_after_infrastructure_error")
             yield {"case": cases[index], "status": (reason if stopped
                    else "not_launched_after_local_drain"), "returncode": 2}
@@ -495,6 +536,8 @@ def main(argv=None):
     p.add_argument("--calibration-rival", default=None)
     p.add_argument("--register-calibration-version", action="store_true",
                    help="register an armed frozen original-rival source before any grant")
+    p.add_argument("--pregrant-wait-seconds", type=int, default=0,
+                   help="registered frozen-rival only: bounded advisory wait before first grant, never reissue")
     p.add_argument("--admission-wait-seconds", type=int, default=0,
                    help="calibration-only bounded capacity waiting and exact no-spawn retries")
     p.add_argument("--original-admission-wait-seconds", type=int, default=0,
@@ -521,6 +564,9 @@ def main(argv=None):
             p.error("version registration requires an armed frozen original-rival calibration")
         if a.admission_wait_seconds:
             p.error("registered frozen-rival calibration cannot automatically reissue grants")
+    if (not 0 <= a.pregrant_wait_seconds <= 86400
+            or (a.pregrant_wait_seconds and not a.register_calibration_version)):
+        p.error("pregrant waiting requires registered frozen-rival calibration")
     if (not 0 <= a.admission_wait_seconds <= 86400
             or (a.admission_wait_seconds and (a.calibration_plan is None or not a.armed))):
         p.error("bounded admission waiting requires an armed calibration request")
@@ -561,6 +607,7 @@ def main(argv=None):
         "armed": a.armed, "calibration_plan_sha256": a.calibration_plan_sha256,
         "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
+        "pregrant_wait_seconds": a.pregrant_wait_seconds,
         "original_admission_wait_seconds": a.original_admission_wait_seconds})
     if a.register_calibration_version:
         from benchmarks.assembler_bench.version_publication import register_frozen_calibration

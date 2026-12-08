@@ -4,6 +4,7 @@ from dataclasses import asdict
 import errno
 import json
 import os
+import select
 import subprocess
 import sys
 from pathlib import Path
@@ -294,6 +295,17 @@ class PermitRecoveryTests(unittest.TestCase):
         self.table.clear()
         self.refuse(probe=lambda _pid: False)
 
+    def test_other_pid_same_kernel_fingerprint_refuses(self):
+        self.acquire()
+        self.table[909] = dict(zip(("starttime", "pid_ns"), OWNER["fingerprint"]))
+        before = lease.events(self.root)
+        claim = self.claim.read_bytes()
+        with self.assertRaisesRegex(GuardExceeded, "parallel_recovery_identity_present"):
+            self.recover()
+        self.assertEqual(self.claim.read_bytes(), claim)
+        self.assertEqual(lease.events(self.root), before)
+        self.inspect.assert_not_called()
+
     def test_legacy_unbound_remains_refused(self):
         self.acquire()
         row = dict(self.row)
@@ -359,6 +371,66 @@ class ClaimLifetimeTests(unittest.TestCase):
                         child.wait(timeout=5)
 
 
+    def fork_lifetime(self, *, execute):
+        # Both children are isolated fixture processes. The controller exits
+        # without Python cleanup, leaving the inherited open file description
+        # alive only in its fork child. exec must honor O_CLOEXEC.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve()/"claim.json"
+            path.write_text("{}")
+            program = """
+import os, sys
+from fail_closed_guard.resource_pool import claim_lock
+lock = claim_lock(sys.argv[1])
+fd = lock.__enter__()
+if os.fork():
+    os._exit(17)
+if sys.argv[2] == "exec":
+    code = "import sys; print('ready', flush=True); sys.stdin.buffer.read(1)"
+    os.execv(sys.executable, [sys.executable, "-c", code])
+print("ready", flush=True)
+sys.stdin.buffer.read(1)
+os._exit(0)
+"""
+            with subprocess.Popen([sys.executable, "-c", program, str(path),
+                                   "exec" if execute else "fork"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True) as controller:
+                try:
+                    self.assertEqual(controller.wait(timeout=5), 17)
+                    self.assertTrue(select.select([controller.stdout], [], [], 5)[0],
+                                    "fixture descendant did not become ready")
+                    self.assertEqual(controller.stdout.readline().strip(), "ready")
+                    if execute:
+                        with resource_pool.claim_lock(path):
+                            self.assertTrue(path.is_file())
+                    else:
+                        with self.assertRaisesRegex(GuardExceeded,
+                                                   "parallel_claim_controller_locked"):
+                            with resource_pool.claim_lock(path):
+                                self.fail("fork child still holds the claim")
+                    controller.stdin.write("x")
+                    controller.stdin.flush()
+                    # EOF is delivered when the descendant exits. The
+                    # original controller's exit alone is not sufficient.
+                    self.assertTrue(select.select([controller.stdout], [], [], 5)[0],
+                                    "fixture descendant did not exit")
+                    self.assertEqual(controller.stdout.readline(), "")
+                    with resource_pool.claim_lock(path):
+                        self.assertTrue(path.is_file())
+                finally:
+                    controller.stdin.close()
+                    if controller.poll() is None:
+                        controller.kill()
+                        controller.wait(timeout=5)
+
+    def test_fork_child_retains_claim_lock_after_controller_death(self):
+        self.fork_lifetime(execute=False)
+
+    def test_exec_child_does_not_inherit_claim_lock(self):
+        self.fork_lifetime(execute=True)
+
+
 class ActualCrashBoundaryTests(unittest.TestCase):
     """Actual child exits, real /proc and flock; no benchmark or Podman."""
     def fixture(self, stage):
@@ -406,9 +478,49 @@ os._exit(17)
                     wall=lambda: time.time()+31)
         return root, claim, args, inspect
 
+    def recover_with_real_identity(self, stage):
+        # Linux starttime is tick-granular: independent processes in the
+        # same PID namespace can legitimately have identical two-field
+        # fingerprints. The guard conservatively refuses such ambiguity,
+        # even when the exact child PID is gone. Observe that real refusal
+        # rather than assuming all host workloads have unique start ticks.
+        from fail_closed_guard import proc
+        for _ in range(3):
+            root, claim, args, inspect = self.fixture(stage)
+            raw = claim.read_bytes()
+            controller = json.loads(raw)["controller"]
+            before = lease.events(root)
+            collisions = []
+
+            def snapshot():
+                table = proc.snapshot()
+                collisions.extend(pid for pid, item in table.items()
+                                  if pid != controller["pid"]
+                                  and [item.get("starttime"), item.get("pid_ns")]
+                                  == controller["fingerprint"])
+                return table
+
+            try:
+                archive = recovery.recover(root, snapshot=snapshot, **args)
+            except GuardExceeded as exc:
+                if exc.reason != "parallel_recovery_identity_present":
+                    raise
+                self.assertTrue(collisions, "refusal needs observed kernel collision")
+                self.assertEqual(claim.read_bytes(), raw)
+                self.assertEqual(lease.events(root), before)
+                inspect.assert_not_called()
+                continue
+            return root, claim, args, inspect, archive
+        # Each attempt independently proved a real ambiguity and preserved
+        # state. The deterministic fixture tests also require successful
+        # recovery when the fingerprint is unambiguous.
+        return None
+
     def test_actual_controller_death_before_acquire(self):
-        root, claim, args, inspect = self.fixture("claim")
-        archive = recovery.recover(root, **args)
+        result = self.recover_with_real_identity("claim")
+        if result is None:
+            return
+        root, claim, args, inspect, archive = result
         self.assertFalse(claim.exists())
         self.assertEqual(json.loads((archive/"lease-outcome.json").read_bytes())["state"],
                          "never_acquired")
@@ -416,8 +528,10 @@ os._exit(17)
         inspect.assert_not_called()
 
     def test_actual_controller_death_before_authority(self):
-        root, claim, args, inspect = self.fixture("acquired")
-        recovery.recover(root, **args)
+        result = self.recover_with_real_identity("acquired")
+        if result is None:
+            return
+        root, claim, args, inspect, archive = result
         self.assertFalse(claim.exists())
         row = lease.latest(lease.events(root))["crash"]
         self.assertEqual(row["state"], "reconciled")

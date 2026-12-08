@@ -72,3 +72,24 @@ identity snapshots and the kernel-released claim lock. The isolated fixture
 supplies its own live capability record and mocked store namespace; it does
 not run Podman or exercise a real watchdog service restart. The first two
 states recover without a scientific attempt; the last remains refused.
+
+## Real-process fixture collision
+
+Linux process starttime is tick-granular, so two independent processes in the
+same PID namespace can share the two-field fingerprint. A live-host fixture
+on December 8 reproduced the existing conservative
+`parallel_recovery_identity_present` refusal after its child had exited.
+The guard must not treat the ambiguity as proof of absence. The real-process
+fixture now captures actual kernel snapshots; on this exact refusal it
+requires another PID with the same fingerprint, verifies unchanged claim and
+lease evidence and tries a fresh disposable child (at most three attempts).
+Deterministic fixtures separately require successful unambiguous recovery
+and refusal for another PID with the same fingerprint. No production guard
+semantics are changed by this test correction.
+
+Two further isolated process fixtures verify the exact inode lock lifetime:
+a fork descendant retains its inherited descriptor after the controller
+exits and recovery remains blocked until that descendant exits; a descendant
+that executes a new program closes the descriptor through `O_CLOEXEC`.
+Both use temporary claim files, bounded waits and no live worker or Podman.
+These tests do not establish watchdog service cutover or legacy recovery.

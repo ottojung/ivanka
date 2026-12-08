@@ -177,7 +177,7 @@ def main():
                 exact.require(not destination.resolve().is_relative_to(p.resolve()),
                               "completion cache inside source root")
         sources=worker.Sources(args,root,sibling,pin,versions)
-        result=measure(report,sources,mle.Cache(source),mle.Cache(destination),limit=limit,
+        result=measure(report,sources,mle.Cache(source,readonly=True),mle.Cache(destination),limit=limit,
                        cohort=cohort,aliases=aliases,tools=tools,recover_uncertified=recover_uncertified)
     print(json.dumps({"snapshot":commit,"result":result},sort_keys=True,allow_nan=False),flush=True)
 

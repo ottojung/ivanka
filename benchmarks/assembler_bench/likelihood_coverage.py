@@ -22,7 +22,10 @@ def empty():
     return {c:{stage:{"eligible":0,
                       "fixed":dict.fromkeys(FIXED_STATUSES,0),
                       "fitted":dict.fromkeys(FITTED_STATUSES,0),
-                      "fixed_retry_proofs":0,"cross_fitted_measured":0}
+                      "fixed_retry_proofs":0,"cross_fitted_measured":0,
+                      "cross_fitted_missing":0,"cross_fitted_not_applicable":0,
+                      "recoverable_older_fit":0,"recoverable_older_crossfit":0,
+                      "fit_completion_proofs":0,"crossfit_completion_proofs":0}
                for stage in fixed.STAGES} for c in ("real","synthetic")}
 
 
@@ -32,8 +35,15 @@ def count(bucket,p,q):
     bucket["fitted"][q["status"] if q else "missing"]+=1
     if p and p["schema"]==fixed.RETRY_SCHEMA:
         bucket["fixed_retry_proofs"]+=1
-    if q and q["held_out_nll"] is not None:
-        bucket["cross_fitted_measured"]+=1
+    if q is not None:
+        if q["held_out_nll"] is not None:
+            bucket["cross_fitted_measured"]+=1
+        elif q["status"]=="measured":
+            bucket["cross_fitted_missing" if q["pairs"]>=2 else "cross_fitted_not_applicable"]+=1
+        bucket["recoverable_older_fit"]+=fitted.can_complete_fit(q)
+        bucket["recoverable_older_crossfit"]+=fitted.can_complete_crossfit(q)
+        bucket["fit_completion_proofs"]+=q["schema"]==fitted.FIT_COMPLETION_SCHEMA
+        bucket["crossfit_completion_proofs"]+=q["schema"]==fitted.COMPLETION_SCHEMA
 
 
 def summarize(report,*,fixed_store=None,fitted_store=None):
@@ -90,8 +100,8 @@ def main():
         tip=branch.tip()
         fixed.require(tip is not None,"signed benchmark-data unavailable")
         report=json.loads(branch_data.unpack(branch.read(tip))["runs.json"])
-        result=summarize(report,fixed_store=fixed.Cache(a.fixed_cache) if a.fixed_cache else None,
-                         fitted_store=fitted.Cache(a.fitted_cache) if a.fitted_cache else None)
+        result=summarize(report,fixed_store=fixed.Cache(a.fixed_cache,readonly=True) if a.fixed_cache else None,
+                         fitted_store=fitted.Cache(a.fitted_cache,readonly=True) if a.fitted_cache else None)
     print(json.dumps({"snapshot_commit":tip,**result},sort_keys=True),flush=True)
 
 

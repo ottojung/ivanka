@@ -177,7 +177,7 @@ class ObserverTests(unittest.TestCase):
             self.assertTrue(second["backlog_attention_needed"])
 
     @staticmethod
-    def likelihood_marker(sha, fixed=2, fitted=1, cross=1, eligible=5, retries=0):
+    def likelihood_marker(sha, fixed=2, fitted=1, cross=1, eligible=5, retries=0, recovery=False):
         from benchmarks.assembler_bench.likelihood_coverage import empty
         signed = empty()
         row = signed["real"]["covered"]
@@ -186,6 +186,13 @@ class ObserverTests(unittest.TestCase):
         row["fitted"].update(measured=fitted, missing=eligible-fitted)
         row["cross_fitted_measured"] = cross
         row["fixed_retry_proofs"] = retries
+        if recovery:
+            row["cross_fitted_missing"] = fitted-cross
+        else:
+            for stages in signed.values():
+                for bucket in stages.values():
+                    for key in observer.RECOVERY_COUNTS:
+                        bucket.pop(key)
         return "VERIFIED_LIKELIHOOD_COVERAGE " + json.dumps({
             "snapshot_commit": sha, "denominator": "source-bound prior read-metric stages",
             "signed": signed})
@@ -292,6 +299,28 @@ class ObserverTests(unittest.TestCase):
             self.assertNotIn("likelihood_coverage_unavailable", invalid["warnings"])
             self.assertEqual(first, prior_copy)
             self.assertEqual(invalid["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],1)
+
+    def test_optional_recovery_telemetry_partitions_and_old_marker_compatibility(self):
+        sha = "a"*40
+        old = observer.likelihood_counts(self.likelihood_marker(sha).split(" ",1)[1],sha)
+        self.assertNotIn("recovery",observer.likelihood_progress(old,{},0)["fitted"])
+        raw = self.likelihood_marker(sha,fitted=3,cross=2,recovery=True).split(" ",1)[1]
+        coverage = observer.likelihood_counts(raw,sha)
+        state = observer.likelihood_progress(coverage,{},0)["fitted"]["recovery"]
+        self.assertEqual(state["cross_fitted_missing"],1)
+        self.assertEqual(state["fit_completion_proofs"],0)
+        for field,value in (("cross_fitted_missing",2),("recoverable_older_fit",1),
+                            ("recoverable_older_crossfit",2),("crossfit_completion_proofs",3),
+                            ("fit_completion_proofs",4),("cross_fitted_not_applicable",True)):
+            data=json.loads(raw)
+            data["signed"]["real"]["covered"][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                observer.likelihood_counts(json.dumps(data),sha)
+        data=json.loads(raw)
+        for key in observer.RECOVERY_COUNTS:
+            data["signed"]["synthetic"]["covered"].pop(key)
+        with self.assertRaisesRegex(ValueError,"partial"):
+            observer.likelihood_counts(json.dumps(data),sha)
 
     def test_completed_likelihood_backlog_does_not_warn(self):
         coverage = observer.likelihood_counts(

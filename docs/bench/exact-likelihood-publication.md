@@ -350,3 +350,24 @@ R003/Unicycler covered). The older gaps were respectively 2.8582e-5,
 and 5.7054e-7. Both complete readbacks agreed exactly and retained each
 uniform NLL; all training folds certified. These are isolated proof
 recoveries, not new assembly measurements or qualification evidence.
+
+### Recovery coverage and read-only cache inspection
+
+The coverage command opens cache roots in inspection-only mode. Existing
+owner-only roots and optional completion directories are validated without
+creating absent child directories; cache writes through that mode are
+rejected. A nonexistent root is an error rather than an implicitly
+created empty cache. The isolated completion measurement likewise reads
+its primary source cache without creating directories there. Import
+remains an explicit locked append operation.
+
+Coverage includes the partition of measured fitted stages into measured
+cross-fits, missing cross-fits (at least two sampled pairs), and not
+applicable (one sampled pair). It separately counts eligible older
+uncertified fits, eligible older incomplete cross-fits, and the two
+immutable completion proof types. These are stage counts, not new
+observations or guarantees that recomputation will succeed. Budget/matrix
+refusals remain separate from solver recovery. The observer accepts
+historical markers without recovery fields and validates the complete
+additive partition when present; it exposes recovery counts without
+changing worker control or qualification.

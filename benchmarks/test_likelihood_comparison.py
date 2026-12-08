@@ -141,3 +141,24 @@ class ComparisonTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class CommonPanelTests(unittest.TestCase):
+    def test_complete_arms_and_compatible_pairs(self):
+        from benchmarks.assembler_bench.likelihood_comparison import common_panel
+        a=dict(sample="x",seeded=3,fixed=2,fitted=1,held_out=2,alignment=10)
+        b=dict(a,fixed=1,alignment=9)
+        cases={"case":{"ivanka":a,"iva":b,"abyss":dict(a,sample="y"),
+                       "velvet":{k:v for k,v in a.items() if k!="held_out"},
+                       "spades":{k:v for k,v in a.items() if k!="alignment"}}}
+        p=common_panel(cases,"real")
+        self.assertEqual((p["complete_arms"],p["eligible_pairs"],p["comparable_pairs"],p["incompatible_pairs"]),(3,3,1,2))
+        self.assertEqual(len(p["ordering"]),10)
+        for order in p["ordering"].values():
+            self.assertEqual(sum(order["outcomes"].values()),3)
+            self.assertEqual(order["outcomes"]["incompatible_input"],2)
+        self.assertEqual(p["ordering"]["fixed_vs_alignment"]["outcomes"]["reversed"],1)
+        q=common_panel(cases,"synthetic")
+        self.assertEqual(q["complete_arms"],4)
+        self.assertEqual(len(q["ordering"]),6)
+        self.assertEqual(common_panel({},"real")["comparable_pairs"],0)

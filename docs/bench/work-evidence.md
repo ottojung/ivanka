@@ -135,6 +135,22 @@ facts remain useful for provisional calculations; live mode uses shared
 records for consistency. The graph stores no completion state and does
 not itself establish a release certificate.
 
+The synthetic reliability audit reports each original alias, its family,
+exact weight (a rational string when known), successful frozen rivals and
+any missing rival weight values. Its strict W > 0.9 test preserves the
+existing distinction between measured low reliability, unknown reliability
+with successful rivals missing weight evidence, and no successful rival.
+Family counts are descriptive, not new acceptance criteria. The graph still
+requires all original weights measured for its automatic audit fact; it
+does not adopt replacement cases, discard low weights, or replace unknown
+weights with zero.
+
+On the signed 2026-12-08 snapshot `c038b1d5ad169de4eb796106fcb38a86c390216b`,
+375/464 original synthetic samples exceeded 0.9, 73 had W <= 0.9, and the
+16 low-depth samples H289–H304 had no successful original rival. Every
+successful-rival row had sufficient weight evidence. This original-input
+audit is distinct from the separate admission and calibration selection.
+
 ### Reusing exact-coverage measurements without an assembly rerun
 
 `benchmarks.work_exact_coverage` is a read-only recovery utility for the

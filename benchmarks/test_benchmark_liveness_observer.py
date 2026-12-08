@@ -420,9 +420,6 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(short["px"]["last_gap_seconds"], 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_capacity_observation_distinguishes_available_free_and_allocated(self):
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -548,3 +545,7 @@ if __name__ == "__main__":
             self.assertEqual(json.loads(output.getvalue().split(" ",1)[1]),{
                 "observed_epoch":1,"error_type":"OSError","errno":errno.ENOSPC})
             self.assertFalse((root/"status").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

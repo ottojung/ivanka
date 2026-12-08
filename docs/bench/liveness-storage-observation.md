@@ -1,0 +1,32 @@
+# Optional operational capacity telemetry
+
+The existing read-only benchmark liveness observer accepts
+`--storage-path /workspace` to add one filesystem observation to each
+status document. This option is disabled by default and belongs exclusively
+to the independent observer, never a runner, image build, scheduler,
+admission, retry, or worker decision.
+
+Report total, allocated, free and available bytes separately using the
+filesystem fragment size. Free-but-not-available bytes can include reserved
+or privileged blocks; they are not assumed to be reclaimable. Report inode
+counts when the filesystem provides them. Compare consecutive available-byte
+observations only on the same device with the same capacity and fragment
+size and a strictly increasing observation timestamp. Deltas describe total
+filesystem activity, not attribution to an individual worker.
+
+There is no minimum-space threshold, no new gate, no projected exhaustion
+decision, and no automatic remediation. A query failure or invalid count
+is explicitly unavailable; it does not change the read-metric backlog
+signal or imply a benchmark failure. Zero available bytes remains a valid
+observation without an admission action. See Intent 018.
+
+The observer writes its status using a fresh same-directory temporary,
+complete JSON, fsync and atomic replacement. Existing status permissions
+are retained; a first status file is owner-only. Failure before replacement
+leaves the prior complete status intact and the owned temporary is cleaned.
+A failed status write emits a bounded `OBSERVER_STATUS_WRITE_FAILED` marker
+with epoch, exception class and errno; a one-shot invocation exits
+unsuccessfully, while the service loop waits for its next ordinary
+observation interval. A failure after replacement (directory fsync)
+does not claim the old file survived or the new status is durable.
+No change to worker service control or benchmark evidence retention.

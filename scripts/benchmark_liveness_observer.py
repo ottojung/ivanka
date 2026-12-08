@@ -7,7 +7,9 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -284,8 +286,52 @@ def progress_gaps(prior, now, changed, entries):
     return gaps
 
 
+def storage_observation(path, prior, now):
+    """Optional capacity telemetry, never an execution or admission predicate."""
+    before = os.stat(path)
+    fs = os.statvfs(path)
+    after = os.stat(path)
+    if before.st_dev != after.st_dev:
+        raise ValueError("storage filesystem changed during observation")
+    unit = fs.f_frsize
+    if not (type(unit) is int and unit > 0
+            and 0 <= fs.f_bavail <= fs.f_bfree <= fs.f_blocks):
+        raise ValueError("invalid filesystem block counts")
+    total = fs.f_blocks * unit
+    available = fs.f_bavail * unit
+    free = fs.f_bfree * unit
+    out = {
+        "status": "observed", "filesystem_device": before.st_dev,
+        "observed_epoch": now, "fragment_bytes": unit,
+        "total_bytes": total, "allocated_bytes": total-free,
+        "free_bytes": free, "available_bytes": available,
+        "free_not_available_bytes": free-available,
+        "available_change_bytes": None, "elapsed_seconds": None,
+    }
+    if fs.f_files:
+        if not 0 <= fs.f_favail <= fs.f_ffree <= fs.f_files:
+            raise ValueError("invalid filesystem inode counts")
+        out.update(total_inodes=fs.f_files, available_inodes=fs.f_favail,
+                   free_inodes=fs.f_ffree)
+    else:
+        out.update(total_inodes=None, available_inodes=None, free_inodes=None)
+    # Do not compare after a filesystem change, resize, unavailable
+    # observation or nonmonotonic wall clock.
+    if (isinstance(prior, dict) and prior.get("status")=="observed"
+            and all(prior.get(k)==out[k] for k in
+                    ("filesystem_device","fragment_bytes","total_bytes"))
+            and type(prior.get("observed_epoch")) is int
+            and prior["observed_epoch"] < now
+            and type(prior.get("available_bytes")) is int
+            and 0 <= prior["available_bytes"] <= total):
+        out["available_change_bytes"] = available-prior["available_bytes"]
+        out["elapsed_seconds"] = now-prior["observed_epoch"]
+    return out
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
-            require_likelihood_coverage=False, require_support_coverage=False):
+            require_likelihood_coverage=False, require_support_coverage=False,
+            storage_path=None, storage_probe=None):
     observations = {}
     errors = []
     try:
@@ -430,6 +476,14 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         if boundary.get("controller_state") not in (None, "live"):
             warnings.append("maintenance_claim_owner_unavailable")
     backlog = backlog_attention_needed(observations.get("metrics"), errors)
+    if storage_path is not None:
+        try:
+            observations["storage"] = (storage_probe or storage_observation)(
+                storage_path, previous.get("storage", {}), now)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            observations["storage"] = {"status": "unavailable", "observed_epoch": now,
+                                       "error_type": type(exc).__name__}
+            warnings.append("storage_observation_unavailable")
     return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
             "qualification_claim": False, "backlog_attention_needed": backlog}
 
@@ -443,9 +497,32 @@ def read_previous(path):
 
 
 def write_status(path, data):
-    temporary = path.with_name(path.name + ".new")
-    temporary.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
-    os.replace(temporary, path)
+    """Atomic complete status replacement; never reuse a partial .new file."""
+    payload = json.dumps(data, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        mode = 0o600
+    else:
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("status target is not a regular file")
+        mode = stat.S_IMODE(info.st_mode)
+    fd, name = tempfile.mkstemp(prefix="."+path.name+".", suffix=".pending", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            os.fchmod(stream.fileno(), mode)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def main():
@@ -453,6 +530,8 @@ def main():
     for name in ("index", "publisher", "worker", "status"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--boundary-root", type=Path, default=None)
+    parser.add_argument("--storage-path", type=Path, default=None,
+                        help="optional read-only capacity telemetry; never controls workers")
     parser.add_argument("--require-likelihood-coverage", action="store_true",
                         help="warn even on first observation without a likelihood marker")
     parser.add_argument("--require-support-coverage", action="store_true",
@@ -464,8 +543,23 @@ def main():
         report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
                          boundary_root=args.boundary_root,
                          require_likelihood_coverage=args.require_likelihood_coverage,
-                         require_support_coverage=args.require_support_coverage)
-        write_status(args.status, report)
+                         require_support_coverage=args.require_support_coverage,
+                         storage_path=args.storage_path)
+        try:
+            write_status(args.status, report)
+        except (OSError, ValueError) as exc:
+            # The status file can itself become unwritable. Do not report
+            # this observation as durable, and retain the previous complete
+            # status if replacement was never reached.
+            print("OBSERVER_STATUS_WRITE_FAILED", json.dumps({
+                "observed_epoch": report["observed_epoch"],
+                "error_type": type(exc).__name__,
+                "errno": exc.errno if isinstance(exc, OSError) else None,
+            }, sort_keys=True), flush=True)
+            if args.once:
+                raise
+            time.sleep(60)
+            continue
         if args.once or prior.get("warnings") != report["warnings"] or prior.get("errors") != report["errors"]:
             print(json.dumps(report, sort_keys=True), flush=True)
         if args.once:

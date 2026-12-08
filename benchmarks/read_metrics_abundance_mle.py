@@ -199,6 +199,12 @@ def simplex_gap(grad,weights):
     weights=np.asarray(weights,dtype=float)
     if grad.shape!=weights.shape or not len(grad):
         return 0.
+    if not np.all(np.isfinite(grad)) or not np.all(np.isfinite(weights)):
+        # An overflowed (+inf) probability-space gradient makes
+        # grad.max()-grad@weights evaluate as inf-inf=nan, and
+        # max(0.,nan) would silently return 0.: a false optimality
+        # certificate. The honest bound is vacuous (infinite).
+        return math.inf
     return max(0.,float(grad.max()-grad@weights))
 
 

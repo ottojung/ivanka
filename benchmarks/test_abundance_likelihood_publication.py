@@ -32,6 +32,24 @@ class AbundanceProofTests(unittest.TestCase):
         self.assertEqual(len(p["fold_gaps_total_nats"]),2)
         self.assertLessEqual(p["fit_nll"],p["uniform_nll"]+1e-8)
 
+    def test_review_fix_preserves_legacy_proof_without_relabeling(self):
+        b=base()
+        p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        self.assertEqual(p["implementation"],m.SCIENCE)
+        legacy={**p,"implementation":m.LEGACY_SCIENCE}
+        self.assertEqual(m.validate(p,b,"covered"),m.validate(legacy,b,"covered"))
+        self.assertTrue(self.cache.put(b,"covered",legacy))
+        self.assertEqual(self.cache.get(b,"covered"),legacy)
+        with self.assertRaisesRegex(ValueError,"immutable"):
+            self.cache.put(b,"covered",p)
+        invalid={**legacy,"implementation":{**m.LEGACY_SCIENCE,
+                   "benchmarks.read_metrics_abundance_mle":"0"*64}}
+        with self.assertRaises(ValueError):
+            m.validate(invalid,b,"covered")
+        with patch.object(m,"SCIENCE",m.LEGACY_SCIENCE):
+            with self.assertRaisesRegex(ValueError,"science differs"):
+                m.verify_implementation()
+
     def test_projection_preserves_fixed_prior_and_rejects_tampering(self):
         for kind in ("archive","px"):
             with self.subTest(kind=kind):

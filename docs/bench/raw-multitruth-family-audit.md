@@ -48,12 +48,12 @@ Signed frame `e42d481b859069203cf3674484d125e6415fbd60`:
 * Preferred image `daa25883d0...` (source `1a5e4c53b9...`) and previous
   preferred `602d3899f0...` (source `1bb4bbe58e...`): 74 matched
   original cases. Newer image improves 18, ties 56, regresses 0; both truths
-  assigned in 58 vs 40. Mean combined-score difference +1162.19. Both
+  assigned in 58 vs 40. Mean combined-score difference (newer minus older) +1162.19. Both
   cross-virus families lack original-input measurements for these images;
   the calibrated variants are excluded.
 * Experimental repeat-dip overlay `a3b5e8fc88...` (source `bba95cf3dd...`)
   versus overlay `a11f371f05...` (source `6438e61f0c...`): 13 matched
-  original cases, 8 improvements, 4 ties, 1 regression, mean +885.46.
+  original cases, 8 improvements, 4 ties, 1 regression, mean +885.46 (repeat-dip minus its comparator).
   Both truths assigned in 13 vs 12. The largest regression is 14.50
   combined-score points. This is a small, selected experimental panel,
   not a cohort-wide conclusion.

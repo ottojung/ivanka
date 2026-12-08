@@ -156,9 +156,11 @@ class AbundanceProofTests(unittest.TestCase):
             def bind(self,job):
                 return paths,{stage:["ACGT"*40] for stage in job["stages"]}
         with patch.object(w.worker.oracle,"original_pair_sample",return_value=(PAIRS,2)), \
-                patch.object(m.model,"evaluate",wraps=m.model.evaluate) as evaluate:
+                patch.object(m.model,"evaluate",wraps=m.model.evaluate) as evaluate, \
+                patch.object(m,"evaluate_many",wraps=m.evaluate_many) as grouped:
             result=w.measure_group(Source(),self.cache,group)
-        self.assertEqual(evaluate.call_count,2)
+        self.assertEqual(evaluate.call_count,1)
+        self.assertEqual(grouped.call_count,1)
         self.assertEqual(len({p["binding_sha256"] for r in result for p in r.values()}),4)
         for b,r in zip((b1,b2),result,strict=True):
             for stage,p in r.items():

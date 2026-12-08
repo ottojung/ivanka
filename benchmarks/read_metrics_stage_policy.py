@@ -8,6 +8,7 @@ distinct from zero. Reference-blind, bounded streaming memory.
 
 from dataclasses import asdict
 
+from benchmarks import read_metrics_kmer_support as kmer_support
 from benchmarks.read_metrics_oracle import Config, evaluate
 
 PRODUCTION_POLICY_VERSION = "read-metrics-production-v1"
@@ -21,6 +22,12 @@ SNAPSHOT_KEYS = (
     "read_supported_continuity_nt",
     "paired_read_consistency",
 )
+
+# Additive v2 extension, deliberately separate from SNAPSHOT_KEYS: the v1
+# public proof family, collector code identity and publication schema are
+# frozen, while v2 evidence has its own validated schema and proof family.
+# Names match the existing covered_/uncovered_ v2 catalogue and website keys.
+V2_SNAPSHOT_KEYS = ("molecule_kmer_recall",)
 
 
 def production_config():
@@ -89,6 +96,122 @@ def describe_production_likelihood_policy():
     }
 
 
+def describe_v2_snapshot_policy():
+    """Human-readable v2 snapshot extension; a diagnostic, never a gate.
+
+    Describes exactly one promoted v2 value, ``molecule_kmer_recall``, from
+    the experimental ``read-metrics-kmer-support-v2`` evaluator. It is
+    additive to the frozen v1 policy above; the two are never combined into
+    a composite and neither is a qualification input.
+    """
+    return {
+        "schema": kmer_support.SCHEMA,
+        "policy": kmer_support.POLICY,
+        "config": asdict(Config()),
+        "metrics": {
+            "molecule_kmer_recall": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": (
+                    "distinct reliable read k-mers, where reliable means at "
+                    "least min_pairs distinct original molecules (exact "
+                    "duplicate pairs collapse to one molecule)"
+                ),
+                "missing": (
+                    "unavailable with no sampled pairs or no reliable read "
+                    "k-mers; zero means no reliable read k-mer was recovered"
+                ),
+                "model": (
+                    "exact set fraction, not a likelihood and not a fitted "
+                    "heuristic; ambiguous windows are excluded from word sets "
+                    "and counted separately"
+                ),
+                "evaluator": "benchmarks/read_metrics_kmer_support.py",
+            },
+        },
+    }
+
+
+def _v2_report(evidence):
+    """Validate v2 k-mer support evidence and return its canonical report.
+
+    Accepts either a raw evaluator report or a stage proof payload
+    (``status``, ``counts``, ``values`` plus optional config, sampling and
+    provenance keys). Provenance fields owned by the v2 proof family
+    (schema name, binding digest, implementation pins) are ignored exactly
+    as the existing snapshot ignores collector provenance; the payload is
+    revalidated by the v2 evaluator so count identities, fractions and
+    missingness cannot drift. A claimed qualification is rejected.
+    """
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v2 k-mer support evidence")
+    if evidence.get("qualification_claim", False) is not False:
+        raise ValueError("v2 k-mer support claims qualification")
+    counts, values = evidence.get("counts"), evidence.get("values")
+    if not isinstance(counts, dict) or not isinstance(values, dict):
+        raise ValueError("v2 k-mer support evidence lacks counts or values")
+    report = {
+        "schema": kmer_support.SCHEMA,
+        "policy": kmer_support.POLICY,
+        "qualification_claim": False,
+        "config": evidence.get("config", asdict(Config())),
+        "status": evidence.get("status"),
+        "counts": counts,
+        "values": values,
+    }
+    if "sampling" in evidence:
+        report["sampling"] = evidence["sampling"]
+    if "policy" in evidence and evidence["policy"] != kmer_support.POLICY:
+        raise ValueError("v2 k-mer support policy differs from the evaluator")
+    if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
+        raise ValueError("v2 k-mer support proof denominator differs")
+    kmer_support.validate(report)
+    return report
+
+
+def _v2_stage_values(stages):
+    """Flatten validated v2 evidence; return values and pair denominators.
+
+    ``stages`` maps a production stage name to v2 evidence or None. None is
+    a missing artifact, never zero. Every present report must share one pair
+    denominator, because each stage scores the identical original-pair
+    sample.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, evidence in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if evidence is None:
+            for key in V2_SNAPSHOT_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        report = _v2_report(evidence)
+        denominators.add(report["counts"]["pairs"])
+        for key in V2_SNAPSHOT_KEYS:
+            values[f"{name}_{key}"] = report["values"][key]
+    if len(denominators) > 1:
+        raise ValueError("v2 stage denominators differ; use one shared pair sample")
+    return values, denominators
+
+
+def v2_snapshot_values(stages):
+    """Map v2 k-mer support evidence onto additive snapshot display keys.
+
+    ``stages`` maps a production stage name to a validated-shape v2 report or
+    proof, or None when that stage's v2 artifact is absent. Returns
+    ``{stage_molecule_kmer_recall: fraction-or-None}``. None means missing or
+    undefined evidence and stays distinct from a measured zero. This mapping
+    is additive to, never a replacement for, the frozen v1 snapshot keys.
+    """
+    return _v2_stage_values(stages)[0]
+
+
 def evaluate_stages(stages, pairs, cfg=None):
     """Score native contigs and final consensuses separately on shared pairs.
 
@@ -114,7 +237,7 @@ def evaluate_stages(stages, pairs, cfg=None):
     return results
 
 
-def snapshot_values(stages):
+def snapshot_values(stages, include_v2=False):
     """Flatten receipt-bound stage records into snapshot display values.
 
     `stages` maps a production stage name to a collector record shaped
@@ -127,6 +250,14 @@ def snapshot_values(stages):
     denominator. Native contigs are diagnostic-only and must be reported
     separately: any non-production stage name raises instead of leaking
     into snapshot diagnostics. Fail-closed on malformed records.
+
+    With ``include_v2=True`` the additive v2 extension is also flattened:
+    a record may carry ``"v2"`` evidence (a v2 k-mer support report or proof)
+    and the V2_SNAPSHOT_KEYS appear as ``{stage}_{key}``. An absent v2
+    artifact defaults to None, never zero, so old snapshots stay readable;
+    the default False keeps the frozen v1 mapping byte-identical. Present v2
+    evidence must share the v1 pair denominator and one denominator across
+    stages.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -144,6 +275,8 @@ def snapshot_values(stages):
         if status == "unavailable":
             if record.get("report") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries a report")
+            if include_v2 and record.get("v2") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries v2 evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -163,6 +296,13 @@ def snapshot_values(stages):
             raise ValueError(f"invalid status for stage {name!r}")
     if len(denominators) > 1:
         raise ValueError("stage denominators differ; use one shared pair sample")
+    if include_v2:
+        extra, v2_denominators = _v2_stage_values(
+            {name: record.get("v2") for name, record in stages.items()}
+        )
+        if v2_denominators and not v2_denominators <= denominators:
+            raise ValueError("v2 stage denominator differs from the v1 shared sample")
+        values.update(extra)
     return values
 
 

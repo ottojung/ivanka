@@ -161,6 +161,33 @@ projection before mutating any row. Publication remains opt-in through
 key, and a measured stage with an undefined value stays absent rather than
 zero.
 
+## Stage-policy snapshot extension
+
+`benchmarks/read_metrics_stage_policy.py` exposes exactly one v2 value,
+`molecule_kmer_recall`, as an additive snapshot extension. The frozen v1
+`SNAPSHOT_KEYS`, publication proof schema and collector code identity are
+unchanged: v2 keys live in `V2_SNAPSHOT_KEYS` and are only emitted when a
+caller asks for `snapshot_values(..., include_v2=True)` (or calls
+`v2_snapshot_values` directly). Names are the existing
+`covered_molecule_kmer_recall` / `uncovered_molecule_kmer_recall` catalogue
+and website keys.
+
+Evidence is a v2 report or stage proof carrying `status`, `counts` and
+`values` under a record's optional `v2` key. It is re-validated by the v2
+evaluator, so count identities, the explicit reliability threshold from the
+report's own `config`, and the fraction formula cannot drift from the
+evidence. Proof-family provenance fields (schema name, binding digest,
+implementation pins) are ignored here exactly as the v1 snapshot ignores
+collector provenance; the owning proof family validates them. A present
+report must share the v1 pair denominator, and all stages must share one
+denominator. An absent v2 artifact (old snapshot, stage without v2
+evidence, unavailable stage) maps to `None`, never zero; a measured empty
+assembly with reliable read words maps to `0`. The unit is fraction,
+direction higher, and the denominator is distinct reliable read k-mers.
+`describe_v2_snapshot_policy` records the schema, policy, production
+configuration and missingness. This is a diagnostic extension, not a gate
+or composite, and `proof_snapshot_values` remains v1-only.
+
 ## Bounded pilot (2026-12-07)
 
 No benchmark arm was executed or rerun. The pilot used retained outputs and

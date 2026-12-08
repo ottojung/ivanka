@@ -16,6 +16,9 @@ TAIL_BYTES = 1024 * 1024
 PX_STALE = 60 * 60
 PUBLICATION_STALE = 45 * 60
 METRICS_STALE = 15 * 60
+# Keep enough completed-gap history to reconstruct a long unattended outage
+# without letting the status document grow without bound.
+GAP_HISTORY = 8
 LIKELIHOOD_STATUSES = {
     "fixed": ("missing", "measured", "budget_exceeded", "no_reads"),
     "fitted": ("missing", "measured", "budget_exceeded", "matrix_exceeded",
@@ -197,6 +200,25 @@ def publication_observation(lines):
     return complete
 
 
+def progress_gaps(prior, now, changed, entries):
+    """Completed PX progress gaps, bounded and recorded exactly once.
+
+    The live stall warning disappears when progress resumes; this history
+    keeps the outage reconstructible from the durable status document.
+    """
+    old = prior.get("progress_gaps")
+    gaps = [dict(row) for row in old if isinstance(row, dict)] if isinstance(old, list) else []
+    gaps = gaps[-GAP_HISTORY:]
+    since = prior.get("last_change_epoch")
+    if changed and type(since) is int and now - since >= PX_STALE:
+        gaps.append({"started_epoch": since, "ended_epoch": now,
+                     "seconds": now - since,
+                     "entries_before": prior.get("observed_index_entries"),
+                     "entries_after": entries})
+        gaps = gaps[-GAP_HISTORY:]
+    return gaps
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False):
     observations = {}
@@ -208,10 +230,14 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             raise ValueError("invalid receipt index entries")
         digest = hashlib.sha256(raw).hexdigest()
         prior = previous.get("px", {})
+        changed = prior.get("index_sha256") != digest
+        gaps = progress_gaps(prior, now, changed, len(entries))
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
-            "last_change_epoch": prior.get("last_change_epoch", now)
-            if prior.get("index_sha256") == digest else now,
+            "last_change_epoch": now if changed or "last_change_epoch" not in prior
+            else prior["last_change_epoch"],
+            "progress_gaps": gaps,
+            "last_gap_seconds": gaps[-1]["seconds"] if gaps else 0,
         }
     except (OSError, ValueError, KeyError) as exc:
         errors.append(f"receipt_index: {type(exc).__name__}")

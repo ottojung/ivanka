@@ -102,3 +102,17 @@ now uses that same conservative absence predicate. Incomplete structural
 identity, a live original identity, another PID with the original fingerprint
 and an unconfirmed absence still refuse. Tests cover all these cases. This
 does not authorize any legacy unbound recovery or alter deployment pins.
+
+## Actual isolated observer restart
+
+The new test starts the real watchdog CLI in a temporary root with a local
+command stub that accepts only its exact Podman namespace query. It confirms
+capability and readiness bind the actual live process, terminates it, and
+requires refusal of its unchanged stale capability. A legacy-style observer
+then advertises valid readiness without a new capability; recovery still
+refuses the dead capability. A restarted compatible CLI issues a distinct
+live capability, which becomes unusable when that process exits.
+
+This is a process-lifetime test, not an s6 deployment or a proof that an old
+and a new observer cannot coexist. Single-observer cutover and immutable
+executing source still require independent operator attestation.

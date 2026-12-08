@@ -599,6 +599,122 @@ class WatchdogCapabilityTests(unittest.TestCase):
                     permit.require_capability(root, sha, GRAPHROOT, snapshot=lambda: {})
 
 
+class ActualObserverRestartTests(unittest.TestCase):
+    """Actual CLI processes and /proc; a disposable store command stub only."""
+
+    def test_restart_and_legacy_readiness_do_not_reuse_dead_capability(self):
+        from fail_closed_guard import proc, watchdog_contract
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graphroot = str(root/"store")
+            conf = root/"storage.conf"
+            conf.write_text('[storage]\ngraphroot = '+json.dumps(graphroot)+'\n')
+            bin_dir = root/"bin"
+            bin_dir.mkdir()
+            # Refuse every command except the exact namespace query. In
+            # particular no real Podman, container or shared store is used.
+            stub = bin_dir/"podman"
+            stub.write_text("#!/bin/sh\n"
+                            "if [ \"$#\" = 3 ] && [ \"$1\" = info ] && "
+                            "[ \"$2\" = --format ] && "
+                            "[ \"$3\" = '{{.Store.GraphRoot}}' ]; then\n"
+                            "  printf '%s\\n' \"$FIXTURE_GRAPHROOT\"; exit 0\n"
+                            "fi\nexit 91\n")
+            stub.chmod(0o700)
+            repo = Path(__file__).resolve().parents[1]
+            env = dict(os.environ, PATH=str(bin_dir)+os.pathsep+os.environ["PATH"],
+                       PYTHONDONTWRITEBYTECODE="1",
+                       PYTHONPATH=os.pathsep.join((str(repo), str(repo/"benchmarks"))),
+                       FIXTURE_GRAPHROOT=graphroot)
+            sha = recovery.digest(conf)
+            capability = permit.capability_path(root)
+            alive = heartbeat.alive_path(root)
+
+            def wait_for(process, path, identity_key):
+                deadline = time.monotonic()+15
+                while time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        self.fail("observer exited: "+str(process.communicate()[1]))
+                    try:
+                        row = json.loads(path.read_bytes())
+                        observed = row if identity_key is None else row[identity_key]
+                        if observed["pid"] == process.pid:
+                            return row
+                    except (OSError, ValueError, KeyError):
+                        pass
+                    time.sleep(.05)
+                self.fail("observer did not publish exact live PID: "+str(path))
+
+            def launch(legacy=False):
+                if legacy:
+                    program = """
+import os, sys, time
+from pathlib import Path
+from fail_closed_guard import heartbeat
+root, conf, graphroot = sys.argv[1:]
+heartbeat.advertise(Path(root), storage_conf=conf, graphroot=graphroot, env=os.environ.copy())
+time.sleep(60)
+"""
+                    argv = [sys.executable, "-c", program, str(root), str(conf), graphroot]
+                else:
+                    argv = [sys.executable, "-m", "fail_closed_guard.watchdog_cli",
+                            "--root", str(root), "--storage-conf", str(conf),
+                            "--graphroot", graphroot, "--interval", ".05"]
+                return subprocess.Popen(argv, cwd=root, env=env,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+            def stop_process(process):
+                if process.poll() is None:
+                    process.terminate()
+                try:
+                    process.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.communicate(timeout=5)
+
+            def require():
+                return permit.require_capability(root, sha, graphroot,
+                    snapshot=proc.snapshot,
+                    controller_pid_ns=Path("/proc/self/ns/pid").stat().st_ino)
+
+            first = launch()
+            try:
+                one = wait_for(first, capability, "controller")
+                wait_for(first, alive, None)
+                original = require()
+                self.assertEqual(original, recovery.digest(capability))
+            finally:
+                stop_process(first)
+            # The stale capability bytes are retained, not rewritten into
+            # false evidence of a new observer.
+            self.assertEqual(recovery.digest(capability), original)
+            with self.assertRaises(GuardExceeded):
+                require()
+
+            old = launch(legacy=True)
+            try:
+                wait_for(old, alive, None)
+                self.assertTrue(watchdog_contract.require_watchdog_readiness(
+                    alive, graphroot=graphroot, snapshot=proc.snapshot)["ready"])
+                self.assertEqual(recovery.digest(capability), original)
+                with self.assertRaises(GuardExceeded):
+                    require()
+            finally:
+                stop_process(old)
+
+            second = launch()
+            try:
+                two = wait_for(second, capability, "controller")
+                wait_for(second, alive, None)
+                self.assertNotEqual(two["controller"], one["controller"])
+                self.assertNotEqual(require(), original)
+            finally:
+                stop_process(second)
+            with self.assertRaises(GuardExceeded):
+                require()
+
+
 class SpawnOrderingTests(unittest.TestCase):
     def setup_root(self, root):
         resource_pool.initialize(root, Budget(30, 30*GIB, 5*GIB, 2, 10, 4*GIB))

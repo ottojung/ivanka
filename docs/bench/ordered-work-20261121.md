@@ -39,8 +39,8 @@ numerical evidence summaries. `work_requires` controls whether unfinished
 work is actionable; `launch_blocked_by` names unsatisfied prerequisites.
 Unlike cumulative `depends_on`, a launch prerequisite does not invalidate
 a locally demonstrated pass. Thus P0 can remain completed on a provisional
-physical checkpoint while P1 is blocked from launching. Agents investigate every ready node (distributing independent
-work among owners). A node is done exactly when its current local check
+physical checkpoint while P1 is blocked from launching. Agents investigate
+every ready node (distributing independent work among owners). A node is done exactly when its current local check
 is true and every dependency is currently done. No completed flags are
 persisted. New measurements or source changes may reopen any node and
 invalidate the completion of its descendants. A blocked node's local

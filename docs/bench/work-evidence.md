@@ -4,10 +4,25 @@ The private live query uses the existing benchmark-data publisher's pinned
 signer, exact Git ref and snapshot digest checks. It reads the current
 published canonical manifest and one explicitly selected integrated image,
 never per-case maxima from different Ivanka versions or overlay builds.
-The default is the unique newest preferred integrated image in the signed
-version inventory. An ambiguous or absent selection is an error; the
-operator may inspect a specific published image with `--candidate-identity`.
-This does not change main, the publisher, or the measured source.
+Display preference is not a qualification choice. The default selects
+a jointly evaluated coherent image by measured qualification progress,
+preferring the verified incumbent on ties and otherwise using stable
+older-source order. If no such image exists, it anchors to the verified
+performance checkpoint or established physical evidence and marks the
+target provisional. No samples are combined across candidate images.
+
+The query reports every integrated candidate's scoped qualifications,
+measurement coverage, additional first attempts, comparable failures and
+all matched pairwise descriptions. If cohorts do not overlap, it proposes
+a bounded development bridge of up to 36 new attempts. CandidateSelection
+is a launch prerequisite for P0/P1; a provisional anchor retains its
+local measured pass, but its unfinished campaign cannot launch. Candidate
+execution gaps in P5 and EvidenceCollection are explicitly deferred.
+See the [work plan](ordered-work-20261121.md) for the bridge protocol
+and independent fresh-input generalization audit. A coordinator selects
+one exact integrated image for the campaign with the explicit
+--candidate-identity option. The query does not allocate workers or
+change main, the publisher, or the measured source.
 
 ```sh
 PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work

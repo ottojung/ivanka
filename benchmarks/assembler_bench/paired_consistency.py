@@ -119,8 +119,9 @@ def row_identity(run, row, tool, base):
 
 class Cache:
     """Append-only stage-addressed private proofs; no mutable latest pointer."""
-    def __init__(self, root):
-        self.root = cache.private_directory(root)
+    def __init__(self, root, *, readonly=False):
+        self.readonly = readonly
+        self.root = cache.private_directory(root, create=not readonly)
 
     def path(self, binding):
         require(isinstance(binding, str) and re.fullmatch(r"[a-f0-9]{64}", binding),
@@ -146,6 +147,7 @@ class Cache:
         return doc["proof"]
 
     def put(self, base, stage, proof):
+        require(not self.readonly, "read-only support cache")
         import os
         import tempfile
         validate(proof, base, stage)
@@ -211,7 +213,9 @@ def validate_report(report):
 def apply(report, store):
     """Project independently measured cache entries without replacing old evidence."""
     validate_report(report)
+    from .exact_likelihood import PublicationReadback
     plans = []
+    readback = PublicationReadback(store, stage_binding, validate)
     for run in report["runs"]:
         for row in run["samples"]:
             for tool in run["tools"]:
@@ -225,7 +229,7 @@ def apply(report, store):
                 for stage in STAGES:
                     if base["stages"][stage]["status"] != "measured":
                         continue
-                    proof = store.get(base, stage)
+                    proof = readback.get(base, stage)
                     if proof is not None:
                         found[stage] = proof
                 require(all(found.get(stage) == proof for stage, proof in old.items()),

@@ -20,9 +20,15 @@ PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work
 The live query reads the canonical current signed benchmark-data commit,
 validates its signer and snapshot digests, selects one exact integrated
 Ivanka image from the signed version registry, and evaluates the complete
-published 198+464 sample manifest. It automatically discovers the latest
+published 198+464 sample manifest. It distinguishes a qualification
+target from presentation preference, reports all measured candidates
+and their coverage, and preserves a verified physical checkpoint when
+no jointly evaluated candidate exists. A provisional anchor is not a
+campaign launch instruction: resolve CandidateSelection first and
+select a coherent exact image explicitly. It automatically discovers the latest
 annotated semantic version tag, verifies its signature and exact source
-when available, and reads the corresponding measured image. Unknown or
+when available, including its signed measured-source/image binding
+and equal assembler build trees when the tag target differs. Unknown or
 ambiguous version identity, missing baseline or unsupported metric
 provenance is reported, never replaced with another version's values.
 See [authenticated work evidence](work-evidence.md) for inputs and limits.
@@ -63,6 +69,9 @@ flowchart TD
     P5 --> Release
     EvidenceAdapter --> Release
     ReliabilityAudit --> Release
+    VerifierTrust --> Release
+    TagBaseline
+    CandidateSelection
     PerformanceTag
     TagNoiseCalibration
     Infrastructure
@@ -82,6 +91,9 @@ flowchart TD
 | DiagnosticValidation | Calibrate and pin the six diagnostic variants |
 | P4 | QMET+ and candidate diagnostic obligations |
 | EvidenceAdapter | Maintain signed snapshot adapter; produce private receipt-bound attestations and verify release certificates |
+| VerifierTrust | Administrator provisions separate protected verifier signer and root-owned public trust configuration |
+| CandidateSelection | Resolve an explicit coherent qualification campaign target when only a provisional measured anchor exists |
+| TagBaseline | Reconcile the latest signed version tag with its exact measured source/image and historical scope |
 | ReliabilityAudit | Audit synthetic W>0.9, without silently altering admission |
 | P5 | Resolve every expected execution and measurement obligation, irrespective of numerical outcome; depends only on PX |
 | QMET! | Continuous optimization on matched panels; never done |
@@ -101,7 +113,7 @@ only on PX. A numerical failure does not prevent P5 from completing:
 the check is resolution of evidence obligations, not numerical superiority
 or successful execution by every rival.
 Release joins P3, P4 and P5, together with the verified adapter and
-reliability audit. PX, PerformanceTag and standing operational duties
+reliability audit and separate verifier trust. PX, PerformanceTag and standing operational duties
 have no prerequisite and cannot be blocked by scientific qualification. A standing false check explicitly requests agent
 inspection; it does not claim that the infrastructure is broken.
 
@@ -115,7 +127,11 @@ The graph reports whether a node is wholly or partly vacuous, the measured
 comparison counts, empirical passes and numerical evidence completeness.
 These fields do not alter completion of qualification nodes. The
 independent EvidenceCollection node lists pending execution/metric
-obligations even when all qualification nodes pass vacuously.
+obligations even when all qualification nodes pass vacuously. Pending
+work is grouped by action, metric and status with counts per assembler.
+The full exact membership is available with live `--details`. An
+independently verified class-wide receipt may resolve a signed explicit
+batch of absent metrics, not unattempted runs or a blanket date waiver.
 
 P5 is separate from the numerical `Complete(Q)` predicate. Every expected
 arm must have a verified terminal outcome. Successful arms require their
@@ -162,7 +178,11 @@ improvements promptly; preserve earlier achieved quality checks on
 comparable evidence. Individual physical losses are not automatically
 defects. Measure actual experiments, not PR count.
 
-Give ready owned P0/P1 executions first claim on the shared benchmark
+Do not launch a full campaign on a provisional checkpoint anchor merely
+because P1 is open. CandidateSelection and DevelopmentReview compare
+challengers on matched evidence and identify an exact target; keep the
+historical checkpoint separate from the selected challenger. Give ready
+owned P0/P1 executions first claim on the shared benchmark
 worker while their checks are outstanding, then coordinate ready
 scientific work. PX/remap backfill whenever no ready higher-priority owned execution
 request exists; do not reserve an idle worker based on CI/source readiness.
@@ -196,14 +216,17 @@ pairs alone are not improvements.
 
 Request a tag if at least one measured axis improves beyond its
 tag-only deadband, no comparable axis deteriorates beyond its deadband,
-and no previously demonstrated qualification is lost. A qualification
+no material per-sample resource spike occurs, and no previously
+demonstrated qualification is lost. A qualification
 crossing is reported but cannot by itself trigger a tag on a tiny
 measurement fluctuation. Do not count vacuous passes as demonstrated
 superiority. These thresholds do not change any numerical qualification.
 
 The provisional practical thresholds are 0.0001 weighted physical
 alignment, 1 synthetic alignment point, and 0.001 QMET! (mean changes).
-For RAM and instructions, average the per-sample absolute deadbands
+One synthetic point is one unit of the existing hybrid score (raw
+multi-truth is scaled to 0–10000; single-truth uses its native covered
+alignment points), not one percent. For RAM and instructions, average the per-sample absolute deadbands
 over the matched observations: RAM max(4096 bytes, 1% of tagged RAM,
 verified repeat span); instructions max(1000 instructions, 0.1% of
 tagged instructions, verified repeat span). Changes inside or on the
@@ -212,7 +235,11 @@ operational choices, not empirically established uncertainty estimates.
 Use retained same-image/input distinct successful receipts to measure
 observed RAM spans; accept independently attested comparable repeat
 spans for resource axes. Report complete, partial or absent calibration.
-The independent TagNoiseCalibration node remains open until a verified
+Also veto a tag if any matched sample's resource regression exceeds
+max(5% of its tagged value, five times its individual deadband).
+This is a tag-only material-spike guard; it neither changes absolute
+resource dominance nor the numerical floors. The independent
+TagNoiseCalibration node remains open until a verified
 calibration exists; do not rerun historical arms without authorization.
 The current candidate must retain every prior measured candidate metric,
 attempt every expected sample, and satisfy candidate evidence obligations

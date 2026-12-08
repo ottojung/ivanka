@@ -1,4 +1,6 @@
 """P5 resolution is about evidence, not successful numerical comparisons."""
+from collections import Counter, defaultdict
+
 from benchmarks.qualification_dsl import CANDIDATE, Physical, ROSTER, RIVALS
 
 DIAGNOSTICS = ("exact_coverage", "likelihood", "continuity",
@@ -24,6 +26,41 @@ def obligations(panel):
                     yield (row.id, tool, key), "missing"
 
 
+# Action classes describe what to investigate, not an assertion about a
+# missing measurement's historical cause. Only verified receipts resolve it.
+def action_for(record):
+    metric, status = record["metric"], record["status"]
+    if metric == "execution":
+        return ("investigate_failed_execution" if status == "failed"
+                else "schedule_missing_execution")
+    if metric == "retired_instructions":
+        return "recover_counter_receipts_or_attest_historical_unavailability"
+    if metric in ("exact_coverage", "soft_clip_count"):
+        return "recover_stage_bound_metric_or_compute_from_retained_artifacts"
+    if metric == "peak_ram":
+        return "recover_comparable_rss_receipts_or_attest_unavailability"
+    if metric == "likelihood":
+        return "backfill_exact_uncovered_likelihood_from_retained_inputs"
+    if metric == "unmapped_to_covered_fraction":
+        return "recover_weight_evidence"
+    if metric in ("covered_alignment", "hybrid_alignment"):
+        return "recover_bound_alignment_or_raw_multitruth_score"
+    return "backfill_stage_bound_diagnostics"
+
+
+def grouped_pending(pending):
+    groups = defaultdict(list)
+    for row in pending:
+        groups[(action_for(row), row["metric"], row["status"])].append(row)
+    return [{"action": action, "metric": metric, "status": status,
+             "count": len(rows),
+             "by_assembler": dict(sorted(Counter(r["tool"] for r in rows).items())),
+             "sample_count": len({r["sample"] for r in rows}),
+             "examples": rows[:5]}
+            for (action, metric, status), rows in sorted(
+                groups.items(), key=lambda item: (-len(item[1]), item[0]))]
+
+
 def resolve(panel, resolutions):
     """Accept only separately verified reasons compatible with actual status.
 
@@ -47,4 +84,5 @@ def resolve(panel, resolutions):
         else:
             pending.append(record)
     return {"done": bool(panel.rows) and not pending,
+            "pending_count": len(pending), "pending_groups": grouped_pending(pending),
             "pending": pending, "resolved": resolved}

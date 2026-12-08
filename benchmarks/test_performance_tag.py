@@ -98,6 +98,16 @@ class PerformanceTags(unittest.TestCase):
         self.assertFalse(report["tag_requested"])
         self.assertEqual(report["axes"]["ram"]["calibration"], "repeat_span_and_practical_floor")
 
+    def test_large_sample_spike_cannot_hide_in_aggregate(self):
+        before = make_panel(physical=good_arms(peak_ram=1000000),
+                            synthetic=good_arms(peak_ram=1000000))
+        after = make_panel(physical=good_arms(peak_ram=1100000),
+                           synthetic=good_arms(hybrid_alignment=1200, peak_ram=900000))
+        report = check_performance_tag(after, "new", TaggedVersion("v1", "old", before))
+        self.assertEqual(report["axes"]["ram"]["sign"], 0)
+        self.assertFalse(report["tag_requested"])
+        self.assertEqual(report["resource_spikes"][0]["sample"], "p")
+
     def test_ram_gain_is_enough_without_waiting_for_full_qualification(self):
         before = make_panel(synthetic=good_arms(hybrid_alignment=900, peak_ram=900000))
         after = make_panel(synthetic=good_arms(hybrid_alignment=900, peak_ram=800000))

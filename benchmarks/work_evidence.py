@@ -11,15 +11,18 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import stat
 import tempfile
 
 from benchmarks.assembler_bench import branch_data
-from benchmarks.evidence_resolution import RESOLUTION_REASONS
+from benchmarks.evidence_resolution import RESOLUTION_REASONS, obligations
 from benchmarks.performance_tag import TaggedVersion
-from benchmarks.qualification_dsl import METRIC_KEYS, Panel, ROSTER, rational
+from benchmarks.qualification_dsl import (All, EvidenceSummary, METRIC_KEYS, Panel, Physical, Q,
+                                           ROSTER, Synthetic, rational)
 
 SCHEMA = "ivanka.work-evidence.v1"
 ARTIFACT_SCHEMA = "ivanka.work-evidence.artifact.v1"
+TRUST_CONFIG = Path("/etc/ivanka/work-verifier.json")
 DEFAULT_ROOT = Path("/workspace/ivanka-work-evidence")
 SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 SHA64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -84,20 +87,164 @@ def published_px_progress(report):
             "complete": terminal == expected}
 
 
-def select_version(evidence, identity=None):
-    versions = [v for v in evidence.get("image_versions", [])
-                if v.get("tool") == "ivanka" and v.get("kind") == "image"
-                and v.get("identity") == v.get("container_image_id")
-                and SHA64.fullmatch(v.get("identity", ""))
-                and SHA40.fullmatch(v.get("source_commit", ""))]
+def integrated_versions(evidence):
+    return [v for v in evidence.get("image_versions", [])
+            if v.get("tool") == "ivanka" and v.get("kind") == "image"
+            and v.get("identity") == v.get("container_image_id")
+            and SHA64.fullmatch(v.get("identity", ""))
+            and SHA40.fullmatch(v.get("source_commit", ""))]
+
+
+def profile(version, panel):
+    """Scope-specific evidence and qualifications, never a cross-image splice."""
+    from benchmarks.qualifications import CATALOGUE, QA_PHYSICAL, QA_SYNTHETIC
+    from benchmarks.workplan import CandidateRuns, CandidateMetrics, Context, DiagnosticPanel
+    context = Context(panel)
+    scopes = {}
+    for scope, metric, predicate in (
+            (Physical, "covered_alignment", QA_PHYSICAL),
+            (Synthetic, "hybrid_alignment", QA_SYNTHETIC)):
+        rows = panel.select(scope)
+        runs = CandidateRuns(scope)(context)
+        values = CandidateMetrics(scope, metric)(context)
+        evidence = EvidenceSummary(Q(predicate).evaluate(panel))
+        scopes[scope.value] = {
+            "expected": len(rows),
+            "attempted": sum(r.arms.get("ivanka", {}).get("status") in ("success", "failed")
+                             for r in rows),
+            "successful": sum(r.success("ivanka") for r in rows),
+            "alignment_measured": sum(r.value(metric, "ivanka") is not None for r in rows),
+            "candidate_obligations_satisfied": runs["done"] and values["done"],
+            "alignment_empirical_pass": evidence["empirical_pass"],
+        }
+    reports = {name: EvidenceSummary(CATALOGUE[name].evaluate(panel))
+               for name in ("QA0", "QR0", "QR+", "QT0", "QT+", "QMET+")}
+    obligations_satisfied = {
+        "QA0": scopes["synthetic"]["candidate_obligations_satisfied"],
+        "QR0": CandidateMetrics(All, "peak_ram", full_rival_row=True)(context)["done"],
+        "QT0": CandidateMetrics(All, "retired_instructions", full_rival_row=True)(context)["done"],
+        "QMET+": DiagnosticPanel(context)["done"],
+    }
+    obligations_satisfied["QR+"] = obligations_satisfied["QR0"]
+    obligations_satisfied["QT+"] = obligations_satisfied["QT0"]
+    p, y = scopes["physical"], scopes["synthetic"]
+    p0 = p["candidate_obligations_satisfied"] and p["alignment_empirical_pass"]
+    p1 = (y["candidate_obligations_satisfied"] and y["alignment_empirical_pass"]
+          and reports["QA0"]["empirical_pass"])
+    complete = all(s["candidate_obligations_satisfied"] for s in scopes.values())
+    return {"identity": version["identity"], "source": version["source_commit"],
+            "display_preferred": version.get("preferred", False), "scopes": scopes,
+            "joint_alignment_obligations_satisfied": complete,
+            "physical_qualified": p0, "synthetic_qualified": p1,
+            "observed_empirical_passes": [name for name, report in reports.items()
+                                        if report["empirical_pass"]],
+            "empirical_qualifications": [name for name, report in reports.items()
+                                         if complete and report["empirical_pass"]
+                                         and obligations_satisfied[name]],
+            "source_epoch": version.get("source_epoch", 0)}
+
+
+def matched_candidate_comparison(left, right):
+    """Descriptive differences on shared measured inputs; not promotion proof."""
+    from fractions import Fraction
+    previous = {r.id: r for r in right.rows}
+    axes = {}
+    for label, key, scope, direction in (
+            ("physical_alignment", "covered_alignment", Physical, 1),
+            ("synthetic_alignment", "hybrid_alignment", Synthetic, 1),
+            ("ram", "peak_ram", None, -1),
+            ("instructions", "retired_instructions", None, -1)):
+        differences = []
+        for r in left.rows:
+            if scope is not None and r.scope is not scope:
+                continue
+            old = previous.get(r.id)
+            if old is None or old.scope is not r.scope:
+                continue
+            a, b = r.value(key, "ivanka"), old.value(key, "ivanka")
+            if a is None or b is None:
+                continue
+            delta = direction * (a - b)
+            if scope is Physical:
+                if r.weight is None or old.weight != r.weight:
+                    continue
+                rivals = [r.value(key, tool) for tool in ROSTER if tool != "ivanka"]
+                delta = r.weight * delta / max(100, a, b, *(v for v in rivals if v is not None))
+            differences.append(delta)
+        axes[label] = {"pairs": len(differences),
+                       "mean_advantage_exact": (str(sum(differences, Fraction()) / len(differences))
+                                                if differences else None),
+                       "wins": sum(x > 0 for x in differences),
+                       "losses": sum(x < 0 for x in differences)}
+    return axes
+
+
+def qualification_selection(report, evidence, *, identity=None, anchor_identity=None):
+    """Choose a coherent work target, not the newest presentation pilot.
+
+    Full-candidate coverage wins over partial campaigns. Among joint
+    evaluated candidates use ordered measured qualification progress.
+    When none qualifies for joint comparison, anchor to the verified
+    performance checkpoint; otherwise prefer established physical work.
+    This is a scheduling choice, not a claim of global Pareto optimality.
+    """
+    entries = [(v, panel_from_snapshot(report, evidence, v))
+               for v in integrated_versions(evidence)]
+    require(entries, "no coherent integrated image")
+    profiles = [profile(v, p) for v, p in entries]
     if identity is not None:
-        selected = [v for v in versions if v["identity"] == identity]
+        chosen = [r for r in profiles if r["identity"] == identity]
+        require(len(chosen) == 1, "explicit qualification image unavailable")
+        selected, reason = chosen[0], "explicit_qualification_target"
     else:
-        choices = [v for v in versions if v.get("preferred") is True]
-        epoch = max((v.get("source_epoch", 0) for v in choices), default=None)
-        selected = [v for v in choices if v.get("source_epoch", 0) == epoch]
-    require(len(selected) == 1, "no unique preferred coherent integrated Ivanka image; specify an exact identity")
-    return selected[0]
+        complete = [r for r in profiles if r["joint_alignment_obligations_satisfied"]]
+        def quality_key(r):
+            measured = set(r["empirical_qualifications"])
+            return (r["physical_qualified"], r["synthetic_qualified"],
+                    {"QR0", "QR+"} <= measured, {"QT0", "QT+"} <= measured,
+                    "QMET+" in measured, r["source_epoch"], r["identity"])
+        if complete:
+            selected, reason = max(complete, key=quality_key), "joint_evaluated_qualification_progress"
+        else:
+            anchors = [r for r in profiles if r["identity"] == anchor_identity]
+            if anchors:
+                selected, reason = anchors[0], "verified_tag_anchor_no_joint_candidate"
+            else:
+                selected = max(profiles, key=lambda r: (
+                    r["physical_qualified"],
+                    r["scopes"]["physical"]["candidate_obligations_satisfied"],
+                    r["scopes"]["physical"]["alignment_measured"],
+                    r["scopes"]["synthetic"]["alignment_measured"],
+                    r["source_epoch"], r["identity"]))
+                reason = "physical_evidence_anchor_no_joint_candidate"
+    version, panel = next((v, p) for v, p in entries if v["identity"] == selected["identity"])
+    # Scope leaders are coverage facts; do not crown a sparse panel a winner.
+    scope_leaders = {}
+    for scope in ("physical", "synthetic"):
+        scope_leaders[scope] = {
+            "qualified": [r["identity"] for r in profiles if r[scope + "_qualified"]],
+            "fully_attempted": [r["identity"] for r in profiles
+                                if r["scopes"][scope]["attempted"] == r["scopes"][scope]["expected"]],
+        }
+    comparisons = [{"candidate": v["identity"], "reference": version["identity"],
+                    "axes": matched_candidate_comparison(p, panel)}
+                   for v, p in entries if v["identity"] != version["identity"]]
+    # Also compare the two most broadly measured synthetic challengers, even
+    # when the physical checkpoint has no synthetic observations.
+    synthetic = sorted(profiles, key=lambda r: (
+        r["scopes"]["synthetic"]["alignment_measured"], r["identity"]), reverse=True)
+    if len(synthetic) >= 2 and synthetic[1]["scopes"]["synthetic"]["alignment_measured"]:
+        first, second = (r["identity"] for r in synthetic[:2])
+        if version["identity"] not in (first, second):
+            panels = {v["identity"]: p for v, p in entries}
+            comparisons.append({"candidate": first, "reference": second,
+                                "axes": matched_candidate_comparison(panels[first], panels[second])})
+    return version, panel, {"reason": reason, "selected": selected,
+                            "target_provisional": identity is None and not selected["joint_alignment_obligations_satisfied"],
+                            "joint_evaluated_candidates": sum(
+                                r["joint_alignment_obligations_satisfied"] for r in profiles),
+                            "scope_leaders": scope_leaders,
+                            "candidates": profiles, "matched_comparisons": comparisons}
 
 
 def _public_metrics(ds):
@@ -239,17 +386,50 @@ def _refs():
     return refs
 
 
-def verify_signature(raw, signature, *, signer=branch_data.SIGNER):
-    """Verify detached signatures on immutable bytes, using pinned signer."""
+def protected_path(path):
+    """Do not let the agent account replace an authority pin or keyring."""
+    path = Path(path)
+    require(path.is_absolute() and path.resolve() == path, "unsafe verifier trust path")
+    for part in (path, *path.parents):
+        info = part.stat()
+        require(info.st_uid == 0 and not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH),
+                "verifier trust path is not administrator controlled")
+    require(path.is_file(), "missing verifier trust file")
+    return path
+
+
+def private_verifier_trust():
+    """Fail closed until an administrator installs a distinct public key.
+
+    No user/environment/CLI override and no fallback to the publisher key.
+    Root-owned public trust pins do not by themselves prove private-key
+    isolation; that is an independent operational provisioning obligation.
+    """
+    config = read_json(protected_path(TRUST_CONFIG).read_bytes())
+    signer = config.get("fingerprint")
+    require(isinstance(signer, str) and re.fullmatch("[0-9A-F]{40}", signer)
+            and signer != branch_data.SIGNER, "private verifier must have a distinct signer")
+    keyring = protected_path(Path(config["keyring"]))
+    return signer, keyring
+
+
+def verify_signature(raw, signature):
+    """Verify only with the administrator-pinned private verifier keyring."""
+    signer, keyring = private_verifier_trust()
     with tempfile.TemporaryDirectory(prefix="ivanka-work-signature-") as folder:
         path = Path(folder)
         (path / "document").write_bytes(raw)
         (path / "signature").write_bytes(signature)
-        proc = subprocess.run(["gpg", "--batch", "--no-auto-key-retrieve", "--status-fd", "1",
-                               "--verify", str(path / "signature"), str(path / "document")],
+        # gpgv uses only the explicit keyring and isolated temporary home.
+        proc = subprocess.run(["gpgv", "--homedir", folder, "--keyring", str(keyring),
+                               "--status-fd", "1", str(path / "signature"),
+                               str(path / "document")],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-    require(any(line.split()[2:3] == [signer.encode()]
-                for line in proc.stdout.splitlines() if line.startswith(b"[GNUPG:] VALIDSIG ")),
+    valid = [line.split() for line in proc.stdout.splitlines()
+             if line.startswith(b"[GNUPG:] VALIDSIG ")]
+    # Reject a publisher key even if someone adds it as another trusted key.
+    require(len(valid) == 1 and valid[0][2] == signer.encode()
+            and branch_data.SIGNER.encode() not in valid[0],
             "unexpected work evidence signer")
 
 
@@ -287,6 +467,7 @@ def load_bundle(root, refs, version, panel, *, verifier=verify_signature):
     baseline_tag = None
     seen = set()
     rows = {r.id: r for r in panel.rows}
+    outstanding = dict(obligations(panel))
     for pin in doc.get("artifacts", []):
         require(pin not in seen, "duplicate evidence artifact")
         seen.add(pin)
@@ -304,7 +485,8 @@ def load_bundle(root, refs, version, panel, *, verifier=verify_signature):
         kind = artifact.get("kind")
         if kind == "fact":
             name = artifact.get("name")
-            require(name in FACTS and name not in facts and artifact.get("verified") is True,
+            require(name in FACTS and name != "private_verifier_trust_configured"
+                    and name not in facts and artifact.get("verified") is True,
                     "invalid or duplicate attested fact")
             facts.add(name)
         elif kind == "resolution":
@@ -316,6 +498,20 @@ def load_bundle(root, refs, version, panel, *, verifier=verify_signature):
                     and reason in RESOLUTION_REASONS and key not in resolutions,
                     "invalid attested resolution")
             resolutions[key] = reason
+        elif kind == "resolution_batch":
+            metric, reason = artifact.get("metric"), artifact.get("reason")
+            members = artifact.get("members")
+            require(metric in METRIC_KEYS and reason in ("historical_unrecoverable", "not_applicable")
+                    and isinstance(members, list) and bool(members),
+                    "invalid batch resolution")
+            for member in members:
+                require(isinstance(member, dict) and set(member) == {"sample", "tool"},
+                        "invalid exact batch member")
+                key = (member.get("sample"), member.get("tool"), metric)
+                require(key in outstanding and outstanding[key] == "missing"
+                        and key not in resolutions,
+                        "batch member is not an unresolved missing metric")
+                resolutions[key] = reason
         elif kind == "metric":
             sample, tool, metric = (artifact.get(k) for k in ("sample", "tool", "metric"))
             key = (sample, tool, metric)
@@ -370,7 +566,7 @@ def latest_tag():
     return max(choices)[1] if choices else None
 
 
-def _tag_source(tag):
+def _tag_binding(tag):
     require(isinstance(tag, str) and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?", tag),
             "invalid performance tag")
     ref = "refs/tags/" + tag
@@ -395,19 +591,37 @@ def _tag_source(tag):
                     if line.startswith(b"[GNUPG:] VALIDSIG ")), "unexpected tag signer")
         source = git("rev-parse", fetched + "^{}").decode().strip()
         require(source == refs[ref + "^{}"], "tag source binding differs")
-        return source
+        # Signed tag messages can explicitly bind an earlier measured source
+        # and integrated image to a documentation-inclusive checkpoint.
+        message = git("cat-file", "tag", fetched).decode().split("\n\n", 1)[1]
+        measured = re.findall(r"^Exact measured assembler source: ([0-9a-f]{40})$",
+                              message, re.M)
+        images = re.findall(r"^Frozen-MiCall image: ([0-9a-f]{64})$", message, re.M)
+        if measured or images:
+            require(len(measured) == len(images) == 1, "ambiguous signed tag measurement binding")
+            if measured[0] != source:
+                git("fetch", "--quiet", "--depth=1", "--no-tags", REMOTE, measured[0])
+                paths = ("src", "Cargo.toml", "Cargo.lock", "build.rs", "source_lints", "tests")
+                left = git("ls-tree", source, "--", *paths)
+                right = git("ls-tree", measured[0], "--", *paths)
+                require(left == right and len(left.splitlines()) == len(paths),
+                        "signed tag and measured source build trees differ")
+            return {"tag": tag, "target": source, "source": measured[0], "identity": images[0],
+                    "binding": "signed_tag_exact_measurement_and_equal_build_trees"}
+        return {"tag": tag, "target": source, "source": source, "identity": None,
+                "binding": "signed_tag_direct_source"}
 
 
-def baseline_from_snapshot(report, evidence, tag):
-    """An exact tagged source must resolve to one measured integrated image."""
-    source = _tag_source(tag)
-    require(source is not None and SHA40.fullmatch(source), "performance tag missing")
-    versions = [v for v in evidence.get("image_versions", [])
-                if v.get("tool") == "ivanka" and v.get("kind") == "image"
-                and v.get("source_commit") == source]
+def baseline_from_snapshot(report, evidence, tag, *, binding=None):
+    """Use a verified tag's exact measurement binding, not guessed ancestry."""
+    binding = binding or _tag_binding(tag)
+    versions = [v for v in integrated_versions(evidence)
+                if v["source_commit"] == binding["source"]
+                and (binding["identity"] is None or v["identity"] == binding["identity"])]
     require(len(versions) == 1, "tag has no unique integrated measured image")
-    version = select_version(evidence, versions[0]["identity"])
-    return TaggedVersion(tag, source, panel_from_snapshot(report, evidence, version))
+    version = versions[0]
+    return TaggedVersion(tag, version["source_commit"], panel_from_snapshot(report, evidence, version),
+                         version["identity"])
 
 
 def live_context(*, root=None, identity=None, tag=None, repository=None):
@@ -425,27 +639,56 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
     assets = branch_data.unpack(frame)
     report = read_json(assets["runs.json"])
     evidence = read_json(assets["assembler-evidence.json"])
-    version = select_version(evidence, identity)
-    panel = panel_from_snapshot(report, evidence, version)
     facts, resolutions, noise = set(), {}, {}
     errors = []
+    baseline, tag_binding = None, None
+    if tag is None:
+        try:
+            tag = latest_tag()
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            errors.append("tag discovery: " + str(exc))
+    if tag is not None:
+        try:
+            tag_binding = _tag_binding(tag)
+            baseline = baseline_from_snapshot(report, evidence, tag, binding=tag_binding)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            errors.append("performance tag baseline: " + str(exc))
+    version, panel, selection = qualification_selection(
+        report, evidence, identity=identity,
+        anchor_identity=baseline.identity if baseline else None)
     repeat_spans = ram_repeat_spans(version)
+    if baseline is not None:
+        tagged_image = next(v for v in integrated_versions(evidence)
+                            if v["identity"] == baseline.identity)
+        for sample, span in ram_repeat_spans(tagged_image).items():
+            repeat_spans[sample] = max(span, repeat_spans.get(sample, 0))
     # Manifest identities are derived from the verified signed snapshot, not
     # accepted from CLI assertions. Cohort admission is a distinct proof.
     facts.add("canonical_manifest_verified")
     px = published_px_progress(report)
     if px["complete"]:
         facts.add("px_and_remap_complete")
-    if (root / "current.json").exists():
+    trust_ready = False
+    try:
+        private_verifier_trust()
+        trust_ready = True
+        facts.add("private_verifier_trust_configured")
+    except (OSError, ValueError, KeyError) as exc:
+        errors.append("private verifier trust not provisioned: " + str(exc))
+    if trust_ready and (root / "current.json").exists():
         try:
             verified, resolutions, noise, panel, attested_tag = load_bundle(root, refs, version, panel)
             facts.update(verified)
-            if tag is None:
-                tag = attested_tag
+            # An independently attested baseline may be needed to reconcile
+            # a legacy checkpoint, but may not silently replace the latest tag.
+            if attested_tag is not None and attested_tag != tag:
+                errors.append("attested tag differs from requested/latest tag; reconcile explicitly")
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             errors.append("work evidence bundle: " + str(exc))
-    else:
+    elif not (root / "current.json").exists():
         errors.append("signed private work evidence bundle unavailable")
+    else:
+        errors.append("private evidence ignored until separate verifier trust is provisioned")
     synthetic = [r for r in panel.rows if r.scope.value == "synthetic"]
     reliability = {
         "measured": sum(r.weight is not None for r in synthetic),
@@ -455,19 +698,12 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
     }
     if reliability["measured"] == reliability["expected"] and synthetic:
         facts.add("synthetic_reliability_audited")
-    baseline = None
     if tag is None:
-        try:
-            tag = latest_tag()
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            errors.append("tag discovery: " + str(exc))
-    if tag is not None:
-        try:
-            baseline = baseline_from_snapshot(report, evidence, tag)
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-            errors.append("performance tag baseline: " + str(exc))
-    else:
         errors.append("verified performance tag baseline not selected")
+    tag_evidence = {"tag": tag, "binding": tag_binding,
+                    "ready": baseline is not None,
+                    "scope": (profile({"identity": baseline.identity, "source_commit": baseline.source},
+                                      baseline.panel)["scopes"] if baseline else None)}
     # Preserve known variability even when only a subset of pairs has repeats.
     for sample, span in repeat_spans.items():
         if sample in {r.id for r in panel.rows}:
@@ -475,11 +711,12 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
                 span, noise.get("ram", {}).get(sample, 0))
     require(_refs() == refs, "canonical refs advanced during query; retry")
     return Context(panel, frozenset(facts), version["source_commit"], baseline,
-                   resolutions, noise), {
+                   resolutions, noise, selection, tag_evidence), {
         "snapshot": sha, "main_head": refs["refs/heads/main"],
         "source": version["source_commit"], "identity": version["identity"],
         "verified_facts": sorted(facts), "errors": errors,
-        "performance_tag": tag, "observed_candidate_ram_repeat_spans": len(repeat_spans),
+        "performance_tag": tag, "tag_evidence": tag_evidence, "candidate_selection": selection,
+        "observed_candidate_ram_repeat_spans": len(repeat_spans),
         "published_px_progress": px, "synthetic_reliability": reliability,
         "qualification_claim": False,
     }

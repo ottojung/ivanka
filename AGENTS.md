@@ -7,10 +7,12 @@ Fetch the current default branch before accepting work. Read the
 [benchmark specification](docs/benchmark-specification.md), and
 [work graph guide](docs/bench/ordered-work-20261121.md).
 Query the stateless [work graph](benchmarks/workplan.py) using
-\`PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work\`
+`PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work`
 on the benchmark host. Investigate all ready nodes, including PX,
 infrastructure, publication, evidence collection, performance tagging and
-development review.
+development review. Display-preferred pilots do not replace the qualified
+checkpoint. When CandidateSelection reports a provisional anchor, select
+an exact coherent campaign target before launching full benchmark work.
 No historical achievement makes a node permanently done. Numerical
 qualifications pass on available observations, including vacuous passes;
 candidate execution and missing-measurement obligations are separate
@@ -18,7 +20,9 @@ work checks. Do not claim full evidence or release qualification from
 a vacuous pass. EvidenceCollection lists unresolved obligations;
 P5 accepts only verified terminal outcomes and documented irreducible
 evidence gaps. The live adapter verifies the signed snapshot and
-private attestations; do not use manual facts for operational decisions. Historical certificates and
+private attestations under a distinct administrator-pinned verifier key;
+do not use manual facts for operational decisions or sign with the
+benchmark publisher key. Historical certificates and
 tags stay immutable but are not current work-graph prerequisites.
 Retired instructions, not elapsed time, are the new computational-work
 objective. Follow the work graph rather than stale board comments or

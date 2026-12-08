@@ -32,7 +32,9 @@ def main(argv=None):
     parser.add_argument("--live", action="store_true",
                         help="use verified current snapshot and signed private evidence")
     parser.add_argument("--evidence-root", type=Path)
-    parser.add_argument("--candidate-identity")
+    parser.add_argument("--candidate-identity", help="explicit exact integrated qualification target")
+    parser.add_argument("--details", action="store_true",
+                        help="include every pending/resolved evidence row in live output")
     parser.add_argument("--performance-tag")
     parser.add_argument("--snapshot-repository", type=Path)
     parser.add_argument("--qualification", action="append", choices=CATALOGUE)
@@ -52,12 +54,18 @@ def main(argv=None):
                                                repository=args.snapshot_repository)
         except (OSError, ValueError, KeyError, ArithmeticError, subprocess.SubprocessError) as exc:
             parser.error("live evidence unavailable: " + str(exc))
+        results = GRAPH.query(context)
+        if not args.details:
+            for node in ("EvidenceCollection", "P5"):
+                check = results["nodes"][node]["check"]
+                check["resolved_count"] = len(check.pop("resolved"))
+                check.pop("pending")
         print(json.dumps({"specification": REVISION, "qualification_claim": False,
                           "evidence_authentication": "signed_snapshot_and_bound_attestations",
-                          "provenance": provenance, "results": GRAPH.query(context)},
+                          "provenance": provenance, "results": results},
                          indent=2, allow_nan=False))
         return
-    if any((args.evidence_root, args.candidate_identity, args.performance_tag, args.snapshot_repository)):
+    if any((args.evidence_root, args.candidate_identity, args.performance_tag, args.snapshot_repository, args.details)):
         parser.error("live evidence options require live work mode")
     if args.panel is None:
         parser.error("a panel JSON file is required")

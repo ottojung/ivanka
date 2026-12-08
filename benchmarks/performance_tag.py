@@ -25,6 +25,7 @@ class TaggedVersion:
     tag: str
     source: str
     panel: Panel
+    identity: str | None = None
 
 
 def _report(done, reason, **details):
@@ -57,7 +58,7 @@ def _axis_report(differences, tolerance, *, calibration):
 
 def _resource_tolerance(axis, baselines, repeat_noise):
     if not baselines:
-        return RESOURCE_FLOORS[axis], "no_comparable_measurements"
+        return RESOURCE_FLOORS[axis], "no_comparable_measurements", {}
     spans = repeat_noise.get(axis, {})
     observed = {}
     for name in baselines:
@@ -68,14 +69,13 @@ def _resource_tolerance(axis, baselines, repeat_noise):
             observed[name] = value
     # Known repeat variation is never discarded because other cases lack
     # repeats. Missing cases retain an explicitly provisional deadband.
-    tolerances = [max(RESOURCE_FLOORS[axis],
-                      RESOURCE_RELATIVE[axis] * value,
-                      observed.get(name, 0))
-                  for name, value in baselines.items()]
+    tolerances = {name: max(RESOURCE_FLOORS[axis], RESOURCE_RELATIVE[axis] * value,
+                            observed.get(name, 0))
+                  for name, value in baselines.items()}
     calibration = ("repeat_span_and_practical_floor" if len(observed) == len(baselines)
                    else "partial_repeat_span_and_provisional_floor" if observed
                    else "provisional_not_empirically_calibrated")
-    return _mean(tolerances), calibration
+    return _mean(list(tolerances.values())), calibration, tolerances
 
 def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
     """A meaningful Pareto improvement over the latest verified performance tag.
@@ -129,7 +129,7 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
                        baseline=baseline.tag, missing=missing, failures=failures)
 
     repeat_noise = repeat_noise or {}
-    axes = {}
+    axes, spikes = {}, []
     for axis, key, scope, direction in AXES:
         differences, baselines = [], {}
         for name, row in current.items():
@@ -151,7 +151,15 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
                 differences.append(direction * (x - y))
                 baselines[name] = y
         if axis in RESOURCE_FLOORS:
-            tolerance, calibration = _resource_tolerance(axis, baselines, repeat_noise)
+            tolerance, calibration, per_sample = _resource_tolerance(axis, baselines, repeat_noise)
+            for name, delta in zip(baselines, differences, strict=True):
+                # Aggregate savings remain the objective. Prevent a large
+                # localized regression from hiding inside the aggregate deadband.
+                cap = max(Fraction(1, 20) * baselines[name], 5 * per_sample[name])
+                if -delta > cap:
+                    spikes.append({"axis": axis, "sample": name,
+                                   "regression_exact": str(-delta),
+                                   "limit_exact": str(cap)})
         else:
             tolerance, calibration = PRACTICAL[axis], "practical_threshold"
         axes[axis] = _axis_report(differences, tolerance, calibration=calibration)
@@ -187,8 +195,9 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
     losses = [name for name, axis in axes.items() if axis["sign"] == -1]
     details = dict(baseline=baseline.tag, source=source, axes=axes,
                    qualifications=qualifications, gains=gains, losses=losses,
-                   gained_qualifications=gained, lost_qualifications=lost)
-    if losses or lost:
+                   gained_qualifications=gained, lost_qualifications=lost,
+                   resource_spikes=spikes)
+    if losses or lost or spikes:
         return _report(True, "performance_regression", **details)
     # Qualification crossings remain informative, but must not create a tag
     # solely because noisy measurements crossed a strict numerical boundary.

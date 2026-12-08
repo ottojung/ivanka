@@ -28,6 +28,8 @@ class Context:
     tag_baseline: TaggedVersion | None = None
     resolutions: dict = field(default_factory=dict)
     repeat_noise: dict = field(default_factory=dict)
+    candidate_selection: dict = field(default_factory=dict)
+    tag_evidence: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,7 @@ def EvidenceComplete(context):
 def EvidenceCollection(context):
     report = EvidenceComplete(context)
     return result(False, standing_duty=True, pending=report["pending"],
+                  pending_count=report["pending_count"], pending_groups=report["pending_groups"],
                   resolved=report["resolved"])
 
 
@@ -164,6 +167,24 @@ def AlignmentDominance(scope):
     return check
 
 
+def DevelopmentReview(context):
+    return result(False, standing_duty=True, candidate_selection=context.candidate_selection,
+                  action="Compare measured challengers on matched evidence; select a coherent qualification target before committing scarce workers to a full campaign.")
+
+
+def CandidateSelection(context):
+    selection = context.candidate_selection
+    return result(not selection.get("target_provisional", False),
+                  candidate_selection=selection,
+                  action="Choose a coherent target using current challenger evidence; do not interpret a provisional checkpoint anchor as an order to rerun an obsolete image.")
+
+
+def TagBaseline(context):
+    return result(context.tag_baseline is not None,
+                  tag_evidence=context.tag_evidence,
+                  action="Reconcile signed tag measurement binding and published image; recover retained evidence before considering new runs.")
+
+
 def PerformanceTag(context):
     return check_performance_tag(context.panel, context.source, context.tag_baseline,
                                  repeat_noise=context.repeat_noise)
@@ -180,12 +201,18 @@ NODES = (
          "Collect new metrics prospectively, backfill retained artifacts and audit missingness without unauthorized reruns."),
     Node("Manifest", Fact("canonical_manifest_verified"),
          "Verify the current candidate's expected physical/synthetic sample identities and cohort revision."),
+    Node("TagBaseline", TagBaseline,
+         "Reconcile the latest signed tag with its exact measured source and integrated image; preserve historical scope."),
     Node("PerformanceTag", PerformanceTag,
          "Inspect measured performance against the latest verified performance tag; tag a coherent improved source when requested."),
-    Node("DevelopmentReview", AlwaysWork,
+    Node("CandidateSelection", CandidateSelection,
+         "Resolve the coherent qualification target when no joint evaluated candidate exists; preserve the measured checkpoint and compare challengers."),
+    Node("DevelopmentReview", DevelopmentReview,
          "Review measured candidate improvements, promote the best coherent source, and maintain focused tests and code quality."),
     Node("TagNoiseCalibration", Fact("tag_noise_calibrated"),
          "Calibrate tag-only resource noise envelopes from comparable same-source repeated measurements; do not launch unauthorized reruns."),
+    Node("VerifierTrust", Fact("private_verifier_trust_configured"),
+         "Have the host administrator provision a separate protected verifier signer and pinned public trust configuration. No publisher key or agent-held private key is acceptable."),
     Node("EvidenceAdapter", Fact("authenticated_adapter_ready"),
          "Maintain the signed-snapshot adapter; produce and verify private receipt-bound attestations, missing stage metrics and release certificates."),
     Node("Admission", Fact("synthetic_admitted"),
@@ -220,7 +247,7 @@ NODES = (
          ("P4",)),
     Node("Release", Fact("current_full_certificate_verified"),
          "Verify full release certificate and deployment readiness.",
-         ("P3", "P4", "P5", "EvidenceAdapter", "ReliabilityAudit")),
+         ("P3", "P4", "P5", "EvidenceAdapter", "ReliabilityAudit", "VerifierTrust")),
 )
 
 
@@ -289,4 +316,5 @@ FACTS = (
     "authenticated_adapter_ready", "synthetic_admitted",
     "synthetic_reliability_audited", "diagnostic_variants_validated",
     "current_full_certificate_verified", "tag_noise_calibrated",
+    "private_verifier_trust_configured",
 )

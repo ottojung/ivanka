@@ -40,12 +40,21 @@ It never asserts synthetic admission from the benchmark alignment score,
 or interprets a mere failed outcome as irreducible.
 
 The newest annotated semantic version tag is discovered numerically
-(including alpha/beta/rc number). A signed private attestation may specify
-the accepted performance reference. Verify its exact annotated tag,
-pinned signer, and unique measured integrated image for the tag source.
-A tag without matching published evidence stays unresolved. Do not
-select an old comparable tag as if it were the latest. Existing tags
-are immutable. The query never creates a tag.
+(including alpha/beta/rc number). Verify its exact annotated tag and
+pinned signer. For a signed tag that explicitly names the measured
+assembler source and frozen-MiCall image, verify that exact image in
+the signed version registry and compare the tagged and measured Git
+trees for src, Cargo.toml, Cargo.lock, build.rs, source_lints and tests.
+This reconciles documentation-inclusive checkpoints without rerunning
+them or pretending the tag target was the measured executable.
+Alpha.8 is a physical-only checkpoint: its missing synthetic evidence
+stays missing. Compare only measured matched axes and retain current
+candidate obligations; never require a historical full-cohort rerun
+merely to reconstruct a tag identity. A tag without matching evidence
+is explicit TagBaseline work. Do not silently fall back to an older
+tag. An explicit tag argument is for inspection; a conflicting signed
+private tag assertion is reported, not adopted. Existing tags are
+immutable. The query never creates a tag.
 
 ## Private evidence envelope
 
@@ -61,7 +70,8 @@ verification artifacts, not historical "done" state:
   `identity` (64-hex integrated image), and `artifacts` (list of SHA-256
   digests).
 - `current.json.sig`: detached signature of the exact manifest bytes
-  under the pinned benchmark-data signer. A valid signature over
+  under a distinct, administrator-pinned private verifier signer.
+  The public benchmark-data publisher key is rejected. A valid signature over
   differently bound or stale evidence is not accepted.
 - `objects/<sha256>.json`: an artifact of schema
   `ivanka.work-evidence.artifact.v1` with the same four binding fields,
@@ -74,6 +84,7 @@ verification artifacts, not historical "done" state:
 | --- | --- |
 | fact | name from the graph's FACTS, verified=true |
 | resolution | sample, tool, metric (or execution), reason |
+| resolution_batch | metric, reason, members: exact list of {sample, tool} missing-metric obligations |
 | metric | sample, tool, metric, exact value; only supplements an absent value or independently confirms an equal one |
 | repeat_noise | axis (ram/instructions), sample, nonnegative verified span |
 | tag_baseline | tag (exact annotated performance checkpoint) |
@@ -82,6 +93,21 @@ Resolution reasons are `irreducible_assembler_failure` for an actual
 failed execution, or `historical_unrecoverable` / `not_applicable`
 for an unavailable metric. An unattempted execution cannot be waived.
 A failed candidate against a successful rival cannot be waived.
+
+A batch shares one independently checked verifier receipt across an exact
+enumerated class of absent metrics. For example, inventory all retained
+pre-counter receipts and attest the exact sample/tool members for which
+instruction counting was unavailable. Preserve the receipt and its digest.
+A date cutoff by itself is not evidence. Batch membership must match
+currently missing metric obligations in the bound snapshot; duplicate,
+measured, unknown or execution members are rejected. The verifier must
+confirm each member really has the stated reason. Batch waivers do not
+suppress successful candidate measurement obligations in P0–P4.
+
+Live output groups pending obligations by action, metric and status,
+with counts by assembler, sample counts and examples. These are proposed
+recovery actions, not guessed causes. Use `--details` to retain every
+individual pending/resolved row.
 
 The reader checks the signature, current ref/source/image binding,
 artifact and receipt digests, supported names, duplicate records, and
@@ -92,6 +118,30 @@ underlying claim. **Do not sign an agent's assertion or an unchecked
 report.** The producer must run the existing independent admission,
 source/receipt, calibration or certificate verifier appropriate to the
 record; record actual evidence and preserve its bytes.
+
+## Separate private trust authority
+
+The live reader requires the administrator-owned
+`/etc/ivanka/work-verifier.json` containing the distinct uppercase
+40-hex `fingerprint` and an absolute `keyring` path. The public keyring
+and configuration, including their ancestor directories, must be
+root-owned, nonsymlinked and not group/world-writable. The reader uses
+gpgv with an isolated home and only that keyring; there is no
+agent-supplied trust pin, default publisher-key fallback, or alternate
+CLI/environment trust override. It rejects the public publisher
+fingerprint even if it appears in the verifier keyring.
+
+Provisioning must be performed by the host administrator: generate or
+import a distinct verifier signing key in a protected account or an
+independent signing service, keep the private key and its signing
+interface inaccessible to development/publisher agents, and install
+only the public key and root-owned trust pin on the benchmark host.
+The verifier process must execute the corresponding independent check
+before signing, not expose arbitrary signing. Root-owned public pins
+do not prove private-key isolation; review the service and account
+permissions separately. Until provisioning, private artifacts are
+ignored and VerifierTrust is explicitly open. Do not provision a second
+secret key under the shared agent/publisher account.
 
 The live reader is implemented and tested. Deployment of the private
 attestation producers, coverage of missing metrics and verification of

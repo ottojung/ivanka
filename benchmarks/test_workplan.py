@@ -43,8 +43,10 @@ class WorkPlan(unittest.TestCase):
         self.assertTrue(graph["nodes"]["P3"]["done"])
         self.assertTrue(graph["nodes"]["P3"]["vacuous"])
         self.assertFalse(graph["nodes"]["P5"]["done"])
-        self.assertTrue(any(r["metric"] == "retired_instructions"
-                            for r in graph["nodes"]["EvidenceCollection"]["check"]["pending"]))
+        evidence = graph["nodes"]["EvidenceCollection"]["check"]
+        self.assertTrue(any(r["metric"] == "retired_instructions" for r in evidence["pending"]))
+        self.assertEqual(sum(g["count"] for g in evidence["pending_groups"]), evidence["pending_count"])
+        self.assertTrue(any(g["metric"] == "retired_instructions" for g in evidence["pending_groups"]))
 
     def test_missing_candidate_can_pass_math_but_reopens_work(self):
         bad = good_arms(covered_alignment=0)

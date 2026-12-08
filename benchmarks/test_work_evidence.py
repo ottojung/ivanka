@@ -7,10 +7,12 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.assembler_bench import branch_data
-from benchmarks.test_workplan import good_panel
+from benchmarks.test_workplan import good_panel, good_arms
+from benchmarks.test_qualification_dsl import panel, row
 from benchmarks.work_evidence import (
     ARTIFACT_SCHEMA, SCHEMA, latest_tag, load_bundle, manifest,
-    panel_from_snapshot, ram_repeat_spans, select_version,
+    panel_from_snapshot, ram_repeat_spans, integrated_versions, qualification_selection,
+    private_verifier_trust, verify_signature, baseline_from_snapshot,
 )
 
 MAIN, SNAPSHOT, SOURCE, IMAGE = "1" * 40, "2" * 40, "3" * 40, "4" * 64
@@ -93,16 +95,91 @@ class WorkEvidence(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "conflicts"):
                 load_bundle(root, REFS, VERSION, good_panel(), verifier=self.verifier)
 
-    def test_version_selection_never_mixes_images(self):
+    def test_batch_resolution_only_exact_current_missing_metrics(self):
+        p_arms, s_arms = good_arms(), good_arms()
+        del p_arms["iva"]["metrics"]["retired_instructions"]
+        del s_arms["iva"]["metrics"]["retired_instructions"]
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", p_arms), row("s", s_arms)))
+        artifact = {"kind": "resolution_batch", "metric": "retired_instructions",
+                    "reason": "historical_unrecoverable",
+                    "members": [{"sample": "p", "tool": "iva"}, {"sample": "s", "tool": "iva"}]}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.make_bundle(root, [artifact])
+            _, resolved, _, _, _ = load_bundle(root, REFS, VERSION, p,
+                                                verifier=self.verifier)
+            self.assertEqual(len(resolved), 2)
+            with self.assertRaisesRegex(ValueError, "not an unresolved missing metric"):
+                load_bundle(root, REFS, VERSION, good_panel(), verifier=self.verifier)
+
+    def test_publisher_key_cannot_be_private_verifier(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "trust.json"
+            config.write_text(json.dumps({"fingerprint": branch_data.SIGNER,
+                                          "keyring": "/etc/ivanka/work-verifier.gpg"}))
+            with patch("benchmarks.work_evidence.protected_path", return_value=config):
+                with self.assertRaisesRegex(ValueError, "distinct signer"):
+                    private_verifier_trust()
+        with patch("benchmarks.work_evidence.private_verifier_trust",
+                   return_value=("A" * 40, Path("/etc/ivanka/work-verifier.gpg"))):
+            from types import SimpleNamespace
+            status = b"[GNUPG:] VALIDSIG " + branch_data.SIGNER.encode() + b" other fields"
+            with patch("benchmarks.work_evidence.subprocess.run",
+                       return_value=SimpleNamespace(stdout=status)) as run:
+                with self.assertRaisesRegex(ValueError, "unexpected work evidence signer"):
+                    verify_signature(b"document", b"signature")
+                self.assertEqual(run.call_args.args[0][0], "gpgv")
+
+    def test_tag_binding_uses_exact_measured_image_not_tag_commit(self):
+        evidence = {"image_versions": [VERSION]}
+        binding = {"source": SOURCE, "target": MAIN, "identity": IMAGE}
+        with patch("benchmarks.work_evidence.panel_from_snapshot", return_value=good_panel()):
+            baseline = baseline_from_snapshot({}, evidence, "v0.1.0-alpha.8",
+                                              binding=binding)
+            self.assertEqual(baseline.source, SOURCE)
+            self.assertEqual(baseline.identity, IMAGE)
+            with self.assertRaises(ValueError):
+                baseline_from_snapshot({}, evidence, "v0.1.0-alpha.8",
+                                       binding={**binding, "identity": "9" * 64})
+
+    def test_new_preferred_pilot_does_not_reset_qualified_anchor(self):
+        p = good_arms()
+        s = good_arms()
+        del s["ivanka"]
+        anchor = panel(physical=("p",), synthetic=("s",), rows=(row("p", p), row("s", s)))
+        p = good_arms()
+        del p["ivanka"]
+        pilot = panel(physical=("p",), synthetic=("s",),
+                      rows=(row("p", p), row("s", good_arms())))
+        other = {**VERSION, "identity": "6" * 64, "container_image_id": "6" * 64,
+                 "source_epoch": 99}
+        evidence = {"image_versions": [VERSION, other]}
+        def projection(report, evidence, version):
+            return anchor if version["identity"] == IMAGE else pilot
+        with patch("benchmarks.work_evidence.panel_from_snapshot", side_effect=projection):
+            selected, _, report = qualification_selection({}, evidence, anchor_identity=IMAGE)
+            self.assertEqual(selected, VERSION)
+            self.assertTrue(report["target_provisional"])
+            self.assertEqual(report["joint_evaluated_candidates"], 0)
+            self.assertEqual(report["scope_leaders"]["physical"]["qualified"], [IMAGE])
+            selected, _, report = qualification_selection({}, evidence, identity=other["identity"])
+            self.assertEqual(selected, other)
+            self.assertFalse(report["target_provisional"])
+        with patch("benchmarks.work_evidence.panel_from_snapshot",
+                   side_effect=lambda r, e, v: anchor if v["identity"] == IMAGE else good_panel()):
+            selected, _, report = qualification_selection({}, evidence, anchor_identity=IMAGE)
+            self.assertEqual(selected, other)
+            self.assertEqual(report["joint_evaluated_candidates"], 1)
+
+    def test_version_inventory_never_includes_overlay_images(self):
         overlay = {**VERSION, "kind": "overlay", "identity": "5" * 64,
                    "source_epoch": 999}
         evidence = {"image_versions": [VERSION, overlay]}
-        self.assertEqual(select_version(evidence), VERSION)
-        with self.assertRaises(ValueError):
-            select_version(evidence, overlay["identity"])
-        with self.assertRaises(ValueError):
-            select_version({"image_versions": [VERSION, {**VERSION,
-                "identity": "6" * 64, "container_image_id": "6" * 64}]})
+        self.assertEqual(integrated_versions(evidence), [VERSION])
+        with patch("benchmarks.work_evidence.panel_from_snapshot", return_value=good_panel()):
+            with self.assertRaises(ValueError):
+                qualification_selection({}, evidence, identity=overlay["identity"])
 
     def test_canonical_manifest_and_partial_snapshot(self):
         def run(cohort, prefix, count):

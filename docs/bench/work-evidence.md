@@ -207,3 +207,39 @@ The per-case journal records completed work even if a later calculation
 fails. A complete report proposes ordinary metric records for the
 inspected candidate's evidence bundle. It does not adopt the shared
 campaign, change signed benchmark history, or assert qualification.
+
+### Refresh retained rival coverage across published snapshots
+
+The completed coverage report is source-bound and independent of the
+inspected Ivanka candidate. To prepare a fresh ordinary work-evidence
+bundle after benchmark-data advances:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_rival_coverage_bundle \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --candidate-identity CURRENT_INSPECTED_IMAGE \
+  --coverage-report /path/to/complete/backfill/report.json \
+  --out /path/to/new/proposal
+```
+
+The utility compares the original rival's exact image/input/receipt and
+uncovered-stage digest against the new signed snapshot. Reused profiles
+must still match; fresh count ratios must agree with the full-span
+track evidence. Changed or absent arms are explicitly refused, never
+silently rebased. The candidate identity binds the output bundle only;
+no Ivanka measurements are transferred. An optional --existing-bundle
+preserves unrelated records only when already bound to the same current
+snapshot/source/image; stale facts or resolutions require their own
+reconciliation. Equal existing metric values are retained, conflicting
+values or prior resolutions are refused. The generated current.json is
+validated by the normal work-evidence reader. A coordinator adopts it
+through ordinary atomic shared-file coordination; the utility never
+edits the shared record.
+
+The actual completed original-six report on 8db58d94 has 3,629
+measurements (2,712 calculated, 917 reused). All 3,629 were independently
+rebound to 58402e0e; the ordinary shared work query then reported 12,901
+pending obligations instead of 16,530, with only the provisional
+candidate's 198 exact-coverage values still missing. This does not
+select a campaign, resolve other metrics, or claim release qualification.

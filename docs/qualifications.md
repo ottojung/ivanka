@@ -4,8 +4,10 @@ This document defines what Ivanka should achieve, not when work is scheduled.
 See [benchmark specification](benchmark-specification.md) for metric identities,
 domains and evidence, and [work plan](bench/ordered-work-20261121.md) for
 priorities. These are private Ivanka objectives, never public Assembler Bench
-eligibility criteria. Revision 1 (December 8, 2026); implementation and evidence
-migration are separate from adoption of this specification.
+eligibility criteria. Revision 1 (December 8, 2026). The executable specification is
+[benchmarks/qualifications.py](../benchmarks/qualifications.py), using the
+[Python DSL](../benchmarks/qualification_dsl.py). Evidence authentication and
+migration to the integrated benchmark controller are separate from arithmetic.
 
 ## Operators
 
@@ -46,49 +48,51 @@ Operators act pointwise unless an aggregation domain is explicit.
   admissible evidence; `Complete[Q]` is the separate evidence-completeness
   predicate. Neither implies the other. An unresolved proof is not a pass.
 
-## Quantities
+## Quantities and qualifications
 
-```text
-Alignment       = HybridAlignment
-PhysicalAlign   = Weighted[CoveredAlignment / M]
-RAM             = PeakRAM
-Time            = RetiredInstructions
+The canonical definitions are ordinary, parsable Python expressions. The
+following is an excerpt; the complete input declarations and definitions live
+in [qualifications.py](../benchmarks/qualifications.py). The string labels
+in its CATALOGUE map the Python identifiers QA_PLUS, QR_PLUS, QT_PLUS,
+QMET_PLUS and QMET_MAX to QA+, QR+, QT+, QMET+ and QMET!, respectively.
 
-VAR = [
-    Advantage[Normalize[ExactCoverage]],
-    Advantage[Normalize[Likelihood]],
-    Advantage[Normalize[Continuity]],
-    Advantage[Normalize[KmerPrecision]],
-    Advantage[Normalize[KmerRecall]],
-    Advantage[Normalize[SoftClipCount]]
-]
+\`\`\`python
+PhysicalAlign = Weighted(ScaleByBest(CoveredAlignment, minimum=100))
 
-MET = Weighted[PSI(0)[VAR]]
-MAG = Weighted[PSI(1)[VAR]]
-```
+VAR = (
+    Advantage(Normalize(ExactCoverage)),
+    Advantage(Normalize(Likelihood)),
+    Advantage(Normalize(Continuity)),
+    Advantage(Normalize(KmerPrecision)),
+    Advantage(Normalize(KmerRecall)),
+    Advantage(Normalize(SoftClipCount)),
+)
+MET = Weighted(PSI(0, VAR))
+MAG = Weighted(PSI(1, VAR))
 
+QA0 = Q(Floor("0.90", "0.95", Alignment, over=Synthetic))
+QA_PLUS = Q(Dominate(Advantage(PhysicalAlign), over=Physical),
+            Dominate(Advantage(Alignment), over=Synthetic))
+QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM)))
+QR_PLUS = Q(Dominate(Advantage(RAM)))
+QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))
+QT_PLUS = Q(Dominate(Advantage(Time)))
+QMET_PLUS = Q(Dominate(MET))
+QMET_MAX = Q(Maximize(MAG))
+\`\`\`
+
+The string coefficients represent exact rational numbers (20/21 = 1/1.05).
 PhysicalAlign retains the existing common M(S) normalization in addition
 to W(S); it is not per-sample min-max normalization. Alignment is the
 unweighted hybrid score for synthetic inputs. VAR is a six-element vector
 for each (S,A). MET counts directions; MAG averages normalized signed
 differences. Both lie in [-1,1]. MET does not average across competitors.
 
-## Qualification catalogue
-
-```text
-QA0   = Q[Floor(0.90, 0.95)[Alignment] over Synthetic]
-QA+   = Q[Dominate[Advantage[PhysicalAlign]] over Physical,
-          Dominate[Advantage[Alignment]] over Synthetic]
-
-QR0   = Q[Floor(0.70, 1/1.05)[Efficiency[RAM]]]
-QR+   = Q[Dominate[Advantage[RAM]]]
-
-QT0   = Q[Floor(0.70, 1/1.05)[Efficiency[Time]]]
-QT+   = Q[Dominate[Advantage[Time]]]
-
-QMET+ = Q[Dominate[MET]]
-QMET! = Q[Maximize[MAG]]
-```
+The DSL evaluates PSI's explicitly requested nonnegative integer moments
+exactly; Dominate invokes the existing exact rational/outward-rounded dyadic
+all-real-r>=1 proof solver, not an exponent grid. It reports unresolved if
+the solver cannot establish a proof or counterexample. Python calls implement
+the operators; no evaluation of untrusted expression strings is necessary.
 
 Thus the resource floors mean I consumes no more than 105% of the worst
 rival and no more than best/0.70 on each comparable sample. Resource
@@ -118,3 +122,37 @@ value, roster, panel, and coverage, not pass/fail; compare candidates on a
 fixed common panel. Preserve all prior certificates and their semantics.
 Do not convert old P0/P1 tags into claims under this revision without
 independent evaluation.
+
+## Execute the catalogue
+
+From the repository root:
+
+\`\`\`sh
+python -m benchmarks.qualification_cli --list
+python -m benchmarks.qualification_cli panel.json
+python -m benchmarks.qualification_cli panel.json --qualification 'QA+' --qualification 'QMET!'
+\`\`\`
+
+The CLI takes a prevalidated panel as specified in
+[benchmark specification: executable input](benchmark-specification.md#executable-input).
+It emits all selected numerical results, per-rival proof records,
+expected/observed counts, missing sample IDs, floor violations and
+exact objective values. It hashes the input bytes and labels its output
+as **not an authenticated qualification certificate**. It never runs
+MiCall, fills absent observations or verifies receipt signatures.
+The same catalogue is importable by Python callers:
+
+\`\`\`python
+from benchmarks.qualification_dsl import Panel, Pass, Complete
+from benchmarks.qualifications import CATALOGUE
+
+report = CATALOGUE["QA+"].evaluate(Panel.parse(data))
+numerical_pass = Pass(report)
+complete_on_supplied_panel = Complete(report)
+\`\`\`
+
+Completeness is relative to the explicitly supplied expected manifest,
+not a claim that it is the canonical 198+464 cohort. The evidence adapter
+must independently verify that manifest and provenance before making a
+release claim. QMET! is a scalar on its reported common measured sample
+panel, never a Boolean pass; compare it only on matched panels.

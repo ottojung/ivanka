@@ -141,3 +141,71 @@ authenticated artifacts wherever possible; the historical prohibition on
 rerunning solely to fill absent resource fields remains unless explicitly
 authorized. New objectives do not authorize changing MiCall or original
 competitor images.
+
+## Executable input
+
+The private numerical evaluator accepts JSON with this structure:
+
+\`\`\`json
+{
+  "physical": ["R001"],
+  "synthetic": ["S001"],
+  "rows": [
+    {
+      "id": "R001",
+      "arms": {
+        "ivanka": {
+          "status": "success",
+          "metrics": {
+            "covered_alignment": 9600,
+            "hybrid_alignment": 9600,
+            "peak_ram": 123456789,
+            "retired_instructions": 1234567890,
+            "exact_coverage": 0.91,
+            "likelihood": 32.4,
+            "continuity": 1000,
+            "kmer_precision": 0.92,
+            "kmer_recall": 0.88,
+            "soft_clip_count": 12.5
+          }
+        },
+        "iva": {
+          "status": "success",
+          "metrics": {
+            "covered_alignment": 9400,
+            "unmapped_to_covered_fraction": 0.05
+          }
+        }
+      }
+    }
+  ]
+}
+\`\`\`
+
+This intentionally incomplete example is illustrative, not actual evidence.
+Physical and synthetic lists declare the expected sample IDs, including
+missing rows. IDs must be unique and disjoint; rows outside the manifest
+or repeated rows are rejected. Arms use lowercase IDs ivanka, iva, abyss,
+haploflow, megahit, spades, velvet. Status is success, failed or missing;
+omitted arms and absent/null metrics are unavailable. Failed or missing
+arms never contribute numeric comparisons. Every supplied metric must
+be a finite nonnegative number; fractions lie in [0,1] and resource
+counts are positive integers. Exact decimal spellings and rational
+strings are accepted. Ties are exact in these supplied numerical values;
+rounding/precision policy belongs to the pinned upstream metric version.
+
+The evaluator derives W from the supplied authenticated rival
+unmapped_to_covered_fraction values, and M from the available covered
+alignment scores. Do not supply a candidate-specific weight or mix
+different origins. The example lacks S001's observations and full resource
+and diagnostic rows, so it cannot be complete. Unknown metric keys and
+out-of-domain values are rejected rather than silently ignored.
+
+The adapter from signed benchmark snapshots/receipts to this panel format
+must verify cohort admission, candidate/image identity, metric revisions,
+measurement provenance and comparable hardware before handing it to the
+DSL. It is not implemented by the numerical CLI. A full-panel certificate
+requires those independent checks; the CLI deliberately never claims
+authenticated qualification. In particular, missing synthetic W>0.9
+validation remains an admission-policy audit rather than a hidden
+filter in the evaluator.

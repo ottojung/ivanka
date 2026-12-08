@@ -51,11 +51,11 @@ guards, and never modify frozen MiCall.
 
 ## Migration work
 
-Implement the algebra and versioned evaluator separately from this
-documentation change. Add independent all-real r>=1 proof checks,
-normalization (including ties, reversed preference and missing values),
-floor boundary fixtures, metric direction and scope tests, and
-certificate/completeness reporting. Evaluate the stronger QA0 and new
+The [Python qualification catalogue](../../benchmarks/qualifications.py)
+and [numerical CLI](../../benchmarks/qualification_cli.py) implement the
+algebra on prevalidated panels, with exact arithmetic, existing all-real
+r>=1 proofs, and regression tests. Integrate a source-attested panel adapter
+and certificate verification before formal new-spec claims. Evaluate the stronger QA0 and new
 resource/diagnostic blocks on authenticated retained evidence first.
 Audit synthetic W>0.9 independently of current admission; report
 violations and seek explicit cohort decisions before replacing cases.

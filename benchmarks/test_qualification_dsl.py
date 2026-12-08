@@ -1,0 +1,249 @@
+"""The qualification catalogue is executable; only verified input can attest it."""
+import ast
+from fractions import Fraction
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from benchmarks import qualifications as q
+from benchmarks.assembler_bench import exact_psi
+from benchmarks.qualification_cli import evaluate
+from benchmarks.qualification_dsl import (
+    Advantage, Complete, Dominate, Input, Normalize, Panel, Pass,
+    Q, RIVALS, ROSTER, Synthetic, signed_power_mean,
+)
+
+
+def arm(**metrics):
+    return {"status": "success", "metrics": metrics}
+
+
+def complete_arms(**overrides):
+    default = dict(covered_alignment=1000, hybrid_alignment=1000,
+                   peak_ram=1000, retired_instructions=1000,
+                   exact_coverage="0.5", likelihood=20, continuity=200,
+                   kmer_precision="0.5", kmer_recall="0.5",
+                   soft_clip_count=20, unmapped_to_covered_fraction="0.05")
+    return {tool: arm(**(default | overrides.get(tool, {}))) for tool in ROSTER}
+
+
+def row(name, arms):
+    return {"id": name, "arms": arms}
+
+
+def panel(*, physical=(), synthetic=(), rows=()):
+    return Panel.parse({"physical": list(physical), "synthetic": list(synthetic),
+                        "rows": list(rows)})
+
+
+class Operators(unittest.TestCase):
+    def test_catalogue_parses_as_python_and_executes_all_names(self):
+        source = Path(q.__file__).read_text()
+        ast.parse(source)
+        self.assertEqual(list(q.CATALOGUE), [
+            "QA0", "QA+", "QR0", "QR+", "QT0", "QT+", "QMET+", "QMET!"])
+        good = complete_arms(ivanka=dict(
+            covered_alignment=1100, hybrid_alignment=1100, peak_ram=900,
+            retired_instructions=900, exact_coverage="0.6", likelihood=10,
+            continuity=250, kmer_precision="0.6", kmer_recall="0.6",
+            soft_clip_count=10))
+        data = {"physical": ["p"], "synthetic": ["s"],
+                "rows": [row("p", good), row("s", good)]}
+        reports = evaluate(data, q.CATALOGUE)
+        for name, report in reports.items():
+            self.assertTrue(Complete(report), name)
+            if name == "QMET!":
+                self.assertEqual(report["status"], "objective")
+                self.assertEqual(report["value_exact"], "19/20")
+                self.assertFalse(Pass(report))
+            else:
+                self.assertTrue(Pass(report), name)
+
+    def test_normalize_including_candidate_and_preference(self):
+        r = panel(physical=("p",), rows=(row("p", complete_arms(
+            ivanka={"likelihood": 15}, iva={"likelihood": 10},
+            abyss={"likelihood": 30})),)).rows[0]
+        metric = Normalize(q.Likelihood)
+        self.assertEqual(metric.get(r, "iva"), 1)
+        self.assertEqual(metric.get(r, "abyss"), 0)
+        self.assertEqual(metric.get(r, "ivanka"), Fraction(3, 4))
+        self.assertEqual(Advantage(metric).get(r, "iva"), Fraction(-1, 4))
+        self.assertEqual(Advantage(metric).get(r, "abyss"), Fraction(3, 4))
+        self.assertEqual(Normalize(q.Alignment).get(r, "ivanka"), 1)
+        self.assertEqual(Advantage(Normalize(q.Alignment)).get(r, "iva"), 0)
+
+    def test_normalize_uses_shared_complete_roster_and_no_fallback(self):
+        arms = complete_arms()
+        del arms["velvet"]["metrics"]["likelihood"]
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertIsNone(Normalize(q.Likelihood).get(r, "iva"))
+        self.assertIsNone(q.MET.get(r, "iva"))
+        self.assertIsNone(q.MAG.get(r, "iva"))
+
+    def test_weight_and_legacy_physical_scale(self):
+        r = panel(physical=("p",), rows=(row("p", complete_arms(
+            ivanka={"covered_alignment": 1250, "unmapped_to_covered_fraction": 0},
+            iva={"unmapped_to_covered_fraction": "0.2"},
+            abyss={"unmapped_to_covered_fraction": "0.1"},
+            **{a: {"unmapped_to_covered_fraction": "0.3"}
+               for a in RIVALS if a not in ("iva", "abyss")})),)).rows[0]
+        self.assertEqual(r.weight, Fraction(9, 10))
+        self.assertEqual(Advantage(q.PhysicalAlign).get(r, "iva"), Fraction(9, 50))
+        arms = complete_arms()
+        del arms["iva"]["metrics"]["unmapped_to_covered_fraction"]
+        missing = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertIsNone(missing.weight)
+
+    def test_signed_moments_exact(self):
+        values = [Fraction(1, 3), Fraction(-1, 5), Fraction(0)]
+        self.assertEqual(signed_power_mean(0, values), 0)
+        self.assertEqual(signed_power_mean(1, values), Fraction(2, 45))
+        self.assertEqual(signed_power_mean(2, values), Fraction(16, 675))
+
+    def test_breadth_and_magnitude_differ(self):
+        arms = complete_arms(ivanka={"likelihood": 19, "exact_coverage": "0.51"},
+                             abyss={"likelihood": 40, "exact_coverage": "0.9"})
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 60))
+        # 1/21 of the likelihood range plus 1/40 of the coverage range.
+        self.assertEqual(q.MAG.get(r, "iva"),
+                         Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 6)
+
+
+class QualificationTests(unittest.TestCase):
+    def test_qa0_new_worst_floor_and_no_physical_floor(self):
+        for value, expected in [(930, False), (931, True)]:
+            arms = complete_arms(ivanka={"hybrid_alignment": value},
+                                 **{a: {"hybrid_alignment": 980}
+                                    for a in RIVALS if a != "iva"})
+            p = panel(physical=("p",), synthetic=("s",),
+                      rows=(row("p", complete_arms(ivanka={"hybrid_alignment": 0})),
+                            row("s", arms)))
+            self.assertEqual(Pass(q.QA0.evaluate(p)), expected)
+        # When rivals disagree, the 90%-of-best threshold is binding.
+        arms = complete_arms(ivanka={"hybrid_alignment": 900},
+                             abyss={"hybrid_alignment": 400})
+        self.assertTrue(Pass(q.QA0.evaluate(panel(
+            synthetic=("s",), rows=(row("s", arms),)))))
+
+    def test_both_resource_floors_have_exact_boundaries(self):
+        for resource, qualification in (("peak_ram", q.QR0),
+                                        ("retired_instructions", q.QT0)):
+            for n, ok in ((1050, True), (1051, False)):
+                p = panel(physical=("p",), rows=(row("p", complete_arms(
+                    ivanka={resource: n})),))
+                self.assertEqual(Pass(qualification.evaluate(p)), ok)
+            for n, ok in ((1000, True), (1001, False)):
+                p = panel(physical=("p",), rows=(row("p", complete_arms(
+                    ivanka={resource: n}, iva={resource: 700},
+                    abyss={resource: 1500})),))
+                self.assertEqual(Pass(qualification.evaluate(p)), ok)
+
+    def test_missing_rival_floor_vs_resource_row(self):
+        arms = complete_arms(ivanka={"hybrid_alignment": 1100, "peak_ram": 900})
+        del arms["velvet"]
+        p = panel(synthetic=("s",), rows=(row("s", arms),))
+        report = q.QA0.evaluate(p)
+        self.assertTrue(Pass(report))
+        self.assertFalse(Complete(report))
+        for qualification in (q.QR0, q.QR_PLUS, q.QT0, q.QT_PLUS, q.QMET_PLUS):
+            report = qualification.evaluate(p)
+            self.assertEqual(report["status"], "unmeasured")
+            self.assertFalse(Complete(report))
+
+    def test_expected_missing_sample_never_looks_complete(self):
+        p = panel(synthetic=("s", "missing"), rows=(row("s", complete_arms()),))
+        report = q.QA0.evaluate(p)
+        self.assertTrue(Pass(report))
+        self.assertFalse(Complete(report))
+        self.assertEqual(report["checks"][0]["missing_samples"], ["missing"])
+
+    def test_candidate_failure_not_win_and_objective_not_boolean(self):
+        arms = complete_arms()
+        arms["ivanka"] = {"status": "failed"}
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", arms), row("s", arms)))
+        for name, qualification in q.CATALOGUE.items():
+            report = qualification.evaluate(p)
+            self.assertFalse(Complete(report))
+            if name == "QMET!":
+                self.assertEqual(report["status"], "unmeasured")
+                self.assertIsNone(report["value"])
+                self.assertEqual(report["candidate_failures"], ["p", "s"])
+            else:
+                self.assertEqual(report["status"], "fail")
+        p = panel(synthetic=("s",), rows=(row("s", {"ivanka": {"status": "failed"}}),))
+        self.assertEqual(q.QA0.evaluate(p)["status"], "unmeasured")
+
+    def test_dominance_not_pooled_across_rivals_or_alignment_cohorts(self):
+        arms = complete_arms(ivanka={"hybrid_alignment": 1200},
+                             velvet={"hybrid_alignment": 1300})
+        p = panel(synthetic=("s",), rows=(row("s", arms),))
+        result = Q(Dominate(Advantage(q.Alignment))).evaluate(p)["checks"][0]
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["comparisons"]["velvet"]["status"], "fail")
+        self.assertEqual(result["comparisons"]["iva"]["status"], "pass")
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", complete_arms(ivanka={"covered_alignment": 2000})),
+                        row("s", complete_arms(ivanka={"hybrid_alignment": 999}))))
+        self.assertEqual(q.QA_PLUS.evaluate(p)["status"], "fail")
+
+    def test_r1_not_r0_and_unresolved_proof_not_pass(self):
+        def run(differences):
+            rows = tuple(row(str(i), complete_arms(ivanka={
+                "hybrid_alignment": 1000 + d})) for i, d in enumerate(differences))
+            p = panel(synthetic=tuple(r["id"] for r in rows), rows=rows)
+            return Q(Dominate(Advantage(q.Alignment), over=Synthetic)).evaluate(p)
+        r = run([100, -2, -2])
+        self.assertTrue(Pass(r))
+        proof = r["checks"][0]["comparisons"]["iva"]["proof"]
+        self.assertEqual(proof["minimum_exponent"], 1)
+        self.assertLess(proof["psi0"], 0)
+        self.assertFalse(Pass(run([2, -1, -1])))
+        self.assertTrue(Pass(run([4, 1, 1, 1, -3, -3])))
+        with patch.object(exact_psi, "MAX_NODES", 0):
+            self.assertEqual(run([4, 1, 1, 1, -3, -3])["status"], "unresolved")
+
+    def test_resource_dominance_pools_cohorts(self):
+        p = panel(physical=("p",), synthetic=("s",),
+                  rows=(row("p", complete_arms(ivanka={"peak_ram": 1001})),
+                        row("s", complete_arms(ivanka={"peak_ram": 900}))))
+        self.assertTrue(Pass(q.QR_PLUS.evaluate(p)))
+
+    def test_invalid_inputs_and_types_fail_closed(self):
+        for key, value in (("peak_ram", 0), ("retired_instructions", "1.5"),
+                           ("kmer_precision", 1.1), ("likelihood", "NaN"),
+                           ("hybrid_alignment", True), ("nonsense", 3)):
+            with self.assertRaises(ValueError):
+                panel(physical=("p",), rows=(row("p", {
+                    "ivanka": arm(**{key: value})}),))
+        with self.assertRaises(ValueError):
+            panel(physical=("p",), synthetic=("p",))
+        with self.assertRaises(ValueError):
+            panel(physical=("p",), rows=(row("unexpected", {}),))
+        with self.assertRaises(TypeError):
+            Dominate(Input("covered_alignment"))
+        with self.assertRaises(TypeError):
+            Q(*q.QA0.expressions, *q.QMET_MAX.expressions)
+
+    def test_cli_outputs_explicit_nonattestation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "panel.json"
+            path.write_text(json.dumps({"physical": [], "synthetic": ["s"],
+                                        "rows": [row("s", complete_arms())]}))
+            proc = subprocess.run([sys.executable, "-m", "benchmarks.qualification_cli",
+                                   str(path), "--qualification", "QA0"],
+                                  check=True, text=True, capture_output=True)
+            result = json.loads(proc.stdout)
+            self.assertFalse(result["qualification_claim"])
+            self.assertEqual(result["evidence_authentication"],
+                             "not_performed_by_this_evaluator")
+            self.assertTrue(Pass(result["results"]["QA0"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

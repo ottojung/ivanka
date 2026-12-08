@@ -118,3 +118,128 @@ class ReconciliationTests(unittest.TestCase):
             self.assertEqual(summary["observed_armed_requests"],0)
             self.assertEqual(summary["observed_seal_files"],0)
             self.assertNotIn("terminal_count",summary)
+
+    def observation_fixture(self, root):
+        plan=root/"plan.json"
+        plan.write_text("{}")
+        campaign=root/"campaign.json"
+        cases=["case-a","case-b","case-c"]
+        campaign.write_bytes(v.encode({"calibration_rival":"haploflow",
+            "candidate_source_commit":"a"*40,"candidate_image":"b"*64,
+            "receipt_sha256":"c"*64,"explicit_case_list":cases}))
+        spec={"campaign_path":str(campaign),"campaign_sha256":v.digest(campaign.read_bytes()),
+              "plan_path":str(plan),"plan_sha256":v.digest(plan.read_bytes())}
+        return spec,cases
+
+    def test_missing_summary_distinguishes_observed_request_and_seal_presence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            spec,cases=self.observation_fixture(root)
+            first=root/cases[0]
+            first.mkdir()
+            (first/"request.json").write_text("not authenticated")
+            second=root/cases[1]
+            folder=second/"retry-001"/"result"/cases[1]
+            folder.mkdir(parents=True)
+            (folder/"terminal_evidence.json.sha256").write_text("not authenticated")
+            with patch("benchmarks.expanded.calibration_readback.campaign_identity",
+                       return_value=cases):
+                summary=r.calibration_summary(spec)
+            self.assertEqual(summary["controller_summary_observation"],"missing")
+            self.assertIsNone(summary["observed_controller_statuses"])
+            self.assertEqual(summary["observed_armed_requests"],1)
+            self.assertEqual(summary["observed_seal_files"],1)
+            self.assertEqual(summary["observed_case_file_presence"],{
+                "request_present_seal_missing":1,"seal_present_request_missing":1,
+                "neither_present":1})
+            self.assertEqual(summary["observed_attempt_file_presence"],{
+                "request_present_seal_missing":1,"seal_present_request_missing":1,
+                "neither_present":2})
+            self.assertFalse(summary["terminal_readback_verified"])
+            self.assertNotIn("terminal_count",summary)
+            self.assertFalse((root/"controller-summary.json").exists())
+
+    def test_observed_unsealed_status_is_not_other_or_terminal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            spec,cases=self.observation_fixture(root)
+            summary=root/"controller-summary.json"
+            summary.write_bytes(v.encode({"controllers":[
+                {"case":cases[0],"status":"controller_unsealed"},
+                {"case":cases[1],"status":"controller_storage_error"},
+                {"case":cases[2],"status":"unknown_future_status"}]}))
+            with patch("benchmarks.expanded.calibration_readback.campaign_identity",
+                       return_value=cases):
+                result=r.calibration_summary(spec)
+            self.assertEqual(result["controller_summary_observation"],"present_unverified")
+            self.assertEqual(result["observed_controller_statuses"],{
+                "controller_unsealed":1,"controller_storage_error":1,"other":1})
+            self.assertEqual(result["controller_summary_sha256"],v.digest(summary.read_bytes()))
+            self.assertFalse(result["terminal_readback_verified"])
+
+    def test_observation_rejects_symlink_and_special_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            spec,cases=self.observation_fixture(root)
+            home=root/cases[0]
+            home.mkdir()
+            other=root/"other"
+            other.mkdir()
+            request=home/"request.json"
+            request.symlink_to(other/"missing")
+            with patch("benchmarks.expanded.calibration_readback.campaign_identity",
+                       return_value=cases):
+                with self.assertRaisesRegex(ValueError,"unsafe observation path"):
+                    r.calibration_summary(spec)
+                request.unlink()
+                request.mkdir()
+                with self.assertRaisesRegex(ValueError,"unsafe observation file"):
+                    r.calibration_summary(spec)
+                request.rmdir()
+                (home/"result").symlink_to(other,target_is_directory=True)
+                with self.assertRaisesRegex(ValueError,"unsafe observation path"):
+                    r.calibration_summary(spec)
+
+    def test_observation_rejects_bad_summary_without_claiming_outcomes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            spec,cases=self.observation_fixture(root)
+            path=root/"controller-summary.json"
+            with patch("benchmarks.expanded.calibration_readback.campaign_identity",
+                       return_value=cases):
+                for rows in ([{"case":cases[0],"status":"controller_terminal"}]*3,
+                             [{"case":c,"status":None} for c in cases],
+                             [None,None,None]):
+                    path.write_bytes(v.encode({"controllers":rows}))
+                    with self.assertRaisesRegex(ValueError,"roster differs"):
+                        r.calibration_summary(spec)
+                path.write_bytes(b'{"controllers":[]}')
+                with patch.object(r.dependencies,"MAX_METADATA_BYTES",4):
+                    with self.assertRaisesRegex(ValueError,"unsafe controller summary size"):
+                        r.calibration_summary(spec)
+
+    def test_case_presence_does_not_pair_files_across_retries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            spec,cases=self.observation_fixture(root)
+            first=root/cases[0]
+            first.mkdir()
+            (first/"request.json").write_text("unverified")
+            split=first/"retry-002"/"result"/cases[0]
+            split.mkdir(parents=True)
+            (split/"terminal_evidence.json.sha256").write_text("unverified")
+            second=root/cases[1]
+            paired=second/"result"/cases[1]
+            paired.mkdir(parents=True)
+            (second/"request.json").write_text("unverified")
+            (paired/"terminal_evidence.json.sha256").write_text("unverified")
+            with patch("benchmarks.expanded.calibration_readback.campaign_identity",
+                       return_value=cases):
+                result=r.calibration_summary(spec)
+            self.assertEqual(result["observed_case_file_presence"],
+                             {"request_and_seal_present":2,"neither_present":1})
+            self.assertEqual(result["observed_cases_with_same_attempt_request_and_seal"],1)
+            self.assertEqual(result["observed_attempt_file_presence"],
+                             {"request_present_seal_missing":1,"seal_present_request_missing":1,
+                              "request_and_seal_present":1,"neither_present":1})
+            self.assertFalse(result["terminal_readback_verified"])

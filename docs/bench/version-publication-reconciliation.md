@@ -27,6 +27,17 @@ For frozen calibration sources, the pinned campaign, plan and frozen
 image identity are checked. Observed controller labels, armed request
 and seal-file counts are informational, not a replacement for independent
 terminal readback, the immutable grant ledger or admission verification.
+A missing controller summary is explicit and does not erase observed file
+presence. Request and seal presence are counted per requested case and per
+expected base attempt plus discovered retry directory, including missing
+base attempts. The per-case count can combine files from distinct retries;
+a separate same-attempt presence count avoids confusing that with paired
+files. Even same-attempt presence is not verification. Known unsealed,
+storage-error and preflight labels remain separate; unknown labels are
+reported as other. Summary reads are bounded and checked for mutation;
+symlinks and nonregular observation files are rejected. Missing files,
+empty ready records, and reported controller labels do not establish
+nonexecution, failure, admission, or retry eligibility.
 The audit never authorizes a launch, retires a grant, or creates a
 qualification claim. It performs no collection, archiving or publishing.
 

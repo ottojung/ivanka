@@ -7,7 +7,9 @@ This audit writes no source archive, ready record or public snapshot.
 import argparse
 from collections import Counter
 import json
+import os
 import re
+import stat
 from pathlib import Path
 import tempfile
 
@@ -82,8 +84,78 @@ def reconcile_ready(public, ready):
             "pending_preferred_flags":preferred_pending}
 
 
+# These are observed launcher labels, not authenticated scientific outcomes.
+# Keep legacy names for previously published evidence directories.
+CONTROLLER_STATUSES = frozenset({
+    "controller_terminal", "controller_unsealed", "controller_error",
+    "controller_storage_error", "controller_infrastructure_error",
+    "pregrant_capacity_deferred", "not_launched_after_pregrant_deferral",
+    "not_launched_after_infrastructure_error", "not_launched_after_failure",
+    "not_launched_after_local_drain", "global_preflight_refused",
+    "prior_calibration_grant", "admission_wait_expired", "prepared",
+    "preflight_refused", "check_only", "check_refused",
+    "controller_no_terminal_evidence",
+})
+
+
+def observed_file(path):
+    """Observe a regular file, rejecting symlinks at every existing component."""
+    path=Path(path)
+    v.require(path.is_absolute() and path.resolve()==path,
+              "unsafe observation path")
+    try:
+        info=path.lstat()
+    except FileNotFoundError:
+        return False
+    v.require(stat.S_ISREG(info.st_mode),"unsafe observation file")
+    return True
+
+
+def observed_attempt(attempt, case):
+    """Presence only; neither request nor seal bytes are read or trusted."""
+    v.require(attempt.resolve()==attempt and not attempt.is_symlink(),
+              "unsafe attempt path")
+    if not attempt.exists():
+        return False,False
+    v.require(attempt.is_dir(),"unsafe attempt directory")
+    return (observed_file(attempt/"request.json"),
+            observed_file(attempt/"result"/case/"terminal_evidence.json.sha256"))
+
+
+def controller_summary(root,cases,result):
+    summary=root/"controller-summary.json"
+    result["controller_summary_observation"]="missing"
+    if not observed_file(summary):
+        return
+    # Open a regular file only, bound metadata memory, and reject replacement
+    # or mutation during the read. Its contents remain untrusted observations.
+    fd=os.open(summary,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as stream:
+        before=os.fstat(stream.fileno())
+        v.require(stat.S_ISREG(before.st_mode)
+                  and before.st_size<=dependencies.MAX_METADATA_BYTES,
+                  "unsafe controller summary size or type")
+        raw=stream.read(dependencies.MAX_METADATA_BYTES+1)
+        after=os.fstat(stream.fileno())
+    v.require(len(raw)<=dependencies.MAX_METADATA_BYTES
+              and dependencies.identity(before)==dependencies.identity(after)
+              ==dependencies.identity(summary.lstat()),
+              "controller summary changed during observation")
+    doc=json.loads(raw)
+    rows=doc["controllers"]
+    v.require(isinstance(rows,list) and len(rows)==len(cases)
+              and all(isinstance(r,dict) and isinstance(r.get("case"),str)
+                      and isinstance(r.get("status"),str) for r in rows)
+              and {r["case"] for r in rows}==set(cases),
+              "controller summary roster differs")
+    result["observed_controller_statuses"]=dict(Counter(
+        r["status"] if r["status"] in CONTROLLER_STATUSES else "other" for r in rows))
+    result["controller_summary_sha256"]=v.digest(raw)
+    result["controller_summary_observation"]="present_unverified"
+
+
 def calibration_summary(spec):
-    """Inspect a pinned source and observed controller status, not execution proof."""
+    """Inspect pinned source and metadata presence, not execution proof."""
     from benchmarks.expanded import calibration_readback as rb
     path=Path(spec["campaign_path"])
     v.require(path.name=="campaign.json","invalid calibration campaign path")
@@ -95,39 +167,43 @@ def calibration_summary(spec):
     result={"tool":campaign["calibration_rival"],"source_commit":campaign["candidate_source_commit"],
             "image":campaign["candidate_image"],"requested_cases":len(cases),
             "observed_controller_statuses":None,
-            "observed_armed_requests":0,"observed_seal_files":0}
+            "observed_armed_requests":0,"observed_seal_files":0,
+            "observed_case_file_presence":{},
+            "observed_attempt_file_presence":{},
+            "observed_cases_with_same_attempt_request_and_seal":0,
+            "terminal_readback_verified":False}
     root=path.parent
+    case_counts=Counter()
+    attempt_counts=Counter()
     for case in cases:
         v.require(isinstance(case,str) and re.fullmatch(r"[a-zA-Z0-9_-]+",case),
                   "unsafe campaign case")
         home=root/case
-        v.require(not home.is_symlink(),"unsafe campaign case path")
+        v.require(home.resolve()==home and not home.is_symlink(),"unsafe campaign case path")
+        v.require(not home.exists() or home.is_dir(),"unsafe campaign case directory")
+        request_seen=seal_seen=paired_seen=False
         for attempt in (home,*sorted(home.glob("retry-*"))):
-            v.require(not attempt.is_symlink(),"unsafe attempt path")
-            result["observed_armed_requests"]+=int((attempt/"request.json").is_file())
-            result["observed_seal_files"]+=int((attempt/"result"/case/"terminal_evidence.json.sha256").is_file())
-    summary=root/"controller-summary.json"
-    if summary.exists() or summary.is_symlink():
-        v.require(summary.is_file() and not summary.is_symlink(),"unsafe controller summary")
-        raw=summary.read_bytes()
-        doc=json.loads(raw)
-        rows=doc["controllers"]
-        v.require(isinstance(rows,list) and len(rows)==len(cases)
-                  and {r["case"] for r in rows}==set(cases)
-                  and all(isinstance(r["status"],str) for r in rows),
-                  "controller summary roster differs")
-        # These labels are untrusted observations. Do not infer a terminal
-        # outcome from them; the signed ready receipt comparison is separate.
-        statuses={"controller_terminal","controller_error","controller_storage_error",
-                  "controller_infrastructure_error","pregrant_capacity_deferred",
-                  "not_launched_after_pregrant_deferral","not_launched_after_infrastructure_error",
-                  "not_launched_after_failure","not_launched_after_local_drain",
-                  "global_preflight_refused","prior_calibration_grant","admission_wait_expired",
-                  "check_only","check_refused","controller_no_terminal_evidence"}
-        result["observed_controller_statuses"]=dict(Counter(
-            r["status"] if r["status"] in statuses else "other" for r in rows))
-        result["controller_summary_sha256"]=v.digest(raw)
+            request,seal=observed_attempt(attempt,case)
+            result["observed_armed_requests"]+=int(request)
+            result["observed_seal_files"]+=int(seal)
+            request_seen|=request
+            seal_seen|=seal
+            paired_seen|=request and seal
+            # Presence of a seal without a request is an observation, not
+            # an independently attributable terminal or successful result.
+            attempt_counts[presence_label(request,seal)]+=1
+        case_counts[presence_label(request_seen,seal_seen)]+=1
+        result["observed_cases_with_same_attempt_request_and_seal"]+=int(paired_seen)
+    result["observed_case_file_presence"]=dict(case_counts)
+    result["observed_attempt_file_presence"]=dict(attempt_counts)
+    controller_summary(root,cases,result)
     return result
+
+
+def presence_label(request,seal):
+    if request:
+        return "request_and_seal_present" if seal else "request_present_seal_missing"
+    return "seal_present_request_missing" if seal else "neither_present"
 
 
 def summarize(public, registry):

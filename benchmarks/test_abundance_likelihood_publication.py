@@ -166,6 +166,38 @@ class AbundanceProofTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"matching immutable"):
             self.cache.get(b,"covered")
 
+    def test_previous_completion_lineage_stays_readable_and_immutable(self):
+        b=base(uncovered=False)
+        fresh=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        for fit in (False,True):
+            with self.subTest(fit=fit):
+                prior={**fresh,"implementation":m.PRE_CANCELLATION_SCIENCE,
+                       "held_out_nll":None,"fold_gaps_total_nats":[None,0.]}
+                if fit:
+                    prior.update(status="uncertified",fit_nll=None,
+                                 fit_gap_total_nats=1e-5,fold_gaps_total_nats=[])
+                historical={**fresh,"schema":m.FIT_COMPLETION_SCHEMA if fit else m.COMPLETION_SCHEMA,
+                            "implementation":m.PRE_RELATIVE_SCIENCE,"prior_incomplete":prior}
+                self.assertTrue(m.is_completion(prior,historical))
+                self.assertEqual(m.validate(historical,b,"covered"),m.validate(fresh,b,"covered"))
+                store=m.Cache(self.root/str(fit))
+                store.put(b,"covered",prior)
+                store.put(b,"covered",historical)
+                self.assertEqual(store.get(b,"covered"),historical)
+                r=report(b);m.apply(r,store);m.validate_report(r)
+                # Historical completion destination may not be used for a
+                # new transition from itself or any later implementation.
+                invalid_prior={**prior,"implementation":m.PRE_RELATIVE_SCIENCE}
+                invalid={**historical,"prior_incomplete":invalid_prior}
+                with self.assertRaises(ValueError):
+                    m.validate(invalid,b,"covered")
+                complete=m.complete_fit if fit else m.complete_crossfit
+                with self.assertRaises(ValueError):
+                    complete(prior,{**fresh,"implementation":m.PRE_RELATIVE_SCIENCE},b,"covered")
+                new=complete(invalid_prior,fresh,b,"covered")
+                self.assertEqual(new["prior_incomplete"],invalid_prior)
+                self.assertEqual(new["implementation"],m.SCIENCE)
+
     def test_fit_only_completion_is_not_a_recursive_crossfit_transition(self):
         b=base(uncovered=False)
         fresh=m.evaluate(b,"covered",["ACGT"*40],PAIRS)

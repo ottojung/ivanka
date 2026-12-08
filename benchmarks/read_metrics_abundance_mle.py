@@ -280,6 +280,29 @@ def _exchange(components,weights,log_grad):
     return candidate
 
 
+def _small_step_objective_delta(components,weights,candidate,logs):
+    """Resolve cancellation in a rejected near-flat mixture step.
+
+    For each row, log(new_mix/old_mix) = log1p(sum_j (v_j-w_j)*a_j/old_mix).
+    Keep the signed contributions in relative probability space rather than
+    subtracting large negative logarithms. Restrict this retry to small,
+    finite row-wise relative changes; other steps retain the original guard.
+    """
+    delta=candidate-weights
+    active=delta!=0.
+    if not active.any():
+        return 0.
+    with np.errstate(over="ignore",under="ignore",invalid="ignore"):
+        terms=np.exp(components[:,active]+np.log(np.abs(delta[active]))[None,:]
+                     -logs[:,None])
+    # A bound on the sum of absolute contributions excludes cancellation
+    # near -1 and excludes large transfers from this numerical retry.
+    if not np.isfinite(terms).all() or np.any(terms.sum(axis=1)>.25):
+        return None
+    relative=np.sum(terms*np.sign(delta[active])[None,:],axis=1)
+    return math.fsum(np.log1p(relative))
+
+
 def fit(logp,lognoise,noise,*,max_iterations=DEFAULT_MAX_ITERATIONS,
         tolerance=DEFAULT_TOLERANCE):
     """EM plus safeguarded mass-transfer MLE with fixed noise.
@@ -342,11 +365,14 @@ def fit(logp,lognoise,noise,*,max_iterations=DEFAULT_MAX_ITERATIONS,
         # round differently even when the row-wise objective is unchanged.
         # A rejected EM step should try a safeguarded exchange, not end
         # the fit with an unnecessarily large simplex gap.
-        if math.fsum(new_logs-logs)<-1e-10:
+        change=math.fsum(new_logs-logs)
+        if change<-1e-10:
             if warm_start and iterations<=32:
                 warm_start=False
                 continue
-            break
+            stable=_small_step_objective_delta(components,weights,candidate,logs)
+            if stable is None or stable<-1e-10:
+                break
         if np.array_equal(candidate,weights):
             if warm_start and iterations<=32:
                 warm_start=False

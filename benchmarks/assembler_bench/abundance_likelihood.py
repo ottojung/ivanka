@@ -45,9 +45,10 @@ FIT_POLICY={"cell_budget":CELL_BUDGET,"matrix_limit":MATRIX_LIMIT,
 # require the reviewed, corrected implementation for new measurements.
 LEGACY_SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"ab0617cf146f56039020f0cc36becb3a741e6ffc06e5ee886c58f58dde3c090b"}
 PRE_CANCELLATION_SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"f1b87c7a4b51ea986895402390e9719b819428396efb176da226d94dfca089ce"}
-# Corrected objective-difference guard; prior signed proofs retain their exact hashes.
-SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"bb89b5f2a3d7aa20bd7e5fa76ca11f880d9c1737c16cc8f17d0ad4ae31b6bf21"}
-HISTORICAL_SCIENCES=(LEGACY_SCIENCE,PRE_CANCELLATION_SCIENCE)
+# Retain every previously authorized primary and completion implementation.
+PRE_RELATIVE_SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"bb89b5f2a3d7aa20bd7e5fa76ca11f880d9c1737c16cc8f17d0ad4ae31b6bf21"}
+SCIENCE={**exact.SCIENCE,"benchmarks.read_metrics_abundance_mle":"2df9327347b0ab1c0c909d7b709a2d80b992dbf9e0044da10b8ca9daa9dcf18d"}
+HISTORICAL_SCIENCES=(LEGACY_SCIENCE,PRE_CANCELLATION_SCIENCE,PRE_RELATIVE_SCIENCE)
 require=exact.require
 
 
@@ -101,6 +102,15 @@ def can_complete_fit(prior):
             and type(prior.get("pairs")) is int and prior["pairs"]>=1)
 
 
+def _completion_science(prior,current):
+    """Allow only the historically reviewed forward implementation transitions."""
+    previous=prior["implementation"]
+    implementation=current.get("implementation")
+    return ((implementation==PRE_RELATIVE_SCIENCE
+             and previous in (LEGACY_SCIENCE,PRE_CANCELLATION_SCIENCE))
+            or (implementation==SCIENCE and previous in HISTORICAL_SCIENCES))
+
+
 def is_fit_completion(prior,current):
     """Only recover an uncertified fit under the corrected solver.
 
@@ -112,7 +122,7 @@ def is_fit_completion(prior,current):
             and set(current)==PROOF_KEYS|{"prior_incomplete"}
             and current.get("schema")==FIT_COMPLETION_SCHEMA
             and current.get("prior_incomplete")==prior
-            and current.get("implementation")==SCIENCE
+            and _completion_science(prior,current)
             and current.get("status")=="measured"
             and nonnegative(current.get("fit_nll"))
             and all(current.get(k)==prior.get(k) for k in PROOF_KEYS-{
@@ -128,7 +138,8 @@ def complete_fit(prior,recomputed,base,stage):
     """Build a one-time, source-bound recovery from a fresh certified fit."""
     validate(prior,base,stage)
     validate(recomputed,base,stage)
-    require(recomputed["schema"]==SCHEMA,"fit completion must be primary recomputation")
+    require(recomputed["schema"]==SCHEMA and recomputed["implementation"]==SCIENCE,
+            "fit completion must be current primary recomputation")
     result={**recomputed,"schema":FIT_COMPLETION_SCHEMA,"prior_incomplete":prior}
     validate(result,base,stage)
     return result
@@ -145,7 +156,7 @@ def is_crossfit_completion(prior,current):
             and set(current)==PROOF_KEYS|{"prior_incomplete"}
             and current.get("schema")==COMPLETION_SCHEMA
             and current.get("prior_incomplete")==prior
-            and current.get("implementation")==SCIENCE
+            and _completion_science(prior,current)
             and nonnegative(current.get("held_out_nll"))
             and all(current.get(k)==prior.get(k) for k in PROOF_KEYS-{
                 "schema","implementation","held_out_nll","fold_gaps_total_nats",
@@ -156,7 +167,8 @@ def complete_crossfit(prior,recomputed,base,stage):
     """Build a one-time completion from an independently recomputed proof."""
     validate(prior,base,stage)
     validate(recomputed,base,stage)
-    require(recomputed["schema"]==SCHEMA,"crossfit completion must be primary recomputation")
+    require(recomputed["schema"]==SCHEMA and recomputed["implementation"]==SCIENCE,
+            "crossfit completion must be current primary recomputation")
     result={**recomputed,"schema":COMPLETION_SCHEMA,"prior_incomplete":prior}
     validate(result,base,stage)
     return result

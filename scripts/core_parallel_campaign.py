@@ -60,35 +60,54 @@ class PriorCalibrationGrant(ValueError):
     """This exact case/rival identity already has issuance evidence."""
 
 
+def historical_grants(grant_dir):
+    """Read and validate the immutable single-slot issuance ledger."""
+    if not grant_dir.is_dir() or grant_dir.is_symlink():
+        raise ValueError("unsafe historical parallel grant directory")
+    for path in sorted(grant_dir.glob("*.json")):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("unsafe historical parallel grant")
+        raw = path.read_bytes()
+        previous = json.loads(raw)
+        if (not isinstance(previous, dict)
+                or previous.get("schema") != "ivanka.p1.operator-slot.v1"
+                or not isinstance(previous.get("slot"), str)
+                or hashlib.sha256(previous["slot"].encode()).hexdigest()+".json" != path.name
+                or any(not isinstance(previous.get(key), str)
+                       or not re.fullmatch(pattern, previous[key])
+                       for key, pattern in (("cases_sha256", r"[0-9a-f]{64}"),
+                                            ("image", r"[0-9a-f]{64}"),
+                                            ("source_commit", r"[0-9a-f]{40}")))):
+            raise ValueError("invalid historical parallel grant")
+        rival = previous.get("calibration_rival")
+        if rival is not None and (not isinstance(rival, dict)
+                or not isinstance(rival.get("tool"), str)):
+            raise ValueError("invalid historical calibration rival")
+        yield path.stem, hashlib.sha256(raw).hexdigest(), previous
+
+
+def matching_frozen_grants(records, bindings):
+    """Match issuance, not execution, using the existing conservative rule."""
+    target = bindings["calibration_rival"]["tool"]
+    for identity, pin, previous in records:
+        rival = previous.get("calibration_rival")
+        if previous["cases_sha256"] == bindings["cases_sha256"] and (
+                (rival is not None and rival["tool"] == target)
+                or previous["image"] == bindings["image"]
+                or previous["source_commit"] == bindings["source_commit"]):
+            yield identity, pin
+
+
 def require_new_frozen_rival(grant_dir, bindings):
-    """Conservatively refuse another grant for a previously issued case/rival.
+    """Refuse another grant for a previously issued named case/rival.
 
     Caller holds the global slot lock. A different plan, owner, expiry or
     evidence directory cannot make the same named calibration case novel.
     A missing rival label with the same frozen source/image is ambiguous.
     No historic grant is deleted, retired or declared a scientific result.
     """
-    target = bindings["calibration_rival"]["tool"]
-    for path in sorted(grant_dir.glob("*.json")):
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("unsafe historical parallel grant")
-        previous = json.loads(path.read_bytes())
-        if (previous.get("schema") != "ivanka.p1.operator-slot.v1"
-                or not isinstance(previous.get("slot"), str)
-                or hashlib.sha256(previous["slot"].encode()).hexdigest()+".json" != path.name
-                or not re.fullmatch(r"[0-9a-f]{64}", previous.get("cases_sha256", ""))
-                or not re.fullmatch(r"[0-9a-f]{64}", previous.get("image", ""))
-                or not re.fullmatch(r"[0-9a-f]{40}", previous.get("source_commit", ""))):
-            raise ValueError("invalid historical parallel grant")
-        rival = previous.get("calibration_rival")
-        if rival is not None and (not isinstance(rival, dict)
-                or not isinstance(rival.get("tool"), str)):
-            raise ValueError("invalid historical calibration rival")
-        if previous["cases_sha256"] == bindings["cases_sha256"] and (
-                (rival is not None and rival["tool"] == target)
-                or previous["image"] == bindings["image"]
-                or previous["source_commit"] == bindings["source_commit"]):
-            raise PriorCalibrationGrant("prior frozen-rival calibration grant: "+path.stem)
+    for identity, _ in matching_frozen_grants(historical_grants(grant_dir), bindings):
+        raise PriorCalibrationGrant("prior frozen-rival calibration grant: "+identity)
 
 
 def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root=None):

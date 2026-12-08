@@ -268,3 +268,30 @@ No Ivanka metric is copied across candidates. Existing evidence must
 already match the snapshot and candidate, and unrelated resolutions
 are unchanged. The output is a proposal for separate scientific review
 and ordinary coordinator adoption, not a release qualification.
+
+### Refresh an already-adopted retained-rival bundle
+
+When benchmark-data advances, use the cited reports of the existing
+retained-rival records rather than calculating them again or copying
+the old snapshot label:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_retained_rival_refresh \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --existing-root /path/to/current/work-evidence \
+  --aligner-sha EXACT_ALIGNER_SHA256 --aligner-version EXACT_VERSION \
+  --out /path/to/new/refresh
+```
+
+The command rechecks each adopted coverage or clipping observation
+against the new original-rival source and the original cited report.
+It also rechecks previously reviewed historical instruction-counter
+noncapture batches against the exact terminal receipt and archive
+identity. It retains the same records in their original order, never
+adopts other measurements from those reports, and never changes a
+candidate identity. Other artifact kinds require separate reconciliation.
+The ordinary bundle reader validates the result on the signed snapshot.
+The command emits a proposal and before/after digests; a coordinator
+checks that the publication and original bundle have not advanced
+before atomically adopting it.

@@ -195,9 +195,11 @@ def controller_lock(root):
 
 class Cache:
     """Append-only stage-addressed private proofs; no mutable latest pointer."""
-    def __init__(self, root):
-        self.root = cache.private_directory(root)
-        self.upgrades = cache.private_directory(self.root/"budget-upgrades")
+    def __init__(self, root, *, readonly=False):
+        self.readonly=readonly
+        self.root = cache.private_directory(root,create=not readonly)
+        self.upgrades = cache.private_directory(self.root/"budget-upgrades",
+                                                create=not readonly,optional=readonly)
 
     def path(self, binding, *, retry=False):
         require(isinstance(binding,str) and re.fullmatch(r"[a-f0-9]{64}",binding),
@@ -232,6 +234,7 @@ class Cache:
         return original
 
     def put(self, base, stage, proof):
+        require(not self.readonly,"read-only exact likelihood cache")
         import os
         import tempfile
         validate(proof,base,stage)

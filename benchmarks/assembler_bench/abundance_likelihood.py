@@ -334,10 +334,13 @@ def evaluate_many(requests,pairs):
 
 class Cache:
     """Append-only proof files, separately scoped from fixed-prior cache."""
-    def __init__(self,root):
-        self.root=cache.private_directory(root)
-        self.completions=cache.private_directory(self.root/"crossfit-completions")
-        self.fit_completions=cache.private_directory(self.root/"fit-completions")
+    def __init__(self,root,*,readonly=False):
+        self.readonly=readonly
+        self.root=cache.private_directory(root,create=not readonly)
+        self.completions=cache.private_directory(self.root/"crossfit-completions",
+                                                 create=not readonly,optional=readonly)
+        self.fit_completions=cache.private_directory(self.root/"fit-completions",
+                                                     create=not readonly,optional=readonly)
 
     def path(self,base,stage,*,completion=False,fit_completion=False):
         require(not (completion and fit_completion),"ambiguous abundance completion path")
@@ -376,6 +379,7 @@ class Cache:
         return original
 
     def put(self,base,stage,proof):
+        require(not self.readonly,"read-only abundance likelihood cache")
         validate(proof,base,stage)
         previous=self.get(base,stage)
         if previous==proof:

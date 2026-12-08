@@ -21,6 +21,9 @@ LIKELIHOOD_STATUSES = {
     "fitted": ("missing", "measured", "budget_exceeded", "matrix_exceeded",
                "uncertified", "no_reads"),
 }
+RECOVERY_COUNTS = ("cross_fitted_missing", "cross_fitted_not_applicable",
+                   "recoverable_older_fit", "recoverable_older_crossfit",
+                   "fit_completion_proofs", "crossfit_completion_proofs")
 
 
 def likelihood_counts(raw, sha):
@@ -32,6 +35,7 @@ def likelihood_counts(raw, sha):
     signed = report.get("signed")
     if not isinstance(signed, dict) or set(signed) != {"real", "synthetic"}:
         raise ValueError("invalid likelihood coverage cohorts")
+    recovery_presence = set()
     for stages in signed.values():
         if not isinstance(stages, dict) or set(stages) != {"covered", "uncovered"}:
             raise ValueError("invalid likelihood coverage stages")
@@ -51,6 +55,22 @@ def likelihood_counts(raw, sha):
                     or row["fixed_retry_proofs"] >
                     row["fixed"]["measured"] + row["fixed"]["budget_exceeded"]):
                 raise ValueError("invalid likelihood coverage subset")
+            present = set(RECOVERY_COUNTS) & row.keys()
+            recovery_presence.add(bool(present))
+            if present:
+                if (present != set(RECOVERY_COUNTS)
+                        or any(type(row[k]) is not int or row[k] < 0 for k in RECOVERY_COUNTS)):
+                    raise ValueError("invalid likelihood recovery counts")
+                measured = row["fitted"]["measured"]
+                if (row["cross_fitted_measured"] + row["cross_fitted_missing"]
+                        + row["cross_fitted_not_applicable"] != measured
+                        or row["recoverable_older_fit"] > row["fitted"]["uncertified"]
+                        or row["recoverable_older_crossfit"] > row["cross_fitted_missing"]
+                        or row["crossfit_completion_proofs"] > row["cross_fitted_measured"]
+                        or row["fit_completion_proofs"] + row["crossfit_completion_proofs"] > measured):
+                    raise ValueError("invalid likelihood recovery partition")
+    if len(recovery_presence) != 1:
+        raise ValueError("partial likelihood recovery telemetry")
     return signed
 
 
@@ -79,6 +99,8 @@ def likelihood_progress(coverage, prior, now):
             "secondary_last_change_epoch": (now if secondary_count > old.get("secondary_high_water", -1)
                                              else old.get("secondary_last_change_epoch", now)),
         }
+    if all(k in rows[0] for k in RECOVERY_COUNTS):
+        out["fitted"]["recovery"] = {k: sum(row[k] for row in rows) for k in RECOVERY_COUNTS}
     return out
 
 

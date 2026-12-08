@@ -218,10 +218,10 @@ out-of-domain values are rejected rather than silently ignored.
 The [live work adapter](bench/work-evidence.md) verifies the signed
 benchmark-data snapshot and selects a single exact image and manifest.
 It uses only compatible published metrics; private stage and counter
-measurements, admission witnesses and other facts require signed
-source-bound receipt attestations. Their production and independent
-release certificate verification remain work. The provisional numeric
-CLI never claims authenticated qualification; live mode authenticates
-inputs, not a complete release certificate. In particular, missing synthetic W>0.9
+measurements, admission witnesses and other facts use ordinary
+source-bound evidence records with references to the actual checks.
+Their production and release-result verification remain work. The
+numerical CLI does not itself establish a release certificate. Follow
+[Intent 023](intents/023-cooperative-benchmark-development.md). In particular, missing synthetic W>0.9
 validation remains an admission-policy audit rather than a hidden
 filter in the evaluator.

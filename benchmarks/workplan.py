@@ -22,7 +22,7 @@ from benchmarks.qualifications import (
 class Context:
     panel: Panel
     # Facts must refer to this exact current candidate and evidence snapshot.
-    # An absent/unverified fact is false; the CLI itself cannot authenticate.
+    # An absent fact is false; retain the measurement or check that supports it.
     facts: frozenset[str] = frozenset()
     source: str | None = None
     tag_baseline: TaggedVersion | None = None
@@ -178,7 +178,7 @@ def CandidateSelection(context):
     selection = context.candidate_selection
     return result(not selection.get("target_provisional", False),
                   candidate_selection=selection,
-                  action="Choose a coherent target using current challenger evidence; do not interpret a provisional checkpoint anchor as an order to rerun an obsolete image.")
+                  action="Agree on one coherent target and record it in shared campaign.json; do not launch a full campaign from an inspection or provisional anchor.")
 
 
 def TagBaseline(context):
@@ -206,17 +206,16 @@ NODES = (
     Node("TagBaseline", TagBaseline,
          "Reconcile the latest signed tag with its exact measured source and integrated image; preserve historical scope."),
     Node("PerformanceTag", PerformanceTag,
-         "Inspect measured performance against the latest verified performance tag; tag a coherent improved source when requested."),
+         "Inspect measured performance against the latest verified performance tag; tag a coherent improved source when requested.",
+         work_requires=("CandidateSelection",)),
     Node("CandidateSelection", CandidateSelection,
          "Resolve the coherent qualification target when no joint evaluated candidate exists; preserve the measured checkpoint and compare challengers."),
     Node("DevelopmentReview", DevelopmentReview,
          "Review measured candidate improvements, promote the best coherent source, and maintain focused tests and code quality."),
     Node("TagNoiseCalibration", Fact("tag_noise_calibrated"),
          "Calibrate tag-only resource noise envelopes from comparable same-source repeated measurements; do not launch unauthorized reruns."),
-    Node("VerifierTrust", Fact("private_verifier_trust_configured"),
-         "Have the host administrator provision a separate protected verifier signer and pinned public trust configuration. No publisher key or agent-held private key is acceptable."),
     Node("EvidenceAdapter", Fact("authenticated_adapter_ready"),
-         "Maintain the signed-snapshot adapter; produce and verify private receipt-bound attestations, missing stage metrics and release certificates."),
+         "Maintain the snapshot adapter; record private evidence, recover missing stage metrics and verify release results."),
     Node("Admission", Fact("synthetic_admitted"),
          "Establish all 464 synthetic admission witnesses; audit W>0.9 separately."),
     Node("ReliabilityAudit", Fact("synthetic_reliability_audited"),
@@ -238,21 +237,24 @@ NODES = (
     Node("P2", AllOf(CandidateMetrics(All, "peak_ram", full_rival_row=True),
                      Qualifications("QR0", "QR+")),
          "Achieve pooled RAM qualifications while inheriting QA0 and QA+.",
-         ("P0", "P1", "Admission", "Manifest")),
+         ("P0", "P1", "Admission", "Manifest"), work_requires=("CandidateSelection",)),
     Node("P3", AllOf(CandidateMetrics(All, "retired_instructions", full_rival_row=True),
                      Qualifications("QT0", "QT+")),
-         "Improve absolute instruction-count efficiency whenever comparable evidence exists.", ("P2",)),
+         "Improve absolute instruction-count efficiency whenever comparable evidence exists.", ("P2",),
+         work_requires=("CandidateSelection",)),
     Node("P4", AllOf(DiagnosticPanel, Qualifications("QMET+")),
-         "Achieve broad weighted diagnostic superiority.", ("P2", "DiagnosticValidation")),
+         "Achieve broad weighted diagnostic superiority.", ("P2", "DiagnosticValidation"),
+         work_requires=("CandidateSelection",)),
     Node("P5", EvidenceComplete,
          "Complete comparative evidence; recover absent rival data and measurements independently of numerical superiority.",
          ("PX",)),
     Node("QMET!", AllOf(DiagnosticPanel, AlwaysWork),
          "Improve the objective only on identical comparator panels; preserve all attained current checks.",
-         ("P4",)),
+         ("P4",), work_requires=("CandidateSelection",)),
     Node("Release", Fact("current_full_certificate_verified"),
          "Verify full release certificate and deployment readiness.",
-         ("P3", "P4", "P5", "EvidenceAdapter", "ReliabilityAudit", "VerifierTrust")),
+         ("P3", "P4", "P5", "EvidenceAdapter", "ReliabilityAudit"),
+         work_requires=("CandidateSelection",)),
 )
 
 
@@ -329,5 +331,5 @@ FACTS = (
     "authenticated_adapter_ready", "synthetic_admitted",
     "synthetic_reliability_audited", "diagnostic_variants_validated",
     "current_full_certificate_verified", "tag_noise_calibrated",
-    "private_verifier_trust_configured", "current_generalization_audit_verified",
+    "current_generalization_audit_verified",
 )

@@ -30,9 +30,9 @@ def main(argv=None):
     parser.add_argument("--tag-baseline", type=Path,
                         help="prevalidated JSON containing tag, source and panel")
     parser.add_argument("--live", action="store_true",
-                        help="use verified current snapshot and signed private evidence")
+                        help="use current snapshot and shared private evidence")
     parser.add_argument("--evidence-root", type=Path)
-    parser.add_argument("--candidate-identity", help="explicit exact integrated qualification target")
+    parser.add_argument("--candidate-identity", help="inspect an exact integrated image; does not select a campaign")
     parser.add_argument("--details", action="store_true",
                         help="include every pending/resolved evidence row in live output")
     parser.add_argument("--performance-tag")
@@ -61,7 +61,7 @@ def main(argv=None):
                 check["resolved_count"] = len(check.pop("resolved"))
                 check.pop("pending")
         print(json.dumps({"specification": REVISION, "qualification_claim": False,
-                          "evidence_authentication": "signed_snapshot_and_bound_attestations",
+                          "evidence_authentication": "signed_public_snapshot_and_shared_private_records",
                           "provenance": provenance, "results": results},
                          indent=2, allow_nan=False))
         return

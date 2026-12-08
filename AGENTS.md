@@ -15,8 +15,8 @@ checkpoint. When CandidateSelection reports a provisional anchor, select
 an exact coherent campaign target before launching full benchmark work.
 P0/P1 launch prerequisites and deferred candidate evidence actions enforce
 this. Review the bounded cross-cohort bridge and remaining first-attempt
-counts; pin the plan and one campaign target through the existing
-coordinator. GeneralizationAudit uses genuinely fresh independent inputs,
+counts; agree on one campaign target in the shared campaign.json
+record. Use --candidate-identity only for inspection. GeneralizationAudit uses genuinely fresh independent inputs,
 not a subset of the already optimized canonical cohort.
 No historical achievement makes a node permanently done. Numerical
 qualifications pass on available observations, including vacuous passes;
@@ -24,10 +24,11 @@ candidate execution and missing-measurement obligations are separate
 work checks. Do not claim full evidence or release qualification from
 a vacuous pass. EvidenceCollection lists unresolved obligations;
 P5 accepts only verified terminal outcomes and documented irreducible
-evidence gaps. The live adapter verifies the signed snapshot and
-private attestations under a distinct administrator-pinned verifier key;
-do not use manual facts for operational decisions or sign with the
-benchmark publisher key. Historical certificates and
+evidence gaps. The live adapter reads the signed public snapshot and
+ordinary private evidence records. Follow [Intent 023](docs/intents/023-cooperative-benchmark-development.md):
+assume honest cooperating agents and benchmark optimizers; do not design
+against malicious collaborators. Keep coordination simple. Record actual
+scientific evidence and source/input identities, not security attestations. Historical certificates and
 tags stay immutable but are not current work-graph prerequisites.
 Retired instructions, not elapsed time, are the new computational-work
 objective. Follow the work graph rather than stale board comments or

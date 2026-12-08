@@ -31,7 +31,7 @@ when available, including its signed measured-source/image binding
 and equal assembler build trees when the tag target differs. Unknown or
 ambiguous version identity, missing baseline or unsupported metric
 provenance is reported, never replaced with another version's values.
-See [authenticated work evidence](work-evidence.md) for inputs and limits.
+See [work evidence](work-evidence.md) for inputs and limits.
 
 The query returns every node, its local check, transitive ancestors,
 blocking dependencies, launch prerequisites and ready frontier, including
@@ -49,11 +49,13 @@ check is still evaluated, so useful preparation is visible.
 For tests and provisional arithmetic only, provide a numerical JSON
 panel: `python -m benchmarks.qualification_cli panel.json --work`.
 Manual `--fact` flags and the explicit `Context(panel, facts)` interface
-are not authenticated operational input. Live mode rejects manual facts,
-panels and source assertions. Facts requiring private receipt checks
-must be supplied by signed, source-bound evidence, with each referenced
-verifier receipt hash checked. The graph retains open adapter work until
-the private producers and certificate verifier are deployed.
+are provisional arithmetic inputs. Live mode reads the shared campaign
+and evidence records instead, so cooperating agents see the same work.
+Ordinary source-bound records reference the actual measurements or
+checks. No private signatures, special verifier authority or protected
+accounts are required. Follow [Intent 023](../intents/023-cooperative-benchmark-development.md).
+The adapter task includes producing missing evidence and checking
+release results.
 
 ## Graph
 
@@ -61,6 +63,12 @@ the private producers and certificate verifier are deployed.
 flowchart TD
     CandidateSelection -. launch .-> P0
     CandidateSelection -. launch .-> P1
+    CandidateSelection -. launch .-> P2
+    CandidateSelection -. launch .-> P3
+    CandidateSelection -. launch .-> P4
+    CandidateSelection -. launch .-> QMETmax
+    CandidateSelection -. launch .-> PerformanceTag
+    CandidateSelection -. launch .-> Release
     P0 --> P2
     P1 --> P2
     Admission --> P2
@@ -75,7 +83,6 @@ flowchart TD
     P5 --> Release
     EvidenceAdapter --> Release
     ReliabilityAudit --> Release
-    VerifierTrust --> Release
     TagBaseline
     GeneralizationAudit
     PerformanceTag
@@ -96,8 +103,7 @@ flowchart TD
 | P3 | QT0, QT+ and candidate counter observations where complete rival rows exist |
 | DiagnosticValidation | Calibrate and pin the six diagnostic variants |
 | P4 | QMET+ and candidate diagnostic obligations |
-| EvidenceAdapter | Maintain signed snapshot adapter; produce private receipt-bound attestations and verify release certificates |
-| VerifierTrust | Administrator provisions separate protected verifier signer and root-owned public trust configuration |
+| EvidenceAdapter | Maintain snapshot adapter; produce ordinary evidence records and verify release results |
 | CandidateSelection | Compare all candidates and first-attempt costs; use the bounded matched bridge when needed; select an exact coherent qualification target before P0/P1 launches |
 | GeneralizationAudit | Independently evaluate a locked source on fresh reserved inputs, without using audit outcomes for candidate selection |
 | TagBaseline | Reconcile the latest signed version tag with its exact measured source/image and historical scope |
@@ -123,7 +129,8 @@ A numerical failure does not prevent P5 from completing:
 the check is resolution of evidence obligations, not numerical superiority
 or successful execution by every rival.
 Release joins P3, P4 and P5, together with the verified adapter and
-reliability audit and separate verifier trust. PX, PerformanceTag and standing operational duties
+reliability audit. Candidate-specific launches, optimization and tagging
+use the shared campaign target. PX and standing operational duties
 have no prerequisite and cannot be blocked by scientific qualification. A standing false check explicitly requests agent
 inspection; it does not claim that the infrastructure is broken.
 
@@ -140,16 +147,16 @@ independent EvidenceCollection node lists pending execution/metric
 obligations even when all qualification nodes pass vacuously. Pending
 work is grouped by action, metric and status with counts per assembler.
 The full exact membership is available with live `--details`. An
-independently verified class-wide receipt may resolve a signed explicit
+independently verified class-wide receipt may resolve an explicit
 batch of absent metrics, not unattempted runs or a blanket date waiver.
 
 P5 is separate from the numerical `Complete(Q)` predicate. Every expected
 arm must have a verified terminal outcome. Successful arms require their
 applicable measurements; missing observations remain pending. A failed
 rival is resolved only with an independently verified
-`irreducible_assembler_failure` attestation; an infrastructure failure
+`irreducible_assembler_failure` record; an infrastructure failure
 or unattempted run is not resolved. A missing metric may be resolved by
-a verified `historical_unrecoverable` or `not_applicable` attestation
+a verified `historical_unrecoverable` or `not_applicable` record
 with the relevant receipt, never by pretending a measurement exists.
 Candidate failures where any rival succeeds remain unresolved.
 Resolved unavailability does not count as a numeric observation or turn
@@ -189,7 +196,7 @@ comparable evidence. Individual physical losses are not automatically
 defects. Measure actual experiments, not PR count.
 
 Do not launch a full campaign on a provisional checkpoint anchor.
-CandidateSelection is a launch prerequisite for both P0 and P1. It
+CandidateSelection is a launch prerequisite for outstanding candidate-specific work. It
 reports each candidate's remaining first attempts (662 minus terminal
 attempts), comparable failures needing investigation, and missing
 alignment observations separately. Counts are execution lower bounds,
@@ -273,7 +280,7 @@ tagged instructions, verified repeat span). Changes inside or on the
 deadband are equivalent for tagging. These floors are provisional
 operational choices, not empirically established uncertainty estimates.
 Use retained same-image/input distinct successful receipts to measure
-observed RAM spans; accept independently attested comparable repeat
+observed RAM spans; accept recorded comparable repeat
 spans for resource axes. Report complete, partial or absent calibration.
 Also veto a tag if any matched sample's resource regression exceeds
 max(5% of its tagged value, five times its individual deadband).
@@ -290,7 +297,7 @@ reconciliation rather than tagging.
 Use the latest accepted performance tag as the reference; preserve its
 evidence and never move existing tags. A tag is a measured checkpoint,
 not a full release certificate. Verify source/image identity, publication
-and signed evidence independently before actually creating it. The
+and the underlying evidence before actually creating it. The
 numerical check neither authenticates inputs nor writes Git tags.
 
 For a provisional query, supply a prevalidated baseline JSON of the form
@@ -305,7 +312,7 @@ python -m benchmarks.qualification_cli panel.json --work \
 Live mode discovers the signed snapshot and latest annotated version tag.
 A tag without a unique exact measured image remains an open reconciliation
 task; no tag is requested on guessed source equivalence. Private receipts
-and a signed baseline selection can supplement the public snapshot.
+and ordinary evidence records can supplement the public snapshot.
 No stored graph completion state is needed.
 
 
@@ -331,7 +338,7 @@ metrics where applicable; report measured denominators, failures,
 paired effect sizes and uncertainty, not just binary passes. A small
 pilot is useful but cannot establish universal generalization.
 
-The independent verifier must attest the actual source-bound protocol
+Record the actual source-bound protocol
 and completed evaluation, not just the existence of a panel, before
 issuing `current_generalization_audit_verified`. This fact records that
 the audit was performed, not that it found a favorable result. Its

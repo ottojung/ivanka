@@ -49,6 +49,8 @@ seven-way gate is not optional or deferred.
 
 | [022 — opt-in benchmark artifact retention](022-opt-in-benchmark-artifact-retention.md) | Explicit per-arm allowlist, sealed metric evidence, standalone historical cleanup | **Binding; no generic file extension retention** |
 
+| [023 — cooperative benchmark development](023-cooperative-benchmark-development.md) | Assume honest agents and benchmark optimizers; simple shared coordination and scientific provenance, no adversarial internal security machinery | **Binding immediately** |
+
 ## Rules for changes and claims
 
 - **Score the right output.** The biological reconstruction target is

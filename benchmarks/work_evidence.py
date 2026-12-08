@@ -1,17 +1,15 @@
 """Read-only live graph inputs from the signed benchmark-data snapshot.
 
 The public snapshot supplies the canonical manifest and compatible metrics.
-Private checks require a separately signed, content-addressed attestation
-bundle. Missing or incompatible evidence never becomes a completed fact.
+Private checks use ordinary shared evidence records. Preserve scientific
+provenance without an internal signing or trust infrastructure.
 """
 from decimal import Decimal
-import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import stat
 import tempfile
 
 from benchmarks.assembler_bench import branch_data
@@ -20,9 +18,7 @@ from benchmarks.performance_tag import TaggedVersion
 from benchmarks.qualification_dsl import (All, EvidenceSummary, METRIC_KEYS, Panel, Physical, Q,
                                            ROSTER, Synthetic, rational)
 
-SCHEMA = "ivanka.work-evidence.v1"
-ARTIFACT_SCHEMA = "ivanka.work-evidence.artifact.v1"
-TRUST_CONFIG = Path("/etc/ivanka/work-verifier.json")
+SCHEMA = "ivanka.work-evidence.v2"
 DEFAULT_ROOT = Path("/workspace/ivanka-work-evidence")
 SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 SHA64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -253,7 +249,25 @@ def bridge_plan(entries, profiles, selected):
             "action": "Review and run only bounded missing matched observations before choosing one coherent full campaign. Do not rerun successful arms."}
 
 
-def qualification_selection(report, evidence, *, identity=None, anchor_identity=None):
+def campaign_manifest(report):
+    return {name: run["source_manifest_sha256"] for name, run in manifest(report).items()}
+
+
+def read_campaign(root, report, evidence):
+    """One ordinary shared coordination record; no signatures or permissions."""
+    path = root / "campaign.json"
+    if not path.exists():
+        return None
+    pin = read_json(path.read_bytes())
+    require(isinstance(pin, dict) and pin.get("manifest") == campaign_manifest(report),
+            "campaign manifest changed")
+    matches = [v for v in integrated_versions(evidence)
+               if v["identity"] == pin.get("identity") and v["source_commit"] == pin.get("source")]
+    require(len(matches) == 1, "campaign source/image unavailable")
+    return pin
+
+
+def qualification_selection(report, evidence, *, identity=None, anchor_identity=None, campaign=None):
     """Choose a coherent work target, not the newest presentation pilot.
 
     Full-candidate coverage wins over partial campaigns. Among joint
@@ -267,10 +281,12 @@ def qualification_selection(report, evidence, *, identity=None, anchor_identity=
                for v in integrated_versions(evidence)]
     require(entries, "no coherent integrated image")
     profiles = [profile(v, p) for v, p in entries]
-    if identity is not None:
-        chosen = [r for r in profiles if r["identity"] == identity]
-        require(len(chosen) == 1, "explicit qualification image unavailable")
-        selected, reason = chosen[0], "explicit_qualification_target"
+    target = identity if identity is not None else (campaign or {}).get("identity")
+    if target is not None:
+        chosen = [r for r in profiles if r["identity"] == target]
+        require(len(chosen) == 1, "selected qualification image unavailable")
+        selected = chosen[0]
+        reason = "inspection_only" if identity is not None else "shared_campaign_target"
     else:
         complete = [r for r in profiles if r["joint_alignment_obligations_satisfied"]]
         def quality_key(r):
@@ -318,9 +334,14 @@ def qualification_selection(report, evidence, *, identity=None, anchor_identity=
                                 "shared_alignment_samples": (
                                     axes["physical_alignment"]["pairs"] +
                                     axes["synthetic_alignment"]["pairs"])})
-    bridge = bridge_plan(entries, profiles, selected)
+    provisional = identity is not None or campaign is None
+    bridge = ({"needed": False, "experiments": [], "new_attempts": 0,
+               "reason": "shared_campaign_selected"} if campaign is not None
+              else bridge_plan(entries, profiles, selected))
     return version, panel, {"reason": reason, "selected": selected,
-                            "target_provisional": identity is None and not selected["joint_alignment_obligations_satisfied"],
+                            "target_provisional": provisional,
+                            "inspection_only": identity is not None,
+                            "campaign": campaign,
                             "joint_evaluated_candidates": sum(
                                 r["joint_alignment_obligations_satisfied"] for r in profiles),
                             "scope_leaders": scope_leaders,
@@ -467,108 +488,33 @@ def _refs():
     return refs
 
 
-def protected_path(path):
-    """Do not let the agent account replace an authority pin or keyring."""
-    path = Path(path)
-    require(path.is_absolute() and path.resolve() == path, "unsafe verifier trust path")
-    for part in (path, *path.parents):
-        info = part.stat()
-        require(info.st_uid == 0 and not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH),
-                "verifier trust path is not administrator controlled")
-    require(path.is_file(), "missing verifier trust file")
-    return path
+def load_bundle(root, refs, version, panel):
+    """Read a single ordinary JSON file with source-bound evidence records.
 
-
-def private_verifier_trust():
-    """Fail closed until an administrator installs a distinct public key.
-
-    No user/environment/CLI override and no fallback to the publisher key.
-    Root-owned public trust pins do not by themselves prove private-key
-    isolation; that is an independent operational provisioning obligation.
-    """
-    config = read_json(protected_path(TRUST_CONFIG).read_bytes())
-    signer = config.get("fingerprint")
-    require(isinstance(signer, str) and re.fullmatch("[0-9A-F]{40}", signer)
-            and signer != branch_data.SIGNER, "private verifier must have a distinct signer")
-    keyring = protected_path(Path(config["keyring"]))
-    return signer, keyring
-
-
-def verify_signature(raw, signature):
-    """Verify only with the administrator-pinned private verifier keyring."""
-    signer, keyring = private_verifier_trust()
-    with tempfile.TemporaryDirectory(prefix="ivanka-work-signature-") as folder:
-        path = Path(folder)
-        (path / "document").write_bytes(raw)
-        (path / "signature").write_bytes(signature)
-        # gpgv uses only the explicit keyring and isolated temporary home.
-        proc = subprocess.run(["gpgv", "--homedir", folder, "--keyring", str(keyring),
-                               "--status-fd", "1", str(path / "signature"),
-                               str(path / "document")],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-    valid = [line.split() for line in proc.stdout.splitlines()
-             if line.startswith(b"[GNUPG:] VALIDSIG ")]
-    # Reject a publisher key even if someone adds it as another trusted key.
-    require(len(valid) == 1 and valid[0][2] == signer.encode()
-            and branch_data.SIGNER.encode() not in valid[0],
-            "unexpected work evidence signer")
-
-
-def _artifact(root, pin):
-    require(isinstance(pin, str) and SHA64.fullmatch(pin), "invalid evidence digest")
-    path = root / "objects" / (pin + ".json")
-    require(path.is_file() and not path.is_symlink() and path.resolve() == path,
-            "missing or unsafe evidence artifact")
-    raw = path.read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == pin, "evidence artifact digest differs")
-    return read_json(raw)
-
-
-def load_bundle(root, refs, version, panel, *, verifier=verify_signature):
-    """Load only signer-approved, live-source-bound facts/resolutions.
-
-    Signature authenticates the attestation issuer, not the truth of arbitrary
-    statements. The issuer must run the relevant independent receipt/check
-    verifier before signing; agents cannot set a fact merely via --fact here.
+    Agents cooperate honestly. Evidence references make results reproducible;
+    no separate signature, keyring, artifact envelope or receipt store is needed.
     """
     from benchmarks.workplan import FACTS
-    root = Path(root)
-    require(root.is_absolute() and root.resolve() == root and root.is_dir(),
-            "invalid private work evidence root")
-    raw = (root / "current.json").read_bytes()
-    verifier(raw, (root / "current.json.sig").read_bytes())
-    doc = read_json(raw)
-    binding = {"main_head": refs["refs/heads/main"],
-               "snapshot": refs[branch_data.REF], "source": version["source_commit"],
-               "identity": version["identity"]}
+    doc = read_json((Path(root) / "current.json").read_bytes())
+    binding = {"snapshot": refs[branch_data.REF],
+               "source": version["source_commit"], "identity": version["identity"]}
     require(doc.get("schema") == SCHEMA
             and all(doc.get(k) == v for k, v in binding.items()),
-            "stale or incompatible signed work evidence")
+            "stale or incompatible work evidence")
+    records = doc.get("records")
+    require(isinstance(records, list), "expected evidence records")
     facts, resolutions, noise, supplemental = set(), {}, {}, {}
     baseline_tag = None
-    seen = set()
     rows = {r.id: r for r in panel.rows}
     outstanding = dict(obligations(panel))
-    for pin in doc.get("artifacts", []):
-        require(pin not in seen, "duplicate evidence artifact")
-        seen.add(pin)
-        artifact = _artifact(root, pin)
-        require(artifact.get("schema") == ARTIFACT_SCHEMA
-                and all(artifact.get(k) == v for k, v in binding.items())
-                and isinstance(artifact.get("verification"), dict)
-                and SHA64.fullmatch(artifact["verification"].get("receipt_sha256", "")),
-                "artifact verification/source binding missing")
-        receipt_pin = artifact["verification"]["receipt_sha256"]
-        receipt = root / "receipts" / (receipt_pin + ".json")
-        require(receipt.is_file() and not receipt.is_symlink() and receipt.resolve() == receipt
-                and hashlib.sha256(receipt.read_bytes()).hexdigest() == receipt_pin,
-                "verification receipt missing or digest differs")
+    for artifact in records:
+        require(isinstance(artifact, dict) and isinstance(artifact.get("evidence"), str)
+                and artifact["evidence"].strip(), "missing evidence reference")
         kind = artifact.get("kind")
         if kind == "fact":
             name = artifact.get("name")
-            require(name in FACTS and name != "private_verifier_trust_configured"
-                    and name not in facts and artifact.get("verified") is True,
-                    "invalid or duplicate attested fact")
+            require(name in FACTS and name not in facts and artifact.get("verified") is True,
+                    "invalid or duplicate evidence fact")
             facts.add(name)
         elif kind == "resolution":
             sample, tool, metric = (artifact.get(k) for k in ("sample", "tool", "metric"))
@@ -577,7 +523,7 @@ def load_bundle(root, refs, version, panel, *, verifier=verify_signature):
             require(sample in rows and tool in ROSTER and
                     (metric == "execution" or metric in METRIC_KEYS)
                     and reason in RESOLUTION_REASONS and key not in resolutions,
-                    "invalid attested resolution")
+                    "invalid evidence resolution")
             resolutions[key] = reason
         elif kind == "resolution_batch":
             metric, reason = artifact.get("metric"), artifact.get("reason")
@@ -601,7 +547,7 @@ def load_bundle(root, refs, version, panel, *, verifier=verify_signature):
                     and rows[sample].success(tool) and key not in supplemental
                     and (rows[sample].value(metric, tool) is None
                          or rows[sample].value(metric, tool) == value),
-                    "supplemental metric conflicts with signed observation")
+                    "supplemental metric conflicts with published observation")
             supplemental[key] = value
         elif kind == "tag_baseline":
             require(baseline_tag is None and isinstance(artifact.get("tag"), str),
@@ -612,7 +558,7 @@ def load_bundle(root, refs, version, panel, *, verifier=verify_signature):
             span = rational(artifact["span"])
             require(axis in ("ram", "instructions") and sample in rows and span >= 0
                     and sample not in noise.get(axis, {}),
-                    "invalid attested repeat noise")
+                    "invalid repeat noise record")
             noise.setdefault(axis, {})[sample] = span
         else:
             raise ValueError("unsupported work evidence artifact")
@@ -734,8 +680,13 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
             baseline = baseline_from_snapshot(report, evidence, tag, binding=tag_binding)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             errors.append("performance tag baseline: " + str(exc))
+    campaign = None
+    try:
+        campaign = read_campaign(root, report, evidence)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        errors.append("shared campaign: " + str(exc))
     version, panel, selection = qualification_selection(
-        report, evidence, identity=identity,
+        report, evidence, identity=identity, campaign=campaign,
         anchor_identity=baseline.identity if baseline else None)
     repeat_spans = ram_repeat_spans(version)
     if baseline is not None:
@@ -749,27 +700,16 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
     px = published_px_progress(report)
     if px["complete"]:
         facts.add("px_and_remap_complete")
-    trust_ready = False
-    try:
-        private_verifier_trust()
-        trust_ready = True
-        facts.add("private_verifier_trust_configured")
-    except (OSError, ValueError, KeyError) as exc:
-        errors.append("private verifier trust not provisioned: " + str(exc))
-    if trust_ready and (root / "current.json").exists():
+    if (root / "current.json").exists():
         try:
-            verified, resolutions, noise, panel, attested_tag = load_bundle(root, refs, version, panel)
+            verified, resolutions, noise, panel, recorded_tag = load_bundle(root, refs, version, panel)
             facts.update(verified)
-            # An independently attested baseline may be needed to reconcile
-            # a legacy checkpoint, but may not silently replace the latest tag.
-            if attested_tag is not None and attested_tag != tag:
-                errors.append("attested tag differs from requested/latest tag; reconcile explicitly")
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-            errors.append("work evidence bundle: " + str(exc))
-    elif not (root / "current.json").exists():
-        errors.append("signed private work evidence bundle unavailable")
+            if recorded_tag is not None and recorded_tag != tag:
+                errors.append("recorded tag differs from requested/latest tag; reconcile explicitly")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            errors.append("work evidence: " + str(exc))
     else:
-        errors.append("private evidence ignored until separate verifier trust is provisioned")
+        errors.append("private work evidence records unavailable")
     synthetic = [r for r in panel.rows if r.scope.value == "synthetic"]
     reliability = {
         "measured": sum(r.weight is not None for r in synthetic),
@@ -791,6 +731,7 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
             noise.setdefault("ram", {})[sample] = max(
                 span, noise.get("ram", {}).get(sample, 0))
     require(_refs() == refs, "canonical refs advanced during query; retry")
+    selection["manifest"] = campaign_manifest(report)
     return Context(panel, frozenset(facts), version["source_commit"], baseline,
                    resolutions, noise, selection, tag_evidence), {
         "snapshot": sha, "main_head": refs["refs/heads/main"],

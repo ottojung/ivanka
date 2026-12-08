@@ -1,5 +1,4 @@
-"""Signed work input boundaries: no fact from an unauthenticated flag."""
-import hashlib
+"""Shared work records and scientific provenance."""
 import json
 from pathlib import Path
 import tempfile
@@ -10,9 +9,9 @@ from benchmarks.assembler_bench import branch_data
 from benchmarks.test_workplan import good_panel, good_arms
 from benchmarks.test_qualification_dsl import panel, row
 from benchmarks.work_evidence import (
-    ARTIFACT_SCHEMA, SCHEMA, latest_tag, load_bundle, manifest,
+    SCHEMA, latest_tag, load_bundle, manifest, read_campaign,
     panel_from_snapshot, ram_repeat_spans, integrated_versions, qualification_selection,
-    private_verifier_trust, verify_signature, baseline_from_snapshot,
+    baseline_from_snapshot,
 )
 
 MAIN, SNAPSHOT, SOURCE, IMAGE = "1" * 40, "2" * 40, "3" * 40, "4" * 64
@@ -20,36 +19,16 @@ REFS = {"refs/heads/main": MAIN, branch_data.REF: SNAPSHOT}
 VERSION = {"tool": "ivanka", "kind": "image", "identity": IMAGE,
            "container_image_id": IMAGE, "source_commit": SOURCE,
            "preferred": True, "source_epoch": 1}
-BINDING = dict(main_head=MAIN, snapshot=SNAPSHOT, source=SOURCE, identity=IMAGE)
-
-
-def write_object(folder, value):
-    raw = json.dumps(value, sort_keys=True).encode()
-    pin = hashlib.sha256(raw).hexdigest()
-    (folder / (pin + ".json")).write_bytes(raw)
-    return pin
+BINDING = dict(snapshot=SNAPSHOT, source=SOURCE, identity=IMAGE)
 
 
 class WorkEvidence(unittest.TestCase):
     def make_bundle(self, root, artifacts):
-        (root / "objects").mkdir()
-        (root / "receipts").mkdir()
-        receipt = write_object(root / "receipts", {"actual_verifier_output": "fixture"})
-        pins = [write_object(root / "objects", {
-            "schema": ARTIFACT_SCHEMA, **BINDING,
-            "verification": {"receipt_sha256": receipt}, **a})
-                for a in artifacts]
-        doc = {"schema": SCHEMA, **BINDING, "artifacts": pins}
-        raw = json.dumps(doc).encode()
-        (root / "current.json").write_bytes(raw)
-        (root / "current.json.sig").write_bytes(b"fixture signature")
-        return pins, receipt
+        doc = {"schema": SCHEMA, **BINDING, "records": [
+            {"evidence": "fixture receipt", **a} for a in artifacts]}
+        (root / "current.json").write_text(json.dumps(doc))
 
-    def verifier(self, raw, signature):
-        self.assertTrue(raw)
-        self.assertEqual(signature, b"fixture signature")
-
-    def test_attested_fact_and_resolution_binding(self):
+    def test_plain_fact_and_resolution_binding(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             self.make_bundle(root, [
@@ -60,7 +39,7 @@ class WorkEvidence(unittest.TestCase):
                 {"kind": "tag_baseline", "tag": "v0.1.0-alpha.8"},
             ])
             facts, resolved, noise, panel, tag = load_bundle(
-                root, REFS, VERSION, good_panel(), verifier=self.verifier)
+                root, REFS, VERSION, good_panel())
             self.assertEqual(facts, {"synthetic_admitted"})
             self.assertEqual(resolved["p", "iva", "retired_instructions"],
                              "historical_unrecoverable")
@@ -69,31 +48,21 @@ class WorkEvidence(unittest.TestCase):
             self.assertEqual(tag, "v0.1.0-alpha.8")
             with self.assertRaisesRegex(ValueError, "stale"):
                 load_bundle(root, {**REFS, branch_data.REF: "9" * 40},
-                            VERSION, good_panel(), verifier=self.verifier)
+                            VERSION, good_panel())
 
-    def test_tampered_artifact_and_receipt_fail_closed(self):
-        for target in ("objects", "receipts"):
-            with self.subTest(target=target), tempfile.TemporaryDirectory() as folder:
-                root = Path(folder)
-                pins, receipt = self.make_bundle(root, [
-                    {"kind": "fact", "name": "synthetic_admitted", "verified": True}])
-                pin = pins[0] if target == "objects" else receipt
-                (root / target / (pin + ".json")).write_text("{}")
-                with self.assertRaisesRegex(ValueError, "digest differs"):
-                    load_bundle(root, REFS, VERSION, good_panel(), verifier=self.verifier)
-
-    def test_signature_failure_and_conflicting_metric_rejected(self):
+    def test_missing_provenance_and_conflicting_metric_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             self.make_bundle(root, [
+                {"kind": "fact", "name": "synthetic_admitted", "verified": True,
+                 "evidence": ""}])
+            with self.assertRaisesRegex(ValueError, "missing evidence reference"):
+                load_bundle(root, REFS, VERSION, good_panel())
+            self.make_bundle(root, [
                 {"kind": "metric", "sample": "p", "tool": "ivanka",
                  "metric": "covered_alignment", "value": 99999}])
-            def reject(*_):
-                raise ValueError("invalid signature")
-            with self.assertRaisesRegex(ValueError, "invalid signature"):
-                load_bundle(root, REFS, VERSION, good_panel(), verifier=reject)
             with self.assertRaisesRegex(ValueError, "conflicts"):
-                load_bundle(root, REFS, VERSION, good_panel(), verifier=self.verifier)
+                load_bundle(root, REFS, VERSION, good_panel())
 
     def test_batch_resolution_only_exact_current_missing_metrics(self):
         p_arms, s_arms = good_arms(), good_arms()
@@ -107,29 +76,27 @@ class WorkEvidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             self.make_bundle(root, [artifact])
-            _, resolved, _, _, _ = load_bundle(root, REFS, VERSION, p,
-                                                verifier=self.verifier)
+            _, resolved, _, _, _ = load_bundle(root, REFS, VERSION, p)
             self.assertEqual(len(resolved), 2)
             with self.assertRaisesRegex(ValueError, "not an unresolved missing metric"):
-                load_bundle(root, REFS, VERSION, good_panel(), verifier=self.verifier)
+                load_bundle(root, REFS, VERSION, good_panel())
 
-    def test_publisher_key_cannot_be_private_verifier(self):
+    def test_shared_campaign_is_plain_json_and_bound_to_cohort(self):
         with tempfile.TemporaryDirectory() as folder:
-            config = Path(folder) / "trust.json"
-            config.write_text(json.dumps({"fingerprint": branch_data.SIGNER,
-                                          "keyring": "/etc/ivanka/work-verifier.gpg"}))
-            with patch("benchmarks.work_evidence.protected_path", return_value=config):
-                with self.assertRaisesRegex(ValueError, "distinct signer"):
-                    private_verifier_trust()
-        with patch("benchmarks.work_evidence.private_verifier_trust",
-                   return_value=("A" * 40, Path("/etc/ivanka/work-verifier.gpg"))):
-            from types import SimpleNamespace
-            status = b"[GNUPG:] VALIDSIG " + branch_data.SIGNER.encode() + b" other fields"
-            with patch("benchmarks.work_evidence.subprocess.run",
-                       return_value=SimpleNamespace(stdout=status)) as run:
-                with self.assertRaisesRegex(ValueError, "unexpected work evidence signer"):
-                    verify_signature(b"document", b"signature")
-                self.assertEqual(run.call_args.args[0][0], "gpgv")
+            root = Path(folder)
+            evidence = {"image_versions": [VERSION]}
+            self.assertIsNone(read_campaign(root, {}, evidence))
+            pin = {"source": SOURCE, "identity": IMAGE,
+                   "manifest": {"real": "a" * 64, "synthetic": "b" * 64}}
+            (root / "campaign.json").write_text(json.dumps(pin))
+            with patch("benchmarks.work_evidence.campaign_manifest",
+                       return_value=pin["manifest"]):
+                self.assertEqual(read_campaign(root, {}, evidence), pin)
+                with self.assertRaisesRegex(ValueError, "source/image unavailable"):
+                    read_campaign(root, {}, {"image_versions": []})
+            with patch("benchmarks.work_evidence.campaign_manifest", return_value={}):
+                with self.assertRaisesRegex(ValueError, "manifest changed"):
+                    read_campaign(root, {}, evidence)
 
     def test_tag_binding_uses_exact_measured_image_not_tag_commit(self):
         evidence = {"image_versions": [VERSION]}
@@ -165,7 +132,17 @@ class WorkEvidence(unittest.TestCase):
             self.assertEqual(report["scope_leaders"]["physical"]["qualified"], [IMAGE])
             selected, _, report = qualification_selection({}, evidence, identity=other["identity"])
             self.assertEqual(selected, other)
+            self.assertTrue(report["target_provisional"])
+            self.assertTrue(report["inspection_only"])
+            campaign = {"source": other["source_commit"], "identity": other["identity"]}
+            selected, _, report = qualification_selection({}, evidence, campaign=campaign)
+            self.assertEqual(selected, other)
             self.assertFalse(report["target_provisional"])
+            self.assertFalse(report["bridge_plan"]["needed"])
+            selected, _, report = qualification_selection({}, evidence, campaign=campaign,
+                                                           identity=IMAGE)
+            self.assertEqual(selected, VERSION)
+            self.assertTrue(report["target_provisional"])
         with patch("benchmarks.work_evidence.panel_from_snapshot",
                    side_effect=lambda r, e, v: anchor if v["identity"] == IMAGE else good_panel()):
             selected, _, report = qualification_selection({}, evidence, anchor_identity=IMAGE)

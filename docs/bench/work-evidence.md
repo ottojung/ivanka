@@ -1,15 +1,16 @@
-# Authenticated live work-graph inputs
+# Live work-graph inputs
 
 The private live query uses the existing benchmark-data publisher's pinned
 signer, exact Git ref and snapshot digest checks. It reads the current
 published canonical manifest and one explicitly selected integrated image,
 never per-case maxima from different Ivanka versions or overlay builds.
-Display preference is not a qualification choice. The default selects
-a jointly evaluated coherent image by measured qualification progress,
+Display preference is not a qualification choice. Without a shared
+campaign, the default recommends a jointly evaluated coherent image by measured qualification progress,
 preferring the verified incumbent on ties and otherwise using stable
 older-source order. If no such image exists, it anchors to the verified
 performance checkpoint or established physical evidence and marks the
-target provisional. No samples are combined across candidate images.
+target provisional. All unselected recommendations are provisional.
+No samples are combined across candidate images.
 
 The query reports every integrated candidate's scoped qualifications,
 measurement coverage, additional first attempts, comparable failures and
@@ -20,9 +21,10 @@ local measured pass, but its unfinished campaign cannot launch. Candidate
 execution gaps in P5 and EvidenceCollection are explicitly deferred.
 See the [work plan](ordered-work-20261121.md) for the bridge protocol
 and independent fresh-input generalization audit. A coordinator selects
-one exact integrated image for the campaign with the explicit
---candidate-identity option. The query does not allocate workers or
-change main, the publisher, or the measured source.
+one exact integrated image in the ordinary shared campaign.json file.
+The --candidate-identity option only inspects an image and does not
+select a campaign. The query does not allocate workers or change main,
+the publisher, or the measured source.
 
 ```sh
 PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work
@@ -67,102 +69,68 @@ stays missing. Compare only measured matched axes and retain current
 candidate obligations; never require a historical full-cohort rerun
 merely to reconstruct a tag identity. A tag without matching evidence
 is explicit TagBaseline work. Do not silently fall back to an older
-tag. An explicit tag argument is for inspection; a conflicting signed
-private tag assertion is reported, not adopted. Existing tags are
+tag. An explicit tag argument is for inspection; a conflicting private
+tag record is reported, not adopted. Existing tags are
 immutable. The query never creates a tag.
 
-## Private evidence envelope
+## Shared coordination and evidence
 
-The default private evidence root is
-`/workspace/ivanka-work-evidence` (override with
-`IVANKA_WORK_EVIDENCE` or `--evidence-root`). It is separate from source,
-public data, and the graph's stateless calculation. It contains immutable
-verification artifacts, not historical "done" state:
+Follow [Intent 023](../intents/023-cooperative-benchmark-development.md).
+Assume honest cooperating agents. The shared directory defaults to
+/workspace/ivanka-work-evidence; override with IVANKA_WORK_EVIDENCE or
+--evidence-root for experiments. Use ordinary files; no signatures,
+keys, protected accounts, artifact envelope or receipt store.
 
-- `current.json`: a manifest of schema
-  `ivanka.work-evidence.v1`, fields `main_head` (40-hex),
-  `snapshot` (40-hex), `source` (40-hex),
-  `identity` (64-hex integrated image), and `artifacts` (list of SHA-256
-  digests).
-- `current.json.sig`: detached signature of the exact manifest bytes
-  under a distinct, administrator-pinned private verifier signer.
-  The public benchmark-data publisher key is rejected. A valid signature over
-  differently bound or stale evidence is not accepted.
-- `objects/<sha256>.json`: an artifact of schema
-  `ivanka.work-evidence.artifact.v1` with the same four binding fields,
-  `verification: {"receipt_sha256": "<64 hex>"}`, and one of the
-  following payloads.
-- `receipts/<sha256>.json`: the actual independently verified receipt or
-  verifier output, with bytes matching the artifact's receipt digest.
+- campaign.json selects one coherent source and image for all agents.
+  Its fields are source (commit), identity (integrated image digest)
+  and manifest (real and synthetic source manifest digests). Copy the
+  current manifest from the query's provenance.candidate_selection.manifest
+  and the agreed candidate's exact source and identity from its profile.
+  Agree on the change through normal coordination; replace the JSON
+  file atomically. No special authorization mechanism is required.
+  The selection remains valid when benchmark-data advances on the same
+  source/image and expected cohorts. Missing or incompatible campaign
+  records leave the recommendation provisional, without launching its
+  full campaign. Inspection flags do not change the shared record.
+- current.json is a single ordinary JSON document with schema
+  ivanka.work-evidence.v2, snapshot, source, identity, and records (list).
+  Each record has a kind and an evidence string locating the actual
+  measurement, receipt, or reproducible check. Bind to the snapshot
+  being evaluated to avoid accidentally mixing incompatible evidence.
 
-| kind | Payload |
+Example evidence record (illustrative only):
+
+```json
+{"kind":"fact","name":"synthetic_admitted","verified":true,"evidence":"path/to/admission-readback.json"}
+```
+
+| kind | Payload (in addition to evidence reference) |
 | --- | --- |
-| fact | name from the graph's FACTS, verified=true |
+| fact | name from FACTS, verified=true |
 | resolution | sample, tool, metric (or execution), reason |
-| resolution_batch | metric, reason, members: exact list of {sample, tool} missing-metric obligations |
-| metric | sample, tool, metric, exact value; only supplements an absent value or independently confirms an equal one |
-| repeat_noise | axis (ram/instructions), sample, nonnegative verified span |
+| resolution_batch | metric, reason, members: list of {sample, tool} missing-metric obligations |
+| metric | sample, tool, metric, exact value; supplement missing value or confirm equal one |
+| repeat_noise | axis (ram/instructions), sample, nonnegative measured span |
 | tag_baseline | tag (exact annotated performance checkpoint) |
 
-Resolution reasons are `irreducible_assembler_failure` for an actual
-failed execution, or `historical_unrecoverable` / `not_applicable`
-for an unavailable metric. An unattempted execution cannot be waived.
-A failed candidate against a successful rival cannot be waived.
+Resolution reasons are irreducible_assembler_failure for a genuine
+failed execution, or historical_unrecoverable / not_applicable for an
+unavailable metric. An unattempted execution cannot be resolved as a
+failure. A failed candidate against a successful rival remains work.
 
-A batch shares one independently checked verifier receipt across an exact
-enumerated class of absent metrics. For example, inventory all retained
-pre-counter receipts and attest the exact sample/tool members for which
-instruction counting was unavailable. Preserve the receipt and its digest.
-A date cutoff by itself is not evidence. Batch membership must match
-currently missing metric obligations in the bound snapshot; duplicate,
-measured, unknown or execution members are rejected. The verifier must
-confirm each member really has the stated reason. Batch waivers do not
-suppress successful candidate measurement obligations in P0–P4.
+A batch records the exact missing metric obligations covered by one
+actual investigation. For example, inventory retained pre-counter
+receipts and record which sample/tool members lack instruction counts.
+The reader checks compatible source/image/snapshot, metric domains,
+duplicates and conflicts with measured observations. Preserve the
+underlying evidence for reproducibility. These checks address accidental
+scientific errors; they do not attempt to defend against malicious
+agents. No need to copy or sign receipts merely to report a fact.
 
 Live output groups pending obligations by action, metric and status,
-with counts by assembler, sample counts and examples. These are proposed
-recovery actions, not guessed causes. Use `--details` to retain every
-individual pending/resolved row.
-
-The reader checks the signature, current ref/source/image binding,
-artifact and receipt digests, supported names, duplicate records, and
-metric domain/conflicts. All artifacts in a bundle are validated before
-any of its facts are accepted. Trust in the semantic attestation is
-trust in the pinned verifier/signer: a hash alone does not prove the
-underlying claim. **Do not sign an agent's assertion or an unchecked
-report.** The producer must run the existing independent admission,
-source/receipt, calibration or certificate verifier appropriate to the
-record; record actual evidence and preserve its bytes.
-
-## Separate private trust authority
-
-The live reader requires the administrator-owned
-`/etc/ivanka/work-verifier.json` containing the distinct uppercase
-40-hex `fingerprint` and an absolute `keyring` path. The public keyring
-and configuration, including their ancestor directories, must be
-root-owned, nonsymlinked and not group/world-writable. The reader uses
-gpgv with an isolated home and only that keyring; there is no
-agent-supplied trust pin, default publisher-key fallback, or alternate
-CLI/environment trust override. It rejects the public publisher
-fingerprint even if it appears in the verifier keyring.
-
-Provisioning must be performed by the host administrator: generate or
-import a distinct verifier signing key in a protected account or an
-independent signing service, keep the private key and its signing
-interface inaccessible to development/publisher agents, and install
-only the public key and root-owned trust pin on the benchmark host.
-The verifier process must execute the corresponding independent check
-before signing, not expose arbitrary signing. Root-owned public pins
-do not prove private-key isolation; review the service and account
-permissions separately. Until provisioning, private artifacts are
-ignored and VerifierTrust is explicitly open. Do not provision a second
-secret key under the shared agent/publisher account.
-
-The live reader is implemented and tested. Deployment of the private
-attestation producers, coverage of missing metrics and verification of
-complete release certificates remain the EvidenceAdapter task. Missing
-or invalid private attestations stay absent and appear in the graph
-provenance/errors. The output is not itself a release certificate.
-Manual panel and fact flags exist only for provisional experiments and
-are refused in live mode. No signature key, benchmark results, or
-private attestations belong in the source repository.
+with counts by assembler and examples. Use --details for the individual
+rows. The EvidenceAdapter node remains work until the missing evidence
+producers and release-result checks are implemented. Manual panels and
+facts remain useful for provisional calculations; live mode uses shared
+records for consistency. The graph stores no completion state and does
+not itself establish a release certificate.

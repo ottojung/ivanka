@@ -492,7 +492,7 @@ os._exit(17)
             before = lease.events(root)
             collisions = []
 
-            def snapshot():
+            def snapshot(controller=controller, collisions=collisions):
                 table = proc.snapshot()
                 collisions.extend(pid for pid, item in table.items()
                                   if pid != controller["pid"]

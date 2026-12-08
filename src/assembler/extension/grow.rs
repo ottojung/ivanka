@@ -16,7 +16,15 @@ pub(crate) fn extend(
         if seq.len() > MAX_CONTIG_LENGTH {
             break;
         }
-        let proposal = probe::scan(&seq, reads, right_stalled, left_stalled, min_cov, min_ratio);
+        let proposal = probe::scan(
+            &seq,
+            reads,
+            right_stalled,
+            left_stalled,
+            min_cov,
+            min_ratio,
+            &supporting_reads,
+        );
         let (right_reads, _) = proposal.right_refs();
         let (left_reads, _) = proposal.left_refs();
         // Once a contig covers every possible read, extending the opposite

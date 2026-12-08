@@ -1,5 +1,10 @@
 mod refs;
-use super::{choose_with_limit, rc, Reads, MAX_EXTENSION};
+mod selection;
+#[cfg(feature = "experimental-pair-linked-extension")]
+use super::choose_linked_extension;
+#[cfg(not(feature = "experimental-pair-linked-extension"))]
+use super::choose_with_limit;
+use super::{rc, HashSet, Reads, MAX_EXTENSION};
 
 // Read overhang observations are scoped to the exact contig ends being probed.
 type View<'a> = (Vec<&'a [u8]>, Vec<u32>);
@@ -20,19 +25,20 @@ pub(super) fn scan<'a>(
     left_stalled: bool,
     min_cov: usize,
     min_ratio: usize,
+    supporting_reads: &HashSet<u32>,
 ) -> Probe<'a> {
     let right_view = if right_stalled {
         View::default()
     } else {
         reads.overhang_view(&reads.cached_overhangs(seq))
     };
-    let right = choose_with_limit(&right_view.0, min_cov, min_ratio, MAX_EXTENSION);
+    let right = selection::choose(&right_view, supporting_reads, min_cov, min_ratio);
     let left_view = if left_stalled {
         View::default()
     } else {
         reads.overhang_view(&reads.cached_overhangs(&rc(&seq[..seq.len().min(reads.max_read_len)])))
     };
-    let left_rc = choose_with_limit(&left_view.0, min_cov, min_ratio, MAX_EXTENSION);
+    let left_rc = selection::choose(&left_view, supporting_reads, min_cov, min_ratio);
     let left = rc(&left_rc);
     Probe {
         right_view,

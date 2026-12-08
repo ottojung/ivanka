@@ -1,3 +1,9 @@
+#[cfg(any(feature = "experimental-pair-linked-extension", test))]
+mod linked;
+#[cfg(feature = "experimental-pair-linked-extension")]
+pub(crate) use linked::choose_linked_extension;
+
+#[cfg(any(not(feature = "experimental-pair-linked-extension"), test))]
 pub(crate) fn choose_extension(
     overhangs: &[impl AsRef<[u8]>],
     min_cov: usize,

@@ -322,3 +322,14 @@ Check-only preparation does not launch any arm. Coordinate first attempts
 with the current bridge or selected campaign, and register the execution
 source with the publication collector before any armed run. A retained image
 record alone does not authorize an experiment.
+
+### Historical original-run RAM noncapture
+
+A reviewed audit of successful original-rival physical arms can resolve the
+evidence collection obligation as historical noncapture, without assigning a
+peak RAM value. Rebinding checks the exact terminal receipt digest, image,
+covered score, absent resource record and full missing roster against the
+signed current snapshot. This is not a RAM qualification pass; no alternate
+container's peak is substituted. If a missing arm later gains a comparable
+measurement, reconcile the old noncapture batch against the new snapshot
+rather than silently keeping it.

@@ -184,11 +184,18 @@ def global_preflight_refusal(log):
     return None
 
 
+WATCHDOG_PREFLIGHT_REASONS = frozenset((
+    "watchdog_failed", "watchdog_unavailable", "watchdog_unbound",
+))
+
+
 def preflight_hint(log):
     """Label an already-refused per-case preflight with its actionable cause.
 
-    Purely diagnostic: the row stays ``preflight_refused`` (never global),
-    so admission semantics are unchanged. Two causes were observed on
+    The row stays ``preflight_refused`` (never global), preserving the
+    separate exact watchdog no-dispatch proof and admission semantics.
+    Known watchdog failures additionally stop new submissions in this
+    producer; already-dispatched peers finish. Two other causes observed on
     marceline-dev for fresh P1 s011 (2026-12-06): a stale wrapper RT
     (``profile-live`` absent) surfacing as ``ModuleNotFoundError`` before
     argparse runs, and a torn watchdog journal surfacing as
@@ -198,7 +205,13 @@ def preflight_hint(log):
         stream.seek(0, 2)
         stream.seek(max(0, stream.tell() - 16384))
         tail = stream.read().decode("utf-8", "replace")
-    for line in tail.splitlines():
+    lines = tail.splitlines()
+    marker = ": error: gate failed closed: live watchdog readiness failed: "
+    if lines and marker in lines[-1]:
+        reason = lines[-1].split(marker, 1)[1]
+        if reason in WATCHDOG_PREFLIGHT_REASONS:
+            return reason
+    for line in lines:
         if "ModuleNotFoundError" in line:
             return "runner_runtime_unavailable: " + line.strip()[-300:]
     for line in reversed(tail.splitlines()):
@@ -513,7 +526,9 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                 ready[index] = row
                 if (stop_on_failure and row.get("returncode", 0) != 0
                         or row.get("status") in ("controller_storage_error", "controller_unsealed",
-                                                 "global_preflight_refused")):
+                                                 "global_preflight_refused")
+                        or (row.get("status") == "preflight_refused"
+                            and row.get("preflight_reason") in WATCHDOG_PREFLIGHT_REASONS)):
                     stopped = True
                 if row.get("status") == "pregrant_capacity_deferred":
                     stopped = True

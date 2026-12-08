@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 CIGAR = re.compile(rb"([1-9][0-9]*)([MIDNSHP=X])")
@@ -24,7 +25,7 @@ def _cigar_parts(value):
 def summarize_sam(path):
     """Metric denominator: mapped primary *alignment records*, not molecules."""
     path = Path(path)
-    from benchmarks.compressed_tables import open_scratch_binary, TableError
+    from benchmarks.compressed_tables import TableError, open_scratch_binary
     if not path.is_file() and not path.with_name(path.name + ".zst").is_file():
         return {"schema": SCHEMA, "status": "unavailable",
                 "reason": "SAM artifact not retained", "values": {}}
@@ -36,7 +37,8 @@ def summarize_sam(path):
         "soft_clip_events", "soft_clipped_bases", "left_clip_events",
         "right_clip_events", "left_clipped_bases", "right_clipped_bases",
         "soft_clip_length_max")}
-    clip_lengths = []
+    clip_lengths = Counter()
+    mapq_counts = Counter()
     digest = hashlib.sha256()
     mapq_sum = 0
     mapped_with_mapq = 0
@@ -75,6 +77,7 @@ def summarize_sam(path):
                 counts["duplicates"] += bool(flag & 0x400)
                 counts["mapq_zero"] += mapq == 0
                 counts["mapq_unknown"] += mapq == 255
+                mapq_counts[mapq] += 1
                 if mapq != 255:
                     mapped_with_mapq += 1
                     mapq_sum += mapq
@@ -91,7 +94,7 @@ def summarize_sam(path):
                 counts["soft_clipped_reads"] += 1
                 counts["soft_clip_events"] += len(clips)
                 counts["soft_clipped_bases"] += sum(clips)
-                clip_lengths.extend(clips)
+                clip_lengths.update(clips)
                 counts["soft_clip_length_max"] = max(
                     counts["soft_clip_length_max"], *clips)
                 visible = [(n, op) for n, op in parts if op != b"H"]
@@ -120,7 +123,8 @@ def summarize_sam(path):
         "mean_known_mapq": mapq_sum / mapped_with_mapq
         if mapped_with_mapq else None,
         "mean_soft_clip_event_length": (
-            sum(clip_lengths) / len(clip_lengths) if clip_lengths else None),
+            counts["soft_clipped_bases"] / counts["soft_clip_events"]
+            if clip_lengths else None),
     })
     return {"schema": SCHEMA, "status": "measured",
             "source_sha256": digest.hexdigest(),
@@ -129,7 +133,10 @@ def summarize_sam(path):
                              "mapped_primary_read_bases": read_bases,
                              "all_primary_records": total_primary,
                              "mapq_observed_primary": mapped_with_mapq},
-            "values": counts}
+            "values": counts,
+            "distributions": {
+                "soft_clip_event_length": {str(k): v for k, v in sorted(clip_lengths.items())},
+                "primary_mapped_mapq": {str(k): v for k, v in sorted(mapq_counts.items())}}}
 
 
 def public_diagnostics(folder):

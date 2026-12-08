@@ -4,19 +4,18 @@ Not the MiCall scratch SAM. No assembly reruns, qualification claims, or
 shared evidence edits. Use a single explicitly pinned native minimap2.
 """
 import argparse
-from collections import Counter
-from fractions import Fraction
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import tempfile
+from collections import Counter
+from fractions import Fraction
+from pathlib import Path
 
-from benchmarks.assembler_bench import branch_data
+from benchmarks.assembler_bench import branch_data, sam_metrics
 from benchmarks.assembler_bench import exact_likelihood_worker as worker
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive_pub
 from benchmarks.assembler_bench import read_metrics_core as core
-from benchmarks.assembler_bench import sam_metrics
 from benchmarks.qualification_dsl import RIVALS
 from benchmarks.work_evidence import manifest
 from benchmarks.work_uncovered_coverage_backfill import require
@@ -49,6 +48,7 @@ def summarize(report, pairs):
             "value": str(Fraction(1000 * numerator, denominator)) if denominator else None,
             "original_pair_count": pairs, "counts": v,
             "denominators": report["denominators"],
+            "distributions": report["distributions"],
             "sam_sha256": report["source_sha256"]}
 
 
@@ -70,12 +70,14 @@ def measure_case(run, row, sources, aligner, scratch):
     records, memo = [], {}
     common = None
     for tool in RIVALS:
+        rec = {"sample": row["alias"], "tool": tool}
         if tool in row.get("failures", []):
+            records.append({**rec, "status": "assembly_failed", "value": None})
             continue
         if (row.get("score", {}).get(tool) is None and
                 row.get("diagnostics", {}).get(tool, {}).get("covered_alignment_score") is None):
+            records.append({**rec, "status": "no_measured_assembly", "value": None})
             continue
-        rec = {"sample": row["alias"], "tool": tool}
         try:
             base = row.get(archive_pub.KEY, {}).get(tool)
             require(base is not None, "no bound prior arm")
@@ -94,9 +96,13 @@ def measure_case(run, row, sources, aligner, scratch):
                 memo[reference] = measure(aligner, paths, reference, pairs, scratch)
             require(sources.bind(job) == (paths, stages), "source changed during remap")
             rec.update(source=base["source"], uncovered_sha256=stage["source_sha256"],
-                       uncovered_provenance=stage["provenance"], **memo[reference])
+                       uncovered_provenance=stage["provenance"],
+                       calculation_group=hashlib.sha256(
+                           reference + json.dumps(base["source"]["reads"],
+                                                  sort_keys=True).encode()).hexdigest(),
+                       **memo[reference])
         except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-            rec.update(status="unavailable", reason=type(exc).__name__)
+            rec.update(status="unavailable", reason=type(exc).__name__, value=None)
         records.append(rec)
     return records
 

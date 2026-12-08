@@ -245,6 +245,11 @@ unavailable, not zero clipping. The report retains raw counts, mapped
 fraction, reference and SAM digests and source identities; SAM scratch is
 temporary and no sequence or read identity is exported. Identical reference
 content may share one calculation within a case with identical input pairs.
+Each observation names the calculation group, with explicit missingness
+for failed or unmeasured arms. Exact clip-length and MAPQ histograms are
+retained in the diagnostic report, including the longest observed clip.
+Older proposal reports lack these additional audit fields; the scalar
+metric definition is unchanged.
 
 Review the policy and compare controls before adoption into P4. In
 particular, zero clipping with low mapping coverage is not evidence of

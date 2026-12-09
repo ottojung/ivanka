@@ -87,3 +87,41 @@ fallback: new files only under `tests/experiments/`, zero `src/` changes.
   equivalence test (empty-environment invocation matches the frozen
   `a_expected.fa` fixture byte-identically).
 - No full P1/P2 campaign, no image build, no qualification claim.
+
+## Successor addendum (horseman, 2026-12-09)
+
+Base barn `5c0acdc4`; still tests/experiments only, zero `src/` changes,
+no merge/default/gate/MiCall approval. Evidence bundle:
+`/tmp/opencode/4HcfoljkjaB6FCwGMvWaE3-horseman-x0Ksvf-20261209/`
+(standalone successor prototype, binary SHA-256 recorded there).
+
+Changes on this branch: anchor dedup now consumes a locus only for a
+qualifying candidate (`mas/candidates.rs`), plus boundary/ordering unit
+cases — distinct sequences at one anchor locus and two loci with many
+copies refuse MAS3; three loci pass; a non-qualifying record ahead of
+qualifying pairs does not consume its locus. Experiments suite: 13 tests.
+
+Panel-scale rerun with the successor standalone binary on the sealed
+drivers parent contigs/reads (15 cases; truth opened only posthoc):
+original counting reproduces drivers FASTAs sequence-identically
+(PCR 5/10 extended, anchors_seen 1, supports 691–752). MAS3
+(`--dedup anchor --min-pairs 3 --min-cover 3`) adds 0 bp in all 10 PCR
+cases (anchors_seen 1 in the five extending cases) and pair-sequence
+dedup still extends them. MAS3 at min-cover 3 adds one correct base in
+3 of 5 controls (exactly 3 anchors seen); min-cover 4 keeps all 15
+byte-identical while still rejecting PCR. On the iid independent pools
+(all five seeds) MAS3 extends +8,771..+9,252 bp with 69-72 anchors
+(sealed dupfrac binary: +8,794..+9,245 bp, 43-48 anchors), so the
+gate is not reject-everything; the qualifying-only ordering changes
+kept-anchor counts and lengths by at most 26 bp.
+
+Shuffle limitation (load-bearing): with courtly seed-42 shuffled R2 on
+the PCR pool, original counting still extends all five cases and MAS3
+also extends all five (+120 bp, kept anchors 6–8). Shuffling creates
+spurious anchor loci from random partners (Python re-derivation:
+original anchor positions {205} etc. versus six to eight shuffled
+positions), so anchor-locus counting distinguishes amplification from
+independent fragments under true pairing, but does not by itself prove
+original mate pairing. Dupfrac dilution/one-molecule controls rerun
+identically (dil10 anchors_seen 1; one pair ×8 extends only under
+original counting).

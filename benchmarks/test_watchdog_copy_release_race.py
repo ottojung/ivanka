@@ -88,3 +88,42 @@ class CopyReleaseTests(unittest.TestCase):
         self.baseline.side_effect = changed
         with self.assertRaises(GuardExceeded):
             self.observe()
+
+    def test_absence_is_observing_not_release_or_readiness(self):
+        beat = {"pid": 42, "cid": None, "age_seconds": 0.1}
+        with patch.object(watchdog, "read_heartbeat", return_value=beat), \
+                patch.object(watchdog, "observe_controller", return_value={"pid": 42}), \
+                patch.object(watchdog, "verify_bound", side_effect=GuardExceeded("identity_lost")):
+            event = self.observe(lambda: {})
+        self.assertEqual(event["result"], "observing")
+        self.assertEqual(event["reason"], "copy_group_exit_pending_receipt")
+        self.assertEqual(event["action"], "none")
+        self.assertEqual(watchdog.bound_from_lease(self.root, self.ident, self.env)["state"], "bound_group")
+        self.withdraw.assert_not_called()
+        self.advertise.assert_not_called()
+
+    def test_uncertain_or_reused_group_is_not_neutral(self):
+        bound = watchdog.bound_from_lease(self.root, self.ident, self.env)
+        beat = {"pid": 42}
+        for table in ({17: {"pgid": 55, "starttime": 90, "pid_ns": 91}},
+                      {23: {"pgid": 17}}, {23: {"structural_unavailable": True}}):
+            with self.subTest(table=table), patch.object(watchdog, "observe_controller", return_value={"pid": 42}):
+                self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
+                    self.env, self.graph, beat, lambda: {}, table))
+                self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
+                    self.env, self.graph, beat, lambda table=table: table, {}))
+
+    def test_foreign_store_or_dead_controller_or_changed_lease_is_not_neutral(self):
+        bound = watchdog.bound_from_lease(self.root, self.ident, self.env)
+        beat = {"pid": 42}
+        self.baseline.return_value = {"foreign": {}}
+        self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
+            self.env, self.graph, beat, lambda: {}, {}))
+        self.baseline.return_value = {}
+        with patch.object(watchdog, "observe_controller", side_effect=GuardExceeded("identity_lost")):
+            self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
+                self.env, self.graph, beat, lambda: {}, {}))
+        self.release()
+        with patch.object(watchdog, "observe_controller", return_value={"pid": 42}):
+            self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
+                self.env, self.graph, beat, lambda: {}, {}))

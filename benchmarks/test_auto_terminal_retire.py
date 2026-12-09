@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,6 +28,23 @@ def junk(arm, name="junk.tmp"):
 
 def binding_ok(folder, store):
     return ("evidence", {"receipt": "0" * 64}, "cid", None)
+
+
+def px_receipt_file(receipts, receipt_id, tool, cohort, alias):
+    path = receipts / (receipt_id + ".json")
+    path.write_text(json.dumps({
+        "schema": "ivanka.px.case.receipt.v1", "tool_id": tool,
+        "cohort": cohort, "alias": alias, "terminal": True,
+        "outcome": "success"}))
+    return path
+
+
+def write_canonical_index(root, entries):
+    receipts = root / "receipts"
+    receipts.mkdir(parents=True, exist_ok=True)
+    (receipts / "index.json").write_text(json.dumps({
+        "schema": "ivanka.px.case.receipt-index.v1", "entries": entries}))
+    return receipts
 
 
 class AutoTerminalRetireAuditTests(unittest.TestCase):
@@ -379,6 +397,101 @@ class AutoTerminalRetireAuditTests(unittest.TestCase):
             self.assertTrue(bad_junk.exists())
             self.assertFalse(good_junk.exists())
             self.assertEqual(json.loads(manifest.read_text())["mode"], "apply")
+
+    def test_canonical_index_is_keyed_by_receipt_id_without_attempt_id(self):
+        with TemporaryDirectory() as td:
+            root = Path(td) / "store"
+            receipts = root / "receipts"
+            receipts.mkdir(parents=True)
+            receipt = px_receipt_file(receipts, "tool-physical-PX-R001",
+                                      "tool", "physical", "PX-R001")
+            (receipts / "misc.json").write_text(json.dumps(
+                {"attempt_id": "legacy-attempt"}))
+            write_canonical_index(root, {
+                "tool-physical-PX-R001":
+                    hashlib.sha256(receipt.read_bytes()).hexdigest()})
+            self.assertEqual(_receipt_index(root),
+                             {"tool-physical-PX-R001": [str(receipt)]})
+
+    def test_canonical_index_marks_unsealed_px_arm_indexed(self):
+        with TemporaryDirectory() as td:
+            root = Path(td) / "store"
+            arm = root / "outputs" / "tool-PX-R001"
+            path = junk(arm)
+            receipts = root / "receipts"
+            receipts.mkdir(parents=True)
+            receipt = px_receipt_file(receipts, "tool-physical-PX-R001",
+                                      "tool", "physical", "PX-R001")
+            write_canonical_index(root, {
+                "tool-physical-PX-R001":
+                    hashlib.sha256(receipt.read_bytes()).hexdigest()})
+            rows = audit(root, shared_root=root, binding=binding_ok)
+            row = next(x for x in rows if x["path"] == str(arm))
+            self.assertEqual(row["status"], "missing_terminal_evidence")
+            self.assertEqual(row["receipt_id"], "tool-physical-PX-R001")
+            self.assertTrue(row["canonical_receipt_indexed"])
+            self.assertTrue(path.exists())
+            summary = receipt_summary(rows, _receipt_index(root))
+            self.assertEqual(summary["indexed"], 1)
+            self.assertEqual(summary["unmatched"], [])
+
+    def test_canonical_index_missing_px_receipt_refuses_sealed_arm(self):
+        with TemporaryDirectory() as td:
+            root = Path(td) / "store"
+            arm = root / "outputs" / "tool-PX-R002"
+            path = junk(arm)
+            (arm / "conseq.csv").write_text("ok\n")
+            seal(arm, {"receipt": "a" * 64})
+            write_canonical_index(root, {"tool-physical-PX-R001": "b" * 64})
+            calls = []
+
+            def binding(folder, _store):
+                calls.append(folder)
+                return binding_ok(folder, _store)
+
+            rows = audit(root, shared_root=root, binding=binding)
+            row = next(x for x in rows if x["path"] == str(arm))
+            self.assertEqual(row["status"], "sealed_receipt_unmatched")
+            self.assertEqual(row["receipt_id"], "tool-physical-PX-R002")
+            self.assertEqual(calls, [])
+            self.assertTrue(path.exists())
+
+    def test_canonical_indexed_sealed_px_arm_reaches_binding(self):
+        with TemporaryDirectory() as td:
+            root = Path(td) / "store"
+            arm = root / "outputs" / "tool-PX-R003"
+            path = junk(arm)
+            (arm / "conseq.csv").write_text("ok\n")
+            seal(arm, {"receipt": "c" * 64})
+            receipts = root / "receipts"
+            receipts.mkdir(parents=True)
+            receipt = px_receipt_file(receipts, "tool-physical-PX-R003",
+                                      "tool", "physical", "PX-R003")
+            write_canonical_index(root, {
+                "tool-physical-PX-R003":
+                    hashlib.sha256(receipt.read_bytes()).hexdigest()})
+            rows = audit(root, shared_root=root, binding=binding_ok)
+            row = next(x for x in rows if x["path"] == str(arm))
+            self.assertEqual(row["status"], "sealed_reclaimable")
+            self.assertEqual(row["receipt_id"], "tool-physical-PX-R003")
+            self.assertTrue(row["canonical_binding"])
+            self.assertTrue(path.exists())
+
+    def test_invalid_canonical_index_indexes_no_px_arm(self):
+        with TemporaryDirectory() as td:
+            root = Path(td) / "store"
+            arm = root / "outputs" / "tool-PX-R001"
+            junk(arm)
+            receipts = root / "receipts"
+            receipts.mkdir(parents=True)
+            (receipts / "index.json").write_text(json.dumps({
+                "schema": "bogus", "entries": {"tool-physical-PX-R001": "x"}}))
+            self.assertEqual(_receipt_index(root), {})
+            rows = audit(root, shared_root=root, binding=binding_ok)
+            row = next(x for x in rows if x["path"] == str(arm))
+            self.assertEqual(row["status"], "missing_terminal_evidence")
+            self.assertEqual(row["receipt_id"], "tool-physical-PX-R001")
+            self.assertFalse(row["canonical_receipt_indexed"])
 
 
 if __name__ == "__main__":

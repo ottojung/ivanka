@@ -29,6 +29,11 @@ def main(argv=None):
                         help="bounded source validation only; not a deploy mode")
     args = parser.parse_args(argv)
     try:
+        # Capability is independent of readiness, including a withdrawn
+        # observer. A legacy watchdog can never advertise these source bytes.
+        from . import parallel_spawn_permit
+        parallel_spawn_permit.advertise_capability(args.root, storage_conf=args.storage_conf,
+            graphroot=args.graphroot, env=os.environ.copy())
         outcome = watchdog.supervise(
             args.root, storage_conf=args.storage_conf,
             graphroot=args.graphroot, env=os.environ.copy(),

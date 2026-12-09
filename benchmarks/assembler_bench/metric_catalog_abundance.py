@@ -1,0 +1,27 @@
+"""Experimental abundance MLE and held-out-weight likelihood diagnostics."""
+
+
+def catalog():
+    return {stage+"_"+key:(name+" ("+stage+")","nats / pair")
+            for stage in ("covered","uncovered")
+            for key,name in (("abundance_fitted_mean_pair_nll","Abundance-fitted negative log likelihood"),
+                             ("abundance_cross_fitted_mean_pair_nll","Abundance cross-fitted negative log likelihood"))}
+
+
+def explanations():
+    out={}
+    for stage in ("covered","uncovered"):
+        coverage="100×" if stage=="covered" else "1×"
+        prefix=("Experimental. Final whole-seed MAX MiCall consensus at "+coverage+
+                " minimum coverage, common sample of at most 1,000 original pairs. "
+                "Full marginal over every feasible placement with Phred substitution errors, "
+                "fixed 1% noise and noise fallback for infeasible components. ")
+        denom="Sum of negative log likelihoods / all sampled original pairs; unavailable for missing source, budget refusal, no pairs or uncertified optimization."
+        source="MiCall whole-seed MAX at "+coverage
+        out[stage+"_abundance_fitted_mean_pair_nll"]=(
+            prefix+"Fits nonnegative contig weights to these same reads. Numerical global objective gap at most 0.000001 nats on the full sample; not exact-real arithmetic. Can assign zero weight to extraneous contigs.",
+            denom,source,"lower")
+        out[stage+"_abundance_cross_fitted_mean_pair_nll"]=(
+            prefix+"Scores each pair with weights fitted on other folds of the same sample. All training fits must reach the numerical tolerance. Assembly itself may have used the held-out reads; this is not a held-out assembly test.",
+            denom+" Requires at least two pairs.",source,"lower")
+    return out

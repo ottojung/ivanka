@@ -146,6 +146,102 @@ def load_case_manifest():
                             label="cases")
 
 
+# The complete physical specification used by the earlier P0 campaigns is
+# distinct from the historical single-canary specification.
+RELEASE_PHYSICAL_SPEC = Path(
+    "/workspace/p0-observed-fragments-physical198-20261130T2124Z/physical-spec.json")
+RELEASE_PHYSICAL_SPEC_SHA256 = "8c352cd8ff6f3ce3a5dc0812e0b0c7950160b66267690698644b46a21c585cc5"
+
+
+def release_case_manifest(args):
+    """Derive one exact canonical roster for the source-pinned candidate.
+
+    This is read-only preparation, not an operator slot or admission witness.
+    Calibration still requires the separately pinned plan and parallel grant.
+    Never allow a caller-supplied physical spec, reduced roster, or mixed arm.
+    """
+    case_text = getattr(args, "cases", None)
+    if not isinstance(case_text, str) or not case_text:
+        raise ValueError("release candidate requires explicit case IDs")
+    ids = case_text.split(",")
+    if len(set(ids)) != len(ids) or any(not cid for cid in ids):
+        raise ValueError("invalid release case request")
+    if getattr(args, "calibration_rival", None) is not None:
+        raise ValueError("release source cannot identify a frozen rival")
+    physical = [cid.startswith("physical-canary-") for cid in ids]
+    doc = {"schema": "ivanka.p1.bounded-pilot-cases.v1",
+           "residual_cases": [], "control_cases": []}
+    if any(physical):
+        if not all(physical) or getattr(args, "calibration_plan", None) is not None:
+            raise ValueError("physical and synthetic release requests cannot mix")
+        expected = [f"physical-canary-R{i:03d}" for i in range(1, 199)]
+        spec, _ = load_pinned_json(RELEASE_PHYSICAL_SPEC, RELEASE_PHYSICAL_SPEC_SHA256,
+                                  label="release physical spec")
+        if set(spec["cases"]) != set(expected) or not set(ids) <= set(expected):
+            raise ValueError("release physical roster differs")
+        doc["physical_cohort"] = {
+            "case_ids": expected, "spec_path": str(RELEASE_PHYSICAL_SPEC),
+            "spec_sha256": RELEASE_PHYSICAL_SPEC_SHA256}
+    else:
+        path = Path(args.data) / "cohort.json"
+        cohort, _ = load_pinned_json(path, PINS["cohort.json"],
+                                     label="release synthetic cohort")
+        doc["synthetic_cohort"] = {
+            "case_ids": [row["id"] for row in cohort["cases"]],
+            "cohort_sha256": PINS["cohort.json"]}
+        p1_synthetic_cohort.full_cases(doc)
+    return doc, hashlib.sha256(json.dumps(
+        doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def physical_spec_pin(args):
+    return (RELEASE_PHYSICAL_SPEC_SHA256
+            if (getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+                or getattr(args, "retained_image_evidence", None) is not None)
+            else PINS_V2["physical_spec"])
+
+
+def request_case_manifest(args):
+    """Select the legacy pinned design or the exact canonical calibration roster.
+
+    The latter is a narrow frozen-rival path, not an alternative candidate
+    admission mechanism. Derive the full parent roster from the already
+    pinned cohort bytes, never from scores, an external wrapper or a plan.
+    """
+    if (getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+            or getattr(args, "retained_image_evidence", None) is not None):
+        return release_case_manifest(args)
+    if not getattr(args, "canonical_calibration_roster", False):
+        return load_case_manifest()
+    from .calibration_rival import ORIGINAL_RIVALS
+    case = getattr(args, "cases", None)
+    if (getattr(args, "calibration_rival", None) not in ORIGINAL_RIVALS
+            or getattr(args, "parallel_priority", None) != 1
+            or not isinstance(case, str) or not re.fullmatch(r"[a-z0-9_]+-s[0-9]{3}-bg[0-9]+", case)
+            or getattr(args, "calibration_plan", None) is None
+            or getattr(args, "calibration_plan_sha256", None) is None
+            or getattr(args, "frozen_rival_attestation", None) is None
+            or getattr(args, "frozen_rival_attestation_sha256", None) is None
+            or getattr(args, "portable_postbuild_receipt", None) is not None
+            or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
+        raise ValueError("canonical calibration roster requires one explicit P1 frozen original rival arm")
+    path = Path(args.data) / "cohort.json"
+    pin = PINS["cohort.json"]
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("canonical calibration cohort missing or symlink")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError("canonical calibration cohort digest differs")
+    cohort = json.loads(raw)
+    doc = {"schema": "ivanka.p1.bounded-pilot-cases.v1",
+           "synthetic_cohort": {"case_ids": [row["id"] for row in cohort["cases"]],
+                                "cohort_sha256": pin},
+           "residual_cases": [], "control_cases": []}
+    p1_synthetic_cohort.full_cases(doc)
+    return doc, hashlib.sha256(json.dumps(
+        doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def load_image_manifest():
     return load_pinned_json(IMAGE_MANIFEST, PINS_V2["image_manifest"],
                             label="image")
@@ -300,7 +396,10 @@ AMBIENT_CONTAINER_SELECTORS = ("CONTAINERS_CONF", "CONTAINERS_STORAGE_CONF",
 # accepted identity and neither bypasses a source or live check.
 LEGACY_REVIEWED_GUARD_HEAD = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 PREVIOUS_REVIEWED_GUARD_HEAD = "1e5104082c4366f30c93fd759e3f46307a142e63"
-REVIEWED_GUARD_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
+# Exact signed source amendment closing the observer-capability admission
+# hole. It is a source identity only; no live watchdog cutover is claimed.
+GUARD_PARALLEL_SPAWN_AMENDMENT = "fe0b2906ebd59b05975ca8aece4d110e766968b6"
+REVIEWED_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 # The sampling-gap receipt amendment changes diagnostic fields only. Bind
 # its exact source commit separately from the original guard lineage. It
 # does not amend the independently pinned PX deployment or claim live readiness.
@@ -323,11 +422,11 @@ GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
 # still fails closed while any lease blocks and no deployment is claimed.
 GUARD_LEASE_RECONCILE_AMENDMENT = "abf198c257384622e34392c1046620fda9e321a2"
 REVIEWED_GUARD_DIGESTS = {
-    "journal_append": ("fail_closed_guard/journal_append.py", "2cff337eb7b3a06dd0514690b3954ee3bfd1194b8fda9f03590765c7ed020b81"),
+    "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "b509cd819853f7b8d531ed67c141ed8bb6990de0dd2c4f6f28f452837cb35ff0"),
     "lease": ("fail_closed_guard/lease.py", "63651ccdc2b868c3282ad444339cbffd7ea287e26ec88fdaa71614ac66d4a28b"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "139558b2cffad3190a6b3cc6a3cf73f02010df1d10d747a68cb7d585799f6863"),
+                     "a2832e390c15de73da1c13a8282e9103671b405ee8cbc8c17afb274726f5cb27"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
                             "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
     "build": ("fail_closed_guard/build.py",
@@ -341,29 +440,32 @@ REVIEWED_GUARD_DIGESTS = {
     "natural_exit": ("fail_closed_guard/natural_exit.py",
                      "9e7e4dda884896fa102e0d5af50d743780aa5617025698ea2574284b7af55daa"),
     "watch": ("fail_closed_guard/watch.py",
-              "9b8dbe77de5a50959dcce8b19a56f64e18b5a3c79588553cfc2fc14cc110494d"),
+              "b65085574c5ec8dc428f4334eac82d041463c6a1be67ea54ff2aad9b722b724d"),
     "pilot_resnapshot": ("fail_closed_guard/pilot_resnapshot.py",
                          "057b05d870ba3905def4a2f86ebe07c7e2b6c257bf219b8bfca46a46cc273097"),
     "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
                           "bf6547a2ea73cfe72f981f0fe324b1968b0085607337c1de6c21efd899b759ea"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
-                "59bdce7311ca54f13f9cd1962976f470d6b1bf6e357a8d711d4a39f422404c63"),
+                "fb0da08d53a93b288c890e24bf4924d75a60e3902478ddfb49d6707fe7dbefb5"),
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
-                   "dc18b64e0f076e34c645a47a96fb7400a9a47cf8c4629bfdd6e720106a1125c2"),
+                   "d491b4e7091e79dab99f602ee0b1a811ff9cfe396bef78a99ca647d9fee8cf36"),
 }
 
 
 # The merged concurrent guard changes the harness, not the frozen assembly
 # or scorer. Bind the resource admission and kernel profile alongside it.
-PARALLEL_GUARD_HEAD = "e8c627a5f37d09ff51ec84e26b51191a91c8d520"
+PARALLEL_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
-    'fail_closed_guard/p1_harness.py': '8eac090d7a36fa0f3f1f6811a305ae9c372472d93a8d6649c332f5ea2802bdbd',
+    'fail_closed_guard/p1_harness.py': 'd491b4e7091e79dab99f602ee0b1a811ff9cfe396bef78a99ca647d9fee8cf36',
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
-    'fail_closed_guard/resource_pool.py': 'feb39e7c0d0194592346971cc5795a668e63c5cfc15cec610b12d35792241abf',
+    'fail_closed_guard/resource_pool.py': 'f06a37a39486ce3444cbeea57d8041556dbfb685438bd9063549c9cd5ad92e89',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
+    'fail_closed_guard/parallel_spawn_permit.py': '57305d7061a94464be8ca7bb1f8bc4c5d5713510a6234711cda7063cacc66874',
+    'fail_closed_guard/parallel_p1_reservation.py': '9c4a3decb552953e55d136e6c6b05940f9f4e5e9e923f9171f6bd2252a226e29',
+    'fail_closed_guard/parallel_recovery.py': '50f006beda2fabf010a76dd6bad76537605c1af11be213d71c345bfdaaf7394e',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',
     'kernel_accounting/attempt.py': '281c7e2534763601f35b9e2fe34ca21ffb827cc699fc97c30c57ad139b30bfb3',
 }
@@ -377,7 +479,6 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
     if parallel:
         pins.update({relative: (relative, digest)
                      for relative, digest in PARALLEL_GUARD_DIGESTS.items()})
-        pins.pop("p1_harness")
     for name, (relative, expected) in pins.items():
         path = base / relative
         if path.is_symlink() or not path.is_file():
@@ -387,6 +488,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             raise ValueError(f"reviewed guard pin mismatch: {name}")
         got[name] = actual
     return {"head": PARALLEL_GUARD_HEAD if parallel else REVIEWED_GUARD_HEAD, "digests": got,
+            "parallel_spawn_amendment": GUARD_PARALLEL_SPAWN_AMENDMENT,
             "diagnostic_amendment": GUARD_DIAGNOSTIC_AMENDMENT,
             "rss_reread_amendment": GUARD_RSS_REREAD_AMENDMENT,
             "bounded_rss_reread_amendment": GUARD_BOUNDED_RSS_REREAD_AMENDMENT,
@@ -415,7 +517,7 @@ COPY_OVERLAY_ADMISSION_DIGESTS = {
     "build": ("fail_closed_guard/build.py",
               "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "watchdog_cli": ("fail_closed_guard/watchdog_cli.py",
-                     "0cd3065d8f9b7d9fb554242439a764812752b0f7143d8ffd9224bcae8aa9152d"),
+                     "41e203ea7391b6e6800e5306a51ebd3ee84bdb53d60ce47d60cd684d1064f2b7"),
 }
 
 
@@ -441,6 +543,7 @@ def verify_copy_overlay_admission_pins(bench_dir=None):
     return {"merge": COPY_OVERLAY_ADMISSION_MERGE,
             "pr_head": COPY_OVERLAY_ADMISSION_PR_HEAD, "digests": got,
             "race_amendment": COPY_OVERLAY_RACE_AMENDMENT,
+            "parallel_spawn_amendment": GUARD_PARALLEL_SPAWN_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False, "build_executed": False}
 
@@ -450,20 +553,32 @@ def verify_copy_overlay_admission_pins(bench_dir=None):
 # artifact must be retargeted and newly pinned, never silently substituted.
 PORTABLE_PLAN = Path(__file__).with_name("p1_pilot_portable_image_manifest.json")
 PORTABLE_PLAN_SHA256 = "0384d9d5bb1bb7f68725e833cae081ee0317dd456df91400e941098299f19afc"
+RELEASE_PORTABLE_SOURCE = "1cf107dae36c71a3b407669016ca68d51d5e7f4a"
+RELEASE_PORTABLE_PLAN = Path(__file__).with_name("p0_p1_release_portable_image_manifest.json")
+RELEASE_PORTABLE_PLAN_SHA256 = "084afa590e10b2da52380c5755af0ccedebf0877e72397fc4066fe7cace95a25"
+RELEASE_PORTABLE_SCHEMA = "ivanka.p1.release-portable-artifact-plan.v1"
 PORTABLE_INTERP = "/lib64/ld-linux-x86-64.so.2"
 PORTABLE_NEEDED = ("libgcc_s.so.1", "libc.so.6", "ld-linux-x86-64.so.2")
 PORTABLE_MAX_GLIBC_MINOR = 34
 
 
-def load_portable_plan(expected_sha=None):
-    """Read the pinned plan; a changed plan is refused, not reinterpreted."""
-    if PORTABLE_PLAN.is_symlink() or not PORTABLE_PLAN.is_file():
+def portable_plan_identity(source_commit=None):
+    """Select an explicitly reviewed plan without rewriting historical pins."""
+    if source_commit == RELEASE_PORTABLE_SOURCE:
+        return RELEASE_PORTABLE_PLAN, RELEASE_PORTABLE_PLAN_SHA256, RELEASE_PORTABLE_SCHEMA
+    return PORTABLE_PLAN, PORTABLE_PLAN_SHA256, "ivanka.p1.portable-artifact-plan.v1"
+
+
+def load_portable_plan(expected_sha=None, *, source_commit=None):
+    """Read the source-specific pinned plan; no fallback on a changed pin."""
+    path, pin, schema = portable_plan_identity(source_commit)
+    if path.is_symlink() or not path.is_file():
         raise ValueError("portable artifact plan missing or symlink")
-    actual = sha256(PORTABLE_PLAN)
-    if actual != (expected_sha or PORTABLE_PLAN_SHA256):
+    actual = sha256(path)
+    if actual != (expected_sha or pin) or (schema == RELEASE_PORTABLE_SCHEMA and actual != pin):
         raise ValueError(f"portable artifact plan pin mismatch: {actual}")
-    doc = json.loads(PORTABLE_PLAN.read_text())
-    if doc.get("schema") != "ivanka.p1.portable-artifact-plan.v1":
+    doc = json.loads(path.read_text())
+    if doc.get("schema") != schema:
         raise ValueError("unknown portable artifact plan schema")
     return doc
 
@@ -492,7 +607,13 @@ def verify_portable_plan(plan=None):
     # The two original reviewed candidates remain pinned and preserved; the
     # third row is the separately measured 87ce + native-fragment candidate.
     # Extra rows are never accepted implicitly: each must pass every pin below.
-    if not isinstance(candidates, list) or len(candidates) not in (2, 3):
+    if doc.get("schema") == RELEASE_PORTABLE_SCHEMA:
+        if (doc != load_portable_plan(source_commit=RELEASE_PORTABLE_SOURCE)
+                or not isinstance(candidates, list) or len(candidates) != 1
+                or candidates[0].get("source_commit") != RELEASE_PORTABLE_SOURCE):
+            raise ValueError("release portable plan differs from exact source pin")
+    elif (doc.get("schema") != "ivanka.p1.portable-artifact-plan.v1"
+          or not isinstance(candidates, list) or len(candidates) not in (2, 3)):
         raise ValueError("portable plan must cover only reviewed exact candidates")
     produced = 0
     for row in candidates:
@@ -610,7 +731,7 @@ def inspect_elf_portability(path):
 
 def verify_portable_binary(path, source_commit=None, *, plan=None):
     """Fail closed on Guix-interpreter binaries; require an exact new pin."""
-    doc = plan or load_portable_plan()
+    doc = plan or load_portable_plan(source_commit=source_commit)
     verify_portable_plan(doc)
     digest = sha256(Path(path))
     rows = [row for row in doc["candidates"]
@@ -858,9 +979,12 @@ def verify_portable_postbuild_receipt(path, *, expected_sha,
     """
     doc, receipt_sha = load_portable_postbuild_receipt(
         path, expected_sha=expected_sha)
-    prebuild = plan or load_portable_plan()
+    selected_source = source_commit or doc.get("source_commit")
+    _, expected_plan_pin, expected_schema = portable_plan_identity(selected_source)
+    prebuild = plan or load_portable_plan(source_commit=selected_source)
     verify_portable_plan(prebuild)
-    if doc.get("prebuild_plan_sha256") != PORTABLE_PLAN_SHA256:
+    if (doc.get("prebuild_plan_sha256") != expected_plan_pin
+            or prebuild.get("schema") != expected_schema):
         raise ValueError("portable postbuild receipt not bound to prebuild plan")
     if not doc.get("build_executed") or not doc.get("image_identity_verified"):
         raise ValueError("portable postbuild receipt missing verified build evidence")
@@ -910,7 +1034,7 @@ def require_portable_image_identity_verified(source_commit, image_digest,
     accepted, and the image/layer contract is independently inspected by the
     caller before this identity is used.
     """
-    prebuild = plan or load_portable_plan()
+    prebuild = plan or load_portable_plan(source_commit=source_commit)
     verify_portable_plan(prebuild)
     if not isinstance(image_digest, str) or len(image_digest) != 64:
         raise ValueError("portable image digest must be a full sha256")
@@ -1662,7 +1786,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
             store_conf=None, disk_usage_fn=None, wall=None,
             postbuild_receipt_sha256=None, copy_overlay_root=None):
     """Read-only gate evaluation and durable prepared manifest, no spawn."""
-    cases_manifest, cases_sha = load_case_manifest()
+    cases_manifest, cases_sha = request_case_manifest(args)
     image_doc, image_sha = load_image_manifest()
     selected = explicit_cases(cases_manifest)
     calibration = None
@@ -1687,10 +1811,10 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
 
     if "physical_cohort" in cases_manifest:
         cohort = cases_manifest["physical_cohort"]
-        if cohort["spec_sha256"] != PINS_V2["physical_spec"]:
+        if cohort["spec_sha256"] != physical_spec_pin(args):
             raise ValueError("physical spec manifest pin differs")
         spec, _ = load_pinned_json(
-            cohort["spec_path"], PINS_V2["physical_spec"], label="physical spec")
+            cohort["spec_path"], physical_spec_pin(args), label="physical spec")
         if set(spec["cases"]) != set(physical_specs):
             raise ValueError("physical spec roster differs from pinned physical cohort")
         pairs = [(item["r1_sha256"], item["r2_sha256"])
@@ -1707,15 +1831,32 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
                 or getattr(args, "portable_postbuild_receipt", None) is not None
                 or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
             raise ValueError("frozen rival requires explicit calibration-only request and attestation")
+    retained_path = getattr(args, "retained_image_evidence", None)
+    retained_sha = getattr(args, "retained_image_evidence_sha256", None)
+    retained = None
+    if (retained_path is None) != (retained_sha is None):
+        raise ValueError("retained integrated image record and digest required together")
+    if retained_path is not None:
+        if (rival is not None or calibration is not None
+                or getattr(args, "portable_postbuild_receipt", None) is not None
+                or getattr(args, "portable_postbuild_receipt_sha256", None) is not None):
+            raise ValueError("retained integrated images require original canonical candidate inputs")
+        from . import retained_integrated_image
+        retained, portable_candidate = retained_integrated_image.load(
+            retained_path, retained_sha, args.commit, args.image)
     portable_postbuild = None
     contract_manifest = image_doc or image_manifest
     layer_expected_sha = None
-    portable_plan = load_portable_plan()
-    verify_portable_plan(portable_plan)
-    portable_candidate = next(
-        (row for row in portable_plan["candidates"]
-         if row["source_commit"] == args.commit), None)
-    if rival is not None:
+    if retained is None:
+        portable_plan = load_portable_plan(source_commit=args.commit)
+        verify_portable_plan(portable_plan)
+        portable_candidate = next(
+            (row for row in portable_plan["candidates"]
+             if row["source_commit"] == args.commit), None)
+    if retained is not None:
+        contract_manifest = portable_image_contract(portable_candidate)
+        layer_expected_sha = portable_candidate["portable_binary_sha256"]
+    elif rival is not None:
         if portable_candidate is not None:
             raise ValueError("frozen rival cannot name an Ivanka portable candidate")
     elif getattr(args, "portable_postbuild_receipt", None):
@@ -1779,6 +1920,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         layer = verify_image_layer_contract(
             args.image, env=verified_env, inspect=image_inspect,
             graphroot=store["graphroot"], expected_sha=layer_expected_sha)
+        if retained is not None and layer["added_digest"] != retained["added_layer_digest"]:
+            raise ValueError("retained integrated image added layer differs")
 
     # Founder Intent 018: no available-space admission gate.
     owner = args.owner or f"p1-pilot:{os.getpid()}"
@@ -1794,7 +1937,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         "candidate_source_commit": args.commit,
         "candidate_image": args.image,
         "candidate_portable_role": (portable_candidate["role"]
-                                    if portable_postbuild else None),
+                                    if portable_postbuild or retained is not None else None),
         "candidate_image_contract": contract,
         "added_layer_evidence": layer,
         "cases_manifest_sha256": cases_sha,
@@ -1832,6 +1975,8 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
         "heartbeat": "shared guard real durable heartbeat (not caller injected)",
         "spawned": False,
     }
+    if retained is not None:
+        manifest["retained_integrated_image"] = retained
     if parallel is not None:
         manifest["parallel_contract"] = parallel
     if calibration is not None:
@@ -1879,6 +2024,7 @@ PARALLEL_PRELAUNCH_REASONS = frozenset((
     "lock_unavailable", "global_stop", "parallel_capacity_unavailable",
     "parallel_peer_identity_lost", "parallel_unknown_active_lease",
     "parallel_duplicate_lease", "watchdog_unavailable", "watchdog_unbound",
+    "binding_unavailable",
 ))
 
 
@@ -1950,6 +2096,9 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         raise ValueError("execution must use the shared PX lock and lease root")
     if manifest["paths"]["stop"] != DEFAULT_STOP:
         raise ValueError("pilot must use its own owner-bound STOP")
+    cases_doc, cases_sha = request_case_manifest(args)
+    if cases_sha != manifest["cases_manifest_sha256"]:
+        raise ValueError("case roster changed after preparation")
     summary["slot"] = slot["slot"]
     claim_slot(out, args.slot, owner=manifest["owner"],
                cases_sha256=explicit_cases_sha, wall=wall,
@@ -1957,7 +2106,6 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
 
     case_hashes, _frozen, frozen_hash = load_case_hashes(args.data,
                                                           args.frozen_results)
-    cases_doc, _cases_sha = load_case_manifest()
     role_by_id = {}
     for cid in cases_doc["residual_cases"]:
         role_by_id[cid] = "residual"
@@ -1992,10 +2140,10 @@ def run(args, *, env=None, image_inspect=None, image_manifest=None,
         physical = case_id in physical_specs
         if physical:
             canary = physical_specs[case_id]
-            if canary["spec_sha256"] != PINS_V2["physical_spec"]:
+            if canary["spec_sha256"] != physical_spec_pin(args):
                 raise ValueError("physical spec manifest pin differs")
             spec, _ = load_pinned_json(
-                canary["spec_path"], PINS_V2["physical_spec"], label="physical spec")
+                canary["spec_path"], physical_spec_pin(args), label="physical spec")
             if "physical_cohort" in cases_doc and set(spec["cases"]) != set(physical_specs):
                 raise ValueError("physical spec roster differs from pinned physical cohort")
             case_dir, hashes = stage_physical_canary(out, case_id, spec)
@@ -2111,6 +2259,9 @@ def main(argv=None):
                         help="SHA-pinned postbuild receipt for a portable COPY-only build")
     parser.add_argument("--portable-postbuild-receipt-sha256", default=None,
                         help="required SHA-256 pin of --portable-postbuild-receipt")
+    parser.add_argument("--retained-image-evidence", type=Path, default=None,
+                        help="reuse metadata for an already measured exact integrated image")
+    parser.add_argument("--retained-image-evidence-sha256", default=None)
     parser.add_argument("--storage-conf", type=Path, default=Path(DEFAULT_STORAGE_CONF))
     parser.add_argument("--lock", default=DEFAULT_LOCK)
     parser.add_argument("--stop", default=DEFAULT_STOP)
@@ -2122,6 +2273,8 @@ def main(argv=None):
     parser.add_argument("--calibration-plan", type=Path, default=None)
     parser.add_argument("--calibration-plan-sha256", default=None)
     parser.add_argument("--calibration-rival", default=None)
+    parser.add_argument("--canonical-calibration-roster", action="store_true",
+                        help="one frozen original-rival P1 calibration using the pinned 464-case parent cohort")
     parser.add_argument("--frozen-rival-attestation", type=Path, default=None)
     parser.add_argument("--frozen-rival-attestation-sha256", default=None)
     parser.add_argument("--check", action="store_true",

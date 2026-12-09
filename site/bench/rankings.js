@@ -19,7 +19,9 @@ const BenchRanks = (() => {
     const keys=Object.keys(catalog||{});
     // Prefer exact likelihood in the catalogue without aliasing historical
     // seeded measurements, even when exact coverage is still partial.
-    const preferred=["uncovered_exact_mean_pair_nll","covered_exact_mean_pair_nll"]
+    const preferred=["uncovered_exact_mean_pair_nll","covered_exact_mean_pair_nll",
+      "uncovered_abundance_fitted_mean_pair_nll","covered_abundance_fitted_mean_pair_nll",
+      "uncovered_abundance_cross_fitted_mean_pair_nll","covered_abundance_cross_fitted_mean_pair_nll"]
       .filter(key=>keys.includes(key));
     return [...new Set([...(rawAvailable(run)?[rawKey]:[]),...preferred,...keys])];
   }

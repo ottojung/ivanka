@@ -22,7 +22,7 @@ from . import p1_selected_execution as selected
 from . import calibration_readback as readback
 from .p1_full464_controller import DEFAULT_DATA, input_fingerprint
 
-SCHEMA = "ivanka.p1.remaining-witness-triage.v1"
+SCHEMA = "ivanka.p1.remaining-witness-triage.v2"
 
 
 def require(ok, reason):
@@ -138,12 +138,14 @@ class Observations:
                          "success" if status == "verified" else "failure",
                          origin, row["image"])
 
-    def rank(self, tools):
+    def rank(self, tools, family=None):
         """Heuristic, not a scientific comparison or admission assertion."""
-        families = {r["parent_id"].rsplit("-s", 1)[0] for r in self.inputs.values()}
+        families = ({family} if family is not None else
+                    {r["parent_id"].rsplit("-s", 1)[0] for r in self.inputs.values()})
         pass_counts = {t: len({parent for parent, _ in self.passes[t]
                                if parent.rsplit("-s", 1)[0] in families}) for t in tools}
-        stats = {t: Counter(outcome for observations in self.rows.values()
+        stats = {t: Counter(outcome for fp, observations in self.rows.items()
+                            if self.inputs[fp]["parent_id"].rsplit("-s", 1)[0] in families
                             for outcome in {r["outcome"] for r in observations.get(t, {}).values()})
                  for t in tools}
         def key(tool):
@@ -155,13 +157,19 @@ class Observations:
         return sorted(tools, key=key), pass_counts, {t: dict(c) for t, c in stats.items()}
 
     def triage(self, tools):
-        order, passes, stats = self.rank(tools)
+        _, passes, stats = self.rank(tools)
+        families = {r["parent_id"].rsplit("-s", 1)[0] for r in self.inputs.values()}
+        local = {f: self.rank(tools, f) for f in families}
         rows = []
         for fp, candidate in sorted(self.inputs.items(), key=lambda pair: pair[1]["case_id"]):
             known = self.rows[fp]
+            family = candidate["parent_id"].rsplit("-s", 1)[0]
+            order = local[family][0]
             options = [t for t in order if t not in known]
             rows.append({"case": candidate["case_id"], "parent": candidate["parent_id"],
                 "input_sha256": fp, "candidate_manifest_sha256": candidate["candidate_manifest_sha256"],
+                "ranking_family": family, "family_retained_pass_counts": local[family][1],
+                "family_known_execution_outcomes": local[family][2],
                 "known_observations": {t: sorted(observations.values(),
                     key=lambda r: (r["image_identity"], r["evidence_sha256"]))
                     for t, observations in sorted(known.items())},
@@ -189,6 +197,39 @@ def ingest_ready(observations, root):
     return pins
 
 
+def screen_issuance(rows, images, grant_dir):
+    """Optional read-only screen using exactly the launcher's matching rule.
+
+    The captured ledger can change and old batch grants may bind a multi-case
+    roster. Absence of a match is never execution authority.
+    """
+    from scripts.core_parallel_campaign import historical_grants, matching_frozen_grants
+    records = list(historical_grants(Path(grant_dir)))
+    output = []
+    for row in rows:
+        blocked = {}
+        options = []
+        case_pin = sha(json.dumps([row["case"]], sort_keys=True).encode())
+        for tool in row["candidate_tools_for_further_review"]:
+            if tool in rivals.ORIGINAL_RIVALS:
+                identity = images[tool]
+                bindings = {"cases_sha256": case_pin, "calibration_rival": {"tool": tool},
+                            "image": identity["image_digest"],
+                            "source_commit": identity["source_commit"]}
+                hits = dict(matching_frozen_grants(records, bindings))
+                if hits:
+                    blocked[tool] = hits
+                    continue
+            options.append(tool)
+        output.append({**row, "candidate_tools_for_further_review": options,
+                       "first_review_option": options[0] if options else None,
+                       "prior_single_case_grants": blocked})
+    pins = {identity: pin for identity, pin, _ in records}
+    return output, {"records": len(records),
+                    "ledger_pins_sha256": sha(versions.encode(pins)),
+                    "grant_directory": str(grant_dir)}
+
+
 def verify_images(*, inspect=None):
     from . import p1_bounded_pilot_runner as runner
     env = runner.pinned_inspect_env()
@@ -212,7 +253,7 @@ def verify_images(*, inspect=None):
 
 def build(*, selection_path, selection_pin, inventory_path, inventory_pin,
           original, plan_path, plan_pin, parent, depth, registry, snapshot_commit,
-          snapshot_repository=None):
+          snapshot_repository=None, grant_directory=None):
     pinned(selection_path, selection_pin)
     selection_doc = selected.selection(selection_path, selection_pin, parent, original)
     inventory = pinned(inventory_path, inventory_pin)
@@ -226,7 +267,11 @@ def build(*, selection_path, selection_pin, inventory_path, inventory_pin,
         observations.ingest_readback(pinned(path, pin), "retained:"+pin)
     images, errors, store_pin = verify_images()
     rows, passes, stats = observations.triage(images)
-    return {"schema": SCHEMA, "observed_utc": time.time(), "snapshot": snapshot,
+    screen = {}
+    if grant_directory is not None:
+        rows, info = screen_issuance(rows, images, grant_directory)
+        screen = {"issuance_screen": info}
+    return {"schema": SCHEMA, "observed_utc": time.time(), "snapshot": snapshot, **screen,
         "source_paths": {"selection": str(selection_path), "inventory": str(inventory_path),
                          "original_registry": str(original), "plan": str(plan_path),
                          "parent": str(parent), "publication_registry": str(registry),
@@ -242,12 +287,13 @@ def build(*, selection_path, selection_pin, inventory_path, inventory_pin,
         "ranking_scope": {"admission_eligible_tools": sorted(admission.ROSTER),
             "comparator_tools_considered": sorted(rivals.RIVALS),
             "eligible_tools_outside_comparator_scope": sorted(set(admission.ROSTER) - set(rivals.RIVALS))},
-        "ranking_method": "same_family_retained_pass_then_observed_execution_success_v1",
+        "ranking_method": "per_case_family_retained_pass_then_family_observed_execution_success_v2",
         "retained_same_family_pass_counts": passes, "known_execution_outcomes": stats,
         "rows": rows, "launch_authorized": False, "qualification_claim": False,
         "limitations": [
             "No observation in these sources does not establish never-issued execution.",
             "Retained readback admission counts are planning signals, not new independent scientific readback.",
+            "Each row ranks only its own mixture family; pooled counts are descriptive, not ranking inputs.",
             "Published scores and ready records are not admission witnesses.",
             "Live image identities were checked at observation only; recheck before any future launch.",
             "Verify exact prior execution authority and watchdog readiness independently.",
@@ -266,12 +312,15 @@ def main():
     p.add_argument("--registry", type=Path, default=versions.DEFAULT)
     p.add_argument("--snapshot", required=True)
     p.add_argument("--snapshot-repository", type=Path)
+    p.add_argument("--grant-directory", type=Path,
+                   help="read-only captured parallel-grant directory; advisory only")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
     report = build(selection_path=a.selection, selection_pin=a.selection_sha256,
         inventory_path=a.inventory, inventory_pin=a.inventory_sha256, original=a.original_registry,
         plan_path=a.plan, plan_pin=a.plan_sha256, parent=a.parent, depth=a.depth,
-        registry=a.registry, snapshot_commit=a.snapshot, snapshot_repository=a.snapshot_repository)
+        registry=a.registry, snapshot_commit=a.snapshot, snapshot_repository=a.snapshot_repository,
+        grant_directory=a.grant_directory)
     from fail_closed_guard import resource_pool
     resource_pool._create(a.out, report)
     print("P1_WITNESS_TRIAGE", len(report["rows"]), "verified images",

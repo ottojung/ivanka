@@ -1,0 +1,335 @@
+# Live work-graph inputs
+
+The private live query uses the existing benchmark-data publisher's pinned
+signer, exact Git ref and snapshot digest checks. It reads the current
+published canonical manifest and one explicitly selected integrated image,
+never per-case maxima from different Ivanka versions or overlay builds.
+Display preference is not a qualification choice. Without a shared
+campaign, the default recommends a jointly evaluated coherent image by measured qualification progress,
+preferring the verified incumbent on ties and otherwise using stable
+older-source order. If no such image exists, it anchors to the verified
+performance checkpoint or established physical evidence and marks the
+target provisional. All unselected recommendations are provisional.
+No samples are combined across candidate images.
+
+The query reports every integrated candidate's scoped qualifications,
+measurement coverage, additional first attempts, comparable failures and
+all matched pairwise descriptions. If cohorts do not overlap, it proposes
+a bounded development bridge of up to 36 new attempts. CandidateSelection
+is a launch prerequisite for P0/P1; a provisional anchor retains its
+local measured pass, but its unfinished campaign cannot launch. Candidate
+execution gaps in P5 and EvidenceCollection are explicitly deferred.
+See the [work plan](ordered-work-20261121.md) for the bridge protocol
+and independent fresh-input generalization audit. A coordinator selects
+one exact integrated image in the ordinary shared campaign.json file.
+The --candidate-identity option only inspects an image and does not
+select a campaign. The query does not allocate workers or change main,
+the publisher, or the measured source.
+
+```sh
+PYTHONPATH=benchmarks python -m benchmarks.qualification_cli --work
+```
+
+An already fetched local snapshot repository can be supplied with
+`--snapshot-repository`; its pinned commit must match the current remote
+benchmark-data tip. The main and benchmark-data refs are re-read after
+the query inputs have been collected. If they changed, retry. The default
+remote read uses an isolated temporary bare repository and deletes it on
+completion. It does not mutate any live benchmark checkout.
+
+## Public projection
+
+The adapter derives canonical manifest verification, conservative PX
+terminal progress, synthetic reliability audit coverage and available
+alignment, sampled RAM, reliability and stage-explicit diagnostic values
+from the verified snapshot. It uses the covered alignment axis for
+physical and single-truth synthetic rows, and the exact bound raw
+registry for multi-truth synthetic rows. Missing raw values do not fall
+back to final alignment. Replacement variants cannot silently alias the
+original published sample IDs. The existing signed publisher's canonical
+source/input binding is the trust boundary for public cases.
+
+The adapter does not infer uncovered exact coverage from a generic
+coverage metric, uncovered clipping from a mapping metric of unknown
+stage, instruction comparability from an unbound public counter, or
+exact byte counts from rounded MiB. Such values require private evidence.
+It never asserts synthetic admission from the benchmark alignment score,
+or interprets a mere failed outcome as irreducible.
+
+The newest annotated semantic version tag is discovered numerically
+(including alpha/beta/rc number). Verify its exact annotated tag and
+pinned signer. For a signed tag that explicitly names the measured
+assembler source and frozen-MiCall image, verify that exact image in
+the signed version registry and compare the tagged and measured Git
+trees for src, Cargo.toml, Cargo.lock, build.rs, source_lints and tests.
+This reconciles documentation-inclusive checkpoints without rerunning
+them or pretending the tag target was the measured executable.
+Alpha.8 is a physical-only checkpoint: its missing synthetic evidence
+stays missing. Compare only measured matched axes and retain current
+candidate obligations; never require a historical full-cohort rerun
+merely to reconstruct a tag identity. A tag without matching evidence
+is explicit TagBaseline work. Do not silently fall back to an older
+tag. An explicit tag argument is for inspection; a conflicting private
+tag record is reported, not adopted. Existing tags are
+immutable. The query never creates a tag.
+
+## Shared coordination and evidence
+
+Follow [Intent 023](../intents/023-cooperative-benchmark-development.md).
+Assume honest cooperating agents. The shared directory defaults to
+/workspace/ivanka-work-evidence; override with IVANKA_WORK_EVIDENCE or
+--evidence-root for experiments. Use ordinary files; no signatures,
+keys, protected accounts, artifact envelope or receipt store.
+
+- campaign.json selects one coherent source and image for all agents.
+  Its fields are source (commit), identity (integrated image digest)
+  and manifest (real and synthetic source manifest digests). Copy the
+  current manifest from the query's provenance.candidate_selection.manifest
+  and the agreed candidate's exact source and identity from its profile.
+  Agree on the change through normal coordination; replace the JSON
+  file atomically. No special authorization mechanism is required.
+  The selection remains valid when benchmark-data advances on the same
+  source/image and expected cohorts. Missing or incompatible campaign
+  records leave the recommendation provisional, without launching its
+  full campaign. Inspection flags do not change the shared record.
+- current.json is a single ordinary JSON document with schema
+  ivanka.work-evidence.v2, snapshot, source, identity, and records (list).
+  Each record has a kind and an evidence string locating the actual
+  measurement, receipt, or reproducible check. Bind to the snapshot
+  being evaluated to avoid accidentally mixing incompatible evidence.
+
+Example evidence record (illustrative only):
+
+```json
+{"kind":"fact","name":"synthetic_admitted","verified":true,"evidence":"path/to/admission-readback.json"}
+```
+
+| kind | Payload (in addition to evidence reference) |
+| --- | --- |
+| fact | name from FACTS, verified=true |
+| resolution | sample, tool, metric (or execution), reason |
+| resolution_batch | metric, reason, members: list of {sample, tool} missing-metric obligations |
+| metric | sample, tool, metric, exact value; supplement missing value or confirm equal one |
+| repeat_noise | axis (ram/instructions), sample, nonnegative measured span |
+| tag_baseline | tag (exact annotated performance checkpoint) |
+
+Resolution reasons are irreducible_assembler_failure for a genuine
+failed execution, or historical_unrecoverable / not_applicable for an
+unavailable metric. An unattempted execution cannot be resolved as a
+failure. A failed candidate against a successful rival remains work.
+
+A batch records the exact missing metric obligations covered by one
+actual investigation. For example, inventory retained pre-counter
+receipts and record which sample/tool members lack instruction counts.
+The reader checks compatible source/image/snapshot, metric domains,
+duplicates and conflicts with measured observations. Preserve the
+underlying evidence for reproducibility. These checks address accidental
+scientific errors; they do not attempt to defend against malicious
+agents. No need to copy or sign receipts merely to report a fact.
+
+Live output groups pending obligations by action, metric and status,
+with counts by assembler and examples. Use --details for the individual
+rows. The EvidenceAdapter node remains work until the missing evidence
+producers and release-result checks are implemented. Manual panels and
+facts remain useful for provisional calculations; live mode uses shared
+records for consistency. The graph stores no completion state and does
+not itself establish a release certificate.
+
+The synthetic reliability audit reports each original alias, its family,
+exact weight (a rational string when known), successful frozen rivals and
+any missing rival weight values. Its strict W > 0.9 test preserves the
+existing distinction between measured low reliability, unknown reliability
+with successful rivals missing weight evidence, and no successful rival.
+Family counts are descriptive, not new acceptance criteria. The graph still
+requires all original weights measured for its automatic audit fact; it
+does not adopt replacement cases, discard low weights, or replace unknown
+weights with zero.
+
+On the signed 2026-12-08 snapshot `c038b1d5ad169de4eb796106fcb38a86c390216b`,
+375/464 original synthetic samples exceeded 0.9, 73 had W <= 0.9, and the
+16 low-depth samples H289–H304 had no successful original rival. Every
+successful-rival row had sufficient weight evidence. This original-input
+audit is distinct from the separate admission and calibration selection.
+
+### Reusing exact-coverage measurements without an assembly rerun
+
+`benchmarks.work_exact_coverage` is a read-only recovery utility for the
+six original frozen rivals. It validates the signed snapshot's archived
+arm proof and existing exact-coverage profile, independently rebinds the
+original read pair and covered/uncovered tables before and after inspection,
+and compares the actual measured covered sequence with the first-longest
+eligible uncovered whole-seed MAX sequence. Regional rows and unknown
+seeds cannot change the uncovered target selection.
+
+When the sequences are exactly identical, the existing full-span
+zero-position count and length yield the exact uncovered breadth
+`(length-zero_count)/length`. A different sequence, missing or inconsistent
+source, or empty eligible output does not produce a metric. There is no
+fallback to covered measurements for changed outputs. The output includes
+both the original coverage table and uncovered source pins and a list of
+ordinary proposed work-evidence records; it does not modify the shared
+campaign, benchmark history or evidence bundle. The selected candidate is
+a binding for the proposal only; no candidate metric is borrowed from a
+different image.
+
+A bounded actual-source pilot on signed snapshot c038b1d5 recovered
+24 of 57 rival arms by exact sequence equality and refused the other 33
+because their uncovered selected sequence differed. This is an artifact
+reuse result, not a qualification pass or a new assembly attempt.
+
+### Recalculate missing uncovered coverage from retained outputs
+
+`benchmarks.work_uncovered_coverage_backfill` accepts the same archived
+source arguments, signed snapshot and candidate identity as the reuse
+audit. Set PX_EXACT_COVERAGE_MODULE to the frozen MiCall exact-coverage
+source (its bytes must match SOURCE_SHA256). Use a fresh output
+directory. The calculator runs serially on the original pair per case,
+selecting exactly the longest eligible uncovered whole-seed MAX sequence
+for each successful original rival. Equal sequences within one case
+share a calculation; distinct sequences are separate contigs in the
+same exact coverage call. Never share a result across input pairs.
+The frozen algorithm counts every exact placement independently for
+each contig. This groups only the offline diagnostic, not assembly or
+mapping. Source bindings are checked before and after calculation.
+`--compare-scalar --no-reuse --aliases ...` independently measures
+each distinct sequence and checks both complete depth-track digests and
+summaries against the grouped calculation. The first actual-source
+control on snapshot 8db58d94 covered 41 successful rival arms across
+eight physical and synthetic cases, with exact grouped/scalar agreement.
+
+For unchanged sequences the existing profile can be reused. A different
+uncovered sequence is recalculated rather than substituted. Retain the
+full and interior track summaries, exact count ratios and depth-vector
+digests for fresh calculations, and the original profile/coverage-table
+binding for reused measurements. Missing or inconsistent source evidence
+is explicit; a missing eligible sequence is not a zero-coverage contig.
+The per-case journal records completed work even if a later calculation
+fails. A complete report proposes ordinary metric records for the
+inspected candidate's evidence bundle. It does not adopt the shared
+campaign, change signed benchmark history, or assert qualification.
+
+### Refresh retained rival coverage across published snapshots
+
+The completed coverage report is source-bound and independent of the
+inspected Ivanka candidate. To prepare a fresh ordinary work-evidence
+bundle after benchmark-data advances:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_rival_coverage_bundle \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --candidate-identity CURRENT_INSPECTED_IMAGE \
+  --coverage-report /path/to/complete/backfill/report.json \
+  --out /path/to/new/proposal
+```
+
+The utility compares the original rival's exact image/input/receipt and
+uncovered-stage digest against the new signed snapshot. Reused profiles
+must still match; fresh count ratios must agree with the full-span
+track evidence. Changed or absent arms are explicitly refused, never
+silently rebased. The candidate identity binds the output bundle only;
+no Ivanka measurements are transferred. An optional --existing-bundle
+preserves unrelated records only when already bound to the same current
+snapshot/source/image; stale facts or resolutions require their own
+reconciliation. Equal existing metric values are retained, conflicting
+values or prior resolutions are refused. The generated current.json is
+validated by the normal work-evidence reader. A coordinator adopts it
+through ordinary atomic shared-file coordination; the utility never
+edits the shared record.
+
+The actual completed original-six report on 8db58d94 has 3,629
+measurements (2,712 calculated, 917 reused). All 3,629 were independently
+rebound to 58402e0e; the ordinary shared work query then reported 12,901
+pending obligations instead of 16,530, with only the provisional
+candidate's 198 exact-coverage values still missing. This does not
+select a campaign, resolve other metrics, or claim release qualification.
+
+### Refresh retained original-rival clipping evidence
+
+The offline uncovered-reference clipping reports can be combined into a
+new proposal without rerunning any assembler:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_rival_softclip_bundle \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --candidate-identity CURRENT_INSPECTED_IMAGE \
+  --aligner-sha EXACT_ALIGNER_SHA256 --aligner-version EXACT_VERSION \
+  --existing-root /path/to/current/work-evidence \
+  --report /path/to/report1.json /path/to/report2.json \
+  --out /path/to/new/proposal
+```
+
+Only matching original-rival source and uncovered-stage identities with
+positive mapped-primary denominators become metric records. The reader
+checks exact rational clipping rates, original pair counts, explicit
+missingness and (when supplied) histograms and shared calculations.
+No Ivanka metric is copied across candidates. Existing evidence must
+already match the snapshot and candidate, and unrelated resolutions
+are unchanged. The output is a proposal for separate scientific review
+and ordinary coordinator adoption, not a release qualification.
+
+### Refresh an already-adopted retained-rival bundle
+
+When benchmark-data advances, use the cited reports of the existing
+retained-rival records rather than calculating them again or copying
+the old snapshot label:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_retained_rival_refresh \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --existing-root /path/to/current/work-evidence \
+  --aligner-sha EXACT_ALIGNER_SHA256 --aligner-version EXACT_VERSION \
+  --out /path/to/new/refresh
+```
+
+The command rechecks each adopted coverage or clipping observation
+against the new original-rival source and the original cited report.
+It also rechecks previously reviewed historical instruction-counter
+noncapture batches against the exact terminal receipt and archive
+identity. It retains the same records in their original order, never
+adopts other measurements from those reports, and never changes a
+candidate identity. Other artifact kinds require separate reconciliation.
+The ordinary bundle reader validates the result on the signed snapshot.
+The command emits a proposal and before/after digests; a coordinator
+checks that the publication and original bundle have not advanced
+before atomically adopting it.
+
+### Reuse an existing measured integrated candidate
+
+An already published integrated image can be measured on additional canonical
+inputs without rebuilding it or reconstructing a historical COPY receipt.
+The reuse record binds the exact source/image in a signed benchmark-data
+snapshot to the present immutable image, its frozen MiCall parent, and the
+actual sole added binary layer. It is not a build or qualification claim.
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.expanded.retained_integrated_image \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_BENCHMARK_DATA_COMMIT --source EXACT_SOURCE_COMMIT \
+  --image EXACT_IMAGE_ID --out /path/to/retained-image.json
+```
+
+Pass that ordinary record as `--receipt` and its SHA-256 as
+`--receipt-sha256`, together with `--retained-image`, to the existing
+`scripts/core_parallel_campaign.py`. The existing bounded runner selects
+the canonical physical or synthetic roster, rechecks measured identity and
+the actual added layer, and retains the reuse record in the prepared manifest.
+It does not invent a portable-postbuild receipt. All live guard, resource,
+input, reference-blindness and terminal evidence checks remain unchanged.
+Check-only preparation does not launch any arm. Coordinate first attempts
+with the current bridge or selected campaign, and register the execution
+source with the publication collector before any armed run. A retained image
+record alone does not authorize an experiment.
+
+### Historical original-run RAM noncapture
+
+A reviewed audit of successful original-rival physical arms can resolve the
+evidence collection obligation as historical noncapture, without assigning a
+peak RAM value. Rebinding checks the exact terminal receipt digest, image,
+covered score, absent resource record and full missing roster against the
+signed current snapshot. This is not a RAM qualification pass; no alternate
+container's peak is substituted. If a missing arm later gains a comparable
+measurement, reconcile the old noncapture batch against the new snapshot
+rather than silently keeping it.

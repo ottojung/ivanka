@@ -28,6 +28,8 @@ ALIAS = re.compile(r"(?:R[0-9]{3}|H[0-9]{3})(?:-[0-9a-f]{16})?\Z")
 DESCRIBE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,119}\Z")
 SCHEMA = "ivanka.assembler-bench.image-version.v1"
 REQUEST = "ivanka.assembler-bench.version-source.v1"
+CALIBRATION = "ivanka.assembler-bench.frozen-calibration-source.v1"
+CORE_CAMPAIGN = "ivanka.assembler-bench.core-campaign-source.v1"
 
 
 def require(ok, reason):
@@ -141,10 +143,12 @@ def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=Non
     doc=json.loads(raw)
     schemas={"selected":"ivanka.p1.selected-readback.v1",
              "overlay":"ivanka.p1.development-campaign.v1",
-             "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1"}
+             "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1",
+             "frozen-calibration":CALIBRATION,
+             "core-campaign":CORE_CAMPAIGN}
     require(kind in schemas and doc.get("schema")==schemas[kind],"unsupported version source")
-    require(type(preferred) is bool and (kind!="overlay" or not preferred),
-            "development overlay cannot be automatic default")
+    require(type(preferred) is bool and (kind not in ("overlay","frozen-calibration","core-campaign") or not preferred),
+            "experimental source cannot be automatic default")
     req={"schema":REQUEST,"kind":kind,"path":str(path),"sha256":pin,"preferred":preferred}
     if kind=="physical-pair":
         require(baseline is not None and HEX.fullmatch(baseline_sha256 or "")
@@ -315,6 +319,331 @@ def selected_versions(req, spec, *, mixture_registry=None):
                     raw_version_score(mixture_registry,v,item,folder,data,covered=covered,
                                       source_hashes=arm["source_hashes"])
     return list(groups.values())
+
+
+
+def register_frozen_calibration(root, plan, plan_sha, *, registry=DEFAULT):
+    """Archive an exact armed campaign source before any grant is issued."""
+    from benchmarks.expanded import calibration_readback as rb
+    from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
+    root=Path(root).resolve()
+    campaign_path=root/"campaign.json"
+    pin=digest(campaign_path.read_bytes())
+    campaign=pinned(campaign_path,pin)
+    tool=campaign.get("calibration_rival")
+    require(tool in ORIGINAL_RIVALS,"publication requires frozen original rival")
+    selected=rb.campaign_identity(campaign,tool=tool,
+        source=campaign["candidate_source_commit"],image=campaign["candidate_image"],
+        plan_sha=plan_sha,receipt_sha=campaign["receipt_sha256"])
+    plan=Path(plan).absolute()
+    _pinned_bytes(plan,plan_sha)
+    rb.execution.load_plan(plan,plan_sha,Path(DEFAULT_DATA),selected)
+    spec={"schema":CALIBRATION,"campaign_path":str(campaign_path),
+          "campaign_sha256":pin,"plan_path":str(plan),"plan_sha256":plan_sha}
+    path=root/"version-source.json"
+    run_storage.atomic_write(path,encode(spec))
+    return register("frozen-calibration",path,digest(path.read_bytes()),registry=registry)
+
+
+def frozen_calibration_versions(req, spec, *, mixture_registry=None):
+    """Replay guarded terminal observations, never publish prelaunch refusals."""
+    from benchmarks.expanded import calibration_readback as rb
+    from benchmarks.expanded.calibration_rival import ORIGINAL_RIVALS
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA,input_fingerprint
+    require(set(spec)=={"schema","campaign_path","campaign_sha256","plan_path","plan_sha256"}
+            and spec["schema"]==CALIBRATION and not req["preferred"],
+            "invalid frozen calibration source")
+    campaign_path=Path(spec["campaign_path"])
+    require(campaign_path.name=="campaign.json","invalid calibration campaign path")
+    campaign=pinned(campaign_path,spec["campaign_sha256"])
+    tool=campaign["calibration_rival"]
+    require(tool in ORIGINAL_RIVALS,"publication requires frozen original rival")
+    source,image=campaign["candidate_source_commit"],campaign["candidate_image"]
+    plan_path=Path(spec["plan_path"])
+    plan_sha=spec["plan_sha256"]
+    _pinned_bytes(plan_path,plan_sha)
+    report=rb.collect(campaign_path.parent,campaign_sha=spec["campaign_sha256"],
+        plan_path=plan_path,plan_sha=plan_sha,parent_root=Path(DEFAULT_DATA),
+        tool=tool,source=source,image=image,receipt_sha=campaign["receipt_sha256"])
+    if not report["records"]:
+        return []
+    aliases=canonical()
+    v=version(tool,source,image)
+    for record in report["records"]:
+        require(record["tool"]==tool and record["source_commit"]==source
+                and record["image"]==image and record["plan_sha256"]==plan_sha,
+                "calibration readback identity differs")
+        cid=record["case"]
+        plan=rb.execution.load_plan(plan_path,plan_sha,Path(DEFAULT_DATA),[cid])
+        entry=plan["cases"][cid]
+        require(entry["parent_id"]==record["parent"]
+                and entry["candidate_sha256"]==record["candidate_sha256"],
+                "calibration candidate identity differs")
+        data=Path(plan["candidate_root"])
+        folder=Path(record["evidence_root"])
+        row=pinned(folder/"case.json",record["case_sha256"])
+        pinned(folder/"terminal_evidence.json",record["terminal_sha256"])
+        arm=rb.historical.verify_row(folder.parent,row,source,image,data,entry["candidate_sha256"])
+        require(record["status"]==("verified" if arm["status"]=="success" else "failed"),
+                "calibration terminal outcome differs")
+        alias,original,family=aliases[record["parent"]]
+        fingerprint=input_fingerprint(entry["candidate_sha256"])
+        require(fingerprint!=original,"calibration variant equals original input")
+        rescore=synthetic_rescore(arm,data/cid) if arm["status"]=="success" else None
+        item=case(alias,family,"synthetic",fingerprint,arm,digest(encode(arm)),
+                  variant=True,rescore=rescore)
+        v["cases"].append(item)
+        if mixture_registry is not None and arm["status"]=="success":
+            from .mixture_publication import version_score
+            from .raw_publication import version_score as raw_version_score
+            covered=arm["final_dominant"]["conseq_csv_sha256"]
+            pins=mixture_table_pins(folder,covered,source_hashes=arm["source_hashes"])
+            version_score(mixture_registry,v,item,folder,data/cid,rescore,
+                          covered_pin=covered,table_pins=pins)
+            raw_version_score(mixture_registry,v,item,folder,data/cid,covered=covered,
+                              source_hashes=arm["source_hashes"])
+    return [v]
+
+
+def _published_ivanka_images(registry):
+    """List exact Ivanka images that already have published measurements."""
+    images = set()
+    ready = Path(registry) / "ready"
+    if not ready.is_dir() or ready.is_symlink():
+        return images
+    for path in sorted(ready.glob("*.json")):
+        try:
+            values = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(values, list):
+            continue
+        for v in values:
+            if not isinstance(v, dict) or v.get("tool") != "ivanka":
+                continue
+            image = v.get("container_image_id")
+            if isinstance(image, str) and HEX.fullmatch(image):
+                images.add(image)
+    return images
+
+
+def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
+    """Archive an exact armed ordinary campaign source before any grant is issued.
+
+    A previously measured integrated image or a newly built image with
+    its verified portable postbuild receipt may be registered. Only original
+    canonical physical or synthetic inputs are accepted. The
+    sealed terminal receipts are collected later; nothing here authorizes a
+    launch, consumes a grant, or invents a score.
+    """
+    from benchmarks.expanded import p0_physical_evidence as physical
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA, PINS
+    root = Path(root).resolve()
+    require(root.is_dir() and not root.is_symlink(), "campaign root must be canonical")
+    campaign_path = root / "campaign.json"
+    require(not campaign_path.is_symlink(), "campaign manifest is symlinked")
+    pin = digest(campaign_path.read_bytes())
+    campaign = pinned(campaign_path, pin)
+    require(campaign.get("schema") == "ivanka.core.parallel-campaign.v1"
+            and campaign.get("armed") is True
+            and campaign.get("calibration_plan_sha256") is None
+            and campaign.get("calibration_rival") is None,
+            "publication requires an armed ordinary core campaign")
+    source = campaign.get("candidate_source_commit")
+    image = campaign.get("candidate_image")
+    require(COMMIT.fullmatch(source or "") and HEX.fullmatch(image or ""),
+            "invalid coherent candidate identity")
+    selected = campaign.get("explicit_case_list")
+    require(selected and len(set(selected)) == len(selected), "empty or duplicate campaign roster")
+    cohort = pinned(Path(DEFAULT_DATA) / "cohort.json", PINS["cohort.json"])
+    known = {row["id"] for row in cohort["cases"]}
+    for case_id in selected:
+        alias = case_id.removeprefix("physical-canary-")
+        if case_id != alias:
+            require(alias in physical.ROSTER, "noncanonical physical arm")
+        else:
+            require(case_id in known, "noncanonical synthetic arm")
+    if portable_receipt is None:
+        require(image in _published_ivanka_images(registry),
+                "candidate image has no published measurement")
+    else:
+        from benchmarks.expanded.p1_bounded_pilot_runner import (
+            require_portable_image_identity_verified,
+        )
+        require(campaign.get("retained_integrated_image") is not True,
+                "retained campaign does not use a portable postbuild receipt")
+        require_portable_image_identity_verified(
+            source, image, postbuild_receipt=portable_receipt,
+            postbuild_receipt_sha256=campaign["receipt_sha256"])
+    spec = {"schema": CORE_CAMPAIGN, "campaign_path": str(campaign_path),
+            "campaign_sha256": pin}
+    path = root / "version-source.json"
+    run_storage.atomic_write(path, encode(spec))
+    return register("core-campaign", path, digest(path.read_bytes()), registry=registry)
+
+
+def core_campaign_versions(req, spec, *, mixture_registry=None):
+    """Replay ordinary guarded terminal observations, never invent a score.
+
+    Physical arms publish the actual sealed score output; synthetic arms reuse
+    the existing sealed readback plus rescore/raw/mixture. Failures are
+    preserved as failure rows and covered/uncovered scores stay distinct.
+    Incomplete cases stay pending and prelaunch refusals are never published.
+    """
+    from benchmarks.expanded import p0_physical_evidence as physical
+    from benchmarks.expanded import p0_release_readback as p0rb
+    from benchmarks.expanded import p1_synthetic_readback as p1rb
+    from benchmarks.expanded.p1_full464_controller import (
+        DEFAULT_DATA, DEFAULT_FROZEN, PINS, assemble_row, load_frozen,
+    )
+    require(set(spec) == {"schema", "campaign_path", "campaign_sha256"}
+            and spec["schema"] == CORE_CAMPAIGN and not req["preferred"],
+            "invalid core campaign source")
+    campaign_path = Path(spec["campaign_path"])
+    require(campaign_path.name == "campaign.json", "invalid core campaign path")
+    campaign = pinned(campaign_path, spec["campaign_sha256"])
+    require(campaign.get("schema") == "ivanka.core.parallel-campaign.v1"
+            and campaign.get("armed") is True
+            and campaign.get("calibration_plan_sha256") is None
+            and campaign.get("calibration_rival") is None,
+            "publication requires an armed ordinary core campaign")
+    source, image = campaign["candidate_source_commit"], campaign["candidate_image"]
+    require(COMMIT.fullmatch(source) and HEX.fullmatch(image),
+            "invalid coherent candidate identity")
+    selected = campaign["explicit_case_list"]
+    require(selected and len(set(selected)) == len(selected), "empty or duplicate campaign roster")
+    root = campaign_path.parent.resolve()
+    data = Path(DEFAULT_DATA)
+    cohort = pinned(data / "cohort.json", PINS["cohort.json"])
+    known = {row["id"]: row["sha256"] for row in cohort["cases"]}
+    require(len(known) == 464, "464 canonical cases required")
+    original, frozen_hash = load_frozen(
+        DEFAULT_FROZEN, PINS["phase-synthetic464/results.jsonl"], known)
+    _original_physical, pairs, _weights = p0rb.canonical_inputs()
+    fingerprint_of = {alias: row["input_sha256"] for alias, row in _original_physical.items()}
+    aliases = canonical()
+    v = None
+    for case_id in selected:
+        alias = case_id.removeprefix("physical-canary-")
+        physical_arm = case_id != alias
+        if physical_arm:
+            require(alias in physical.ROSTER, "noncanonical physical arm")
+        else:
+            require(case_id in known, "noncanonical synthetic arm")
+        home = root / case_id
+        require(not home.is_symlink(), "campaign batch is symlinked")
+        batch = home / "result"
+        if batch.is_symlink() or not (batch / "summary.json").is_file():
+            continue
+        if v is None:
+            v = version("ivanka", source, image)
+        if physical_arm:
+            rows = physical.read_rows(batch / "results.jsonl")
+            require(len(rows) == 1 and rows[0]["case_id"] == case_id,
+                    "batch ledger differs from singleton case")
+            row = rows[0]
+            reason = p1rb.prelaunch_refusal_reason(row)
+            if reason is not None:
+                from benchmarks.expanded.p1_full464_controller import input_fingerprint
+                folder = batch / case_id
+                hashes = pairs[alias]
+                require(not folder.is_symlink() and folder.is_dir()
+                        and (folder / "case.json").is_file()
+                        and not (folder / "case.json").is_symlink(),
+                        "physical refusal case differs")
+                case_row = json.loads((folder / "case.json").read_bytes())
+                require(case_row == row
+                        and row.get("candidate_source_commit") == source
+                        and row.get("candidate_image") == image
+                        and (row.get("result") or {}).get("sha256") == image
+                        and row.get("case_hashes") == hashes
+                        and row.get("input_sha256") == fingerprint_of[alias]
+                        and row.get("input_sha256") == input_fingerprint(hashes),
+                        "physical candidate input differs")
+                source_hashes = (row.get("result") or {}).get("source_hashes") or {}
+                require(source_hashes.get("image_id") == image
+                        and all(source_hashes.get(k) == v for k, v in hashes.items()),
+                        "physical refusal source binding differs")
+                p1rb.verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason)
+                # A refusal is not a measurement and must not block unrelated
+                # sealed arms in the same campaign.
+                continue
+            verified = list(physical.batch_rows(batch, image, source))
+            require(len(verified) == 1 and verified[0][0] == alias
+                    and verified[0][2] == row["result"],
+                    "batch receipt differs from verified physical arm")
+            require(verified[0][1] == fingerprint_of[alias]
+                    and row["case_hashes"] == pairs[alias],
+                    "physical candidate input differs")
+            p0rb.verify_seal(batch, row, pairs[alias], image)
+            arm = verified[0][2]
+            if arm["status"] == "failed" and arm.get("error") == "watchdog_failed":
+                # Sealed post-spawn watchdog interruption with exact teardown
+                # proof: interrupted infrastructure, not a scientific assembler
+                # failure. Leave pending; never publish or invent a score.
+                continue
+            rescore = None
+            if arm["status"] == "success" and arm.get("uncovered_alignment") is not None:
+                from benchmarks.uncovered_scoring import evaluate, physical_panel
+                from benchmarks.expanded.p1_physical_score import PANEL, PROJECTS, HXB2
+                folder = batch / case_id
+                rescore = evaluate(folder, panel=physical_panel(PROJECTS, HXB2, PANEL))
+                require(rescore == arm["uncovered_alignment"],
+                        "physical uncovered readback differs")
+                outputs = arm.get("output_sha256") or {}
+                require({"conseq.csv", "conseq_all.csv"} <= set(outputs)
+                        and rescore["covered"]["output_sha256"] == outputs["conseq.csv"]
+                        and rescore["uncovered"]["output_sha256"] == outputs["conseq_all.csv"],
+                        "physical sealed output digests differ")
+            v["cases"].append(case(alias, None, "real", verified[0][1], arm,
+                                   digest(encode(arm)), rescore=rescore))
+            continue
+        ledger = batch / "results.jsonl"
+        require(not ledger.is_symlink() and ledger.is_file(), "missing batch ledger")
+        raw_rows = [json.loads(line) for line in ledger.read_text().splitlines()
+                    if line.strip()]
+        if (len(raw_rows) == 1 and raw_rows[0].get("case_id") == case_id
+                and p1rb.prelaunch_refusal(batch, raw_rows[0], source, image, data,
+                                          known[case_id]) is not None):
+            # A refusal is not a measurement and must not block unrelated
+            # sealed arms in the same campaign.
+            continue
+        rows = p1rb.validate_batch(batch, source, image, known, frozen_hash,
+                                   require_sealed=True)
+        require(len(rows) == 1 and rows[0]["case_id"] == case_id,
+                "batch ledger differs from singleton case")
+        row = rows[0]
+        candidate = p1rb.verify_row(batch, row, source, image, data,
+                                    known[case_id], require_sealed=True)
+        control = original[case_id]
+        matrix = assemble_row(case_id, candidate, control, frozen_hash,
+                              known[case_id], control["truth_validation"],
+                              control["family"], source, image)
+        arm = matrix["results"]["ivanka"]
+        halias, original_fp, family = aliases[case_id]
+        require(matrix["input_sha256"] == original_fp, "original input fingerprint drift")
+        proof = digest(encode(arm))
+        rescore = (synthetic_rescore(arm, data / case_id)
+                   if arm["status"] == "success" else None)
+        item = case(halias, family, "synthetic", matrix["input_sha256"], arm,
+                    proof, rescore=rescore)
+        v["cases"].append(item)
+        if mixture_registry is not None and arm["status"] == "success":
+            from .mixture_publication import version_score
+            mounts = [x.removesuffix(":/results:rw") for x in arm.get("argv", [])
+                      if x.endswith(":/results:rw")]
+            if len(mounts) == 1:
+                folder = Path(mounts[0])
+                covered = arm["final_dominant"]["conseq_csv_sha256"]
+                pins = mixture_table_pins(folder, covered,
+                                           source_hashes=arm["source_hashes"])
+                version_score(mixture_registry, v, item, folder, data / case_id,
+                              rescore, covered_pin=covered, table_pins=pins)
+                from .raw_publication import version_score as raw_version_score
+                raw_version_score(mixture_registry, v, item, folder, data / case_id,
+                                  covered=covered, source_hashes=arm["source_hashes"])
+    return [] if v is None or not v["cases"] else [v]
 
 
 def physical_pair_versions(req, doc):
@@ -504,9 +833,10 @@ def _collect(registry, *, request=None):
             require(req["schema"]==REQUEST,"unknown version request")
             doc=_request_document(registry,req)
             adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
-                     "overlay":overlay_versions}[req["kind"]]
+                     "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
+                     "core-campaign":core_campaign_versions}[req["kind"]]
             values=(adapter(req,doc,mixture_registry=registry)
-                    if req["kind"] in ("selected","overlay") else adapter(req,doc))
+                    if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign") else adapter(req,doc))
             validate(values)
             target=ready/path.name
             prior=json.loads(target.read_bytes()) if target.exists() else []
@@ -551,9 +881,18 @@ def main():
     r.add_argument("sha256");r.add_argument("--preferred",action="store_true")
     r.add_argument("--baseline",type=Path);r.add_argument("--baseline-sha256")
     sub.add_parser("collect").add_argument("--request")
+    c = sub.add_parser("register-core-campaign")
+    c.add_argument("--campaign", type=Path, required=True,
+                   help="armed ordinary core_parallel_campaign output root holding campaign.json")
+    c.add_argument("--registry", type=Path, default=DEFAULT)
+    c.add_argument("--portable-receipt", type=Path,
+                   help="verified postbuild receipt for a newly built image")
     a=sub.add_parser("apply");a.add_argument("--site",type=Path,required=True)
     args=p.parse_args()
-    if args.command=="register":
+    if args.command=="register-core-campaign":
+        register_core_campaign(args.campaign,registry=args.registry,
+                               portable_receipt=args.portable_receipt)
+    elif args.command=="register":
         register(args.kind,args.path,args.sha256,registry=args.registry,preferred=args.preferred,
                  baseline=args.baseline,baseline_sha256=args.baseline_sha256)
     elif args.command=="collect":collect(args.registry,request=args.request)

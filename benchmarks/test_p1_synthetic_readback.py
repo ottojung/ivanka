@@ -70,6 +70,51 @@ class ReadbackTests(unittest.TestCase):
                 r.validate_batch(root, SOURCE, IMAGE,
                                  manifest["explicit_case_list"], FROZEN)
 
+    def test_qualification_requires_completed_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            manifest = {"candidate_source_commit": SOURCE, "candidate_image": IMAGE,
+                        "candidate_image_contract": {"image_digest": IMAGE},
+                        "truth_used_at_assembly_time": False,
+                        "shared_px_boundary": {"shared": True},
+                        "explicit_case_list": [CASE]}
+            write(root / "prepared_manifest.json", manifest)
+            row = {"case_id": CASE}
+            write(root / "results.jsonl", row)
+            args = (root, SOURCE, IMAGE, [CASE], FROZEN)
+            self.assertEqual(r.validate_batch(*args), [row])
+            with self.assertRaisesRegex(ValueError, "sealed batch"):
+                r.validate_batch(*args, require_sealed=True)
+            summary = {"prepared_manifest_sha256": hash_file(root / "prepared_manifest.json"),
+                       "frozen_results_sha256": FROZEN, "cases_completed": [CASE],
+                       "cases_selected": [CASE], "spawned": True}
+            write(root / "summary.json", summary)
+            self.assertEqual(r.validate_batch(*args, require_sealed=True), [row])
+            for changes in ({"spawned": False}, {"cases_selected": []}):
+                write(root / "summary.json", {**summary, **changes})
+                with self.assertRaisesRegex(ValueError, "completed batch"):
+                    r.validate_batch(*args, require_sealed=True)
+
+    def test_qualification_command_binds_mounts(self):
+        from benchmarks.expanded.p1_bounded_pilot_runner import build_command
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            timer = root / "timer.py"
+            timer.write_text("# fixture timer")
+            name = "ivanka-p1-pilot-test"
+            args = build_command(root / "case", root / "result", IMAGE, timer, name,
+                                 root / "cidfile", threads=10)
+            result = {"argv": args, "container_name": name}
+            pins = {**r.PINS, "inside_container_timing.py": hash_file(timer)}
+            with patch.object(r, "DEFAULT_TIMER", str(timer)), patch.object(r, "PINS", pins):
+                r.verify_terminal_command(result, root / "case", root / "result", IMAGE)
+                for suffix in (":/reads:ro", ":/results:rw"):
+                    altered = [str(root / "other") + suffix if x.endswith(suffix) else x
+                               for x in args]
+                    with self.assertRaisesRegex(ValueError, "bound integrated invocation"):
+                        r.verify_terminal_command({**result, "argv": altered}, root / "case",
+                                                  root / "result", IMAGE)
+
     def test_terminal_score_and_ram_bound_to_actual_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -115,6 +160,26 @@ class ReadbackTests(unittest.TestCase):
             with patch.object(r, "evaluate_final_alignment", return_value=measurement):
                 self.assertEqual(r.verify_row(root, row, SOURCE, IMAGE, data, hashes)
                                  ["ram_origin"], r.RAM_ORIGIN)
+                from benchmarks.retained_artifacts import seal_terminal_evidence
+                with patch.object(r, "verify_terminal_command"):
+                    with self.assertRaisesRegex(ValueError, "not sealed"):
+                        r.verify_row(root, row, SOURCE, IMAGE, data, hashes, require_sealed=True)
+                    evidence = {"candidate": result, "guard": row["guard"],
+                                "case_sha256": hash_file(folder / "case.json"),
+                                "metrics": {"outputs": {"conseq.csv": {"sha256": "d"*64}}}}
+                    target, sidecar = seal_terminal_evidence(folder, evidence, result["source_hashes"])
+                    self.assertEqual(r.verify_row(root, row, SOURCE, IMAGE, data, hashes,
+                                                 require_sealed=True)["ram_origin"], r.RAM_ORIGIN)
+                    seal = json.loads(target.read_text())
+                    for changed in ({**seal, "sealed": False},
+                                    {**seal, "source_hashes": {"image_id": "f"*64}},
+                                    {**seal, "metrics": {"outputs": {"conseq.csv": {"sha256": "f"*64}}}}):
+                        write(target, changed)
+                        sidecar.write_text(hash_file(target) + "\n")
+                        with self.assertRaises(ValueError):
+                            r.verify_row(root, row, SOURCE, IMAGE, data, hashes, require_sealed=True)
+                    target.unlink()
+                    sidecar.unlink()
                 result["ram_origin"] = r.RAM_ORIGIN
                 row["guard"]["peak_rss"] = 99
                 write(folder / "case.json", row)
@@ -182,6 +247,17 @@ class ReadbackTests(unittest.TestCase):
             result.update(error="stop_owner_unauthorized", guard_error="stop_owner_unauthorized")
             write(folder / "case.json", row)
             self.assertEqual(verify()["reason"], "stop_owner_unauthorized_prelaunch")
+            result.update(error="parallel_spawn_authority_unavailable",
+                          guard_error="parallel_spawn_authority_unavailable")
+            write(folder / "case.json", row)
+            self.assertEqual(verify()["reason"], "parallel_spawn_authority_unavailable_prelaunch")
+            # Observed bridge R179 shape: pre-spawn watchdog binding failure
+            # with no command, CID, lease or teardown. A verified no-spawn
+            # refusal, never a measurement.
+            result.update(error="binding_unavailable",
+                          guard_error="binding_unavailable")
+            write(folder / "case.json", row)
+            self.assertEqual(verify()["reason"], "binding_unavailable_prelaunch")
             for key, value in (("argv", ["podman"]), ("exit_code", 1),
                                ("peak_sampled_rss_bytes", 100),
                                ("guard_result", {"status": "failed"})):

@@ -32,6 +32,39 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(final["warnings"], ["publication_no_observed_progress"])
             self.assertEqual(final["px"]["observed_index_entries"], 2)
             self.assertFalse(final["qualification_claim"])
+            self.assertTrue(final["backlog_attention_needed"])
+
+    def test_backlog_attention_is_fail_visible(self):
+        attention = observer.backlog_attention_needed
+        self.assertTrue(attention({"queued": 11}))
+        self.assertTrue(attention({"queued": 0, "cached_awaiting_publication": 2}))
+        self.assertTrue(attention({}, ["worker_log: OSError"]))
+        self.assertTrue(attention({}, ["worker_log: JSONDecodeError"]))
+        self.assertTrue(attention({"queued": "11"}))
+        self.assertTrue(attention({"queued": True}))
+        self.assertTrue(attention(None))
+        self.assertTrue(attention(["unexpected"]))
+        self.assertFalse(attention({"queued": 0, "pending_compute": 0,
+                                    "cached_awaiting_publication": 0}))
+        self.assertFalse(attention({}))
+
+    def test_malformed_worker_log_needs_attention(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text("READ_METRICS_QUEUE_PROGRESS {not json}\n")
+            broken = observer.collect(index, publisher, worker, {}, 0)
+            self.assertIn("worker_log: JSONDecodeError", broken["errors"])
+            self.assertNotIn("metrics", broken)
+            self.assertTrue(broken["backlog_attention_needed"])
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            drained = observer.collect(index, publisher, worker, broken, 1)
+            self.assertEqual(drained["errors"], [])
+            self.assertFalse(drained["backlog_attention_needed"])
 
     def test_metric_coverage_tracks_completed_publication(self):
         def report(measured):
@@ -117,6 +150,186 @@ class ObserverTests(unittest.TestCase):
             third = observer.collect(index, publisher, worker, second, 2702)
             self.assertNotIn("metric_coverage_no_observed_progress", third["warnings"])
 
+    def test_missing_metric_coverage_line_keeps_stall_tracking_fail_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {}}))
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 1, "pending_compute": 0, "cached_awaiting_publication": 1}\n')
+            report = {k: {"successful": 9, "covered_measured": 7,
+                          "uncovered_measured": 7, "unbound": 0}
+                      for k in ("archive", "px")}
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n"
+                                 + "READ_METRICS_PUBLICATION_PROGRESS "
+                                 + json.dumps(report) + "\n")
+            first = observer.collect(index, publisher, worker, {}, 0)
+            self.assertEqual(first["publication"]["metric_coverage_last_change_epoch"], 0)
+            # Same verified snapshot but the metric-coverage line disappeared.
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            second = observer.collect(index, publisher, worker, first, 3601)
+            self.assertEqual(second["errors"], [])
+            self.assertEqual(second["publication"]["metric_coverage_last_change_epoch"], 0)
+            self.assertEqual(second["publication"]["metric_coverage_unchanged_seconds"], 3601)
+            self.assertIn("metric_coverage_unavailable", second["warnings"])
+            self.assertIn("metric_coverage_no_observed_progress", second["warnings"])
+            self.assertTrue(second["backlog_attention_needed"])
+
+    @staticmethod
+    def likelihood_marker(sha, fixed=2, fitted=1, cross=1, eligible=5, retries=0, recovery=False):
+        from benchmarks.assembler_bench.likelihood_coverage import empty
+        signed = empty()
+        row = signed["real"]["covered"]
+        row["eligible"] = eligible
+        row["fixed"].update(measured=fixed, missing=eligible-fixed)
+        row["fitted"].update(measured=fitted, missing=eligible-fitted)
+        row["cross_fitted_measured"] = cross
+        row["fixed_retry_proofs"] = retries
+        if recovery:
+            row["cross_fitted_missing"] = fitted-cross
+        else:
+            for stages in signed.values():
+                for bucket in stages.values():
+                    for key in observer.RECOVERY_COUNTS:
+                        bucket.pop(key)
+        return "VERIFIED_LIKELIHOOD_COVERAGE " + json.dumps({
+            "snapshot_commit": sha, "denominator": "source-bound prior read-metric stages",
+            "signed": signed})
+
+    def test_likelihood_marker_only_attaches_to_its_completed_snapshot(self):
+        a, b = "a"*40, "b"*40
+        branch = lambda sha: "VERIFIED_BENCHMARK_DATA_BRANCH " + sha
+        done = "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z"
+        marker = self.likelihood_marker(a)
+        old = observer.publication_observation([branch(a), marker, done, branch(b)])
+        self.assertEqual(old["reported_verified_sha"], a)
+        self.assertEqual(old["reported_likelihood_coverage"]["real"]["covered"]["eligible"], 5)
+        no_marker = observer.publication_observation([branch(a), marker, done, branch(b), done])
+        self.assertNotIn("reported_likelihood_coverage", no_marker)
+        for invalid in ([branch(b), marker, done], [branch(a), marker, marker, done],
+                        [branch(a), "VERIFIED_LIKELIHOOD_COVERAGE {", done]):
+            observation = observer.publication_observation(invalid)
+            self.assertTrue(observation["likelihood_coverage_invalid"])
+            self.assertNotIn("reported_likelihood_coverage", observation)
+
+    def test_likelihood_marker_rejects_invalid_partitions_and_subsets(self):
+        sha = "a"*40
+        raw = self.likelihood_marker(sha).split(" ", 1)[1]
+        for field, value in (("eligible", 4), ("eligible", True),
+                             ("cross_fitted_measured", 2), ("fixed_retry_proofs", 3)):
+            report = json.loads(raw)
+            report["signed"]["real"]["covered"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                observer.likelihood_counts(json.dumps(report), sha)
+        for field, value in (("snapshot_commit", "b"*40), ("denominator", "all potential arms")):
+            report = json.loads(raw)
+            report[field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                observer.likelihood_counts(json.dumps(report), sha)
+        report = json.loads(raw)
+        report["signed"]["synthetic"].pop("covered")
+        with self.assertRaises(ValueError):
+            observer.likelihood_counts(json.dumps(report), sha)
+
+    def test_likelihood_stalls_are_independent_of_snapshot_and_eligibility_growth(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root/name for name in ("index","pub","worker"))
+            index.write_text('{"entries":{}}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,"cached_awaiting_publication":0}\n')
+            def publish(sha, **kwargs):
+                publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH "+sha+"\n"
+                                     + self.likelihood_marker(sha, **kwargs)+"\n"
+                                     + "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z\n")
+            publish("a"*40)
+            first = observer.collect(index,publisher,worker,{},0)
+            publish("b"*40, fixed=3, eligible=6)
+            next_report = observer.collect(index,publisher,worker,first,2701)
+            self.assertIn("fitted_likelihood_no_observed_progress", next_report["warnings"])
+            self.assertNotIn("fixed_likelihood_no_observed_progress", next_report["warnings"])
+            self.assertNotIn("publication_no_observed_progress", next_report["warnings"])
+            # Loss and subsequent recovery of existing counts is not new work.
+            publish("c"*40, fixed=2, eligible=7)
+            lost = observer.collect(index,publisher,worker,next_report,2800)
+            publish("d"*40, fixed=3, eligible=8)
+            stalled = observer.collect(index,publisher,worker,lost,5502)
+            self.assertIn("fixed_likelihood_no_observed_progress", stalled["warnings"])
+            # A retry proof cannot hide a stalled primary family.
+            publish("e"*40, fixed=3, fitted=2, cross=2, eligible=8, retries=1)
+            secondary = observer.collect(index,publisher,worker,stalled,5503)
+            self.assertNotIn("fitted_likelihood_no_observed_progress", secondary["warnings"])
+            self.assertIn("fixed_likelihood_no_observed_progress", secondary["warnings"])
+            self.assertEqual(secondary["publication"]["likelihood_progress"]["fixed"]["secondary_last_change_epoch"],5503)
+            publish("0"*40, fixed=4, fitted=2, cross=2, eligible=8, retries=1)
+            recovered = observer.collect(index,publisher,worker,secondary,5504)
+            self.assertNotIn("fixed_likelihood_no_observed_progress", recovered["warnings"])
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH "+"f"*40
+                                 +"\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z\n")
+            absent = observer.collect(index,publisher,worker,recovered,5505)
+            self.assertIn("likelihood_coverage_unavailable", absent["warnings"])
+            self.assertNotIn("reported_likelihood_coverage", absent["publication"])
+            self.assertEqual(absent["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],5504)
+            publish("1"*40, fixed=4, fitted=2, cross=2, eligible=8, retries=1)
+            again = observer.collect(index,publisher,worker,absent,5506)
+            self.assertEqual(again["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],5504)
+            self.assertNotIn("likelihood_coverage_unavailable", again["warnings"])
+            self.assertFalse(again["qualification_claim"])
+
+    def test_required_marker_is_fail_visible_on_first_observation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root/name for name in ("index","pub","worker"))
+            index.write_text('{"entries":{}}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,"cached_awaiting_publication":0}\n')
+            sha = "a"*40
+            branch = "VERIFIED_BENCHMARK_DATA_BRANCH "+sha+"\n"
+            done = "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-08T00:00:00Z\n"
+            publisher.write_text(branch+done)
+            optional = observer.collect(index,publisher,worker,{},0)
+            self.assertNotIn("likelihood_coverage_unavailable", optional["warnings"])
+            required = observer.collect(index,publisher,worker,{},0,require_likelihood_coverage=True)
+            self.assertIn("likelihood_coverage_unavailable", required["warnings"])
+            publisher.write_text(branch+self.likelihood_marker(sha)+"\n"+done)
+            first = observer.collect(index,publisher,worker,{},1,require_likelihood_coverage=True)
+            prior_copy = json.loads(json.dumps(first))
+            publisher.write_text(branch+"VERIFIED_LIKELIHOOD_COVERAGE {\n"+done)
+            invalid = observer.collect(index,publisher,worker,first,2,require_likelihood_coverage=True)
+            self.assertIn("likelihood_coverage_invalid", invalid["warnings"])
+            self.assertNotIn("likelihood_coverage_unavailable", invalid["warnings"])
+            self.assertEqual(first, prior_copy)
+            self.assertEqual(invalid["publication"]["likelihood_progress"]["fixed"]["last_change_epoch"],1)
+
+    def test_optional_recovery_telemetry_partitions_and_old_marker_compatibility(self):
+        sha = "a"*40
+        old = observer.likelihood_counts(self.likelihood_marker(sha).split(" ",1)[1],sha)
+        self.assertNotIn("recovery",observer.likelihood_progress(old,{},0)["fitted"])
+        raw = self.likelihood_marker(sha,fitted=3,cross=2,recovery=True).split(" ",1)[1]
+        coverage = observer.likelihood_counts(raw,sha)
+        state = observer.likelihood_progress(coverage,{},0)["fitted"]["recovery"]
+        self.assertEqual(state["cross_fitted_missing"],1)
+        self.assertEqual(state["fit_completion_proofs"],0)
+        for field,value in (("cross_fitted_missing",2),("recoverable_older_fit",1),
+                            ("recoverable_older_crossfit",2),("crossfit_completion_proofs",3),
+                            ("fit_completion_proofs",4),("cross_fitted_not_applicable",True)):
+            data=json.loads(raw)
+            data["signed"]["real"]["covered"][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                observer.likelihood_counts(json.dumps(data),sha)
+        data=json.loads(raw)
+        for key in observer.RECOVERY_COUNTS:
+            data["signed"]["synthetic"]["covered"].pop(key)
+        with self.assertRaisesRegex(ValueError,"partial"):
+            observer.likelihood_counts(json.dumps(data),sha)
+
+    def test_completed_likelihood_backlog_does_not_warn(self):
+        coverage = observer.likelihood_counts(
+            self.likelihood_marker("a"*40, fixed=5, fitted=5, cross=4).split(" ",1)[1], "a"*40)
+        state = observer.likelihood_progress(coverage, {}, 0)
+        self.assertEqual(state["fixed"]["counts"]["missing"], 0)
+        self.assertEqual(state["fitted"]["counts"]["missing"], 0)
+        self.assertEqual(state["fitted"]["cross_fitted_measured"], 4)
+
     def test_queue_identity_progress_at_constant_counts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -161,6 +374,177 @@ class ObserverTests(unittest.TestCase):
             result = observer.collect(missing, missing, missing, {}, 0)
             self.assertEqual(len(result["errors"]), 3)
             self.assertNotIn("px", result)
+
+    def test_completed_progress_gaps_are_recorded_once_and_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            stalled = observer.collect(index, publisher, worker, first, 7200)
+            self.assertEqual(stalled["px"]["progress_gaps"], [])
+            index.write_text(json.dumps({"entries": {"a": "digest", "b": "other"}}))
+            recovered = observer.collect(index, publisher, worker, stalled, 7300)
+            self.assertEqual(recovered["px"]["progress_gaps"], [{
+                "started_epoch": 0, "ended_epoch": 7300, "seconds": 7300,
+                "entries_before": 1, "entries_after": 2}])
+            self.assertEqual(recovered["px"]["last_gap_seconds"], 7300)
+            again = observer.collect(index, publisher, worker, recovered, 7400)
+            self.assertEqual(again["px"]["progress_gaps"],
+                             recovered["px"]["progress_gaps"])
+            for count in range(3, 13):
+                index.write_text(json.dumps(
+                    {"entries": {str(n): "digest" for n in range(count)}}))
+                again = observer.collect(index, publisher, worker, again,
+                                         7400 + (count - 2) * 3601)
+            self.assertEqual(len(again["px"]["progress_gaps"]), observer.GAP_HISTORY)
+            self.assertEqual(again["px"]["last_gap_seconds"], 3601)
+
+    def test_short_progress_pause_is_not_a_gap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            index.write_text(json.dumps({"entries": {"a": "digest", "b": "other"}}))
+            short = observer.collect(index, publisher, worker, first, observer.PX_STALE - 1)
+            self.assertEqual(short["px"]["progress_gaps"], [])
+            self.assertEqual(short["px"]["last_gap_seconds"], 0)
+
+
+    def test_capacity_observation_distinguishes_available_free_and_allocated(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        stat = SimpleNamespace(st_dev=7)
+        fs = SimpleNamespace(f_frsize=4096, f_blocks=100, f_bfree=25,
+                             f_bavail=15, f_files=1000, f_ffree=300, f_favail=250)
+        with patch.object(observer.os,"stat",return_value=stat), \
+             patch.object(observer.os,"statvfs",return_value=fs):
+            first=observer.storage_observation(Path("/workspace"),{},10)
+            self.assertEqual(first["total_bytes"],409600)
+            self.assertEqual(first["allocated_bytes"],307200)
+            self.assertEqual(first["available_bytes"],61440)
+            self.assertEqual(first["free_not_available_bytes"],40960)
+            self.assertEqual(first["available_inodes"],250)
+            self.assertIsNone(first["available_change_bytes"])
+            fs.f_bavail=10
+            later=observer.storage_observation(Path("/workspace"),first,20)
+            self.assertEqual(later["available_change_bytes"],-20480)
+            self.assertEqual(later["elapsed_seconds"],10)
+            self.assertIsNone(observer.storage_observation(Path("/workspace"),later,20)
+                              ["available_change_bytes"])
+            fs.f_blocks=120
+            self.assertIsNone(observer.storage_observation(Path("/workspace"),later,30)
+                              ["available_change_bytes"])
+            fs.f_files=0
+            self.assertIsNone(observer.storage_observation(Path("/workspace"),{},40)
+                              ["available_inodes"])
+
+    def test_capacity_telemetry_is_opt_in_not_progress_or_admission(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            index,publisher,worker=(root/name for name in ("index","pub","worker"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH "+"a"*40
+                                 +"\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,"cached_awaiting_publication":0}\n')
+            with patch.object(observer.os,"statvfs",side_effect=AssertionError("unexpected query")):
+                plain=observer.collect(index,publisher,worker,{},0)
+            with_capacity=observer.collect(index,publisher,worker,{},0,storage_path=root,
+                storage_probe=lambda *args: {"status":"observed","available_bytes":0})
+            self.assertEqual(with_capacity.pop("storage")["available_bytes"],0)
+            self.assertEqual(with_capacity,plain)
+            def fail(*args):
+                raise OSError("unavailable")
+            bad=observer.collect(index,publisher,worker,plain,1,storage_path=root,storage_probe=fail)
+            self.assertEqual(bad["storage"]["status"],"unavailable")
+            self.assertEqual(bad["warnings"],["storage_observation_unavailable"])
+            self.assertEqual(bad["errors"],[])
+            self.assertFalse(bad["backlog_attention_needed"])
+
+    def test_invalid_capacity_counts_or_device_change_are_unavailable(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        fs=SimpleNamespace(f_frsize=4096,f_blocks=100,f_bfree=25,f_bavail=26,
+                           f_files=0,f_ffree=0,f_favail=0)
+        a,b=SimpleNamespace(st_dev=7),SimpleNamespace(st_dev=8)
+        with patch.object(observer.os,"stat",return_value=a), \
+             patch.object(observer.os,"statvfs",return_value=fs):
+            with self.assertRaisesRegex(ValueError,"block counts"):
+                observer.storage_observation(Path("/workspace"),{},0)
+        with patch.object(observer.os,"stat",side_effect=[a,b]), \
+             patch.object(observer.os,"statvfs",return_value=fs):
+            with self.assertRaisesRegex(ValueError,"filesystem changed"):
+                observer.storage_observation(Path("/workspace"),{},0)
+
+    def test_status_write_is_atomic_and_failed_flush_preserves_prior(self):
+        import errno
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            path=root/"status.json"
+            path.write_text('{"prior":true}\n')
+            path.chmod(0o640)
+            before=path.read_bytes()
+            with patch.object(observer.os,"fsync",side_effect=OSError(errno.ENOSPC,"full")):
+                with self.assertRaises(OSError):
+                    observer.write_status(path,{"new":True})
+            self.assertEqual(path.read_bytes(),before)
+            self.assertEqual(list(root.iterdir()),[path])
+            with patch.object(observer.os,"replace",side_effect=OSError(errno.EDQUOT,"quota")):
+                with self.assertRaises(OSError):
+                    observer.write_status(path,{"new":True})
+            self.assertEqual(path.read_bytes(),before)
+            self.assertEqual(list(root.iterdir()),[path])
+            observer.write_status(path,{"new":True})
+            self.assertEqual(json.loads(path.read_bytes()),{"new":True})
+            self.assertEqual(path.stat().st_mode&0o777,0o640)
+            self.assertEqual(list(root.iterdir()),[path])
+
+    def test_status_write_refuses_symlink_and_nonfinite_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            target=root/"target"
+            target.write_text("unchanged")
+            link=root/"status"
+            link.symlink_to(target)
+            with self.assertRaisesRegex(ValueError,"not a regular file"):
+                observer.write_status(link,{"new":True})
+            self.assertEqual(target.read_text(),"unchanged")
+            link.unlink()
+            with self.assertRaises(ValueError):
+                observer.write_status(link,{"bad":float("nan")})
+            self.assertFalse(link.exists())
+
+    def test_once_reports_actual_write_error_and_exits_unsuccessfully(self):
+        import contextlib
+        import errno
+        import io
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            args=["observer","--index",str(root/"index"),"--publisher",str(root/"pub"),
+                  "--worker",str(root/"worker"),"--status",str(root/"status"),"--once"]
+            output=io.StringIO()
+            with patch.object(observer.sys,"argv",args), \
+                 patch.object(observer,"collect",return_value={"observed_epoch":1}), \
+                 patch.object(observer,"write_status",side_effect=OSError(errno.ENOSPC,"full")), \
+                 contextlib.redirect_stdout(output):
+                with self.assertRaises(OSError):
+                    observer.main()
+            self.assertEqual(output.getvalue().split(" ",1)[0],"OBSERVER_STATUS_WRITE_FAILED")
+            self.assertEqual(json.loads(output.getvalue().split(" ",1)[1]),{
+                "observed_epoch":1,"error_type":"OSError","errno":errno.ENOSPC})
+            self.assertFalse((root/"status").exists())
 
 
 if __name__ == "__main__":

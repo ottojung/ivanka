@@ -6,6 +6,11 @@ space-joined command, observed UTC and resident bytes. A future receipt may
 carry the real sampled-resource stop reason only when that event binds to the
 same case command and the same durable lease interval. Nothing here changes
 the guard, the resource policy, or any retry decision.
+
+The host process-tree sum counts a shared page once per process, so it can be
+several times the container's real memory. A legacy event is therefore only
+attribution evidence when the live, per-attempt cgroup accounting confirms the
+same limit was actually reached; an old journal alone never classifies an arm.
 """
 import hashlib
 import json
@@ -89,14 +94,54 @@ def command_hashes_from_argv(argv):
             for prefix in PREFIXES}
 
 
-def attributed_resource_event(root, ident, log_path, *, path=None, argv=None):
+def kernel_limit_evidence(accounting):
+    """Exact kernel memory high-water evidence for one measured attempt.
+
+    The dedicated cgroup charges a shared page once, unlike the host
+    process-tree RSS sum. Return its high-water mark and the kernel's own
+    ``max``/``oom_kill`` counters only when all three are actually present;
+    an unavailable or malformed record is no evidence, never a zero.
+    """
+    if not isinstance(accounting, dict):
+        return None
+    cgroup = accounting.get("cgroup")
+    if not isinstance(cgroup, dict):
+        return None
+    peak = cgroup.get("memory.peak")
+    if isinstance(peak, str) and peak.isdecimal():
+        peak = int(peak)
+    if type(peak) is not int or peak < 0:
+        return None
+    events = {}
+    for line in (cgroup.get("memory.events") or "").splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1].isdecimal():
+            events[fields[0]] = int(fields[1])
+    if "max" not in events or "oom_kill" not in events:
+        return None
+    return {"source": "cgroup_v2", "memory_peak_bytes": peak,
+            "max_events": events["max"], "oom_kill": events["oom_kill"]}
+
+
+def kernel_confirms_limit(evidence, *, soft_trip=TRIP):
+    """Whether the exact cgroup record proves the guard's trip was real."""
+    return (evidence is not None
+            and (evidence["memory_peak_bytes"] >= soft_trip
+                 or evidence["max_events"] > 0
+                 or evidence["oom_kill"] > 0))
+
+
+def attributed_resource_event(root, ident, log_path, *, path=None, argv=None,
+                               kernel_accounting=None):
     """Return the actual guard observation only on exact command/lease proof.
 
     The command digest must come from this arm's actual invocation (or
     the historical hash-bound log), the violation
-    time must fall inside this arm's durable lease interval, and the guard must
-    have observed at least its soft-trip resident bytes. An absent, foreign or
-    ambiguous match returns None and leaves the receipt reason untouched.
+    time must fall inside this arm's durable lease interval, the journal must
+    have been written during that interval, and the live per-attempt cgroup
+    accounting must independently confirm that the memory limit was reached.
+    An absent, foreign, stale or unconfirmed match returns None and leaves the
+    receipt reason untouched.
     """
     hashes = (command_hashes_from_argv(argv) if argv is not None
               else command_hashes(Path(log_path).read_text(errors="replace")))
@@ -119,6 +164,15 @@ def attributed_resource_event(root, ident, log_path, *, path=None, argv=None):
     # For a known actual invocation use the exact closed lease interval.
     if argv is None:
         lower, upper = lower - 1, upper + 5
+    source = Path(path) if path is not None else evidence_path()
+    try:
+        # An append-only journal written for this arm cannot predate its lease.
+        if source.is_symlink() or source.stat().st_mtime < lower:
+            return None
+    except OSError:
+        return None
+    if not kernel_confirms_limit(kernel_limit_evidence(kernel_accounting)):
+        return None
     for event in read_events(path):
         at, resident = event.get("observed_utc"), event.get("rss_tree_bytes")
         if (event.get("command_sha256") in hashes
@@ -145,8 +199,10 @@ def resource_stop_proof(event):
                 event, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
 
 
-def attributed_resource_stop(root, ident, log_path, *, path=None, argv=None):
+def attributed_resource_stop(root, ident, log_path, *, path=None, argv=None,
+                              kernel_accounting=None):
     """Compatibility classification for callers that need only the reason."""
-    if attributed_resource_event(root, ident, log_path, path=path, argv=argv):
+    if attributed_resource_event(root, ident, log_path, path=path, argv=argv,
+                                 kernel_accounting=kernel_accounting):
         return "observed_rss_limit"
     return None

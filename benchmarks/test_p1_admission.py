@@ -26,6 +26,11 @@ class AdmissionTests(unittest.TestCase):
     def test_alignment_counts_and_no_fragment_pooling(self):
         self.assertEqual(a.aligned_counts("ACGT","AC-GT","ACG-T"),
                          {"length":4,"called":3,"matches":3,"columns":5})
+        # Only consensus terminal overhang is ignored; it must not dilute the
+        # identity denominator with columns outside the generating truth.
+        self.assertEqual(a.aligned_counts("ACGT","TTACGTGG","--ACGT--"),
+                         {"length":4,"called":4,"matches":4,"columns":4})
+        self.assertTrue(a.meets(4,4,4,4))
         truth = "ACGT"*25
         self.assertIsNone(a.best_witness(truth,["ACGT"*15,"ACGT"*10]))
         self.assertIsNone(a.best_witness(truth,["ACGT"*22+"XXXXXXX"]))
@@ -60,7 +65,12 @@ class AdmissionTests(unittest.TestCase):
                                 "iva":{**arm,"truths":[witness(panel[1])]}}
             with self.assertRaises(ValueError):load()
             entry["witnesses"]={"skesa":{**arm,"truths":[witness(t) for t in panel]}}
+            # A failed arm contributes no qualifying truth evidence and must
+            # not be able to reject an otherwise valid admission witness.
+            row["results"]={"iva":{"status":"failed","per_truth":{
+                "truth_0":{"length":1,"truth_sha256":"0"*64}}}}
             self.assertEqual(load().witness(row),["skesa"])
+            row.pop("results")
             with self.assertRaises(ValueError):load().witness(dict(row,input_sha256="0"*64))
             with self.assertRaises(ValueError):a.AdmissionRegistry(p,"0"*64)
             entry["witnesses"]={"micall-remap":entry["witnesses"]["skesa"]}

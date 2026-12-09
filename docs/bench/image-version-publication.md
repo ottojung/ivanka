@@ -65,3 +65,64 @@ comparisons; older images and development overlays have a version suffix even
 when selected alone. Naming uses the entire published inventory (not the
 selected subset or cohort). The Assembler builds table always uses plain
 assembler names, with commits and image IDs in separate columns.
+
+A standalone armed frozen original-rival calibration may use
+`scripts/core_parallel_campaign.py --register-calibration-version` alongside
+the explicit calibration plan and rival pins. The launcher archives an
+immutable source registration before issuing any grant. Collection replays
+the campaign and plan pins, input hashes, terminal receipts, actual guarded
+invocation and retained outputs using the calibration readback verifier.
+Pending, deferred and unsealed attempts do not become numeric observations.
+Calibrated variants keep their separate input fingerprints, never qualify the
+original cohort by substitution, and are not automatic defaults. Check-only
+campaigns are not registered as measured sources. A missing registry or a
+registration refusal stops this opt-in launcher before it submits workers.
+
+For a preregistered frozen original-rival campaign the current launcher also
+checks the historical global parallel-grant directory and creates the new
+grant under the same slot lock used for consumption. A prior grant for the
+same named case and rival (or an ambiguous grant for that frozen image/source)
+blocks reissuance even after expiry, on a different plan, or with a different
+owner. This conservatively protects ambiguous attempts, not just successful
+measurements. It does not infer that a grant actually spawned. In this mode
+automatic capacity-refusal reissuance is forbidden; any repeat requires a
+separate reviewed recovery decision. Legacy routes remain unchanged apart
+from serialization of new grant writes. Older running launchers do not
+participate in the new issuance check; coordinate on the board and use
+the updated launcher for new preregistered campaigns.
+
+For registered calibration only, `--pregrant-wait-seconds N` optionally
+waits at most N seconds before the first grant (default zero: one check).
+The existing advisory capacity hint checks the shared STOP and P1 boundary
+markers and occupied core slots. If unavailable at the deadline, the
+launcher returns `pregrant_capacity_deferred` without creating a grant
+or armed request. Remaining suffix cases are not submitted after this
+deferral. The runner, receipt and calibration plan hashes are rechecked
+after the wait. This check is not a resource reservation; the actual
+armed runner may still refuse after a grant, and the single-issuance
+rule remains binding. Neither automatic reissue nor changing admission
+thresholds is permitted. An earlier registration without an issued grant
+is pending, not a terminal measurement.
+
+An ordinary armed campaign over one exact previously measured Ivanka
+integrated image can register itself before launch with
+`scripts/core_parallel_campaign.py --retained-image` (the image must already
+have a published measurement). The equivalent standalone command is:
+
+```sh
+python -m benchmarks.assembler_bench.version_publication register-core-campaign --campaign CAMPAIGN_ROOT
+```
+
+Registration happens immediately after `campaign.json` is written and before
+any grant; a check-only campaign (without `--armed`) is never registered.
+The explicit roster must contain only original canonical physical
+(`physical-canary-RNNN`) or synthetic cohort cases, and the campaign must be
+ordinary (no calibration plan or rival). Collection reads the expected
+`<campaign>/<case>/result` paths and accepts only sealed terminal receipts:
+physical scores and diagnostics come from the actual verified output, while
+synthetic arms reuse the existing sealed readback plus covered/uncovered
+rescore, raw and mixture publication. Covered and uncovered scores stay
+distinct, failures remain failure rows, pending cases stay unpublished, and
+prelaunch refusals are never turned into observations. No new scheduler or
+capacity threshold is introduced, and registration alone authorizes no
+launch.

@@ -188,13 +188,43 @@ def monotone(prior,current, *, migrate_alignment=False):
                                    != newer.get("diagnostics", {}).get(tool, {}).get(k)
                                    for k in keys)):
                         raise ValueError("previously verified read metric changed or disappeared")
-                from .exact_likelihood import KEY as NLL_KEY, METRICS as NLL_KEYS
+                from .exact_likelihood import KEY as NLL_KEY, METRICS as NLL_KEYS, is_budget_retry
                 prior_nll = row.get(NLL_KEY,{}).get(tool,{})
                 new_nll = newer.get(NLL_KEY,{}).get(tool,{})
-                if (any(new_nll.get(stage)!=proof for stage,proof in prior_nll.items())
+                if (any(new_nll.get(stage)!=proof and not is_budget_retry(proof,new_nll.get(stage))
+                        for stage,proof in prior_nll.items())
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in NLL_KEYS)):
                     raise ValueError("previously verified exact likelihood changed or disappeared")
+                from .kmer_support import KEY as KMER_KEY, METRICS as KMER_KEYS
+                prior_kmer = row.get(KMER_KEY,{}).get(tool,{})
+                new_kmer = newer.get(KMER_KEY,{}).get(tool,{})
+                if (any(new_kmer.get(stage)!=proof for stage,proof in prior_kmer.items())
+                        or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
+                               for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in KMER_KEYS)):
+                    raise ValueError("previously verified k-mer support changed or disappeared")
+                from .abundance_likelihood import KEY as MLE_KEY, METRICS as MLE_KEYS, is_completion
+                prior_mle = row.get(MLE_KEY,{}).get(tool,{})
+                new_mle = newer.get(MLE_KEY,{}).get(tool,{})
+                if (any(new_mle.get(stage)!=proof and not is_completion(proof,new_mle.get(stage))
+                        for stage,proof in prior_mle.items())
+                        or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
+                               for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in MLE_KEYS)):
+                    raise ValueError("previously verified abundance likelihood changed or disappeared")
+                from .continuity_support import KEY as CONTINUITY_KEY, METRICS as CONTINUITY_KEYS
+                prior_continuity = row.get(CONTINUITY_KEY,{}).get(tool,{})
+                new_continuity = newer.get(CONTINUITY_KEY,{}).get(tool,{})
+                if (any(new_continuity.get(stage)!=proof for stage,proof in prior_continuity.items())
+                        or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
+                               for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in CONTINUITY_KEYS)):
+                    raise ValueError("previously verified continuity support changed or disappeared")
+                from .paired_consistency import KEY as PAIRED_KEY, METRICS as PAIRED_KEYS
+                prior_paired = row.get(PAIRED_KEY,{}).get(tool,{})
+                new_paired = newer.get(PAIRED_KEY,{}).get(tool,{})
+                if (any(new_paired.get(stage)!=proof for stage,proof in prior_paired.items())
+                        or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
+                               for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in PAIRED_KEYS)):
+                    raise ValueError("previously verified paired consistency changed or disappeared")
                 old_seconds = row.get("seconds", {}).get(tool)
                 if old_seconds is not None and newer.get("seconds", {}).get(
                         tool) != old_seconds:
@@ -222,7 +252,7 @@ def monotone(prior,current, *, migrate_alignment=False):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None):
     site=Path(site)
     if uncovered is not None:
         coverage = uncovered
@@ -283,6 +313,18 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     if exact_likelihood_cache is not None:
         from .exact_likelihood import apply
         apply(generated,exact_likelihood_cache)
+    if kmer_support_cache is not None:
+        from .kmer_support import apply
+        apply(generated,kmer_support_cache)
+    if abundance_likelihood_cache is not None:
+        from .abundance_likelihood import apply as apply_abundance
+        apply_abundance(generated,abundance_likelihood_cache)
+    if continuity_support_cache is not None:
+        from .continuity_support import apply as apply_continuity
+        apply_continuity(generated,continuity_support_cache)
+    if paired_consistency_cache is not None:
+        from .paired_consistency import apply as apply_paired
+        apply_paired(generated,paired_consistency_cache)
     from . import run_storage
     old=run_storage.read(site)
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
@@ -404,6 +446,10 @@ def main():
     parser.add_argument("--verified-weight-sha256")
     parser.add_argument("--automatic-read-metrics-cache",type=Path)
     parser.add_argument("--exact-likelihood-cache",type=Path)
+    parser.add_argument("--kmer-support-cache",type=Path)
+    parser.add_argument("--abundance-likelihood-cache",type=Path)
+    parser.add_argument("--continuity-support-cache",type=Path)
+    parser.add_argument("--paired-consistency-cache",type=Path)
     parser.add_argument("--automatic-read-metrics-registry-versions",type=Path)
     parser.add_argument("--verified-archive-read-metrics-registry",type=Path)
     parser.add_argument("--verified-archive-read-metrics-sha256")
@@ -474,6 +520,22 @@ def main():
     if args.exact_likelihood_cache:
         from .exact_likelihood import Cache as ExactLikelihoodCache
         exact_likelihood_cache=ExactLikelihoodCache(args.exact_likelihood_cache)
+    kmer_support_cache=None
+    if args.kmer_support_cache:
+        from .kmer_support import Cache as KmerSupportCache
+        kmer_support_cache=KmerSupportCache(args.kmer_support_cache, readonly=True)
+    abundance_likelihood_cache=None
+    if args.abundance_likelihood_cache:
+        from .abundance_likelihood import Cache as AbundanceLikelihoodCache
+        abundance_likelihood_cache=AbundanceLikelihoodCache(args.abundance_likelihood_cache)
+    continuity_support_cache=None
+    if args.continuity_support_cache:
+        from .continuity_support import Cache as ContinuitySupportCache
+        continuity_support_cache=ContinuitySupportCache(args.continuity_support_cache, readonly=True)
+    paired_consistency_cache=None
+    if args.paired_consistency_cache:
+        from .paired_consistency import Cache as PairedConsistencyCache
+        paired_consistency_cache=PairedConsistencyCache(args.paired_consistency_cache, readonly=True)
     update(args.site,args.synthetic,args.real,args.real_data,args.runner,
            args.attestation,images,args.physical_witness,args.physical_attestation,
            migrate=args.migrate,include_workload=args.with_activity,
@@ -482,7 +544,11 @@ def main():
            synthetic_data=args.synthetic_data,
            synthetic_runner=args.synthetic_runner,px_images=px_images,
            remap_root=args.remap_root,remap_registry=args.remap_registry,coverage=coverage,uncovered=uncovered,
-           archive_read_metrics=archive_read_metrics,exact_likelihood_cache=exact_likelihood_cache)
+           archive_read_metrics=archive_read_metrics,exact_likelihood_cache=exact_likelihood_cache,
+           kmer_support_cache=kmer_support_cache,
+           abundance_likelihood_cache=abundance_likelihood_cache,
+           continuity_support_cache=continuity_support_cache,
+           paired_consistency_cache=paired_consistency_cache)
 
 
 if __name__=="__main__":

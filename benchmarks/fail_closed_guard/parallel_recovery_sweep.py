@@ -2,16 +2,20 @@
 
 This is maintenance, not admission: a failed proof leaves the original
 claim and lease intact, and admission still independently checks all peers.
+A claim whose lease was already released before any CID bind cannot pass the
+bound-CID recovery; it is offered to the released-claim retirement, which
+repeats its own independent absence proof before archiving anything.
 """
 import json
 from pathlib import Path
 
-from . import parallel_recovery as recovery, proc, resource_pool
+from . import parallel_recovery as recovery
+from . import proc, resource_pool
 from .errors import GuardExceeded
 
 
 def sweep(root, *, graphroot, storage_sha, limit=16,
-          snapshot=proc.snapshot, recover=recovery.recover):
+          snapshot=proc.snapshot, recover=recovery.recover, retire=None):
     root = Path(root)
     if type(limit) is not int or limit < 1:
         raise ValueError("positive recovery limit required")
@@ -37,17 +41,50 @@ def sweep(root, *, graphroot, storage_sha, limit=16,
             pid = owner["pid"]
             if type(pid) is not int or pid <= 0:
                 raise GuardExceeded("parallel_recovery_invalid_identity")
-            if pid in table:
-                continue
-            attempted += 1
+            finger = owner.get("fingerprint")
+        except (GuardExceeded, OSError, ValueError, KeyError, TypeError) as exc:
+            rows.append({"state": "refused", "claim": path.name,
+                         "reason": getattr(exc, "reason", type(exc).__name__)})
+            continue
+        # A reused PID number is not the original controller. Only skip when
+        # the original identity is still present somewhere in the process
+        # table; PID reuse means the original is absent and the claim is a
+        # candidate for exact recovery/retirement.
+        if (isinstance(finger, list) and len(finger) == 2
+                and any([v.get("starttime"), v.get("pid_ns")] == finger
+                        for v in table.values())):
+            continue
+        attempted += 1
+        try:
             archive = recover(root, ident=row["lease_id"], claim_sha=sha,
                               storage_sha=storage_sha, graphroot=graphroot,
                               snapshot=snapshot)
             rows.append({"state": "recovered", "lease": row["lease_id"],
                          "archive": archive.name})
+            continue
         except (GuardExceeded, OSError, ValueError, KeyError, TypeError) as exc:
+            if getattr(exc, "reason", None) != "parallel_recovery_unbound_cid":
+                rows.append({"state": "refused", "claim": path.name,
+                             "reason": getattr(exc, "reason", type(exc).__name__)})
+                continue
+        # A released, never-bound lease has no CID to recover. It is still
+        # not admission authority: the retirement independently proves
+        # controller death, cidfile and process absence, no live arm, an
+        # unchanged namespace and an empty store.
+        if retire is None:
+            from . import parallel_retirement
+            retire = parallel_retirement.retire_released
+        try:
+            archive = retire(root, ident=row["lease_id"], claim_sha=sha,
+                             storage_sha=storage_sha, graphroot=graphroot,
+                             snapshot=snapshot)
+            rows.append({"state": "retired", "lease": row["lease_id"],
+                         "archive": archive.name})
+        except (GuardExceeded, OSError, ValueError, KeyError,
+                TypeError) as refused:
             rows.append({"state": "refused", "claim": path.name,
-                         "reason": getattr(exc, "reason", type(exc).__name__)})
+                         "reason": getattr(refused, "reason",
+                                           type(refused).__name__)})
     return rows
 
 

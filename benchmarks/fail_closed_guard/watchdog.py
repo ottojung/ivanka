@@ -889,6 +889,19 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
             append_evidence(root, event)
             return event
 
+        if namespace_ok and bound["state"] == "released" and bound.get("cid") is None:
+            from . import parallel_spawn_permit
+            conf = Path(storage_conf)
+            if (conf.is_file() and not conf.is_symlink()
+                    and parallel_spawn_permit.released_proof(root, str(worker),
+                        storage_sha=hashlib.sha256(conf.read_bytes()).hexdigest(), graphroot=graphroot)):
+                reason = "pre_spawn_lease_released_before_observation"
+                event = _evidence(root, worker, reason=reason, result="released", bound=bound,
+                                  observations={"spawn_authority_absent": True},
+                                  action=action, rss_limit=rss_limit)
+                append_evidence(root, event)
+                return event
+
         start = bound.get("durable_start")
         if start is None:
             raise GuardExceeded("invalid_lease")

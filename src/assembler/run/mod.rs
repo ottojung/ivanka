@@ -14,13 +14,19 @@ use super::ranking::{
 use super::reads::{encode, fasta_seeds, rc, rolling_canonical_kmers, Reads, K};
 use super::run_seed::{append_preserving_diversity, assemble_candidates, rescue_short};
 use super::setup::{balanced_seed_candidates, parse, write_fasta, write_snv_audit, Config};
-use std::io;
-use std::time::Instant;
+use std::{io, time::Instant};
 
 pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = parse().map_err(io::Error::other)?;
     let now = Instant::now();
     let prepared = prepare::assemble(&config)?;
+    let residual = super::run_seed::residual::extend(
+        &prepared.reads,
+        &prepared.contigs,
+        &prepared.support,
+        super::run_seed::residual::DEFAULT_ROUNDS,
+    )
+    .map_err(io::Error::other)?;
     let standard = config.max_pairs.is_none()
         && config.max_contigs == 16
         && config.seeds.is_none()
@@ -31,6 +37,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
         config.audit.as_deref(),
         standard,
         prepared,
+        residual,
         config.seeds.as_deref(),
     )?;
     eprintln!(

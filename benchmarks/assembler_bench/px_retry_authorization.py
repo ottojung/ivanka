@@ -117,8 +117,48 @@ def _preserved_attempts(root, arm):
     return digests
 
 
-def binding(root, arm, prior_digest=None):
-    """Build the canonical binding for an exhausted infrastructure arm."""
+_GUARD_FIELDS = ("guard_commit", "guard_control_source_sha256",
+                 "guard_identity_sha256", "reserve_origin_commit",
+                 "guard_source_sha256", "guard_stack_sha256")
+
+
+def _live_guard_fields():
+    # Re-derive both service identities instead of trusting a constant. The
+    # guard stack digest map is the leaf of the reviewed manifest chain.
+    guard = guard_source.verify()
+    return {"guard_commit": GUARD_COMMIT,
+            "guard_control_source_sha256": guard_source.CONTROL_RETRY_SHA256,
+            "guard_identity_sha256": guard_source.IDENTITY_SHA256,
+            "reserve_origin_commit": guard_source.RESERVE_COMMIT,
+            "guard_source_sha256": guard[guard_source.RESERVE_SOURCE],
+            "guard_stack_sha256": guard}
+
+
+def _recorded_guard_fields(record):
+    """Preserve the guard identity recorded by an already consumed grant.
+
+    This is not a new trust anchor: the authorization self-digest covers these
+    exact fields and the durable dispatch marker binds that digest. It is used
+    only for spent readback, never to make a grant available or consume it.
+    """
+    fields = {key: record.get(key) for key in _GUARD_FIELDS}
+    stack = fields["guard_stack_sha256"]
+    if (any(not isinstance(fields[key], str) or not fields[key]
+            for key in _GUARD_FIELDS if key != "guard_stack_sha256")
+            or not isinstance(stack, dict) or not stack
+            or any(not isinstance(k, str) or not isinstance(v, str)
+                   or not v for k, v in stack.items())):
+        raise ValueError("retry authorization historical guard binding is incomplete")
+    return fields
+
+
+def binding(root, arm, prior_digest=None, *, guard_fields=None):
+    """Build the canonical binding for an exhausted infrastructure arm.
+
+    ``guard_fields`` reconstructs the historical binding of an already
+    consumed authorization. Live authorization always re-derives the current
+    deployed guard source; only spent readback supplies recorded fields.
+    """
     receipt, digest = _prior_receipt(root, arm, prior_digest)
     if (receipt.get("outcome") != "failure"
             or receipt.get("failure_reason")
@@ -126,18 +166,11 @@ def binding(root, arm, prior_digest=None):
             or receipt.get("attempt") != sched.MAX_INFRA_ATTEMPTS):
         raise ValueError("only exhausted infrastructure failure may be authorized")
     preserved = _preserved_attempts(root, arm)
-    # Re-derive both service identities instead of trusting a constant. The
-    # guard stack digest map is the leaf of the reviewed manifest chain.
-    guard = guard_source.verify()
+    fields = _live_guard_fields() if guard_fields is None else guard_fields
     return {"schema": SCHEMA, "arm": arm_identity(arm),
             "prior_receipt_sha256": digest,
             "preserved_attempt_sha256": preserved,
-            "guard_commit": GUARD_COMMIT,
-            "guard_control_source_sha256": guard_source.CONTROL_RETRY_SHA256,
-            "guard_identity_sha256": guard_source.IDENTITY_SHA256,
-            "reserve_origin_commit": guard_source.RESERVE_COMMIT,
-            "guard_source_sha256": guard[guard_source.RESERVE_SOURCE],
-            "guard_stack_sha256": guard,
+            **fields,
             "extra_attempt": EXTRA_ATTEMPT}
 
 
@@ -160,8 +193,16 @@ def authorize(root, arm):
     return path, digest
 
 
-def _verified_record(root, arm):
-    """Verify authorization bytes against live evidence; None when absent."""
+def _verified_record(root, arm, *, live_guard=True):
+    """Verify authorization bytes against live evidence; None when absent.
+
+    ``live_guard=False`` is spent readback: the guard identity recorded in the
+    consumed authorization is preserved while arm identity, the prior receipt
+    and every preserved attempt receipt are still re-derived from live PX
+    evidence. It never reads the deployed guard source, so a later guard
+    upgrade cannot invalidate an attempt-3 receipt dispatched under the old
+    one. Availability and consumption still require the live guard.
+    """
     path = authorization_path(root, arm)
     if not path.is_file():
         return None
@@ -169,11 +210,13 @@ def _verified_record(root, arm):
         record = json.loads(path.read_bytes())
     except (ValueError, UnicodeDecodeError) as exc:
         raise ValueError("retry authorization is unreadable") from exc
-    bind = binding(root, arm, record.get("prior_receipt_sha256")
-                   if isinstance(record, dict) else None)
+    if not isinstance(record, dict):
+        raise ValueError("retry authorization does not bind this arm")
+    fields = None if live_guard else _recorded_guard_fields(record)
+    bind = binding(root, arm, record.get("prior_receipt_sha256"),
+                   guard_fields=fields)
     digest = hashlib.sha256(_json_bytes(bind)).hexdigest()
-    if (not isinstance(record, dict)
-            or record.get("schema") != SCHEMA
+    if (record.get("schema") != SCHEMA
             or record.get("authorization_sha256") != digest
             or any(record.get(key) != value for key, value in bind.items())):
         raise ValueError("retry authorization does not bind this arm")
@@ -182,8 +225,13 @@ def _verified_record(root, arm):
 
 def verify(root, arm):
     """Return the still-available authorization, or None if absent/consumed."""
+    if dispatch_path(root, arm).exists():
+        # A consumed grant is never available again. Check the durable marker
+        # before live guard verification so a later guard upgrade cannot make
+        # an already consumed arm raise instead of reporting it spent.
+        return None
     record = _verified_record(root, arm)
-    if record is None or dispatch_path(root, arm).exists():
+    if record is None:
         return None
     return record
 
@@ -222,9 +270,10 @@ def verify_spent(root, arm):
 
     A terminal extra-attempt receipt is valid only if the dispatch was claimed
     first; this distinguishes an authorized run from a receipt written without
-    pre-spawn consumption.
+    pre-spawn consumption. The guard identity is the historical one recorded by
+    the consumed authorization, not the currently deployed guard.
     """
-    record = _verified_record(root, arm)
+    record = _verified_record(root, arm, live_guard=False)
     if record is None:
         return None
     path = dispatch_path(root, arm)

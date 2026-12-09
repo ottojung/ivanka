@@ -32,8 +32,8 @@ def check_mapping_snapshot(site, report):
     run = next((r for r in report["runs"]
                 if r["id"] == snapshot.get("run_id")), None)
     from .metric_catalog_kernel import catalog as kernel_catalog
-    # Historical snapshots predate the additive kernel catalogue. Accept only
-    # the exact old catalogue or the full new one, never partial old metrics.
+    # Historical signed snapshots predate additive catalogues. Accept only an
+    # exact historical catalogue or the full current one, never a partial mix.
     catalog_keys = set(snapshot.get("metric_catalog", {}))
     from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS, REVISION
     from .metric_catalog_read import catalog as read_catalog
@@ -41,19 +41,27 @@ def check_mapping_snapshot(site, report):
     from .current_mapping import catalog
     current_catalog = catalog()
     old_read_catalog = read_catalog(legacy=True)
-    from .metric_catalog_likelihood import catalog as likelihood_catalog
-    prior_read_full = set(CATALOG) - set(likelihood_catalog())
+    from .metric_catalog_likelihood import catalog as likelihood_catalog, explanations as likelihood_explanations
+    from .metric_catalog_kmer import catalog as kmer_catalog
+    from .metric_catalog_abundance import catalog as abundance_catalog
+    from .metric_catalog_continuity import catalog as continuity_catalog
+    from .metric_catalog_paired import catalog as paired_catalog
+    prior_paired_full = set(CATALOG) - set(paired_catalog())
+    prior_continuity_full = prior_paired_full - set(continuity_catalog())
+    prior_exact_full = prior_continuity_full - set(abundance_catalog())
+    pre_kmer_full = prior_exact_full - set(kmer_catalog())
+    prior_read_full = prior_exact_full - set(likelihood_catalog())
     legacy_full = prior_read_full | set(old_read_catalog)
     previous_full = prior_read_full - set(read_catalog())
     uncovered_keys = previous_full - set(WEIGHT_DIAGNOSTICS)
     previous_keys = uncovered_keys - set(DIAGNOSTICS)
     legacy_keys = previous_keys - set(kernel_catalog())
     if run and run.get("weighted_alignment_revision"):
-        allowed_catalogs = (previous_full, prior_read_full, set(CATALOG), legacy_full)
+        allowed_catalogs = (previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, set(CATALOG), legacy_full)
     elif run and run.get("alignment_revision") == REVISION:
-        allowed_catalogs = (uncovered_keys, previous_full, prior_read_full, set(CATALOG), legacy_full)
+        allowed_catalogs = (uncovered_keys, previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, set(CATALOG), legacy_full)
     else:
-        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, previous_full, prior_read_full, set(CATALOG), legacy_full)
+        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, set(CATALOG), legacy_full)
     if (snapshot.get("schema") != DIAGNOSTIC_SCHEMA
             or run is None
             or run.get("hxb2_truth_verified") is not True
@@ -73,8 +81,20 @@ def check_mapping_snapshot(site, report):
     legacy_labels = {**CATALOG, **old_read_catalog}
     semantic = any("category" in v or "competitive" in v
                    for v in snapshot["metric_catalog"].values())
+    # Descriptive wording changed after the first signed exact-likelihood
+    # snapshot. Admit that precise historical catalogue, not arbitrary
+    # descriptions or semantic changes; the next publication rewrites it.
+    prior_paired_catalog = {k:v for k,v in current_catalog.items() if k in prior_paired_full}
+    prior_exact_catalog = {k:v for k,v in current_catalog.items() if k in prior_exact_full}
+    prior_continuity_catalog = {k:v for k,v in current_catalog.items() if k in prior_continuity_full}
+    pre_kmer_catalog = {k:v for k,v in current_catalog.items() if k in pre_kmer_full}
+    first_exact_catalog = {**prior_exact_catalog, **{
+        key: {**current_catalog[key], "description": info[0]}
+        for key, info in likelihood_explanations(legacy_description=True).items()}}
     if semantic and snapshot["metric_catalog"] not in (
-            current_catalog, {k:v for k,v in current_catalog.items() if k in prior_read_full}):
+            current_catalog, prior_paired_catalog, prior_continuity_catalog,
+            prior_exact_catalog, pre_kmer_catalog, first_exact_catalog,
+            {k:v for k,v in current_catalog.items() if k in prior_read_full}):
         raise ValueError("incomplete or inconsistent semantic metric catalogue")
     for metric in catalog_keys:
         label, unit = legacy_labels[metric]
@@ -82,7 +102,7 @@ def check_mapping_snapshot(site, report):
         old = {"label": label, "unit": unit, "description": info[0],
                "denominator": info[1], "stage": info[2], "suggested_direction": info[3]}
         actual = snapshot["metric_catalog"][metric]
-        if actual != old and actual != current_catalog.get(metric):
+        if actual not in (old, current_catalog.get(metric), first_exact_catalog.get(metric)):
             raise ValueError("diagnostic unit, category or label drift")
     if snapshot["cases_measured"] == 0:
         if re.search(r"/workspace/|/home/|\.fastq|patient[-_]?id",

@@ -1,21 +1,9 @@
 # Ivanka's cumulative, binding intents
 
-**These requirements are conjunctive except where a later founder decision explicitly supersedes an earlier requirement.** Intent 018 supersedes all earlier free-space admission thresholds. Intent 021 supersedes comparative runtime, IVA-only P0 and P0–P2 completeness blockers.
-A release or benchmark result is not a valid completion claim unless it
-meets every applicable architectural, scientific, and numerical requirement.
-The [founder-ordered work programme](../bench/ordered-work-20261121.md)
-now treats P0 as reopened (December 1–2 UTC). P1 follows a demonstrated
-P0 numerical pass, then P2 and P3; PX backfills in parallel. Intent 021
-uses weighted covered alignment for P0, unweighted covered alignment for P1,
-and complete seven-assembler RAM rows. Missing evidence is deferred to P3;
-no incomplete row is a victory or a numerical RAM failure. Synthetic admission
-requires a single witness among the 17 assemblers with >=90% reconstructed
-length and >=50% similarity for each generating truth. The Rust-only, default-invocation, enhanced benchmark, public Assembler
-Bench, HXB2-derived synthetic-truth, tool-neutral evaluation, comprehensive diagnostics, soft clipping,
-exact coverage, all-pairs Ψ, fork-only MiCall source, and dedicated per-assembler branch/image
-requirements **all apply now**;
-they do not replace or loosen the original objectives and gates. The
-seven-way gate is not optional or deferred.
+> Current objective definitions: [qualification algebra](../qualifications.md) and [benchmark specification](../benchmark-specification.md); ordering: [work plan](../bench/ordered-work-20261121.md). Intent 021 records historical qualification definitions and evidence; it is not a current milestone or tag requirement. Older priority and gate descriptions below are historical where inconsistent.
+
+
+**These requirements are conjunctive except where a later founder decision explicitly supersedes an earlier requirement.** Intent 018 supersedes free-space admission thresholds, and Intent 023 supersedes adversarial internal coordination requirements. Numerical objectives and work scheduling are defined by the current algebra and graph linked above. P0 and P1 are separate alignment checks on one coherent candidate, P2 adds pooled RAM, P3 adds retired instructions, P4 adds diagnostics, and P5 resolves evidence independently after PX. Admission requires one witness among 17 assemblers with at least 90% length and 50% similarity for each generating truth. Historical criteria and results remain immutable, not current gates.
 
 | Intent | Binding requirement | Status |
 |---|---|---|
@@ -23,8 +11,8 @@ seven-way gate is not optional or deferred.
 | [002 — unconfigured, identical invocation](002-default-invocation-parity.md) | Empty child environment, three required read/output arguments plus optional same-sample read-derived G2P `--seeds`, built-in defaults, same MiCall execution during benchmarks | Verified on native alpha.3 with original 198; expanded pending |
 | [003 — reference blindness and evidence](003-reference-blindness.md) | No known/reference-derived genomes, reference panel, or scoring feedback influence assembly or contig selection | Binding now; continue enforcing |
 | [004 — numerical benchmark objective](004-dominant-sequence.md) | Maximize source-attested MiCall benchmark scores; synthetic evaluation scores every generating truth at ≥15% abundance, without a contig-count mandate | Binding now; quantitative |
-| [005 — authentic 198-sample qualification](005-physical-198-qualification.md) | Historical IVA gate; current P0 uses all six rivals, alignment and RAM under 021 | **PASS for tested native v0.1.0-alpha.4** on 198/198; expanded seven-way remains NOT PASSED |
-| [006 — expanded seven-assembler qualification](006-expanded-qualification.md) | 198 original real + 464 diverse synthetic samples; beat all six competitors with strict, separate, all-r alignment and RAM gates under 021 | **Required now for completion/release; not yet passed** |
+| [005 — authentic 198-sample qualification](005-physical-198-qualification.md) | Historical IVA gate; current P0 uses weighted physical alignment against all six rivals | **PASS for tested native v0.1.0-alpha.4** on 198/198; expanded seven-way remains NOT PASSED |
+| [006 — expanded seven-assembler qualification](006-expanded-qualification.md) | 198 original real + 464 diverse synthetic samples; current algebra and graph define alignment, resource and diagnostic qualifications | **Required now for completion/release; not yet passed** |
 | [007 — independent Assembler Bench](007-assembler-bench.md) | General-purpose, cohort-driven assembler comparison application; no project-specific acceptance vocabulary in the website, each cohort defines its own assembler roster | Published at `/bench/`; remove legacy project-centric presentation and deploy cohort-driven rosters |
 | [008 — source-pinned viral truth](008-hxb2-synthetic-truth.md) | HXB2/recombinant HIV plus four source-pinned mutated HCV/HIV and HCV/V3 families, each with ≤5% untargeted mutations | **464-case source model implemented; expanded gate pending** |
 | [009 — assembler-neutral framework](009-neutral-metrics-and-pairwise-dominance.md) | General comparison contract for any tool in a cohort; no privileged Ivanka baseline or separate experiment class; delegates metrics to 012–015 | **Binding; current public UI still needs migration** |
@@ -42,19 +30,18 @@ seven-way gate is not optional or deferred.
 | [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; implemented and verified under 60 seconds on hosted CI** |
 | [020 — minimal canonical test suites](020-minimal-canonical-test-suites.md) | All necessary tests in their canonical repository suites, no out-of-suite tests or redundant slow work | **Binding; minimal canonical suites implemented and verified** |
 
-| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Strict all-r weighted P0 / unweighted P1 covered alignment; 17-tool per-truth synthetic admission; complete-row RAM bounds/dominance; incomplete RAM deferred to P3 | **Binding now; P0 reopened; P1 deferred; historical timing and alignment floors superseded** |
+| [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Historical alignment and RAM definitions; current predicates in qualification algebra | **Historical numerical definitions; superseded where inconsistent with current algebra** |
 
 | [022 — opt-in benchmark artifact retention](022-opt-in-benchmark-artifact-retention.md) | Explicit per-arm allowlist, sealed metric evidence, standalone historical cleanup | **Binding; no generic file extension retention** |
+
+| [023 — cooperative benchmark development](023-cooperative-benchmark-development.md) | Assume honest agents and benchmark optimizers; simple shared coordination and scientific provenance, no adversarial internal security machinery | **Binding immediately** |
 
 ## Rules for changes and claims
 
 - **Score the right output.** The biological reconstruction target is
-  MiCall's **final MAX sequences** and every required ≥15%-abundant synthetic truth, not the assembler's raw contigs.
-  Standalone de novo genome fraction, completeness and haplotype recovery
-  are diagnostics, not additional gates. Ivanka may validly emit no contigs,
+  MiCall's **covered final MAX sequences** for physical and single-truth synthetic cases, and exclusive raw contig alignment for multi-truth synthetic cases. Every generating truth at ≥15% counts toward the synthetic score. No extra contig-count gate. Ivanka may validly emit no contigs,
   but MiCall's mandatory end-to-end gates must still pass.
-- **Apply explicit supersession.** Intent 021 replaces the historical IVA-only
-  and runtime gates with the current seven-way numerical checks. A Rust-only
+- **Apply explicit supersession.** The current qualification algebra supersedes historical numerical checks, including those in Intent 021 where inconsistent. A Rust-only
   rewrite must still satisfy scientific reference blindness and the numerical
   conditions. Architectural compliance alone is not a numerical pass.
 - **Distinguish evidence from intent.** The old alpha.2 passing image

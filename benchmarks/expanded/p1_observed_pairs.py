@@ -4,7 +4,7 @@ The incomplete selected cohort can show the current paired sign/magnitude
 patterns without implying full-cohort dominance. Preserve the P1 unweighted
 covered alignment definition and complete-seven-row RAM rule exactly.
 """
-from psi_acceptance import summarize
+from psi_acceptance import summarize_gate, certified_gate
 from benchmarks.weighted_alignment import covered_arm
 from .gate_metrics import complete_ram, execution_successful, ram, successful
 from .gate_ram_evidence import attach_resources
@@ -16,15 +16,10 @@ def describe(pairs, *, alignment):
                 "largest_observed_losses":[],"largest_observed_gains":[]}
     values=[v for _,v in pairs]
     try:
-        if alignment:
-            from assembler_bench.exact_psi import exact_grouped
-            from collections import Counter
-            proof=exact_grouped(tuple(sorted(Counter(values).items())))
-        else:
-            proof=summarize(values,search_roots=False)
+        proof=summarize_gate(values)
     except ValueError:
         proof=None
-    status=("positive_on_observed_subset" if proof and proof["positive_all_nonnegative"]
+    status=("positive_on_observed_subset" if certified_gate(proof)
             else "not_proven_positive_on_observed_subset")
     def items(rows):
         return [{"case":case,"difference":delta} for case,delta in rows[:5]]
@@ -56,10 +51,11 @@ def observed_pairs(rows, competitors, resources=None):
                 for tool,rival in rivals.items():
                     deltas[tool]["ram"].append((case,ram(rival)-ram(candidate)))
     raw=any(row.get("alignment_revision")=="raw_multitruth_exclusive_alignment_v1" for row in rows)
-    return {"schema":"ivanka.p1.observed-pairs.v1",
+    return {"schema":"ivanka.p1.observed-pairs.v2",
+            "psi_minimum_exponent":1,
             "scope":"incomplete_selected_cohort_diagnostic_only",
             "qualification_claim":False,"root_search_complete":False,
-            "alignment_certificate_method":"exact_rational_outward_dyadic_bounds_v1",
+            "alignment_certificate_method":"exact_rational_weighted_tails_and_outward_dyadic_bounds_v2",
             "alignment_difference":("candidate_hybrid_alignment_minus_rival_hybrid_alignment" if raw else "candidate_covered_score_minus_rival_covered_score"),
             "ram_difference":"rival_whole_container_sampled_rss_bytes_minus_candidate",
             "comparisons":{tool:{"covered":describe(axes["covered"],alignment=True),

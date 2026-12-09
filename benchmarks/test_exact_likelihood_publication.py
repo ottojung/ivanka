@@ -114,6 +114,108 @@ class ExactProofTests(unittest.TestCase):
         p={**proof(zero),"pairs":0,"charged_cells":0,"status":"no_reads","value":None}
         self.assertIsNone(e.validate(p,zero,"covered"))
 
+    def test_publication_reads_each_binding_once_during_append(self):
+        b=base(uncovered=False)
+        p=proof(b)
+        r=report(b)
+        store=Mock()
+        store.get.side_effect=[None,p]
+        e.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        self.assertNotIn(e.KEY,r["runs"][0]["samples"][0])
+        self.assertNotIn(e.KEY,r["runs"][1]["samples"][0])
+        store.get.side_effect=[p,None]
+        store.get.reset_mock()
+        e.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        first,second=(run["samples"][0][e.KEY]["ivanka"]["covered"] for run in r["runs"])
+        self.assertEqual(first,second)
+        self.assertIsNot(first,second)
+
+    def test_publication_retry_uses_one_coherent_observation(self):
+        b=base(uncovered=False)
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        retry={**prior,"schema":e.RETRY_SCHEMA,"cell_budget":e.RETRY_CELL_BUDGET,
+               "charged_cells":e.CELL_BUDGET+2,"status":"measured","value":2.,
+               "prior_refusal":prior}
+        self.cache.put(b,"covered",prior)
+        r=report(b)
+        e.apply(r,self.cache)
+        store=Mock()
+        store.get.side_effect=[prior,retry]
+        e.apply(r,store)
+        self.assertEqual(store.get.call_count,1)
+        for run in r["runs"]:
+            self.assertEqual(run["samples"][0][e.KEY]["ivanka"]["covered"],prior)
+        store.get.side_effect=[retry,prior]
+        e.apply(r,store)
+        for run in r["runs"]:
+            self.assertEqual(run["samples"][0][e.KEY]["ivanka"]["covered"],retry)
+
+    def test_larger_budget_retry_preserves_original_refusal(self):
+        b=base()
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        self.cache.put(b,"covered",prior)
+        first=self.cache.path(prior["binding_sha256"]).read_bytes()
+        r=report(b)
+        e.apply(r,self.cache)
+        retry={**prior,"schema":e.RETRY_SCHEMA,"cell_budget":e.RETRY_CELL_BUDGET,
+               "status":"measured","value":2.0,"prior_refusal":prior,
+               "charged_cells":e.CELL_BUDGET+2}
+        self.assertTrue(e.is_budget_retry(prior,retry))
+        self.assertTrue(self.cache.put(b,"covered",retry))
+        self.assertFalse(self.cache.put(b,"covered",retry))
+        self.assertEqual(self.cache.path(prior["binding_sha256"]).read_bytes(),first)
+        self.assertEqual(self.cache.get(b,"covered"),retry)
+        e.apply(r,self.cache)
+        for run in r["runs"]:
+            row=run["samples"][0]
+            self.assertEqual(row[e.KEY]["ivanka"]["covered"],retry)
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+e.METRIC],2.)
+        for field,value in (("value",5.),("binding_sha256","1"*64),
+                            ("charged_cells",e.CELL_BUDGET),
+                            ("cell_budget",e.CELL_BUDGET),("prior_refusal",proof(b)),
+                            ("status","no_reads")):
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                e.validate({**retry,field:value},b,"covered")
+        with self.assertRaises(ValueError):
+            self.cache.put(b,"covered",{**retry,"value":1.})
+        # The retry cannot survive without the exact original refusal.
+        self.cache.path(prior["binding_sha256"]).unlink()
+        with self.assertRaisesRegex(ValueError,"matching original refusal"):
+            self.cache.get(b,"covered")
+
+    def test_retry_can_refuse_without_publishing_a_number(self):
+        b=base()
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        retry={**prior,"schema":e.RETRY_SCHEMA,"cell_budget":e.RETRY_CELL_BUDGET,
+               "charged_cells":e.RETRY_CELL_BUDGET+1,"prior_refusal":prior}
+        with self.assertRaises(ValueError):
+            self.cache.put(b,"covered",retry)
+        self.cache.put(b,"covered",prior)
+        self.cache.put(b,"covered",retry)
+        r=report(b)
+        e.apply(r,self.cache)
+        self.assertNotIn("covered_"+e.METRIC,r["runs"][0]["samples"][0]["diagnostics"]["ivanka"])
+        self.assertIsNone(e.validate(retry,b,"covered"))
+        self.assertFalse(e.is_budget_retry(retry,retry))
+
+    def test_retry_jobs_exclude_measured_and_new_sources(self):
+        b=base()
+        prior={**proof(b),"status":"budget_exceeded","value":None,
+               "charged_cells":e.CELL_BUDGET+1}
+        self.cache.put(b,"covered",prior)
+        r=report(b)
+        with patch.object(w.archive_pub,"validate_row"):
+            ordinary=w.jobs(r,self.cache)
+            retry=w.jobs(r,self.cache,retry_budget=True)
+        self.assertEqual(ordinary[0][0]["stages"],["uncovered"])
+        self.assertEqual(retry[0][0]["stages"],["covered"])
+        self.assertEqual(retry[0][0]["prior_refusals"],{"covered":prior})
+
     def test_projection_is_additive_and_rejects_tampering(self):
         for kind,tool in (("archive","ivanka"),("px","minia")):
             b=base(tool);p=proof(b)
@@ -182,6 +284,33 @@ class ExactProofTests(unittest.TestCase):
         self.assertEqual(call.call_count,2)
         self.assertEqual(self.cache.get(b,"covered"),proof(b))
 
+    def test_group_reuse_is_cross_checked_by_authoritative_scalar(self):
+        b1,b2=base(),base("minia")
+        paths=[self.root/"r1",self.root/"r2"]
+        for path in paths:
+            path.write_text(path.name)
+        pins={m:w.core.sha(p) for m,p in zip(("R1","R2"),paths,strict=True)}
+        for b in (b1,b2):
+            b["source"]["reads"]=pins
+            for stage in e.STAGES:
+                b["stages"][stage]["values"]["seeded_mean_pair_nll_upper_bound"]=100.0
+        groups=[{"base":b,"stages":["covered"]} for b in (b1,b2)]
+        class Source:
+            def bind(self,job):
+                return paths,{"covered":["ACGT"*50] if job["base"] is b1 else
+                              ["ACGT"*50,"TGCA"*50]}
+        pairs=[(("ACGT","IIII"),("ACGT","IIII"))]*2
+        from benchmarks import read_metrics_exact_grouped as g
+        from benchmarks import read_metrics_exact_factorized as evaluator
+        with patch.object(w.oracle,"original_pair_sample",return_value=(pairs,2)), \
+             patch.object(g,"evaluate_many",wraps=g.evaluate_many) as grouped, \
+             patch.object(evaluator,"evaluate",wraps=evaluator.evaluate) as scalar:
+            result=w.measure_group(Source(),self.cache,groups)
+        self.assertEqual(grouped.call_count,1)
+        self.assertEqual(scalar.call_count,2)
+        for b,value in zip((b1,b2),result,strict=True):
+            self.assertEqual(self.cache.get(b,"covered"),value["covered"])
+
     def test_group_common_pairs_and_identical_sequence_memoization(self):
         b1,b2=base(),base("minia")
         paths=[self.root/"r1",self.root/"r2"]
@@ -192,11 +321,12 @@ class ExactProofTests(unittest.TestCase):
         jobs=[{"base":b,"stages":["covered","uncovered"]} for b in (b1,b2)]
         sources=Mock();sources.bind.return_value=(paths,{"covered":["ACGT"],"uncovered":["ACGT"]})
         pairs=[(("ACGT","IIII"),("ACGT","IIII"))]*2
-        value={"schema":w.evaluator.SCHEMA,"config":asdict(Config()),"cell_budget":e.CELL_BUDGET,
+        from benchmarks import read_metrics_exact_factorized as evaluator
+        value={"schema":evaluator.SCHEMA,"config":asdict(Config()),"cell_budget":e.CELL_BUDGET,
                "seeded_status":"not_requested","qualification_claim":False,"charged_cells":0,
-               "pairs":2,"exact_status":"measured","exact_mean_pair_nll":3}
+               "pairs":2,"components":1,"exact_status":"measured","exact_mean_pair_nll":3}
         with patch.object(w.oracle,"original_pair_sample",return_value=(pairs,2)), \
-                patch.object(w.evaluator,"evaluate",return_value=value) as calc:
+                patch.object(evaluator,"evaluate",return_value=value) as calc:
             output=w.measure_once(sources,jobs)
         self.assertEqual(calc.call_count,1)
         self.assertEqual(len(output),2)

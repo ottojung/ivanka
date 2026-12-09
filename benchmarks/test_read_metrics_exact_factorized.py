@@ -27,6 +27,29 @@ class ExactFactorizedTests(unittest.TestCase):
             [o.emission(read,quality,seq[i:i+len(read)]) for i in range(len(seq)-len(read)+1)],
             rtol=1e-14,atol=1e-12)
 
+    def test_oriented_range_sum_matches_fragment_enumeration(self):
+        rng=random.Random(20261207)
+        for _ in range(80):
+            length=rng.randint(1,24)
+            seq="".join(rng.choices("ACGTN",k=length))
+            a,b=rng.randint(1,8),rng.randint(1,8)
+            left=("".join(rng.choices("ACGTN",k=a)),"".join(rng.choices("!#I~",k=a)))
+            right=("".join(rng.choices("ACGTN",k=b)),"".join(rng.choices("!#I~",k=b)))
+            lo=rng.randint(1,14)
+            cfg=replace(o.Config(),insert_min=lo,insert_max=rng.randint(lo,26))
+            direct=-math.inf
+            for span in range(max(a,b,cfg.insert_min),min(length,cfg.insert_max)+1):
+                for start in range(length-span+1):
+                    score=o.emission(left[0],left[1],seq[start:start+a])
+                    score+=o.emission(right[0],right[1],o.rc(seq[start+span-b:start+span]))
+                    direct=o.logadd(direct,score)
+            with self.subTest(length=length,a=a,b=b,insert=(cfg.insert_min,cfg.insert_max)):
+                actual=f.oriented_log_sum(seq,left,right,cfg)
+                if direct == -math.inf:
+                    self.assertEqual(actual,-math.inf)
+                else:
+                    self.assertAlmostEqual(actual,direct,places=11)
+
     def test_random_small_exact_oracle(self):
         rng=random.Random(381)
         for _ in range(150):
@@ -95,6 +118,23 @@ class ExactFactorizedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             f.evaluate([], [pair,pair],cfg)
 
+
+    def test_clamp_and_pure_noise_conventions(self):
+        cfg=replace(o.Config(),insert_min=4,insert_max=8)
+        seq="ACGTACGT"
+        counts=[o.fragment_count(seq,4,3,cfg)]
+        all_n=(("NNNN","!!!!"),("NNN","!!!"))
+        # The observed-N marginalization saturates the mixture at one; the
+        # rounding clamp reports zero rather than a negative zero region.
+        self.assertEqual(o.pair_nll([seq],*all_n,cfg,counts),0.0)
+        self.assertEqual(f.exact_pair_nll([seq],*all_n,cfg,counts),0.0)
+        # No feasible fragment uses the pure-noise convention k*log(4), not
+        # the 1% noise component of the mixture, which is log(100) higher.
+        short="A"
+        self.assertEqual(o.fragment_count(short,4,3,cfg),0)
+        pair=(("ACGT","IIII"),("TTT","III"))
+        self.assertAlmostEqual(f.exact_pair_nll([short],*pair,cfg,[0]),7*math.log(4))
+        self.assertAlmostEqual(o.pair_nll([short],*pair,cfg,[0]),7*math.log(4))
 
     def test_exact_only_does_not_run_seeded_and_preserves_full_marginal(self):
         from unittest.mock import patch

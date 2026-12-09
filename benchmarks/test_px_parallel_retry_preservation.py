@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -52,3 +53,44 @@ class ExactParallelRetryTests(unittest.TestCase):
                 self.assertEqual(json.loads(path.read_text()),receipt)
                 self.assertEqual(len(list((root/"state/parallel-retry-preservation").glob("*.json"))),1)
                 self.assertFalse(p.prepare_parallel_retry(sup,arm,dict(receipt,outcome="success"),request,"pin"))
+
+
+class WatchdogEvidenceRetryBindingTests(unittest.TestCase):
+    def test_failed_watchdog_report_binds_only_for_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            cid="1"*64
+            log=root/"run-example.log"
+            log.write_bytes(b"terminal launcher log")
+            digest=hashlib.sha256(log.read_bytes()).hexdigest()
+            record=dict(tool_id="skesa",outcome="failure",
+                        failure_reason="watchdog_evidence_unreadable",
+                        runner_receipt_sha256=digest)
+            absence=dict(pilot_container_id=cid,fresh_absence_check=True)
+            report=dict(tool="skesa",mode="pilot",status="failed",
+                        reason="watchdog_evidence_unreadable",bound_cid=cid,
+                        pilot_cleanup=absence,
+                        guard_result=dict(cid=cid,teardown=dict(
+                            cid=cid,container_removed=True,
+                            fresh_absence_check=True)))
+            path=log.with_suffix(".json")
+            path.write_text(json.dumps(report))
+            active=dict(state="active",owner="example",cid=cid)
+            release=dict(state="released",owner="example",cid=cid,proof=absence)
+            leases={"example": [("active",active),("released",release)]}
+            reports={digest: [(path,report)]}
+            with self.assertRaisesRegex(ValueError,"terminal CID"):
+                retention._bound_report(root,record,reports,leases)
+            self.assertEqual(retention._bound_report(
+                root,record,reports,leases,allow_watchdog_failed=True)[0],cid)
+            for change in ({"reason":"error"},
+                           {"pilot_cleanup":dict(absence,pilot_container_id="2"*64)},
+                           {"bound_cid":"2"*64}):
+                bad=dict(report,**change)
+                with self.assertRaisesRegex(ValueError,"terminal CID"):
+                    retention._bound_report(root,record,{digest: [(path,bad)]},
+                                            leases,allow_watchdog_failed=True)
+            with self.assertRaisesRegex(ValueError,"not released"):
+                retention._bound_report(root,record,reports,
+                                        {"example": [("active",active)]},
+                                        allow_watchdog_failed=True)

@@ -43,6 +43,31 @@ class WeightedAlignmentTests(unittest.TestCase):
         self.assertEqual(weighted_scores(c, None), {})
         self.assertEqual(shared_minimum(c, {**u, "iva": 0}), 0)
 
+    def test_weighted_psi_accepts_zero_minimum(self):
+        # A genuine zero shared minimum is valid: Q=(1-UM)*C/M is then C/M.
+        # It must not be rejected or reinterpreted as an inverse-square score.
+        from benchmarks.assembler_bench import psi_matrix
+        rows = []
+        for name, c in (("a", 120), ("b", 80)):
+            rows.append({"id": name, "results": {
+                "ivanka": {"status": "success", "diagnostics": {
+                    "covered_alignment_score": c,
+                    "weighted_covered_alignment_score": c / 120,
+                    "minimum_unmapped_to_covered_fraction": 0}},
+                "iva": {"status": "success", "diagnostics": {
+                    "covered_alignment_score": c - 20,
+                    "weighted_covered_alignment_score": (c - 20) / 120,
+                    "minimum_unmapped_to_covered_fraction": 0}}}})
+        entry = psi_matrix._entry(
+            rows, "ivanka", "iva",
+            "diagnostic:weighted_covered_alignment_score:higher", len(rows), True)
+        self.assertEqual(entry["status"], "dominates")
+        self.assertEqual(entry["paired"], len(rows))
+        self.assertEqual(entry["observed"]["gains"], len(rows))
+        # Row a scales by 120; row b keeps the 100-point floor.
+        self.assertAlmostEqual(entry["observed"]["mean_delta"], (1 / 6 + 1 / 5) / 2)
+        self.assertTrue(entry["proof"]["positive_all_nonnegative"])
+
     def test_readback_deduplicates_overlaps_and_respects_cutoff(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)
@@ -84,7 +109,8 @@ class WeightedAlignmentTests(unittest.TestCase):
         self.assertGreater(proof["psi0"],0)
         self.assertGreater(proof["psi1"],0)
         self.assertGreater(proof["psi2"],0)
-        self.assertFalse(proof["positive_all_nonnegative"])
+        self.assertFalse(proof["positive_all_r_ge_1"])
+        self.assertEqual(proof["minimum_exponent"], 1)
         self.assertFalse(report["pass"])
         self.assertEqual(report["per_case"][-1]["errors"], [])
         self.assertAlmostEqual(weighted_difference(60,100,0,100), -.4)

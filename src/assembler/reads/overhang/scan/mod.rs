@@ -1,16 +1,15 @@
 mod match_hit;
 mod rolling;
-use super::Reads;
-use super::{encode, K};
+use super::{encode, Overhang, Reads, K};
 pub(crate) use rolling::rolling_query;
 // Scan successive query 31-mers by shifting their two-bit codes rather than
 // re-encoding 31 bases on every overlapping index lookup.
 impl Reads {
     // Returns overhangs from reads overlapping the right end of contig. No aligner or
     // read mapper: a k-mer is only an inverted-index lookup; the full overlap must be exact.
-    pub(crate) fn overhangs_with_ids(&self, contig: &[u8]) -> (Vec<Vec<u8>>, Vec<u32>) {
+    pub(crate) fn overhang_hits(&self, contig: &[u8]) -> Vec<Overhang> {
         if contig.len() < K {
-            return (Vec::new(), Vec::new());
+            return Vec::new();
         }
         // An extending read may overlap up to its own length minus one.
         // Only the final read-length bases can anchor a read that extends
@@ -22,7 +21,6 @@ impl Reads {
         let read_count = self.seqs.len().div_ceil(2);
         let mut used = vec![0u64; read_count.div_ceil(64)];
         let mut ext = Vec::new();
-        let mut ids = Vec::new();
         let mut previous = None;
         for q in start..=contig.len() - K {
             let key = rolling_query(contig, q, previous);
@@ -50,10 +48,12 @@ impl Reads {
                     continue;
                 };
                 used[word] |= bit;
-                ext.push(extension.to_vec());
-                ids.push(original);
+                ext.push(Overhang {
+                    read: hit.read,
+                    start: (read.len() - extension.len()) as u16,
+                });
             }
         }
-        (ext, ids)
+        ext
     }
 }

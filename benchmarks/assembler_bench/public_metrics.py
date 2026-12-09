@@ -9,6 +9,10 @@ from .metric_catalog_kernel import catalog as kernel_catalog
 from .metric_catalog_micall import catalog as micall_catalog
 from .metric_catalog_read import catalog as read_catalog
 from .metric_catalog_likelihood import catalog as likelihood_catalog
+from .metric_catalog_kmer import catalog as kmer_catalog
+from .metric_catalog_paired import catalog as paired_catalog
+from .metric_catalog_abundance import catalog as abundance_catalog
+from .metric_catalog_continuity import catalog as continuity_catalog
 from .px_ram_semantics import LAUNCHER_DIAGNOSTIC
 
 SCHEMA = "assembler-bench.public-mapping-diagnostics.v1"
@@ -57,6 +61,10 @@ CATALOG.update(DIAGNOSTICS)
 CATALOG.update(WEIGHT_DIAGNOSTICS)
 CATALOG.update(read_catalog())
 CATALOG.update(likelihood_catalog())
+CATALOG.update(kmer_catalog())
+CATALOG.update(paired_catalog())
+CATALOG.update(abundance_catalog())
+CATALOG.update(continuity_catalog())
 
 
 def checked_snapshot(source, public):

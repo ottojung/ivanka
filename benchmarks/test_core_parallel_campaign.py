@@ -9,6 +9,48 @@ from scripts import core_parallel_campaign as campaign
 
 
 class CampaignTests(unittest.TestCase):
+    def test_retained_image_missing_observer_does_not_issue_slot(self):
+        from unittest.mock import patch
+        from benchmarks.fail_closed_guard.errors import GuardExceeded
+        from benchmarks.fail_closed_guard import parallel_spawn_permit
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            launcher = root / "runner.py"
+            receipt = root / "receipt.json"
+            launcher.write_text("pass")
+            receipt.write_text("{}")
+            args = SimpleNamespace(
+                out=root, owner="test", runner=launcher,
+                runner_sha256=campaign.sha(launcher), receipt=receipt,
+                receipt_sha256=campaign.sha(receipt), python="python3",
+                image="a"*64, commit="b"*40, priority=0, lease_root=root,
+                calibration_rival=None, calibration_plan=None,
+                calibration_plan_sha256=None, retained_image=True, armed=True)
+            with patch.object(campaign.runner, "parallel_slot_path", return_value=root/"grant"), \
+                    patch.object(campaign, "check_manifest", return_value={}), \
+                    patch.object(campaign.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                    patch.object(parallel_spawn_permit, "require_live_capability",
+                                 side_effect=GuardExceeded("parallel_spawn_authority_unavailable")), \
+                    patch.object(campaign, "issue_grant") as issue:
+                result = campaign.run_one(args, "R001", {})
+                self.assertEqual(result["status"], "global_preflight_refused")
+                self.assertEqual(result["global_preflight_reason"], "parallel_spawn_authority_unavailable")
+                issue.assert_not_called()
+                self.assertFalse((root/"R001"/"request.json").exists())
+                args.armed = False
+                self.assertEqual(campaign.run_one(args, "R002", {})["status"], "prepared")
+                issue.assert_not_called()
+
+    def test_retained_observer_ready_is_advisory(self):
+        from unittest.mock import patch
+        from benchmarks.fail_closed_guard import parallel_spawn_permit
+        with patch.object(parallel_spawn_permit, "require_live_capability", return_value="digest") as check:
+            self.assertIsNone(campaign.retained_watchdog_refusal(Path("/unused")))
+            check.assert_called_once()
+        with patch.object(parallel_spawn_permit, "require_live_capability", side_effect=OSError("absent")):
+            self.assertEqual(campaign.retained_watchdog_refusal(Path("/unused")),
+                             "parallel_spawn_authority_unavailable")
+
     def test_explicit_unique_case_roster(self):
         self.assertEqual(campaign.validated_cases("case_a,case-b"), ["case_a", "case-b"])
         for bad in ("", "a,a", "../x", "a/b", "a,"):
@@ -183,6 +225,35 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual([row["status"] for row in rows],
                              ["not_launched_after_local_drain"] * 2)
 
+    def test_retained_image_registers_only_when_armed(self):
+        from unittest.mock import patch
+        from benchmarks.assembler_bench import version_publication
+        args = SimpleNamespace(retained_image=True, armed=False, register_core_version=False,
+                               out=Path("/campaign"))
+        with patch.object(version_publication, "register_core_campaign") as register:
+            self.assertIsNone(campaign.register_core_version(args))
+            register.assert_not_called()
+            args.armed = True
+            campaign.register_core_version(args)
+            register.assert_called_once_with(Path("/campaign"))
+        args.retained_image = False
+        with patch.object(version_publication, "register_core_campaign") as register:
+            self.assertIsNone(campaign.register_core_version(args))
+            register.assert_not_called()
+
+    def test_fresh_image_registration_opt_in(self):
+        from unittest.mock import patch
+        from benchmarks.assembler_bench import version_publication
+        args = SimpleNamespace(retained_image=False, armed=False,
+                               register_core_version=True, out=Path("/campaign"),
+                               receipt=Path("/build/receipt.json"))
+        with patch.object(version_publication, "register_core_campaign") as register:
+            self.assertIsNone(campaign.register_core_version(args))
+            register.assert_not_called()
+            args.armed = True
+            campaign.register_core_version(args)
+            register.assert_called_once_with(args.out, portable_receipt=args.receipt)
+
     def test_waiting_producer_stops_after_ambiguous_failure(self):
         launched = []
         def worker(case):
@@ -211,6 +282,45 @@ class CampaignTests(unittest.TestCase):
         rows = list(campaign.run_many(["a","b","c"], 1, worker))
         self.assertEqual(launched, ["a","b"])
         self.assertEqual(rows[-1]["status"], "not_launched_after_infrastructure_error")
+
+    def test_exact_watchdog_preflight_refusal_stops_new_submissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "controller.log"
+            prefix = "runner.py: error: gate failed closed: live watchdog readiness failed: "
+            for reason in campaign.WATCHDOG_PREFLIGHT_REASONS:
+                log.write_text(prefix + reason + "\n")
+                self.assertEqual(campaign.preflight_hint(log), reason)
+                self.assertIsNone(campaign.global_preflight_refusal(log))
+            for content in (prefix + "unknown\n", prefix + "watchdog_failed extra\n",
+                            prefix + "watchdog_failed\nmissing read file\n"):
+                log.write_text(content)
+                self.assertIsNone(campaign.preflight_hint(log))
+        launched = []
+        def worker(case):
+            launched.append(case)
+            return {"case": case, "status": "preflight_refused", "returncode": 2,
+                    "preflight_reason": "watchdog_failed"}
+        rows = list(campaign.run_many(["a", "b"], 1, worker))
+        self.assertEqual(launched, ["a"])
+        self.assertEqual(rows[0]["status"], "preflight_refused")
+        self.assertEqual(rows[1]["status"], "not_launched_after_infrastructure_error")
+
+    def test_watchdog_preflight_refusal_preserves_dispatched_peer(self):
+        barrier = threading.Barrier(2, timeout=3)
+        released = threading.Event()
+        def worker(case):
+            barrier.wait()
+            if case == "a":
+                return {"case": case, "status": "preflight_refused", "returncode": 2,
+                        "preflight_reason": "watchdog_unavailable"}
+            if not released.wait(3):
+                raise RuntimeError("peer was not allowed to complete")
+            return {"case": case, "status": "controller_terminal", "returncode": 0}
+        rows = campaign.run_many(["a", "b", "c"], 2, worker)
+        self.assertEqual(next(rows)["status"], "preflight_refused")
+        released.set()
+        self.assertEqual([row["status"] for row in rows],
+                         ["controller_terminal", "not_launched_after_infrastructure_error"])
 
     def test_global_preflight_refusal_does_not_cancel_peer(self):
         barrier = threading.Barrier(2, timeout=3)
@@ -356,3 +466,44 @@ class CampaignTests(unittest.TestCase):
             root=Path(tmp)
             (root/"P1_BOUNDARY_CLAIM").write_text("hold")
             self.assertFalse(campaign.capacity_hint(root))
+
+    def test_controller_summary_write_failure_is_observational_only(self):
+        import contextlib
+        import errno
+        import io
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            rows=[{"case":"a","status":"controller_unsealed","returncode":1}]
+            for number in (errno.ENOSPC,errno.EDQUOT,errno.EIO):
+                err=io.StringIO()
+                with patch.object(campaign.resource_pool,"_create",
+                                  side_effect=OSError(number,"failure")) as create, \
+                        contextlib.redirect_stderr(err):
+                    self.assertEqual(campaign.finalize_controller_summary(root,rows),1)
+                create.assert_called_once_with(root/"controller-summary.json",{"controllers":rows})
+                prefix,raw=err.getvalue().split(" ",1)
+                self.assertEqual(prefix,"CONTROLLER_SUMMARY_WRITE_FAILED")
+                self.assertEqual(json.loads(raw),{"error_type":"OSError","errno":number,
+                    "observed_controller_rows":1,"qualification_claim":False})
+                self.assertEqual(list(root.iterdir()),[])
+
+    def test_controller_summary_never_overwrites_existing_evidence(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            good=[{"case":"a","status":"controller_terminal","returncode":0}]
+            self.assertEqual(campaign.finalize_controller_summary(root,good),0)
+            path=root/"controller-summary.json"
+            before=path.read_bytes()
+            with contextlib.redirect_stderr(io.StringIO()) as log:
+                self.assertEqual(campaign.finalize_controller_summary(root,[]),1)
+            self.assertIn("CONTROLLER_SUMMARY_WRITE_FAILED",log.getvalue())
+            self.assertEqual(path.read_bytes(),before)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            bad=[{"case":"a","status":"controller_unsealed","returncode":1}]
+            self.assertEqual(campaign.finalize_controller_summary(root,bad),1)
+            self.assertEqual(json.loads((root/"controller-summary.json").read_bytes()),
+                             {"controllers":bad})

@@ -4,6 +4,7 @@ A per-stage binding survives a genuine uncovered-stage completion but not a
 change of input, final consensus, sampling, or execution receipt. No approximate
 fallback; a measured value always uses the full finite placement marginal.
 """
+from contextlib import contextmanager
 from dataclasses import asdict
 import hashlib
 import json
@@ -25,6 +26,8 @@ METRICS = frozenset(stage+"_"+METRIC for stage in STAGES)
 SCHEMA = "ivanka.exact-final-consensus-likelihood-proof.v1"
 POLICY = "exact-fixed-prior-pair-marginal-v1"
 CELL_BUDGET = 20_000_000_000
+RETRY_CELL_BUDGET = 80_000_000_000
+RETRY_SCHEMA = "ivanka.exact-final-consensus-likelihood-budget-retry.v1"
 SCIENCE = {**old_policy.SCIENCE,
            "benchmarks.read_metrics_exact_factorized":
            "3bf26356d3dabe58f2b91b52f952bccc79c52dfaac066e494e3ee137aa7e54d3"}
@@ -68,44 +71,79 @@ def stage_binding(base, stage):
             "config": base["config"], "sampling": sampling}
 
 
+PROOF_KEYS = frozenset({"schema","policy","binding_sha256","implementation",
+                        "cell_budget","charged_cells","pairs","status","value"})
+
+
+def is_budget_retry(prior, current):
+    """Only a one-time larger allowance on the *same* scientific binding.
+
+    Full validation against the original source still occurs at the normal
+    publication boundary. No old measurement or refusal is discarded.
+    """
+    return (isinstance(prior,dict) and isinstance(current,dict)
+            and set(prior)==PROOF_KEYS and prior.get("schema")==SCHEMA
+            and prior.get("status")=="budget_exceeded" and prior.get("value") is None
+            and prior.get("cell_budget")==CELL_BUDGET
+            and type(prior.get("charged_cells")) is int and prior["charged_cells"]>CELL_BUDGET
+            and set(current)==PROOF_KEYS|{"prior_refusal"}
+            and current.get("schema")==RETRY_SCHEMA
+            and current.get("prior_refusal")==prior
+            and current.get("cell_budget")==RETRY_CELL_BUDGET
+            and current.get("status") in ("measured","budget_exceeded")
+            and all(current.get(k)==prior.get(k)
+                    for k in ("policy","binding_sha256","implementation","pairs"))
+            and type(current.get("charged_cells")) is int
+            and current["charged_cells"]>=prior["charged_cells"])
+
+
 def validate(proof, base, stage):
     binding = stage_binding(base, stage)
-    require(set(proof) == {"schema","policy","binding_sha256","implementation",
-                            "cell_budget","charged_cells","pairs","status","value"}
-            and proof["schema"] == SCHEMA and proof["policy"] == POLICY
+    require(isinstance(proof,dict),"invalid exact likelihood proof")
+    retry = proof.get("schema")==RETRY_SCHEMA
+    budget = RETRY_CELL_BUDGET if retry else CELL_BUDGET
+    if retry:
+        prior=proof.get("prior_refusal")
+        require(is_budget_retry(prior,proof),"invalid exact likelihood budget retry history")
+        validate(prior,base,stage)
+    require(set(proof) == (PROOF_KEYS|{"prior_refusal"} if retry else PROOF_KEYS)
+            and proof["schema"] == (RETRY_SCHEMA if retry else SCHEMA)
+            and proof["policy"] == POLICY
             and proof["binding_sha256"] == digest(binding)
             and proof["implementation"] == SCIENCE
-            and type(proof["cell_budget"]) is int and proof["cell_budget"] == CELL_BUDGET
+            and type(proof["cell_budget"]) is int and proof["cell_budget"] == budget
             and type(proof["charged_cells"]) is int and proof["charged_cells"] >= 0
             and type(proof["pairs"]) is int and proof["pairs"] == binding["sampling"]["sampled_pairs"],
             "exact likelihood proof differs from source or policy")
     status, value, n = proof["status"], proof["value"], proof["pairs"]
     if status == "measured":
-        require(n > 0 and proof["charged_cells"] <= CELL_BUDGET
+        require(n > 0 and proof["charged_cells"] <= budget
                 and type(value) in (float,int) and math.isfinite(value) and value >= 0,
                 "invalid exact likelihood measurement")
-        # Full placement marginal cannot be smaller than the seed-truncated
-        # probability under identical parameters. Tolerate floating arithmetic.
         approx = base["stages"][stage]["values"]["seeded_mean_pair_nll_upper_bound"]
         require(approx is None or value <= approx + 1e-8,
                 "exact NLL exceeds existing seeded upper bound")
     elif status == "budget_exceeded":
-        require(n > 0 and value is None and proof["charged_cells"] > CELL_BUDGET,
+        require(n > 0 and value is None and proof["charged_cells"] > budget,
                 "invalid exact likelihood budget refusal")
     else:
-        require(status == "no_reads" and n == 0 and value is None
+        require(not retry and status == "no_reads" and n == 0 and value is None
                 and proof["charged_cells"] == 0, "invalid exact likelihood missingness")
     return value
 
 
-def make_proof(base, stage, result):
+def make_proof(base, stage, result, *, prior_refusal=None):
+    budget=RETRY_CELL_BUDGET if prior_refusal is not None else CELL_BUDGET
     require(result["schema"] == evaluator.SCHEMA and result["config"] == asdict(Config())
-            and result["cell_budget"] == CELL_BUDGET and result["seeded_status"] == "not_requested"
+            and result["cell_budget"] == budget and result["seeded_status"] == "not_requested"
             and result["qualification_claim"] is False, "unexpected exact calculation")
-    proof = {"schema": SCHEMA, "policy": POLICY, "binding_sha256": digest(stage_binding(base,stage)),
-             "implementation": SCIENCE, "cell_budget": CELL_BUDGET,
+    proof = {"schema": RETRY_SCHEMA if prior_refusal is not None else SCHEMA,
+             "policy": POLICY, "binding_sha256": digest(stage_binding(base,stage)),
+             "implementation": SCIENCE, "cell_budget": budget,
              "charged_cells": result["charged_cells"], "pairs": result["pairs"],
              "status": result["exact_status"], "value": result["exact_mean_pair_nll"]}
+    if prior_refusal is not None:
+        proof["prior_refusal"]=prior_refusal
     validate(proof,base,stage)
     return proof
 
@@ -137,19 +175,63 @@ def row_identity(run,row,tool,base):
                 "exact likelihood PX arm identity differs")
 
 
+class _ControllerLock:
+    """Process-local capability valid only inside the owning lock context."""
+    def __init__(self, root, fd):
+        import os
+        self.root = Path(root).absolute()
+        self.fd = fd
+        self.pid = os.getpid()
+        self.active = True
+
+
+def require_controller_lock(root, token):
+    import os
+    require(isinstance(token, _ControllerLock) and token.active
+            and token.pid == os.getpid() and token.root == Path(root).absolute(),
+            "exact controller lock is not held by this context")
+    info = os.fstat(token.fd)
+    path_info = (token.root/"scheduler"/"worker.lock").lstat()
+    require((info.st_dev, info.st_ino)==(path_info.st_dev,path_info.st_ino),
+            "exact controller lock identity changed")
+
+
+@contextmanager
+def controller_lock(root):
+    """One exact-backfill controller per durable cache, including its pool."""
+    import fcntl
+    import os
+    import stat
+    directory=cache.private_directory(Path(root)/"scheduler")
+    fd=os.open(directory/"worker.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid()
+                and not info.st_mode&0o077,"unsafe exact backfill lock")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        token = _ControllerLock(root, fd)
+        try:
+            yield token
+        finally:
+            token.active = False
+    finally:
+        os.close(fd)
+
+
 class Cache:
     """Append-only stage-addressed private proofs; no mutable latest pointer."""
-    def __init__(self, root):
-        self.root = cache.private_directory(root)
+    def __init__(self, root, *, readonly=False):
+        self.readonly=readonly
+        self.root = cache.private_directory(root,create=not readonly)
+        self.upgrades = cache.private_directory(self.root/"budget-upgrades",
+                                                create=not readonly,optional=readonly)
 
-    def path(self, binding):
+    def path(self, binding, *, retry=False):
         require(isinstance(binding,str) and re.fullmatch(r"[a-f0-9]{64}",binding),
                 "invalid exact likelihood binding")
-        return self.root/(binding+".json")
+        return (self.upgrades if retry else self.root)/(binding+".json")
 
-    def get(self, base, stage):
-        binding = digest(stage_binding(base,stage))
-        path = self.path(binding)
+    def _read(self, path, base, stage):
         if not path.exists() and not path.is_symlink():
             return None
         import os
@@ -164,12 +246,32 @@ class Cache:
         validate(doc["proof"],base,stage)
         return doc["proof"]
 
+    def get(self, base, stage):
+        binding=digest(stage_binding(base,stage))
+        original=self._read(self.path(binding),base,stage)
+        upgraded=self._read(self.path(binding,retry=True),base,stage)
+        require(original is None or original["schema"]==SCHEMA,
+                "exact likelihood cache original is not a primary proof")
+        if upgraded is not None:
+            require(is_budget_retry(original,upgraded),
+                    "exact likelihood retry has no matching original refusal")
+            return upgraded
+        return original
+
     def put(self, base, stage, proof):
+        require(not self.readonly,"read-only exact likelihood cache")
         import os
         import tempfile
         validate(proof,base,stage)
-        target = self.path(proof["binding_sha256"])
-        fd,name = tempfile.mkstemp(prefix=".exact-",dir=self.root)
+        original=self.get(base,stage)
+        if original==proof:
+            return False
+        retry=proof["schema"]==RETRY_SCHEMA
+        require((retry and is_budget_retry(original,proof))
+                or (not retry and original is None),
+                "immutable exact likelihood proof differs")
+        target = self.path(proof["binding_sha256"],retry=retry)
+        fd,name = tempfile.mkstemp(prefix=".exact-",dir=target.parent)
         pending = Path(name)
         try:
             with os.fdopen(fd,"wb") as stream:
@@ -181,7 +283,7 @@ class Cache:
             except FileExistsError:
                 require(self.get(base,stage) == proof,"immutable exact likelihood proof differs")
                 return False
-            dfd = os.open(self.root,os.O_RDONLY|os.O_DIRECTORY)
+            dfd = os.open(target.parent,os.O_RDONLY|os.O_DIRECTORY)
             try:
                 os.fsync(dfd)
             finally:
@@ -224,10 +326,36 @@ def validate_report(report):
         require(canonical == combined,"combined exact likelihood differs from source cohort")
 
 
+class PublicationReadback:
+    """One immutable cache observation per scientific binding in a cycle.
+
+    The combined cohort repeats canonical rows. A worker may append a new
+    proof (or a budget retry) between those reads. Cache absent observations
+    too, but revalidate each nonmissing proof against the local base and
+    keep the row dictionaries independent.
+    """
+    def __init__(self,store,binding_for,validate_proof):
+        self.store=store
+        self.binding_for=binding_for
+        self.validate=validate_proof
+        self.observed={}
+
+    def get(self,base,stage):
+        from copy import deepcopy
+        key=digest(self.binding_for(base,stage))
+        if key not in self.observed:
+            self.observed[key]=self.store.get(base,stage)
+        proof=self.observed[key]
+        if proof is not None:
+            self.validate(proof,base,stage)
+        return deepcopy(proof)
+
+
 def apply(report, store):
     """Project independently measured cache entries without replacing old evidence."""
     validate_report(report)
     plans = []
+    readback=PublicationReadback(store,stage_binding,validate)
     for run in report["runs"]:
         for row in run["samples"]:
             for tool in run["tools"]:
@@ -241,10 +369,11 @@ def apply(report, store):
                 for stage in STAGES:
                     if base["stages"][stage]["status"] != "measured":
                         continue
-                    proof = store.get(base,stage)
+                    proof = readback.get(base,stage)
                     if proof is not None:
                         found[stage] = proof
-                require(all(found.get(stage)==proof for stage,proof in old.items()),
+                require(all(found.get(stage)==proof or is_budget_retry(proof,found.get(stage))
+                            for stage,proof in old.items()),
                         "existing exact likelihood proof changed or disappeared")
                 if found:
                     diag = row.get("diagnostics",{}).get(tool,{})

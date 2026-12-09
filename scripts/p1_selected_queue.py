@@ -42,6 +42,8 @@ def validate(doc, inventory):
     require(re.fullmatch(r"[a-zA-Z0-9_-]+",doc["owner"]) is not None,
             "invalid owner")
     require(1 <= doc["slots"] <= 3 and doc["batches"], "invalid lane size")
+    require(type(doc.get("require_novel_frozen_grants", False)) is bool,
+            "invalid frozen grant novelty policy")
     wait=doc.get("admission_wait_seconds",600)
     require(type(wait) is int and 60 <= wait <= 3600,"invalid bounded prelaunch wait")
     known = set(inventory["original_candidate_cases"])
@@ -94,13 +96,19 @@ def command(doc, b, path, root, index):
         args += ["--original-admission-wait-seconds",wait]
     else:
         args += ["--calibration-plan",b["plan_path"],"--calibration-plan-sha256",
-                 b["plan_sha256"],"--admission-wait-seconds",wait]
+                 b["plan_sha256"]]
         if b["tool"] != "ivanka":
             args += ["--calibration-rival",b["tool"]]
+            if doc.get("require_novel_frozen_grants", False):
+                args += ["--register-calibration-version", "--pregrant-wait-seconds", wait]
+            else:
+                args += ["--admission-wait-seconds", wait]
+        else:
+            args += ["--admission-wait-seconds", wait]
     return args
 
 
-def readback(doc, b, path, index):
+def readback(doc, b, path, index, *, require_sealed=False):
     camp = path/"campaign.json"
     c = json.loads(camp.read_bytes())
     require(c["owner"] == f'{doc["owner"]}-{index:04d}' and c["armed"]
@@ -116,7 +124,8 @@ def readback(doc, b, path, index):
             "nonterminal or refused controller; explicit recovery required")
     if b["kind"] == "original":
         records, status = original.collect([r["evidence_root"] for r in rows],
-                                           b["source"],b["image"],evaluate=False)
+                                           b["source"],b["image"],evaluate=False,
+                                           require_sealed=require_sealed)
         require({x["id"] for x in records} == set(b["cases"]),
                 "missing original terminal readback")
         report = {"records":records,"summary":status}

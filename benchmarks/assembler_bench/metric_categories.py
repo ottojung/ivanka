@@ -3,6 +3,10 @@ from .metric_catalog_exact import catalog as exact_catalog
 from .metric_catalog_kernel import catalog as kernel_catalog
 from .metric_catalog_read import catalog as read_catalog
 from .metric_catalog_likelihood import catalog as likelihood_catalog
+from .metric_catalog_kmer import catalog as kmer_catalog
+from .metric_catalog_paired import catalog as paired_catalog
+from .metric_catalog_abundance import catalog as abundance_catalog
+from .metric_catalog_continuity import catalog as continuity_catalog
 
 CATEGORIES = (
     "Reference agreement", "Reconstruction quality", "Read agreement",
@@ -16,7 +20,11 @@ GROUPS = (
     ("uncovered_final_acgt_bases", "covered_final_acgt_bases",
      "low_coverage_acgt_bases", "low_coverage_acgt_fraction",
      *(k for k in read_catalog() if any(k.endswith(s) for s in
-        ("read_kmer_recall", "read_kmer_precision", "read_supported_continuity_nt")))),
+        ("read_kmer_recall", "read_kmer_precision", "read_supported_continuity_nt"))),
+     *(k for k in kmer_catalog() if any(k.endswith(s) for s in
+        ("molecule_kmer_recall", "molecule_kmer_precision",
+         "assembly_kmer_observed_fraction"))),
+     *continuity_catalog()),
     ("soft_clipped_reads", "soft_clip_events", "soft_clipped_bases", "clipped_read_fraction",
      "soft_clipped_bases_per_1000_read_bases", "soft_clip_events_per_1000_primary_mapped",
      "primary_mapped", "primary_unmapped", "primary_mapped_fraction", "secondary", "supplementary",
@@ -28,7 +36,8 @@ GROUPS = (
      "soft_clip_length_max", "mean_soft_clip_event_length", "unmapped_to_covered_fraction",
      *(k for k in read_catalog() if any(k.endswith(s) for s in
         ("seeded_mean_pair_nll_upper_bound", "paired_read_consistency"))),
-     *likelihood_catalog()),
+     *(k for k in kmer_catalog() if k.endswith("read_kmer_reliable_fraction")),
+     *likelihood_catalog(), *abundance_catalog(), *paired_catalog()),
     ("nuc_q15_mean_depth", "nuc_q15_covered_fraction", "nuc_q15_total_depth",
      "nuc_q15_positions_covered", "average_read_depth", "total_read_depth",
      "reference_bases_ge_100", "exact_uncovered_bases", "exact_uncovered_fraction",

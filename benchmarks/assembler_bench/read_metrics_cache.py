@@ -35,10 +35,18 @@ def token(source):
     return value
 
 
-def private_directory(path):
+def private_directory(path, *, create=True, optional=False):
     path = Path(path).absolute()
-    path.mkdir(mode=0o700,parents=True,exist_ok=True)
-    info = path.stat()
+    require(not (create and optional),"optional cache directory is inspection-only")
+    if create:
+        path.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if optional and not path.exists() and not path.is_symlink():
+        # Only a direct child of an already validated private directory
+        # may be absent. Do not create it during a read-only inspection.
+        private_directory(path.parent,create=False)
+        require(path.resolve()==path,"unsafe absent cache directory")
+        return path
+    info = path.lstat()
     require(path.resolve()==path and info.st_uid==os.getuid()
             and stat.S_ISDIR(info.st_mode) and not info.st_mode&0o077,
             "metric cache needs a private owner-only directory")

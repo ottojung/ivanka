@@ -431,7 +431,8 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         # its own unique sentinel; unrelated peer retirement cannot remove it.
         stop_path = Path(lease_root) / ("STOP." + token)
         ctx = resource_pool.Slot(
-            lease_root, parallel_request, ident, str(owner), readiness=ready)
+            lease_root, parallel_request, ident, str(owner), readiness=ready,
+            spawn_permit=True, p1_stop_token=token)
 
     with ctx:
         if parallel_request is None:
@@ -443,7 +444,11 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         ready()
 
         # Gate 3: durable ownership and a unique pinned cidfile BEFORE spawn.
-        cidfile = pin_cidfile(lease_root, ident)
+        if parallel_request is None:
+            cidfile = pin_cidfile(lease_root, ident)
+        else:
+            from . import parallel_p1_reservation
+            cidfile = parallel_p1_reservation.reserve(lease_root, ctx.record)
         # Ordering correction: publish the real controller heartbeat BEFORE
         # the lease is visible to the watchdog. The watchdog discovers work
         # from active leases; an absent heartbeat can no longer be observed
@@ -490,6 +495,8 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
         # Use the same authoritative inspect-based idempotent stop as the
         # observer, without ever accepting an unrelated inspect error.
         stopper = stop_cid or (lambda c: teardown.stop_verified_cid(env, c))
+        if parallel_request is not None:
+            ctx.authorize_spawn()
         try:
             extra = ({} if parallel_request is None else
                      {"resource_profile": parallel_request.profile})

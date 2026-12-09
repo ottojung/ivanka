@@ -46,7 +46,7 @@ DEPLOYED_ROOT = Path("/workspace/ivanka-guard-pr597-candidate-b777f349-20261128"
 DEPLOYED_HEAD = "b777f34976bb338ba3652239feffe99510326e44"
 IDENTITY_NAME = "px_guard_identity.json"
 IDENTITY_SCHEMA = "ivanka.px.guard-source-identity.v1"
-IDENTITY_SHA256 = "963a1f7dfe1d636aec1f27f8abce55dd42f5071adf44bc08d525b94db5e3460c"
+IDENTITY_SHA256 = "8c474f25dfe89bb2ed3b336122d96ae01eea4044e58733c093dc9f33fa547007"
 
 # Origin of the constant-time shared disk reserve (PR #510). Retained evidence.
 RESERVE_COMMIT = "af1f10d19143fa7a00134a01b56a858ef8a09647"
@@ -82,7 +82,7 @@ NATURAL_EXIT = (
 # the reviewed manifest; module bytes are checked in every deployment form.
 EXPECTED = {
     'benchmarks/assembler_bench/exploratory_space.py':
-        'f9f56318c06a1fd792639441b7aa4c61e047fa3e0a13c89c542365f50eb446fc',
+        'f3d5893c71a725ece1a5eeb7aff99ca0a6942e73cbff0d3b77059a27dcd6386f',
     'benchmarks/memory_guard/proc.py':
         '086ce9aca6d73703216e841d8e9b580cab6678e743f868d6e133a50ba0d69e72',
     'benchmarks/memory_guard/guard.py':
@@ -125,7 +125,7 @@ EXPECTED = {
 # guard-only root swap must not silently repin control verification.
 DEPLOYED_EXPECTED = {
     'benchmarks/assembler_bench/exploratory_space.py':
-        'f9f56318c06a1fd792639441b7aa4c61e047fa3e0a13c89c542365f50eb446fc',
+        'f3d5893c71a725ece1a5eeb7aff99ca0a6942e73cbff0d3b77059a27dcd6386f',
     'benchmarks/memory_guard/proc.py':
         '086ce9aca6d73703216e841d8e9b580cab6678e743f868d6e133a50ba0d69e72',
     'benchmarks/memory_guard/guard.py':

@@ -14,7 +14,7 @@ from .gate_metrics import RAM_ORIGIN, complete_ram, sample_bounds, p1_bounds, su
 from .gate_ram_evidence import attach_resources
 from .micall_dominant import MULTITRUTH_SCORE_ORIGIN, evaluate_final_alignment
 from .p1_full464_controller import (
-    DEFAULT_DATA, DEFAULT_FROZEN, ORIGINAL_IVANKA_IMAGE, PINS,
+    DEFAULT_DATA, DEFAULT_FROZEN, DEFAULT_TIMER, ORIGINAL_IVANKA_IMAGE, PINS,
     assemble_row, assert_reference_blind, input_fingerprint,
     load_frozen, sha256, verify_case_hashes,
 )
@@ -27,10 +27,15 @@ def read(path):
     return json.loads(Path(path).read_text())
 
 
-def validate_batch(root, source, image, known, frozen_hash):
+def validate_batch(root, source, image, known, frozen_hash, *, require_sealed=False):
     """Read only the explicit manifest and append-only terminal result rows."""
     root = Path(root)
     prepared = root / "prepared_manifest.json"
+    if require_sealed:
+        if (not root.is_absolute() or root.resolve() != root
+                or any(not p.is_file() or p.is_symlink() for p in
+                       (prepared, root / "results.jsonl", root / "summary.json"))):
+            raise ValueError("qualification requires a sealed batch")
     manifest = read(prepared)
     selected = manifest["explicit_case_list"]
     if (manifest["candidate_source_commit"] != source
@@ -53,6 +58,10 @@ def validate_batch(root, source, image, known, frozen_hash):
                 or summary["frozen_results_sha256"] != frozen_hash
                 or summary["cases_completed"] != observed):
             raise ValueError("batch summary differs from receipt rows")
+        if require_sealed and (summary.get("spawned") is not True
+                               or summary.get("cases_selected") != selected
+                               or observed != selected):
+            raise ValueError("qualification requires a completed batch")
     return rows
 
 
@@ -80,39 +89,46 @@ def verify_identity(root, row, source, image, data, hashes):
     return folder, case_dir, manifest, result, source_hashes
 
 
-def prelaunch_refusal(root, row, source, image, data, hashes):
-    """Recognize only the runner's terminal pre-spawn admission refusals.
+PRELAUNCH_REFUSAL_REASONS = frozenset({
+    "watchdog_failed", "stop_owner_unauthorized", "lock_unavailable",
+    "global_stop", "parallel_capacity_unavailable",
+    "parallel_peer_identity_lost", "parallel_unknown_active_lease",
+    "parallel_duplicate_lease", "watchdog_unavailable", "watchdog_unbound",
+    "parallel_spawn_authority_unavailable", "binding_unavailable",
+})
 
-    No command, CID, lease, timing, or process evidence is permitted. This
-    is not a measured assembler failure or a substitute for teardown proof.
-    Any ambiguous/started attempt must pass the normal terminal verifier.
+
+def prelaunch_refusal_reason(row):
+    """Return a recognized pre-spawn refusal reason, or None.
+
+    watchdog_failed is only a refusal when there is no exact CID teardown
+    proof showing a real container was started.
     """
     result = row.get("result") or {}
     guard = row.get("guard") or {}
     reason = result.get("error")
-    if (guard.get("status") != "fail_closed"
-            or reason not in ("watchdog_failed", "stop_owner_unauthorized",
-                              "lock_unavailable", "global_stop",
-                              "parallel_capacity_unavailable",
-                              "parallel_peer_identity_lost",
-                              "parallel_unknown_active_lease",
-                              "parallel_duplicate_lease",
-                              "watchdog_unavailable", "watchdog_unbound")):
+    if guard.get("status") != "fail_closed" or reason not in PRELAUNCH_REFUSAL_REASONS:
         return None
-    # A watchdog can withdraw after a real container was started. Such a
-    # result is a failed terminal execution, not an admission refusal.
-    # Require the same exact CID teardown proof in both records before
-    # routing to the ordinary terminal verifier. Partial evidence remains
-    # ambiguous and cannot authorize another attempt.
     started = result.get("guard_result") or {}
     if (reason == "watchdog_failed" and result.get("argv")
             and guard.get("teardown") and started.get("teardown") == guard["teardown"]
             and started.get("cid") == guard["teardown"].get("cid")):
         terminal_cid(row)
         return None
-    folder, _, _, result, source_hashes = verify_identity(
-        root, row, source, image, data, hashes)
+    return reason
+
+
+def verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason):
+    """Require exact no-spawn evidence for an already-identified refusal.
+
+    A refusal is not a measurement: no command, CID, lease, timing, score,
+    or process evidence is permitted, and the case dir contains only the
+    receipt and bad_cycles.csv bound by source hashes.
+    """
+    result = row.get("result") or {}
+    guard = row.get("guard") or {}
     if (result.get("status") != "failed"
+            or result.get("error") != reason
             or result.get("guard_error") != reason
             or result.get("argv") != [] or result.get("score") is not None
             or result.get("per_truth") != {}
@@ -127,13 +143,46 @@ def prelaunch_refusal(root, row, source, image, data, hashes):
             or set(source_hashes) != set(hashes) | {"image_id", "bad_cycles.csv"}
             or set(p.name for p in folder.iterdir()) != {"case.json", "bad_cycles.csv"}
             or sha256(folder / "bad_cycles.csv") != source_hashes["bad_cycles.csv"]):
-        raise ValueError(f"{row['case_id']}: ambiguous admission refusal")
+        raise ValueError(f"{row.get('case_id')}: ambiguous admission refusal")
+
+
+def prelaunch_refusal(root, row, source, image, data, hashes):
+    """Recognize only the runner's terminal pre-spawn admission refusals.
+
+    No command, CID, lease, timing, or process evidence is permitted. This
+    is not a measured assembler failure or a substitute for teardown proof.
+    Any ambiguous/started attempt must pass the normal terminal verifier.
+    """
+    reason = prelaunch_refusal_reason(row)
+    if reason is None:
+        return None
+    folder, _, _, result, source_hashes = verify_identity(
+        root, row, source, image, data, hashes)
+    verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason)
     return {"case": row["case_id"], "reason": reason + "_prelaunch",
             "case_sha256": sha256(folder / "case.json"),
             "batch": str(Path(root).resolve())}
 
 
-def verify_row(root, row, source, image, data, hashes):
+def verify_terminal_command(result, case_dir, folder, image):
+    """For qualification bind the actual reads, output and pinned timer mounts."""
+    from .p1_bounded_pilot_runner import build_command
+    command = result["argv"]
+    cpus = [x for x in command if x.startswith("--cpus=")]
+    if (len(cpus) != 1 or not re.fullmatch(r"--cpus=[1-9][0-9]*", cpus[0])
+            or command.count("--cidfile") != 1 or command.count("--name") != 1):
+        raise ValueError("invalid terminal command identity")
+    timer = Path(DEFAULT_TIMER)
+    if sha256(timer) != PINS["inside_container_timing.py"]:
+        raise ValueError("qualification timer pin differs")
+    cidfile = command[command.index("--cidfile") + 1]
+    expected = build_command(case_dir, folder, image, timer, result["container_name"],
+                             cidfile, threads=int(cpus[0].split("=")[1]))
+    if command != expected:
+        raise ValueError("terminal command differs from bound integrated invocation")
+
+
+def verify_row(root, row, source, image, data, hashes, *, require_sealed=False):
     """Independently prove the case identity, teardown, and actual score."""
     folder, case_dir, manifest, result, source_hashes = verify_identity(
         root, row, source, image, data, hashes)
@@ -150,6 +199,22 @@ def verify_row(root, row, source, image, data, hashes):
     if image not in result["argv"]:
         raise ValueError(f"{name}: assembly argv image differs")
     sealed = folder / "terminal_evidence.json"
+    if require_sealed:
+        verify_terminal_command(result, case_dir, folder, image)
+        from benchmarks.retained_artifacts import _load_sealed_evidence, RetentionGateError
+        if folder.resolve() != folder or any(p.is_symlink() for p in
+                (folder / "case.json", folder / "argv.json", folder / "podman.log")):
+            raise ValueError(f"{name}: qualification evidence has a symlink")
+        try:
+            receipt = _load_sealed_evidence(sealed, source_hashes)
+        except RetentionGateError as exc:
+            raise ValueError(f"{name}: qualification terminal is not sealed") from exc
+        if result["status"] == "success":
+            outputs = receipt.get("metrics", {}).get("outputs", {})
+            if outputs.get("conseq.csv", {}).get("sha256") != result["final_dominant"]["conseq_csv_sha256"]:
+                raise ValueError(f"{name}: seal does not bind covered score")
+        elif receipt.get("failure") != {"error": result.get("error"), "exit_code": result.get("exit_code")}:
+            raise ValueError(f"{name}: seal does not bind failure")
     if sealed.exists():
         receipt = read(sealed)
         if ((folder / "terminal_evidence.json.sha256").read_text().strip() != sha256(sealed)
@@ -254,7 +319,8 @@ def sample_progress(records, resources=None, *, weighted=False, historical_cover
 
 
 def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
-            resources=None, evaluate=True, historical_covered=False, admission_registry=None):
+            resources=None, evaluate=True, historical_covered=False, admission_registry=None,
+            require_sealed=False):
     """Return one same-image observed matrix and its missing cases."""
     if (not re.fullmatch(r"[0-9a-f]{40}", source)
             or not re.fullmatch(r"[0-9a-f]{64}", image)
@@ -272,7 +338,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
     matrix = {}
     refusals = []
     for root in batches:
-        rows = validate_batch(root, source, image, known, frozen_hash)
+        rows = validate_batch(root, source, image, known, frozen_hash, require_sealed=require_sealed)
         for index, row in enumerate(rows):
             name = row["case_id"]
             if name in matrix:
@@ -283,7 +349,7 @@ def collect(batches, source, image, *, data=DEFAULT_DATA, frozen=DEFAULT_FROZEN,
                     raise ValueError(f"{name}: refusal must terminate interrupted batch")
                 refusals.append(refusal)
                 continue
-            candidate = verify_row(root, row, source, image, data, known[name])
+            candidate = verify_row(root, row, source, image, data, known[name], require_sealed=require_sealed)
             control = original[name]
             matrix[name] = assemble_row(
                 name, candidate, control, frozen_hash, known[name],

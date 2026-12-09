@@ -1,5 +1,17 @@
 # Intent 021: Alignment and peak RAM qualification
 
+> **Qualification algebra transition (December 8, 2026):** the new
+> [qualification catalogue](../qualifications.md) and
+> [benchmark specification](../benchmark-specification.md) define future
+> qualifications; the [current work plan](../bench/ordered-work-20261121.md)
+> orders them. This intent preserves historical criteria and evidence only;
+> it is not a current qualification or tag requirement. New QA0 adds the
+> 95%-of-worst floor; new QT blocks use retired instructions, not elapsed
+> time. New-spec claims require a versioned evaluator and evidence.
+> Historical P3 completeness references refer to the new evidence-completion
+> phase. Unchanged admission and measurement definitions remain applicable.
+
+
 **Binding founder decision, 2026-11-30; RAM completeness clarified 2026-12-01 UTC. Supersedes the comparative runtime,
 IVA-only milestone, and completeness-as-a-P0/P1/P2-blocker requirements in
 005, 006 and older workplans.** MiCall and historical results remain frozen.
@@ -18,6 +30,24 @@ low-coverage gate. The December 4 P0 numerical pass (weighted covered) is
 preserved, not reopened; RAM rules are unchanged. Retained data is rescored
 offline with digest-bound sidecars, fail-closed. This note records the
 default metric only; the P0/P1 qualification arithmetic below is unchanged.
+
+**Binding founder correction, 2026-12-08 UTC:** every current PSI-based
+qualification gate uses strict positivity for every finite real exponent
+r >= 1, including r = 1. The r = 0 win/loss moment remains a diagnostic;
+it is no longer an acceptance criterion. This supersedes the exponent
+boundary in all earlier qualification intents and plans. The alignment
+metrics, roster, per-sample floors, RAM bounds, admission, completeness
+and resource/guard requirements do not change. Historical r >= 0
+certificates remain immutable under their original meaning. New gate
+proofs explicitly identify the exponent domain and must not claim
+positivity below it. Unresolved proofs are not passes.
+
+Historical December 8 source milestone request (superseded by the work graph): a single exact coherent integrated
+candidate demonstrating both P0 and P1 numerical passes under this rule;
+tag that verified source, with its image and evidence pins. Separate
+P0 and P1 images, native-only results and incomplete synthetic admission
+cannot establish the milestone. The tag is a P0/P1 numerical milestone,
+not a full production release or P2/P3/completeness claim.
 
 For P0 (198 physical samples) and P1 (464 synthetic samples), independently,
 compare Ivanka with each of IVA, ABySS, Haploflow, MEGAHIT, SPAdes and Velvet.
@@ -47,14 +77,14 @@ failed rivals remain outside the observed comparison. If UM is unknown or unavai
 zero UM is valid and gives full weight. Do not silently discard a
 comparable row from qualification.
 For P0, use strict all-r signed-power dominance on each rival's
-(1-UM(S))*(C(Ivanka,S)-C(rival,S))/M(S), for every real r>=0. There is no separate alignment cap
+(1-UM(S))*(C(Ivanka,S)-C(rival,S))/M(S), for every real r>=1. There is no separate alignment cap
 or relative/worst alignment floor. Preserve per-truth provenance and
 the original scoring arithmetic. Track the migration under Antonina
 issue `pJp3feSMFUO2LCsvzbct45-rigid`.
 **Founder correction, December 4, 2026 (Pacific time):** allow up to 5%
 more peak RAM than the worst competitor on each complete comparable row.
 The RAM rules are now R_I <= min(R_A)/0.7 AND R_I <= 1.05 * max(R_A),
-and strict Psi(R_A-R_I,r)>0 for all real r>=0, on complete comparable
+and strict Psi(R_A-R_I,r)>0 for all real r>=1, on complete comparable
 seven-tool RAM rows only. No paired evidence is unresolved, not a victory.
 The 5% allowance applies only to the per-sample worst-RAM bound, not
 the 70% inverse-RAM efficiency floor, signed-power differences, hard
@@ -65,7 +95,7 @@ Do not pool physical and synthetic cohorts.
 P0 retains the current weighted score and has no per-sample alignment floor.
 For P1 use the existing unweighted covered final MiCall score C(A,S)
 (length-balanced known-truth score, from conseq.csv). Do not apply UM, M,
-or any other sample reweighting. Require strict all-real-r>=0 signed-power
+or any other sample reweighting. Require strict all-real-r>=1 signed-power
 Psi dominance of C(Ivanka,S)-C(A,S), separately against each original rival,
 using every comparable observation. Latest founder correction: require
 C(Ivanka,S) >= 0.90 * max observed successful original rival C on each

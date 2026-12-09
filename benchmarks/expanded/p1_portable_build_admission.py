@@ -31,8 +31,8 @@ PORTABLE_NAME = "ivanka"  # copy_overlay.SOURCE
 def candidate_row(plan=None, source_commit=runner.SOURCE_COMMIT):
     """Return the single immutable portable-plan row for the candidate."""
     if plan is None:
-        plan = runner.load_portable_plan()
-        runner.verify_portable_plan(plan)
+        plan = runner.load_portable_plan(source_commit=source_commit)
+    runner.verify_portable_plan(plan)
     rows = [row for row in plan["candidates"]
             if row["source_commit"] == source_commit]
     if len(rows) != 1:
@@ -40,25 +40,36 @@ def candidate_row(plan=None, source_commit=runner.SOURCE_COMMIT):
     return rows[0]
 
 
-def readiness(*, plan=None, disk_usage_fn=None):
+def readiness(*, plan=None, source_commit=runner.SOURCE_COMMIT, disk_usage_fn=None):
     """Read-only proof of every pinned input; disk admission removed (018)."""
     del disk_usage_fn
     if plan is None:
-        plan = runner.load_portable_plan()
-        runner.verify_portable_plan(plan)
-    row = candidate_row(plan)
+        plan = runner.load_portable_plan(source_commit=source_commit)
+    row = candidate_row(plan, source_commit)
+    plan_path, plan_pin, schema = runner.portable_plan_identity(source_commit)
     material = plan["materialization_receipt"]
     material_path = Path(material["path"])
     material_doc = json.loads(material_path.read_text())
     portable_path = Path(row["portable_binary_path"])
     native_path = Path(row["native_binary_path"])
+    if schema == runner.RELEASE_PORTABLE_SCHEMA:
+        if (material_path.is_symlink() or runner.sha256(material_path) != material["sha256"]
+                or native_path.is_symlink() or runner.sha256(native_path) != row["native_binary_sha256"]
+                or portable_path.is_symlink()
+                or material_doc.get("source_commit") != source_commit
+                or material_doc.get("native_sha256") != row["native_binary_sha256"]
+                or material_doc.get("portable_sha256") != row["portable_binary_sha256"]
+                or material_doc.get("image_built") is not False
+                or material_doc.get("launch_authority") is not False):
+            raise ValueError("release materialization evidence differs")
+        runner.verify_portable_binary(portable_path, source_commit, plan=plan)
     return {
         "schema": SCHEMA,
         "source_commit": row["source_commit"],
         "pilot_role": row["role"],
         "prebuild_plan": {
-            "sha256": runner.sha256(runner.PORTABLE_PLAN),
-            "pin": runner.PORTABLE_PLAN_SHA256,
+            "sha256": runner.sha256(plan_path),
+            "pin": plan_pin,
         },
         "portable_binary": {
             "path": str(portable_path),
@@ -77,7 +88,9 @@ def readiness(*, plan=None, disk_usage_fn=None):
             "status": material_doc.get("status"),
         },
         "independent_elf_attestation_sha256":
-            material["independent_elf_evidence_sha256"],
+            material.get("independent_elf_evidence_sha256"),
+        **({"local_elf_evidence_sha256": material["local_elf_evidence_sha256"]}
+           if schema == runner.RELEASE_PORTABLE_SCHEMA else {}),
         "disk": {
             "admission_removed_by": "founder-intent-018",
             "operator_ready": True,
@@ -152,7 +165,7 @@ def plan_for_row(row, *, context, storage_conf, base_layers, code_root=None,
 
 
 def render_invocations(*, plan_path, receipt_path, receipt_sha, out,
-                       cases=None, root=None):
+                       cases=None, root=None, source_commit=runner.SOURCE_COMMIT):
     """Exact operator commands; rendering them executes nothing."""
     root = str(root or runner.SHARED_PX_BOUNDARY["worker_root"])
     build_py = (
@@ -161,16 +174,48 @@ def render_invocations(*, plan_path, receipt_path, receipt_sha, out,
         "from expanded import p1_bounded_pilot_runner as r\n"
         "plan = json.load(open(" + repr(str(plan_path)) + "))\n"
         "res = copy_overlay.run(" + repr(root) + ", plan,\n"
-        "    expected_base=r.PARENT_IMAGE, expected_commit=r.SOURCE_COMMIT,\n"
+        "    expected_base=r.PARENT_IMAGE, expected_commit=" + repr(source_commit) + ",\n"
         "    graphroot=r.SHARED_PX_BOUNDARY['graphroot'],\n"
         "    env={'CONTAINERS_STORAGE_CONF': r.SHARED_PX_BOUNDARY['storage_conf'],\n"
         "         'PATH': os.environ['PATH'], 'HOME': os.environ['HOME']},\n"
         "    reserve_bytes=" + str(GUARD_RESERVE) + ")\n"
         "print(json.dumps(res, sort_keys=True))\n")
-    chosen = cases or (
+    synthetic = (
         "equal_strains-s000,equal_strains-s002,equal_strains-s006,"
-        "equal_strains-s015,clonal-s000,coverage_hole-s002,"
-        "physical-canary-R042")
+        "equal_strains-s015,clonal-s000,coverage_hole-s002")
+    physical = "physical-canary-R042"
+    release = source_commit == runner.RELEASE_PORTABLE_SOURCE
+    chosen = (synthetic if cases is None else cases) if release else (
+        cases or synthetic + "," + physical)
+
+    def pilot_check(selected, *, kind=None, priority=None):
+        suffix = "<run-id>" if kind is None else "<run-id>-" + kind
+        return (
+            "PYTHONPATH=.:benchmarks python3 -m expanded.p1_bounded_pilot_runner"
+            " --check --out " + shlex.quote(str(Path(out) / "evidence" / suffix)) +
+            " --image <postbuild-digest> --commit " + shlex.quote(source_commit) +
+            " --portable-postbuild-receipt " + shlex.quote(str(receipt_path)) +
+            " --portable-postbuild-receipt-sha256 " + shlex.quote(str(receipt_sha)) +
+            " --watchdog-path " + shlex.quote(runner.SHARED_PX_BOUNDARY["watchdog_alive"]) +
+            " --storage-conf " + shlex.quote(runner.SHARED_PX_BOUNDARY["storage_conf"]) +
+            (" --parallel-priority " + str(priority) if priority is not None else "") +
+            " --cases " + shlex.quote(selected) + "\n")
+
+    checks = {}
+    if release:
+        ids = chosen.split(",")
+        if any(not case for case in ids) or len(ids) != len(set(ids)):
+            raise ValueError("release checks require explicit unique case IDs")
+        physical_ids = [case.startswith("physical-canary-") for case in ids]
+        if any(physical_ids) and not all(physical_ids):
+            raise ValueError("mixed physical and synthetic release check")
+        is_physical = all(physical_ids)
+        checks["pilot_check"] = pilot_check(chosen,
+            kind="physical" if is_physical else "synthetic", priority=0 if is_physical else 1)
+        if cases is None:
+            checks["pilot_check_physical"] = pilot_check(physical, kind="physical", priority=0)
+    else:
+        checks["pilot_check"] = pilot_check(chosen)
     return {
         "guarded_build": (
             "PYTHONPATH=.:benchmarks python3 - <<'PY'\n" + build_py + "PY\n"),
@@ -185,15 +230,7 @@ def render_invocations(*, plan_path, receipt_path, receipt_sha, out,
             "PYTHONPATH=.:benchmarks python3 -m "
             "expanded.p1_portable_build_admission verify --receipt " +
             shlex.quote(str(receipt_path)) + " --sha256 " + shlex.quote(str(receipt_sha)) + "\n"),
-        "pilot_check": (
-            "PYTHONPATH=.:benchmarks python3 -m expanded.p1_bounded_pilot_runner"
-            " --check --out " + shlex.quote(str(Path(out) / "evidence/<run-id>")) +
-            " --image <postbuild-digest>"
-            " --portable-postbuild-receipt " + shlex.quote(str(receipt_path)) +
-            " --portable-postbuild-receipt-sha256 " + shlex.quote(str(receipt_sha)) +
-            " --watchdog-path " + shlex.quote(runner.SHARED_PX_BOUNDARY["watchdog_alive"]) +
-            " --storage-conf " + shlex.quote(runner.SHARED_PX_BOUNDARY["storage_conf"]) +
-            " --cases " + shlex.quote(chosen) + "\n"),
+        **checks,
     }
 
 
@@ -202,20 +239,25 @@ def write_receipt(out, *, plan, result, image_digest, operator_confirm,
     """Write a SHA-pinned postbuild receipt from an ACTUAL copy_overlay result."""
     if not isinstance(operator_confirm, str) or not operator_confirm.strip():
         raise ValueError("operator-confirm owner label required")
-    row = candidate_row(plan)
+    source_commit = plan["source_commit"]
+    row = candidate_row(source_commit=source_commit)
+    _, plan_pin, _ = runner.portable_plan_identity(source_commit)
+    if plan.get("artifact_sha256") != row["portable_binary_sha256"] or plan.get("pilot_role") != row["role"]:
+        raise ValueError("COPY plan differs from source-specific portable artifact")
     result = Path(result)
     result_sha = runner.sha256(result)
     image = runner.normalize_digest(image_digest)
-    if verify:
-        runner.verify_copy_overlay_result(
-            result, expected_sha=result_sha,
-            expected_plan_sha=copy_overlay.plan_digest(plan),
-            expected_image=image,
-            expected_labels=runner.expected_portable_labels(row),
-            root=root or runner.SHARED_PX_BOUNDARY["worker_root"])
+    if verify is not True:
+        raise ValueError("postbuild receipt requires verified COPY evidence")
+    runner.verify_copy_overlay_result(
+        result, expected_sha=result_sha,
+        expected_plan_sha=copy_overlay.plan_digest(plan),
+        expected_image=image,
+        expected_labels=runner.expected_portable_labels(row),
+        root=root or runner.SHARED_PX_BOUNDARY["worker_root"])
     doc = {
         "schema": runner.PORTABLE_POSTBUILD_SCHEMA,
-        "prebuild_plan_sha256": runner.PORTABLE_PLAN_SHA256,
+        "prebuild_plan_sha256": plan_pin,
         "build_executed": True,
         "image_identity_verified": True,
         "source_commit": row["source_commit"],
@@ -251,8 +293,10 @@ def verify_receipt(path, *, sha256, plan=None, root=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("check")
+    p_check = sub.add_parser("check")
+    p_check.add_argument("--source-commit", default=runner.SOURCE_COMMIT)
     p_plan = sub.add_parser("plan")
+    p_plan.add_argument("--source-commit", default=runner.SOURCE_COMMIT)
     p_plan.add_argument("--out", required=True)
     p_plan.add_argument("--storage-conf", default=str(
         runner.SHARED_PX_BOUNDARY["storage_conf"]))
@@ -273,12 +317,14 @@ def main(argv=None):
             p.add_argument("--sha256", required=True)
     args = parser.parse_args(argv)
     if args.command == "check":
-        print(json.dumps(readiness(), indent=1, sort_keys=True))
+        print(json.dumps(readiness(source_commit=args.source_commit), indent=1, sort_keys=True))
         return 0
     if args.command == "plan":
         if not args.operator_confirm.strip():
             raise ValueError("operator-confirm owner label required")
-        row = candidate_row()
+        row = candidate_row(source_commit=args.source_commit)
+        if args.source_commit == runner.RELEASE_PORTABLE_SOURCE:
+            readiness(source_commit=args.source_commit)
         context = stage_context(args.out, row)
         plan = plan_for_row(
             row, context=context, storage_conf=Path(args.storage_conf),
@@ -292,7 +338,7 @@ def main(argv=None):
                               plan_path=path, receipt_path=Path(args.out) /
                               "portable-postbuild-receipt.json",
                               receipt_sha="<computed-after-receipt>",
-                              out=args.out)}, indent=1, sort_keys=True))
+                              out=args.out, source_commit=args.source_commit)}, indent=1, sort_keys=True))
         return 0
     if args.command == "receipt":
         plan = json.loads(Path(args.plan).read_text())

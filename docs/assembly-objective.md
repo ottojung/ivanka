@@ -19,7 +19,7 @@ must be attributable across all seven MiCall integrations.
 
 - **Physical:** maximize the final MiCall MAX local alignment against the
   fixed, independently verified 33-reference panel. This is a reference-similarity
-  proxy, not known-truth accuracy; apply the current seven-way gate in Intent 021.
+  proxy, not known-truth accuracy; apply the physical predicate in the [qualification algebra](qualifications.md).
 - **Synthetic:** each generator declares all true viral sequences with
   abundance fractions. **Every truth with nominal abundance ≥15% counts**;
   every truth below 15% is excluded from the required alignment score.
@@ -29,7 +29,7 @@ must be attributable across all seven MiCall integrations.
   give unmatched truths zero. Both stages use match +1, mismatch −1,
   gap-open −2, gap-extension −1, either strand.
   Let `a_i` be this local score and `L_i` the truth length.
-  The synthetic benchmark quality score is
+  For multiple eligible truths the synthetic benchmark quality score is
 
   ```text
   S = 10000 × mean(a_i / L_i for each truth with abundance >= 0.15)
@@ -42,26 +42,26 @@ must be attributable across all seven MiCall integrations.
   For multiple truths, exact and reverse-complement duplicate contigs
   count once; historical unstitched CSV is accepted if raw FASTA is missing; missing both is unavailable. Covered/uncovered values
   coincide for these rows. See [raw scoring](bench/raw-multitruth-alignment-20261205.md).
-- **Efficiency:** minimize comparable whole-container peak RAM; retain runtime
-  instrumentation as a diagnostic, not a qualification or optimization target.
-  Operational limits and provenance remain binding.
+- **Efficiency:** minimize comparable whole-container peak RAM and userspace
+  retired instructions. Wall time remains diagnostic, and operational limits
+  and provenance remain binding.
+- **Diagnostics:** the six uncovered-stage variants in the [benchmark
+  specification](benchmark-specification.md) define QMET+ and QMET!.
 
-**Current qualification (Intent 021, December 3 UTC):** retain covered
-and uncovered alignment separately. For each observed assembler A,
-use covered C and the same sample weight and scale for every assembler:
-(1-UM)*C/M, with M=max(100,best observed covered C in the comparison roster),
-where UM is the minimum estimated unmapped-to-covered fraction among
-the six qualifying rivals. Ivanka, remap and PX never determine UM.
-For P0 require strict all-r dominance of weighted alignment differences;
-zero UM is valid and missing UM is undefined. No new alignment floor. RAM uses complete comparable seven-tool
-rows only. See [Intent 021](intents/021-alignment-ram-qualification.md)
-for exact rules and missingness semantics. P1 instead requires strict all-r
-dominance on unweighted hybrid alignment and a per-sample 90%-of-best-original-rival combined hybrid floor. Synthetic admission requires one of the
-17 assemblers, excluding remap, to reconstruct >=90% of the length of every
-generating truth with >=50% similarity on the same alignment for each truth.
-The witness must be the same assembler for the entire sample. Calibration
-candidates do not replace original rows until independently witnessed. The older
-worst-rival and individual-truth floors, P0 relative alignment floors, and runtime gates are historical.
+**Current qualification (December 8 UTC):** the [qualification algebra](qualifications.md)
+and [benchmark specification](benchmark-specification.md) are authoritative.
+Keep covered and uncovered alignment separate. Physical alignment uses
+`W*C/M`, with `W=1-UM` from the original rivals and
+`M=max(100,best observed covered C in the seven-member roster)`. P0 requires
+strict per-rival dominance for every finite real r ≥ 1, with no physical
+alignment floor. P1 uses unweighted hybrid alignment and the QA0 combined
+floor `max(0.90*best, 0.95*worst)` over observed original rivals. P2 and P3
+use complete comparable seven-tool RAM and instruction rows respectively,
+pooled across cohorts. P4 uses six diagnostic metrics. Admission remains
+one witness among 17 assemblers (excluding remap), at least 90% length and
+50% identity for every generating truth separately. No individual-truth
+Ivanka floor. The work graph separates numerical predicates, measurement
+obligations and evidence resolution; no historical tag is a prerequisite.
 
 ## Interpretation: MiCall-sufficient diversity
 

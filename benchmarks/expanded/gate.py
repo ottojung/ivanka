@@ -67,7 +67,8 @@ def finite_positive(number):
 
 def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                    families=ACTIVE_FAMILIES, resources=None, cohorts=("real", "synthetic"),
-                   historical_covered=False, weight_registry=None, admission_registry=None):
+                   historical_covered=False, weight_registry=None, admission_registry=None,
+                   raw_inventory=None):
     """Evaluate both cohorts under Intent 021, with explicit missingness."""
     records = attach_resources(records, resources or {})
     if weight_registry is not None and not historical_covered:
@@ -88,15 +89,17 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
     # evidence after verifying the original MAX receipt.
     use_raw=canonical and not historical_covered and "synthetic" in cohorts
     if use_raw:
-        records=project_rows(records)
+        records=project_rows(records,inventory=raw_inventory)
     origins = ({"real": SCORE_ORIGIN, "synthetic": MULTITRUTH_SCORE_ORIGIN if canonical else SCORE_ORIGIN}
                if historical_covered else {"real": COVERED_PHYSICAL_ORIGIN, "synthetic": COVERED_SYNTHETIC_ORIGIN})
-    report = {"alignment_revision": ("historical_covered" if historical_covered else
+    report = {"psi_minimum_exponent": 0 if historical_covered else 1,
+              "alignment_revision": ("historical_covered" if historical_covered else
                                      ORIGIN if use_raw and cohorts==("synthetic",) else
                                      "covered_unweighted_p1_v1" if cohorts == ("synthetic",) else METHOD),
               "alignment_revisions": {c: ("historical_covered" if historical_covered else
                                            METHOD if c == "real" else ORIGIN if use_raw else "covered_unweighted_p1_v1") for c in cohorts},
-              "schema": "ivanka.expanded.seven_way.v4", "pass": False,
+              "schema": ("ivanka.expanded.seven_way.v4" if historical_covered else
+                         "ivanka.expanded.seven_way.v5"), "pass": False,
               "assemblers": list(ASSEMBLERS), "expected": expected,
               "families_expected": list(families), "errors": [],
               "comparisons": {}, "per_case": {},
@@ -150,6 +153,7 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                 errors.append(f"synthetic_family_{family}:expected_{synthetic_seeds}")
         if set(family_counts) != set(families):
             errors.append("unexpected_synthetic_family")
+    candidate_images = {}
     for cohort, rows in groups.items():
         valid = []
         fingerprints = {tool: set() for tool in ASSEMBLERS}
@@ -192,6 +196,13 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
                 if missing_alignment and expected_origin==ORIGIN:
                     errors.append(f"{name}:{tool}:raw_alignment_unavailable")
                 if arm.get("status") != "success" and not missing_alignment:
+                    if not historical_covered and tool == "ivanka" and arm.get("status") == "failed":
+                        digest = arm.get("sha256")
+                        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                            errors.append(f"{name}:candidate_failed_attempt_image_unavailable")
+                            invalid = True
+                        else:
+                            fingerprints[tool].add(digest)
                     continue
                 digest = arm.get("sha256")
                 if (arm.get("score_origin") != expected_origin
@@ -217,23 +228,37 @@ def summarize_gate(records, *, real_count=198, synthetic_seeds=16,
         for tool, digests in fingerprints.items():
             if len(digests) > 1:
                 errors.append(f"{cohort}:{tool}:executable_changed_across_samples")
+        candidate_images[cohort] = sorted(fingerprints["ivanka"])
         result = compare_cohort(valid, BASELINES, multi=cohort == "synthetic" and bool(rows) and all(
             row.get("truth_validation", {}).get("schema") == "ivanka.mixed_viral_truth_validation.v4"
             for row in rows), weighted=not historical_covered and cohort == "real",
-            p1=not historical_covered and cohort == "synthetic")
+            p1=not historical_covered and cohort == "synthetic", historical_psi=historical_covered)
         report["comparisons"][cohort] = result["comparisons"]
         report["per_case"][cohort] = result["per_case"]
         if not historical_covered and cohort == "real":
             report.setdefault("candidate_weighted_alignment", {})[cohort] = summarize_candidate(result["per_case"])
         report["completeness"][cohort] = result["completeness"]
         errors.extend(result["errors"])
+    # A combined milestone may never pool two independently successful
+    # candidate images. Preserve per-phase evaluation and the full release
+    # completeness requirement; this field only describes common-image
+    # numerical P0/P1 evidence.
+    report["candidate_images_by_cohort"] = candidate_images
+    common = (set(expected) == {"real", "synthetic"}
+              and len(candidate_images.get("real", [])) == 1
+              and candidate_images.get("real") == candidate_images.get("synthetic"))
+    if not historical_covered and set(expected) == {"real", "synthetic"} and not common:
+        errors.append("candidate_image_differs_between_cohorts_or_unavailable")
     report["benchmark_complete"] = all(c["complete"] for c in report["completeness"].values())
     report["observed"] = {name: len(rows) for name, rows in groups.items()}
     report["pass"] = not errors and all(
         x["pass"] is not False for c in report["comparisons"].values() for x in c.values()
     ) and len(report["comparisons"]) == len(expected)
-    report["release_gate_pass"] = (not historical_covered and report["pass"] and report["benchmark_complete"]
-                                   and set(expected) == {"real", "synthetic"})
+    report["p0_p1_numerical_pass"] = bool(not historical_covered and canonical and common and report["pass"])
+    report["release_gate_pass"] = bool(report["p0_p1_numerical_pass"] and report["benchmark_complete"])
+    # This evaluator receives records; it cannot attest that their image,
+    # source, input and attempt provenance came from the guarded readback.
+    report["external_source_attestation_required"] = True
     return report
 
 

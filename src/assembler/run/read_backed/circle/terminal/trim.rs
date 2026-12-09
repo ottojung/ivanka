@@ -1,4 +1,4 @@
-use super::{support, Reads, K};
+use super::{support, tolerant, Reads, K};
 const MIN_PREFIX: usize = 200;
 const MIN_MIDDLE: usize = 1000;
 const MIN_TAIL: usize = 200;
@@ -33,7 +33,7 @@ pub(crate) fn terminal_prefix_trim(sequence: &[u8], reads: &Reads) -> usize {
     let Some((length, offset)) = best else {
         return 0;
     };
-    if support::present(&sequence[length - FLANK..length + FLANK], reads) {
+    if tolerant::present(&sequence[length - FLANK..length + FLANK], reads) {
         return 0;
     }
     if !support::present(&sequence[offset - FLANK..offset + FLANK], reads) {

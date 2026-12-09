@@ -1,4 +1,4 @@
-# Rigorous k-mer support diagnostics (experimental v2)
+# Rigorous k-mer support diagnostics (experimental)
 
 Status: experimental. This is not a qualification gate, composite score, or
 replacement for the frozen v1 public k-mer metrics. It changes no published
@@ -56,7 +56,11 @@ molecules containing `a` (in either mate, at most once per molecule).
 For the read side, `R` is the set of observed canonical words and
 `R_T = {w in R : s(w) >= T}` is the reliable set. `A` is the set of distinct
 canonical ACGT k-mers in the candidate sequences, after collapsing exact
-reverse-complement duplicate contigs.
+reverse-complement duplicate contigs. `C` is the set of distinct non-empty
+canonical contigs and `C_short = {c in C : len(c) < k}` the short subset;
+short contigs yield no k-mer and no ambiguous window but are counted, so a
+short-only assembly (`|A| = 0`, `|C_short| = |C| > 0`) differs from an empty
+one (`|C| = 0`).
 
 | Value | Unit | Direction | Definition | Denominator |
 |---|---|---|---|---|
@@ -82,14 +86,16 @@ Missing is never zero:
 * Sampled pairs exist but yield no usable read k-mer (every window ambiguous,
   low quality or shorter than `k`): recall, precision, observed fraction and
   reliable fraction are all `null`. No usable read evidence is missing, not
-  proof that assembly words are absent. Known limitation: the proof-level
-  strata counts still report every assembly word as `absent` in this case
-  (the published values above are correctly `null`); correcting the count
-  layer requires a versioned evaluator revision, recorded in the
-  2026-12-09 rigor audit.
+  proof that assembly words are absent. The v3 proof-level strata are likewise
+  `null` (unavailable) in this case; retained v2 proofs report every assembly
+  word as `absent` there and remain valid under the v2 schema.
 * Empty but valid assembly with reliable read words: recall is `0` (nothing
   was recovered), precision is `null` (empty denominator), observed fraction
-  is `null`.
+  is `null`. `assembly_contigs` and `assembly_short_contigs` are `0`.
+* Short-only assembly (every contig shorter than `k`) with usable reads:
+  recall is `0`, precision and observed fraction are `null` (empty `A`
+  denominator), reliable fraction stays defined; `assembly_kmers` is `0`
+  with `assembly_short_contigs = assembly_contigs > 0`, distinct from empty.
 * Empty reliable read set with observed reads: recall and precision are
   `null`; reliable fraction is `0`; observed fraction can still be computed.
 * Absent assembly artifact: the caller fails closed (`FileNotFoundError`
@@ -102,8 +108,17 @@ Missing is never zero:
 
 ## Provenance, versioning and configuration
 
-The report schema and policy are both `read-metrics-kmer-support-v2`. Each
-report contains the full frozen configuration, the exact counts above and
+Current reports use schema and policy `read-metrics-kmer-support-v3` with
+counts `pairs`, `distinct_molecules`, `duplicate_pairs`,
+`adapter_trimmed_mates`, `observed_read_kmers`, `reliable_read_kmers`,
+`assembly_kmers`, `shared_kmers`, `assembly_kmers_absent`,
+`assembly_kmers_low_depth`, `assembly_kmers_reliable`,
+`assembly_ambiguous_windows`, `read_rejected_windows`,
+`assembly_contigs`, `assembly_short_contigs`. Retained v2 reports use schema
+and policy `read-metrics-kmer-support-v2` without the two contig counts and
+with all-absent strata when pairs exist but no read word is usable; they
+remain valid and read identically at the value layer. Each report contains
+the full frozen configuration, the exact counts above and
 `qualification_claim: false`. It contains no read names, sequences, qualities,
 paths or individual placements. `adapter_trimmed_mates` counts trimming
 operations over every sampled pair before molecule collapsing; all other
@@ -153,7 +168,8 @@ The four values are published per covered and uncovered final stage as
 the frozen v1 keys keep their old proofs and values.
 
 A separate proof family, `ivanka.final-consensus-kmer-support-proof.v1` with
-policy `read-metrics-kmer-support-v2`, is stored under the distinct
+policy `read-metrics-kmer-support-v3` (retained v2 proofs with policy
+`read-metrics-kmer-support-v2` stay valid), is stored under the distinct
 `kmer_support_evidence` case key. Each stage proof binds the existing v1
 stage proof's source identity, stage output hashes, provenance, configuration
 and shared bottom-k sample, plus the evaluator implementation digest. It never
@@ -181,18 +197,20 @@ website keys (`covered_molecule_kmer_recall`,
 `covered_assembly_kmer_observed_fraction`,
 `covered_read_kmer_reliable_fraction`, and the uncovered counterparts).
 
-Evidence is a v2 report or stage proof carrying `status`, `counts` and
-`values` under a record's optional `v2` key. It is re-validated by the v2
-evaluator, so count identities, the explicit reliability threshold from the
-report's own `config`, and the fraction formula cannot drift from the
+Evidence is a v2 or v3 report or stage proof carrying `status`, `counts` and
+`values` under a record's optional `v2` key. It is re-validated by the
+evaluator under its own schema, so count identities, the explicit
+reliability threshold from the report's own `config` (`k=31`, Q15,
+`min_pairs=3` in production), and the fraction formula cannot drift from the
 evidence. At this snapshot boundary a present sampling record must also
 reproduce the pair denominator under the report's own `max_pairs`
 (`pairs == min(max_pairs, original_pair_count)`, as the continuity and
 paired-consistency validators already require of their evaluators), and
 configuration values must have the canonical types, not merely compare
-equal to them. The evaluator file itself is unchanged: it is pinned by the
-proof family's implementation digest, so retained proofs keep validating
-byte-for-byte, and this stricter binding applies only to evidence entering
+equal to them. The evaluator file is pinned by the proof family's
+implementation digest: current v3 reports validate under the v3 schema and
+retained v2 reports under the v2 schema, so retained proofs keep validating
+and this stricter binding applies only to evidence entering
 the snapshot surface. Proof-family provenance fields (schema name, binding digest,
 implementation pins) are ignored here exactly as the v1 snapshot ignores
 collector provenance; the owning proof family validates them. A present

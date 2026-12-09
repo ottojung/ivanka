@@ -19,7 +19,8 @@ COUNTS = {
     "reliable_read_kmers": 2, "assembly_kmers": 3, "shared_kmers": 1,
     "assembly_kmers_absent": 1, "assembly_kmers_low_depth": 1,
     "assembly_kmers_reliable": 1, "assembly_ambiguous_windows": 0,
-    "read_rejected_windows": 0,
+    "read_rejected_windows": 0, "assembly_contigs": 1,
+    "assembly_short_contigs": 0,
 }
 VALUES = {
     "molecule_kmer_recall": 1 / 2, "molecule_kmer_precision": 1 / 3,

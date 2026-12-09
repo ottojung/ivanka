@@ -64,7 +64,7 @@ prefix scans `O(readlen)` each, then at most 4 cluster candidates per
 contig scored from the already-mapped pairs (no per-junction rescan).
 Candidate veto maps a candidate only when it contains an old span.
 Measured debug-binary native overhead vs base on this host: s001
-unseeded 61.9s vs 15.4s, complex unseeded 91.7s vs 21.2s (evidence
+unseeded 61.3s vs 17.2s, complex unseeded 91.8s vs 19.8s (evidence
 logs). The bound is the pass structure above; release timing and any
 further optimisation belong to the A/B measurement, not this branch.
 
@@ -82,11 +82,14 @@ preparation and selection, and again bounded after fragment growth.
 ## Native comparison (bounded, no containers)
 
 Base `origin/main` vs candidate, `--max-contigs 100`, debug binaries,
-same reads; seeded arms use the base unseeded output of the same sample
-as `--seeds` for both binaries:
+same reads. Two seeded configurations, each using one same-sample
+read-derived seeds file for both binaries (base unseeded output, and
+candidate unseeded output):
 
-- equal_strains-s001 seeded: byte-identical.
-- complex_mixture-s000 seeded: byte-identical.
+- equal_strains-s001 seeded: byte-identical in both configurations
+  (base-seeds config removes all seed duplicates in both arms;
+  candidate-seeds config yields the same two contigs).
+- complex_mixture-s000 seeded: byte-identical in both configurations.
 - equal_strains-s001 unseeded: changed as intended -
   `IVANKA_PHASE_SPLIT 16353 1`, pieces 6761 + 9592 nt (the motivating
   composite, reached without seeds).

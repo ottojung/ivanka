@@ -12,5 +12,7 @@ pub(super) fn show() {
 ",
         "          --unphased-snv-audit OUTPUT.tsv
 ",
+        "          --mas-anchor (experiment: molecule-aware anchor support)
+",
     ));
 }

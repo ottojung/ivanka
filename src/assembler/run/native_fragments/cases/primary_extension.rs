@@ -12,7 +12,7 @@ fn protected_seed_is_unchanged_but_nonseed_can_be_extended() {
     fixtures::add(&mut reads, &other, 200, 20);
     let seed = first[..150].to_vec();
     let mut contigs = vec![seed.clone(), second[..150].to_vec()];
-    super::super::retain(&mut contigs, &reads, 3, None, 1).unwrap();
+    super::super::retain(&mut contigs, &reads, 3, None, 1, false).unwrap();
     assert_eq!(contigs[0], seed);
     assert_eq!(contigs[1], second);
     assert_eq!(contigs[2], other);
@@ -27,6 +27,6 @@ fn extension_rejects_single_weak_mate_tail() {
     let mut paths = vec![first.clone()];
     let mut keys = std::collections::HashSet::new();
     super::represent::cover(&mut keys, &first);
-    super::extension_impl::verified(&mut paths, &mut keys, &[(fragment, 41)], &reads);
+    super::extension_impl::verified(&mut paths, &mut keys, &[(fragment, 41)], &reads, false);
     assert_eq!(paths, vec![first]);
 }

@@ -1,0 +1,241 @@
+"""Backfill work-graph diagnostics from sealed ordinary synthetic candidate arms.
+
+Use the exact signed image/version observation, canonical input reads and
+sealed uncovered MAX table. No assembly, new metric policy or shared-state
+mutation. Each report is an ordinary reproducible work-evidence source.
+"""
+import argparse
+from dataclasses import asdict
+import json
+from pathlib import Path
+import subprocess
+from fractions import Fraction
+
+from benchmarks import (
+    read_metrics_continuity, read_metrics_kmer_support,
+    read_metrics_exact_factorized, uncovered_consensus,
+)
+from benchmarks.assembler_bench import (
+    branch_data, continuity_support, exact_likelihood, kmer_support,
+    version_publication as vp,
+)
+from benchmarks.assembler_bench.px_exact_source import calculator
+from benchmarks.expanded import p1_full464_controller as ctl
+from benchmarks.expanded import p1_synthetic_readback as rb
+from benchmarks.kernel_accounting.public import values as kernel_values
+from benchmarks.read_metrics_oracle import Config, original_pair_sample
+from benchmarks.work_evidence import SHA64, integrated_versions, require
+from benchmarks.qualification_dsl import rational
+from benchmarks.work_exact_coverage import longest_uncovered
+from benchmarks.work_rival_coverage_bundle import validate_calculated_tracks, validate_counts
+from benchmarks.work_rival_softclip_bundle import histogram
+from benchmarks.work_uncovered_coverage_backfill import calculate_group
+from benchmarks.work_uncovered_softclips import fasta, measure, FLAGS, METHOD, REFERENCE_POLICY
+
+SCHEMA = "ivanka.work-candidate-synthetic-diagnostics.v1"
+
+
+def published_case(version, alias):
+    rows = [r for r in version["cases"] if r["cohort"] == "synthetic"
+            and r["canonical_alias"] == alias and not r.get("input_variant")]
+    require(len(rows) == 1 and rows[0]["outcome"] == "success",
+            "no unique successful published candidate arm")
+    return rows[0]
+
+
+def bind(batch, version):
+    """Replay the same exact terminal observation as the version publisher."""
+    batch = Path(batch).resolve()
+    data = Path(ctl.DEFAULT_DATA)
+    known = {r["id"]: r["sha256"] for r in vp.pinned(
+        data / "cohort.json", ctl.PINS["cohort.json"])["cases"]}
+    source, image = version["source_commit"], version["identity"]
+    require(version["kind"] == "image" and version["container_image_id"] == image
+            and version["tool"] == "ivanka", "not an integrated candidate image")
+    rows = rb.validate_batch(batch, source, image, known,
+                             ctl.PINS["phase-synthetic464/results.jsonl"], require_sealed=True)
+    require(len(rows) == 1, "ordinary singleton case required")
+    row = rows[0]
+    name = row["case_id"]
+    alias, fingerprint, _ = vp.canonical()[name]
+    arm = rb.verify_row(batch, row, source, image, data, known[name], require_sealed=True)
+    case = published_case(version, alias)
+    require(arm["status"] == "success"
+            and vp.digest(vp.encode(arm)) == case["evidence_sha256"]
+            and fingerprint == row["input_sha256"] == case["input_sha256"],
+            "sealed arm differs from signed observation")
+    folder = batch / name
+    seal = json.loads((folder / "terminal_evidence.json").read_bytes())
+    stage = folder / "conseq_all.csv"
+    pin = seal["metrics"]["outputs"]["conseq_all.csv"]["sha256"]
+    raw = stage.read_bytes()
+    require(vp.digest(raw) == pin
+            and arm["uncovered_alignment"]["uncovered"]["output_sha256"] == pin,
+            "uncovered stage differs from terminal seal")
+    reads = tuple(data / name / ("reads/R" + str(n) + ".fastq.gz") for n in (1, 2))
+    read_pins = {k: known[name][k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
+    require(all(ctl.sha256(path) == value for path, value in zip(reads, read_pins.values(), strict=True)),
+            "canonical read pair differs")
+    binding = {"sample": alias, "source_commit": source, "identity": image,
+               "batch": str(batch), "case_id": name,
+               "input_sha256": fingerprint, "evidence_sha256": case["evidence_sha256"],
+               "case_sha256": ctl.sha256(folder / "case.json"),
+               "seal_sha256": ctl.sha256(folder / "terminal_evidence.json"),
+               "uncovered_sha256": pin, "reads": read_pins}
+    return binding, reads, raw, arm
+
+
+def base_proof(binding, total, pairs):
+    """Existing diagnostic proof interfaces need only the source and sampling."""
+    return {"source": binding, "config": asdict(Config()),
+            "sampling": {"method": "bottom-k", "original_pair_count": total,
+                         "sampled_pairs": pairs},
+            "stages": {"uncovered": {"status": "measured", "provenance": "execution_pinned",
+                       "source_sha256": {"conseq_all.csv": binding["uncovered_sha256"]},
+                       "counts": {"pairs": pairs},
+                       "values": {"seeded_mean_pair_nll_upper_bound": None}}}}
+
+
+def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch, likelihood_only=False):
+    binding, reads, raw, arm = bind(batch, version)
+    cfg = Config()
+    seqs = [s for _, s in uncovered_consensus.whole_seed_rows(raw, uncovered=True).values()]
+    pairs, total = original_pair_sample(*reads, cfg.max_pairs)
+    base = base_proof(binding, total, len(pairs))
+    report = {"schema": SCHEMA, "qualification_claim": False, "binding": binding,
+              "base": base, "mode": "likelihood" if likelihood_only else "fast"}
+    if likelihood_only:
+        exact_likelihood.verify_implementation()
+        result = read_metrics_exact_factorized.evaluate(
+            seqs, pairs, cfg, cell_budget=exact_likelihood.CELL_BUDGET, compare_seeded=False)
+        report["likelihood"] = exact_likelihood.make_proof(base, "uncovered", result)
+    else:
+        continuity_support.verify_implementation()
+        kmer_support.verify_implementation()
+        report["continuity"] = continuity_support.make_proof(
+            base, "uncovered", read_metrics_continuity.evaluate(seqs, pairs, cfg))
+        report["kmer"] = kmer_support.make_proof(
+            base, "uncovered", read_metrics_kmer_support.evaluate(seqs, pairs, cfg))
+        selected = longest_uncovered(raw, binding["uncovered_sha256"])
+        report["coverage"] = (calculate_group(calculator(), reads, [selected])[selected]
+                              if selected else {"status": "no_eligible_uncovered_sequence"})
+        require(ctl.sha256(aligner) == aligner_sha
+                and subprocess.check_output([str(aligner), "--version"], text=True).strip() == aligner_version,
+                "clipping aligner differs")
+        report["clipping_policy"] = {"binary_sha256": aligner_sha, "version": aligner_version,
+                                     "flags": list(FLAGS), "method": METHOD,
+                                     "reference_policy": REFERENCE_POLICY}
+        reference = fasta(seqs)
+        report["clipping"] = measure(aligner, reads, reference, total, scratch)
+        if report["clipping"]["status"] == "measured":
+            report["clipping"]["calculation_group"] = vp.digest(
+                reference + json.dumps(binding["reads"], sort_keys=True).encode())
+        report["instructions"] = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
+    require(bind(batch, version)[0] == binding, "source changed during calculation")
+    return report
+
+
+def records(version, report, reference, *, aligner_sha, aligner_version):
+    """Revalidate actual version and stage plus the existing metric proofs."""
+    require(report["schema"] == SCHEMA and report["qualification_claim"] is False,
+            "unexpected candidate diagnostic report")
+    binding, _, raw, arm = bind(report["binding"]["batch"], version)
+    require(report["binding"] == binding, "candidate diagnostic source differs")
+    base = report["base"]
+    total = base["sampling"]["original_pair_count"]
+    pairs = min(Config().max_pairs, total)
+    require(type(total) is int and total >= 0 and base == base_proof(binding, total, pairs),
+            "candidate sampling proof differs")
+    metrics = {}
+    if report["mode"] == "likelihood":
+        value = exact_likelihood.validate(report["likelihood"], base, "uncovered")
+        if value is not None:
+            metrics["likelihood"] = rational(value)
+    else:
+        require(report["mode"] == "fast", "unknown diagnostic mode")
+        c = continuity_support.validate(report["continuity"], base, "uncovered")
+        k = kmer_support.validate(report["kmer"], base, "uncovered")
+        for key, value in (("continuity", c["longest_supported_segment_nt"]),
+                           ("kmer_precision", k["molecule_kmer_precision"]),
+                           ("kmer_recall", k["molecule_kmer_recall"])):
+            if value is not None:
+                metrics[key] = rational(value)
+        coverage = report["coverage"]
+        if coverage["status"] == "calculated":
+            selected = longest_uncovered(raw, binding["uncovered_sha256"])
+            require(selected and len(selected) == coverage["length"]
+                    and vp.digest(selected.encode()) == coverage["selected_sequence_sha256"],
+                    "coverage selected sequence differs")
+            value = validate_counts(coverage)
+            validate_calculated_tracks(coverage, value)
+            metrics["exact_coverage"] = value
+        require(report["clipping_policy"] == {"binary_sha256": aligner_sha, "version": aligner_version,
+                 "flags": list(FLAGS), "method": METHOD, "reference_policy": REFERENCE_POLICY},
+                "clipping policy differs")
+        clip = report["clipping"]
+        if clip["status"] == "measured":
+            v, d = clip["counts"], clip["denominators"]
+            mapped, unmapped, bases, clipped = (v[k] for k in (
+                "primary_mapped", "primary_unmapped", "read_bases", "soft_clipped_bases"))
+            require(all(type(x) is int and x >= 0 for x in (mapped, unmapped, bases, clipped))
+                    and mapped > 0 and mapped + unmapped == 2 * total
+                    and 0 <= clipped <= bases and bases > 0
+                    and clip["original_pair_count"] == total
+                    and d["all_primary_records"] == 2 * total
+                    and d["mapped_primary_records"] == mapped
+                    and d["mapped_primary_read_bases"] == bases,
+                    "clipping count differs")
+            value = Fraction(1000 * clipped, bases)
+            require(rational(clip["value"]) == value, "clipping ratio differs")
+            seqs = [s for _, s in uncovered_consensus.whole_seed_rows(raw, uncovered=True).values()]
+            require(vp.digest(fasta(seqs)) == clip["reference_fasta_sha256"]
+                    and SHA64.fullmatch(clip["sam_sha256"]), "clipping reference or SAM digest differs")
+            require(histogram(clip) == vp.digest(
+                fasta(seqs) + json.dumps(binding["reads"], sort_keys=True).encode()),
+                "clipping calculation binding differs")
+            metrics["soft_clip_count"] = value
+        user = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
+        require(report["instructions"] == user, "retired instructions differ from sealed accounting")
+        if type(user) is int and user > 0:
+            metrics["retired_instructions"] = user
+    return [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
+             "metric": name, "value": str(value), "evidence": reference}
+            for name, value in sorted(metrics.items())]
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("snapshot-repository", "campaign", "out", "aligner", "scratch"):
+        p.add_argument("--" + name, required=True, type=Path)
+    for name in ("snapshot", "identity", "aligner-sha", "aligner-version"):
+        p.add_argument("--" + name, required=True)
+    p.add_argument("--likelihood-only", action="store_true")
+    a = p.parse_args()
+    assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
+    version, = [v for v in integrated_versions(json.loads(assets["assembler-evidence.json"]))
+                if v["identity"] == a.identity]
+    campaign = json.loads((a.campaign / "campaign.json").read_bytes())
+    require(campaign["candidate_source_commit"] == version["source_commit"]
+            and campaign["candidate_image"] == version["identity"], "campaign identity differs")
+    a.out.mkdir(exist_ok=True)
+    for name in campaign["explicit_case_list"]:
+        require(name in vp.canonical(), "synthetic canonical cases only")
+        alias = vp.canonical()[name][0]
+        dest = a.out / (alias + ".json")
+        if dest.exists():
+            old = json.loads(dest.read_bytes())
+            records(version, old, str(dest), aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
+            require(old["mode"] == ("likelihood" if a.likelihood_only else "fast"), "report mode differs")
+            continue
+        report = calculate(a.campaign / name / "result", version,
+                           aligner=a.aligner, aligner_sha=a.aligner_sha, aligner_version=a.aligner_version,
+                           scratch=a.scratch, likelihood_only=a.likelihood_only)
+        rows = records(version, report, str(dest), aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
+        with dest.open("x") as stream:
+            json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\n")
+        print(alias, [(r["metric"], r["value"]) for r in rows], flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -54,6 +54,76 @@ class ExactParallelRetryTests(unittest.TestCase):
                 self.assertEqual(len(list((root/"state/parallel-retry-preservation").glob("*.json"))),1)
                 self.assertFalse(p.prepare_parallel_retry(sup,arm,dict(receipt,outcome="success"),request,"pin"))
 
+    def test_legacy_reconciled_attempt_without_bound_cid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"state/parallel-claims").mkdir(parents=True)
+            (root/"receipts").mkdir()
+            arm={"tool_id":"opaque","cohort":"physical","alias":"PX-R001"}
+            output=root/"outputs/opaque-PX-R001";output.mkdir(parents=True)
+            (output/"marker").write_text("prior scientific evidence")
+            receipt={"outcome":"failure","failure_reason":"binding_unavailable",
+                     "attempt":1,"runner_receipt_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+            path=p.sched.receipt_path(root,arm);path.write_text(json.dumps(receipt))
+            request=Request(p.request_key(arm),PX,ResourceProfile(10,4_000_000_000,True))
+            lease_id="opaque-1790000000000000001"
+            claim={"lease_id":lease_id,"lease_owner":lease_id,
+                   "request":{"key":request.key},"token":"token"}
+            claim_bytes=json.dumps(claim,sort_keys=True).encode()
+            claim_sha=hashlib.sha256(claim_bytes).hexdigest()
+            proof={"method":"legacy_interrupted_currently_quiescent",
+                   "claim_sha256":claim_sha,
+                   "receipt_sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+                   "historical_spawn":"unknown","current_quiescence":True,
+                   "kernel_enforcement":False}
+            archive_dir=root/"state/parallel-interrupted-retirement"/claim_sha
+            archive_dir.mkdir(parents=True)
+            (archive_dir/("9"*64+".json")).write_bytes(claim_bytes)
+            record={"schema":"ivanka.parallel.interrupted-claim-retirement.v1",
+                    "claim":claim,"claim_sha256":claim_sha,"proof":proof}
+            marker=archive_dir/"retirement.json"
+            marker.write_text(json.dumps(record))
+            cidfile=root/("pilot-"+lease_id+".cid")
+            rows=[{"schema":retention.LEASE_SCHEMA,"state":"active","mode":"pilot",
+                   "lease":lease_id,"owner":lease_id,"cid":None,"pid":None,
+                   "fingerprint":None,"cidfile":str(cidfile),"at_utc":1.0},
+                  {"schema":retention.LEASE_SCHEMA,"state":"reconciled",
+                   "lease":lease_id,"owner":lease_id,"cid":None,
+                   "reason":proof["method"],"proof":proof,"at_utc":2.0}]
+            (root/".worker-lease.jsonl").write_text(
+                "".join(json.dumps(row)+"\n" for row in rows))
+            sup=MagicMock(root=root,registry=root/"registry")
+            sup._stopped.return_value=False
+            archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+            def preserve(_arm,_attempt):
+                archive.parent.mkdir(exist_ok=True)
+                output.rename(archive)
+            sup._preserve_attempt.side_effect=preserve
+            with patch.object(p.sched,"verify_receipt",return_value=receipt), \
+                 patch.object(p.sup,"eligibility_fingerprint",return_value="pin"), \
+                 patch.object(retention,"_bound_report",
+                              side_effect=ValueError("ambiguous or missing launcher report")), \
+                 patch("benchmarks.migrate_scratch_archives._active_fds",return_value=None), \
+                 resource_pool.locked(root/".global-worker.lock",shared=True):
+                cidfile.write_text("d"*64)
+                self.assertFalse(p.prepare_parallel_retry(sup,arm,receipt,request,"pin"))
+                self.assertTrue(output.exists())
+                cidfile.unlink()
+                record["proof"]=dict(proof,receipt_sha256="0"*64)
+                marker.write_text(json.dumps(record))
+                self.assertFalse(p.prepare_parallel_retry(sup,arm,receipt,request,"pin"))
+                self.assertTrue(output.exists())
+                record["proof"]=proof
+                marker.write_text(json.dumps(record))
+                self.assertTrue(p.prepare_parallel_retry(sup,arm,receipt,request,"pin"))
+                self.assertEqual((archive/"marker").read_text(),"prior scientific evidence")
+                audits=list((root/"state/parallel-retry-preservation").glob("*.json"))
+                self.assertEqual(len(audits),1)
+                audit=json.loads(audits[0].read_text())
+                self.assertIsNone(audit["container_id"])
+                self.assertEqual(audit["legacy_lease_id"],lease_id)
+                self.assertEqual(audit["legacy_claim_sha256"],claim_sha)
+
 
 class WatchdogEvidenceRetryBindingTests(unittest.TestCase):
     def test_failed_watchdog_report_binds_only_for_retry(self):

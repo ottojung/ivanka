@@ -1,6 +1,7 @@
-use super::{decode, extend, HashSet, Reads};
+use super::{decode, extend, extend_forked, rolling_canonical_kmers, HashSet, Reads};
 mod deep;
 mod experiment_budget;
+mod keep;
 mod primary;
 pub(crate) fn assemble_candidates(
     candidates: Vec<(u64, u32)>,

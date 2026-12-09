@@ -8,3 +8,8 @@ impl CycleTracker {
         }
     }
 }
+impl Default for CycleTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -1,4 +1,4 @@
-# Rigorous k-mer support diagnostics (experimental v2)
+# Rigorous k-mer support diagnostics (experimental)
 
 Status: experimental. This is not a qualification gate, composite score, or
 replacement for the frozen v1 public k-mer metrics. It changes no published

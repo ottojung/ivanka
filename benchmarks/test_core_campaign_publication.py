@@ -469,6 +469,144 @@ class CoreCampaignTests(unittest.TestCase):
             self.assertEqual(versions[0]["cases"][0]["canonical_alias"], "R001")
             self.assertEqual(versions[0]["cases"][0]["covered_score"], 2.5)
 
+    def test_physical_binding_unavailable_refusal_skipped_and_does_not_block(self):
+        # Observed bridge R179 shape: pre-spawn watchdog binding failure with
+        # no command, CID, lease or teardown. A verified no-spawn refusal is
+        # skipped and must not poison the sealed sibling arm in the campaign.
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            cases = ["physical-canary-R179", "physical-canary-R001"]
+            root = write_campaign(Path(tmp) / "campaign", cases)
+            hashes9 = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            hashes1 = {"reads/R1.fastq.gz": "3" * 64, "reads/R2.fastq.gz": "4" * 64}
+            bad_batch = root / "physical-canary-R179" / "result"
+            case_dir = bad_batch / "physical-canary-R179"
+            case_dir.mkdir(parents=True)
+            (bad_batch / "summary.json").write_text("{}")
+            (bad_batch / "prepared_manifest.json").write_text("{}")
+            (case_dir / "bad_cycles.csv").write_text("fixture\n")
+            bad_cycles = controller.sha256(case_dir / "bad_cycles.csv")
+            refusal_row = {
+                "case_id": "physical-canary-R179",
+                "candidate_source_commit": SOURCE,
+                "candidate_image": IMAGE,
+                "case_hashes": hashes9,
+                "input_sha256": controller.input_fingerprint(hashes9),
+                "guard": {
+                    "deadline_utc": None,
+                    "heartbeat": "guard_owned_real_emitter",
+                    "kernel_enforcement": None,
+                    "lease": None,
+                    "peak_rss": None,
+                    "rss_sample_scope": None,
+                    "status": "fail_closed",
+                    "stop_retired_by": None,
+                    "teardown": None,
+                },
+                "result": {
+                    "argv": [],
+                    "container_name": "ivanka-p1-pilot-8e8d4b8d6ecbaba015",
+                    "diagnostics": {"physical_canary": True},
+                    "error": "binding_unavailable",
+                    "exit_code": None,
+                    "guard_error": "binding_unavailable",
+                    "guard_result": None,
+                    "guard_teardown_error": None,
+                    "per_truth": {},
+                    "role": "physical_canary",
+                    "score": None,
+                    "score_origin": None,
+                    "sha256": IMAGE,
+                    "source_hashes": {**hashes9, "image_id": IMAGE,
+                                      "bad_cycles.csv": bad_cycles},
+                    "status": "failed",
+                    "timing_origin": "micall_in_container_monotonic_v1",
+                    "truth_used_at_assembly_time": False,
+                },
+                "role": "physical_canary",
+                "schema": "ivanka.p1.bounded-pilot-case.v2",
+                "status": "ATTEMPTED_NOT_QUALIFIED",
+            }
+            (case_dir / "case.json").write_text(json.dumps(refusal_row))
+            (bad_batch / "results.jsonl").write_text(json.dumps(refusal_row) + "\n")
+
+            good_batch = root / "physical-canary-R001" / "result"
+            good_batch.mkdir(parents=True)
+            (good_batch / "summary.json").write_text("{}")
+            fingerprint1 = "c" * 64
+            arm = {"status": "success", "score": 2.5}
+            good_row = {"case_id": "physical-canary-R001", "case_hashes": hashes1,
+                        "result": arm}
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R179": {"input_sha256": controller.input_fingerprint(hashes9)},
+                                             "R001": {"input_sha256": fingerprint1}},
+                                            {"R179": hashes9, "R001": hashes1}, None)), \
+                    patch.object(physical, "read_rows",
+                                 side_effect=[[refusal_row], [good_row]]), \
+                    patch.object(physical, "batch_rows",
+                                 return_value=iter([("R001", fingerprint1, arm)])) as batch_rows, \
+                    patch.object(p0rb, "verify_seal", return_value="e" * 64):
+                versions = v.core_campaign_versions(req, doc)
+            batch_rows.assert_called_once()
+            self.assertEqual(len(versions[0]["cases"]), 1)
+            self.assertEqual(versions[0]["cases"][0]["canonical_alias"], "R001")
+            self.assertEqual(versions[0]["cases"][0]["covered_score"], 2.5)
+
+    def test_physical_watchdog_interruption_left_pending_not_published_as_failure(self):
+        # Observed bridge R120 shape: the container started and MiCall was
+        # interrupted by a watchdog withdrawal after spawn, with exact CID
+        # teardown proof but no score. Sealed interrupted infrastructure must
+        # stay pending: never published as a scientific failure, never scored.
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            cases = ["physical-canary-R120", "physical-canary-R001"]
+            root = write_campaign(Path(tmp) / "campaign", cases)
+            hashes0 = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            hashes1 = {"reads/R1.fastq.gz": "3" * 64, "reads/R2.fastq.gz": "4" * 64}
+            for case_id, hashes in (("physical-canary-R120", hashes0),
+                                     ("physical-canary-R001", hashes1)):
+                batch = root / case_id / "result"
+                batch.mkdir(parents=True)
+                (batch / "summary.json").write_text("{}")
+            fingerprint1 = "c" * 64
+            failed_arm = {"status": "failed", "error": "watchdog_failed",
+                          "score": None}
+            good_arm = {"status": "success", "score": 2.5}
+            bad_row = {"case_id": "physical-canary-R120", "case_hashes": hashes0,
+                       "result": failed_arm}
+            good_row = {"case_id": "physical-canary-R001", "case_hashes": hashes1,
+                        "result": good_arm}
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R120": {"input_sha256": controller.input_fingerprint(hashes0)},
+                                             "R001": {"input_sha256": fingerprint1}},
+                                            {"R120": hashes0, "R001": hashes1}, None)), \
+                    patch.object(physical, "read_rows",
+                                 side_effect=[[bad_row], [good_row]]), \
+                    patch.object(physical, "batch_rows",
+                                 side_effect=[iter([("R120", controller.input_fingerprint(hashes0),
+                                                     failed_arm)]),
+                                              iter([("R001", fingerprint1, good_arm)])]), \
+                    patch.object(p0rb, "verify_seal", return_value="e" * 64):
+                versions = v.core_campaign_versions(req, doc)
+            self.assertEqual(len(versions), 1)
+            self.assertEqual(len(versions[0]["cases"]), 1)
+            self.assertEqual(versions[0]["cases"][0]["canonical_alias"], "R001")
+            self.assertEqual(versions[0]["cases"][0]["covered_score"], 2.5)
+
     def test_physical_prelaunch_refusal_rejects_spawn_evidence(self):
         from benchmarks.expanded import p0_physical_evidence as physical
         with tempfile.TemporaryDirectory() as tmp:

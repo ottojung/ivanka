@@ -96,3 +96,41 @@ class DevelopmentOverlayTests(unittest.TestCase):
                 manifest.write_text('{"changed":true}')
                 with self.assertRaisesRegex(ValueError,"calibration manifest differs"):
                     d.case_binding(doc,root/"parent",root/"ledger")
+
+    def test_preflight_rejects_forbidden_token_in_evidence_path(self):
+        doc = {"artifact_path":"/tmp/sealed/ivanka","artifact_sha256":"a"*64,
+               "base_image":d.r.PARENT_IMAGE,"source_commit":"a"*40,
+               "case":"complex_mixture-s001","owner":"test-owner",
+               "evidence_root":"/tmp/panel-candidate/complex_mixture-s001"}
+        contract = {"profile":{"threads":10,"memory_bytes":4000000000,"background":False}}
+        with patch.object(d,"check_artifact",return_value=Path(doc["artifact_path"])):
+            with self.assertRaisesRegex(ValueError,"reference or truth"):
+                d.preflight_command(doc,"/tmp/case","/tmp/timer.py",contract)
+            good = {**doc,"evidence_root":"/tmp/canary-candidate/complex_mixture-s001"}
+            cmd = d.preflight_command(good,"/tmp/case","/tmp/timer.py",contract)
+        self.assertIn("--cpus=10",cmd)
+        self.assertIn("/tmp/canary-candidate/complex_mixture-s001/outputs:/results:rw",cmd)
+
+    def test_prepare_validates_spawn_argv_before_any_grant(self):
+        doc = {"artifact_path":"/tmp/sealed/ivanka","artifact_sha256":"a"*64,
+               "base_image":d.r.PARENT_IMAGE,"source_commit":"a"*40,
+               "case":"complex_mixture-s001","owner":"test-owner",
+               "evidence_root":"/tmp/panel-candidate/complex_mixture-s001"}
+        contract = {"priority":1,"profile":{"threads":10,"memory_bytes":4000000000,
+                                            "background":False}}
+        with patch.object(d.r,"verify_pins"), \
+             patch.object(d,"case_binding",return_value=(Path("/tmp/case"),{"reads/R1.fastq.gz":"r"*64,"reads/R2.fastq.gz":"s"*64},"m"*64,None)), \
+             patch.object(d.r,"verify_guard_source_pins",return_value={}), \
+             patch.object(d.r,"verify_px_store_binding",return_value={"graphroot":"/tmp/store"}), \
+             patch.object(d.r,"verify_shared_px_boundary",return_value={}), \
+             patch.object(d.r,"pinned_podman_env",return_value={}), \
+             patch.object(d.frozen,"pinned",return_value={"ivanka":d.r.PARENT_IMAGE}), \
+             patch.object(d.r,"_default_inspect",return_value=(0,"sha256:"+d.r.PARENT_IMAGE)), \
+             patch.object(d.r,"parallel_contract",return_value=contract), \
+             patch.object(d,"check_artifact",return_value=Path(doc["artifact_path"])):
+            with self.assertRaisesRegex(ValueError,"reference or truth"):
+                d.prepare(doc,"p"*64)
+            good = {**doc,"evidence_root":"/tmp/canary-candidate/complex_mixture-s001"}
+            prepared, _, case_dir, _ = d.prepare(good,"p"*64)
+        self.assertEqual(prepared["plan"],good)
+        self.assertEqual(case_dir,Path("/tmp/case"))

@@ -99,6 +99,23 @@ def command(doc, case_dir, output, timer, name, cidfile, threads):
     return base[:i] + ["-v", mount] + base[i:]
 
 
+PREFLIGHT_NAME = "ivanka-dev-preflight"
+PREFLIGHT_CIDFILE = "/tmp/ivanka-dev-preflight.cid"
+
+
+def preflight_command(doc, case_dir, timer, contract):
+    """Validate the exact spawn-time argv before any slot, lease or spawn.
+
+    Mirrors the shape run() will execute: the results mount derives from the
+    plan's evidence root, so a forbidden token there must fail here, while no
+    grant, STOP, heartbeat or container exists yet. Uses the real command()
+    with inert placeholder identity and the actual parallel contract threads.
+    """
+    return command(doc, case_dir, Path(doc["evidence_root"]) / "outputs",
+                   timer, PREFLIGHT_NAME, PREFLIGHT_CIDFILE,
+                   contract["profile"]["threads"])
+
+
 def verify_mounts(info, *, cid, image, argv, artifact, digest, pid):
     require(info["Id"] == cid and info["Image"].removeprefix("sha256:") == image
             and info["State"]["Pid"] == pid, "live diagnostic container identity differs")
@@ -189,6 +206,7 @@ def prepare(doc, plan_sha):
     require(rc == 0 and image.removeprefix("sha256:") == doc["base_image"],
             "frozen parent absent")
     contract = r.parallel_contract(SimpleNamespace(parallel_priority=1, lease_root=b["lease_root"]))
+    preflight_command(doc, case_dir, timer, contract)
     cases_sha = hashlib.sha256(json.dumps([doc["case"]], sort_keys=True).encode()).hexdigest()
     grants = {"source_commit": doc["source_commit"], "image": doc["base_image"],
               "cases_sha256": cases_sha, "owner": doc["owner"],

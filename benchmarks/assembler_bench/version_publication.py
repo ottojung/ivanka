@@ -578,6 +578,11 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
                     "physical candidate input differs")
             p0rb.verify_seal(batch, row, pairs[alias], image)
             arm = verified[0][2]
+            if arm["status"] == "failed" and arm.get("error") == "watchdog_failed":
+                # Sealed post-spawn watchdog interruption with exact teardown
+                # proof: interrupted infrastructure, not a scientific assembler
+                # failure. Leave pending; never publish or invent a score.
+                continue
             rescore = None
             if arm["status"] == "success" and arm.get("uncovered_alignment") is not None:
                 from benchmarks.uncovered_scoring import evaluate, physical_panel

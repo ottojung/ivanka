@@ -37,12 +37,85 @@ def maintenance_requested(supervisor):
     return supervisor._stopped() or (supervisor.root / "P1_BOUNDARY_CLAIM").exists()
 
 
+def _legacy_reconciled_proof(root, arm, prior, request):
+    """Bind one never-bound attempt to its archived interrupted retirement.
+
+    The retirement record is the only durable link from this arm to its
+    lease: it names the exact claim, the reconciled journal close and the
+    terminal receipt. Anything less exact refuses preservation, so the
+    caller keeps the exclusive-boundary fallback.
+    """
+    from . import px_attempt_retention as retention
+    from fail_closed_guard.parallel_interrupted import REASON, SCHEMA
+
+    if prior.get("failure_reason") != "binding_unavailable":
+        raise ValueError("legacy retirement covers binding_unavailable only")
+    receipt_sha = retention._sha(sched.receipt_path(root, arm))
+    expected = {"method": REASON, "historical_spawn": "unknown",
+                "current_quiescence": True, "kernel_enforcement": False,
+                "receipt_sha256": receipt_sha}
+    base = root / "state" / "parallel-interrupted-retirement"
+    if not base.is_dir() or base.is_symlink():
+        raise ValueError("no interrupted retirement archive")
+    candidates = []
+    for archive in sorted(base.iterdir()):
+        if archive.is_symlink() or not archive.is_dir() \
+                or not sched.SHA256.fullmatch(archive.name):
+            continue
+        marker = archive / "retirement.json"
+        if not marker.is_file() or marker.is_symlink():
+            continue
+        try:
+            record = retention._read(marker)
+        except (OSError, ValueError):
+            continue
+        claim = record.get("claim")
+        if (not isinstance(claim, dict)
+                or (claim.get("request") or {}).get("key") != request.key):
+            continue
+        candidates.append((archive, marker, record, claim))
+    if len(candidates) != 1:
+        raise ValueError("interrupted retirement is absent or ambiguous")
+    archive, marker, record, claim = candidates[0]
+    lease_id = claim.get("lease_id")
+    if (record.get("schema") != SCHEMA or claim.get("lease_owner") != lease_id
+            or not isinstance(lease_id, str) or not lease_id
+            or record.get("claim_sha256") != archive.name
+            or record.get("proof") != {**expected,
+                                       "claim_sha256": archive.name}):
+        raise ValueError("interrupted retirement identity differs")
+    archived = [p for p in archive.iterdir() if p.name != "retirement.json"]
+    if (len(archived) != 1 or retention._sha(archived[0]) != archive.name
+            or retention._read(archived[0]) != claim):
+        raise ValueError("archived claim differs from retirement record")
+    rows = retention._leases(root).get(lease_id) or []
+    if len(rows) != 2:
+        raise ValueError("legacy lease history is not the retired pair")
+    active, closed = rows[0][1], rows[1][1]
+    cidfile = root / ("pilot-" + lease_id + ".cid")
+    if (active.get("state") != "active" or active.get("mode") != "pilot"
+            or any(active.get(k) is not None for k in ("cid", "pid", "fingerprint"))
+            or active.get("cidfile") != str(cidfile)
+            or retention._owner_of(active) != lease_id
+            or closed.get("state") != "reconciled" or closed.get("reason") != REASON
+            or closed.get("proof") != record["proof"] or closed.get("cid") is not None
+            or retention._owner_of(closed) != lease_id
+            or cidfile.exists() or cidfile.is_symlink()):
+        raise ValueError("legacy lease close differs from retirement proof")
+    return lease_id, {"legacy_lease_id": lease_id,
+                      "legacy_claim_sha256": archive.name,
+                      "legacy_retirement_sha256": retention._sha(marker),
+                      "legacy_method": REASON}
+
+
 def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     """Preserve one closed infrastructure attempt under its exact arm lock.
 
     The caller holds the canonical per-arm lock. Unrelated live claims do
     not matter; a fresh absence proof, matching released lease and exact
     prior receipt must independently prove this arm cannot still write.
+    A never-bound attempt retired by explicit interrupted-claim maintenance
+    binds that archived retirement and its reconciled close instead.
     Unavailable proof falls back to the existing exclusive idle boundary.
     """
     from . import px_attempt_retention as retention, px_retry_authorization as authz
@@ -66,9 +139,24 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         and sched.verify_receipt(root,arm)==prior)
             if not unchanged():
                 return False
-            cid, proof = retention._bound_report(
-                root, prior, retention._reports(root), retention._leases(root),
-                allow_watchdog_failed=True)
+            legacy_lease = None
+            try:
+                cid, proof = retention._bound_report(
+                    root, prior, retention._reports(root), retention._leases(root),
+                    allow_watchdog_failed=True)
+            except ValueError:
+                # A never-bound legacy attempt has no CID or released lease
+                # for the bound path to name. Its archived retirement plus
+                # reconciled journal close is the exact substitute proof.
+                legacy_lease, proof = _legacy_reconciled_proof(
+                    root, arm, prior, request)
+                cid = None
+
+            def container_absent():
+                if cid is not None:
+                    return _observed_dead(root, cid)
+                cidfile = root / ("pilot-" + legacy_lease + ".cid")
+                return not cidfile.exists() and not cidfile.is_symlink()
             output = arm_output_dir(root,arm)
             archive = root/"outputs"/"attempts"/(
                 arm["tool_id"]+"-"+arm["alias"]+f".attempt-{attempt:03d}")
@@ -78,7 +166,7 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     return False
             if not (output.is_dir() or archive.is_dir()):
                 return False
-            if not _observed_dead(root,cid) or not unchanged():
+            if not container_absent() or not unchanged():
                 return False
             receipt = sched.receipt_path(root,arm)
             audit = {"schema":"ivanka.px.parallel-retry-preservation.v1",
@@ -96,7 +184,7 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     return False
             else:
                 resource_pool._create(marker,audit)
-            if not unchanged() or not _observed_dead(root,cid):
+            if not unchanged() or not container_absent():
                 return False
             supervisor._preserve_attempt(arm,attempt)
             return True

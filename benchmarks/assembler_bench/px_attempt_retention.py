@@ -112,6 +112,11 @@ AUDIT_SHAPES = {
          "teardown_result")),
     "stop_retired": frozenset(
         ("at_utc", "cid", "event", "lease", "owner", "proof", "schema")),
+    # The prospective spawn permit appends this audit row before a worker may
+    # spawn; it records authority, never an ownership transition.
+    "parallel_spawn_authorized": frozenset(
+        ("at_utc", "claim_sha256", "event", "lease_id", "owner",
+         "permit_sha256", "schema")),
     "spawn_failed": frozenset(
         ("at_utc", "cidfile", "detail", "event", "lease_id", "owner", "schema")),
     "stop_terminal_retired": frozenset(
@@ -198,7 +203,11 @@ def _leases(root):
                     and not isinstance(record.get("lease_state"), str))
                 or (event == "teardown_unverified"
                     and (not isinstance(record.get("cid"), str)
-                         or not sched.SHA256.fullmatch(record["cid"])))):
+                         or not sched.SHA256.fullmatch(record["cid"])))
+                or (event == "parallel_spawn_authorized"
+                    and not all(isinstance(record.get(k), str)
+                                and sched.SHA256.fullmatch(record[k])
+                                for k in ("claim_sha256", "permit_sha256")))):
             raise ValueError("unknown worker lease schema")
     return records
 

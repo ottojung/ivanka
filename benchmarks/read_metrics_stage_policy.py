@@ -8,9 +8,13 @@ distinct from zero. Reference-blind, bounded streaming memory.
 
 from dataclasses import asdict
 
+import math
+
 from benchmarks import read_metrics_continuity as continuity_support
 from benchmarks import read_metrics_kmer_support as kmer_support
 from benchmarks import read_metrics_paired_consistency as paired_consistency
+from benchmarks import read_metrics_exact_factorized as exact_likelihood
+from benchmarks import read_metrics_abundance_mle as abundance_likelihood
 from benchmarks.read_metrics_oracle import Config, evaluate
 
 PRODUCTION_POLICY_VERSION = "read-metrics-production-v1"
@@ -43,6 +47,18 @@ V2_CONTINUITY_SNAPSHOT_KEYS = continuity_support.VALUES
 # record slot ("v2_paired_consistency") behind its own opt-in flag.
 # Missing stays distinct from zero.
 V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS = paired_consistency.VALUES
+
+# Additive v2 likelihood extension, separate from the v1 keys and all other
+# v2 extensions: the exact fixed-prior and abundance-weighted evaluators have
+# their own validated schemas and proof families, so their evidence rides on
+# a distinct record slot ("v2_likelihood") behind its own opt-in flag.
+# Missing (including budget refusal and uncertified fits) stays distinct
+# from zero. Never a composite or a gate.
+V2_LIKELIHOOD_SNAPSHOT_KEYS = (
+    "exact_mean_pair_nll",
+    "abundance_fitted_mean_pair_nll",
+    "abundance_cross_fitted_mean_pair_nll",
+)
 
 
 def production_config():
@@ -579,6 +595,326 @@ def v2_continuity_snapshot_values(stages):
     return _v2_continuity_stage_values(stages)[0]
 
 
+def describe_v2_likelihood_policy():
+    """Human-readable v2 likelihood extension; a diagnostic, never a gate.
+
+    Describes the promoted v2 values combining the experimental exact
+    fixed-prior evaluator (``read_metrics_exact_factorized``) and the
+    abundance-weighted evaluator (``read_metrics_abundance_mle``). It is
+    additive to the frozen v1 policy and to every other v2 extension; the
+    values are never combined into a composite and none is a qualification
+    input. The seeded v1 upper bound remains the only likelihood in the
+    frozen v1 keys; the exact value here is the untruncated marginal, the
+    fitted value is an in-sample numerical optimum with an explicit gap
+    certificate, and the cross-fitted value is scored out-of-fold. None of
+    the three is an exact real-arithmetic proof, and the cross-fitted value
+    is not a held-out assembly test because the assembly itself may have
+    used the reads.
+    """
+    shared = {
+        "model": (
+            "fixed finite substitution-only model with quality-dependent "
+            "errors, fixed 1% uniform noise, and pure-noise fallback; exact "
+            "sums every feasible fragment in log space while abundance fits "
+            "nonnegative simplex weights on the same per-pair marginals"
+        ),
+        "evaluators": (
+            "benchmarks/read_metrics_exact_factorized.py and "
+            "benchmarks/read_metrics_abundance_mle.py"
+        ),
+        "min_pairs_note": (
+            "denominator is all sampled original pairs in the shared "
+            "deterministic bottom-k sample (at most max_pairs); native and "
+            "final stages share the identical sample"
+        ),
+        "limitation": (
+            "read-only likelihood does not establish phase, a unique "
+            "molecule or a haplotype; duplicate contigs earn no reward; "
+            "uncertified fits and budget refusals are unavailable, never "
+            "zero; ordinary floating-point arithmetic, not exact real "
+            "arithmetic"
+        ),
+    }
+    return {
+        "exact_schema": exact_likelihood.SCHEMA,
+        "abundance_schema": abundance_likelihood.SCHEMA,
+        "abundance_model": abundance_likelihood.MODEL,
+        "config": asdict(Config()),
+        "metrics": {
+            "exact_mean_pair_nll": {
+                "unit": "nats / pair",
+                "direction": "lower",
+                "denominator": "all sampled original pairs",
+                "missing": (
+                    "unavailable with no sampled pairs, unverified source, "
+                    "or exact computation budget exceeded; zero is never "
+                    "emitted"
+                ),
+                **shared,
+            },
+            "abundance_fitted_mean_pair_nll": {
+                "unit": "nats / pair",
+                "direction": "lower",
+                "denominator": "all sampled original pairs",
+                "missing": (
+                    "unavailable for missing source, no pairs, matrix or "
+                    "cell budget refusal, or uncertified numerical "
+                    "optimization; zero is never emitted"
+                ),
+                **shared,
+            },
+            "abundance_cross_fitted_mean_pair_nll": {
+                "unit": "nats / pair",
+                "direction": "lower",
+                "denominator": "all sampled original pairs",
+                "missing": (
+                    "unavailable for missing source, fewer than two pairs, "
+                    "budget refusal, or any uncertified training fold; "
+                    "zero is never emitted; not a held-out assembly test"
+                ),
+                **shared,
+            },
+        },
+    }
+
+
+def _canonical_config(config):
+    """Return the canonical Config dict or raise on any drift."""
+    if not isinstance(config, dict):
+        raise ValueError("invalid likelihood configuration")
+    try:
+        parsed = Config(**config)
+    except (TypeError, ValueError) as error:
+        raise ValueError("invalid likelihood configuration") from error
+    if (config != asdict(parsed)
+            or any(type(config[name]) is not type(value)
+                   for name, value in asdict(Config()).items())):
+        raise ValueError("likelihood configuration is not canonical")
+    return parsed
+
+
+def _check_sampling(sampling, pairs, max_pairs):
+    if (not isinstance(sampling, dict)
+            or set(sampling) != {"method", "original_pair_count"}
+            or sampling["method"] != "bottom-k"
+            or type(sampling["original_pair_count"]) is not int
+            or sampling["original_pair_count"] < 0
+            or pairs != min(max_pairs, sampling["original_pair_count"])):
+        raise ValueError("invalid likelihood sampling record")
+
+
+def _validate_exact_report(report):
+    """Structural validation for the exact fixed-prior report."""
+    if not isinstance(report, dict):
+        raise ValueError("invalid exact likelihood evidence")
+    if report.get("qualification_claim", False) is not False:
+        raise ValueError("exact likelihood claims qualification")
+    if report.get("schema") != exact_likelihood.SCHEMA:
+        raise ValueError("exact likelihood schema differs from the evaluator")
+    cfg = _canonical_config(report.get("config"))
+    pairs = report.get("pairs")
+    if type(pairs) is not int or pairs < 0 or pairs > cfg.max_pairs:
+        raise ValueError("invalid exact likelihood pair denominator")
+    status = report.get("exact_status")
+    if status not in ("measured", "budget_exceeded", "no_reads"):
+        raise ValueError("invalid exact likelihood status")
+    value = report.get("exact_mean_pair_nll")
+    if status == "measured":
+        if (type(value) not in (float, int) or not math.isfinite(value)
+                or value < 0):
+            raise ValueError("invalid exact likelihood value")
+    elif value is not None:
+        raise ValueError("exact likelihood value must be missing when not measured")
+    if "sampling" in report:
+        _check_sampling(report["sampling"], pairs, cfg.max_pairs)
+    return cfg, pairs
+
+
+def _validate_abundance_report(report):
+    """Structural validation for the abundance-weighted report."""
+    if not isinstance(report, dict):
+        raise ValueError("invalid abundance likelihood evidence")
+    if report.get("qualification_claim", False) is not False:
+        raise ValueError("abundance likelihood claims qualification")
+    if report.get("schema") != abundance_likelihood.SCHEMA:
+        raise ValueError("abundance likelihood schema differs from the evaluator")
+    cfg = _canonical_config(report.get("config"))
+    pairs = report.get("pairs")
+    if type(pairs) is not int or pairs < 0 or pairs > cfg.max_pairs:
+        raise ValueError("invalid abundance likelihood pair denominator")
+    fitted = report.get("fitted")
+    if not isinstance(fitted, dict):
+        raise ValueError("abundance likelihood lacks a fitted summary")
+    if fitted.get("status") not in ("fitted", "no_components", "no_reads"):
+        raise ValueError("invalid abundance fitted status")
+    mean_ll = fitted.get("mean_log_likelihood")
+    if type(mean_ll) not in (float, int) or (
+            pairs and not math.isfinite(mean_ll)):
+        raise ValueError("invalid abundance fitted mean log likelihood")
+    if fitted.get("status") == "fitted":
+        if not isinstance(fitted.get("converged"), bool):
+            raise ValueError("invalid abundance convergence flag")
+        if fitted.get("optimum_status") not in (
+                "certified_to_tolerance", "uncertified"):
+            raise ValueError("invalid abundance optimum status")
+    else:
+        if ("converged" in fitted
+                and not isinstance(fitted.get("converged"), bool)):
+            raise ValueError("invalid abundance convergence flag")
+        if ("optimum_status" in fitted
+                and fitted.get("optimum_status") not in (
+                    "certified_to_tolerance", "uncertified")):
+            raise ValueError("invalid abundance optimum status")
+    cross = report.get("cross_fitted")
+    if cross is not None:
+        if not isinstance(cross, dict):
+            raise ValueError("invalid abundance cross-fitted summary")
+        mean_held = cross.get("mean_held_out_log_likelihood")
+        if (type(mean_held) not in (float, int)
+                or not math.isfinite(mean_held)):
+            raise ValueError("invalid abundance cross-fitted value")
+        if not isinstance(cross.get("all_training_fits_converged"), bool):
+            raise ValueError("invalid abundance cross-fit convergence flag")
+    if "sampling" in report:
+        _check_sampling(report["sampling"], pairs, cfg.max_pairs)
+    return cfg, pairs
+
+
+def _v2_likelihood_report(evidence):
+    """Validate combined exact+abundance evidence and return canonical values.
+
+    Accepts ``{"exact": exact_report_or_None,
+    "abundance": abundance_report_or_None}`` plus an optional ``"sampling"``
+    record. Provenance fields owned by a proof family (binding digests,
+    implementation pins) are ignored after the denominator cross-check, but
+    the two evaluator reports are structurally revalidated so count
+    identities, NLL missingness and certification cannot drift. A claimed
+    qualification is rejected. At least one sub-report must be present;
+    absent components yield None values, never zero.
+    """
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v2 likelihood evidence")
+    if evidence.get("qualification_claim", False) is not False:
+        raise ValueError("v2 likelihood claims qualification")
+    allowed = {"exact", "abundance", "sampling", "config", "pairs",
+               "schema", "policy", "binding_sha256", "implementation",
+               "provenance", "source", "stage", "status", "counts", "values"}
+    unknown = set(evidence) - allowed
+    if unknown:
+        raise ValueError(f"unexpected v2 likelihood field {sorted(unknown)[0]!r}")
+    exact = evidence.get("exact")
+    abundance = evidence.get("abundance")
+    if exact is None and abundance is None:
+        raise ValueError("v2 likelihood evidence lacks exact and abundance")
+    exact_cfg = exact_pairs = None
+    abundance_cfg = abundance_pairs = None
+    if exact is not None:
+        exact_cfg, exact_pairs = _validate_exact_report(exact)
+    if abundance is not None:
+        abundance_cfg, abundance_pairs = _validate_abundance_report(abundance)
+    cfgs = [c for c in (exact_cfg, abundance_cfg) if c is not None]
+    if len(cfgs) == 2 and asdict(cfgs[0]) != asdict(cfgs[1]):
+        raise ValueError("exact and abundance configs differ; use one shared sample")
+    cfg = cfgs[0]
+    pair_sets = {p for p in (exact_pairs, abundance_pairs) if p is not None}
+    if len(pair_sets) > 1:
+        raise ValueError("exact/abundance pair denominators differ; use one shared pair sample")
+    pairs = next(iter(pair_sets))
+    if type(evidence.get("config"), dict) if "config" in evidence else False:
+        if evidence["config"] != asdict(cfg):
+            raise ValueError("v2 likelihood config differs from the evaluator")
+    if "pairs" in evidence and evidence["pairs"] != pairs:
+        raise ValueError("v2 likelihood proof denominator differs")
+    if "counts" in evidence:
+        counts = evidence["counts"]
+        if not isinstance(counts, dict) or counts.get("pairs") != pairs:
+            raise ValueError("v2 likelihood proof denominator differs")
+    if "sampling" in evidence:
+        _check_sampling(evidence["sampling"], pairs, cfg.max_pairs)
+    values = dict.fromkeys(V2_LIKELIHOOD_SNAPSHOT_KEYS)
+    if exact is not None:
+        if exact.get("exact_status") == "measured":
+            values["exact_mean_pair_nll"] = float(exact["exact_mean_pair_nll"])
+        else:
+            values["exact_mean_pair_nll"] = None
+    else:
+        values["exact_mean_pair_nll"] = None
+    if abundance is not None:
+        fitted = abundance["fitted"]
+        if ((fitted.get("status") == "fitted" and fitted.get("converged")
+                and fitted.get("optimum_status") == "certified_to_tolerance"
+                and math.isfinite(fitted["mean_log_likelihood"]))
+                or (fitted.get("status") == "no_components"
+                    and pairs > 0
+                    and math.isfinite(fitted["mean_log_likelihood"]))):
+            nll = -float(fitted["mean_log_likelihood"])
+            values["abundance_fitted_mean_pair_nll"] = nll if nll >= 0 else None
+            if values["abundance_fitted_mean_pair_nll"] is None:
+                raise ValueError("invalid abundance fitted value")
+        else:
+            values["abundance_fitted_mean_pair_nll"] = None
+        cross = abundance.get("cross_fitted")
+        if (isinstance(cross, dict) and cross.get("all_training_fits_converged")
+                and math.isfinite(cross["mean_held_out_log_likelihood"])):
+            nll = -float(cross["mean_held_out_log_likelihood"])
+            values["abundance_cross_fitted_mean_pair_nll"] = nll if nll >= 0 else None
+            if values["abundance_cross_fitted_mean_pair_nll"] is None:
+                raise ValueError("invalid abundance cross-fitted value")
+        else:
+            values["abundance_cross_fitted_mean_pair_nll"] = None
+    else:
+        values["abundance_fitted_mean_pair_nll"] = None
+        values["abundance_cross_fitted_mean_pair_nll"] = None
+    if "values" in evidence and evidence["values"] != values:
+        raise ValueError("v2 likelihood proof values differ")
+    return {"counts": {"pairs": pairs}, "values": values}
+
+
+def _v2_likelihood_stage_values(stages):
+    """Flatten validated v2 likelihood evidence; return values and denominators.
+
+    ``stages`` maps a production stage name to v2 likelihood evidence or
+    None. None is a missing artifact, never zero. Every present report must
+    share one pair denominator, because each stage scores the identical
+    original-pair sample.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, evidence in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if evidence is None:
+            for key in V2_LIKELIHOOD_SNAPSHOT_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        report = _v2_likelihood_report(evidence)
+        denominators.add(report["counts"]["pairs"])
+        for key in V2_LIKELIHOOD_SNAPSHOT_KEYS:
+            values[f"{name}_{key}"] = report["values"][key]
+    if len(denominators) > 1:
+        raise ValueError("v2 likelihood stage denominators differ; use one shared pair sample")
+    return values, denominators
+
+
+def v2_likelihood_snapshot_values(stages):
+    """Map v2 likelihood evidence onto additive snapshot display keys.
+
+    ``stages`` maps a production stage name to a validated-shape v2
+    likelihood evidence bundle or None when that stage's v2 artifact is
+    absent. Returns ``{stage_<key>: value-or-None}`` for every key in
+    ``V2_LIKELIHOOD_SNAPSHOT_KEYS``. None means missing, refused or
+    uncertified evidence and stays distinct from a measured zero. This
+    mapping is additive to, never a replacement for, the frozen v1 snapshot
+    keys and every other v2 extension.
+    """
+    return _v2_likelihood_stage_values(stages)[0]
+
+
 def evaluate_stages(stages, pairs, cfg=None):
     """Score native contigs and final consensuses separately on shared pairs.
 
@@ -606,7 +942,7 @@ def evaluate_stages(stages, pairs, cfg=None):
 
 def snapshot_values(
     stages, include_v2=False, include_v2_continuity=False,
-    include_v2_paired_consistency=False,
+    include_v2_paired_consistency=False, include_v2_likelihood=False,
 ):
     """Flatten receipt-bound stage records into snapshot display values.
 
@@ -647,6 +983,16 @@ def snapshot_values(
     mapping stay byte-identical unless explicitly requested. Present paired-
     consistency evidence must share the v1 pair denominator and one
     denominator across stages.
+
+    With ``include_v2_likelihood=True`` the additive v2 likelihood
+    extension is flattened independently: a record may carry
+    ``"v2_likelihood"`` evidence (a combined exact+abundance bundle) and
+    the V2_LIKELIHOOD_SNAPSHOT_KEYS appear as ``{stage}_{key}``. An absent
+    artifact defaults to None, never zero; all flags default to False so
+    every earlier mapping stays byte-identical unless explicitly requested.
+    Present likelihood evidence must share the v1 pair denominator and one
+    denominator across stages. Budget refusals and uncertified fits are
+    missing, never zero.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -670,6 +1016,8 @@ def snapshot_values(
                 raise ValueError(f"unavailable stage {name!r} carries v2 continuity evidence")
             if include_v2_paired_consistency and record.get("v2_paired_consistency") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries v2 paired-consistency evidence")
+            if include_v2_likelihood and record.get("v2_likelihood") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries v2 likelihood evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -709,6 +1057,13 @@ def snapshot_values(
         )
         if pc_denominators and not pc_denominators <= denominators:
             raise ValueError("v2 paired-consistency stage denominator differs from the v1 shared sample")
+        values.update(extra)
+    if include_v2_likelihood:
+        extra, lk_denominators = _v2_likelihood_stage_values(
+            {name: record.get("v2_likelihood") for name, record in stages.items()}
+        )
+        if lk_denominators and not lk_denominators <= denominators:
+            raise ValueError("v2 likelihood stage denominator differs from the v1 shared sample")
         values.update(extra)
     return values
 

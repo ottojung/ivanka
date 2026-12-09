@@ -1,0 +1,57 @@
+{
+  "base_glibc_version": "2.36",
+  "blocked_by": [
+    "Guarded COPY-only build and postbuild image verification",
+    "Comparable integrated measurements and complete qualification evidence"
+  ],
+  "build_executed": false,
+  "candidates": [
+    {
+      "copy_only_build": {
+        "containerfile": "COPY-ONLY; FROM da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad; COPY <portable-binary> /usr/local/bin/ivanka; no RUN",
+        "executed": false,
+        "portable_stage_path": "/workspace/ivanka-continuation-20261209T171054Z/portable/f7307a6/ivanka-portable",
+        "portable_stage_sha256": "b035f4156c417f7cd0cca1996920bca109c98dc6069bbe8f51fb47716ba75d45",
+        "requires_verified_image_identity_post_build": true
+      },
+      "image_built": false,
+      "image_identity_verified": false,
+      "native_binary_path": "/workspace/ivanka-continuation-20261209T171054Z/portable/f7307a6/ivanka-native",
+      "native_binary_sha256": "3af4d7c2b4e031211e1eef6bf1cc4559c49a480747cbe032312267f2ce6a0d88",
+      "native_interp": "/gnu/store/m31vlvwm79m89fk3xk0z4h7snk61y510-glibc-2.41/lib/ld-linux-x86-64.so.2",
+      "portable_binary_path": "/workspace/ivanka-continuation-20261209T171054Z/portable/f7307a6/ivanka-portable",
+      "portable_binary_sha256": "b035f4156c417f7cd0cca1996920bca109c98dc6069bbe8f51fb47716ba75d45",
+      "portable_image": null,
+      "role": "bounded-coherent-p0-p1-f7307a6",
+      "source_commit": "f7307a6c22caabc64754f0f79bf62d0627e6ecd8"
+    }
+  ],
+  "contract": {
+    "guix_store_runpath_forbidden": true,
+    "max_glibc_symbol_version": "2.34",
+    "native_artifact_retained": true,
+    "needed_unchanged": true,
+    "post_build_image_identity_gate_required": true,
+    "pt_interp_required": "/lib64/ld-linux-x86-64.so.2",
+    "silent_substitution_forbidden": true,
+    "verify_before_arm": true
+  },
+  "execution": "blocked",
+  "integration_base": "f7307a6c22caabc64754f0f79bf62d0627e6ecd8",
+  "materialization_receipt": {
+    "local_elf_evidence_sha256": "6af781a13dc76e35254227145137d55b7fd76b6072c04ae5c58b1509d983f496",
+    "patchelf_sha256": "810d509a70d7772f2debc9134142e990eca46022847f9b889ce2bd5bd2eb24c3",
+    "path": "/workspace/ivanka-continuation-20261209T171054Z/portable/f7307a6/reproduction-receipt.json",
+    "sha256": "dd2ea76bb6099afc98bb5c9cedf954e1d32925a5ec4c57ac02da2e34532c35ac"
+  },
+  "non_claims": [
+    "No OCI image built, imported or verified",
+    "No container or arm launched",
+    "No qualification or tag"
+  ],
+  "portable_base_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "prepared_only": true,
+  "prior_plan_sha256": "0384d9d5bb1bb7f68725e833cae081ee0317dd456df91400e941098299f19afc",
+  "schema": "ivanka.p1.release-portable-artifact-plan.v1",
+  "status": "PORTABLE_BYTES_PRODUCED_NOT_IMAGE_BUILT"
+}

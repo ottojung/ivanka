@@ -26,6 +26,36 @@ class ReleasePortablePlan(unittest.TestCase):
             runner.load_portable_plan(runner.PORTABLE_PLAN_SHA256,
                                       source_commit=runner.RELEASE_PORTABLE_SOURCE)
 
+    def test_additional_source_plan_preserves_historical_plan(self):
+        source = "e" * 40
+        old = runner.load_portable_plan(source_commit=runner.RELEASE_PORTABLE_SOURCE)
+        plan = copy.deepcopy(old)
+        plan["candidates"][0]["source_commit"] = source
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / (source + ".json")
+            path.write_text(json.dumps(plan))
+            with patch.object(runner, "RELEASE_PORTABLE_PLAN_DIR", folder):
+                self.assertTrue(runner.is_release_portable_source(source))
+                self.assertFalse(runner.is_release_portable_source("d" * 40))
+                self.assertEqual(runner.portable_plan_identity(source),
+                                 (path, runner.sha256(path), runner.RELEASE_PORTABLE_SCHEMA))
+                self.assertEqual(runner.verify_portable_plan(plan)["produced"], 1)
+                self.assertEqual(admission.candidate_row(source_commit=source),
+                                 plan["candidates"][0])
+                self.assertEqual(runner.load_portable_plan(source_commit=runner.RELEASE_PORTABLE_SOURCE),
+                                 old)
+                inv = admission.render_invocations(plan_path="/plan", receipt_path="/receipt",
+                                                    receipt_sha="a" * 64, out="/out", source_commit=source)
+                self.assertIn("--commit " + source, inv["pilot_check"])
+                self.assertIn("--parallel-priority 0", inv["pilot_check_physical"])
+                with self.assertRaisesRegex(ValueError, "pin mismatch"):
+                    runner.load_portable_plan(runner.RELEASE_PORTABLE_PLAN_SHA256,
+                                              source_commit=source)
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, "exact source pin"):
+                    runner.verify_portable_plan(plan)
+
     def test_release_plan_mutation_rejected(self):
         plan = runner.load_portable_plan(source_commit=runner.RELEASE_PORTABLE_SOURCE)
         altered = copy.deepcopy(plan)

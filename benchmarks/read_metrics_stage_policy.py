@@ -1702,3 +1702,588 @@ def proof_snapshot_values(stages):
         for key, value in snapshot_values(records).items()
         if value is not None
     }
+
+
+# ---------------------------------------------------------------------------
+# Additive native-stage diagnostics (separate from the signed snapshot).
+#
+# Only covered/uncovered final MiCall stages are published in the signed
+# snapshot; native contigs exist only in unauthenticated diagnostics.
+# Publishing a native stage in the signed snapshot would need a new proof
+# binding and metric identity, which is a policy decision not made here.
+# The helpers below report native contigs separately on the same shared
+# original-pair sample, with explicit unauthenticated provenance, missing
+# distinct from zero, and no qualification claim. They never leak into
+# snapshot_values or proof_snapshot_values: those helpers still reject
+# any non-production stage name.
+
+NATIVE_DIAGNOSTIC_STAGE = "native"
+NATIVE_DIAGNOSTIC_SCHEMA = "read-metrics-native-diagnostic-v1"
+
+# Additive support-count diagnostics: break reasons and support denominators
+# computed by the v2 evaluators but not published as snapshot values.
+# Widening the public value surface is additive and diagnostic-only; these
+# counts are reported separately here with explicit units (count),
+# per-count denominators, and missing distinct from zero. None is a
+# qualification input and no composite is formed.
+SUPPORT_COUNT_DIAGNOSTIC_SCHEMA = "read-metrics-support-counts-v1"
+
+CONTINUITY_BREAK_COUNT_KEYS = (
+    "unsupported_joins",
+    "repeat_breaks",
+    "variant_segments",
+    "credited_segments",
+    "distinct_segments",
+)
+
+PAIRED_REASON_COUNT_KEYS = (
+    "one_mate_pairs",
+    "different_sequence_pairs",
+    "same_strand_only_pairs",
+    "insert_incompatible_pairs",
+    "no_mate_pairs",
+    "ambiguous_pair_bases",
+    "distinct_molecules",
+    "placed_pairs",
+    "unique_pairs",
+    "ambiguous_pairs",
+)
+
+KMER_STRATA_COUNT_KEYS = (
+    "assembly_kmers_absent",
+    "assembly_kmers_low_depth",
+    "assembly_kmers_reliable",
+    "assembly_ambiguous_windows",
+    "read_rejected_windows",
+    "assembly_contigs",
+    "assembly_short_contigs",
+    "observed_read_kmers",
+    "reliable_read_kmers",
+    "distinct_molecules",
+    "duplicate_pairs",
+)
+
+
+def describe_native_stage_policy():
+    """Human-readable native-stage diagnostic policy; never a signed value.
+
+    Native contigs are caller-declared unauthenticated FASTA scored on the
+    same shared deterministic original-pair sample and configuration as the
+    final stages. The native report is diagnostic-only: it carries no
+    publication proof, no signed binding, and no qualification claim, and
+    it must be reported separately from covered/uncovered final values.
+    Missing stays distinct from zero exactly as in the final stages.
+    """
+    return {
+        "schema": NATIVE_DIAGNOSTIC_SCHEMA,
+        "stage": NATIVE_DIAGNOSTIC_STAGE,
+        "provenance": (
+            "caller-declared native contig FASTA; unauthenticated, not "
+            "publication-eligible, never mixed into the signed "
+            "covered/uncovered snapshot"
+        ),
+        "config": asdict(Config()),
+        "sample": (
+            "the identical shared deterministic original-pair sample and "
+            "configuration as the final stages; native evidence must share "
+            "the final pair denominator when compared alongside final "
+            "values, otherwise the comparison is refused"
+        ),
+        "values": (
+            "the same v1 and opted-in v2 value keys as the final stages, "
+            "returned with a native_ prefix; None means missing or "
+            "undefined evidence and stays distinct from a measured zero"
+        ),
+        "missing": (
+            "unavailable with no sampled pairs, no usable read evidence, "
+            "or an absent native artifact; an empty native assembly yields "
+            "real zeros where the evaluator defines them, never missing"
+        ),
+        "limitation": (
+            "native contigs predate MiCall stitching, mapping and consensus "
+            "filtering; a native advantage alone does not establish final "
+            "pipeline improvement"
+        ),
+    }
+
+
+def _native_v1_values(report):
+    """Extract and check the frozen v1 value layer from a native record."""
+    if not isinstance(report, dict):
+        raise ValueError("invalid native stage report")
+    values = report.get("values")
+    counts = report.get("counts")
+    if not isinstance(values, dict) or not isinstance(counts, dict):
+        raise ValueError("native stage report lacks values or counts")
+    for key in SNAPSHOT_KEYS:
+        if key not in values:
+            raise ValueError("native stage report has unexpected value keys")
+    pairs = counts.get("pairs")
+    if type(pairs) is not int or pairs < 0:
+        raise ValueError("native stage report lacks a pair denominator")
+    return values, pairs
+
+
+def native_diagnostic_values(
+    native_record,
+    *,
+    reference_pairs=None,
+    include_v2=False,
+    include_v2_continuity=False,
+    include_v2_paired_consistency=False,
+    include_v2_likelihood=False,
+    include_v2_abundance_likelihood=False,
+):
+    """Report one native diagnostic record separately from final stages.
+
+    ``native_record`` uses the same shape as one entry of
+    ``snapshot_values`` stages: ``{"status": "measured" | "unavailable",
+    "report": v1-report-or-None}`` with optional ``"v2"``,
+    ``"v2_continuity"``, ``"v2_paired_consistency"``, ``"v2_likelihood"``
+    and ``"v2_abundance_likelihood"`` evidence slots. Returns
+    ``{native_<key>: value-or-None}`` for the requested value families.
+    An unavailable record yields None for every requested key. When
+    ``reference_pairs`` (an int) is given, present evidence must share
+    that pair denominator, otherwise the comparison is refused instead
+    of silently comparing different samples. Fail-closed on shape or
+    denominator mismatch. Reference-blind and bounded.
+    """
+    if not isinstance(native_record, dict):
+        raise ValueError("invalid native stage record")
+    status = native_record.get("status")
+    out = {}
+    v1_keys = list(SNAPSHOT_KEYS)
+    v2_keys = list(V2_SNAPSHOT_KEYS) if include_v2 else []
+    continuity_keys = list(V2_CONTINUITY_SNAPSHOT_KEYS) if include_v2_continuity else []
+    paired_keys = (
+        list(V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS)
+        if include_v2_paired_consistency
+        else []
+    )
+    likelihood_keys = list(V2_LIKELIHOOD_SNAPSHOT_KEYS) if include_v2_likelihood else []
+    abundance_keys = (
+        list(V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS)
+        if include_v2_abundance_likelihood
+        else []
+    )
+    wanted = v1_keys + v2_keys + continuity_keys + paired_keys + likelihood_keys + abundance_keys
+    if status == "unavailable":
+        for key in ("v2", "v2_continuity", "v2_paired_consistency",
+                    "v2_likelihood", "v2_abundance_likelihood"):
+            if native_record.get(key) is not None and (
+                (key == "v2" and include_v2)
+                or (key == "v2_continuity" and include_v2_continuity)
+                or (key == "v2_paired_consistency" and include_v2_paired_consistency)
+                or (key == "v2_likelihood" and include_v2_likelihood)
+                or (key == "v2_abundance_likelihood" and include_v2_abundance_likelihood)
+            ):
+                raise ValueError("unavailable native stage carries v2 evidence")
+        if native_record.get("report") is not None:
+            raise ValueError("unavailable native stage carries a report")
+        for key in wanted:
+            out[f"native_{key}"] = None
+        return out
+    if status != "measured":
+        raise ValueError("invalid status for native stage")
+    report = native_record.get("report")
+    values, pairs = _native_v1_values(report)
+    denominators = {pairs}
+    for key in v1_keys:
+        out[f"native_{key}"] = values[key]
+    if include_v2:
+        rep = _v2_report(native_record.get("v2"))
+        denominators.add(rep["counts"]["pairs"])
+        for key in V2_SNAPSHOT_KEYS:
+            out[f"native_{key}"] = rep["values"][key]
+    if include_v2_continuity:
+        rep = _v2_continuity_report(native_record.get("v2_continuity"))
+        denominators.add(rep["counts"]["pairs"])
+        for key in V2_CONTINUITY_SNAPSHOT_KEYS:
+            out[f"native_{key}"] = rep["values"][key]
+    if include_v2_paired_consistency:
+        rep = _v2_paired_consistency_report(native_record.get("v2_paired_consistency"))
+        denominators.add(rep["counts"]["pairs"])
+        for key in V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS:
+            out[f"native_{key}"] = rep["values"][key]
+    if include_v2_likelihood:
+        rep = _v2_likelihood_report(native_record.get("v2_likelihood"))
+        denominators.add(rep["counts"]["pairs"])
+        for key in V2_LIKELIHOOD_SNAPSHOT_KEYS:
+            out[f"native_{key}"] = rep["values"][key]
+    if include_v2_abundance_likelihood:
+        rep = _v2_abundance_likelihood_report(native_record.get("v2_abundance_likelihood"))
+        denominators.add(rep["counts"]["pairs"])
+        for key in V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS:
+            out[f"native_{key}"] = rep["values"][key]
+    if len(denominators) > 1:
+        raise ValueError("native stage denominators differ; use one shared pair sample")
+    if reference_pairs is not None:
+        if type(reference_pairs) is not int or reference_pairs < 0:
+            raise ValueError("invalid native reference denominator")
+        if denominators != {reference_pairs}:
+            raise ValueError("native stage denominator differs from the final sample")
+    return out
+
+
+def describe_support_count_policy():
+    """Human-readable break/support-count diagnostic policy; never a gate.
+
+    Documents the additive integer counts already computed by the v2
+    evaluators: continuity unsupported joins, repeat breaks and variant /
+    credited / distinct segment totals; paired-read reason classes and the
+    distinct-molecule denominator; k-mer absent / low-depth / reliable
+    strata plus ambiguous-window and short-contig visibility counts.
+    Every count uses unit count; per-count direction notes whether fewer
+    or more is descriptively better, without making any count a
+    qualification input. Missing stays distinct from zero.
+    """
+    return {
+        "schema": SUPPORT_COUNT_DIAGNOSTIC_SCHEMA,
+        "config": asdict(Config()),
+        "counts": {
+            "unsupported_joins": {
+                "unit": "count", "direction": "lower",
+                "denominator": "assembly junctions where a reliable link is absent",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "repeat_breaks": {
+                "unit": "count", "direction": "lower",
+                "denominator": "segment breaks at a repeated canonical k-mer",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "variant_segments": {
+                "unit": "count", "direction": "informational",
+                "denominator": "credited segments sharing backbone k-mers with another segment",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "credited_segments": {
+                "unit": "count", "direction": "informational",
+                "denominator": "nonredundant credited distinct segments",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "distinct_segments": {
+                "unit": "count", "direction": "informational",
+                "denominator": "maximal duplicate-free supported runs before credit",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "one_mate_pairs": {
+                "unit": "count", "direction": "lower",
+                "denominator": "distinct sampled molecules with exactly one mate present",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "different_sequence_pairs": {
+                "unit": "count", "direction": "lower",
+                "denominator": "distinct sampled molecules whose mates never share a sequence",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "same_strand_only_pairs": {
+                "unit": "count", "direction": "lower",
+                "denominator": "distinct sampled molecules co-located only same-strand",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "insert_incompatible_pairs": {
+                "unit": "count", "direction": "lower",
+                "denominator": "distinct sampled molecules concordant but outside insert bounds",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "no_mate_pairs": {
+                "unit": "count", "direction": "lower",
+                "denominator": "distinct sampled molecules with neither mate present",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "ambiguous_pair_bases": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct molecules skipped for ambiguous bases",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "distinct_molecules": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct sampled molecules after collapsing "
+                               "exact duplicate pairs; shared denominator",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "duplicate_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "sampled pairs identical to an already "
+                               "counted molecule",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "placed_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct molecules with at least one "
+                               "joint placement",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "unique_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct molecules with exactly one "
+                               "joint placement",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "ambiguous_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct molecules with at least two "
+                               "joint placements",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "assembly_kmers_absent": {
+                "unit": "count", "direction": "lower",
+                "denominator": "distinct assembly k-mers with zero read support",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "assembly_kmers_low_depth": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct assembly k-mers observed below reliability",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "assembly_kmers_reliable": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct assembly k-mers meeting reliability",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "assembly_ambiguous_windows": {
+                "unit": "count", "direction": "informational",
+                "denominator": "assembly k-windows omitted for ambiguous bases",
+                "missing": "unavailable with no sampled pairs when counted alongside strata",
+            },
+            "assembly_contigs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct non-empty canonical contigs",
+                "missing": "unavailable in retained v2 reports without contig counts",
+            },
+            "assembly_short_contigs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct contigs shorter than k with no k-window",
+                "missing": "unavailable in retained v2 reports without contig counts",
+            },
+            "observed_read_kmers": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct canonical read k-mers observed "
+                               "in the sampled pairs",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "reliable_read_kmers": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct read k-mers meeting the "
+                               "reliability threshold",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "read_rejected_windows": {
+                "unit": "count", "direction": "informational",
+                "denominator": "read k-windows omitted for ambiguous "
+                               "bases or low quality",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+        },
+    }
+
+
+def _support_counts_from_kmer(report):
+    """Extract published k-mer strata counts; None stays missing, never zero."""
+    counts = report["counts"]
+    out = {}
+    for key in KMER_STRATA_COUNT_KEYS:
+        value = counts.get(key, None)
+        if value is None:
+            out[key] = None
+            continue
+        if type(value) is not int or value < 0:
+            raise ValueError("invalid k-mer support count for publication")
+        out[key] = value
+    return out
+
+
+def _support_counts_from_continuity(report):
+    counts = report["counts"]
+    out = {}
+    for key in CONTINUITY_BREAK_COUNT_KEYS:
+        value = counts.get(key)
+        if type(value) is not int or value < 0:
+            raise ValueError("invalid continuity break count for publication")
+        out[key] = value
+    return out
+
+
+def _support_counts_from_paired(report):
+    counts = report["counts"]
+    out = {}
+    for key in PAIRED_REASON_COUNT_KEYS:
+        value = counts.get(key)
+        if type(value) is not int or value < 0:
+            raise ValueError("invalid paired reason count for publication")
+        out[key] = value
+    return out
+
+
+def support_count_snapshot_values(
+    stages,
+    include_v2=False,
+    include_v2_continuity=False,
+    include_v2_paired_consistency=False,
+):
+    """Map validated stage evidence onto additive integer-count display keys.
+
+    ``stages`` uses the same record shape as ``snapshot_values``. Returns
+    ``{stage_<count_key>: int-or-None}`` for the requested count families:
+    k-mer strata (``include_v2``), continuity breaks (``include_v2_continuity``)
+    and paired reasons (``include_v2_paired_consistency``). An unavailable
+    stage yields None for every requested key. Present evidence must share
+    one pair denominator across stages and with the v1 sample when a v1
+    report is present. Fail-closed on shape or denominator mismatch.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    wanted_kmer = list(KMER_STRATA_COUNT_KEYS) if include_v2 else []
+    wanted_continuity = list(CONTINUITY_BREAK_COUNT_KEYS) if include_v2_continuity else []
+    wanted_paired = list(PAIRED_REASON_COUNT_KEYS) if include_v2_paired_consistency else []
+    values = {}
+    denominators = set()
+    for name, record in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if not isinstance(record, dict):
+            raise ValueError(f"invalid stage record for {name!r}")
+        status = record.get("status")
+        if status == "unavailable":
+            if record.get("report") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries a report")
+            for key in ("v2", "v2_continuity", "v2_paired_consistency"):
+                if record.get(key) is not None and (
+                    (key == "v2" and include_v2)
+                    or (key == "v2_continuity" and include_v2_continuity)
+                    or (key == "v2_paired_consistency" and include_v2_paired_consistency)
+                ):
+                    raise ValueError(f"unavailable stage {name!r} carries count evidence")
+            for key in wanted_kmer + wanted_continuity + wanted_paired:
+                values[f"{name}_{key}"] = None
+            continue
+        if status != "measured":
+            raise ValueError(f"invalid status for stage {name!r}")
+        report = record.get("report")
+        if not isinstance(report, dict) or not isinstance(report.get("counts"), dict):
+            raise ValueError(f"measured stage {name!r} lacks a report")
+        pairs = report["counts"].get("pairs")
+        if type(pairs) is not int or pairs < 0:
+            raise ValueError(f"measured stage {name!r} lacks a pair denominator")
+        denominators.add(pairs)
+        if include_v2:
+            rep = _v2_report(record.get("v2"))
+            denominators.add(rep["counts"]["pairs"])
+            for key, value in _support_counts_from_kmer(rep).items():
+                out_key = f"{name}_{key}"
+                if out_key in values and values[out_key] != value:
+                    raise ValueError("support-count denominator differs across families")
+                values[out_key] = value
+        if include_v2_continuity:
+            rep = _v2_continuity_report(record.get("v2_continuity"))
+            denominators.add(rep["counts"]["pairs"])
+            for key, value in _support_counts_from_continuity(rep).items():
+                out_key = f"{name}_{key}"
+                if out_key in values and values[out_key] != value:
+                    raise ValueError("support-count denominator differs across families")
+                values[out_key] = value
+        if include_v2_paired_consistency:
+            rep = _v2_paired_consistency_report(record.get("v2_paired_consistency"))
+            denominators.add(rep["counts"]["pairs"])
+            for key, value in _support_counts_from_paired(rep).items():
+                out_key = f"{name}_{key}"
+                if out_key in values and values[out_key] != value:
+                    raise ValueError("support-count denominator differs across families")
+                values[out_key] = value
+    if len(denominators) > 1:
+        raise ValueError("support-count stage denominators differ; use one shared pair sample")
+    return values
+
+
+def native_support_count_values(
+    native_record,
+    include_v2=False,
+    include_v2_continuity=False,
+    include_v2_paired_consistency=False,
+    reference_pairs=None,
+):
+    """Report one native record's break/support counts with a native_ prefix.
+
+    Same validation as ``support_count_snapshot_values`` for a single
+    unauthenticated native record. Returns ``{native_<count_key>:
+    int-or-None}``. An unavailable record yields None for every requested
+    key and must carry no report or requested-family evidence. A measured
+    record must carry a v1 report with a pair denominator; present
+    evidence must share one pair denominator across families and with
+    that v1 denominator, and with ``reference_pairs`` when given.
+    Fail-closed on shape or denominator mismatch: a duplicate pair that
+    changes the sampled-pair count while leaving the distinct-molecule
+    count unchanged is still a different sample and is refused.
+    """
+    if not isinstance(native_record, dict):
+        raise ValueError("invalid native stage record")
+    status = native_record.get("status")
+    wanted_kmer = list(KMER_STRATA_COUNT_KEYS) if include_v2 else []
+    wanted_continuity = list(CONTINUITY_BREAK_COUNT_KEYS) if include_v2_continuity else []
+    wanted_paired = list(PAIRED_REASON_COUNT_KEYS) if include_v2_paired_consistency else []
+    out = {}
+    if status == "unavailable":
+        if native_record.get("report") is not None:
+            raise ValueError("unavailable native stage carries a report")
+        for key in ("v2", "v2_continuity", "v2_paired_consistency"):
+            if native_record.get(key) is not None and (
+                (key == "v2" and include_v2)
+                or (key == "v2_continuity" and include_v2_continuity)
+                or (key == "v2_paired_consistency" and include_v2_paired_consistency)
+            ):
+                raise ValueError("unavailable native stage carries count evidence")
+        if reference_pairs is not None and (
+            type(reference_pairs) is not int or reference_pairs < 0
+        ):
+            raise ValueError("invalid native reference denominator")
+        for key in wanted_kmer + wanted_continuity + wanted_paired:
+            out[f"native_{key}"] = None
+        return out
+    if status != "measured":
+        raise ValueError("invalid status for native stage")
+    report = native_record.get("report")
+    if not isinstance(report, dict) or not isinstance(report.get("counts"), dict):
+        raise ValueError("measured native stage lacks a report")
+    pairs = report["counts"].get("pairs")
+    if type(pairs) is not int or pairs < 0:
+        raise ValueError("measured native stage lacks a pair denominator")
+    denominators = {pairs}
+    if include_v2:
+        rep = _v2_report(native_record.get("v2"))
+        denominators.add(rep["counts"]["pairs"])
+        for key, value in _support_counts_from_kmer(rep).items():
+            out_key = f"native_{key}"
+            if out_key in out and out[out_key] != value:
+                raise ValueError("native support-count denominator differs across families")
+            out[out_key] = value
+    if include_v2_continuity:
+        rep = _v2_continuity_report(native_record.get("v2_continuity"))
+        denominators.add(rep["counts"]["pairs"])
+        for key, value in _support_counts_from_continuity(rep).items():
+            out_key = f"native_{key}"
+            if out_key in out and out[out_key] != value:
+                raise ValueError("native support-count denominator differs across families")
+            out[out_key] = value
+    if include_v2_paired_consistency:
+        rep = _v2_paired_consistency_report(native_record.get("v2_paired_consistency"))
+        denominators.add(rep["counts"]["pairs"])
+        for key, value in _support_counts_from_paired(rep).items():
+            out_key = f"native_{key}"
+            if out_key in out and out[out_key] != value:
+                raise ValueError("native support-count denominator differs across families")
+            out[out_key] = value
+    if len(denominators) > 1:
+        raise ValueError(
+            "native support-count denominators differ; use one shared pair sample"
+        )
+    if reference_pairs is not None:
+        if type(reference_pairs) is not int or reference_pairs < 0:
+            raise ValueError("invalid native reference denominator")
+        if denominators != {reference_pairs}:
+            raise ValueError(
+                "native support-count denominator differs from the reference sample"
+            )
+    return out

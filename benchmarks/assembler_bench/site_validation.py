@@ -49,7 +49,7 @@ def check_mapping_snapshot(site, report):
     prior_uniform_full = set(CATALOG) - {
         key for key in abundance_catalog()
         if key.endswith("abundance_uniform_mean_pair_nll")}
-    prior_paired_full = set(CATALOG) - set(paired_catalog())
+    prior_paired_full = prior_uniform_full - set(paired_catalog())
     prior_continuity_full = prior_paired_full - set(continuity_catalog())
     prior_exact_full = prior_continuity_full - set(abundance_catalog())
     pre_kmer_full = prior_exact_full - set(kmer_catalog())

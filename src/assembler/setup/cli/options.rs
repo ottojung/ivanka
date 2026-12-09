@@ -7,6 +7,7 @@ pub(super) struct Args {
     pub(super) max_pairs: Option<usize>,
     pub(super) seeds: Option<String>,
     pub(super) snv_audit: Option<String>,
+    pub(super) mas_anchor: bool,
 }
 
 impl Args {

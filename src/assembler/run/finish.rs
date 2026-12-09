@@ -24,6 +24,7 @@ pub(super) fn write(
         support: supporting_counts,
         protected: protected_seed_count,
         rescue,
+        mas,
     } = prepared;
     let pool = reservoir::prepare(standard, &contigs, &supporting_counts);
     let (mut contigs, audit) = audit::select(
@@ -49,6 +50,7 @@ pub(super) fn write(
         standard,
         skip_matching_seeds,
         pool,
+        mas,
     )?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;
     Ok(count)

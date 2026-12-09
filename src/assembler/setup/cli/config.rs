@@ -8,4 +8,5 @@ pub(crate) struct Config {
     pub(crate) max_pairs: Option<usize>,
     pub(crate) seeds: Option<String>,
     pub(crate) audit: Option<String>,
+    pub(crate) mas_anchor: bool,
 }

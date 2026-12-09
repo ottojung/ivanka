@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from . import (binding, build, heartbeat, identity, lease, orphans, proc,
-               startup, store, teardown, tree)
+               pilot_resnapshot, startup, store, teardown, tree)
 from .errors import GuardExceeded, TeardownError
 
 SCHEMA = "ivanka.watchdog-evidence.v1"
@@ -417,7 +417,8 @@ def verify_group_bound(bound, table):
 
 def verify_bound(bound, env, table, *, heartbeat_record=None, wall=None,
                  startup_bind_grace=DEFAULT_STARTUP_BIND_GRACE,
-                 controller_live=False, first_pid=_UNSET):
+                 controller_live=False, first_pid=_UNSET,
+                 resample=None, expired=None):
     """Re-inspect the exact CID in the pinned store and measure its tree.
 
     ``check_once`` inspects the exact CID *before* it samples ``table`` and
@@ -552,7 +553,43 @@ def verify_bound(bound, env, table, *, heartbeat_record=None, wall=None,
             raise
         observation = None
     group = tree.members(table, found, tuple(finger))
-    observed = {"pid": found, "rss": tree.rss_bytes(table, group, anchor_pid=found),
+    try:
+        used = tree.rss_bytes(table, group, anchor_pid=found)
+    except GuardExceeded as exc:
+        if not (bound.get("stable") and controller_live and diagnosis is not None
+                and resample is not None and expired is not None):
+            raise
+        gap = {}
+
+        def same_cid():
+            current = binding.inspect_pid_if_live(cid, env)
+            if current is None:
+                return False
+            if current != found:
+                fail("identity_lost")
+            return True
+
+        def fresh():
+            replacement = resample()
+            if not same_cid():
+                fail("binding_unavailable")
+            return replacement
+
+        try:
+            replacement = pilot_resnapshot.retry(
+                anchor, table, exc, snapshot=fresh, running=same_cid,
+                expired=expired, gap=gap)
+        except GuardExceeded as failure:
+            diagnosis.update(gap)
+            failure.sample_diagnostic = diagnosis
+            raise
+        diagnosis.update(gap)
+        if replacement is None:
+            exc.sample_diagnostic = diagnosis
+            raise
+        table, group, used = replacement
+        observation = startup.observation(anchor, table)
+    observed = {"pid": found, "rss": used,
                 "members": len(group), "identity": observation}
     if diagnosis is not None:
         observed["sample_diagnostic"] = diagnosis
@@ -957,6 +994,22 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
                 kwargs = {}
                 if first_pid is not _UNSET:
                     kwargs["first_pid"] = first_pid
+
+                    def resample():
+                        fresh = take()
+                        # The controller must still be live on the replacement
+                        # roster; re-read its heartbeat instead of reusing age.
+                        fresh_beat = read_heartbeat(source, monotonic=mono,
+                                                    max_age=max_age, worker=worker)
+                        if (fresh_beat["pid"] != beat["pid"]
+                                or fresh_beat["fingerprint"] != beat["fingerprint"]
+                                or fresh_beat.get("cid") != beat.get("cid")):
+                            raise GuardExceeded("identity_lost")
+                        observe_controller(fresh_beat, fresh)
+                        return fresh
+
+                    kwargs["resample"] = resample
+                    kwargs["expired"] = lambda: wall() - start >= wall_seconds
                 observations["bound"] = verify_bound(
                     bound, pinned, table, heartbeat_record=beat, wall=wall,
                     startup_bind_grace=startup_bind_grace,

@@ -184,11 +184,14 @@ not on invalid input or source errors.
 ## Deterministic fixtures
 
 The test suite covers a perfect inward pair, a substitution and an internal
-deletion in a mate, same-strand-only orientation, insert bounds, overlapping
-mates, repeats with multiple placements, mates on different sequences,
-duplicate read pairs, reverse-complement contigs, unmapped reads, ambiguous
-bases, an empty assembly versus no reads versus an absent artifact, bucket
-saturation and report tampering.
+deletion in a mate, an assembly deletion breaking mate placement,
+same-strand-only orientation, insert bounds, overlapping mates, repeats with
+multiple placements, mates on different sequences, duplicate read pairs,
+reverse-complement contigs, two variants (and a dropped variant), a false
+join that places a spanning pair uniquely (placement-only phasing
+limitation), a single molecule with no minimum-support threshold, unmapped
+reads, ambiguous bases, an empty assembly versus no reads versus an absent
+artifact, bucket saturation and report tampering.
 
 ## Publication integration
 

@@ -43,9 +43,29 @@ def check_mapping_snapshot(site, report):
     old_read_catalog = read_catalog(legacy=True)
     from .metric_catalog_likelihood import catalog as likelihood_catalog, explanations as likelihood_explanations
     from .metric_catalog_kmer import catalog as kmer_catalog
+    from .metric_catalog_kmer import explanations as kmer_explanations
     from .metric_catalog_abundance import catalog as abundance_catalog
+    from .metric_catalog_abundance import explanations as abundance_explanations
     from .metric_catalog_continuity import catalog as continuity_catalog
+    from .metric_catalog_continuity import explanations as continuity_explanations
     from .metric_catalog_paired import catalog as paired_catalog
+    from .metric_catalog_paired import explanations as paired_explanations
+    # Descriptive wording for the v2 families changed in the rigor-audit
+    # revision. Admit that precise prior wording (in any published vintage
+    # key set), never a mix of prior and current wording.
+    prior_text = {**continuity_explanations(legacy_description=True),
+                  **paired_explanations(legacy_description=True),
+                  **kmer_explanations(legacy_description=True),
+                  **abundance_explanations(legacy_description=True)}
+    prior_text_catalog = {
+        key: ({**value, "description": prior_text[key][0],
+               "denominator": prior_text[key][1]}
+              if key in prior_text else value)
+        for key, value in current_catalog.items()}
+
+    def _prior_text(cat):
+        return {key: prior_text_catalog[key] if key in prior_text_catalog
+                else value for key, value in cat.items()}
     prior_uniform_full = set(CATALOG) - {
         key for key in abundance_catalog()
         if key.endswith("abundance_uniform_mean_pair_nll")}
@@ -91,15 +111,21 @@ def check_mapping_snapshot(site, report):
     prior_exact_catalog = {k:v for k,v in current_catalog.items() if k in prior_exact_full}
     prior_continuity_catalog = {k:v for k,v in current_catalog.items() if k in prior_continuity_full}
     pre_kmer_catalog = {k:v for k,v in current_catalog.items() if k in pre_kmer_full}
-    first_exact_catalog = {**prior_exact_catalog, **{
+    first_exact_catalog = {**_prior_text(prior_exact_catalog), **{
         key: {**current_catalog[key], "description": info[0]}
         for key, info in likelihood_explanations(legacy_description=True).items()}}
     prior_uniform_catalog = {k:v for k,v in current_catalog.items() if k in prior_uniform_full}
-    if semantic and snapshot["metric_catalog"] not in (
-            current_catalog, prior_paired_catalog, prior_continuity_catalog,
-            prior_exact_catalog, pre_kmer_catalog, first_exact_catalog,
-            prior_uniform_catalog,
-            {k:v for k,v in current_catalog.items() if k in prior_read_full}):
+    # The full current catalogue is the only vintage carrying the revised
+    # wording; every older key set carries the prior wording verbatim.
+    prior_read_catalog = {k:v for k,v in current_catalog.items()
+                          if k in prior_read_full}
+    semantic_catalogs = (current_catalog, prior_text_catalog,
+                         first_exact_catalog) + tuple(
+        _prior_text(cat) for cat in (
+            prior_paired_catalog, prior_continuity_catalog,
+            prior_exact_catalog, pre_kmer_catalog, prior_uniform_catalog,
+            prior_read_catalog))
+    if semantic and snapshot["metric_catalog"] not in semantic_catalogs:
         raise ValueError("incomplete or inconsistent semantic metric catalogue")
     for metric in catalog_keys:
         label, unit = legacy_labels[metric]
@@ -107,7 +133,7 @@ def check_mapping_snapshot(site, report):
         old = {"label": label, "unit": unit, "description": info[0],
                "denominator": info[1], "stage": info[2], "suggested_direction": info[3]}
         actual = snapshot["metric_catalog"][metric]
-        if actual not in (old, current_catalog.get(metric), first_exact_catalog.get(metric)):
+        if actual not in (old, current_catalog.get(metric), first_exact_catalog.get(metric), prior_text_catalog.get(metric)):
             raise ValueError("diagnostic unit, category or label drift")
     if snapshot["cases_measured"] == 0:
         if re.search(r"/workspace/|/home/|\.fastq|patient[-_]?id",

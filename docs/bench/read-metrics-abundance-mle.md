@@ -11,6 +11,20 @@ simplex instead of mixing per-pair viable contigs uniformly. Scores
 from the two models are not directly comparable, and no report claims
 an improvement over the frozen prior.
 
+Each component marginal is uniform over every feasible fragment
+(either orientation, fragment lengths between the configured insert
+bounds — 100–800 nt in production — and every start), with Phred
+substitution emission (qualities clamped to Q2–Q60), observed `N`
+bases marginalised out, and exact terminal adapter prefixes of at
+least 12 nt removed first. Reads containing symbols other than
+`ACGTN` are refused fail-closed; assembly ambiguity codes are
+normalised to `N`. The fitted mixture can assign an extraneous contig
+zero weight, so the fitted value does not penalise extra sequence;
+the fixed uniform weights do (pinned by a deterministic fixture).
+A pairs-by-components matrix over the size limit is a distinct
+matrix-size refusal returning no value, separate from the shared
+emission cell-budget refusal.
+
 ## Length-conditioned normalization
 
 Observed read lengths are conditioned upon. A component with no

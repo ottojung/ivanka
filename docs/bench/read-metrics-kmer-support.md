@@ -82,7 +82,11 @@ Missing is never zero:
 * Sampled pairs exist but yield no usable read k-mer (every window ambiguous,
   low quality or shorter than `k`): recall, precision, observed fraction and
   reliable fraction are all `null`. No usable read evidence is missing, not
-  proof that assembly words are absent.
+  proof that assembly words are absent. Known limitation: the proof-level
+  strata counts still report every assembly word as `absent` in this case
+  (the published values above are correctly `null`); correcting the count
+  layer requires a versioned evaluator revision, recorded in the
+  2026-12-09 rigor audit.
 * Empty but valid assembly with reliable read words: recall is `0` (nothing
   was recovered), precision is `null` (empty denominator), observed fraction
   is `null`.

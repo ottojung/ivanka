@@ -12,6 +12,7 @@ pub(crate) fn retain(
     limit: usize,
     supplied: Option<&str>,
     protected: usize,
+    mas: bool,
 ) -> io::Result<usize> {
     if contigs.len() >= limit {
         return Ok(0);
@@ -37,7 +38,13 @@ pub(crate) fn retain(
         added += 1;
     }
     added += additive::fill(contigs, &mut represented, &candidates, limit);
-    extension::verified(&mut contigs[first..], &mut represented, &candidates, reads);
+    extension::verified(
+        &mut contigs[first..],
+        &mut represented,
+        &candidates,
+        reads,
+        mas,
+    );
     recycle::verified(contigs, &mut represented, &candidates, first, limit, reads);
     eprintln!(
         "IVANKA_NATIVE_FRAGMENT_TOTAL added={} limit={}",

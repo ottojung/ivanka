@@ -22,6 +22,7 @@ impl Args {
             max_pairs: self.max_pairs,
             seeds: self.seeds,
             audit: self.snv_audit,
+            mas_anchor: self.mas_anchor,
         })
     }
 }

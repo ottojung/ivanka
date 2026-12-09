@@ -251,6 +251,13 @@ class ReadbackTests(unittest.TestCase):
                           guard_error="parallel_spawn_authority_unavailable")
             write(folder / "case.json", row)
             self.assertEqual(verify()["reason"], "parallel_spawn_authority_unavailable_prelaunch")
+            # Observed bridge R179 shape: pre-spawn watchdog binding failure
+            # with no command, CID, lease or teardown. A verified no-spawn
+            # refusal, never a measurement.
+            result.update(error="binding_unavailable",
+                          guard_error="binding_unavailable")
+            write(folder / "case.json", row)
+            self.assertEqual(verify()["reason"], "binding_unavailable_prelaunch")
             for key, value in (("argv", ["podman"]), ("exit_code", 1),
                                ("peak_sampled_rss_bytes", 100),
                                ("guard_result", {"status": "failed"})):

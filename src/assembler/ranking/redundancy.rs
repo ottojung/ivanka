@@ -7,15 +7,25 @@ pub(super) fn overlap(seq: &[u8], retained: &[Vec<u8>]) -> (usize, usize, bool) 
         .collect::<Vec<_>>();
     let mut valid = 0usize;
     let mut per = vec![0usize; sets.len()];
+    let mut union = 0usize;
+    let mut unique = HashSet::new();
     for k in rolling_canonical_kmers(seq) {
         valid += 1;
+        unique.insert(k);
+        union += usize::from(sets.iter().any(|set| set.contains(&k)));
         for (i, set) in sets.iter().enumerate() {
             per[i] += usize::from(set.contains(&k));
         }
     }
     // Redundancy means near-identical to ONE retained contig. Several partial
     // contigs together are not equivalent to one assembled haplotype.
-    let shared = per.into_iter().max().unwrap_or(0);
+    // A repeated, union-shadowed path adds little new sequence evidence.
+    // Do not let internal copies inflate its ranking over distinct paths.
+    let shared = if (valid - unique.len()) * 100 >= valid * 2 {
+        union
+    } else {
+        per.into_iter().max().unwrap_or(0)
+    };
     // A short sequence nearly contained in a longer supported contig adds
     // little assembly coverage but can divert reads during MiCall remapping.
     // Use a less strict overlap threshold only for these short fragments;
@@ -42,3 +52,7 @@ pub(super) fn is_supported_alternative(
         canonical_kmer,
     )
 }
+
+#[cfg(test)]
+#[path = "redundancy_tests.rs"]
+mod tests;

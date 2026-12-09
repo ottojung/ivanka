@@ -57,6 +57,28 @@ class CampaignTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 campaign.validated_cases(bad)
 
+    def test_sanctioned_retry_requires_exact_single_registered_request(self):
+        base = dict(sanctioned_retry_authorization=Path("/auth"),
+                    sanctioned_retry_authorization_sha256="a"*64, armed=True,
+                    register_calibration_version=True, calibration_rival="megahit",
+                    calibration_plan=Path("/plan"), lease_root=Path("/root"))
+        self.assertEqual(campaign.retry_authorization(
+            SimpleNamespace(**base), ["case"]).case, "case")
+        self.assertIsNone(campaign.retry_authorization(
+            SimpleNamespace(**{**base, "sanctioned_retry_authorization": None,
+                               "sanctioned_retry_authorization_sha256": None}),
+            ["case"]))
+        for change in ({"sanctioned_retry_authorization": None},
+                       {"sanctioned_retry_authorization_sha256": None},
+                       {"armed": False}, {"register_calibration_version": False},
+                       {"calibration_rival": None}, {"calibration_plan": None}):
+            with self.subTest(change=change):
+                with self.assertRaises(ValueError):
+                    campaign.retry_authorization(
+                        SimpleNamespace(**{**base, **change}), ["case"])
+        with self.assertRaises(ValueError):
+            campaign.retry_authorization(SimpleNamespace(**base), ["case", "other"])
+
     def test_manifest_must_bind_exact_case_and_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "manifest.json"

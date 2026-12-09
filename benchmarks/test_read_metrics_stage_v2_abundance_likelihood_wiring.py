@@ -1,9 +1,10 @@
 """Stage-policy v2 abundance-likelihood snapshot extension: promoted diagnostic.
 
 Locks the additive contract only: the frozen v1 ``SNAPSHOT_KEYS`` and every
-existing v2 mapping are untouched; the abundance-fitted and cross-fitted
-values appear as opt-in v2 keys whose absent, refused, uncertified or
-missing-cross-fit evidence is None, never zero, while a measured zero
+existing v2 mapping are untouched; the abundance-fitted, cross-fitted and
+same-model uniform-weight values appear as opt-in v2 keys whose absent,
+refused or (except for the uniform value, which needs no fit) uncertified
+or missing-cross-fit evidence is None, never zero, while a measured zero
 stays zero. Synthetic fixtures only; no patient reads.
 """
 import copy
@@ -50,6 +51,8 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         self.fit_value = -self.report["fitted"]["mean_log_likelihood"]
         self.held_value = -self.report["cross_fitted"][
             "mean_held_out_log_likelihood"]
+        self.uniform_value = -self.report[
+            "uniform_same_model_mean_log_likelihood"]
         self.assertTrue(self.report["fitted"]["converged"])
         self.assertIsNotNone(self.report["cross_fitted"])
 
@@ -101,17 +104,25 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
             {**v1_only,
              "covered_abundance_fitted_mean_pair_nll": self.fit_value,
              "covered_abundance_cross_fitted_mean_pair_nll": self.held_value,
+             "covered_abundance_uniform_mean_pair_nll": self.uniform_value,
              "uncovered_abundance_fitted_mean_pair_nll": self.fit_value,
-             "uncovered_abundance_cross_fitted_mean_pair_nll": self.held_value},
+             "uncovered_abundance_cross_fitted_mean_pair_nll": self.held_value,
+             "uncovered_abundance_uniform_mean_pair_nll": self.uniform_value},
         )
         self.assertEqual(
             stage.v2_abundance_likelihood_snapshot_values(
                 {"covered": self.report, "uncovered": self.report}),
             {"covered_abundance_fitted_mean_pair_nll": self.fit_value,
              "covered_abundance_cross_fitted_mean_pair_nll": self.held_value,
+             "covered_abundance_uniform_mean_pair_nll": self.uniform_value,
              "uncovered_abundance_fitted_mean_pair_nll": self.fit_value,
-             "uncovered_abundance_cross_fitted_mean_pair_nll": self.held_value},
+             "uncovered_abundance_cross_fitted_mean_pair_nll": self.held_value,
+             "uncovered_abundance_uniform_mean_pair_nll": self.uniform_value},
         )
+        # The uniform key is pinned to the evaluator/proof uniform fields:
+        # fixed equal weights over one component coincide with the fit.
+        self.assertAlmostEqual(self.uniform_value, self.fit_value, places=9)
+        self.assertEqual(self.proof()["uniform_nll"], self.uniform_value)
         both = stage.snapshot_values(
             stages, include_v2=True, include_v2_likelihood=True,
             include_v2_abundance_likelihood=True)
@@ -132,6 +143,9 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         prior_values = self.direct(prior_cross)
         self.assertEqual(prior_values["covered_" + mle.FIT], self.fit_value)
         self.assertIsNone(prior_values["covered_" + mle.HELD])
+        self.assertEqual(
+            prior_values["covered_abundance_uniform_mean_pair_nll"],
+            self.uniform_value)
         cross_completion = mle.complete_crossfit(
             prior_cross, fresh, self.base, "covered")
         self.assertEqual(self.direct(cross_completion, cross_completion),
@@ -142,11 +156,17 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
                      "fit_gap_total_nats": mle.TOLERANCE * 10,
                      "held_out_nll": None, "fold_gaps_total_nats": []}
         self.assertEqual(mle.validate(prior_fit, self.base, "covered"), {})
+        # An uncertified prior still publishes its uniform-weight value:
+        # fixed weights need no fit certificate, and the fit completion
+        # below must preserve it exactly.
         self.assertEqual(self.direct(prior_fit),
                          {"covered_" + mle.FIT: None,
                           "covered_" + mle.HELD: None,
+                          "covered_abundance_uniform_mean_pair_nll":
+                              self.uniform_value,
                           "uncovered_" + mle.FIT: None,
-                          "uncovered_" + mle.HELD: None})
+                          "uncovered_" + mle.HELD: None,
+                          "uncovered_abundance_uniform_mean_pair_nll": None})
         fit_completion = mle.complete_fit(
             prior_fit, fresh, self.base, "covered")
         self.assertEqual(self.direct(fit_completion, fit_completion), report)
@@ -175,13 +195,49 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
                                20 * math.log(4), places=4)
         self.assertAlmostEqual(empty_values["covered_" + mle.HELD],
                                20 * math.log(4), places=4)
+        # With no components the uniform value is that same pure-noise
+        # mean, matching the proof family's uniform field for an empty
+        # assembly even though the evaluator leaves its uniform field empty.
+        self.assertAlmostEqual(
+            empty_values["covered_abundance_uniform_mean_pair_nll"],
+            20 * math.log(4), places=4)
+        empty_proof = self.proof(report=empty)
+        self.assertEqual(self.direct(empty_proof)["covered_abundance_uniform_mean_pair_nll"],
+                         empty_values["covered_abundance_uniform_mean_pair_nll"])
         self.assertIsNone(empty_values["uncovered_" + mle.FIT])
+        self.assertIsNone(
+            empty_values["uncovered_abundance_uniform_mean_pair_nll"])
         # With no components the cross-fitted value independently bounds
         # the fitted one: a tampered pure-noise mean is refused.
         bad_empty = copy.deepcopy(empty)
         bad_empty["fitted"]["mean_log_likelihood"] = -999.0
         with self.assertRaises(ValueError):
             self.direct(bad_empty, bad_empty)
+        # The same tamper under an uncertified flag must not slip the
+        # derived uniform value past the cross-fitted corroboration.
+        bad_empty_uncertified = copy.deepcopy(bad_empty)
+        bad_empty_uncertified["fitted"]["converged"] = False
+        with self.assertRaises(ValueError):
+            self.direct(bad_empty_uncertified, bad_empty_uncertified)
+        # With no components the evaluator uniform field must stay empty;
+        # a populated field is malformed, never a substitute uniform value.
+        bad_empty_uniform = copy.deepcopy(empty)
+        bad_empty_uniform[
+            "uniform_same_model_mean_log_likelihood"] = -30.0
+        with self.assertRaises(ValueError):
+            self.direct(bad_empty_uniform, bad_empty_uniform)
+        # One-pair empty assembly has no held-out corroboration: certified
+        # it publishes the pure-noise uniform, uncertified it is missing.
+        empty_one = model.evaluate([], self.pairs[:1], self.cfg, **self.kw)
+        self.assertIsNotNone(self.direct(empty_one)[
+            "covered_abundance_uniform_mean_pair_nll"])
+        empty_one_uncertified = copy.deepcopy(empty_one)
+        empty_one_uncertified["fitted"]["converged"] = False
+        uncertified_one = self.direct(empty_one_uncertified,
+                                      empty_one_uncertified)
+        self.assertIsNone(uncertified_one["covered_" + mle.FIT])
+        self.assertIsNone(
+            uncertified_one["covered_abundance_uniform_mean_pair_nll"])
         # Empty assembly with no reads is missing, never zero.
         empty_no_reads = model.evaluate([], [], self.cfg, **self.kw)
         self.assertEqual(empty_no_reads["fitted"]["status"], "no_components")
@@ -190,6 +246,8 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         no_reads_v1 = evaluate([self.genome], [], self.cfg)
         no_reads = model.evaluate([self.genome], [], self.cfg, **self.kw)
         self.assertIsNone(self.direct(no_reads, no_reads)["covered_" + mle.FIT])
+        self.assertIsNone(self.direct(no_reads, no_reads)[
+            "covered_abundance_uniform_mean_pair_nll"])
         bad_no_reads = copy.deepcopy(no_reads)
         bad_no_reads["charged_cells"] = 1
         with self.assertRaises(ValueError):
@@ -207,6 +265,8 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         one_values = self.direct(one)
         self.assertEqual(one_values["covered_" + mle.FIT], self.fit_value)
         self.assertIsNone(one_values["covered_" + mle.HELD])
+        self.assertEqual(one_values["covered_abundance_uniform_mean_pair_nll"],
+                         -one["uniform_same_model_mean_log_likelihood"])
         one_proof = self.proof(report=one)
         self.assertEqual(self.direct(one_proof), one_values)
         # Budget and matrix refusals and uncertified fits are missingness.
@@ -224,10 +284,20 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
                        fit_gap_total_nats=mle.TOLERANCE * 10,
                        fold_gaps_total_nats=[]),
         )
-        for refusal in refusals:
+        for refusal in refusals[:2]:
             values = self.direct(refusal, refusal)
             self.assertEqual(values["covered_" + mle.FIT], None)
             self.assertIsNone(values["covered_" + mle.HELD])
+            self.assertIsNone(
+                values["covered_abundance_uniform_mean_pair_nll"])
+        # An uncertified proof drops the fitted values but keeps the
+        # uniform bound its completed calculation already validated.
+        uncertified_values = self.direct(refusals[2], refusals[2])
+        self.assertIsNone(uncertified_values["covered_" + mle.FIT])
+        self.assertIsNone(uncertified_values["covered_" + mle.HELD])
+        self.assertEqual(
+            uncertified_values["covered_abundance_uniform_mean_pair_nll"],
+            self.uniform_value)
 
     def test_zero_evidence_stays_zero(self):
         zero = self.proof(fit_nll=0.0, uniform_nll=0.0, held_out_nll=0.0,
@@ -249,6 +319,11 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
             model.evaluate([mutated], self.pairs, self.cfg, **self.kw))
         self.assertGreater(mutated_values["covered_" + mle.FIT],
                            self.fit_value)
+        # With one component the uniform weights are the only weights, so
+        # the uniform value worsens with the substitution exactly as the fit.
+        self.assertGreater(
+            mutated_values["covered_abundance_uniform_mean_pair_nll"],
+            self.uniform_value)
         # Reads from an unrelated genome are unexplained (near pure noise).
         other_rng = random.Random(7)
         other = "".join(other_rng.choice("ACGT") for _ in range(80))
@@ -258,6 +333,9 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         foreign = self.direct(
             model.evaluate([self.genome], other_pairs, self.cfg, **self.kw))
         self.assertGreater(foreign["covered_" + mle.FIT], self.fit_value + 10)
+        self.assertGreater(
+            foreign["covered_abundance_uniform_mean_pair_nll"],
+            self.uniform_value + 10)
         # Exact and reverse-complement duplicates collapse to one component
         # and earn no extra weight.
         duplicate_report = model.evaluate(
@@ -266,6 +344,10 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         self.assertEqual(duplicate_report["components"], 1)
         self.assertEqual(self.direct(duplicate_report)["covered_" + mle.FIT],
                          self.fit_value)
+        self.assertEqual(
+            self.direct(duplicate_report)[
+                "covered_abundance_uniform_mean_pair_nll"],
+            self.uniform_value)
         # An extraneous contig can be fitted to zero weight: never worse
         # than the same-model uniform value, and equal to the perfect fit.
         two_report = model.evaluate([self.genome, other], self.pairs,
@@ -275,6 +357,14 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         uniform_nll = -two_report["uniform_same_model_mean_log_likelihood"]
         self.assertLessEqual(two_values["covered_" + mle.FIT],
                              uniform_nll + 1e-8)
+        self.assertEqual(
+            two_values["covered_abundance_uniform_mean_pair_nll"],
+            uniform_nll)
+        # Fixed uniform weights cannot discard the extraneous contig, so
+        # the uniform value is strictly worse than the fitted optimum here.
+        self.assertGreater(
+            two_values["covered_abundance_uniform_mean_pair_nll"],
+            two_values["covered_" + mle.FIT])
         self.assertAlmostEqual(two_values["covered_" + mle.FIT],
                                self.fit_value, places=6)
         self.assertAlmostEqual(two_values["covered_" + mle.HELD],
@@ -346,8 +436,16 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
             {**fresh, "status": "measured", "fit_nll": True},
             {**fresh, "status": "measured", "fit_nll": 10 ** 400},
             {**fresh, "status": "measured", "uniform_nll": None},
+            {**fresh, "status": "measured", "uniform_nll": -1.0},
+            {**fresh, "status": "measured", "uniform_nll": float("nan")},
+            {**fresh, "status": "measured", "uniform_nll": True},
+            {**fresh, "status": "measured", "uniform_nll": 10 ** 400},
             {**fresh, "status": "measured",
              "fit_nll": fresh["uniform_nll"] + 1.0},
+            {**fresh, "status": "uncertified", "fit_nll": None,
+             "held_out_nll": None, "uniform_nll": -1.0,
+             "fit_gap_total_nats": mle.TOLERANCE * 10,
+             "fold_gaps_total_nats": []},
             {**fresh, "status": "measured",
              "fit_gap_total_nats": mle.TOLERANCE * 10},
             {**fresh, "status": "measured", "fit_gap_total_nats": None},
@@ -380,6 +478,18 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
             {**mle.complete_crossfit(prior_cross, fresh, self.base,
                                      "covered"),
              "held_out_nll": 10 ** 400},
+            # A completion must preserve the uniform value it inherited.
+            {**mle.complete_crossfit(prior_cross, fresh, self.base,
+                                     "covered"),
+             "uniform_nll": fresh["uniform_nll"] + 1.0},
+            {**mle.complete_fit(
+                {**fresh,
+                 "implementation": mle.PRE_CANCELLATION_SCIENCE,
+                 "status": "uncertified", "fit_nll": None,
+                 "fit_gap_total_nats": mle.TOLERANCE * 10,
+                 "held_out_nll": None, "fold_gaps_total_nats": []},
+                fresh, self.base, "covered"),
+             "uniform_nll": fresh["uniform_nll"] + 1.0},
         )
         for bad in bad_proofs:
             with self.assertRaises(ValueError, msg=str(bad)[:200]):
@@ -416,6 +526,10 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
              if key != "config"},
             {**self.report,
              "uniform_same_model_mean_log_likelihood": None},
+            {**self.report,
+             "uniform_same_model_mean_log_likelihood": 1.0},
+            {**self.report,
+             "uniform_same_model_mean_log_likelihood": float("nan")},
             tampered(set_fitted("converged", "yes")),
             tampered(set_fitted("gradient_gap_upper_bound_nats",
                                 float("nan"))),
@@ -474,25 +588,44 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
             values = self.direct(bad, bad)
             self.assertIsNone(values["covered_" + mle.FIT])
             self.assertIsNone(values["covered_" + mle.HELD])
+            # Fixed uniform weights need no fit certificate, so the
+            # uniform value survives an uncertified fit; it is the bound
+            # the uncertified fit failed to reach, not a fitted value.
+            self.assertEqual(
+                values["covered_abundance_uniform_mean_pair_nll"],
+                self.uniform_value)
         fold_gap = tampered(set_fold_fit(
             0, "gradient_gap_upper_bound_nats", mle.TOLERANCE * 10))
         values = self.direct(fold_gap, fold_gap)
         self.assertEqual(values["covered_" + mle.FIT], self.fit_value)
         self.assertIsNone(values["covered_" + mle.HELD])
+        self.assertEqual(values["covered_abundance_uniform_mean_pair_nll"],
+                         self.uniform_value)
         fold_unconverged = tampered(set_fold_fit(0, "converged", False))
         fold_unconverged["cross_fitted"]["all_training_fits_converged"] = False
         values = self.direct(fold_unconverged, fold_unconverged)
         self.assertEqual(values["covered_" + mle.FIT], self.fit_value)
         self.assertIsNone(values["covered_" + mle.HELD])
+        self.assertEqual(values["covered_abundance_uniform_mean_pair_nll"],
+                         self.uniform_value)
 
     def test_old_mappings_remain_backward_compatible(self):
+        # Single snapshot-keys definition: the proof family's published
+        # FIT/HELD names plus the snapshot-only uniform key, pinned here so
+        # a drift in either definition fails closed.
         self.assertEqual(tuple(stage.V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS),
-                         (mle.FIT, mle.HELD))
+                         (mle.FIT, mle.HELD,
+                          "abundance_uniform_mean_pair_nll"))
         expected = {stage_name + "_" + key for stage_name in ("covered",)
                     for key in (mle.FIT, mle.HELD)}
         self.assertEqual(
             {key for key in mle.METRICS if key.startswith("covered_")},
             expected)
+        # The uniform key is snapshot-only staging: the proof family does
+        # not publish it as a metric yet, so retained diagnostics and the
+        # catalogue are unchanged by this wiring.
+        self.assertNotIn("covered_abundance_uniform_mean_pair_nll",
+                         mle.METRICS)
         groups = (stage.SNAPSHOT_KEYS, stage.V2_SNAPSHOT_KEYS,
                   stage.V2_CONTINUITY_SNAPSHOT_KEYS,
                   stage.V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS,
@@ -526,7 +659,7 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         descriptions = (SITE / "metric_descriptions.js").read_text()
         categories = (SITE / "metric_categories.js").read_text()
         for prefix in stage.PRODUCTION_STAGES:
-            for key in stage.V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS:
+            for key in (mle.FIT, mle.HELD):
                 metric = policy["metrics"][key]
                 label, unit = names[f"{prefix}_{key}"]
                 self.assertTrue(label)
@@ -539,6 +672,20 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
                     self.assertTrue(metric[field], f"{key}.{field}")
                 self.assertIn(f'"{prefix}_{key}"', descriptions)
                 self.assertIn(f'"{prefix}_{key}"', categories)
+            # The uniform key is described by this policy but is not yet a
+            # catalogue/website metric: pin that staging explicitly so the
+            # catalogue increment cannot land half-wired.
+            uniform = policy["metrics"][
+                "abundance_uniform_mean_pair_nll"]
+            self.assertEqual(uniform["unit"], "nats / pair")
+            self.assertEqual(uniform["direction"], "lower")
+            for field in ("unit", "direction", "denominator", "missing",
+                          "model", "evidence", "limitation"):
+                self.assertTrue(uniform[field], f"uniform.{field}")
+            self.assertNotIn(f"{prefix}_abundance_uniform_mean_pair_nll",
+                             names)
+            self.assertNotIn(f"{prefix}_abundance_uniform_mean_pair_nll",
+                             details)
 
 
 if __name__ == "__main__":

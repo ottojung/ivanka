@@ -32,13 +32,28 @@ paired-read consistency.
      Distinct from fitted in-sample value. **Not a held-out assembly test** (the
      assembly itself may have used the reads).
 
+4. **Same-model uniform-weight score**
+   (`abundance_uniform_mean_pair_nll`, nats/pair, lower; snapshot slot only).
+   - Fixed equal weights over the distinct viable components under the
+     abundance model above; nothing is fitted, so no fit certificate is
+     needed and a completed calculation publishes it even when the fitted
+     value is uncertified. It is the bound the fitted value must not exceed.
+     With no components it is the pure-noise value. The proof family already
+     validates this number as a bound but does not yet publish it as a metric,
+     so it is exposed only through the stage-policy snapshot slot below, not
+     yet through the catalogue or website.
+
 ## Common semantics
 
 - Denominator: all sampled original pairs in the common deterministic bottom-k
   sample (at most `max_pairs`, default 1000). Stages share the same sample.
 - Missing/unavailable: `null` when source missing/unverified, no sampled pairs,
   computation budget exceeded, or (cross-fit) fewer than two pairs / uncertified
-  fold fit. Missing is distinct from zero.
+  fold fit. The uniform-weight value is the one exception: fixed weights need
+  no fit certificate, so it is missing only for absent, refused or no-pair
+  evidence (a derived empty-assembly evaluator value additionally needs the
+  fit certificate or the cross-fitted corroboration). Missing is distinct
+  from zero.
 - No-reads: explicit `no_reads`/`null` value, never zero.
 - Empty/nonviable assembly with reads: pure-noise model (measured), not missing.
 - Direction: lower is better (negative log likelihood / NLL).
@@ -99,18 +114,22 @@ behavior; no PX arm was measured and no qualification rule changed.
 
 ## Abundance-likelihood snapshot extension
 
-The same stage-policy module exposes the abundance-fitted and
-cross-fitted mixture values as a separate additive extension. The frozen
-v1 mapping, every existing v2 mapping and the fixed-prior slot above are
-unchanged and byte-identical by default: the fitted keys live in
-`V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS`
-(`abundance_fitted_mean_pair_nll`, `abundance_cross_fitted_mean_pair_nll`)
-and are only emitted when a caller asks for
-`snapshot_values(..., include_v2_abundance_likelihood=True)` (or calls
-`v2_abundance_likelihood_snapshot_values` directly). The display names are
-the existing `covered_`/`uncovered_` abundance catalogue and website keys
-already published from the abundance proof family; pinning that single
-tuple to `abundance_likelihood.FIT`/`HELD` is asserted by test.
+The same stage-policy module exposes the abundance-fitted, cross-fitted
+and same-model uniform-weight mixture values as a separate additive
+extension. The frozen v1 mapping, every existing v2 mapping and the
+fixed-prior slot above are unchanged and byte-identical by default: the
+fitted keys live in `V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS`
+(`abundance_fitted_mean_pair_nll`, `abundance_cross_fitted_mean_pair_nll`,
+`abundance_uniform_mean_pair_nll`) and are only emitted when a caller asks
+for `snapshot_values(..., include_v2_abundance_likelihood=True)` (or calls
+`v2_abundance_likelihood_snapshot_values` directly). The fitted display
+names are the existing `covered_`/`uncovered_` abundance catalogue and
+website keys already published from the abundance proof family; pinning
+that single tuple to `abundance_likelihood.FIT`/`HELD` plus the
+snapshot-only uniform name is asserted by test. The uniform key is derived
+at this boundary from the already-validated proof/evaluator uniform fields
+(the proof family and its published metric set are unchanged), so it is a
+snapshot-only diagnostic until a separate catalogue increment publishes it.
 
 Evidence is either the abundance evaluator report
 (`benchmarks/read_metrics_abundance_mle.py`) or its publication proof
@@ -123,7 +142,9 @@ simplex-gradient gap certificates at most `1e-6` total nats, a fitted
 value that never exceeds the same-model uniform-weight value, fold
 coverage and total/mean identities for the cross-fit, and status/value
 combinations in which refusals (`no_reads`, `matrix_exceeded`,
-`budget_exceeded`) and uncertified fits carry no numbers. A completion
+`budget_exceeded`) and uncertified fits carry no fitted numbers (the
+uniform-weight value, which needs no fit, is the snapshot exception noted
+below). A completion
 payload must satisfy the proof family's own completion predicate —
 immutable prior, reviewed implementation transition, every carried field
 preserved — and both prior and completion must revalidate as primary
@@ -138,8 +159,13 @@ Present evidence must share the v1 pair denominator, and all stages must
 share one denominator. An absent artifact, a budget/matrix refusal, an
 uncertified fit, or a cross-fit with fewer than two pairs or any
 uncertified training fold maps the affected key to `None`, never zero; a
-measured value of zero stays `0.0`. Both units are nats per pair and the
-direction is lower (better). `describe_v2_abundance_likelihood_policy`
+measured value of zero stays `0.0`. The uniform-weight key follows the
+completed calculation rather than the fit: an uncertified fit still
+publishes it (fixed weights need no certificate), while absences,
+refusals and no-pair evidence keep it `None`. A completion payload must
+also preserve the uniform value exactly, as it must the fitted value. All
+units are nats per pair and the direction is lower (better).
+`describe_v2_abundance_likelihood_policy`
 records the schema, policy, model, missingness and limitations. Cross-fitting
 holds out mixture weights, not the assembly (which may have used every
 read), and the seeded fixed-prior upper bound belongs to a different
@@ -150,12 +176,16 @@ values. This is a diagnostic extension, not a gate or composite, and
 No benchmark arm was executed or rerun for this wiring either: validation
 is the deterministic synthetic fixture suite in
 `benchmarks/test_read_metrics_stage_v2_abundance_likelihood_wiring.py`
-(present abundance values, report/proof/completion equivalence, absent
-evidence, empty assembly, no reads, one pair, budget/matrix refusals,
-uncertified fits, measured zero, substitution, foreign reads,
-duplicate/reverse-complement collapse, an extraneous contig fitted to
-zero weight, denominator and shape refusals, malformed proofs and
-reports, catalogue/website agreement and backward-compatible mappings).
+(present abundance values including the uniform-weight value,
+report/proof/completion equivalence, absent evidence, empty assembly,
+no reads, one pair, budget/matrix refusals, uncertified fits with the
+uniform value still published, measured zero, substitution, foreign
+reads, duplicate/reverse-complement collapse, an extraneous contig
+fitted to zero weight while its uniform value stays strictly worse,
+denominator and shape refusals, malformed proofs and reports including
+uniform tampering, catalogue/website agreement for the fitted pair and
+explicit snapshot-only staging for the uniform key, and
+backward-compatible mappings).
 These fixtures do not establish cohort behavior; no qualification rule
 changed.
 

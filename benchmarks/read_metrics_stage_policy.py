@@ -70,10 +70,18 @@ V2_LIKELIHOOD_SNAPSHOT_KEYS = ("exact_mean_pair_nll",)
 # (assembler_bench.abundance_likelihood.FIT/HELD); they are repeated
 # literally here because importing that publication module at module scope
 # would close an import cycle through read_metrics_publication, exactly as
-# for the fixed-prior slot above. Missing stays distinct from zero.
+# for the fixed-prior slot above. The third key is the same-model
+# uniform-weight value the proof family already validates as a bound (the
+# proof field ``uniform_nll``; the evaluator field
+# ``uniform_same_model_mean_log_likelihood``): fixed equal weights need no
+# fit, so it is published for every completed calculation and stays a
+# snapshot-only diagnostic until the proof family publishes it as a metric.
+# Missing stays distinct from zero.
+_V2_ABUNDANCE_UNIFORM_KEY = "abundance_uniform_mean_pair_nll"
 V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS = (
     "abundance_fitted_mean_pair_nll",
     "abundance_cross_fitted_mean_pair_nll",
+    _V2_ABUNDANCE_UNIFORM_KEY,
 )
 
 
@@ -924,11 +932,13 @@ def describe_v2_abundance_likelihood_policy():
     """Human-readable v2 abundance-likelihood extension; a diagnostic, never a gate.
 
     Describes the abundance-fitted and cross-fitted pair marginals already
-    published by the ``exact-component-abundance-mle-v1`` proof family. It is
-    additive to the frozen v1 policy, the v2 support extensions and the
-    fixed-prior likelihood above; none is combined into a composite and none
-    is a qualification input, and the fitted and fixed-prior families are
-    different mixtures, so their values are never compared directly here.
+    published by the ``exact-component-abundance-mle-v1`` proof family, plus
+    the same-model uniform-weight value that family already validates as the
+    fitted value's bound. It is additive to the frozen v1 policy, the v2
+    support extensions and the fixed-prior likelihood above; none is combined
+    into a composite and none is a qualification input, and the fitted and
+    fixed-prior families are different mixtures, so their values are never
+    compared directly here.
     """
     from benchmarks.assembler_bench import abundance_likelihood as evidence
     shared = {
@@ -956,12 +966,16 @@ def describe_v2_abundance_likelihood_policy():
             "completion payload) under the record slot "
             "v2_abundance_likelihood; provenance fields owned by the proof "
             "family are ignored and the scientific payload is revalidated "
-            "here"
+            "here. The uniform-weight key is derived at this boundary from "
+            "the already-validated proof/evaluator uniform fields; the proof "
+            "family and its published metric set are unchanged, so the key "
+            "is snapshot-only until a separate catalogue increment"
         ),
         "limitation": (
             "ordinary floating-point arithmetic, not exact real arithmetic; "
-            "a value is published only when the simplex-gradient gap "
-            "certifies the fit to 1e-6 total nats, so the fitted value is "
+            "a fitted value is published only when the simplex-gradient gap "
+            "certifies the fit to 1e-6 total nats (the fixed uniform-weight "
+            "value needs no such certificate), so the fitted value is "
             "the achieved objective within that bound, not the exact "
             "optimum; the fitted value is in-sample and optimistic by "
             "construction, and cross-fitting holds out mixture weights, "
@@ -993,6 +1007,21 @@ def describe_v2_abundance_likelihood_policy():
                     "there are fewer than two sampled pairs, or any "
                     "training-fold fit is not certified to tolerance; "
                     "missing is distinct from zero and from the fitted value"
+                ),
+                **shared,
+            },
+            _V2_ABUNDANCE_UNIFORM_KEY: {
+                "missing": (
+                    "unavailable only when the source is missing or "
+                    "unverified, there are no sampled pairs, or a "
+                    "computation budget is exceeded; a completed "
+                    "calculation publishes it even when the fit is "
+                    "uncertified, because fixed uniform weights need no "
+                    "fit certificate; missing is distinct from zero. With "
+                    "no components it is the pure-noise value, matching "
+                    "the proof family's uniform field; in an evaluator "
+                    "report that derived value additionally needs the fit "
+                    "certificate or the cross-fitted corroboration"
                 ),
                 **shared,
             },
@@ -1040,7 +1069,7 @@ def _v2_abundance_primary(proof, evidence):
     status/value combinations are revalidated.
     """
     fit_key, held_key = evidence.FIT, evidence.HELD
-    values = {fit_key: None, held_key: None}
+    values = {fit_key: None, held_key: None, _V2_ABUNDANCE_UNIFORM_KEY: None}
     if not isinstance(proof, dict) or set(proof) != evidence.PROOF_KEYS:
         raise ValueError("invalid v2 abundance likelihood proof shape")
     if proof.get("policy") != evidence.POLICY:
@@ -1090,6 +1119,11 @@ def _v2_abundance_primary(proof, evidence):
             or charged > evidence.CELL_BUDGET
             or not _v2_abundance_nonnegative(uniform)):
         raise ValueError("invalid v2 abundance likelihood completed calculation")
+    # The uniform-weight value needs no fit certificate: it is already
+    # validated nonnegative above for every completed calculation, so it is
+    # published even when the fit itself is uncertified. Refusals returned
+    # earlier keep it None, exactly as their uniform field must be None.
+    values[_V2_ABUNDANCE_UNIFORM_KEY] = uniform
     if status == "uncertified":
         if not (fit is None and held is None
                 and (gap is None or gap > evidence.TOLERANCE)
@@ -1154,10 +1188,14 @@ def _v2_abundance_proof(proof, evidence):
         if not (prior_values[fit_key] is not None
                 and prior_values[held_key] is None
                 and values[fit_key] == prior_values[fit_key]
+                and values[_V2_ABUNDANCE_UNIFORM_KEY]
+                == prior_values[_V2_ABUNDANCE_UNIFORM_KEY]
                 and values[held_key] is not None):
             raise ValueError("v2 abundance cross-fit completion changed a measured value")
     elif not (prior_values[fit_key] is None and prior_values[held_key] is None
-              and values[fit_key] is not None):
+              and values[fit_key] is not None
+              and values[_V2_ABUNDANCE_UNIFORM_KEY]
+              == prior_values[_V2_ABUNDANCE_UNIFORM_KEY]):
         raise ValueError("v2 abundance fit completion did not recover an unavailable value")
     return status, n, values
 
@@ -1237,11 +1275,13 @@ def _v2_abundance_evaluator(report, evidence, model):
 
     Mirrors the fixed-prior evaluator validator: canonical configuration,
     a refusal to claim qualification or a fitted noise fraction, explicit
-    converged/gap certificates, and a value only for a fit certified to
-    the production tolerance whose NLL never exceeds the same-model
-    uniform-weight value. The evaluator raises on budget refusal upstream,
-    so a returned report is always a completed calculation; with no pairs
-    every value is missing rather than zero.
+    converged/gap certificates, and a fitted value only for a fit certified
+    to the production tolerance whose NLL never exceeds the same-model
+    uniform-weight value. The uniform-weight value itself needs no fit
+    certificate and is published for every completed calculation. The
+    evaluator raises on budget refusal upstream, so a returned report is
+    always a completed calculation; with no pairs every value is missing
+    rather than zero.
     """
     if report.get("schema") != model.SCHEMA:
         raise ValueError("invalid v2 abundance likelihood evaluator schema")
@@ -1283,7 +1323,7 @@ def _v2_abundance_evaluator(report, evidence, model):
     if gap is not None and not _v2_abundance_nonnegative(gap):
         raise ValueError("invalid v2 abundance likelihood evaluator gap")
     fit_key, held_key = evidence.FIT, evidence.HELD
-    values = {fit_key: None, held_key: None}
+    values = {fit_key: None, held_key: None, _V2_ABUNDANCE_UNIFORM_KEY: None}
     if n == 0:
         if (fitted.get("status") not in ("no_reads", "no_components")
                 or charged != 0
@@ -1298,19 +1338,38 @@ def _v2_abundance_evaluator(report, evidence, model):
     if uniform_mean is None:
         if components != 0:
             raise ValueError("v2 abundance likelihood lacks a same-model uniform value")
-    elif fit_nll > _v2_abundance_nll(uniform_mean) + 1e-8:
-        raise ValueError("v2 abundance likelihood exceeds the same-model uniform value")
+        # With no components the evaluator leaves the uniform field empty,
+        # but the only weight vector is the empty one and the model is pure
+        # noise, exactly as the proof family's finish() records it: the
+        # uniform candidate is the fitted pure-noise mean. Unlike the
+        # components>0 uniform field it is not an independent computation,
+        # so below it is published only when certified or corroborated by
+        # the cross-fitted pure-noise value.
+        values[_V2_ABUNDANCE_UNIFORM_KEY] = fit_nll
+    elif components == 0:
+        raise ValueError("invalid v2 abundance likelihood evaluator missingness")
+    else:
+        uniform_nll = _v2_abundance_nll(uniform_mean)
+        if fit_nll > uniform_nll + 1e-8:
+            raise ValueError("v2 abundance likelihood exceeds the same-model uniform value")
+        values[_V2_ABUNDANCE_UNIFORM_KEY] = uniform_nll
     held_nll = _v2_abundance_held_out(report, n, evidence)
     certified = converged and gap is not None and gap <= evidence.TOLERANCE
-    if not certified:
-        return "uncertified", n, values
-    if (components == 0 and held_nll is not None
+    if components == 0 and held_nll is not None \
             and not math.isclose(fit_nll, held_nll,
-                                 rel_tol=1e-9, abs_tol=1e-6)):
+                                 rel_tol=1e-9, abs_tol=1e-6):
         # With no components there is no independent same-model uniform
         # value, so the cross-fitted value is the only independent check
         # that the fitted value is the pure-noise mean it claims to be.
+        # This precedes the uncertified return: an uncertified empty fit
+        # may borrow the cross-fitted corroboration, never bypass it.
         raise ValueError("empty-assembly fitted and cross-fitted values differ")
+    if not certified:
+        if components == 0 and held_nll is None:
+            # No certificate and no corroborating held-out value: the
+            # derived uniform candidate is not trusted on its own.
+            values[_V2_ABUNDANCE_UNIFORM_KEY] = None
+        return "uncertified", n, values
     values[fit_key] = fit_nll
     values[held_key] = held_nll
     return "measured", n, values
@@ -1380,9 +1439,11 @@ def v2_abundance_likelihood_snapshot_values(stages):
     payload) or None when that stage's artifact is absent. Returns
     ``{stage_<key>: value-or-None}`` for every key in
     ``V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS``. None means missing, refused
-    or uncertified evidence and stays distinct from a measured zero. This
-    mapping is additive to, never a replacement for, the frozen v1 snapshot
-    keys, the v2 support keys and the fixed-prior likelihood key.
+    or uncertified evidence and stays distinct from a measured zero; the
+    uniform-weight key is the one exception to uncertified missingness,
+    because fixed weights need no fit certificate. This mapping is additive
+    to, never a replacement for, the frozen v1 snapshot keys, the v2 support
+    keys and the fixed-prior likelihood key.
     """
     return _v2_abundance_likelihood_stage_values(stages)[0]
 
@@ -1474,9 +1535,10 @@ def snapshot_values(
     report, publication proof or completion payload) and the
     V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS appear as ``{stage}_{key}``. An
     absent artifact defaults to None, never zero; a measured value of zero
-    stays zero, while a refusal, an uncertified fit or a missing cross-fit
-    is None. All flags default to False so every existing mapping stays
-    byte-identical unless explicitly requested. Present abundance evidence
+    stays zero, while a refusal or a missing cross-fit is None and an
+    uncertified fit keeps only its uniform-weight value. All flags default
+    to False so every existing mapping stays byte-identical unless
+    explicitly requested. Present abundance evidence
     must share the v1 pair denominator and one denominator across stages.
     """
     if not isinstance(stages, dict) or not stages:

@@ -49,4 +49,4 @@ jobs:
       - name: Canonical Python regression suite (fast, no private data)
         env:
           PYTHONPATH: benchmarks
-        run: python -m unittest discover -s benchmarks -p 'test_*.py'
+        run: python -m benchmarks.run_canonical_suite

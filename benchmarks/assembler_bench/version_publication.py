@@ -532,6 +532,32 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
             require(len(rows) == 1 and rows[0]["case_id"] == case_id,
                     "batch ledger differs from singleton case")
             row = rows[0]
+            reason = p1rb.prelaunch_refusal_reason(row)
+            if reason is not None:
+                from benchmarks.expanded.p1_full464_controller import input_fingerprint
+                folder = batch / case_id
+                hashes = pairs[alias]
+                require(not folder.is_symlink() and folder.is_dir()
+                        and (folder / "case.json").is_file()
+                        and not (folder / "case.json").is_symlink(),
+                        "physical refusal case differs")
+                case_row = json.loads((folder / "case.json").read_bytes())
+                require(case_row == row
+                        and row.get("candidate_source_commit") == source
+                        and row.get("candidate_image") == image
+                        and (row.get("result") or {}).get("sha256") == image
+                        and row.get("case_hashes") == hashes
+                        and row.get("input_sha256") == fingerprint_of[alias]
+                        and row.get("input_sha256") == input_fingerprint(hashes),
+                        "physical candidate input differs")
+                source_hashes = (row.get("result") or {}).get("source_hashes") or {}
+                require(source_hashes.get("image_id") == image
+                        and all(source_hashes.get(k) == v for k, v in hashes.items()),
+                        "physical refusal source binding differs")
+                p1rb.verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason)
+                # A refusal is not a measurement and must not block unrelated
+                # sealed arms in the same campaign.
+                continue
             verified = list(physical.batch_rows(batch, image, source))
             require(len(verified) == 1 and verified[0][0] == alias
                     and verified[0][2] == row["result"],

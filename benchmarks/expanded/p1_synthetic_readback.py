@@ -89,39 +89,46 @@ def verify_identity(root, row, source, image, data, hashes):
     return folder, case_dir, manifest, result, source_hashes
 
 
-def prelaunch_refusal(root, row, source, image, data, hashes):
-    """Recognize only the runner's terminal pre-spawn admission refusals.
+PRELAUNCH_REFUSAL_REASONS = frozenset({
+    "watchdog_failed", "stop_owner_unauthorized", "lock_unavailable",
+    "global_stop", "parallel_capacity_unavailable",
+    "parallel_peer_identity_lost", "parallel_unknown_active_lease",
+    "parallel_duplicate_lease", "watchdog_unavailable", "watchdog_unbound",
+    "parallel_spawn_authority_unavailable",
+})
 
-    No command, CID, lease, timing, or process evidence is permitted. This
-    is not a measured assembler failure or a substitute for teardown proof.
-    Any ambiguous/started attempt must pass the normal terminal verifier.
+
+def prelaunch_refusal_reason(row):
+    """Return a recognized pre-spawn refusal reason, or None.
+
+    watchdog_failed is only a refusal when there is no exact CID teardown
+    proof showing a real container was started.
     """
     result = row.get("result") or {}
     guard = row.get("guard") or {}
     reason = result.get("error")
-    if (guard.get("status") != "fail_closed"
-            or reason not in ("watchdog_failed", "stop_owner_unauthorized",
-                              "lock_unavailable", "global_stop",
-                              "parallel_capacity_unavailable",
-                              "parallel_peer_identity_lost",
-                              "parallel_unknown_active_lease",
-                              "parallel_duplicate_lease",
-                              "watchdog_unavailable", "watchdog_unbound")):
+    if guard.get("status") != "fail_closed" or reason not in PRELAUNCH_REFUSAL_REASONS:
         return None
-    # A watchdog can withdraw after a real container was started. Such a
-    # result is a failed terminal execution, not an admission refusal.
-    # Require the same exact CID teardown proof in both records before
-    # routing to the ordinary terminal verifier. Partial evidence remains
-    # ambiguous and cannot authorize another attempt.
     started = result.get("guard_result") or {}
     if (reason == "watchdog_failed" and result.get("argv")
             and guard.get("teardown") and started.get("teardown") == guard["teardown"]
             and started.get("cid") == guard["teardown"].get("cid")):
         terminal_cid(row)
         return None
-    folder, _, _, result, source_hashes = verify_identity(
-        root, row, source, image, data, hashes)
+    return reason
+
+
+def verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason):
+    """Require exact no-spawn evidence for an already-identified refusal.
+
+    A refusal is not a measurement: no command, CID, lease, timing, score,
+    or process evidence is permitted, and the case dir contains only the
+    receipt and bad_cycles.csv bound by source hashes.
+    """
+    result = row.get("result") or {}
+    guard = row.get("guard") or {}
     if (result.get("status") != "failed"
+            or result.get("error") != reason
             or result.get("guard_error") != reason
             or result.get("argv") != [] or result.get("score") is not None
             or result.get("per_truth") != {}
@@ -136,7 +143,22 @@ def prelaunch_refusal(root, row, source, image, data, hashes):
             or set(source_hashes) != set(hashes) | {"image_id", "bad_cycles.csv"}
             or set(p.name for p in folder.iterdir()) != {"case.json", "bad_cycles.csv"}
             or sha256(folder / "bad_cycles.csv") != source_hashes["bad_cycles.csv"]):
-        raise ValueError(f"{row['case_id']}: ambiguous admission refusal")
+        raise ValueError(f"{row.get('case_id')}: ambiguous admission refusal")
+
+
+def prelaunch_refusal(root, row, source, image, data, hashes):
+    """Recognize only the runner's terminal pre-spawn admission refusals.
+
+    No command, CID, lease, timing, or process evidence is permitted. This
+    is not a measured assembler failure or a substitute for teardown proof.
+    Any ambiguous/started attempt must pass the normal terminal verifier.
+    """
+    reason = prelaunch_refusal_reason(row)
+    if reason is None:
+        return None
+    folder, _, _, result, source_hashes = verify_identity(
+        root, row, source, image, data, hashes)
+    verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason)
     return {"case": row["case_id"], "reason": reason + "_prelaunch",
             "case_sha256": sha256(folder / "case.json"),
             "batch": str(Path(root).resolve())}

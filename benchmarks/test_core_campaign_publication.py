@@ -349,6 +349,144 @@ class CoreCampaignTests(unittest.TestCase):
             self.assertEqual(versions[0]["cases"][0]["canonical_alias"],
                              v.canonical()["clonal-s000"][0])
 
+    def test_physical_prelaunch_refusal_skipped_and_does_not_block(self):
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            cases = ["physical-canary-R008", "physical-canary-R001"]
+            root = write_campaign(Path(tmp) / "campaign", cases)
+            hashes8 = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            hashes1 = {"reads/R1.fastq.gz": "3" * 64, "reads/R2.fastq.gz": "4" * 64}
+            # Observed R008 structure: only case.json and bad_cycles.csv in case dir;
+            # batch has prepared_manifest.json/results.jsonl/summary.json. No argv/CID/lease/teardown.
+            bad_batch = root / "physical-canary-R008" / "result"
+            case_dir = bad_batch / "physical-canary-R008"
+            case_dir.mkdir(parents=True)
+            (bad_batch / "summary.json").write_text("{}")
+            (bad_batch / "prepared_manifest.json").write_text("{}")
+            (case_dir / "bad_cycles.csv").write_text("fixture\n")
+            bad_cycles = controller.sha256(case_dir / "bad_cycles.csv")
+            refusal_row = {
+                "case_id": "physical-canary-R008",
+                "candidate_source_commit": SOURCE,
+                "candidate_image": IMAGE,
+                "case_hashes": hashes8,
+                "input_sha256": controller.input_fingerprint(hashes8),
+                "guard": {
+                    "deadline_utc": None,
+                    "heartbeat": "guard_owned_real_emitter",
+                    "kernel_enforcement": None,
+                    "lease": None,
+                    "peak_rss": None,
+                    "rss_sample_scope": None,
+                    "status": "fail_closed",
+                    "stop_retired_by": None,
+                    "teardown": None,
+                },
+                "result": {
+                    "argv": [],
+                    "container_name": "ivanka-p1-pilot-acd2904c51a7c04661",
+                    "diagnostics": {"physical_canary": True},
+                    "error": "parallel_spawn_authority_unavailable",
+                    "exit_code": None,
+                    "guard_error": "parallel_spawn_authority_unavailable",
+                    "guard_result": None,
+                    "guard_teardown_error": None,
+                    "per_truth": {},
+                    "role": "physical_canary",
+                    "score": None,
+                    "score_origin": None,
+                    "sha256": IMAGE,
+                    "source_hashes": {**hashes8, "image_id": IMAGE,
+                                      "bad_cycles.csv": bad_cycles},
+                    "status": "failed",
+                    "timing_origin": "micall_in_container_monotonic_v1",
+                    "truth_used_at_assembly_time": False,
+                },
+                "role": "physical_canary",
+                "schema": "ivanka.p1.bounded-pilot-case.v2",
+                "status": "ATTEMPTED_NOT_QUALIFIED",
+            }
+            (case_dir / "case.json").write_text(json.dumps(refusal_row))
+            (bad_batch / "results.jsonl").write_text(json.dumps(refusal_row) + "\n")
+
+            good_batch = root / "physical-canary-R001" / "result"
+            good_batch.mkdir(parents=True)
+            (good_batch / "summary.json").write_text("{}")
+            fingerprint1 = "c" * 64
+            arm = {"status": "success", "score": 2.5}
+            good_row = {"case_id": "physical-canary-R001", "case_hashes": hashes1,
+                        "result": arm}
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R008": {"input_sha256": controller.input_fingerprint(hashes8)},
+                                             "R001": {"input_sha256": fingerprint1}},
+                                            {"R008": hashes8, "R001": hashes1}, None)), \
+                    patch.object(physical, "read_rows",
+                                 side_effect=[[refusal_row], [good_row]]), \
+                    patch.object(physical, "batch_rows",
+                                 return_value=iter([("R001", fingerprint1, arm)])) as batch_rows, \
+                    patch.object(p0rb, "verify_seal", return_value="e" * 64):
+                versions = v.core_campaign_versions(req, doc)
+            batch_rows.assert_called_once()
+            self.assertEqual(len(versions[0]["cases"]), 1)
+            self.assertEqual(versions[0]["cases"][0]["canonical_alias"], "R001")
+            self.assertEqual(versions[0]["cases"][0]["covered_score"], 2.5)
+
+    def test_physical_prelaunch_refusal_rejects_spawn_evidence(self):
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R008"])
+            hashes = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            batch = root / "physical-canary-R008" / "result"
+            case_dir = batch / "physical-canary-R008"
+            case_dir.mkdir(parents=True)
+            (batch / "summary.json").write_text("{}")
+            (case_dir / "bad_cycles.csv").write_text("fixture\n")
+            bad_cycles = controller.sha256(case_dir / "bad_cycles.csv")
+            row = {
+                "case_id": "physical-canary-R008",
+                "candidate_source_commit": SOURCE,
+                "candidate_image": IMAGE,
+                "case_hashes": hashes,
+                "input_sha256": controller.input_fingerprint(hashes),
+                "result": {
+                    "sha256": IMAGE, "truth_used_at_assembly_time": False,
+                    "source_hashes": {**hashes, "image_id": IMAGE, "bad_cycles.csv": bad_cycles},
+                    "status": "failed", "error": "parallel_spawn_authority_unavailable",
+                    "guard_error": "parallel_spawn_authority_unavailable",
+                    "argv": ["podman", "run"], "score": None, "per_truth": {},
+                    "exit_code": None, "returncode": None, "guard_result": None,
+                    "guard_teardown_error": None, "container_dead": None,
+                    "teardown": None, "peak_sampled_rss_bytes": None,
+                    "kernel_accounting": None, "final_dominant": None,
+                },
+                "guard": {"status": "fail_closed", "heartbeat": "guard_owned_real_emitter",
+                          "lease": None, "deadline_utc": None, "teardown": None,
+                          "peak_rss": None, "rss_sample_scope": None,
+                          "kernel_enforcement": None, "stop_retired_by": None},
+            }
+            (case_dir / "case.json").write_text(json.dumps(row))
+            (batch / "results.jsonl").write_text(json.dumps(row) + "\n")
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R008": {"input_sha256": controller.input_fingerprint(hashes)}},
+                                            {"R008": hashes}, None)), \
+                    patch.object(physical, "read_rows", return_value=[row]):
+                with self.assertRaises(ValueError):
+                    v.core_campaign_versions(req, doc)
+
     def test_collect_wires_through_existing_publication(self):
         with tempfile.TemporaryDirectory() as tmp:
             pinned_data(self, tmp)

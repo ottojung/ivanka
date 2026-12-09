@@ -12,8 +12,9 @@ pub(crate) struct Candidate {
 
 /// A pair qualifies only when one mate has a unique exact locus in the
 /// contig and the other mate overlaps the contig end exactly. Under anchor
-/// dedup only the first witness per distinct mate locus is kept, so PCR
-/// copies of one molecule contribute one candidate, not many.
+/// dedup only the first qualifying witness per distinct mate locus is
+/// kept, so PCR copies of one molecule contribute one candidate, not
+/// many, and a non-qualifying record cannot consume a locus.
 pub(crate) fn candidates(
     seq: &[u8],
     pairs: &[(Vec<u8>, Vec<u8>)],
@@ -26,17 +27,18 @@ pub(crate) fn candidates(
             let Some(anchor) = unique_locus(seq, mate, params) else {
                 continue;
             };
-            if params.dedup == super::seq::Dedup::Anchor && !anchors.insert(anchor) {
+            let Some(suffix) = extending_suffix(seq, other, params.min_overlap) else {
                 continue;
-            }
-            if let Some(suffix) = extending_suffix(seq, other, params.min_overlap) {
-                out.push(Candidate {
-                    pair,
-                    anchor,
-                    suffix,
-                });
+            };
+            if params.dedup == super::seq::Dedup::Anchor && !anchors.insert(anchor) {
                 break;
             }
+            out.push(Candidate {
+                pair,
+                anchor,
+                suffix,
+            });
+            break;
         }
     }
     out
@@ -44,9 +46,8 @@ pub(crate) fn candidates(
 
 /// The longest exact suffix/prefix overlap leaving an extending suffix.
 fn extending_suffix(seq: &[u8], read: &[u8], min_overlap: usize) -> Option<Vec<u8>> {
-    let reverse = rc(read);
     let mut best: Option<(usize, Vec<u8>)> = None;
-    for oriented in [read.to_vec(), reverse] {
+    for oriented in [read.to_vec(), rc(read)] {
         let mut o = seq.len().min(oriented.len());
         while o >= min_overlap && seq[seq.len() - o..] != oriented[..o] {
             o -= 1;

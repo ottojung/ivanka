@@ -24,7 +24,7 @@ QUAL = "I"
 class StageV2LikelihoodWiringTests(unittest.TestCase):
     def setUp(self):
         self.genome, self.cfg, self.pairs, self.v1 = fixtures.oracle_case(20261209)
-        self.exact = exact.evaluate([self.genome], self.pairs, self.cfg)
+        self.exact = fixtures.exact_report(20261209)
         self.assertEqual(self.exact["exact_status"], "measured")
         self.assertIsNotNone(self.exact["exact_mean_pair_nll"])
 

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from benchmarks import read_metrics_abundance_mle as model
 from benchmarks import read_metrics_stage_policy as stage
+from benchmarks import read_metrics_wiring_fixtures as fixtures
 from benchmarks.assembler_bench import abundance_likelihood as mle
 from benchmarks.assembler_bench import exact_likelihood as exact_mod
 from benchmarks.assembler_bench import metric_catalog_abundance as catalog
@@ -43,22 +44,8 @@ def make_base(count):
 
 class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
     def setUp(self):
-        rng = random.Random(20261209)
-        self.genome = "".join(rng.choice("ACGT") for _ in range(80))
-        self.cfg = Config(k=7, min_q=15, min_pairs=1, insert_min=16,
-                          insert_max=16, max_pairs=200)
-        self.pairs = [
-            ((self.genome[i:i + 10], "I" * 10),
-             (rc(self.genome[i + 6:i + 16]), "I" * 10))
-            for i in range(len(self.genome) - 15)
-        ]
-        self.kw = dict(cell_budget=mle.CELL_BUDGET,
-                       max_matrix_entries=mle.MATRIX_LIMIT, folds=mle.FOLDS,
-                       max_iterations=mle.MAX_ITERATIONS,
-                       tolerance=mle.TOLERANCE)
-        self.v1 = evaluate([self.genome], self.pairs, self.cfg)
-        self.report = model.evaluate([self.genome], self.pairs, self.cfg,
-                                     **self.kw)
+        (self.genome, self.cfg, self.pairs, self.v1, self.report,
+         self.kw) = fixtures.abundance_case(20261209)
         self.base = make_base(len(self.pairs))
         self.fit_value = -self.report["fitted"]["mean_log_likelihood"]
         self.held_value = -self.report["cross_fitted"][

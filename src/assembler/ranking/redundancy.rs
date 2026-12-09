@@ -1,17 +1,21 @@
 use super::{canonical_kmer, rolling_canonical_kmers, supported_snv_alternative, HashSet};
-pub(super) fn overlap(
-    seq: &[u8],
-    represented: &HashSet<u64>,
-    retained: &[Vec<u8>],
-) -> (usize, usize, bool) {
+
+pub(super) fn overlap(seq: &[u8], retained: &[Vec<u8>]) -> (usize, usize, bool) {
+    let sets = retained
+        .iter()
+        .map(|c| rolling_canonical_kmers(c).collect::<HashSet<_>>())
+        .collect::<Vec<_>>();
     let mut valid = 0usize;
-    let mut shared = 0usize;
-    for k in rolling_canonical_kmers(&seq) {
+    let mut per = vec![0usize; sets.len()];
+    for k in rolling_canonical_kmers(seq) {
         valid += 1;
-        if represented.contains(&k) {
-            shared += 1;
+        for (i, set) in sets.iter().enumerate() {
+            per[i] += usize::from(set.contains(&k));
         }
     }
+    // Redundancy means near-identical to ONE retained contig. Several partial
+    // contigs together are not equivalent to one assembled haplotype.
+    let shared = per.into_iter().max().unwrap_or(0);
     // A short sequence nearly contained in a longer supported contig adds
     // little assembly coverage but can divert reads during MiCall remapping.
     // Use a less strict overlap threshold only for these short fragments;
@@ -37,11 +41,4 @@ pub(super) fn is_supported_alternative(
         sampled,
         canonical_kmer,
     )
-}
-
-// Canonical windows are an orientation-independent redundancy summary.
-pub(super) fn represent(seq: &[u8], represented: &mut HashSet<u64>) {
-    for k in rolling_canonical_kmers(seq) {
-        represented.insert(k);
-    }
 }

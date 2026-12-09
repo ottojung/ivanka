@@ -290,14 +290,36 @@ class StageV2WiringTests(unittest.TestCase):
         )
         sampled = {**self.v2,
                    "sampling": {"method": "bottom-k",
-                                "original_pair_count": 45}}
+                                "original_pair_count": 65}}
         stage.v2_snapshot_values({"covered": sampled, "uncovered": sampled})
+        # A bottom-k record whose original count cannot reproduce the pair
+        # denominator under the report's own max_pairs is tampered
+        # provenance, however plausible the number looks: below the sample
+        # it disagrees directly, and above the cap it implies a full sample
+        # that the counts do not show.
+        from dataclasses import replace
+        capped_cfg = replace(self.cfg, max_pairs=10)
+        capped = kmer.evaluate([self.genome], self.pairs[:10], capped_cfg)
+        capped_sampled = {**capped,
+                          "sampling": {"method": "bottom-k",
+                                       "original_pair_count": 45}}
+        stage.v2_snapshot_values({"covered": capped_sampled,
+                                  "uncovered": capped_sampled})
         for bad in (
             {**self.v2, "sampling": {"method": "prefix",
                                      "original_pair_count": 45}},
+            {**self.v2, "sampling": {"method": "bottom-k",
+                                     "original_pair_count": 45}},
+            {**self.v2, "sampling": {"method": "bottom-k",
+                                     "original_pair_count": 1000}},
             {**self.v2, "sampling": "nonsense"},
             {**self.v2, "qualification_claim": True},
             {**self.v2, "policy": "other-policy"},
+            # Mistyped configuration values that merely compare equal to
+            # the canonical integers are not the canonical configuration:
+            # the sibling v2 validators reject them, and so does this slot.
+            {**self.v2, "config": {**self.v2["config"], "min_pairs": True}},
+            {**self.v2, "config": {**self.v2["config"], "k": 7.0}},
         ):
             with self.assertRaises(ValueError):
                 stage.v2_snapshot_values({"covered": bad, "uncovered": bad})

@@ -181,7 +181,15 @@ Evidence is a v2 report or stage proof carrying `status`, `counts` and
 `values` under a record's optional `v2` key. It is re-validated by the v2
 evaluator, so count identities, the explicit reliability threshold from the
 report's own `config`, and the fraction formula cannot drift from the
-evidence. Proof-family provenance fields (schema name, binding digest,
+evidence. At this snapshot boundary a present sampling record must also
+reproduce the pair denominator under the report's own `max_pairs`
+(`pairs == min(max_pairs, original_pair_count)`, as the continuity and
+paired-consistency validators already require of their evaluators), and
+configuration values must have the canonical types, not merely compare
+equal to them. The evaluator file itself is unchanged: it is pinned by the
+proof family's implementation digest, so retained proofs keep validating
+byte-for-byte, and this stricter binding applies only to evidence entering
+the snapshot surface. Proof-family provenance fields (schema name, binding digest,
 implementation pins) are ignored here exactly as the v1 snapshot ignores
 collector provenance; the owning proof family validates them. A present
 report must share the v1 pair denominator, and all stages must share one

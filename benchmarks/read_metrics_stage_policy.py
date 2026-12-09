@@ -361,6 +361,20 @@ def _v2_report(evidence):
     if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
         raise ValueError("v2 k-mer support proof denominator differs")
     kmer_support.validate(report)
+    # Mirror the sampling and configuration canonicality that the continuity
+    # and paired-consistency validators enforce inside their evaluators.
+    # The k-mer evaluator file is pinned by the v2 proof family's SCIENCE
+    # digest, so retained proofs must keep validating byte-for-byte; the
+    # snapshot boundary is where a sampling record that disagrees with the
+    # pair denominator, or a mistyped configuration value that merely
+    # compares equal to the canonical one, fails closed instead.
+    if any(type(report["config"][name]) is not type(value)
+           for name, value in asdict(Config()).items()):
+        raise ValueError("v2 k-mer support configuration is not canonical")
+    if "sampling" in report:
+        original = report["sampling"]["original_pair_count"]
+        if counts["pairs"] != min(report["config"]["max_pairs"], original):
+            raise ValueError("v2 k-mer support sampling record differs from sample")
     return report
 
 

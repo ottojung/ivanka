@@ -1,6 +1,9 @@
 """Candidate backfill reuses scientific validators and retains the image binding."""
 import copy
 import unittest
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks import read_metrics_continuity, read_metrics_kmer_support
@@ -55,6 +58,81 @@ class CandidateDiagnostics(unittest.TestCase):
             bad["kmer"]["values"]["molecule_kmer_precision"] = 0
             with self.assertRaises(ValueError):
                 c.records(version, bad, "source", **kw)
+
+    def test_physical_binder_uses_original_reads_and_exact_signed_receipt(self):
+        with TemporaryDirectory() as temp:
+            batch = Path(temp)
+            name = "physical-canary-R042"
+            folder = batch / name
+            folder.mkdir()
+            (batch / "prepared_manifest.json").write_text(json.dumps(
+                {"explicit_case_list": [name]}))
+            reads = [batch / "R1.fastq.gz", batch / "R2.fastq.gz"]
+            for path, content in zip(reads, (b"read1", b"read2"), strict=True):
+                path.write_bytes(content)
+            pins = {"reads/R1.fastq.gz": c.ctl.sha256(reads[0]),
+                    "reads/R2.fastq.gz": c.ctl.sha256(reads[1])}
+            raw = b"uncovered stage"
+            (folder / "conseq_all.csv").write_bytes(raw)
+            pin = c.vp.digest(raw)
+            arm = {"status": "success", "uncovered_alignment": {
+                "uncovered": {"output_sha256": pin}}}
+            fingerprint = c.ctl.input_fingerprint(pins)
+            row = {"case_id": name, "case_hashes": pins, "input_sha256": fingerprint,
+                   "result": arm}
+            (folder / "case.json").write_text(json.dumps(row))
+            (batch / "results.jsonl").write_text(json.dumps(row) + "\n")
+            (folder / "terminal_evidence.json").write_text(json.dumps(
+                {"metrics": {"outputs": {"conseq_all.csv": {"sha256": pin}}}}))
+            case = {"cohort": "real", "canonical_alias": "R042", "outcome": "success",
+                    "input_sha256": fingerprint, "evidence_sha256": c.vp.digest(c.vp.encode(arm))}
+            version = {"kind": "image", "tool": "ivanka", "identity": "a"*64,
+                       "container_image_id": "a"*64, "source_commit": "b"*40, "cases": [case]}
+            spec = {"cases": {name: {"reads_dir": str(batch),
+                                   "r1": reads[0].name, "r2": reads[1].name}}}
+            with patch.object(c.p0rb, "canonical_inputs", return_value=(
+                    {"R042": {"input_sha256": fingerprint}}, {"R042": pins}, None)), \
+                 patch.object(c.physical, "batch_rows", return_value=[("R042", fingerprint, arm)]), \
+                 patch.object(c.p0rb, "verify_seal") as verify, \
+                 patch.object(c.p0rb, "load_pinned_json", return_value=(spec, None)):
+                binding, selected, stage, result = c.bind(batch, version)
+                self.assertEqual((selected, stage, result), (tuple(reads), raw, arm))
+                self.assertEqual(binding["sample"], "R042")
+                self.assertEqual(c.report_schema(binding), c.PHYSICAL_SCHEMA)
+                self.assertEqual(binding["evidence_sha256"], case["evidence_sha256"])
+                verify.assert_called_once_with(batch, row, pins, version["identity"])
+                with self.assertRaisesRegex(ValueError, "signed observation"):
+                    c.bind(batch, {**version, "cases": [{**case, "evidence_sha256": "f"*64}]})
+                reads[0].write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "read pair differs"):
+                    c.bind(batch, version)
+                reads[0].write_bytes(b"read1")
+                (folder / "conseq_all.csv").write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "uncovered stage differs"):
+                    c.bind(batch, version)
+
+    def test_physical_schema_and_rebind_share_existing_metric_validation(self):
+        binding, report = self.fixture()
+        binding = {**binding, "sample": "R042"}
+        # Regenerate the proof for the physical binding.
+        seq = "CCGTAATGCCTTTCCCTAACAATGGCGTCGTAGAGAAAGCTAGCTAC"
+        pairs = [((seq, q * len(seq)), (rc(seq), q * len(seq))) for q in "IJK"]
+        base = c.base_proof(binding, len(pairs), len(pairs))
+        report = {**report, "schema": c.PHYSICAL_SCHEMA, "binding": binding, "base": base,
+                  "continuity": continuity_support.make_proof(
+                      base, "uncovered", read_metrics_continuity.evaluate([seq], pairs)),
+                  "kmer": kmer_support.make_proof(
+                      base, "uncovered", read_metrics_kmer_support.evaluate([seq], pairs))}
+        version = {"identity": binding["identity"]}
+        kw = {"aligner_sha": "c"*64, "aligner_version": "test"}
+        with patch.object(c, "bind", return_value=(binding, (), b"", {})):
+            rows = c.records(version, report, "source", **kw)
+            self.assertEqual({r["sample"] for r in rows}, {"R042"})
+            self.assertEqual(revalidate_records({}, rows, reader=lambda _: report,
+                                               version=version, **kw),
+                             {"continuity": 1, "kmer_precision": 1, "kmer_recall": 1})
+            with self.assertRaisesRegex(ValueError, "source differs"):
+                c.records(version, {**report, "schema": c.SCHEMA}, "source", **kw)
 
     def test_publication_requires_unique_successful_original_case(self):
         row = {"cohort": "synthetic", "canonical_alias": "H001", "outcome": "success"}

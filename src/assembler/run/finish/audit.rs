@@ -1,6 +1,5 @@
 use super::{canonical_kmer, write_snv_audit};
-use std::collections::HashMap;
-use std::io;
+use std::{collections::HashMap, io};
 
 // Preserve the optional evidence-only audit independently of FASTA output.
 pub(super) fn write(
@@ -20,6 +19,16 @@ pub(super) fn write(
 }
 
 use super::{select_supported_contigs_with_kmers, Reads};
+
+/// Pre-selection phase split with aligned support counts (see finish.rs).
+pub(super) fn phase_split(
+    contigs: &mut Vec<Vec<u8>>,
+    counts: &mut Vec<usize>,
+    reads: &Reads,
+    protected: usize,
+) {
+    super::native_fragments::phase_split_counted(contigs, counts, reads, protected);
+}
 pub(super) type Selection = (Vec<Vec<u8>>, Vec<(Vec<u8>, usize)>);
 pub(super) fn select(
     contigs: Vec<Vec<u8>>,

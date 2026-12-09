@@ -1,4 +1,4 @@
-use super::extension::extend;
+use super::extension::{extend, extend_forked};
 #[cfg(test)]
 use super::ranking::canonical_kmer;
 use super::reads::rc;

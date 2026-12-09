@@ -9,6 +9,48 @@ from scripts import core_parallel_campaign as campaign
 
 
 class CampaignTests(unittest.TestCase):
+    def test_retained_image_missing_observer_does_not_issue_slot(self):
+        from unittest.mock import patch
+        from benchmarks.fail_closed_guard.errors import GuardExceeded
+        from benchmarks.fail_closed_guard import parallel_spawn_permit
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            launcher = root / "runner.py"
+            receipt = root / "receipt.json"
+            launcher.write_text("pass")
+            receipt.write_text("{}")
+            args = SimpleNamespace(
+                out=root, owner="test", runner=launcher,
+                runner_sha256=campaign.sha(launcher), receipt=receipt,
+                receipt_sha256=campaign.sha(receipt), python="python3",
+                image="a"*64, commit="b"*40, priority=0, lease_root=root,
+                calibration_rival=None, calibration_plan=None,
+                calibration_plan_sha256=None, retained_image=True, armed=True)
+            with patch.object(campaign.runner, "parallel_slot_path", return_value=root/"grant"), \
+                    patch.object(campaign, "check_manifest", return_value={}), \
+                    patch.object(campaign.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                    patch.object(parallel_spawn_permit, "require_live_capability",
+                                 side_effect=GuardExceeded("parallel_spawn_authority_unavailable")), \
+                    patch.object(campaign, "issue_grant") as issue:
+                result = campaign.run_one(args, "R001", {})
+                self.assertEqual(result["status"], "global_preflight_refused")
+                self.assertEqual(result["global_preflight_reason"], "parallel_spawn_authority_unavailable")
+                issue.assert_not_called()
+                self.assertFalse((root/"R001"/"request.json").exists())
+                args.armed = False
+                self.assertEqual(campaign.run_one(args, "R002", {})["status"], "prepared")
+                issue.assert_not_called()
+
+    def test_retained_observer_ready_is_advisory(self):
+        from unittest.mock import patch
+        from benchmarks.fail_closed_guard import parallel_spawn_permit
+        with patch.object(parallel_spawn_permit, "require_live_capability", return_value="digest") as check:
+            self.assertIsNone(campaign.retained_watchdog_refusal(Path("/unused")))
+            check.assert_called_once()
+        with patch.object(parallel_spawn_permit, "require_live_capability", side_effect=OSError("absent")):
+            self.assertEqual(campaign.retained_watchdog_refusal(Path("/unused")),
+                             "parallel_spawn_authority_unavailable")
+
     def test_explicit_unique_case_roster(self):
         self.assertEqual(campaign.validated_cases("case_a,case-b"), ["case_a", "case-b"])
         for bad in ("", "a,a", "../x", "a/b", "a,"):

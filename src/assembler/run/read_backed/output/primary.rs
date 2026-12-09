@@ -31,7 +31,7 @@ pub(in super::super) fn select(
     reads: &Reads,
 ) -> Vec<Entry> {
     if let Some((sequence, depth)) = circle::repair(original, depth, reads) {
-        return entries(index, &sequence, &depth, reads, original.len(), true, false);
+        return entries(index, &sequence, &depth, reads, original.len(), true, true);
     }
     if let Some((sequence, depth)) = circle::repair_redundant(original, depth, reads) {
         let candidate = entries(index, &sequence, &depth, reads, original.len(), true, true);

@@ -2,10 +2,14 @@ use super::CHUNK;
 use std::collections::HashMap;
 
 // A single complete observed extension must have at least five independent
-// votes and 95% agreement of full votes. Short observations also must agree
-// at 95%; a conflict within one pair is counted as disagreement.
+// votes and `percent` agreement of full votes. Short observations must agree
+// at the same percent; a conflict within one pair is counted as disagreement.
+// Unplaced observations use near-unanimity (95); original-pair geometry has
+// already placed every vote at this locus, so its callers use a majority (51)
+// and remaining dissent is observation error rather than another locus.
 pub(super) fn choose<'a>(
     values: impl Iterator<Item = Option<&'a [u8]>> + Clone,
+    percent: usize,
 ) -> Option<[u8; CHUNK]> {
     let mut counts = HashMap::new();
     let mut complete = 0usize;
@@ -20,7 +24,7 @@ pub(super) fn choose<'a>(
         }
     }
     let (chunk, count) = counts.into_iter().max_by_key(|(_, n)| *n)?;
-    if count < 5 || count * 100 < complete * 95 {
+    if count < 5 || count * 100 < complete * percent {
         return None;
     }
     let (mut total, mut agree) = (0usize, 0usize);
@@ -28,7 +32,7 @@ pub(super) fn choose<'a>(
         total += 1;
         agree += usize::from(v.is_some_and(|v| chunk.starts_with(v)));
     }
-    (agree * 100 >= total * 95)
+    (agree * 100 >= total * percent)
         .then(|| chunk.try_into().ok())
         .flatten()
 }
@@ -42,9 +46,9 @@ mod tests {
         let bad = b"TCGTACGTACGTACGT".as_slice();
         let mut votes = vec![Some(good); 19];
         votes.push(Some(bad));
-        assert_eq!(choose(votes.iter().copied()).unwrap().as_slice(), good);
+        assert_eq!(choose(votes.iter().copied(), 95).unwrap().as_slice(), good);
         votes.push(None);
-        assert!(choose(votes.iter().copied()).is_none());
-        assert!(choose([Some(&good[..8]); 20].into_iter()).is_none());
+        assert!(choose(votes.iter().copied(), 95).is_none());
+        assert!(choose([Some(&good[..8]); 20].into_iter(), 95).is_none());
     }
 }

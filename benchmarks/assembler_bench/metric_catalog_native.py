@@ -1,0 +1,76 @@
+"""Diagnostic native-stage catalogue, separate from the signed snapshot.
+
+Native contigs are caller-declared unauthenticated FASTA scored on the same
+shared original-pair sample as the final stages. These keys are
+diagnostic-only: they are never merged into the signed publication
+catalogue, never ranked, and never a qualification input. They exist so
+that native and final reconstructions can be reported side by side without
+mixing unauthenticated native values into covered/uncovered final values.
+"""
+
+STAGES = (
+    ("native", "Native diagnostic", "Caller-declared native contig FASTA"),
+)
+
+# Metric keys mirror the final-stage v1 and v2 value families. Titles and
+# units match the final-stage catalogue wording; only the provenance prefix
+# differs. Counts use unit count and an informational direction note in the
+# explanations.
+METRICS = (
+    ("seeded_mean_pair_nll_upper_bound", "negative log likelihood (upper bound)",
+     "nats / pair", "lower"),
+    ("read_kmer_recall", "read k-mer recall", "fraction", "higher"),
+    ("read_kmer_precision", "read k-mer precision", "fraction", "higher"),
+    ("read_supported_continuity_nt", "read-supported continuity", "nt", "higher"),
+    ("paired_read_consistency", "paired-read consistency", "fraction", "higher"),
+    ("molecule_kmer_recall", "molecule k-mer recall", "fraction", "higher"),
+    ("molecule_kmer_precision", "molecule k-mer precision", "fraction", "higher"),
+    ("assembly_kmer_observed_fraction", "assembly k-mer observed fraction",
+     "fraction", "higher"),
+    ("read_kmer_reliable_fraction", "read k-mer reliable fraction", "fraction",
+     "higher"),
+    ("nonredundant_supported_nt", "nonredundant supported length", "nt", "higher"),
+    ("longest_supported_segment_nt", "longest supported segment", "nt", "higher"),
+    ("assembly_supported_fraction", "assembly supported fraction", "fraction",
+     "higher"),
+    ("read_word_covered_fraction", "read-word covered fraction", "fraction",
+     "higher"),
+    ("joint_placement_fraction", "joint placement fraction", "fraction", "higher"),
+    ("unique_placement_fraction", "unique placement fraction", "fraction", "higher"),
+    ("ambiguous_placement_fraction", "ambiguous placement fraction", "fraction",
+     "lower"),
+    ("mate_concordant_fraction", "mate concordant fraction", "fraction", "higher"),
+    ("exact_mean_pair_nll", "exact mean pair NLL", "nats / pair", "lower"),
+    ("abundance_fitted_mean_pair_nll", "abundance fitted mean pair NLL",
+     "nats / pair", "lower"),
+    ("abundance_cross_fitted_mean_pair_nll", "abundance cross-fitted mean pair NLL",
+     "nats / pair", "lower"),
+    ("abundance_uniform_mean_pair_nll", "abundance uniform mean pair NLL",
+     "nats / pair", "lower"),
+)
+
+
+def catalog():
+    return {"native_" + key: (title + " (native)", unit)
+            for key, title, unit, _ in METRICS}
+
+
+def explanations():
+    out = {}
+    head = ("Calculated on caller-declared native contigs with the common "
+            "deterministic sample of at most 1,000 original pairs, with exact "
+            "terminal standard-adapter prefixes of at least 12 nt removed. "
+            "Diagnostic-only, unauthenticated, not publication-eligible. "
+            "Experimental. ")
+    for key, _, _, direction in METRICS:
+        out["native_" + key] = (
+            head + "Same definition as the final-stage value of the same bare "
+            "name; reported separately so native and final reconstructions "
+            "are never mixed.",
+            "Same denominator as the final-stage value of the same bare name; "
+            "unavailable when the corresponding final-stage value would be "
+            "unavailable, or when the native artifact is absent.",
+            "Caller-declared native contig FASTA",
+            direction,
+        )
+    return out

@@ -6,8 +6,6 @@ mod seed_duplicates;
 mod seeds;
 mod write_results;
 use super::extension::extend;
-#[cfg(test)]
-pub(crate) use super::from_sequences;
 use super::ranking::{
     canonical_kmer, select_supported_contigs, select_supported_contigs_with_kmers,
 };

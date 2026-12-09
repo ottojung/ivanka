@@ -1,16 +1,11 @@
 //! Bounded terminal completion, only after an intact cycle reopening.
-mod bounded;
 mod evidence;
 mod recovery;
 mod robust;
 #[cfg(test)]
 mod tests;
-mod tolerant;
-pub(crate) mod trim;
-pub(crate) use self::trim::terminal_prefix_trim;
-use super::support;
 use super::Entry;
-use super::{encode, rc, Reads, K};
+use super::{rc, Reads};
 use recovery::recover;
 const CHUNK: usize = 16;
 

@@ -36,7 +36,7 @@ pub(in super::super) fn append(
     let masks = evidence::masks(contigs, reads, &eligible, Some((primary, &output[0].1)));
     report::support(&masks, &eligible, primary);
     if !choice::primary_supported(&masks, primary) {
-        choice::replace(output, contigs, stats, &eligible, primary, &masks, reads);
+        choice::replace(output, contigs, stats, &eligible, primary, &masks);
         return;
     }
     let additional = single::choose(

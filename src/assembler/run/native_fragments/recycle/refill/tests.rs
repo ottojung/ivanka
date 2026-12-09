@@ -16,9 +16,9 @@ fn exact_omission_budget_adds_only_supported_new_output() {
     std::fs::write(&path, [b">seed\n".as_slice(), &seed, b"\n"].concat()).unwrap();
     let original = vec![seed.clone(), old.clone()];
     let mut contigs = original.clone();
-    verified(&mut contigs, &data, path.to_str().unwrap(), 0).unwrap();
+    verified(&mut contigs, &data, path.to_str().unwrap(), 0, false).unwrap();
     assert_eq!(contigs, original);
-    verified(&mut contigs, &data, path.to_str().unwrap(), 1).unwrap();
+    verified(&mut contigs, &data, path.to_str().unwrap(), 1, false).unwrap();
     std::fs::remove_file(path).unwrap();
     assert_eq!(contigs, vec![seed, old, novel]);
 }

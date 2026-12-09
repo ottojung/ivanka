@@ -6,6 +6,7 @@ use std::io;
 /// The baseline allocation is unchanged; a later additive pass may use only
 /// slots it leaves free. Non-seed contigs can then be extended by an
 /// intact observation containing their entire previous sequence.
+#[rustfmt::skip]
 pub(crate) fn retain(
     contigs: &mut Vec<Vec<u8>>,
     reads: &Reads,
@@ -38,14 +39,8 @@ pub(crate) fn retain(
         added += 1;
     }
     added += additive::fill(contigs, &mut represented, &candidates, limit);
-    extension::verified(
-        &mut contigs[first..],
-        &mut represented,
-        &candidates,
-        reads,
-        mas,
-    );
-    recycle::verified(contigs, &mut represented, &candidates, first, limit, reads);
+    extension::verified(&mut contigs[first..], &mut represented, &candidates, reads, mas);
+    recycle::verified(contigs, &mut represented, &candidates, first, limit, reads, mas);
     eprintln!(
         "IVANKA_NATIVE_FRAGMENT_TOTAL added={} limit={}",
         added, limit

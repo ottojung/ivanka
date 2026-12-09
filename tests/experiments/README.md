@@ -1,127 +1,90 @@
-# Molecule-aware support (MAS) experiment harness — default-off, review only
+# Molecule-aware support (MAS) experiment — default-off, review only
 
 Issue: `x0KsvfS2hPqfj2ZTQlaQW7-cunning` (PCR jackpot: distinguish
 amplification bias from independent fragment evidence).
-Agent: `MNF5jf9M4RtrkeWWn6PWrL-barn`, host `marceline-dev`, 2026-12-09 UTC.
-Base: `origin/main` `9601df832e36f960668b46967a00fdcac10e97cf`.
+Base: `experiment/mas-anchor-wiring-x0ks-straining-20261209`
+`c2bcbd092da31a13328bcb6b6f1f683628f15075` (proper `bc052d4f` rebased from
+`8237bcb` onto `1d83e00c`); this increment stacks the recycle/refill gate.
+Host `marceline-dev`. Owner `agent-S0K2q3m0Vno8tPLgfcKGkS-fast`.
 
-## Status: NO-GO for merging
+## Status: NO-GO for merging, default enable, gate, MiCall, qualification
 
-This branch is a review artifact only. It adds **no production code**,
-changes no default behaviour, and makes no gate, scoring, MiCall or
-qualification claim. Do not merge it to the default path.
+This branch is a review artifact only. It adds a default-off
+`--mas-anchor` experiment (`Config.mas_anchor`, `Mas { min_anchors: 3 }`)
+wired `Config` -> `Prepared` -> reservoir finish -> `retain_seeded` ->
+`retain` -> `extension::verified` -> `evidence::eligible`, plus the
+recycle/refill gate in this increment (see below). Default-off
+(`None`) keeps the established record-counting path byte-identically
+(`eligible == eligible_for` on the same inputs). No gate, scoring,
+MiCall or qualification claim. Do not merge or enable by default.
+Issue stays OPEN.
 
-## Mechanism (re-derived from the sealed MAS artifact)
+## Mechanism (sealed MAS, proper wiring, this gate)
 
-Sealed evidence (victor, 2026-12-09): `/tmp/opencode/j7TeYAkKtpE7n0OHgFdMBE-victor-x0ks-20261209/MAS/`,
-SHA256SUMS re-verified 150/150 OK; sealed extender binary SHA-256
-`925d9ae15f3bbbe530fef01e291999d07049e8858c70bc968637199f79dfa9e3`;
-preregistration SHA-256
-`ef7bcaa296294cd3d3a2ebdd86fa94d8248646ac44955e8f6ab2f3f4b1a8494e`.
+Sealed evidence (victor): genuinely independent fragments extend
+(+8.7–9.2 kb, 43–72 anchors), clonal one-locus pools add 0 bp under
+MAS3, shuffled pools are the load-bearing limitation (see below).
 
-In my own words: the sealed sub-K extender counts read-pair *records* as
-independent witnesses for each extension step. On the PCR-jackpot panel
-every accepted 120 bp extension is backed by hundreds of records but only
-**one distinct mate anchor locus** — PCR copies (with sequencing-error
-variants) of a single original molecule. MAS3 instead deduplicates
-candidates to one witness per distinct anchor locus and then requires at
-least three such loci (`--dedup anchor --min-pairs 3 --min-cover 3`).
-Sealed result: clonal pools add 0 bp under MAS3 (5/5), genuinely
-independent fragments add 8,794–9,245 bp with 43–48 anchors (5/5),
-mate-shuffled pools never add the full extension, and a two-truth mix
-extends along exactly one truth. All four preregistered criteria passed.
+Proper wiring (`bc052d4f`/`c2bcbd0`): `--mas-anchor` parsed in
+`setup/cli`, stored in `Config.mas_anchor`, threaded through
+`Prepared.mas` and reservoir finish into `retain_seeded`/`retain` and
+`extension::verified`. Flag on: a pair votes only when its joined
+fragment is an accepted candidate and the extending mate has a unique
+maximal match at the contig right end (>=25 bp, <=1000 bp window,
+either orientation); one vote per distinct extending-mate locus; floor
+3 on extension-only k-mers. Flag off: verbatim `eligible_for` record
+counting with 15/1% rank floor.
 
-## Why this is a test harness, not a production flag (overlap stop)
+This increment closes the poles recycle bypass: `recycle::verified`
+and `recycle::refill::verified` previously called record-counting
+`eligible_for` while `recycle::apply` called `extension::extend`
+directly, so a one-locus candidate refused by MAS was still recycled.
+Now both take `mas: bool`; when set they use the same
+`evidence::eligible_mas` (distinct-locus + complete-join witness,
+floor 3) via `eligible_recycle`; `apply` extends/refills only from
+that gated list. `refill` fail-closes under MAS: a novel refill
+candidate contains no contig end to anchor against, so `eligible_mas`
+is empty and nothing is refilled (explicit disposition, distinct log
+`IVANKA_NATIVE_SEED_OMISSION_REFILL_MAS`). Default-off paths are
+untouched and byte-identical.
 
-A production opt-in flag would have to thread `Config` from
-`src/assembler/setup/cli/` through `run/mod.rs` and the reservoir finish
-path into `native_fragments::retain_seeded`/`retain`, then change support
-counting in `extension::verified`, `evidence::eligible_for`,
-`evidence::scan::collect` and the `evidence::rank::eligible` floor.
-Those exact functions are under active change by two live P1 fronts:
+## Pairing authenticity: explicitly NOT proven
 
-- OUJ equal-strain (`OUJpy9ordKqiscQcCJ9k9b-victim`): phase-veto branch
-  `ouj-p1-phase-veto-20261207` (`ad83b30`) edits
-  `extension/choose.rs`, `extension/evidence/{scan,overlap}.rs`,
-  `extension/mod.rs`, `native_fragments/mod.rs`, `recycle/mod.rs`; a
-  B1–B6 successor was assigned 2026-12-09T09:54Z touching the same
-  `verified()` filter point.
-- Incline terminal redundancy (`sUxztdxWlWpK5G5m0uzYEJ-incline`): PR #994
-  branch `incline-terminal-fix-XXyBipc2h5n6wz5WimstL7-laid` (`f8c74f2`,
-  pushed 2026-12-09T09:33Z, under review) edits `run/mod.rs` and
-  `assembler/mod.rs` wiring, `output/{primary,secondary}.rs`,
-  `ranking/independent/**` emit/cover paths, `ranking/rescue/mod.rs`,
-  `trimming.rs` and `circle/terminal/**` — the finish paths a
-  selection-time MAS filter would also touch.
+The complete-join witness refuses shuffled partners whose joined
+fragment is not the accepted candidate (C3 `shuffle` passes). However a
+same-truth shuffle is sequence-coherent: shuffled R2 partners can still
+reconstruct the same candidate sequence and, as the horseman panel
+showed, create 6–8 spurious anchor loci that extend identically. Anchor
+counting therefore separates amplification (1 locus) from independent
+fragments (≥3 loci) under true pairing, but does **not** prove original
+molecule/pairing authenticity — there are no UMIs and no additional
+pair-metadata check in this tree. This remains a blocker for any
+stronger claim; the option stays default-off.
 
-Per the delegated overlap rule, the production-flag form is stopped and
-sequenced after those fronts settle. This harness is the delegated
-fallback: new files only under `tests/experiments/`, zero `src/` changes.
+## Overlap and sequencing (OUJ, incline, PR1113)
 
-## Proposed sequencing (after OUJ + incline settle on main)
-
-1. Rebase onto the new main; re-check `evidence::scan::collect` — add
-   anchor-locus identities to its one-vote-per-pair counting behind an
-   explicit opt-in (default off), e.g. a separate `mas` module called
-   from `extension::verified` next to any phase filter, so the two
-   filters compose in one place.
-2. Thread one default-off config field
-   (`setup/cli/{config,options,mod,finish}.rs` → `run/mod.rs` →
-   prepare/reservoir finish → `retain_seeded` → `verified`); off means
-   the current counting is used verbatim.
-3. Lift the unit controls in `cases/` into the native-fragments test
-   cases against the real `Reads`/`verified` path, keep clonal,
-   independent, shuffle and mix2 controls, and rerun a bounded sealed
-   subset with the sealed binary hashes above.
-4. Own grant/bar required before any benchmark-scale run; no gate,
-   scoring or MiCall change is proposed by this branch.
+Production MAS touches `finish.rs`, `reservoir/finish.rs`,
+`native_fragments/mod.rs`, `select.rs`, `extension/mod.rs` — the same
+five files as OUJ phase-split successor `0610cde`. The mechanism is
+kept composable: MAS is a separate `evidence::mas`/`eligible_mas`
+filter called next to any phase filter in `extension::verified` and in
+`eligible_recycle`, not a rewrite of OUJ logic. No OUJ code is
+integrated here. Incline `f8c74f2` (merged `e02ae8b`) and PR1113
+(`ff3409e` ranking/redundancy) touch finish/ranking paths; this branch
+does not touch PR1113 files and does not integrate OUJ. Rebase onto
+current main only for a clean stack; record old/new tips and
+range-diff.
 
 ## Contents and validation scope
 
-- `mas/`: faithful port of the sealed prototype extender core
-  (`extend.rs` in the dupfrac artifact), split to source-lint limits.
-  Test-local code only; not linked into the production binary.
-- `cases/`: unit-scale mirrors of sealed C1–C4 (clonal rejection,
-  independent acceptance, shuffle + mix2 phase-negatives, original
-  reproduction), a default-params test, and a real-binary default-off
-  equivalence test (empty-environment invocation matches the frozen
-  `a_expected.fa` fixture byte-identically).
-- No full P1/P2 campaign, no image build, no qualification claim.
-
-## Successor addendum (horseman, 2026-12-09)
-
-Base barn `5c0acdc4`; still tests/experiments only, zero `src/` changes,
-no merge/default/gate/MiCall approval. Evidence bundle:
-`/tmp/opencode/4HcfoljkjaB6FCwGMvWaE3-horseman-x0Ksvf-20261209/`
-(standalone successor prototype, binary SHA-256 recorded there).
-
-Changes on this branch: anchor dedup now consumes a locus only for a
-qualifying candidate (`mas/candidates.rs`), plus boundary/ordering unit
-cases — distinct sequences at one anchor locus and two loci with many
-copies refuse MAS3; three loci pass; a non-qualifying record ahead of
-qualifying pairs does not consume its locus. Experiments suite: 13 tests.
-
-Panel-scale rerun with the successor standalone binary on the sealed
-drivers parent contigs/reads (15 cases; truth opened only posthoc):
-original counting reproduces drivers FASTAs sequence-identically
-(PCR 5/10 extended, anchors_seen 1, supports 691–752). MAS3
-(`--dedup anchor --min-pairs 3 --min-cover 3`) adds 0 bp in all 10 PCR
-cases (anchors_seen 1 in the five extending cases) and pair-sequence
-dedup still extends them. MAS3 at min-cover 3 adds one correct base in
-3 of 5 controls (exactly 3 anchors seen); min-cover 4 keeps all 15
-byte-identical while still rejecting PCR. On the iid independent pools
-(all five seeds) MAS3 extends +8,771..+9,252 bp with 69-72 anchors
-(sealed dupfrac binary: +8,794..+9,245 bp, 43-48 anchors), so the
-gate is not reject-everything; the qualifying-only ordering changes
-kept-anchor counts and lengths by at most 26 bp.
-
-Shuffle limitation (load-bearing): with courtly seed-42 shuffled R2 on
-the PCR pool, original counting still extends all five cases and MAS3
-also extends all five (+120 bp, kept anchors 6–8). Shuffling creates
-spurious anchor loci from random partners (Python re-derivation:
-original anchor positions {205} etc. versus six to eight shuffled
-positions), so anchor-locus counting distinguishes amplification from
-independent fragments under true pairing, but does not by itself prove
-original mate pairing. Dupfrac dilution/one-molecule controls rerun
-identically (dil10 anchors_seen 1; one pair ×8 extends only under
-original counting).
+- `src/`: default-off `--mas-anchor` wiring + this recycle/refill gate
+  (`extension/evidence/{mas,mod,scan}.rs`, `extension/mod.rs`,
+  `native_fragments/{mod,select}.rs`, `recycle/{mod,refill/mod}.rs`,
+  CLI config/options/finish).
+- `src/.../mas_tests/`: C1 clonal, C2 indep, C3 shuffle, C4 cover,
+  default-off equivalence, plus `recycle_refuse`, `recycle_admit`,
+  `refill_gate` (1-locus refuse/admit-3, refill fail-close, off
+  unchanged).
+- `tests/experiments/`: sealed-port harness (`mas/`, `cases/`) from
+  barn/horseman/proper, unchanged semantics.
+- No full panel rerun, no containers, no MiCall, no grant, no campaign.

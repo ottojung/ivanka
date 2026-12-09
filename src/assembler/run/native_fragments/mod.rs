@@ -26,7 +26,7 @@ pub(super) fn retain_seeded(
         retain(contigs, reads, limit, supplied, protected, mas)?;
         if contigs.len() == limit && !reads.seqs.is_empty() {
             let omitted = super::seed_duplicates::omitted(contigs, path)?;
-            recycle::refill::verified(contigs, reads, path, omitted)?;
+            recycle::refill::verified(contigs, reads, path, omitted, mas)?;
         }
     }
     Ok(())

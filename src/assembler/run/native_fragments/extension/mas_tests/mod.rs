@@ -5,6 +5,9 @@ mod clonal;
 mod cover;
 mod default_off;
 mod indep;
+mod recycle_admit;
+mod recycle_refuse;
+mod refill_gate;
 mod shuffle;
 
 pub(super) fn truth(seed: u64, len: usize) -> Vec<u8> {

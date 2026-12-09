@@ -2,9 +2,9 @@
 
 Locks the additive contract only: the frozen v1 ``SNAPSHOT_KEYS``, collector
 code identity and publication proof schema are untouched; molecule k-mer
-recall, precision and the assembly observed fraction appear as opt-in v2
-keys whose absent evidence is None, never zero. Synthetic fixtures only; no
-patient reads.
+recall, precision, the assembly observed fraction and the read reliable
+fraction appear as opt-in v2 keys whose absent evidence is None, never
+zero. Synthetic fixtures only; no patient reads.
 """
 import random
 import unittest
@@ -60,6 +60,7 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertNotIn("covered_molecule_kmer_recall", v1_only)
         self.assertNotIn("covered_molecule_kmer_precision", v1_only)
         self.assertNotIn("covered_assembly_kmer_observed_fraction", v1_only)
+        self.assertNotIn("covered_read_kmer_reliable_fraction", v1_only)
         with_v2 = stage.snapshot_values(stages, include_v2=True)
         self.assertEqual(
             with_v2,
@@ -67,9 +68,11 @@ class StageV2WiringTests(unittest.TestCase):
              "covered_molecule_kmer_recall": 1,
              "covered_molecule_kmer_precision": 1,
              "covered_assembly_kmer_observed_fraction": 1,
+             "covered_read_kmer_reliable_fraction": 1,
              "uncovered_molecule_kmer_recall": 0,
              "uncovered_molecule_kmer_precision": None,
-             "uncovered_assembly_kmer_observed_fraction": None},
+             "uncovered_assembly_kmer_observed_fraction": None,
+             "uncovered_read_kmer_reliable_fraction": 1},
         )
         # Stage attribution is real, not one shared record reused twice.
         self.assertNotEqual(with_v2["covered_molecule_kmer_recall"],
@@ -80,9 +83,11 @@ class StageV2WiringTests(unittest.TestCase):
             {"covered_molecule_kmer_recall": 1,
              "covered_molecule_kmer_precision": 1,
              "covered_assembly_kmer_observed_fraction": 1,
+             "covered_read_kmer_reliable_fraction": 1,
              "uncovered_molecule_kmer_recall": 0,
              "uncovered_molecule_kmer_precision": None,
-             "uncovered_assembly_kmer_observed_fraction": None},
+             "uncovered_assembly_kmer_observed_fraction": None,
+             "uncovered_read_kmer_reliable_fraction": 1},
         )
 
     def test_absent_v2_artifact_is_missing_not_zero(self):
@@ -94,12 +99,17 @@ class StageV2WiringTests(unittest.TestCase):
             self.assertIsNone(values[f"{prefix}_molecule_kmer_precision"])
             self.assertIsNone(
                 values[f"{prefix}_assembly_kmer_observed_fraction"])
+            self.assertIsNone(
+                values[f"{prefix}_read_kmer_reliable_fraction"])
         # An empty but valid assembly is a measured zero, not missing.
         empty = kmer.evaluate([], self.pairs, self.cfg)
         kmer.validate(empty)
         self.assertEqual(empty["values"]["molecule_kmer_recall"], 0)
         self.assertIsNone(empty["values"]["molecule_kmer_precision"])
         self.assertIsNone(empty["values"]["assembly_kmer_observed_fraction"])
+        # The reliable fraction describes reads only, so an empty assembly
+        # leaves it defined.
+        self.assertEqual(empty["values"]["read_kmer_reliable_fraction"], 1)
         zero = stage.snapshot_values(
             self.stages(covered=self.record(v2=empty),
                         uncovered=self.record(v2=empty)),
@@ -109,6 +119,7 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertIsNotNone(zero["covered_molecule_kmer_recall"])
         self.assertIsNone(zero["covered_molecule_kmer_precision"])
         self.assertIsNone(zero["covered_assembly_kmer_observed_fraction"])
+        self.assertEqual(zero["covered_read_kmer_reliable_fraction"], 1)
         # No reads is unavailable, never zero, for both families.
         no_reads = kmer.evaluate([self.genome], [], self.cfg)
         v1_no_reads = evaluate([self.genome], [], self.cfg)
@@ -116,6 +127,7 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertIsNone(no_reads["values"]["molecule_kmer_recall"])
         self.assertIsNone(no_reads["values"]["molecule_kmer_precision"])
         self.assertIsNone(no_reads["values"]["assembly_kmer_observed_fraction"])
+        self.assertIsNone(no_reads["values"]["read_kmer_reliable_fraction"])
         unavailable = stage.snapshot_values(
             self.stages(covered=self.record(v1=v1_no_reads, v2=no_reads),
                         uncovered=self.record(v1=v1_no_reads, v2=no_reads)),
@@ -124,6 +136,7 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertIsNone(unavailable["covered_molecule_kmer_recall"])
         self.assertIsNone(unavailable["covered_molecule_kmer_precision"])
         self.assertIsNone(unavailable["covered_assembly_kmer_observed_fraction"])
+        self.assertIsNone(unavailable["covered_read_kmer_reliable_fraction"])
         self.assertIsNone(unavailable["covered_read_kmer_recall"])
 
     def test_ambiguous_and_empty_inputs(self):
@@ -135,6 +148,8 @@ class StageV2WiringTests(unittest.TestCase):
         # denominator is empty (missing), not a measured zero.
         self.assertIsNone(ambiguous["values"]["molecule_kmer_precision"])
         self.assertIsNone(ambiguous["values"]["assembly_kmer_observed_fraction"])
+        # Ambiguous assembly windows do not change the read-side fraction.
+        self.assertEqual(ambiguous["values"]["read_kmer_reliable_fraction"], 1)
         values = stage.snapshot_values(
             self.stages(covered=self.record(v2=ambiguous),
                         uncovered=self.record(v2=ambiguous)),
@@ -143,6 +158,7 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertEqual(values["covered_molecule_kmer_recall"], 0)
         self.assertIsNone(values["covered_molecule_kmer_precision"])
         self.assertIsNone(values["covered_assembly_kmer_observed_fraction"])
+        self.assertEqual(values["covered_read_kmer_reliable_fraction"], 1)
         # Reads with no usable ACGT window are missing evidence, not absence.
         n_pairs = [(("N" * 10, QUAL * 10), ("N" * 10, QUAL * 10))] * 5
         no_words = kmer.evaluate([self.genome], n_pairs, self.cfg)
@@ -150,6 +166,7 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertIsNone(no_words["values"]["molecule_kmer_recall"])
         self.assertIsNone(no_words["values"]["molecule_kmer_precision"])
         self.assertIsNone(no_words["values"]["assembly_kmer_observed_fraction"])
+        self.assertIsNone(no_words["values"]["read_kmer_reliable_fraction"])
         v1_no_words = evaluate([self.genome], n_pairs, self.cfg)
         values = stage.snapshot_values(
             self.stages(covered=self.record(v1=v1_no_words, v2=no_words),
@@ -159,16 +176,19 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertIsNone(values["covered_molecule_kmer_recall"])
         self.assertIsNone(values["covered_molecule_kmer_precision"])
         self.assertIsNone(values["covered_assembly_kmer_observed_fraction"])
+        self.assertIsNone(values["covered_read_kmer_reliable_fraction"])
         none_vals = stage.v2_snapshot_values({"covered": None, "uncovered": None})
         self.assertIsNone(none_vals["covered_molecule_kmer_recall"])
         self.assertIsNone(none_vals["covered_molecule_kmer_precision"])
         self.assertIsNone(none_vals["covered_assembly_kmer_observed_fraction"])
+        self.assertIsNone(none_vals["covered_read_kmer_reliable_fraction"])
 
     def test_old_snapshots_remain_backward_compatible(self):
         self.assertEqual(tuple(stage.SNAPSHOT_KEYS), tuple(sidecar.PUBLIC_VALUES))
         self.assertEqual(tuple(stage.V2_SNAPSHOT_KEYS),
                          ("molecule_kmer_recall", "molecule_kmer_precision",
-                          "assembly_kmer_observed_fraction"))
+                          "assembly_kmer_observed_fraction",
+                          "read_kmer_reliable_fraction"))
         self.assertFalse(set(stage.SNAPSHOT_KEYS) & set(stage.V2_SNAPSHOT_KEYS))
         old = self.stages(covered=self.record(v2=None),
                           uncovered=self.record(v2=None))
@@ -176,13 +196,16 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertFalse(any(key.endswith("_molecule_kmer_recall")
                              or key.endswith("_molecule_kmer_precision")
                              or key.endswith("_assembly_kmer_observed_fraction")
+                             or key.endswith("_read_kmer_reliable_fraction")
                              for key in legacy))
         extended = stage.snapshot_values(old, include_v2=True)
         self.assertEqual({k: v for k, v in extended.items()
                           if not k.endswith("_molecule_kmer_recall")
                           and not k.endswith("_molecule_kmer_precision")
                           and not k.endswith(
-                              "_assembly_kmer_observed_fraction")}, legacy)
+                              "_assembly_kmer_observed_fraction")
+                          and not k.endswith(
+                              "_read_kmer_reliable_fraction")}, legacy)
         # A record carrying v2 evidence is still ignored by the default
         # mapping, exactly as the old code ignored unknown collector keys.
         carried = self.stages()
@@ -199,6 +222,7 @@ class StageV2WiringTests(unittest.TestCase):
         self.assertFalse(any(key.endswith("_molecule_kmer_recall")
                              or key.endswith("_molecule_kmer_precision")
                              or key.endswith("_assembly_kmer_observed_fraction")
+                             or key.endswith("_read_kmer_reliable_fraction")
                              for key in proof_values))
 
     def test_v2_denominator_and_shape_fail_closed(self):
@@ -258,9 +282,11 @@ class StageV2WiringTests(unittest.TestCase):
             {"covered_molecule_kmer_recall": 1,
              "covered_molecule_kmer_precision": 1,
              "covered_assembly_kmer_observed_fraction": 1,
+             "covered_read_kmer_reliable_fraction": 1,
              "uncovered_molecule_kmer_recall": 1,
              "uncovered_molecule_kmer_precision": 1,
-             "uncovered_assembly_kmer_observed_fraction": 1},
+             "uncovered_assembly_kmer_observed_fraction": 1,
+             "uncovered_read_kmer_reliable_fraction": 1},
         )
         sampled = {**self.v2,
                    "sampling": {"method": "bottom-k",
@@ -427,6 +453,90 @@ class StageV2WiringTests(unittest.TestCase):
         tampered = {**self.v2,
                     "values": {**self.v2["values"],
                                "assembly_kmer_observed_fraction": 0.5}}
+        with self.assertRaises(ValueError):
+            stage.v2_snapshot_values({"covered": tampered,
+                                      "uncovered": tampered})
+
+    def test_reliable_fraction_semantics_through_snapshot_surface(self):
+        key = "covered_read_kmer_reliable_fraction"
+
+        def reliable(contigs, pairs=None, cfg=None):
+            report = kmer.evaluate(contigs,
+                                   self.pairs if pairs is None else pairs,
+                                   self.cfg if cfg is None else cfg)
+            kmer.validate(report)
+            values = stage.v2_snapshot_values(
+                {"covered": report, "uncovered": report})
+            return values[key], report
+
+        # With the default threshold (min_pairs=1) every observed read word
+        # is reliable, so the fraction is 1 for any assembly sharing reads.
+        self.assertEqual(reliable([self.genome])[0], 1)
+        # Reverse complement, duplicates, tandem repeats, fragments, two
+        # variants, foreign, substituted, deleted and false-join assemblies
+        # all share the same reads, so the read-side fraction is unchanged.
+        mid = len(self.genome) // 2
+        rng = random.Random(2024)
+        second = "".join(rng.choice("ACGT") for _ in range(80))
+        second_pairs = [((second[i:i + 10], QUAL * 10),
+                         (rc(second[i + 6:i + 16]), QUAL * 10))
+                        for i in range(len(second) - 15)]
+        shared = self.pairs + second_pairs
+        flip = {"A": "C", "C": "G", "G": "T", "T": "A"}[self.genome[40]]
+        substituted = self.genome[:40] + flip + self.genome[41:]
+        deleted = self.genome[:30] + self.genome[36:]
+        false_join = self.genome[:30] + rc(self.genome[30:])
+        for contigs, pairs in (
+            ([rc(self.genome)], None),
+            ([self.genome, self.genome, rc(self.genome)], None),
+            ([self.genome + self.genome], None),
+            ([self.genome[:mid + 6], self.genome[mid - 6:]], None),
+            ([self.genome, second], shared),
+            (["TTTT" * 20], None),
+            ([self.genome, "TTTT" * 20], None),
+            ([substituted], None),
+            ([deleted], None),
+            ([false_join], None),
+        ):
+            value, report = reliable(contigs, pairs)
+            self.assertEqual(value, 1)
+            self.assertEqual(report["values"]["read_kmer_reliable_fraction"], 1)
+        # Empty assembly leaves the read-side fraction defined.
+        value, report = reliable([])
+        self.assertEqual(value, 1)
+        # Foreign-only reads are usable evidence with the same threshold.
+        foreign = "A" * 60
+        foreign_pairs = [((foreign[i:i + 10], QUAL * 10),
+                          (rc(foreign[i + 6:i + 16]), QUAL * 10))
+                         for i in range(len(foreign) - 15)]
+        self.assertEqual(reliable([self.genome], foreign_pairs)[0], 1)
+        # Low depth is distinct from absent: with min_pairs=3 and two sampled
+        # pairs no word is reliable, so the fraction is a measured 0.
+        from dataclasses import replace
+        sparse_cfg = replace(self.cfg, min_pairs=3)
+        sparse = [self.pairs[0], self.pairs[40]]
+        value, report = reliable([self.genome], sparse, sparse_cfg)
+        self.assertEqual(value, 0)
+        self.assertEqual(report["counts"]["reliable_read_kmers"], 0)
+        self.assertGreater(report["counts"]["observed_read_kmers"], 0)
+        # Exact duplicates never manufacture reliability.
+        dup_cfg = replace(self.cfg, min_pairs=2)
+        single = reliable([self.genome], [self.pairs[0]], dup_cfg)
+        duplicated = reliable([self.genome], [self.pairs[0]] * 5, dup_cfg)
+        self.assertEqual(single[0], 0)
+        self.assertEqual(duplicated[0], 0)
+        self.assertEqual(duplicated[1]["counts"]["duplicate_pairs"], 4)
+        two = reliable([self.genome], [self.pairs[0], self.pairs[1]], dup_cfg)
+        self.assertGreater(two[1]["counts"]["reliable_read_kmers"], 0)
+        self.assertGreater(two[0], 0)
+        # Missing stays missing, never zero.
+        self.assertIsNone(reliable([self.genome], [])[0])
+        n_pairs = [(("N" * 10, QUAL * 10), ("N" * 10, QUAL * 10))] * 5
+        self.assertIsNone(reliable([self.genome], n_pairs)[0])
+        # Tampering with the new value is rejected by evaluator validation.
+        tampered = {**self.v2,
+                    "values": {**self.v2["values"],
+                               "read_kmer_reliable_fraction": 0.5}}
         with self.assertRaises(ValueError):
             stage.v2_snapshot_values({"covered": tampered,
                                       "uncovered": tampered})

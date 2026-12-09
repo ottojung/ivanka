@@ -34,6 +34,7 @@ V2_SNAPSHOT_KEYS = (
     "molecule_kmer_recall",
     "molecule_kmer_precision",
     "assembly_kmer_observed_fraction",
+    "read_kmer_reliable_fraction",
 )
 
 # Additive v2 continuity extension, separate from the v2 k-mer keys above:
@@ -203,6 +204,23 @@ def describe_v2_snapshot_policy():
                     "Unlike precision it needs no reliable word: an assembly "
                     "k-mer seen below the reliability threshold is observed "
                     "(low depth), not absent"
+                ),
+                **shared,
+            },
+            "read_kmer_reliable_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct observed canonical ACGT read k-mers",
+                "missing": (
+                    "unavailable with no sampled pairs or no usable read "
+                    "k-mers; zero means no observed read k-mer reached the "
+                    "reliability threshold. Unlike recall, precision and "
+                    "the observed fraction it is assembly-independent: an "
+                    "empty assembly denominator does not make it missing, "
+                    "and low-depth read words are below threshold, not "
+                    "absent. Minimum read support is the report's own "
+                    "min_pairs distinct molecules (exact duplicate pairs "
+                    "collapse to one molecule)"
                 ),
                 **shared,
             },

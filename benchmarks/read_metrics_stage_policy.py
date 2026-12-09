@@ -154,20 +154,25 @@ def describe_v2_snapshot_policy():
     """Human-readable v2 snapshot extension; a diagnostic, never a gate.
 
     Describes the promoted v2 values from the experimental
-    ``read-metrics-kmer-support-v2`` evaluator. It is additive to the frozen
-    v1 policy above; the two are never combined into a composite and neither
-    is a qualification input.
+    ``read-metrics-kmer-support`` evaluator (v3 reports, retained v2
+    reports read identically at the value layer). It is additive to the
+    frozen v1 policy above; the two are never combined into a composite
+    and neither is a qualification input.
     """
     shared = {
         "model": (
             "exact set fraction, not a likelihood and not a fitted "
             "heuristic; ambiguous windows are excluded from word sets and "
-            "counted separately"
+            "counted separately; contigs shorter than k contribute no "
+            "k-mer but are counted so a short-only assembly differs from "
+            "an empty one"
         ),
         "evaluator": "benchmarks/read_metrics_kmer_support.py",
         "min_pairs_note": (
-            "reliable means at least min_pairs distinct original molecules "
-            "(exact duplicate pairs collapse to one molecule)"
+            "production reliability is k=31 canonical strand-aware k-mers, "
+            "Phred >=15 throughout, at least min_pairs=3 distinct original "
+            "molecules (exact duplicate pairs collapse to one molecule); "
+            "the report's own config carries the exact values"
         ),
     }
     return {
@@ -180,30 +185,39 @@ def describe_v2_snapshot_policy():
                 "direction": "higher",
                 "denominator": (
                     "distinct reliable read k-mers, where reliable means at "
-                    "least min_pairs distinct original molecules (exact "
-                    "duplicate pairs collapse to one molecule)"
+                    "least 3 distinct original molecules at Q15 throughout "
+                    "for k=31 (exact duplicate pairs collapse to one "
+                    "molecule)"
                 ),
                 "missing": (
-                    "unavailable with no sampled pairs or no reliable read "
-                    "k-mers; zero means no reliable read k-mer was recovered"
+                    "unavailable with no sampled pairs, no usable read "
+                    "k-mers, or no reliable read k-mers; zero means no "
+                    "reliable read k-mer was recovered"
                 ),
                 **shared,
             },
             "molecule_kmer_precision": {
                 "unit": "fraction",
                 "direction": "higher",
-                "denominator": "distinct canonical ACGT assembly k-mers",
+                "denominator": (
+                    "distinct canonical ACGT assembly 31-mers "
+                    "(short contigs contribute no 31-mer)"
+                ),
                 "missing": (
-                    "unavailable with no sampled pairs, no reliable read "
-                    "k-mers, or an empty assembly denominator; zero means no "
-                    "assembly k-mer was supported by a reliable read k-mer"
+                    "unavailable with no sampled pairs, no usable read "
+                    "k-mers, no reliable read k-mers, or an empty assembly "
+                    "denominator; zero means no assembly k-mer was "
+                    "supported by a reliable read k-mer"
                 ),
                 **shared,
             },
             "assembly_kmer_observed_fraction": {
                 "unit": "fraction",
                 "direction": "higher",
-                "denominator": "distinct canonical ACGT assembly k-mers",
+                "denominator": (
+                    "distinct canonical ACGT assembly 31-mers "
+                    "(short contigs contribute no 31-mer)"
+                ),
                 "missing": (
                     "unavailable with no sampled pairs, no usable read "
                     "k-mers, or an empty assembly denominator; zero means no "
@@ -221,13 +235,13 @@ def describe_v2_snapshot_policy():
                 "missing": (
                     "unavailable with no sampled pairs or no usable read "
                     "k-mers; zero means no observed read k-mer reached the "
-                    "reliability threshold. Unlike recall, precision and "
-                    "the observed fraction it is assembly-independent: an "
-                    "empty assembly denominator does not make it missing, "
-                    "and low-depth read words are below threshold, not "
-                    "absent. Minimum read support is the report's own "
-                    "min_pairs distinct molecules (exact duplicate pairs "
-                    "collapse to one molecule)"
+                    "reliability threshold of 3 distinct molecules. Unlike "
+                    "recall, precision and the observed fraction it is "
+                    "assembly-independent: an empty assembly denominator "
+                    "does not make it missing, and low-depth read words are "
+                    "below threshold, not absent. Minimum read support is "
+                    "the report's own min_pairs distinct molecules (exact "
+                    "duplicate pairs collapse to one molecule)"
                 ),
                 **shared,
             },
@@ -335,14 +349,17 @@ def describe_v2_continuity_policy():
 
 
 def _v2_report(evidence):
-    """Validate v2 k-mer support evidence and return its canonical report.
+    """Validate v2/v3 k-mer support evidence and return its canonical report.
 
     Accepts either a raw evaluator report or a stage proof payload
     (``status``, ``counts``, ``values`` plus optional config, sampling and
-    provenance keys). Provenance fields owned by the v2 proof family
+    provenance keys). Retained v2 reports validate under the v2 schema with
+    all-absent strata when pairs exist but no read word is usable; current
+    v3 reports validate under the v3 schema with unavailable strata there
+    and distinct-contig counts. Provenance fields owned by the v2 proof family
     (schema name, binding digest, implementation pins) are ignored exactly
     as the existing snapshot ignores collector provenance; the payload is
-    revalidated by the v2 evaluator so count identities, fractions and
+    revalidated by the evaluator so count identities, fractions and
     missingness cannot drift. A claimed qualification is rejected.
     """
     if not isinstance(evidence, dict):
@@ -352,9 +369,26 @@ def _v2_report(evidence):
     counts, values = evidence.get("counts"), evidence.get("values")
     if not isinstance(counts, dict) or not isinstance(values, dict):
         raise ValueError("v2 k-mer support evidence lacks counts or values")
+    is_v3 = "assembly_contigs" in counts
+    is_proof_payload = any(key in evidence for key in
+                           ("binding_sha256", "implementation", "pairs"))
+    if not is_proof_payload and ("schema" in evidence or "policy" in evidence):
+        schema = evidence.get("schema", kmer_support.SCHEMA if is_v3
+                              else kmer_support.V2_SCHEMA)
+        policy = evidence.get("policy", kmer_support.POLICY if is_v3
+                              else kmer_support.V2_POLICY)
+        if is_v3 and (schema != kmer_support.SCHEMA
+                      or policy != kmer_support.POLICY):
+            raise ValueError("v2 k-mer support policy differs from the evaluator")
+        if not is_v3 and (schema != kmer_support.V2_SCHEMA
+                          or policy != kmer_support.V2_POLICY):
+            raise ValueError("v2 k-mer support policy differs from the evaluator")
+    else:
+        schema = kmer_support.SCHEMA if is_v3 else kmer_support.V2_SCHEMA
+        policy = kmer_support.POLICY if is_v3 else kmer_support.V2_POLICY
     report = {
-        "schema": kmer_support.SCHEMA,
-        "policy": kmer_support.POLICY,
+        "schema": schema,
+        "policy": policy,
         "qualification_claim": False,
         "config": evidence.get("config", asdict(Config())),
         "status": evidence.get("status"),
@@ -363,8 +397,6 @@ def _v2_report(evidence):
     }
     if "sampling" in evidence:
         report["sampling"] = evidence["sampling"]
-    if "policy" in evidence and evidence["policy"] != kmer_support.POLICY:
-        raise ValueError("v2 k-mer support policy differs from the evaluator")
     if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
         raise ValueError("v2 k-mer support proof denominator differs")
     kmer_support.validate(report)

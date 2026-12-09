@@ -215,6 +215,78 @@ class KmerSupportTests(unittest.TestCase):
         observed = self.score([self.genome], ambiguous_read)
         self.assertEqual(observed["counts"]["read_rejected_windows"], 4)
 
+    def test_no_usable_read_strata_unavailable_not_absent(self):
+        # Sampled pairs exist but no read k-mer is usable: every value is
+        # unavailable and the support strata are unavailable, never
+        # all-absent.  The assembly itself is still counted.
+        left, right = self.pairs[0]
+        low_quality = [((left[0], "!" * 10), (right[0], "!" * 10))]
+        report = self.score([self.genome], low_quality)
+        self.assertEqual(report["status"], "measured")
+        self.assertEqual(report["counts"]["pairs"], 1)
+        self.assertEqual(report["counts"]["observed_read_kmers"], 0)
+        for key in ("assembly_kmers_absent", "assembly_kmers_low_depth",
+                    "assembly_kmers_reliable"):
+            self.assertIsNone(report["counts"][key])
+        self.assertGreater(report["counts"]["assembly_kmers"], 0)
+        self.assertEqual(report["counts"]["assembly_contigs"], 1)
+        self.assertEqual(report["counts"]["assembly_short_contigs"], 0)
+        self.assertTrue(all(value is None for value in report["values"].values()))
+
+    def test_short_contigs_visible_not_empty(self):
+        # Contigs shorter than k yield no k-mer and no ambiguous window but
+        # are counted, so a short-only assembly differs from an empty one.
+        tiny = "ACG" if self.cfg.k > 3 else "AC"
+        short_report = self.score([tiny])
+        self.assertEqual(short_report["counts"]["assembly_kmers"], 0)
+        self.assertEqual(short_report["counts"]["assembly_ambiguous_windows"], 0)
+        self.assertEqual(short_report["counts"]["assembly_contigs"], 1)
+        self.assertEqual(short_report["counts"]["assembly_short_contigs"], 1)
+        self.assertEqual(short_report["values"]["molecule_kmer_recall"], 0)
+        self.assertIsNone(short_report["values"]["molecule_kmer_precision"])
+        self.assertIsNone(
+            short_report["values"]["assembly_kmer_observed_fraction"])
+        empty_report = self.score([])
+        self.assertEqual(empty_report["counts"]["assembly_contigs"], 0)
+        self.assertEqual(empty_report["counts"]["assembly_short_contigs"], 0)
+        # Exact duplicate short contigs collapse like any other duplicate.
+        duped = self.score([tiny, tiny])
+        self.assertEqual(duped["counts"], short_report["counts"])
+        self.assertEqual(duped["values"], short_report["values"])
+
+    def test_retained_v2_all_absent_still_valid(self):
+        # Retained v2 reports used all-absent strata when pairs existed but
+        # no read word was usable; they remain valid under the v2 schema.
+        from benchmarks.read_metrics_kmer_support import (
+            COUNTS_V2, V2_POLICY, V2_SCHEMA,
+        )
+        import copy
+        v3 = self.score([self.genome], [(("AAAAAAAAAA", "!" * 10),
+                                        ("AAAAAAAAAA", "!" * 10))])
+        self.assertIsNone(v3["counts"]["assembly_kmers_absent"])
+        old_counts = {key: v3["counts"][key] for key in COUNTS_V2}
+        old_counts["assembly_kmers_absent"] = old_counts["assembly_kmers"]
+        old_counts["assembly_kmers_low_depth"] = 0
+        old_counts["assembly_kmers_reliable"] = 0
+        old = {"schema": V2_SCHEMA, "policy": V2_POLICY,
+               "qualification_claim": False, "config": v3["config"],
+               "status": v3["status"], "counts": old_counts,
+               "values": v3["values"]}
+        validate(old)
+        # The v3 schema rejects the superseded all-absent encoding.
+        bad = copy.deepcopy(v3)
+        bad["counts"]["assembly_kmers_absent"] = bad["counts"]["assembly_kmers"]
+        bad["counts"]["assembly_kmers_low_depth"] = 0
+        bad["counts"]["assembly_kmers_reliable"] = 0
+        with self.assertRaises(ValueError):
+            validate(bad)
+
+    def test_production_thresholds_explicit(self):
+        from benchmarks.read_metrics_oracle import Config as OracleConfig
+        defaults = OracleConfig()
+        self.assertEqual((defaults.k, defaults.min_q, defaults.min_pairs),
+                         (31, 15, 3))
+
     def test_absent_artifact_empty_assembly_and_no_reads_differ(self):
         with TemporaryDirectory() as tmp:
             missing = Path(tmp) / "absent.fasta"

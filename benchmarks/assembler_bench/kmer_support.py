@@ -23,9 +23,13 @@ STAGES = ("covered", "uncovered")
 METRICS = frozenset(stage + "_" + metric for stage in STAGES for metric in evaluator.VALUES)
 SCHEMA = "ivanka.final-consensus-kmer-support-proof.v1"
 POLICY = evaluator.POLICY
+HISTORICAL_POLICY = evaluator.V2_POLICY
 SCIENCE = {**old_policy.SCIENCE,
            "benchmarks.read_metrics_kmer_support":
-           "9194badccad6a5893a73528495420b1a02ad94e39fbab12c7e9caad9f2cabe34"}
+           "c08e76daafc88027baa226894a2bb7995885d6d31da16cf86504bd2b860fc0bf"}
+HISTORICAL_SCIENCE = {**old_policy.SCIENCE,
+                      "benchmarks.read_metrics_kmer_support":
+                      "9194badccad6a5893a73528495420b1a02ad94e39fbab12c7e9caad9f2cabe34"}
 
 
 def require(condition, message):
@@ -70,24 +74,40 @@ def validate(proof, base, stage):
     binding = stage_binding(base, stage)
     require(set(proof) == {"schema", "policy", "binding_sha256", "implementation",
                            "pairs", "status", "counts", "values"}
-            and proof["schema"] == SCHEMA and proof["policy"] == POLICY
-            and proof["binding_sha256"] == digest(binding)
-            and proof["implementation"] == SCIENCE
+            and proof["schema"] == SCHEMA
+            and proof["policy"] in (POLICY, HISTORICAL_POLICY)
             and type(proof["pairs"]) is int
             and proof["pairs"] == binding["sampling"]["sampled_pairs"],
             "k-mer support proof differs from source or policy")
-    counts, values = proof["counts"], proof["values"]
-    require(isinstance(counts, dict) and isinstance(values, dict),
+    counts = proof["counts"]
+    require(isinstance(counts, dict) and isinstance(proof["values"], dict),
             "invalid k-mer support proof payload")
+    is_v3 = "assembly_contigs" in counts
+    if is_v3:
+        require(proof["policy"] == POLICY and proof["implementation"] == SCIENCE,
+                "k-mer support v3 proof needs current policy and science")
+        expected_binding = binding
+    else:
+        require(proof["policy"] == HISTORICAL_POLICY
+                and proof["implementation"] == HISTORICAL_SCIENCE,
+                "k-mer support v2 proof needs retained policy and science")
+        expected_binding = {**binding, "policy": HISTORICAL_POLICY}
+    require(proof["binding_sha256"] == digest(expected_binding),
+            "k-mer support proof differs from source or policy")
     # The evaluator owns every count identity, fraction formula and missingness
     # rule; validating a proof through it cannot drift from the calculation.
-    evaluator.validate({"schema": evaluator.SCHEMA, "policy": evaluator.POLICY,
+    # Retained v2 proofs validate under the v2 schema with all-absent strata
+    # when pairs exist but no read word is usable; v3 proofs validate under
+    # the current schema with unavailable strata there.
+    evaluator_schema = evaluator.SCHEMA if is_v3 else evaluator.V2_SCHEMA
+    evaluator_policy = evaluator.POLICY if is_v3 else evaluator.V2_POLICY
+    evaluator.validate({"schema": evaluator_schema, "policy": evaluator_policy,
                         "qualification_claim": False, "config": binding["config"],
                         "status": proof["status"], "counts": counts,
-                        "values": values})
+                        "values": proof["values"]})
     require(counts["pairs"] == proof["pairs"],
             "k-mer support proof denominator differs")
-    return values
+    return proof["values"]
 
 
 def make_proof(base, stage, result):

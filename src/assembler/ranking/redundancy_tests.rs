@@ -1,6 +1,6 @@
 use super::*;
 
-fn dna(mut x: u64, len: usize) -> Vec<u8> {
+pub(super) fn dna(mut x: u64, len: usize) -> Vec<u8> {
     (0..len)
         .map(|_| {
             x ^= x << 13;

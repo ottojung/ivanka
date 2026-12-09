@@ -19,9 +19,9 @@ pub(super) fn overlap(seq: &[u8], retained: &[Vec<u8>]) -> (usize, usize, bool) 
     }
     // Redundancy means near-identical to ONE retained contig. Several partial
     // contigs together are not equivalent to one assembled haplotype.
-    // A repeated, union-shadowed path adds little new sequence evidence.
-    // Do not let internal copies inflate its ranking over distinct paths.
-    let shared = if (valid - unique.len()) * 100 >= valid * 2 {
+    // Use union coverage only for substantially repeated paths: internal
+    // copies can inflate their ranking without adding sequence evidence.
+    let shared = if (valid - unique.len()) * 100 >= valid * 5 {
         union
     } else {
         per.into_iter().max().unwrap_or(0)
@@ -56,3 +56,7 @@ pub(super) fn is_supported_alternative(
 #[cfg(test)]
 #[path = "redundancy_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "redundancy_boundary_tests.rs"]
+mod boundary_tests;

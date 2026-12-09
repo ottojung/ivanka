@@ -149,6 +149,17 @@ and refuses rather than truncating.
 
 * Read-only links are local. They do not establish long-range phase across
   repeats, variants or low-depth gaps, and nothing here claims a haplotype.
+  A recombinant joining variant sites further apart than a read link still
+  forms one uninterrupted supported segment (pinned by a deterministic
+  fixture); locality limits the claim to the segment span, not its phase.
+* Every reliable assembly k-mer lies in some supported segment, even a
+  single-k-mer one, so the two fractions measure reliable-k-mer support,
+  not junction continuity: an unsupported join breaks the longest segment
+  without lowering either fraction.
+* Bases are merged only within each distinct sequence, so overlapping
+  fragments can credit homologous flanking bases twice and the total can
+  exceed the underlying sequence length (pinned by a deterministic
+  fixture).
 * Only byte-identical trimmed pairs are collapsed. PCR duplicates that differ
   by sequencing error remain separate molecules; no error-corrected molecule
   inference is claimed.
@@ -168,8 +179,10 @@ and refuses rather than truncating.
 
 The test suite covers perfect sequence, substitution, deletion, a false join
 of two reliable k-mers with an unsupported junction, fragments, repeats,
-exact duplicates and reverse complements, two variants, low depth, unmapped
-reads, ambiguous assembly and read windows, absent artifacts versus empty
+exact duplicates and reverse complements, two variants, a recombinant of
+distant variants (full local credit; phasing limitation), overlapping
+fragments (homologous flanks credited twice), low depth, unmapped reads,
+ambiguous assembly and read windows, absent artifacts versus empty
 assemblies versus no reads, and report tampering.
 
 ## Publication integration

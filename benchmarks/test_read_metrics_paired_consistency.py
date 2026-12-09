@@ -205,6 +205,52 @@ class PairedConsistencyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.validate(forged)
 
+    def test_false_join_places_spanning_pair_uniquely(self):
+        # Exact joint placement cannot detect a false join that happens to
+        # place a spanning pair within the insert bounds: the joined contig
+        # places the pair uniquely, while the correct separate contigs
+        # place only one mate each. This pins that phasing limitation.
+        joined = TRUTH[:40] + OTHER[40:]
+        spanning = pair(joined[25:45], rc(joined[45:65]))
+        on_joined = evaluate([joined], [spanning])
+        self.assertEqual(on_joined["counts"]["placed_pairs"], 1)
+        self.assertEqual(on_joined["counts"]["unique_pairs"], 1)
+        self.assertEqual(on_joined["values"]["joint_placement_fraction"], 1)
+        on_correct = evaluate([TRUTH, OTHER], [spanning])
+        self.assertEqual(on_correct["counts"]["placed_pairs"], 0)
+        self.assertEqual(on_correct["counts"]["one_mate_pairs"], 1)
+
+    def test_two_variants_place_and_dropped_variant_counts(self):
+        variant = list(TRUTH)
+        variant[10] = "A" if TRUTH[10] != "A" else "C"
+        variant = "".join(variant)
+
+        def inward_on(seq):
+            return pair(seq[:20], rc(seq[30:50]))
+
+        both = evaluate([TRUTH, variant], [inward_on(TRUTH), inward_on(variant)])
+        self.assertEqual(both["counts"]["placed_pairs"], 2)
+        self.assertEqual(both["values"]["joint_placement_fraction"], 1)
+        dropped = evaluate([TRUTH], [inward_on(TRUTH), inward_on(variant)])
+        self.assertEqual(dropped["counts"]["placed_pairs"], 1)
+        self.assertEqual(dropped["counts"]["one_mate_pairs"], 1)
+        self.assertEqual(dropped["values"]["joint_placement_fraction"], 0.5)
+
+    def test_assembly_deletion_breaks_mate_placement(self):
+        deleted = TRUTH[:40] + TRUTH[45:]
+        r = evaluate([deleted], [inward()])
+        self.assertEqual(r["counts"]["placed_pairs"], 0)
+        self.assertEqual(r["counts"]["one_mate_pairs"], 1)
+        self.assertEqual(r["values"]["joint_placement_fraction"], 0)
+
+    def test_single_molecule_is_measured_without_minimum_support(self):
+        # There is no minimum-molecule threshold in this evaluator: one
+        # distinct molecule yields measured fractions (see rigor audit).
+        r = evaluate([TRUTH], [inward()])
+        self.assertEqual(r["counts"]["distinct_molecules"], 1)
+        self.assertEqual(r["status"], "measured")
+        self.assertEqual(r["values"]["joint_placement_fraction"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

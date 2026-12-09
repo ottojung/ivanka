@@ -143,6 +143,20 @@ class KmerSupportTests(unittest.TestCase):
         self.assertLessEqual(both["values"]["molecule_kmer_precision"],
                              one["values"]["molecule_kmer_precision"])
 
+    def test_close_variants_sharing_backbone_kmers(self):
+        # Two haplotypes differing by one substitution share most k-mers;
+        # support for shared words sums across both read sets while each
+        # distinguishing word needs its own variant's reads.
+        variant = list(self.genome)
+        variant[40] = "A" if self.genome[40] != "A" else "C"
+        variant = "".join(variant)
+        shared_reads = self.pairs + self.make_pairs(variant)
+        one = self.score([self.genome], shared_reads)
+        both = self.score([self.genome, variant], shared_reads)
+        self.assertLess(one["values"]["molecule_kmer_recall"], 1)
+        self.assertEqual(both["values"]["molecule_kmer_recall"], 1)
+        self.assertEqual(both["values"]["molecule_kmer_precision"], 1)
+
     def test_low_depth_is_distinct_from_absent(self):
         cfg = replace(self.cfg, min_pairs=3)
         sparse = self.score([self.genome], [self.pairs[0], self.pairs[40]], cfg)

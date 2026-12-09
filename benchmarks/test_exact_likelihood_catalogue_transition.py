@@ -8,10 +8,28 @@ import unittest
 from benchmarks.assembler_bench.current_mapping import catalog, missing_arm
 from benchmarks.assembler_bench.metric_catalog_likelihood import catalog as exact_catalog
 from benchmarks.assembler_bench.metric_catalog_abundance import catalog as abundance_catalog
+from benchmarks.assembler_bench.metric_catalog_abundance import explanations as abundance_explanations
 from benchmarks.assembler_bench.metric_catalog_continuity import catalog as continuity_catalog
+from benchmarks.assembler_bench.metric_catalog_continuity import explanations as continuity_explanations
+from benchmarks.assembler_bench.metric_catalog_kmer import explanations as kmer_explanations
 from benchmarks.assembler_bench.metric_catalog_paired import catalog as paired_catalog
+from benchmarks.assembler_bench.metric_catalog_paired import explanations as paired_explanations
 from benchmarks.assembler_bench.public_metrics import SCHEMA
 from benchmarks.assembler_bench.site_validation import check_mapping_snapshot
+
+
+def prior_text(doc):
+    """Rewrite v2-family wording in a fixture snapshot to the prior revision."""
+    legacy = {**continuity_explanations(legacy_description=True),
+              **paired_explanations(legacy_description=True),
+              **kmer_explanations(legacy_description=True),
+              **abundance_explanations(legacy_description=True)}
+    out = deepcopy(doc)
+    for key, info in legacy.items():
+        if key in out["metric_catalog"]:
+            out["metric_catalog"][key]["description"] = info[0]
+            out["metric_catalog"][key]["denominator"] = info[1]
+    return out
 
 
 class ExactCatalogueTransitionTests(unittest.TestCase):
@@ -30,6 +48,7 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             prior_paired["metric_catalog"].pop(key)
             prior_paired["tools"]["ivanka"]["values"].pop(key)
             prior_paired["tools"]["ivanka"]["unavailable"].remove(key)
+        prior_paired = prior_text(prior_paired)
         prior_continuity = deepcopy(prior_paired)
         for key in continuity_catalog():
             prior_continuity["metric_catalog"].pop(key)
@@ -119,6 +138,7 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             prior_uniform["metric_catalog"].pop(key)
             prior_uniform["tools"]["ivanka"]["values"].pop(key)
             prior_uniform["tools"]["ivanka"]["unavailable"].remove(key)
+        prior_uniform = prior_text(prior_uniform)
         self.assertIn("covered_abundance_fitted_mean_pair_nll",
                       prior_uniform["metric_catalog"])
         with tempfile.TemporaryDirectory() as d:
@@ -139,3 +159,52 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             partial["tools"]["ivanka"]["unavailable"].remove(key)
             with self.assertRaises(ValueError):
                 check(partial)
+
+    def test_prior_rigor_wording_catalogue_only(self):
+        # Snapshots signed with the pre-rigor-audit wording for the v2
+        # families remain readable in every published key vintage, but a
+        # catalogue mixing prior and current wording was never published.
+        run = {"id": "test", "hxb2_truth_verified": True,
+               "weighted_alignment_revision": "fixture", "expected_sample_count": 464,
+               "samples": [], "tools": ["ivanka"]}
+        report = {"runs": [run]}
+        snapshot = {"schema": SCHEMA, "run_id": "test", "status": "INCOMPLETE",
+                    "cases_measured": 0, "expected_cases": 464, "sample_alias": None,
+                    "tools": {"ivanka": missing_arm()}, "metric_catalog": catalog()}
+        with tempfile.TemporaryDirectory() as d:
+            site = Path(d)
+            (site / "data").mkdir()
+            p = site / "data/mapping-diagnostics.json"
+
+            def check(doc):
+                p.write_text(json.dumps(doc))
+                check_mapping_snapshot(site, report)
+
+            check(snapshot)
+            check(prior_text(snapshot))
+            # An older key vintage carrying the prior wording stays readable.
+            prior_paired = prior_text(deepcopy(snapshot))
+            uniform_keys = [key for key in abundance_catalog()
+                            if key.endswith("abundance_uniform_mean_pair_nll")]
+            for key in (*paired_catalog(), *uniform_keys):
+                prior_paired["metric_catalog"].pop(key)
+                prior_paired["tools"]["ivanka"]["values"].pop(key)
+                prior_paired["tools"]["ivanka"]["unavailable"].remove(key)
+            check(prior_paired)
+            # One key reverted to current wording: a never-published hybrid.
+            hybrid = prior_text(snapshot)
+            key = "covered_longest_supported_segment_nt"
+            hybrid["metric_catalog"][key] = snapshot["metric_catalog"][key]
+            with self.assertRaises(ValueError):
+                check(hybrid)
+            # Arbitrary wording for an affected key: rejected, not drift.
+            bad = prior_text(snapshot)
+            bad["metric_catalog"][key]["description"] = "arbitrary"
+            with self.assertRaises(ValueError):
+                check(bad)
+            # The revised wording is not accepted in an older key vintage.
+            stale = deepcopy(prior_paired)
+            stale["metric_catalog"]["covered_nonredundant_supported_nt"] = \
+                snapshot["metric_catalog"]["covered_nonredundant_supported_nt"]
+            with self.assertRaises(ValueError):
+                check(stale)

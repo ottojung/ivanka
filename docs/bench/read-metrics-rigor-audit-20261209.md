@@ -1,0 +1,89 @@
+# Per-family rigor audit of the five reference-independent metrics (2026-12-09)
+
+Audit of the merged implementations at `origin/main`
+`1d83e00c58dd96a467633d50ca10753b16b69fe8` (which contains the
+abundance-uniform catalogue merge `75751081`) against the Founder
+requirement text for issue `fwOGmtCnyGH5eq56euwkFx-posture`.
+Evaluator mathematics and proof provenance were found fail-closed and
+sound in every family; the material gaps were public wording
+(website/catalogue precision), missing deterministic fixtures for
+named Founder cases, and policy-level questions recorded below
+without changing any qualification policy, threshold, stage, or
+metric definition. Synthetic fixtures only; no cohort run.
+
+## Fixes in this change (wording + fixtures, no science change)
+
+| Family | Fixed |
+|---|---|
+| Abundance likelihood | Catalogue/website now state the uniform feasible-fragment model (either orientation, insert 100–800 nt, every start), Q2–Q60 clamp, observed-`N` marginalisation, adapter trimming, the 1e-6-nats **total** (not per-pair) fit tolerance, five-fold cross-fitting, and the distinct matrix-size refusal. Fixtures: deletion, inserted false join, fragmented-vs-whole, RC-only for fitted/uniform/cross-fitted; extra contig ignored by fit but diluting uniform (pinned); strict two-variant improvement. |
+| K-mer recall / precision | Observed-fraction denominator now names the no-usable-read-k-mer unavailable case; precision states ambiguous assembly windows leave its denominator (counted in the proof). Fixture: close one-substitution haplotypes sharing backbone k-mers. Count-layer strata limitation documented (below). |
+| Read-supported continuity | Catalogue/website now define reliable (Q15, ≥3 distinct molecules), state the fractions measure reliable-k-mer support (a single reliable k-mer is a segment), the per-sequence merging caveat (overlapping fragments can credit homologous flanks twice), the low-depth 0-vs-unavailable asymmetry, and the read-only phasing limitation. Fixtures: recombinant of distant variants forms a full supported segment; overlapping fragments total exceeds the sequence length. |
+| Paired-read consistency | Catalogue/website now name the 100–800 nt fixed insert bounds plus the longer-mate rule, define distinct molecules (byte-identical trimmed sequence+qualities counted once), correct the saturation wording (exact through eight placements), and state mate-concordance also counts same-strand/outward co-locations. Fixtures: false join placing a spanning pair uniquely while correct contigs place one mate, two variants and dropped variant, assembly deletion, single-molecule measured fractions. |
+| Exact likelihood (website only) | Website technical text now names fragment lengths 100–800 nt, Q2–Q60 clamp, and observed-`N` marginalisation; plain text names the ≤1,000-pair common sample. The Python catalogue wording for this family is unchanged here (see policy notes). |
+| Catalogue transition | Prior wording for the four catalogue-edited families is pinned verbatim (`legacy_description`) and admitted by `site_validation` in every published key vintage, full or subset; mixed prior/current wording and never-published key mixes are rejected (new transition test). |
+
+## Policy questions recorded (not changed here)
+
+1. **Native-stage publication (all families).** Only covered/uncovered
+   final MiCall stages are published; native contigs exist only in
+   unauthenticated diagnostics. Publishing a native stage needs a new
+   proof binding/metric identity — a policy decision.
+2. **Continuity fractions are intersections, not junction measures.**
+   Redefining them (e.g. requiring link-supported interior words or a
+   minimum segment length) changes metric identity and the
+   qualification binding in `docs/benchmark-specification.md`.
+3. **Nonredundant nt double-counts homologous flanks across distinct
+   contigs.** A reference-blind homology-aware total is a new metric
+   definition, not a wording fix.
+4. **Break-reason and support-count diagnostics are computed but not
+   published** (continuity `unsupported_joins`/`repeat_breaks`/
+   `variant_segments`; paired reason counts and distinct-molecule
+   denominator; k-mer strata incl. ambiguous-window counts). Widening
+   the public surface is additive but is a catalogue/schema decision.
+5. **Minimum support.** K-mer/continuity reliability is ≥3 distinct
+   molecules (Q15). Abundance publishes fitted/uniform from one pair
+   and cross-fitted from two; paired consistency has no minimum at
+   all. Any threshold change is a policy decision.
+6. **Fitted abundance ranking.** The fitted (and largely cross-fitted)
+   value does not penalise extraneous contigs and is a preferred
+   competitive key on the website; demotion or a complexity penalty
+   is a policy/science decision. The uniform value is the
+   penalising variant.
+7. **K-mer count-layer strata.** With pairs present but no usable read
+   k-mer, values are correctly unavailable while proof strata counts
+   still report all assembly words as absent; short contigs (<k) are
+   invisible in counts. Fixing requires a versioned evaluator
+   revision (the evaluator is implementation-hash pinned).
+8. **Duplicate-molecule identity** is byte-identical trimmed
+   sequence+qualities in k-mer, continuity, and paired families;
+   error-differing PCR duplicates count separately (disclosed).
+9. **Snapshot-layer provenance** for v2 families is shape-checked in
+   `read_metrics_stage_policy` while publication proofs pin config
+   values; hardening the snapshot boundary (and per-arm
+   sampled/original pair counts + sampling uncertainty on the
+   website) is recorded, not changed here.
+10. **Qualification tension.** `benchmarks/qualifications.py` places
+    Likelihood/Continuity/KmerPrecision/KmerRecall inside the QMET
+    composite/gate algebra, while the Founder text for these metrics
+    says diagnostic targets, not gates or a composite, and the
+    benchmark specification binds Likelihood to the exact
+    fixed-prior value. This audit records the tension only; no
+    qualification change is proposed or made here.
+11. **Exact-likelihood Python catalogue wording** (insert bounds,
+    Q clamp, `N` handling, sampled-pair counts) still trails the
+    website text fixed here; aligning it needs the same
+    retained-snapshot vintage care described above and is left as
+    the next increment. `read_kmer_reliable_fraction` is
+    assembly-independent yet competitively ranked; demotion is a
+    website policy choice.
+
+## Fixture coverage after this change
+
+All twelve Founder cases (perfect, substitutions, deletion, false
+joins, fragments, repeats, duplicates, two variants, low depth,
+reverse complement, unmapped reads, absent artifacts) are pinned by
+deterministic fixtures for k-mer recall/precision, continuity
+(including recombinant and overlapping-fragment limitations),
+paired consistency (including false-join and two-variant cases),
+and abundance/exact likelihood (including deletion, false join,
+fragmentation, repeats, RC-only, and two variants).

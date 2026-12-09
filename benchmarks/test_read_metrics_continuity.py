@@ -224,6 +224,41 @@ class ContinuitySupportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.validate(forged)
 
+    def test_recombinant_of_distant_variants_forms_supported_segment(self):
+        # Variant sites further apart than a read link cannot be phased by
+        # local (k+1)-mers: a recombinant carrying one allele from each
+        # haplotype receives a full uninterrupted supported segment. This
+        # pins the documented read-only phasing limitation.
+        def variant_at(pos):
+            seq = list(self.TRUTH)
+            seq[pos] = "A" if self.TRUTH[pos] != "A" else "C"
+            return "".join(seq)
+
+        hap_a, hap_b = variant_at(4), variant_at(15)
+        recombinant = hap_a[:10] + hap_b[10:]
+        reads = molecules(hap_a, 3) + molecules(hap_b, 3)
+        r = evaluate([recombinant], reads)
+        self.assertEqual(r["counts"]["runs"], 1)
+        self.assertEqual(r["counts"]["unsupported_joins"], 0)
+        self.assertEqual(r["values"]["longest_supported_segment_nt"],
+                         len(self.TRUTH))
+        self.assertEqual(r["values"]["nonredundant_supported_nt"],
+                         len(self.TRUTH))
+        self.assertEqual(r["values"]["assembly_supported_fraction"], 1)
+
+    def test_overlapping_fragments_credit_homologous_flanks_twice(self):
+        # Bases are merged only within each distinct sequence, so the novel
+        # block of the second fragment spans its full fragment length even
+        # where it overlaps the first fragment's backbone. The total can
+        # therefore exceed the underlying sequence length.
+        r = evaluate([self.TRUTH[:12], self.TRUTH[8:]],
+                     molecules(self.TRUTH, 3))
+        self.assertEqual(r["counts"]["runs"], 2)
+        self.assertEqual(r["values"]["longest_supported_segment_nt"], 12)
+        self.assertEqual(r["values"]["nonredundant_supported_nt"], 24)
+        self.assertGreater(r["values"]["nonredundant_supported_nt"],
+                           len(self.TRUTH))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -120,7 +120,7 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
         # fragmented contigs (coverage gap) score worse than whole when reads span the gap
         frag = self._exact([motif[:35], motif[55:]], pairs=pairs)
         self.assertEqual(frag["exact_status"], "measured")
-        self.assertGreaterEqual(frag["exact_mean_pair_nll"], whole["exact_mean_pair_nll"] - 1e-6)
+        self.assertGreater(frag["exact_mean_pair_nll"], whole["exact_mean_pair_nll"])
 
     def test_abundance_perfect_and_no_reads_semantics(self):
         ab = abundance.evaluate([self.genome], self.pairs, self.cfg)
@@ -133,7 +133,39 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
         self.assertEqual(no_reads["pairs"], 0)
         self.assertIsNone(no_reads["cross_fitted"])
 
-    def test_abundance_rejects_false_join_and_duplicate_mass(self):
+    def _ab_nll(self, contigs, pairs=None):
+        pairs = self.pairs if pairs is None else pairs
+        result = abundance.evaluate(contigs, pairs, self.cfg)
+        self.assertEqual(result["fitted"]["status"], "fitted")
+        self.assertIsNotNone(result["uniform_same_model_mean_log_likelihood"])
+        self.assertIsNotNone(result["cross_fitted"])
+        return (-result["fitted"]["mean_log_likelihood"],
+                -result["uniform_same_model_mean_log_likelihood"],
+                -result["cross_fitted"]["mean_held_out_log_likelihood"])
+
+    def test_abundance_deletion_false_join_and_fragmentation_worsen(self):
+        perfect = self._ab_nll([self.genome])
+        for contigs in ([self.genome[:40] + self.genome[50:]],
+                        [self.genome[:40] + "ACGTACGTACGT" + self.genome[40:]],
+                        [self.genome[:35], self.genome[55:]],
+                        [self.genome[:45], self.genome[45:]]):
+            for got, base in zip(self._ab_nll(contigs), perfect):
+                self.assertGreater(got, base)
+
+    def test_abundance_extra_contig_ignored_by_fit_but_dilutes_uniform(self):
+        # The fitted mixture may assign an extraneous contig zero weight, so
+        # it does not penalise extra sequence; the fixed uniform weights do.
+        perfect = self._ab_nll([self.genome])
+        extra = self._ab_nll([self.genome, self.genome[:30] * 2])
+        self.assertAlmostEqual(extra[0], perfect[0], places=6)
+        self.assertGreater(extra[1], perfect[1])
+
+    def test_abundance_reverse_complement_only_matches_forward(self):
+        perfect = self._ab_nll([self.genome])
+        for got, base in zip(self._ab_nll([rc(self.genome)]), perfect):
+            self.assertAlmostEqual(got, base, places=6)
+
+    def test_abundance_two_variants_and_duplicate_mass(self):
         alt = list(self.genome)
         alt[20] = "T" if alt[20] != "T" else "A"
         alt[60] = "G" if alt[60] != "G" else "C"
@@ -142,9 +174,14 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
         one = abundance.evaluate([self.genome], pairs, self.cfg)
         both = abundance.evaluate([self.genome, alt], pairs, self.cfg)
         if one["fitted"]["status"] == "fitted" and both["fitted"]["status"] == "fitted":
-            # more supported haplotypes should not be penalized vs one
-            self.assertLessEqual(-both["fitted"]["mean_log_likelihood"],
-                                 -one["fitted"]["mean_log_likelihood"] + 1e-6)
+            # reads from both variants are explained strictly better when
+            # both reconstructions are present (fitted, uniform and exact)
+            self.assertLess(-both["fitted"]["mean_log_likelihood"],
+                            -one["fitted"]["mean_log_likelihood"])
+        self.assertLess(-both["uniform_same_model_mean_log_likelihood"],
+                        -one["uniform_same_model_mean_log_likelihood"])
+        self.assertLess(self._exact([self.genome, alt], pairs=pairs)["exact_mean_pair_nll"],
+                        self._exact([self.genome], pairs=pairs)["exact_mean_pair_nll"])
         # duplicate contigs should not gain an advantage over canonical one
         dup = abundance.evaluate([self.genome, self.genome], _pairs(self.genome, self.cfg), self.cfg)
         single = abundance.evaluate([self.genome], _pairs(self.genome, self.cfg), self.cfg)
@@ -168,8 +205,9 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
         self.assertIn(res["exact_status"], ("measured", "no_reads"))
         rc_only = self._exact([rc(self.genome)])
         fwd = self._exact([self.genome])
-        if rc_only["exact_status"] == "measured" and fwd["exact_status"] == "measured":
-            self.assertAlmostEqual(rc_only["exact_mean_pair_nll"], fwd["exact_mean_pair_nll"], places=6)
+        self.assertEqual(rc_only["exact_status"], "measured")
+        self.assertEqual(fwd["exact_status"], "measured")
+        self.assertAlmostEqual(rc_only["exact_mean_pair_nll"], fwd["exact_mean_pair_nll"], places=6)
 
 
 if __name__ == "__main__":

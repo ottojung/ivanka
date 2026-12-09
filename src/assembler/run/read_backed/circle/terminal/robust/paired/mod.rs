@@ -41,5 +41,5 @@ pub(in super::super) fn next(sequence: &[u8], reads: &Reads) -> Option<[u8; CHUN
             }
         }
     }
-    vote::choose(pairs.values().copied())
+    vote::choose(pairs.values().copied(), 51)
 }

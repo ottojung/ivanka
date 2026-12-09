@@ -117,6 +117,12 @@ AUDIT_SHAPES = {
     "stop_terminal_retired": frozenset(
         ("at_utc", "backup", "event", "nonce", "outcome", "owner",
          "reason", "schema", "slot", "stop_sha256")),
+    # fail_closed_guard.parallel_spawn_permit.authorize records the immutable
+    # permit before the spawn callback. It is audit-only: the permit, not this
+    # row, is authority.
+    "parallel_spawn_authorized": frozenset(
+        ("at_utc", "claim_sha256", "event", "lease_id", "owner",
+         "permit_sha256", "schema")),
 }
 # p1_harness._startup_abort emits these no-CID variants when the launcher
 # never spawned or its exact handle already exited. They are audit-only.
@@ -126,10 +132,19 @@ _ABORT_ABSENT_CID = frozenset((
     "schema"))
 
 
+def _digest(value):
+    return isinstance(value, str) and sched.SHA256.fullmatch(value) is not None
+
+
 def _known_audit_shape(event, record):
     shape = AUDIT_SHAPES.get(event) if isinstance(event, str) else None
     if shape is not None and frozenset(record) == shape:
-        return True
+        if event != "parallel_spawn_authorized":
+            return True
+        # Both values are sha256 digests written by the permit path; a
+        # malformed one is not evidence this parser may skip.
+        return all(_digest(record[key])
+                   for key in ("claim_sha256", "permit_sha256"))
     if event != "startup_abort":
         return False
     keys = frozenset(record)

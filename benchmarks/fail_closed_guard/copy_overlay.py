@@ -392,6 +392,17 @@ def sample_running_group(handle, bound, snapshot):
         raise
 
 
+def failure_detail(stage, exc):
+    """Preserve the failing operation and original exception for diagnosis."""
+    detail = {"stage": stage, "type": type(exc).__name__, "message": str(exc)[:500]}
+    if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+        error = exc.stderr
+        if isinstance(error, bytes):
+            error = error.decode("utf-8", "replace")
+        detail["stderr"] = error[:1000]
+    return detail
+
+
 def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
         reserve_bytes=1024**3, wall_seconds=watchdog.DEFAULT_WALL_SECONDS,
         rss_limit=watchdog.RSS_LIMIT, snapshot=None, command=None, usage=None,
@@ -449,6 +460,7 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
                  "plan_sha256": validated["plan_sha256"],
                  "status": "unknown", "exit_code": None, "peak_rss": None,
                  "enforcement": "userspace_observed", "kernel_enforcement": False}
+        stage = "seal_context"
         try:
             sealed = seal_context(temp, validated)
             gate = helper_argv(
@@ -459,9 +471,11 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
                 artifact_mode=validated["artifact_mode"])
             maker = spawn or (lambda argv, env_value, pass_fds:
                               default_spawn(root, argv, env_value, pass_fds, log))
+            stage = "spawn"
             handle = maker(gate, job_env, (read_fd,))
             os.close(read_fd)
             read_fd = None
+            stage = "bind_group"
             table = take()
             record = table.get(handle.pid)
             if record is None or any(record.get(key) is None for key in
@@ -486,6 +500,7 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
             (permission or os.write)(write_fd, b"G")
             os.close(write_fd)
             write_fd = None
+            stage = "sample_running_group"
             while handle.poll() is None:
                 if now() >= deadline or mono() >= deadline_mono:
                     raise GuardExceeded("wall_limit")
@@ -504,11 +519,14 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
             # The direct launcher is the one child this process owns. Poll has
             # already reaped it; a bounded wait makes the reaping explicit and
             # never waits on a process that is still running.
+            stage = "reap_child"
             if hasattr(handle, "wait"):
                 handle.wait(timeout=0)
+            stage = "verify_image_receipt"
             image = verify_image_receipt(validated, job_env, command)
             if now() >= deadline or mono() >= deadline_mono:
                 raise GuardExceeded("wall_limit")
+            stage = "teardown"
             bound = watchdog.bound_from_lease(root, ident, pinned)
             proof = _teardown(
                 bound, pinned=pinned, graphroot=graphroot, snapshot=take,
@@ -529,6 +547,7 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
                 "reason": reason_value, "exit_code": exit_code,
                 "teardown": proof, "image_receipt": image,
                 "orphan_baseline_ids": sorted(baseline)})
+            stage = "release_lease"
             lease.release(root, ident, owner=owner, proof=proof)
             if expired:
                 state = _downgrade(root, ident, state)
@@ -537,7 +556,8 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
         except Exception as exc:
             reason = exc.reason if isinstance(exc, GuardExceeded) else "inspection_unavailable"
             state.update({"status": "failed", "reason": reason,
-                          "lease_state": "active_unreleased"})
+                          "lease_state": "active_unreleased",
+                          "failure_detail": failure_detail(stage, exc)})
             if handle is not None:
                 try:
                     bound = watchdog.bound_from_lease(root, ident, pinned)

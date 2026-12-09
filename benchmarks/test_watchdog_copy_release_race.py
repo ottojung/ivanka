@@ -127,3 +127,28 @@ class CopyReleaseTests(unittest.TestCase):
         with patch.object(watchdog, "observe_controller", return_value={"pid": 42}):
             self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
                 self.env, self.graph, beat, lambda: {}, {}))
+
+    def test_wall_limit_does_not_enter_pending_receipt_path(self):
+        start = watchdog.bound_from_lease(self.root, self.ident, self.env)["durable_start"]
+        with patch.object(watchdog, "pending_copy_exit") as pending, \
+                patch.object(watchdog, "teardown_group_if_owned", return_value={
+                    "action": "teardown", "cid": None, "process_group": 17, "teardown": self.proof}):
+            with self.assertRaises(GuardExceeded) as cm:
+                watchdog.check_once(self.root, self.ident, storage_conf=self.conf,
+                                    graphroot=self.graph, snapshot=lambda: {},
+                                    wall_clock=lambda: start + watchdog.DEFAULT_WALL_SECONDS)
+            self.assertEqual(cm.exception.reason, "wall_limit")
+            pending.assert_not_called()
+
+    def test_unavailable_inspection_does_not_enter_pending_receipt_path(self):
+        beat = {"pid": 42, "cid": None, "age_seconds": 0.1}
+        with patch.object(watchdog, "read_heartbeat", return_value=beat), \
+                patch.object(watchdog, "observe_controller", return_value={"pid": 42}), \
+                patch.object(watchdog, "verify_bound", side_effect=GuardExceeded("inspection_unavailable")), \
+                patch.object(watchdog, "pending_copy_exit") as pending, \
+                patch.object(watchdog, "teardown_group_if_owned", return_value={
+                    "action": "teardown", "cid": None, "process_group": 17, "teardown": self.proof}):
+            with self.assertRaises(GuardExceeded) as cm:
+                self.observe(lambda: {})
+            self.assertEqual(cm.exception.reason, "inspection_unavailable")
+            pending.assert_not_called()

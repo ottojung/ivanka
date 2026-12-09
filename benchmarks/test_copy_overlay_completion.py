@@ -1,5 +1,6 @@
 """A fast COPY helper's natural exit is not an unknown live RSS sample."""
 import unittest
+import subprocess
 from unittest.mock import Mock, patch
 from fail_closed_guard import copy_overlay, watchdog
 from fail_closed_guard.errors import GuardExceeded
@@ -57,3 +58,15 @@ class CopyOverlayCompletionTests(unittest.TestCase):
                           side_effect=GuardExceeded("observed_rss_limit")):
             with self.assertRaises(GuardExceeded):
                 copy_overlay.sample_running_group(h,BOUND,lambda:{})
+
+    def test_failure_detail_preserves_inspection_error(self):
+        exc = subprocess.CalledProcessError(125, ["podman", "image", "inspect"],
+                                            stderr=b"image lookup unavailable")
+        detail = copy_overlay.failure_detail("verify_image_receipt", exc)
+        self.assertEqual(detail["stage"], "verify_image_receipt")
+        self.assertEqual(detail["type"], "CalledProcessError")
+        self.assertEqual(detail["stderr"], "image lookup unavailable")
+        self.assertIn("125", detail["message"])
+        limit = copy_overlay.failure_detail("sample_running_group", GuardExceeded("wall_limit"))
+        self.assertEqual(limit, {"stage": "sample_running_group", "type": "GuardExceeded",
+                                 "message": "wall_limit"})

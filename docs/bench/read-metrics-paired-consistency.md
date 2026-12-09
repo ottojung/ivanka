@@ -212,4 +212,13 @@ the v2 k-mer mapping remain byte-identical unless the paired-consistency flag
 is explicitly requested. Evidence is revalidated by
 `read_metrics_paired_consistency.validate`; qualification claims and policy
 drift are rejected; denominators must match the shared v1 pair sample.
+A present sampling record must reproduce the pair denominator under the
+report's own `max_pairs` (`pairs == min(max_pairs, original_pair_count)`),
+and configuration values must have the canonical types, not merely compare
+equal to them (`min_pairs=True` and `k=7.0` are rejected at this snapshot
+boundary even though the pinned evaluator's equality-only check accepts
+them). The evaluator file itself is unchanged: it is pinned by the proof
+family's implementation digest, so retained proofs keep validating
+byte-for-byte, and this stricter binding applies only to evidence entering
+the snapshot surface.
 Missing evidence is `None`, never zero.

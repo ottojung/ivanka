@@ -525,6 +525,18 @@ def _v2_paired_consistency_report(evidence):
     if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
         raise ValueError("v2 paired consistency proof denominator differs")
     paired_consistency.validate(report)
+    # Mirror the configuration canonicality that the continuity validator
+    # enforces inside its evaluator and that the k-mer snapshot boundary
+    # enforces in _v2_report. The paired-consistency evaluator file is
+    # pinned by the v2 proof family's SCIENCE digest, so retained proofs
+    # must keep validating byte-for-byte; the snapshot boundary is where a
+    # mistyped configuration value that merely compares equal to the
+    # canonical one fails closed instead. Sampling identity already holds
+    # via the evaluator's own sampling record check, so only the type
+    # binding is added here.
+    if any(type(report["config"][name]) is not type(value)
+           for name, value in asdict(Config()).items()):
+        raise ValueError("v2 paired consistency configuration is not canonical")
     return report
 
 

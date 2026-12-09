@@ -41,5 +41,5 @@ pub(super) fn next(sequence: &[u8], reads: &Reads) -> Option<[u8; CHUNK]> {
             }
         }
     }
-    vote::choose(pairs.values().copied())
+    vote::choose(pairs.values().copied(), 95)
 }

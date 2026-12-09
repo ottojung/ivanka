@@ -3,18 +3,29 @@ use super::{
     independent::{cost_rows, masks, relaxed_masks, wide_masks, CostRow},
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
+mod candidate;
 mod collinear;
+mod purity;
 mod residual_graph;
 mod search;
 mod split_rescue;
 mod support;
 
-pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, reads: &Reads) {
-    if output.len() != 1 || pool.len() < 2 || output[0].1.len() < 500 {
-        return;
+pub(in super::super) struct Reservoir {
+    pub(in super::super) entries: Vec<Entry>,
+    pub(in super::super) pure: bool,
+}
+
+pub(in super::super) fn recover(
+    primary: &Entry,
+    pool: Vec<Vec<u8>>,
+    reads: &Reads,
+) -> Option<Reservoir> {
+    let mut seqs = vec![primary.1.clone()];
+    seqs.extend(pool.into_iter().filter(|s| s != &primary.1));
+    if seqs.len() < 3 || primary.1.len() < 500 {
+        return None;
     }
-    let mut seqs = vec![output[0].1.clone()];
-    seqs.extend(pool.into_iter().filter(|s| s != &output[0].1));
     let hits = index::build(&seqs);
     let stats = scoring::count(&seqs, reads, &hits);
     let eligible: Vec<_> = seqs
@@ -22,27 +33,17 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
         .enumerate()
         .map(|(i, s)| i == 0 || stats.coverage[i] * 100 >= (s.len() - K + 1) * 95)
         .collect();
-    drop(stats);
-    drop(hits);
+    drop((stats, hits));
     let pairs = masks(&seqs, reads, &eligible, None);
-    let Some((a, b)) = search::choose(&seqs, &eligible, &pairs)
+    let chosen = search::choose(&seqs, &eligible, &pairs)
         .map(|chosen| collinear::refine(&seqs, reads, &eligible, &pairs, chosen))
         .or_else(|| split_rescue::choose(&seqs, reads, &eligible))
-        .or_else(|| collinear::choose(&seqs, reads, &eligible, &pairs))
-    else {
-        residual_graph::recover(output, &seqs, reads, &eligible, &pairs);
-        return;
-    };
-    eprintln!("IVANKA_RESERVOIR_PAIR components={a},{b}");
-    let entry = |i: usize| {
-        if i == 0 {
-            output[0].clone()
-        } else {
-            (
-                format!(">ivanka_reservoir_{} len={}", i, seqs[i].len()),
-                seqs[i].clone(),
-            )
+        .or_else(|| collinear::choose(&seqs, reads, &eligible, &pairs));
+    match chosen {
+        Some((a, b)) => {
+            let pure = purity::pure_pair(&pairs, a, b);
+            Some(candidate::exact(primary, &seqs, a, b, pure))
         }
-    };
-    *output = vec![entry(a), entry(b)];
+        None => residual_graph::recover(primary, &seqs, reads, &eligible, &pairs),
+    }
 }

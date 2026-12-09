@@ -1,6 +1,6 @@
 //! Last-resort residual path discovery, using only original read edges and
 //! homologous intervals of independently assembled paths. Never use truth.
-use super::{encode, rc, support, wide_masks, Entry, Reads};
+use super::{encode, rc, support, wide_masks, Entry, Reads, Reservoir};
 mod admission;
 mod anchors;
 mod graph;
@@ -8,21 +8,17 @@ mod paths;
 mod select;
 
 pub(super) fn recover(
-    output: &mut Vec<Entry>,
+    primary_entry: &Entry,
     seqs: &[Vec<u8>],
     reads: &Reads,
     eligible: &[bool],
     pairs: &[u16],
-) {
-    let Some((alt, scaffolds)) = admission::choose(seqs, eligible, pairs) else {
-        return;
-    };
-    let Some(graph) = graph::build(reads) else {
-        return;
-    };
+) -> Option<Reservoir> {
+    let (alt, scaffolds) = admission::choose(seqs, eligible, pairs)?;
+    let graph = graph::build(reads)?;
     let candidates = paths::generate(&graph, seqs, alt, &scaffolds);
     if candidates.is_empty() {
-        return;
+        return None;
     }
     drop(graph);
     let mut all: Vec<&[u8]> = seqs.iter().map(Vec::as_slice).collect();
@@ -30,11 +26,12 @@ pub(super) fn recover(
     let mut allowed = eligible.to_vec();
     allowed.resize(all.len(), true);
     let masks = wide_masks(&all, reads, &allowed);
-    let Some((a, b)) = select::choose(&all, &candidates, &masks) else {
-        return;
-    };
+    let (a, b) = select::choose(&all, &candidates, &masks)?;
+    if !super::purity::pure_pair(&masks, a, b) {
+        return None;
+    }
     let primary = if a == 0 {
-        output[0].clone()
+        primary_entry.clone()
     } else {
         (
             format!(">ivanka_residual_primary_{} len={}", a, all[a].len()),
@@ -46,5 +43,8 @@ pub(super) fn recover(
         all[b].to_vec(),
     );
     eprintln!("IVANKA_RESIDUAL_GRAPH components={a},{b}");
-    *output = vec![primary, secondary];
+    Some(Reservoir {
+        entries: vec![primary, secondary],
+        pure: true,
+    })
 }

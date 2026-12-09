@@ -28,11 +28,15 @@ pub(super) fn write(
     let statistics = scoring::count(contigs, reads, &hits);
     let chosen = ranking::best_with_pairs(contigs, reads, &statistics);
     let mut selected = output::select(chosen, &contigs[chosen], &statistics.depth[chosen], reads);
+    let reservoir = ranking::recover(&selected[0], pool, reads);
     ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
     output::report(contigs.len(), chosen, &statistics);
-    drop(statistics);
-    drop(hits);
-    ranking::recover(&mut selected, pool, reads);
+    drop((statistics, hits));
+    if let Some(reservoir) = reservoir {
+        if selected.len() == 1 || reservoir.pure {
+            selected = reservoir.entries;
+        }
+    }
     output::write(path, &selected)?;
     Ok(selected.len())
 }

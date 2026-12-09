@@ -6,15 +6,15 @@ recall, precision, the assembly observed fraction and the read reliable
 fraction appear as opt-in v2 keys whose absent evidence is None, never
 zero. Synthetic fixtures only; no patient reads.
 """
-import random
 import unittest
 from pathlib import Path
 
 from benchmarks import read_metrics_kmer_support as kmer
 from benchmarks import read_metrics_stage_policy as stage
+from benchmarks import read_metrics_wiring_fixtures as fixtures
 from benchmarks.assembler_bench import metric_catalog_kmer as kmer_catalog
 from benchmarks.assembler_bench import read_metrics_sidecar as sidecar
-from benchmarks.read_metrics_oracle import Config, evaluate, rc
+from benchmarks.read_metrics_oracle import evaluate, rc
 
 SITE = Path(__file__).resolve().parents[1] / "site" / "bench"
 QUAL = "I"
@@ -22,16 +22,7 @@ QUAL = "I"
 
 class StageV2WiringTests(unittest.TestCase):
     def setUp(self):
-        rng = random.Random(20261208)
-        self.genome = "".join(rng.choice("ACGT") for _ in range(80))
-        self.cfg = Config(k=7, min_q=15, min_pairs=1, insert_min=16,
-                          insert_max=16, max_pairs=200)
-        self.pairs = [
-            ((self.genome[i:i + 10], QUAL * 10),
-             (rc(self.genome[i + 6:i + 16]), QUAL * 10))
-            for i in range(len(self.genome) - 15)
-        ]
-        self.v1 = evaluate([self.genome], self.pairs, self.cfg)
+        self.genome, self.cfg, self.pairs, self.v1 = fixtures.oracle_case(20261208)
         self.v2 = kmer.evaluate([self.genome], self.pairs, self.cfg)
         kmer.validate(self.v2)
 

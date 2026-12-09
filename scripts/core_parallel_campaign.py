@@ -20,6 +20,7 @@ import time
 BASE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BASE), str(BASE / "benchmarks")]
 from benchmarks.expanded import p1_bounded_pilot_runner as runner  # noqa: E402
+from benchmarks.expanded import p1_sanctioned_retry as retry  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool  # noqa: E402
 from benchmarks.assembler_bench import build_drain_claim  # noqa: E402
 
@@ -98,19 +99,28 @@ def matching_frozen_grants(records, bindings):
             yield identity, pin
 
 
-def require_new_frozen_rival(grant_dir, bindings):
+def require_new_frozen_rival(grant_dir, bindings, *, sanctioned_retry=None):
     """Refuse another grant for a previously issued named case/rival.
 
     Caller holds the global slot lock. A different plan, owner, expiry or
     evidence directory cannot make the same named calibration case novel.
     A missing rival label with the same frozen source/image is ambiguous.
     No historic grant is deleted, retired or declared a scientific result.
+    An explicit authorization is honored only for exactly one prior grant;
+    a second matching grant is a retry already taken and stays refused.
     """
-    for identity, _ in matching_frozen_grants(historical_grants(grant_dir), bindings):
-        raise PriorCalibrationGrant("prior frozen-rival calibration grant: "+identity)
+    matches = list(matching_frozen_grants(historical_grants(grant_dir), bindings))
+    if not matches:
+        if sanctioned_retry is not None:
+            raise ValueError("sanctioned retry authorization has no prior grant")
+        return None
+    if sanctioned_retry is None or len(matches) != 1:
+        raise PriorCalibrationGrant("prior frozen-rival calibration grant: "+matches[0][0])
+    return sanctioned_retry.verify(matches[0], bindings)
 
 
-def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root=None):
+def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root=None,
+                sanctioned_retry=None):
     grant = runner.parallel_slot_path(slot, auth_root=auth_root)
     grant.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # The checked manifest refers to a separate preparation directory.
@@ -130,7 +140,10 @@ def issue_grant(doc, *, slot, case, out, expires, require_novel=False, auth_root
             if (bindings.get("calibration_rival", {}).get("tool") not in ORIGINAL_RIVALS
                     or not bindings.get("calibration_plan_sha256")):
                 raise ValueError("novelty check requires frozen original-rival calibration")
-            require_new_frozen_rival(grant.parent, bindings)
+            proof = require_new_frozen_rival(grant.parent, bindings,
+                                             sanctioned_retry=sanctioned_retry)
+            if proof is not None:
+                record["sanctioned_retry"] = proof
         resource_pool._create(grant, record)
         runner.verify_operator_slot(slot, path=grant, **bindings)
     return grant
@@ -298,7 +311,8 @@ def run_one(a, case, contract, *, attempt=0):
         try:
             issue_grant(doc, slot=slot, case=case, out=result,
                         expires=int(time.time()) + 3600,
-                        require_novel=getattr(a, "register_calibration_version", False))
+                        require_novel=getattr(a, "register_calibration_version", False),
+                        sanctioned_retry=getattr(a, "sanctioned_retry", None))
         except PriorCalibrationGrant as exc:
             return {"case": case, "status": "prior_calibration_grant",
                     "returncode": 2, "reason": str(exc)}
@@ -422,6 +436,33 @@ def verified_capacity_refusal(a, case, row):
     if receipt.get("calibration") != binding:
         raise ValueError("refused calibration binding differs")
     return prelaunch_refusal(result, receipt, a.commit, a.image,
+                             Path(plan["candidate_root"]), entry["candidate_sha256"])
+
+
+def verified_retry_no_spawn(a, case, row, root):
+    """Prove one unsealed calibration attempt never spawned a container.
+
+    Reuses the ordinary pre-launch refusal verifier, which requires the exact
+    pinned case inputs and an empty command with no CID, lease, timing or
+    process evidence. An interruption that started a container is not
+    accepted here; that shape needs the exact-CID teardown method instead.
+    """
+    from benchmarks.expanded.calibration_execution import load_plan
+    from benchmarks.expanded.p1_synthetic_readback import prelaunch_refusal
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
+    reason = (row.get("result") or {}).get("error")
+    if reason not in retry.INFRASTRUCTURE_INTERRUPTIONS:
+        return None
+    plan = load_plan(a.calibration_plan, a.calibration_plan_sha256,
+                     Path(DEFAULT_DATA), [case])
+    entry = plan["cases"][case]
+    binding = {"plan_sha256": a.calibration_plan_sha256, **entry}
+    if a.calibration_rival is not None:
+        binding["frozen_rival"] = {"tool": a.calibration_rival,
+                                   "attestation_sha256": a.receipt_sha256}
+    if row.get("calibration") != binding:
+        raise ValueError("refused calibration binding differs")
+    return prelaunch_refusal(Path(root), row, a.commit, a.image,
                              Path(plan["candidate_root"]), entry["candidate_sha256"])
 
 
@@ -586,6 +627,36 @@ def register_core_version(a):
     return register_core_campaign(a.out, portable_receipt=a.receipt)
 
 
+def retry_authorization(a, cases):
+    """Build the one explicit re-issuance authorization, or None normally.
+
+    A retry is meaningful only for one armed, registered frozen original-rival
+    calibration. The grant path re-verifies the pinned record under the slot
+    lock; this function enforces only the exact request shape.
+    """
+    path = a.sanctioned_retry_authorization
+    pin = a.sanctioned_retry_authorization_sha256
+    if path is None and pin is None:
+        return None
+    if path is None or pin is None:
+        raise ValueError("sanctioned retry requires exact authorization path and sha256")
+    if (not a.armed or not a.register_calibration_version
+            or a.calibration_rival is None or a.calibration_plan is None
+            or len(cases) != 1):
+        raise ValueError("sanctioned retry requires one armed registered frozen-rival case")
+
+    def no_spawn(case, row, root):
+        return verified_retry_no_spawn(a, case, row, root)
+
+    def inspect_absent(cid):
+        from benchmarks.expanded.p1_synthetic_cohort import _inspected
+        env = runner.pinned_inspect_env(a.lease_root / "storage.conf")
+        return _inspected(env, cid) is False
+
+    return retry.SanctionedRetry(path, pin, case=cases[0],
+                                 no_spawn=no_spawn, inspect_absent=inspect_absent)
+
+
 def finalize_controller_summary(out, rows):
     """Publish once; a write error is unresolved infrastructure, never an outcome."""
     try:
@@ -634,6 +705,9 @@ def main(argv=None):
                    help="register an armed frozen original-rival source before any grant")
     p.add_argument("--pregrant-wait-seconds", type=int, default=0,
                    help="registered frozen-rival only: bounded advisory wait before first grant, never reissue")
+    p.add_argument("--sanctioned-retry-authorization", type=Path, default=None,
+                   help="pinned operator record authorizing one re-issued frozen-rival grant")
+    p.add_argument("--sanctioned-retry-authorization-sha256", default=None)
     p.add_argument("--admission-wait-seconds", type=int, default=0,
                    help="calibration-only bounded capacity waiting and exact no-spawn retries")
     p.add_argument("--original-admission-wait-seconds", type=int, default=0,
@@ -680,6 +754,10 @@ def main(argv=None):
         known, _, _ = runner.load_case_hashes(Path(runner.DEFAULT_DATA), runner.DEFAULT_FROZEN)
         if not set(cases) <= set(known):
             p.error("original admission waiting requires canonical synthetic cases")
+    try:
+        a.sanctioned_retry = retry_authorization(a, cases)
+    except ValueError as exc:
+        p.error(str(exc))
     a.parallel_priority = a.priority
     contract = runner.parallel_contract(a)
     budget, _ = resource_pool.read_budget(a.lease_root)
@@ -709,6 +787,7 @@ def main(argv=None):
         "calibration_rival": a.calibration_rival, "admission_wait_seconds": a.admission_wait_seconds,
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
         "pregrant_wait_seconds": a.pregrant_wait_seconds,
+        "sanctioned_retry_authorization_sha256": a.sanctioned_retry_authorization_sha256,
         "original_admission_wait_seconds": a.original_admission_wait_seconds})
     register_core_version(a)
     if a.register_calibration_version:

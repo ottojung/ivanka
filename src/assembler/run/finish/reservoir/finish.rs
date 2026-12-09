@@ -11,6 +11,10 @@ pub(in super::super) fn finish(
     pool: Vec<Vec<u8>>,
 ) -> Result<usize, Box<dyn std::error::Error>> {
     native_fragments::retain_seeded(contigs, reads, max, seeds, protected)?;
+    // Second bounded pass catches composites grown by fragment extension
+    // or residual appends after the pre-selection split. The reservoir
+    // pool was prepared from already-split pieces, so it stays clean.
+    native_fragments::phase_split(contigs, reads, protected, max);
     Ok(write_results::write(
         out, contigs, reads, standard, seeds, pool,
     )?)

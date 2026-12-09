@@ -90,3 +90,58 @@ class FrozenCalibrationGrantTests(unittest.TestCase):
         self.issue("first",novel=False)
         self.issue("second",novel=False)
         self.assertEqual(len(list((self.root/"parallel-grants").glob("*.json"))),2)
+
+    def bindings(self, grant):
+        return {"cases_sha256": grant["cases_sha256"],
+                "calibration_rival": grant["calibration_rival"],
+                "image": grant["image"], "source_commit": grant["source_commit"],
+                "calibration_plan_sha256": grant["calibration_plan_sha256"]}
+
+    def test_sanctioned_retry_is_forwarded_for_exactly_one_prior_grant(self):
+        class Retry:
+            def __init__(self): self.calls=[]
+            def verify(self, match, bindings):
+                self.calls.append((match, bindings))
+                return {"schema": "proof"}
+        first=self.issue("first")
+        grant=json.loads(first.read_text())
+        retry=Retry()
+        self.assertEqual(c.require_new_frozen_rival(first.parent,self.bindings(grant),
+                                                    sanctioned_retry=retry),
+                         {"schema":"proof"})
+        self.assertEqual(len(retry.calls),1)
+        with self.assertRaisesRegex(ValueError,"no prior grant"):
+            empty=self.root/"empty-grants"; empty.mkdir()
+            c.require_new_frozen_rival(empty,
+                                       self.bindings(grant),sanctioned_retry=retry)
+
+    def test_second_retry_and_terminal_grant_still_refuse(self):
+        class Retry:
+            def __init__(self): self.calls=0
+            def verify(self, match, bindings):
+                self.calls+=1
+                return {"schema":"proof"}
+        first=self.issue("first")
+        grant=json.loads(first.read_text())
+        second=dict(grant,slot="second-slot")
+        (first.parent/(hashlib.sha256(b"second-slot").hexdigest()+".json")).write_text(
+            json.dumps(second))
+        retry=Retry()
+        with self.assertRaises(c.PriorCalibrationGrant):
+            c.require_new_frozen_rival(first.parent,self.bindings(grant),
+                                       sanctioned_retry=retry)
+        self.assertEqual(retry.calls,0)
+
+    def test_issue_grant_records_the_verified_retry_proof(self):
+        class Retry:
+            def verify(self, match, bindings):
+                return {"schema":"proof","prior_grant_id":match[0]}
+        first=self.issue("first")
+        new=c.issue_grant(self.manifest,slot="retry",case=self.case,
+                          out=self.root/"retry",expires=time.time()+3600,
+                          require_novel=True,auth_root=self.root,
+                          sanctioned_retry=Retry())
+        record=json.loads(new.read_text())
+        self.assertEqual(record["sanctioned_retry"],
+                         {"schema":"proof","prior_grant_id":first.stem})
+        self.assertEqual(len(list(first.parent.glob("*.json"))),2)

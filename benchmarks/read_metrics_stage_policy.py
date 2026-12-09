@@ -30,7 +30,11 @@ SNAPSHOT_KEYS = (
 # public proof family, collector code identity and publication schema are
 # frozen, while v2 evidence has its own validated schema and proof family.
 # Names match the existing covered_/uncovered_ v2 catalogue and website keys.
-V2_SNAPSHOT_KEYS = ("molecule_kmer_recall", "molecule_kmer_precision")
+V2_SNAPSHOT_KEYS = (
+    "molecule_kmer_recall",
+    "molecule_kmer_precision",
+    "assembly_kmer_observed_fraction",
+)
 
 # Additive v2 continuity extension, separate from the v2 k-mer keys above:
 # the continuity evaluator has its own validated schema and proof family,
@@ -185,6 +189,20 @@ def describe_v2_snapshot_policy():
                     "unavailable with no sampled pairs, no reliable read "
                     "k-mers, or an empty assembly denominator; zero means no "
                     "assembly k-mer was supported by a reliable read k-mer"
+                ),
+                **shared,
+            },
+            "assembly_kmer_observed_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct canonical ACGT assembly k-mers",
+                "missing": (
+                    "unavailable with no sampled pairs, no usable read "
+                    "k-mers, or an empty assembly denominator; zero means no "
+                    "assembly k-mer was observed in the sampled reads. "
+                    "Unlike precision it needs no reliable word: an assembly "
+                    "k-mer seen below the reliability threshold is observed "
+                    "(low depth), not absent"
                 ),
                 **shared,
             },

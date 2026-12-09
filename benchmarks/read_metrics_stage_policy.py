@@ -760,7 +760,9 @@ def _v2_likelihood_evaluator(report):
         raise ValueError("invalid v2 likelihood evaluator status")
     upper = report.get("seeded_mean_pair_nll_upper_bound")
     if report["seeded_status"] == "measured":
-        if not _v2_likelihood_finite(upper):
+        if n <= 0:
+            raise ValueError("v2 likelihood seeded measurement without pairs")
+        if not _v2_likelihood_finite(upper) or upper < 0:
             raise ValueError("v2 likelihood lacks a finite seeded upper bound")
         if value is not None and value > upper + 1e-8:
             raise ValueError("v2 likelihood exceeds the seeded upper bound")

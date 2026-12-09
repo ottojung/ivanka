@@ -268,6 +268,13 @@ class StageV2LikelihoodWiringTests(unittest.TestCase):
             {**self.exact, "seeded_status": "measured",
              "seeded_mean_pair_nll_upper_bound": None},
             {**self.exact, "seeded_status": "not_requested"},
+            {**self.exact, "seeded_status": "measured", "pairs": 0,
+             "exact_status": "no_reads", "exact_mean_pair_nll": None,
+             "charged_cells": 0},
+            {**self.exact, "exact_status": "budget_exceeded",
+             "exact_mean_pair_nll": None,
+             "charged_cells": self.exact["cell_budget"] + 1,
+             "seeded_mean_pair_nll_upper_bound": -5.0},
             {**self.exact, "exact_mean_pair_nll": 10 ** 400},
             {**self.exact, "seeded_mean_pair_nll_upper_bound": 10 ** 400},
         )

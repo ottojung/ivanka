@@ -1,0 +1,269 @@
+"""Retire one never-bound claim whose spawn authority was already published.
+
+The ordinary recovery transaction refuses once a spawn permit exists: a
+launcher may have been created before the controller died, so absence of a CID
+is not proof that nothing spawned. The ordinary released-claim retirement also
+refuses, because the lease was never released by its owner.
+
+This transaction is the explicit operator-authorized alternative. It is never
+called by the recovery sweep or the watchdog. It acts only on one exact claim
+after proving the controller identity dead, the pinned store empty, the
+recorded cidfile and every process reference absent, the P1 reservation
+unchanged, and the observer capability valid. It archives the claim, the
+arm's STOP sentinel and the reservation marker, and closes the lease as
+reconciled. The archive records that a historical spawn is not provable from
+the journal and that only the operator accepted that residual risk.
+
+No container is created, signalled or removed. No readiness is granted here;
+the watchdog independently re-advertises only after the ordinary clean
+observation of an idle root.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import secrets
+import time
+
+from . import (binding, heartbeat, lease, parallel_p1_reservation,
+               parallel_spawn_permit as permit, proc, resource_pool, store)
+from .errors import GuardExceeded
+from .parallel_recovery import SHA, dead_task, digest, pid_absent, require
+from .parallel_retirement import cidfiles, inventory, process_references
+
+SCHEMA = "ivanka.parallel.operator-authorized-retirement.v1"
+REASON = "operator_authorized_pre_spawn_absence"
+PROOF_METHOD = "operator_authorized_pre_spawn_absence"
+
+
+def _read_stop(path, owner):
+    """Read the exact arm sentinel without following a link or racing bytes."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as exc:
+        raise GuardExceeded("operator_retirement_stop_unreadable") from exc
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        raw = stream.read(4097)
+        named = path.lstat()
+    if len(raw) > 4096 or len(raw) != info.st_size or (
+            named.st_dev, named.st_ino) != (info.st_dev, info.st_ino):
+        raise GuardExceeded("operator_retirement_stop_unreadable")
+    try:
+        text = raw.decode().strip()
+    except UnicodeDecodeError as exc:
+        raise GuardExceeded("operator_retirement_stop_unreadable") from exc
+    require(text == owner, "operator_retirement_stop_owner_mismatch")
+    return raw
+
+
+def retire_authorized(root, *, ident, claim_sha, storage_sha, graphroot,
+                      authorization, env=None, snapshot=proc.snapshot,
+                      probe=pid_absent, namespace=store.verify_namespace,
+                      list_containers=inventory, references=process_references,
+                      capability=None, apply=True, wall=time.time):
+    """Archive one exact claim under an explicit, recorded operator authority.
+
+    Every identity is re-proven twice before any rename. A live controller, a
+    non-empty store, a process reference, an absent published permit or any
+    drift leaves the claim untouched. ``apply=False`` returns the same proof
+    record without creating or renaming anything.
+    """
+    root = Path(root)
+    require(root.is_absolute() and root.resolve() == root and root.is_dir()
+            and SHA.fullmatch(claim_sha) and SHA.fullmatch(storage_sha),
+            "operator_retirement_invalid_config")
+    require(isinstance(authorization, str) and authorization.strip()
+            and len(authorization) <= 4096,
+            "operator_retirement_authorization_required")
+    conf = root / "storage.conf"
+    require(digest(conf) == storage_sha, "operator_retirement_storage_drift")
+    pinned = store.pin_env({k: v for k, v in (env if env is not None else os.environ).items()
+                            if not k.startswith("CONTAINERS_")}, storage_conf=conf)
+    with resource_pool.locked(root / ".global-worker.lock", shared=True,
+                              blocking=False), \
+            resource_pool.locked(root / ".resource-pool.lock"):
+        require(not (root / "STOP").exists() and not (root / "STOP").is_symlink()
+                and not (root / "P1_BOUNDARY_CLAIM").exists()
+                and not (root / "P1_BOUNDARY_CLAIM").is_symlink(),
+                "operator_retirement_global_stop")
+        require(namespace(pinned, graphroot) == str(graphroot),
+                "operator_retirement_namespace_mismatch")
+        _, budget_sha = resource_pool.read_budget(root)
+        directory = resource_pool._directory(root)
+        require(directory.is_dir() and not directory.is_symlink(),
+                "operator_retirement_unreadable")
+        claims = [(p, resource_pool._parse(p, budget_sha)[0])
+                  for p in sorted(directory.iterdir())]
+        matches = [(p, row) for p, row in claims if row["lease_id"] == ident]
+        require(len(matches) == 1, "operator_retirement_claim_ambiguous")
+        path, row = matches[0]
+        require(digest(path) == claim_sha, "operator_retirement_claim_drift")
+        require(len({claim["lease_id"] for _, claim in claims}) == len(claims)
+                and sum(1 for _, claim in claims
+                        if claim["lease_owner"] == row["lease_owner"]) == 1,
+                "operator_retirement_owner_ambiguous")
+        owner = row["controller"]
+        require(isinstance(owner.get("cmdline_sha"), str)
+                and SHA.fullmatch(owner["cmdline_sha"])
+                and row.get("spawn_permit") is not None,
+                "operator_retirement_invalid_identity")
+
+        events = lease.events(root)
+        mine = [e for e in events if e.get("lease") == ident]
+        latest = lease.latest(events)
+        require(len(mine) == 1 and mine[0].get("state") == "active"
+                and mine[0].get("mode") == "pilot"
+                and mine[0].get("cid") is None
+                and latest.get(ident) == mine[0],
+                "operator_retirement_not_a_pending_lease")
+        active = mine[0]
+        require(not any(event.get("state") not in lease.CLOSED
+                        and event.get("lease") != ident
+                        and lease._owner_of(event) == row["lease_owner"]
+                        for event in latest.values()),
+                "operator_retirement_owner_arm_live")
+
+        token = ident.rsplit("-", 1)[-1]
+        require(parallel_p1_reservation.STOP_TOKEN.fullmatch(token),
+                "operator_retirement_stop_invalid")
+        stop_path = root / ("STOP." + token)
+        stop_bytes = _read_stop(stop_path, row["lease_owner"])
+
+        beat_path = heartbeat.path(root, ident)
+        require(beat_path.is_file() and not beat_path.is_symlink(),
+                "operator_retirement_heartbeat_missing")
+        beat_sha = digest(beat_path)
+        beat = json.loads(beat_path.read_bytes())
+        observed_at = beat.get("at_utc")
+        require(type(observed_at) in (float, int) and math.isfinite(observed_at),
+                "operator_retirement_heartbeat_mismatch")
+        age = wall() - observed_at
+        require(beat.get("schema") == heartbeat.SCHEMA and beat.get("lease") == ident
+                and beat.get("cid") is None
+                and all(beat.get(k) == owner[k]
+                        for k in ("pid", "fingerprint", "cmdline_sha"))
+                and math.isfinite(age) and age >= 30,
+                "operator_retirement_heartbeat_mismatch")
+        recorded = cidfiles(mine)
+        require(recorded, "operator_retirement_cidfile_missing")
+        for cidfile in recorded:
+            require(cidfile.is_relative_to(root) and binding.cidfile_absent(cidfile),
+                    "operator_retirement_cidfile_present")
+
+        marker, history = permit.check(root, row)
+        require(not permit.absent(marker), "operator_retirement_not_published")
+        require(len(history) >= 2 and history[0] == active
+                and all(e.get("state") not in lease.CLOSED for e in history),
+                "operator_retirement_authority_history_differs")
+        reservations = parallel_p1_reservation.observe(root, row, active,
+                                                       require_stop=True)
+        marker_path = parallel_p1_reservation.paths(root, row)["pinned"]
+        require(marker_path.is_file() and not marker_path.is_symlink(),
+                "operator_retirement_reservation_invalid")
+        check_capability = capability or permit.require_capability
+        observed_capability = check_capability(
+            root, storage_sha, graphroot, snapshot=snapshot,
+            controller_pid_ns=owner["fingerprint"][1])
+        require(list_containers(pinned) == [],
+                "operator_retirement_container_present")
+        needles = sorted({str(ident), str(row["lease_owner"]), str(row["token"]),
+                          path.name, *[str(cidfile) for cidfile in recorded]})
+        require(references(needles) == [],
+                "operator_retirement_process_reference")
+
+        def prove():
+            dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
+            again, events_again = permit.check(root, row)
+            require(again == marker and events_again == history
+                    and parallel_p1_reservation.observe(root, row, active,
+                                                       require_stop=True) == reservations
+                    and _read_stop(stop_path, row["lease_owner"]) == stop_bytes
+                    and digest(beat_path) == beat_sha
+                    and digest(path) == claim_sha and digest(conf) == storage_sha
+                    and namespace(pinned, graphroot) == str(graphroot)
+                    and check_capability(root, storage_sha, graphroot,
+                                         snapshot=snapshot,
+                                         controller_pid_ns=owner["fingerprint"][1])
+                    == observed_capability
+                    and list_containers(pinned) == []
+                    and references(needles) == [],
+                    "operator_retirement_identity_drift")
+
+        with resource_pool.claim_lock(path) as claim_fd:
+            prove()
+            prove()
+            now = wall()
+            base = root / "state" / "parallel-operator-retirement"
+            require(not (root / "state").is_symlink() and not base.is_symlink(),
+                    "operator_retirement_archive_invalid")
+            archive = base / (claim_sha + "-" + secrets.token_hex(8))
+            proof = {"method": PROOF_METHOD, "claim_sha256": claim_sha,
+                     "authorization": authorization,
+                     "controller_absent": True, "cidfile_absent": True,
+                     "container_inventory": [], "process_references": [],
+                     "spawn_authority_published": True,
+                     "historical_spawn_not_provable": True,
+                     "kernel_enforcement": False}
+            record = {
+                "schema": SCHEMA, "at_utc": now, "claim_sha256": claim_sha,
+                "claim": row, "lease_history": mine,
+                "heartbeat_sha256": beat_sha,
+                "p1_reservations": reservations,
+                "capability_sha256": observed_capability,
+                "stop": {"path": str(stop_path),
+                         "sha256": hashlib.sha256(stop_bytes).hexdigest(),
+                         "size": len(stop_bytes)},
+                "storage_sha256": storage_sha, "graphroot": str(graphroot),
+                "proof": proof,
+                "residual_risk": "historical_spawn_not_provable_from_journal"}
+            if not apply:
+                return dict(record, applied=False)
+            base.mkdir(mode=0o700, exist_ok=True)
+            archive.mkdir(mode=0o700)
+            resource_pool._create(archive / "retirement.json", record)
+            closed = {"schema": lease.SCHEMA, "lease": ident,
+                      "owner": row["lease_owner"], "state": "reconciled",
+                      "reason": REASON, "cid": None, "proof": proof,
+                      "at_utc": now}
+            lease.append(root, closed)
+            require(lease.latest(lease.events(root)).get(ident) == closed,
+                    "operator_retirement_close_not_proven")
+            require(_read_stop(stop_path, row["lease_owner"]) == stop_bytes,
+                    "operator_retirement_stop_drift")
+            os.rename(stop_path, archive / stop_path.name)
+            os.rename(marker_path, archive / marker_path.name)
+            resource_pool.require_claim_inode(path, claim_fd)
+            os.rename(path, archive / path.name)
+            resource_pool._sync(archive)
+            resource_pool._sync(directory)
+            resource_pool._sync(base)
+        return archive
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--lease", required=True)
+    parser.add_argument("--claim-sha256", required=True)
+    parser.add_argument("--storage-sha256", required=True)
+    parser.add_argument("--graphroot", required=True)
+    parser.add_argument("--authorization", required=True,
+                        help="exact board/operator authorization record")
+    parser.add_argument("--apply", action="store_true",
+                        help="archive after every proof; default is inspect only")
+    args = parser.parse_args()
+    result = retire_authorized(
+        args.root, ident=args.lease, claim_sha=args.claim_sha256,
+        storage_sha=args.storage_sha256, graphroot=args.graphroot,
+        authorization=args.authorization, apply=args.apply)
+    if args.apply:
+        print("OPERATOR_AUTHORIZED_CLAIM_RETIRED", result, flush=True)
+    else:
+        print(json.dumps(result, indent=1, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

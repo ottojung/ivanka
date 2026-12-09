@@ -26,8 +26,12 @@ class AbundanceProofTests(unittest.TestCase):
         p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
         self.assertNotEqual(p["binding_sha256"],proof(b)["binding_sha256"])
         self.assertEqual(p["status"],"measured")
-        self.assertEqual(set(m.validate(p,b,"covered")),{
-            "covered_"+m.FIT,"covered_"+m.HELD})
+        values=m.validate(p,b,"covered")
+        self.assertEqual(set(values),{
+            "covered_"+m.FIT,"covered_"+m.HELD,"covered_"+m.UNIFORM})
+        self.assertEqual(values["covered_"+m.UNIFORM],p["uniform_nll"])
+        self.assertLessEqual(values["covered_"+m.FIT],
+                             values["covered_"+m.UNIFORM]+1e-8)
         self.assertEqual(p,m.evaluate(b,"covered",["ACGT"*40],PAIRS,histogram=True))
         self.assertEqual(len(p["fold_gaps_total_nats"]),2)
         self.assertLessEqual(p["fit_nll"],p["uniform_nll"]+1e-8)
@@ -75,6 +79,7 @@ class AbundanceProofTests(unittest.TestCase):
             self.assertEqual(row[m.KEY]["ivanka"]["covered"],completion)
             self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.FIT],prior["fit_nll"])
             self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.HELD],fresh["held_out_nll"])
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.UNIFORM],prior["uniform_nll"])
 
     def test_crossfit_completion_rejects_nonadditive_changes(self):
         b=base(uncovered=False)
@@ -108,7 +113,8 @@ class AbundanceProofTests(unittest.TestCase):
                "held_out_nll":None,"fold_gaps_total_nats":[]}
         completion=m.complete_fit(prior,fresh,b,"covered")
         self.assertEqual(completion["prior_incomplete"],prior)
-        self.assertEqual(m.validate(prior,b,"covered"),{})
+        self.assertEqual(m.validate(prior,b,"covered"),
+                         {"covered_"+m.UNIFORM:prior["uniform_nll"]})
         self.assertEqual(m.validate(completion,b,"covered"),m.validate(fresh,b,"covered"))
         self.assertFalse(m.is_completion(completion,completion))
         with self.assertRaisesRegex(ValueError,"immutable"):
@@ -129,6 +135,7 @@ class AbundanceProofTests(unittest.TestCase):
             self.assertEqual(row[m.KEY]["ivanka"]["covered"],completion)
             self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.FIT],fresh["fit_nll"])
             self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.HELD],fresh["held_out_nll"])
+            self.assertEqual(row["diagnostics"]["ivanka"]["covered_"+m.UNIFORM],prior["uniform_nll"])
         # A second, conflicting completion file must never shadow the first.
         self.cache.path(b,"covered",completion=True).write_bytes(
             self.cache.path(b,"covered",fit_completion=True).read_bytes())
@@ -206,7 +213,10 @@ class AbundanceProofTests(unittest.TestCase):
                "held_out_nll":None,"fold_gaps_total_nats":[]}
         partial={**fresh,"held_out_nll":None,"fold_gaps_total_nats":[None,0.]}
         completion=m.complete_fit(prior,partial,b,"covered")
-        self.assertEqual(set(m.validate(completion,b,"covered")),{"covered_"+m.FIT})
+        self.assertEqual(set(m.validate(completion,b,"covered")),
+                         {"covered_"+m.FIT,"covered_"+m.UNIFORM})
+        self.assertEqual(m.validate(completion,b,"covered")["covered_"+m.UNIFORM],
+                         prior["uniform_nll"])
         with self.assertRaises(ValueError):
             m.complete_crossfit(completion,fresh,b,"covered")
         with self.assertRaises(ValueError):
@@ -263,12 +273,15 @@ class AbundanceProofTests(unittest.TestCase):
         uncertified={**p,"status":"uncertified","fit_nll":None,
                      "fit_gap_total_nats":m.TOLERANCE*2,
                      "held_out_nll":None,"fold_gaps_total_nats":[]}
-        self.assertEqual(m.validate(uncertified,b,"covered"),{})
+        self.assertEqual(m.validate(uncertified,b,"covered"),
+                         {"covered_"+m.UNIFORM:p["uniform_nll"]})
         bad={**uncertified,"fit_nll":p["fit_nll"]}
         with self.assertRaises(ValueError):
             m.validate(bad,b,"covered")
         held={**p,"held_out_nll":None,"fold_gaps_total_nats":[0.,None]}
-        self.assertEqual(m.validate(held,b,"covered"),{"covered_"+m.FIT:p["fit_nll"]})
+        self.assertEqual(m.validate(held,b,"covered"),
+                         {"covered_"+m.FIT:p["fit_nll"],
+                          "covered_"+m.UNIFORM:p["uniform_nll"]})
         with self.assertRaises(ValueError):
             m.validate({**held,"held_out_nll":0.},b,"covered")
         for k,v in (("fit_gap_total_nats",m.TOLERANCE*2),("fit_nll",float("nan")),
@@ -281,12 +294,67 @@ class AbundanceProofTests(unittest.TestCase):
                  "fit_gap_total_nats":None,"fold_gaps_total_nats":[]}
         self.assertEqual(m.validate(refused,b,"covered"),{})
 
+    def test_uncertified_proof_publishes_uniform_only(self):
+        b=base(uncovered=False)
+        p=m.evaluate(b,"covered",["ACGT"*40],PAIRS)
+        uncertified={**p,"status":"uncertified","fit_nll":None,
+                      "fit_gap_total_nats":m.TOLERANCE*2,
+                      "held_out_nll":None,"fold_gaps_total_nats":[]}
+        self.cache.put(b,"covered",uncertified)
+        r=report(b)
+        m.apply(r,self.cache)
+        m.validate_report(r)
+        diag=r["runs"][0]["samples"][0]["diagnostics"]["ivanka"]
+        self.assertEqual(diag["covered_"+m.UNIFORM],p["uniform_nll"])
+        self.assertNotIn("covered_"+m.FIT,diag)
+        self.assertNotIn("covered_"+m.HELD,diag)
+
+    def test_retained_report_without_uniform_reads_and_upgrades(self):
+        b=base()
+        proofs={stage:m.evaluate(b,stage,["ACGT"*40],PAIRS)
+                for stage in ("covered","uncovered")}
+        for stage,entry in proofs.items():
+            self.cache.put(b,stage,entry)
+        r=report(b)
+        m.apply(r,self.cache)
+        m.validate_report(r)
+        # A retained report published before uniform was a diagnostic
+        # lacks exactly the uniform entries; it must remain readable.
+        retained=deepcopy(r)
+        for run in retained["runs"]:
+            diag=run["samples"][0]["diagnostics"]["ivanka"]
+            for stage in ("covered","uncovered"):
+                diag.pop(stage+"_"+m.UNIFORM,None)
+        m.validate_report(retained)
+        m.apply(retained,self.cache)
+        for run in retained["runs"]:
+            diag=run["samples"][0]["diagnostics"]["ivanka"]
+            for stage in ("covered","uncovered"):
+                self.assertEqual(diag[stage+"_"+m.UNIFORM],
+                                 proofs[stage]["uniform_nll"])
+        # A present-but-wrong uniform value is tampering, not transition.
+        tampered=deepcopy(r)
+        tampered["runs"][0]["samples"][0]["diagnostics"]["ivanka"][
+            "covered_"+m.UNIFORM]+=1
+        with self.assertRaises(ValueError):
+            m.validate_report(tampered)
+        # Dropping the uniform value for only one stage is a partial
+        # mix, neither the current nor the historical expected set.
+        mixed=deepcopy(r)
+        for run in mixed["runs"]:
+            run["samples"][0]["diagnostics"]["ivanka"].pop(
+                "covered_"+m.UNIFORM)
+        with self.assertRaises(ValueError):
+            m.validate_report(mixed)
+
     def test_empty_and_zero_reads_distinguished(self):
         b=base()
         p=m.evaluate(b,"covered",[],PAIRS)
         self.assertEqual(p["status"],"measured")
         self.assertAlmostEqual(p["fit_nll"],8*__import__("math").log(4))
         self.assertEqual(p["fit_nll"],p["uniform_nll"])
+        self.assertEqual(m.validate(p,b,"covered")["covered_"+m.UNIFORM],
+                         p["uniform_nll"])
         zero=base()
         zero["sampling"].update(original_pair_count=0,sampled_pairs=0)
         zero["stages"]["covered"]["counts"]["pairs"]=0

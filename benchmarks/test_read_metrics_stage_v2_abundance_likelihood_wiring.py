@@ -135,7 +135,8 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         self.assertEqual(report, proof)
         fresh = self.proof()
         self.assertEqual(set(mle.validate(fresh, self.base, "covered")),
-                         {"covered_" + mle.FIT, "covered_" + mle.HELD})
+                         {"covered_" + mle.FIT, "covered_" + mle.HELD,
+                          "covered_" + mle.UNIFORM})
         prior_cross = {**fresh,
                        "implementation": mle.PRE_CANCELLATION_SCIENCE,
                        "held_out_nll": None,
@@ -155,7 +156,8 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
                      "status": "uncertified", "fit_nll": None,
                      "fit_gap_total_nats": mle.TOLERANCE * 10,
                      "held_out_nll": None, "fold_gaps_total_nats": []}
-        self.assertEqual(mle.validate(prior_fit, self.base, "covered"), {})
+        self.assertEqual(mle.validate(prior_fit, self.base, "covered"),
+                         {"covered_" + mle.UNIFORM: self.uniform_value})
         # An uncertified prior still publishes its uniform-weight value:
         # fixed weights need no fit certificate, and the fit completion
         # below must preserve it exactly.
@@ -611,21 +613,17 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
 
     def test_old_mappings_remain_backward_compatible(self):
         # Single snapshot-keys definition: the proof family's published
-        # FIT/HELD names plus the snapshot-only uniform key, pinned here so
-        # a drift in either definition fails closed.
+        # FIT/HELD/UNIFORM names, pinned here so a drift in either
+        # definition fails closed.
         self.assertEqual(tuple(stage.V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS),
                          (mle.FIT, mle.HELD,
                           "abundance_uniform_mean_pair_nll"))
+        self.assertEqual(mle.UNIFORM, "abundance_uniform_mean_pair_nll")
         expected = {stage_name + "_" + key for stage_name in ("covered",)
-                    for key in (mle.FIT, mle.HELD)}
+                    for key in (mle.FIT, mle.HELD, mle.UNIFORM)}
         self.assertEqual(
             {key for key in mle.METRICS if key.startswith("covered_")},
             expected)
-        # The uniform key is snapshot-only staging: the proof family does
-        # not publish it as a metric yet, so retained diagnostics and the
-        # catalogue are unchanged by this wiring.
-        self.assertNotIn("covered_abundance_uniform_mean_pair_nll",
-                         mle.METRICS)
         groups = (stage.SNAPSHOT_KEYS, stage.V2_SNAPSHOT_KEYS,
                   stage.V2_CONTINUITY_SNAPSHOT_KEYS,
                   stage.V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS,
@@ -659,7 +657,7 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
         descriptions = (SITE / "metric_descriptions.js").read_text()
         categories = (SITE / "metric_categories.js").read_text()
         for prefix in stage.PRODUCTION_STAGES:
-            for key in (mle.FIT, mle.HELD):
+            for key in (mle.FIT, mle.HELD, mle.UNIFORM):
                 metric = policy["metrics"][key]
                 label, unit = names[f"{prefix}_{key}"]
                 self.assertTrue(label)
@@ -672,9 +670,9 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
                     self.assertTrue(metric[field], f"{key}.{field}")
                 self.assertIn(f'"{prefix}_{key}"', descriptions)
                 self.assertIn(f'"{prefix}_{key}"', categories)
-            # The uniform key is described by this policy but is not yet a
-            # catalogue/website metric: pin that staging explicitly so the
-            # catalogue increment cannot land half-wired.
+            # The uniform policy entry is pinned explicitly as well: fixed
+            # weights are published for completed calculations even when
+            # the fit is uncertified, and missing stays distinct from zero.
             uniform = policy["metrics"][
                 "abundance_uniform_mean_pair_nll"]
             self.assertEqual(uniform["unit"], "nats / pair")
@@ -682,10 +680,13 @@ class StageV2AbundanceLikelihoodWiringTests(unittest.TestCase):
             for field in ("unit", "direction", "denominator", "missing",
                           "model", "evidence", "limitation"):
                 self.assertTrue(uniform[field], f"uniform.{field}")
-            self.assertNotIn(f"{prefix}_abundance_uniform_mean_pair_nll",
-                             names)
-            self.assertNotIn(f"{prefix}_abundance_uniform_mean_pair_nll",
-                             details)
+            self.assertIn("uncertified", uniform["missing"])
+            self.assertIn(f"{prefix}_abundance_uniform_mean_pair_nll",
+                          names)
+            self.assertIn(f"{prefix}_abundance_uniform_mean_pair_nll",
+                          details)
+            self.assertIn("uncertified",
+                          details[f"{prefix}_abundance_uniform_mean_pair_nll"][1])
 
 
 if __name__ == "__main__":

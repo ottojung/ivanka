@@ -74,9 +74,8 @@ V2_LIKELIHOOD_SNAPSHOT_KEYS = ("exact_mean_pair_nll",)
 # uniform-weight value the proof family already validates as a bound (the
 # proof field ``uniform_nll``; the evaluator field
 # ``uniform_same_model_mean_log_likelihood``): fixed equal weights need no
-# fit, so it is published for every completed calculation and stays a
-# snapshot-only diagnostic until the proof family publishes it as a metric.
-# Missing stays distinct from zero.
+# fit, so it is published for every completed calculation, here and by the
+# proof family as a metric. Missing stays distinct from zero.
 _V2_ABUNDANCE_UNIFORM_KEY = "abundance_uniform_mean_pair_nll"
 V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS = (
     "abundance_fitted_mean_pair_nll",
@@ -967,9 +966,8 @@ def describe_v2_abundance_likelihood_policy():
             "v2_abundance_likelihood; provenance fields owned by the proof "
             "family are ignored and the scientific payload is revalidated "
             "here. The uniform-weight key is derived at this boundary from "
-            "the already-validated proof/evaluator uniform fields; the proof "
-            "family and its published metric set are unchanged, so the key "
-            "is snapshot-only until a separate catalogue increment"
+            "the already-validated proof/evaluator uniform fields, exactly "
+            "as the proof family publishes it as a metric"
         ),
         "limitation": (
             "ordinary floating-point arithmetic, not exact real arithmetic; "

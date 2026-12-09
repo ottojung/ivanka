@@ -21,7 +21,8 @@ const BenchRanks = (() => {
     // seeded measurements, even when exact coverage is still partial.
     const preferred=["uncovered_exact_mean_pair_nll","covered_exact_mean_pair_nll",
       "uncovered_abundance_fitted_mean_pair_nll","covered_abundance_fitted_mean_pair_nll",
-      "uncovered_abundance_cross_fitted_mean_pair_nll","covered_abundance_cross_fitted_mean_pair_nll"]
+      "uncovered_abundance_cross_fitted_mean_pair_nll","covered_abundance_cross_fitted_mean_pair_nll",
+      "uncovered_abundance_uniform_mean_pair_nll","covered_abundance_uniform_mean_pair_nll"]
       .filter(key=>keys.includes(key));
     return [...new Set([...(rawAvailable(run)?[rawKey]:[]),...preferred,...keys])];
   }

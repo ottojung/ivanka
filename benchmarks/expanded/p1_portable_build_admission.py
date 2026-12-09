@@ -184,7 +184,7 @@ def render_invocations(*, plan_path, receipt_path, receipt_sha, out,
         "equal_strains-s000,equal_strains-s002,equal_strains-s006,"
         "equal_strains-s015,clonal-s000,coverage_hole-s002")
     physical = "physical-canary-R042"
-    release = source_commit == runner.RELEASE_PORTABLE_SOURCE
+    release = runner.is_release_portable_source(source_commit)
     chosen = (synthetic if cases is None else cases) if release else (
         cases or synthetic + "," + physical)
 
@@ -323,7 +323,7 @@ def main(argv=None):
         if not args.operator_confirm.strip():
             raise ValueError("operator-confirm owner label required")
         row = candidate_row(source_commit=args.source_commit)
-        if args.source_commit == runner.RELEASE_PORTABLE_SOURCE:
+        if runner.is_release_portable_source(args.source_commit):
             readiness(source_commit=args.source_commit)
         context = stage_context(args.out, row)
         plan = plan_for_row(

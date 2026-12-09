@@ -196,7 +196,7 @@ def release_case_manifest(args):
 
 def physical_spec_pin(args):
     return (RELEASE_PHYSICAL_SPEC_SHA256
-            if (getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+            if (is_release_portable_source(getattr(args, "commit", None))
                 or getattr(args, "retained_image_evidence", None) is not None)
             else PINS_V2["physical_spec"])
 
@@ -208,7 +208,7 @@ def request_case_manifest(args):
     admission mechanism. Derive the full parent roster from the already
     pinned cohort bytes, never from scores, an external wrapper or a plan.
     """
-    if (getattr(args, "commit", None) == RELEASE_PORTABLE_SOURCE
+    if (is_release_portable_source(getattr(args, "commit", None))
             or getattr(args, "retained_image_evidence", None) is not None):
         return release_case_manifest(args)
     if not getattr(args, "canonical_calibration_roster", False):
@@ -557,6 +557,7 @@ RELEASE_PORTABLE_SOURCE = "1cf107dae36c71a3b407669016ca68d51d5e7f4a"
 RELEASE_PORTABLE_PLAN = Path(__file__).with_name("p0_p1_release_portable_image_manifest.json")
 RELEASE_PORTABLE_PLAN_SHA256 = "084afa590e10b2da52380c5755af0ccedebf0877e72397fc4066fe7cace95a25"
 RELEASE_PORTABLE_SCHEMA = "ivanka.p1.release-portable-artifact-plan.v1"
+RELEASE_PORTABLE_PLAN_DIR = Path(__file__).with_name("release_portable_plans")
 PORTABLE_INTERP = "/lib64/ld-linux-x86-64.so.2"
 PORTABLE_NEEDED = ("libgcc_s.so.1", "libc.so.6", "ld-linux-x86-64.so.2")
 PORTABLE_MAX_GLIBC_MINOR = 34
@@ -566,7 +567,17 @@ def portable_plan_identity(source_commit=None):
     """Select an explicitly reviewed plan without rewriting historical pins."""
     if source_commit == RELEASE_PORTABLE_SOURCE:
         return RELEASE_PORTABLE_PLAN, RELEASE_PORTABLE_PLAN_SHA256, RELEASE_PORTABLE_SCHEMA
+    # New coherent candidates need only a source-named plan in the repository.
+    # Receipts bind its actual content digest, just like the historical pin.
+    if isinstance(source_commit, str) and re.fullmatch(r"[0-9a-f]{40}", source_commit):
+        path = RELEASE_PORTABLE_PLAN_DIR / (source_commit + ".json")
+        if path.is_file():
+            return path, sha256(path), RELEASE_PORTABLE_SCHEMA
     return PORTABLE_PLAN, PORTABLE_PLAN_SHA256, "ivanka.p1.portable-artifact-plan.v1"
+
+
+def is_release_portable_source(source_commit):
+    return portable_plan_identity(source_commit)[2] == RELEASE_PORTABLE_SCHEMA
 
 
 def load_portable_plan(expected_sha=None, *, source_commit=None):
@@ -608,9 +619,10 @@ def verify_portable_plan(plan=None):
     # third row is the separately measured 87ce + native-fragment candidate.
     # Extra rows are never accepted implicitly: each must pass every pin below.
     if doc.get("schema") == RELEASE_PORTABLE_SCHEMA:
-        if (doc != load_portable_plan(source_commit=RELEASE_PORTABLE_SOURCE)
-                or not isinstance(candidates, list) or len(candidates) != 1
-                or candidates[0].get("source_commit") != RELEASE_PORTABLE_SOURCE):
+        if not isinstance(candidates, list) or len(candidates) != 1 or not isinstance(candidates[0], dict):
+            raise ValueError("release portable plan differs from exact source pin")
+        source = candidates[0].get("source_commit")
+        if not is_release_portable_source(source) or doc != load_portable_plan(source_commit=source):
             raise ValueError("release portable plan differs from exact source pin")
     elif (doc.get("schema") != "ivanka.p1.portable-artifact-plan.v1"
           or not isinstance(candidates, list) or len(candidates) not in (2, 3)):

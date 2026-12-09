@@ -8,6 +8,4 @@ mod reads;
 mod run;
 mod run_seed;
 mod setup;
-#[cfg(test)]
-pub(crate) use reads::from_sequences;
 pub(crate) use run::run;

@@ -10,8 +10,6 @@ mod tests;
 mod tiling;
 mod trimming;
 
-#[cfg(test)]
-pub(super) use super::from_sequences;
 use super::{encode, rc, rolling_canonical_kmers, Reads, K};
 use std::io;
 

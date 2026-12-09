@@ -1,5 +1,9 @@
 """Adopted records must still be supported by their own cited report."""
 import copy
+import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +12,7 @@ from benchmarks.work_retained_rival_refresh import (
     historical_counter_records,
     historical_ram_records,
     revalidate_records,
+    terminal_failure_records,
 )
 
 
@@ -91,6 +96,45 @@ class RetainedRivalRefresh(unittest.TestCase):
             row["diagnostics"] = {"iva": {"peak_ram_observed_mib": 42}}
             with self.assertRaises(ValueError):
                 historical_ram_records({}, report, "ram")
+
+    def test_terminal_failure_resolution_preserves_missing_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt = Path(tmp) / "execution.json"
+            raw = json.dumps({"status": "failed", "score": 0.0, "exit_code": 0, "sha256": "b"*64,
+                              "error": "ValueError: missing final MiCall MAX consensus output"}).encode()
+            receipt.write_bytes(raw)
+            row = {"alias": "H001", "score": {"iva": None}, "failures": ["iva"]}
+            run = {"cohort": "synthetic", "source_manifest_sha256": "a"*64,
+                   "images": {"iva": "b"*64}, "samples": [row]}
+            obs = {"sample": "H001", "tool": "iva", "cohort": "synthetic",
+                   "source_manifest_sha256": "a"*64, "image_sha256": "b"*64,
+                   "receipt_path": str(receipt), "receipt_sha256": hashlib.sha256(raw).hexdigest(),
+                   "terminal_status": "failed", "exit_code": 0, "class": "no_final_MAX",
+                   "resource_limited": False, "original_inputs": True, "retry_selected": False,
+                   "log_sha256": {}}
+            report = {"schema": "ivanka.original-rival-terminal-failure-audit.v1",
+                      "scope": "genuine_frozen_original_rival_failed_execution",
+                      "qualification_claim": False, "errors": [], "observations": [obs]}
+            expected = {"kind": "resolution", "sample": "H001", "tool": "iva",
+                        "metric": "execution", "reason": "irreducible_assembler_failure",
+                        "evidence": "failure"}
+            with patch("benchmarks.work_retained_rival_refresh.manifest", return_value={"synthetic": run}):
+                self.assertEqual(terminal_failure_records({}, report, "failure"), [expected])
+                self.assertEqual(revalidate_records({}, [expected], aligner_sha="a"*64,
+                                 aligner_version="test", reader=lambda _: report), {"execution": 1})
+                for key, value in (("resource_limited", True), ("image_sha256", "c"*64),
+                                   ("retry_selected", True), ("exit_code", 137)):
+                    bad = copy.deepcopy(report)
+                    bad["observations"][0][key] = value
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        terminal_failure_records({}, bad, "failure")
+                row["score"]["iva"] = 1
+                with self.assertRaises(ValueError):
+                    terminal_failure_records({}, report, "failure")
+                row["score"]["iva"] = None
+                receipt.write_bytes(raw+b" ")
+                with self.assertRaisesRegex(ValueError, "receipt changed"):
+                    terminal_failure_records({}, report, "failure")
 
     def test_refresh_only_adopted_records(self):
         c = {"kind": "metric", "sample": "R001", "tool": "iva",

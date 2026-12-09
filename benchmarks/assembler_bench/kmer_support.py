@@ -147,7 +147,15 @@ class Cache:
         return self.root / (binding + ".json")
 
     def get(self, base, stage):
-        binding = digest(stage_binding(base, stage))
+        binding = stage_binding(base, stage)
+        # Existing v2 observations remain authoritative for their exact
+        # source stage. A v3 calculation must not replace published v2
+        # evidence merely because its policy has a new cache address.
+        historical = digest({**binding, "policy": HISTORICAL_POLICY})
+        prior = self._read(base, stage, historical)
+        return prior if prior is not None else self._read(base, stage, digest(binding))
+
+    def _read(self, base, stage, binding):
         path = self.path(binding)
         if not path.exists() and not path.is_symlink():
             return None
@@ -161,6 +169,8 @@ class Cache:
         require(set(doc) == {"proof", "proof_sha256"}
                 and digest(doc["proof"]) == doc["proof_sha256"],
                 "k-mer support cache digest differs")
+        require(doc["proof"]["binding_sha256"] == binding,
+                "k-mer support cache address differs")
         validate(doc["proof"], base, stage)
         return doc["proof"]
 
@@ -181,7 +191,7 @@ class Cache:
             try:
                 os.link(pending, target)
             except FileExistsError:
-                require(self.get(base, stage) == proof,
+                require(self._read(base, stage, proof["binding_sha256"]) == proof,
                         "immutable k-mer support proof differs")
                 return False
             dfd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)

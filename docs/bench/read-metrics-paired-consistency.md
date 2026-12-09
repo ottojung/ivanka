@@ -203,3 +203,13 @@ undefined value stays absent rather than zero. Both independent computations
 must agree, including implementation provenance. A budget refusal in one
 stage does not invalidate an independently verified sibling stage; the
 worker reports that stage's reason separately and caches no partial proof.
+
+The stage-policy snapshot surface also exposes an additive opt-in v2 mapping
+(`read_metrics_stage_policy.v2_paired_consistency_snapshot_values` and
+`snapshot_values(..., include_v2_paired_consistency=True)`) under the
+distinct record slot `v2_paired_consistency`. The frozen v1 snapshot keys and
+the v2 k-mer mapping remain byte-identical unless the paired-consistency flag
+is explicitly requested. Evidence is revalidated by
+`read_metrics_paired_consistency.validate`; qualification claims and policy
+drift are rejected; denominators must match the shared v1 pair sample.
+Missing evidence is `None`, never zero.

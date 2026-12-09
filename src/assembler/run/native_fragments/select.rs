@@ -28,6 +28,11 @@ pub(crate) fn retain(
         if !represent::uncovered(&represented, seq) {
             continue;
         }
+        // Direct additions are downstream consumers too: skip any fragment
+        // whose junction to a contained contig is phase-discordant.
+        if extension::phase::retain(contigs, &[(seq.clone(), *observed_pairs)], reads).is_empty() {
+            continue;
+        }
         eprintln!(
             "IVANKA_NATIVE_FRAGMENT_RETAINED len={} observed_pairs={} source=original_pair_sequence",
             seq.len(), observed_pairs
@@ -36,7 +41,7 @@ pub(crate) fn retain(
         contigs.push(seq.clone());
         added += 1;
     }
-    added += additive::fill(contigs, &mut represented, &candidates, limit);
+    added += additive::fill(contigs, &mut represented, &candidates, limit, reads);
     extension::verified(&mut contigs[first..], &mut represented, &candidates, reads);
     recycle::verified(contigs, &mut represented, &candidates, first, limit, reads);
     eprintln!(

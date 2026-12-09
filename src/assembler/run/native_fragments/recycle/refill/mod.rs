@@ -21,7 +21,7 @@ pub(in super::super) fn verified(
     let eligible = extension::evidence::eligible_for(&ranked, reads, |seq| {
         represent::novel_count(&covered, seq) > 0
     });
-    let added = additive::fill(contigs, &mut covered, &eligible, limit);
+    let added = additive::fill(contigs, &mut covered, &eligible, limit, reads);
     eprintln!("IVANKA_NATIVE_SEED_OMISSION_REFILL omitted={omitted} added={added}");
     Ok(())
 }

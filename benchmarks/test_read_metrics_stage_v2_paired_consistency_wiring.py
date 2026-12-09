@@ -251,6 +251,12 @@ class StageV2PairedConsistencyWiringTests(unittest.TestCase):
             {**self.v2, "sampling": "nonsense"},
             {**self.v2, "qualification_claim": True},
             {**self.v2, "policy": "other-policy"},
+            # Mistyped configuration values that merely compare equal to
+            # the canonical integers are not the canonical configuration:
+            # the continuity validator and the k-mer snapshot boundary
+            # reject them, and so does this slot.
+            {**self.v2, "config": {**self.v2["config"], "min_pairs": True}},
+            {**self.v2, "config": {**self.v2["config"], "k": 7.0}},
         ):
             with self.assertRaises(ValueError):
                 stage.v2_paired_consistency_snapshot_values(

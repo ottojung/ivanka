@@ -164,14 +164,16 @@ zero.
 ## Stage-policy snapshot extension
 
 `benchmarks/read_metrics_stage_policy.py` exposes the v2 k-mer support
-values `molecule_kmer_recall` and `molecule_kmer_precision` as an additive
+values `molecule_kmer_recall`, `molecule_kmer_precision` and the assembly
+observed fraction `assembly_kmer_observed_fraction` as an additive
 snapshot extension. The frozen v1 `SNAPSHOT_KEYS`, publication proof schema
 and collector code identity are unchanged: v2 keys live in
 `V2_SNAPSHOT_KEYS` and are only emitted when a caller asks for
 `snapshot_values(..., include_v2=True)` (or calls `v2_snapshot_values`
 directly). Names are the existing `covered_/uncovered_` catalogue and
 website keys (`covered_molecule_kmer_recall`,
-`covered_molecule_kmer_precision`, and the uncovered counterparts).
+`covered_molecule_kmer_precision`,
+`covered_assembly_kmer_observed_fraction`, and the uncovered counterparts).
 
 Evidence is a v2 report or stage proof carrying `status`, `counts` and
 `values` under a record's optional `v2` key. It is re-validated by the v2
@@ -184,10 +186,15 @@ report must share the v1 pair denominator, and all stages must share one
 denominator. An absent v2 artifact (old snapshot, stage without v2
 evidence, unavailable stage) maps to `None`, never zero; a measured empty
 assembly with reliable read words maps to `0` for recall and `None` for
-precision (empty assembly denominator), preserving missing-vs-zero.
-Both units are fraction, direction higher. Recall's denominator is
-distinct reliable read k-mers; precision's denominator is distinct
-canonical ACGT assembly k-mers. `describe_v2_snapshot_policy` records the
+precision and the observed fraction (empty assembly denominator),
+preserving missing-vs-zero. The observed fraction is also `None` when no
+read k-mer was usable, unlike a measured `0` for a present but unobserved
+assembly word set. All three units are fraction, direction higher.
+Recall's denominator is distinct reliable read k-mers; precision's and the
+observed fraction's denominator is distinct canonical ACGT assembly
+k-mers, but the observed fraction needs only one observation (support at
+least 1 distinct molecule), so it separates absent support from low-depth
+support below the reliability threshold. `describe_v2_snapshot_policy` records the
 schema, policy, production configuration and missingness. This is a
 diagnostic extension, not a gate or composite, and `proof_snapshot_values`
 remains v1-only.

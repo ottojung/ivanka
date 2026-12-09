@@ -49,6 +49,54 @@ paired-read consistency.
   `assembler_bench.exact_likelihood` / `abundance_likelihood`).
 - No patient/identifiable data; bounded memory/compute by explicit budgets.
 
+## Stage-policy snapshot extension
+
+`benchmarks/read_metrics_stage_policy.py` exposes the exact fixed-prior
+value as one more additive snapshot extension. The frozen v1 `SNAPSHOT_KEYS`,
+the v2 k-mer, continuity and paired-consistency mappings, the publication
+proof schemas and the collector code identity are unchanged: the exact key
+lives in `V2_LIKELIHOOD_SNAPSHOT_KEYS` (`exact_mean_pair_nll`) and is only
+emitted when a caller asks for
+`snapshot_values(..., include_v2_likelihood=True)` (or calls
+`v2_likelihood_snapshot_values` directly). The display name is the existing
+`covered_exact_mean_pair_nll` / `uncovered_exact_mean_pair_nll` catalogue and
+website key; the same value already published from the exact likelihood
+proof family.
+
+Evidence is either the exact evaluator report
+(`benchmarks/read_metrics_exact_factorized.py`) or its Otto-signed
+publication proof payload, carried under a record's optional
+`v2_likelihood` key. The scientific payload is revalidated here: canonical
+configuration, nonnegative counts, explicit exact and seeded statuses, a
+value only for a completed exact calculation inside its cell budget, a
+budget refusal with no numeric fallback, no-reads only with an empty pair
+denominator, and the seeded value remaining an upper bound on the exact one
+when both are available. A retry proof must reconstruct the exact prior
+refusal it upgraded. Proof-family provenance fields (schema name, binding
+digest, implementation pins) are ignored here exactly as the v1 snapshot
+ignores collector provenance; the owning proof family validates them. A
+claimed qualification is rejected.
+
+A present report must share the v1 pair denominator, and all stages must
+share one denominator. An absent artifact (old snapshot, stage without
+likelihood evidence, unavailable stage) maps to `None`, never zero; a
+measured value of zero stays `0.0`; a budget refusal or no-reads result is
+`None`. The unit is nats per pair and the direction is lower (better).
+`describe_v2_likelihood_policy` records the schema, policy, model,
+missingness and limitations. This is a diagnostic extension, not a gate or
+composite, and `proof_snapshot_values` remains v1-only. The
+abundance-fitted and cross-fitted mixture values are separate model
+families and are not wired into this slot.
+
+No benchmark arm was executed or rerun for this wiring: validation is the
+deterministic synthetic fixture suite in
+`benchmarks/test_read_metrics_stage_v2_likelihood_wiring.py` (present
+likelihood, proof/report equivalence, budget retry, absent evidence,
+no reads, budget refusal, measured zero, empty assembly, denominator and
+shape refusals, malformed evidence, catalogue/website agreement and
+backward-compatible mappings). These fixtures do not establish cohort
+behavior; no PX arm was measured and no qualification rule changed.
+
 ## Deterministic fixture coverage
 
 `benchmarks/test_read_metrics_likelihood_policy_surface.py` pins: perfect

@@ -1,45 +1,40 @@
-use super::{overlap, rolling_canonical_kmers, HashMap, HashSet, Reads};
+use super::{anchor, choose, eligible_for, mas, prepare, records, Reads};
+use std::collections::{HashMap, HashSet};
 
-fn identity<'a>(a: &'a [u8], b: &'a [u8]) -> &'a [u8] {
-    a.min(b)
-}
-
-/// Each distinct original mate-pair identity votes once per local k-mer.
-/// Count only keys requested by possible extensions; no hidden truth
-/// and no claim that distinct sequences imply distinct original molecules.
+/// Count raw pair evidence. Anchor mode requires a coherent joined witness
+/// and dedups votes by extending-mate locus; the default counts one vote
+/// per distinct pair identity and is unchanged.
 pub(super) fn collect(
     reads: &Reads,
+    contigs: Option<&[Vec<u8>]>,
     wanted: &HashSet<Vec<u8>>,
     counts: &mut HashMap<u64, usize>,
 ) -> (usize, HashSet<Vec<u8>>) {
-    let mut pairs = HashSet::new();
-    let mut witnessed = HashSet::new();
-    let mut local = HashSet::new();
-    for pair in reads.seqs.chunks_exact(4) {
-        let a = identity(&pair[0], &pair[1]);
-        let b = identity(&pair[2], &pair[3]);
-        if !pairs.insert((a.min(b), a.max(b))) {
-            continue;
-        }
-        local.clear();
-        for read in [&pair[0], &pair[2]] {
-            local.extend(rolling_canonical_kmers(read).filter(|k| counts.contains_key(k)));
-        }
-        for k in &local {
-            *counts.get_mut(k).expect("requested key") += 1;
-        }
-        for seq in [a, b] {
-            if wanted.contains(seq) {
-                witnessed.insert(seq.to_vec());
-            }
-        }
-        for (read, mate) in [(&pair[0], &pair[2]), (&pair[2], &pair[0])] {
-            if let Some(seq) = overlap::unique(read, mate) {
-                if wanted.contains(&seq) {
-                    witnessed.insert(seq);
-                }
-            }
-        }
+    match contigs {
+        Some(contigs) => anchor::collect(reads, contigs, wanted, counts),
+        None => records::collect(reads, wanted, counts),
     }
-    (pairs.len(), witnessed)
+}
+
+/// Contig-aware entry used by the extension filter.
+pub(in super::super) fn eligible(
+    contigs: &[Vec<u8>],
+    candidates: &[(Vec<u8>, usize)],
+    reads: &Reads,
+    mas: Option<mas::Mas>,
+) -> Vec<(Vec<u8>, usize)> {
+    let accept = |seq: &[u8]| {
+        contigs
+            .iter()
+            .any(|old| choose::containing(old, seq).is_some())
+    };
+    let Some(mas) = mas else {
+        return eligible_for(candidates, reads, accept);
+    };
+    let (wanted, mut counts) = prepare::collect(candidates, accept);
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let (_, witnessed) = collect(reads, Some(contigs), &wanted, &mut counts);
+    mas::anchored(contigs, candidates, &witnessed, &counts, mas.min_anchors)
 }

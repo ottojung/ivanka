@@ -12,6 +12,7 @@ pub(crate) fn retain(
     limit: usize,
     supplied: Option<&str>,
     protected: usize,
+    mas: bool,
 ) -> io::Result<usize> {
     if contigs.len() >= limit {
         return Ok(0);
@@ -28,20 +29,21 @@ pub(crate) fn retain(
         if !represent::uncovered(&represented, seq) {
             continue;
         }
-        eprintln!(
-            "IVANKA_NATIVE_FRAGMENT_RETAINED len={} observed_pairs={} source=original_pair_sequence",
-            seq.len(), observed_pairs
-        );
-        represent::cover(&mut represented, seq);
-        contigs.push(seq.clone());
+        support::claim(&mut represented, contigs, seq, *observed_pairs);
         added += 1;
     }
     added += additive::fill(contigs, &mut represented, &candidates, limit);
-    extension::verified(&mut contigs[first..], &mut represented, &candidates, reads);
-    recycle::verified(contigs, &mut represented, &candidates, first, limit, reads);
-    eprintln!(
-        "IVANKA_NATIVE_FRAGMENT_TOTAL added={} limit={}",
-        added, limit
+    let tail = &mut contigs[first..];
+    extension::verified(tail, &mut represented, &candidates, reads, mas);
+    recycle::verified(
+        contigs,
+        &mut represented,
+        &candidates,
+        first,
+        limit,
+        reads,
+        mas,
     );
+    eprintln!("IVANKA_NATIVE_FRAGMENT_TOTAL added={added} limit={limit}");
     Ok(added)
 }

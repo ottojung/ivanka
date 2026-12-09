@@ -9,8 +9,9 @@ pub(in super::super) fn finish(
     standard: bool,
     seeds: Option<&str>,
     pool: Vec<Vec<u8>>,
+    mas: bool,
 ) -> Result<usize, Box<dyn std::error::Error>> {
-    native_fragments::retain_seeded(contigs, reads, max, seeds, protected)?;
+    native_fragments::retain_seeded(contigs, reads, max, seeds, protected, mas)?;
     Ok(write_results::write(
         out, contigs, reads, standard, seeds, pool,
     )?)

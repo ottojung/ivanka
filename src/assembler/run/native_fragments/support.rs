@@ -1,4 +1,5 @@
-use super::{rank, Reads};
+use super::{rank, represent, Reads};
+use std::collections::HashSet;
 
 /// Minimum number of distinct observed pairs supporting a retained fragment.
 pub(super) const MIN_SUPPORT: usize = 15;
@@ -47,4 +48,22 @@ pub(super) fn ranked(reads: &Reads) -> Vec<(Vec<u8>, usize)> {
             .then_with(|| a.0.cmp(&b.0))
     });
     candidates
+}
+
+/// Log and claim an uncovered ranked fragment for an empty slot.
+/// The caller filters by coverage and capacity; claiming only records
+/// the new keys and stores the fragment.
+pub(super) fn claim(
+    represented: &mut HashSet<u64>,
+    contigs: &mut Vec<Vec<u8>>,
+    seq: &[u8],
+    observed_pairs: usize,
+) {
+    eprintln!(
+        "IVANKA_NATIVE_FRAGMENT_RETAINED len={} observed_pairs={} source=original_pair_sequence",
+        seq.len(),
+        observed_pairs
+    );
+    represent::cover(represented, seq);
+    contigs.push(seq.to_vec());
 }

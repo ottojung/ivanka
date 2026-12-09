@@ -117,6 +117,37 @@ class CoreCampaignTests(unittest.TestCase):
             spec = json.loads((root / "version-source.json").read_bytes())
             self.assertEqual(spec["schema"], v.CORE_CAMPAIGN)
 
+    def test_registration_accepts_verified_new_image_without_prior_measurement(self):
+        from benchmarks.expanded import p1_bounded_pilot_runner as runner
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            root = write_campaign(Path(tmp) / "campaign", ["clonal-s000"])
+            receipt = Path(tmp) / "receipt.json"
+            with patch.object(runner, "require_portable_image_identity_verified") as verify:
+                stem = v.register_core_campaign(root, registry=registry, portable_receipt=receipt)
+                verify.assert_called_once_with(SOURCE, IMAGE, postbuild_receipt=receipt,
+                                               postbuild_receipt_sha256="f" * 64)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            self.assertEqual(v.core_campaign_versions(req, doc), [])
+            self.assertFalse((registry / "ready").exists())
+
+    def test_new_image_registration_rejects_invalid_build_receipt(self):
+        from benchmarks.expanded import p1_bounded_pilot_runner as runner
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R001"])
+            with patch.object(runner, "require_portable_image_identity_verified",
+                              side_effect=ValueError("wrong build receipt")):
+                with self.assertRaisesRegex(ValueError, "wrong build receipt"):
+                    v.register_core_campaign(root, registry=registry,
+                                             portable_receipt=Path(tmp) / "wrong.json")
+            self.assertFalse((root / "version-source.json").exists())
+
     def test_registration_accepts_synthetic_roster(self):
         with tempfile.TemporaryDirectory() as tmp:
             pinned_data(self, tmp)

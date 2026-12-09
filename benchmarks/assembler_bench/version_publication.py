@@ -428,11 +428,12 @@ def _published_ivanka_images(registry):
     return images
 
 
-def register_core_campaign(root, *, registry=DEFAULT):
+def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
     """Archive an exact armed ordinary campaign source before any grant is issued.
 
-    Only one exact previously measured Ivanka integrated image, with an
-    original canonical physical or synthetic roster, may be registered. The
+    A previously measured integrated image or a newly built image with
+    its verified portable postbuild receipt may be registered. Only original
+    canonical physical or synthetic inputs are accepted. The
     sealed terminal receipts are collected later; nothing here authorizes a
     launch, consumes a grant, or invents a score.
     """
@@ -463,8 +464,18 @@ def register_core_campaign(root, *, registry=DEFAULT):
             require(alias in physical.ROSTER, "noncanonical physical arm")
         else:
             require(case_id in known, "noncanonical synthetic arm")
-    require(image in _published_ivanka_images(registry),
-            "candidate image has no published measurement")
+    if portable_receipt is None:
+        require(image in _published_ivanka_images(registry),
+                "candidate image has no published measurement")
+    else:
+        from benchmarks.expanded.p1_bounded_pilot_runner import (
+            require_portable_image_identity_verified,
+        )
+        require(campaign.get("retained_integrated_image") is not True,
+                "retained campaign does not use a portable postbuild receipt")
+        require_portable_image_identity_verified(
+            source, image, postbuild_receipt=portable_receipt,
+            postbuild_receipt_sha256=campaign["receipt_sha256"])
     spec = {"schema": CORE_CAMPAIGN, "campaign_path": str(campaign_path),
             "campaign_sha256": pin}
     path = root / "version-source.json"
@@ -627,7 +638,7 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
                 from .raw_publication import version_score as raw_version_score
                 raw_version_score(mixture_registry, v, item, folder, data / case_id,
                                   covered=covered, source_hashes=arm["source_hashes"])
-    return [] if v is None else [v]
+    return [] if v is None or not v["cases"] else [v]
 
 
 def physical_pair_versions(req, doc):
@@ -869,10 +880,13 @@ def main():
     c.add_argument("--campaign", type=Path, required=True,
                    help="armed ordinary core_parallel_campaign output root holding campaign.json")
     c.add_argument("--registry", type=Path, default=DEFAULT)
+    c.add_argument("--portable-receipt", type=Path,
+                   help="verified postbuild receipt for a newly built image")
     a=sub.add_parser("apply");a.add_argument("--site",type=Path,required=True)
     args=p.parse_args()
     if args.command=="register-core-campaign":
-        register_core_campaign(args.campaign,registry=args.registry)
+        register_core_campaign(args.campaign,registry=args.registry,
+                               portable_receipt=args.portable_receipt)
     elif args.command=="register":
         register(args.kind,args.path,args.sha256,registry=args.registry,preferred=args.preferred,
                  baseline=args.baseline,baseline_sha256=args.baseline_sha256)

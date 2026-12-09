@@ -228,18 +228,31 @@ class CampaignTests(unittest.TestCase):
     def test_retained_image_registers_only_when_armed(self):
         from unittest.mock import patch
         from benchmarks.assembler_bench import version_publication
-        args = SimpleNamespace(retained_image=True, armed=False,
+        args = SimpleNamespace(retained_image=True, armed=False, register_core_version=False,
                                out=Path("/campaign"))
         with patch.object(version_publication, "register_core_campaign") as register:
-            self.assertIsNone(campaign.register_retained_image(args))
+            self.assertIsNone(campaign.register_core_version(args))
             register.assert_not_called()
             args.armed = True
-            campaign.register_retained_image(args)
+            campaign.register_core_version(args)
             register.assert_called_once_with(Path("/campaign"))
         args.retained_image = False
         with patch.object(version_publication, "register_core_campaign") as register:
-            self.assertIsNone(campaign.register_retained_image(args))
+            self.assertIsNone(campaign.register_core_version(args))
             register.assert_not_called()
+
+    def test_fresh_image_registration_opt_in(self):
+        from unittest.mock import patch
+        from benchmarks.assembler_bench import version_publication
+        args = SimpleNamespace(retained_image=False, armed=False,
+                               register_core_version=True, out=Path("/campaign"),
+                               receipt=Path("/build/receipt.json"))
+        with patch.object(version_publication, "register_core_campaign") as register:
+            self.assertIsNone(campaign.register_core_version(args))
+            register.assert_not_called()
+            args.armed = True
+            campaign.register_core_version(args)
+            register.assert_called_once_with(args.out, portable_receipt=args.receipt)
 
     def test_waiting_producer_stops_after_ambiguous_failure(self):
         launched = []

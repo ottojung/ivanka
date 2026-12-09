@@ -421,12 +421,14 @@ GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
 # reviewed stack tip (the guard source change is in its parent); admission
 # still fails closed while any lease blocks and no deployment is claimed.
 GUARD_LEASE_RECONCILE_AMENDMENT = "abf198c257384622e34392c1046620fda9e321a2"
+# Prospective COPY natural-exit observation amendment; no deployment claim.
+GUARD_COPY_EXIT_AMENDMENT = "76a84510466ab497827e217ecf45600a1a5c69d9"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "b509cd819853f7b8d531ed67c141ed8bb6990de0dd2c4f6f28f452837cb35ff0"),
     "lease": ("fail_closed_guard/lease.py", "63651ccdc2b868c3282ad444339cbffd7ea287e26ec88fdaa71614ac66d4a28b"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "a2832e390c15de73da1c13a8282e9103671b405ee8cbc8c17afb274726f5cb27"),
+                     "b91bcaf0857ca304ee47e3e60b88659eec2153fff5aa6171943e5bc385b3ed1e"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
                             "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
     "build": ("fail_closed_guard/build.py",
@@ -494,6 +496,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             "bounded_rss_reread_amendment": GUARD_BOUNDED_RSS_REREAD_AMENDMENT,
             "acquisition_frontier_amendment": GUARD_ACQUISITION_FRONTIER_AMENDMENT,
             "copy_release_amendment": GUARD_COPY_RELEASE_AMENDMENT,
+            "copy_exit_amendment": GUARD_COPY_EXIT_AMENDMENT,
             "lease_reconcile_amendment": GUARD_LEASE_RECONCILE_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}

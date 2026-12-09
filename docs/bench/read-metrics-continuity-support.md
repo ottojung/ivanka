@@ -192,3 +192,51 @@ proposed projection before mutating any row. Publication remains opt-in
 through `current_publish --continuity-support-cache`. An absent proof adds no
 diagnostic key, and a measured stage with an undefined value stays absent
 rather than zero.
+
+## Stage-policy snapshot extension
+
+`benchmarks/read_metrics_stage_policy.py` exposes the four v2 continuity
+values as an additive snapshot extension, one metric increment after the
+v2 k-mer recall/precision wiring. The frozen v1 `SNAPSHOT_KEYS`, the v2
+k-mer `V2_SNAPSHOT_KEYS` and mapping, the publication proof schema and the
+collector code identity are unchanged: continuity keys live in
+`V2_CONTINUITY_SNAPSHOT_KEYS` and are only emitted when a caller asks for
+`snapshot_values(..., include_v2_continuity=True)` (or calls
+`v2_continuity_snapshot_values` directly). Names are the existing
+`covered_/uncovered_` catalogue and website keys
+(`covered_nonredundant_supported_nt`,
+`covered_longest_supported_segment_nt`,
+`covered_assembly_supported_fraction`,
+`covered_read_word_covered_fraction`, and the uncovered counterparts).
+
+Evidence is a v2 continuity report or stage proof carrying `status`,
+`counts` and `values` under a record's optional `v2_continuity` key. It is
+re-validated by the v2 evaluator, so count identities (including the
+credited-base union bounds), the explicit reliability threshold from the
+report's own `config`, and the value formulas cannot drift from the
+evidence. Proof-family provenance fields (schema name, binding digest,
+implementation pins) are ignored here exactly as the v1 snapshot ignores
+collector provenance; the owning proof family validates them. A claimed
+qualification is rejected. A present report must share the v1 pair
+denominator, and all stages must share one denominator. An absent artifact
+(old snapshot, stage without continuity evidence, unavailable stage) maps
+to `None`, never zero; a measured empty assembly maps to `0` for the two
+lengths, `None` for the assembly fraction (empty denominator) and `0.0`
+for read-word coverage when reliable words exist, preserving
+missing-vs-zero. Units are nt (higher) for the two lengths and fraction
+(higher) for the two coverage values.
+`describe_v2_continuity_policy` records the schema, policy, production
+configuration, missingness and the read-only phasing limitation. This is a
+diagnostic extension, not a gate or composite, and `proof_snapshot_values`
+remains v1-only.
+
+No benchmark arm was executed or rerun for this wiring: validation is the
+deterministic synthetic fixture suite in
+`benchmarks/test_read_metrics_stage_v2_continuity_wiring.py` (perfect,
+substitution, deletion, false join, fragments, repeats, exact duplicates,
+two variants with single- and both-haplotype reads, sparse low depth,
+reverse complement, foreign/unmapped reads, ambiguous and unusable inputs,
+absent artifacts versus empty assemblies versus no reads, proof payloads
+and report tampering). A bounded pilot on retained outputs remains future
+work; these fixtures do not establish cohort behavior. No PX arm was
+measured, no full cohort was rerun, and no qualification rule changed.

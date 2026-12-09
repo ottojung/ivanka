@@ -6,6 +6,7 @@ recall, precision, the assembly observed fraction and the read reliable
 fraction appear as opt-in v2 keys whose absent evidence is None, never
 zero. Synthetic fixtures only; no patient reads.
 """
+import random
 import unittest
 from pathlib import Path
 

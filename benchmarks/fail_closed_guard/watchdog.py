@@ -793,6 +793,27 @@ def released_copy_proof(root, worker, env, graphroot, snapshot):
     return [e for e in after if e.get("lease") == ident] == scoped and lease.latest(after).get(ident) == closed
 
 
+def pending_copy_exit(root, worker, bound, env, graphroot, beat, snapshot, table):
+    """Observe a naturally absent COPY group while its controller finalizes.
+
+    This neither verifies a build nor releases a lease or grants readiness.
+    The ordinary heartbeat/deadline checks still apply on every next tick.
+    """
+    if (bound.get("state") != "bound_group" or bound.get("mode") != "copy_overlay"
+            or bound.get("graphroot") != str(graphroot) or bound.get("baseline_ids") != []
+            or bound["pid"] in table or not group_absence_proven(bound, table)):
+        return False
+    try:
+        if orphans.capture_baseline(env, graphroot) != {}:
+            return False
+        fresh = snapshot()
+        return (bound["pid"] not in fresh and group_absence_proven(bound, fresh)
+                and observe_controller(beat, fresh)["pid"] == beat["pid"]
+                and bound_from_lease(root, worker, env) == bound)
+    except (GuardExceeded, OSError, ValueError):
+        return False
+
+
 def contained_limit(reason, bound, action, namespace_ok):
     """A proven per-container limit enforcement is not observer failure.
 
@@ -941,6 +962,17 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
                     startup_bind_grace=startup_bind_grace,
                     controller_live=controller_live, **kwargs)
             except GuardExceeded as exc:
+                if (namespace_ok and controller_live
+                        and exc.reason in ("identity_lost", "measurement_unavailable")
+                        and pending_copy_exit(root, worker, bound, pinned, graphroot,
+                                              beat, take, table)):
+                    event = _evidence(root, worker, reason="copy_group_exit_pending_receipt",
+                                      result="observing", bound=bound,
+                                      observations={**observations, "fresh_exact_group_absence": True,
+                                                    "fresh_empty_store_baseline": True},
+                                      action=action, rss_limit=rss_limit)
+                    append_evidence(root, event)
+                    return event
                 if getattr(exc, "identity_observation", None) is not None:
                     observations["bound"] = {
                         "state": "identity_failed",

@@ -648,6 +648,16 @@ def describe_v2_likelihood_policy():
     }
 
 
+def _v2_likelihood_finite(value):
+    """Finite numeric check that refuses an oversized integer instead of raising."""
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _v2_likelihood_proof(proof):
     """Validate one exact-likelihood proof payload; return status, pairs, value.
 
@@ -690,8 +700,8 @@ def _v2_likelihood_proof(proof):
         _v2_likelihood_proof(prior)
     status, value = proof.get("status"), proof.get("value")
     if status == "measured":
-        if (n <= 0 or charged > budget or type(value) not in (int, float)
-                or not math.isfinite(value) or value < 0):
+        if (n <= 0 or charged > budget or not _v2_likelihood_finite(value)
+                or value < 0):
             raise ValueError("invalid v2 likelihood measurement")
     elif status == "budget_exceeded":
         if not (n > 0 and value is None and charged > budget):
@@ -716,12 +726,13 @@ def _v2_likelihood_evaluator(report):
     from benchmarks import read_metrics_exact_factorized as exact
     if report.get("schema") != exact.SCHEMA:
         raise ValueError("invalid v2 likelihood evaluator schema")
+    raw_config = report.get("config")
     try:
-        config = Config(**report["config"])
+        config = Config(**raw_config)
     except (TypeError, ValueError) as error:
         raise ValueError("invalid v2 likelihood configuration") from error
-    if (report["config"] != asdict(config)
-            or any(type(report["config"][name]) is not type(value)
+    if (raw_config != asdict(config)
+            or any(type(raw_config[name]) is not type(value)
                    for name, value in asdict(Config()).items())):
         raise ValueError("v2 likelihood configuration is not canonical")
     if report.get("qualification_claim") is not False:
@@ -736,8 +747,8 @@ def _v2_likelihood_evaluator(report):
         raise ValueError("invalid v2 likelihood seeded status")
     status, value = report.get("exact_status"), report.get("exact_mean_pair_nll")
     if status == "measured":
-        if (n <= 0 or charged > budget or type(value) not in (int, float)
-                or not math.isfinite(value) or value < 0):
+        if (n <= 0 or charged > budget or not _v2_likelihood_finite(value)
+                or value < 0):
             raise ValueError("invalid v2 likelihood evaluator measurement")
     elif status == "budget_exceeded":
         if not (n > 0 and value is None and charged > budget):
@@ -748,10 +759,13 @@ def _v2_likelihood_evaluator(report):
     else:
         raise ValueError("invalid v2 likelihood evaluator status")
     upper = report.get("seeded_mean_pair_nll_upper_bound")
-    if value is not None and upper is not None:
-        if (type(upper) not in (int, float) or not math.isfinite(upper)
-                or value > upper + 1e-8):
+    if report["seeded_status"] == "measured":
+        if not _v2_likelihood_finite(upper):
+            raise ValueError("v2 likelihood lacks a finite seeded upper bound")
+        if value is not None and value > upper + 1e-8:
             raise ValueError("v2 likelihood exceeds the seeded upper bound")
+    elif upper is not None:
+        raise ValueError("v2 likelihood seeded bound without a measurement")
     return status, n, value
 
 

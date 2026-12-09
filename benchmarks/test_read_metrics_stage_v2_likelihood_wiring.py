@@ -234,6 +234,7 @@ class StageV2LikelihoodWiringTests(unittest.TestCase):
             {**self.proof(), "pairs": -1},
             {**self.proof(), "status": "measured", "value": None},
             {**self.proof(), "status": "measured", "value": -1.0},
+            {**self.proof(), "status": "measured", "value": 10 ** 400},
             {**self.proof(), "status": "measured",
              "charged_cells": exact_likelihood.CELL_BUDGET + 1},
             {**self.proof(), "status": "budget_exceeded", "value": 1.0},
@@ -262,6 +263,13 @@ class StageV2LikelihoodWiringTests(unittest.TestCase):
             {**self.exact, "seeded_status": "nonsense"},
             {**self.exact, "seeded_mean_pair_nll_upper_bound": 0.0,
              "exact_mean_pair_nll": 1.0},
+            {key: value for key, value in self.exact.items()
+             if key != "config"},
+            {**self.exact, "seeded_status": "measured",
+             "seeded_mean_pair_nll_upper_bound": None},
+            {**self.exact, "seeded_status": "not_requested"},
+            {**self.exact, "exact_mean_pair_nll": 10 ** 400},
+            {**self.exact, "seeded_mean_pair_nll_upper_bound": 10 ** 400},
         )
         for bad in bad_reports:
             with self.assertRaises(ValueError, msg=str(bad)):

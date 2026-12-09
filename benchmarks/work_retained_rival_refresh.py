@@ -110,6 +110,73 @@ def historical_ram_records(public, report, reference):
              "members": [{"sample": sample, "tool": tool} for sample, tool in sorted(seen)]}]
 
 
+def terminal_failure_records(public, report, reference):
+    """Rebind reviewed, frozen original-rival terminal failures, not scores."""
+    require(report.get("schema") == "ivanka.original-rival-terminal-failure-audit.v1"
+            and report.get("scope") == "genuine_frozen_original_rival_failed_execution"
+            and report.get("qualification_claim") is False
+            and report.get("errors") == [],
+            "unexpected terminal failure report")
+    runs = manifest(public)
+    rows = {row["alias"]: (run, row) for run in runs.values()
+            for row in run["samples"]}
+    seen = set()
+    records = []
+    for obs in report["observations"]:
+        sample, tool = obs["sample"], obs["tool"]
+        key = sample, tool
+        require(key not in seen and tool in RIVALS and sample in rows,
+                "duplicate or non-rival terminal failure")
+        seen.add(key)
+        run, row = rows[sample]
+        require(obs["cohort"] == run["cohort"]
+                and obs["source_manifest_sha256"] == run["source_manifest_sha256"]
+                and obs["image_sha256"] == run["images"][tool]
+                and tool in row.get("failures", [])
+                and row["score"][tool] is None
+                and row.get("recovery", {}).get(tool) is None
+                and obs["terminal_status"] == "failed"
+                and obs["resource_limited"] is False
+                and obs["original_inputs"] is True
+                and obs["retry_selected"] is False,
+                "terminal failure source or status changed")
+        raw = Path(obs["receipt_path"]).read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == obs["receipt_sha256"],
+                "terminal failure receipt changed")
+        receipt = json.loads(raw)
+        if obs["cohort"] == "real":
+            reads = obs["input_sha256"]
+            require(receipt["status"] == "finished" and receipt["failed"] is True
+                    and receipt["tool"] == tool
+                    and receipt["image_id"] == obs["image_sha256"]
+                    and receipt["input_sha256"] == hashlib.sha256(
+                        (reads["R1"] + reads["R2"]).encode()).hexdigest()
+                    and receipt["measurement"] is None
+                    and receipt["arm"]["exit_code"] == obs["exit_code"]
+                    and obs["class"] == "tool_error"
+                    and obs["exit_code"] == 1, "physical failure differs")
+        else:
+            require(receipt["status"] == "failed" and receipt["score"] == 0.0
+                    and receipt["sha256"] == obs["image_sha256"]
+                    and receipt["exit_code"] == obs["exit_code"]
+                    and ((obs["class"] == "no_final_MAX" and obs["exit_code"] == 0
+                          and receipt["error"] == "ValueError: missing final MiCall MAX consensus output")
+                         or (obs["class"] == "tool_error" and obs["exit_code"] == 1
+                             and receipt["error"] == "ValueError: MiCall exited with code 1")),
+                    "synthetic failure differs")
+        logs = obs["log_sha256"]
+        require(bool(logs) == (obs["class"] == "tool_error"),
+                "terminal error lacks its reviewed log")
+        for path, digest in logs.items():
+            require(hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest,
+                    "terminal failure log changed")
+        records.append({"kind": "resolution", "sample": sample, "tool": tool,
+                        "metric": "execution", "reason": "irreducible_assembler_failure",
+                        "evidence": reference})
+    require(records, "empty terminal failure report")
+    return records
+
+
 def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None):
     """Every existing record must be justified by its own cited report."""
     reader = reader or (lambda ref: json.loads(Path(ref).read_bytes()))
@@ -117,7 +184,8 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     for record in records:
         kind, metric = record["kind"], record.get("metric")
         require((kind, metric) in {("metric", "exact_coverage"), ("metric", "soft_clip_count"),
-                                   ("resolution_batch", "retired_instructions"), ("resolution_batch", "peak_ram")},
+                                   ("resolution_batch", "retired_instructions"), ("resolution_batch", "peak_ram"),
+                                   ("resolution", "execution")},
                 "unrelated record needs separate reconciliation: " + str((kind, metric)))
         grouped[(kind, metric, record["evidence"])].append(record)
     counts = defaultdict(int)
@@ -129,7 +197,9 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
             require(old == fresh, "historical counter resolution changed")
             counts[metric] += len(old[0]["members"])
             continue
-        if metric == "exact_coverage":
+        if kind == "resolution":
+            fresh = terminal_failure_records(public, report, reference)
+        elif metric == "exact_coverage":
             fresh, _ = coverage_proposals(public, report, reference)
         else:
             fresh, _, _ = clipping_proposals(

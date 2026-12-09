@@ -36,14 +36,16 @@ pub(super) fn recover(
     let primary = if a == 0 {
         output[0].clone()
     } else {
+        let t = super::super::super::output::trimmed_slice(all[a], reads);
         (
-            format!(">ivanka_residual_primary_{} len={}", a, all[a].len()),
-            all[a].to_vec(),
+            format!(">ivanka_residual_primary_{} len={}", a, t.len()),
+            t.to_vec(),
         )
     };
+    let t = super::super::super::output::trimmed_slice(all[b], reads);
     let secondary = (
-        format!(">ivanka_residual_graph len={}", all[b].len()),
-        all[b].to_vec(),
+        format!(">ivanka_residual_graph len={}", t.len()),
+        t.to_vec(),
     );
     eprintln!("IVANKA_RESIDUAL_GRAPH components={a},{b}");
     *output = vec![primary, secondary];

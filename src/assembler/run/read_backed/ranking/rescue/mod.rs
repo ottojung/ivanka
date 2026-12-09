@@ -38,9 +38,10 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
         if i == 0 {
             output[0].clone()
         } else {
+            let t = super::super::output::trimmed_slice(&seqs[i], reads);
             (
-                format!(">ivanka_reservoir_{} len={}", i, seqs[i].len()),
-                seqs[i].clone(),
+                format!(">ivanka_reservoir_{} len={}", i, t.len()),
+                t.to_vec(),
             )
         }
     };

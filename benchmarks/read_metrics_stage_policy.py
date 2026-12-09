@@ -7,6 +7,7 @@ distinct from zero. Reference-blind, bounded streaming memory.
 """
 
 from dataclasses import asdict
+import math
 
 from benchmarks import read_metrics_continuity as continuity_support
 from benchmarks import read_metrics_kmer_support as kmer_support
@@ -43,6 +44,17 @@ V2_CONTINUITY_SNAPSHOT_KEYS = continuity_support.VALUES
 # record slot ("v2_paired_consistency") behind its own opt-in flag.
 # Missing stays distinct from zero.
 V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS = paired_consistency.VALUES
+
+# Additive v2 exact-likelihood extension, separate from the v1 keys and the
+# three support extensions above: the exact fixed-prior likelihood has its
+# own evaluator report and publication proof family, so its evidence rides
+# on a distinct record slot ("v2_likelihood") behind its own opt-in flag.
+# The bare metric name is defined once by the proof family
+# (assembler_bench.exact_likelihood.METRIC); it is repeated literally here
+# because importing that publication module at module scope would close an
+# import cycle through read_metrics_publication. Missing stays distinct
+# from zero.
+V2_LIKELIHOOD_SNAPSHOT_KEYS = ("exact_mean_pair_nll",)
 
 
 def production_config():
@@ -579,6 +591,257 @@ def v2_continuity_snapshot_values(stages):
     return _v2_continuity_stage_values(stages)[0]
 
 
+def describe_v2_likelihood_policy():
+    """Human-readable v2 exact-likelihood extension; a diagnostic, never a gate.
+
+    Describes the exact fixed-prior pair marginal already published by the
+    ``exact-fixed-prior-pair-marginal-v1`` proof family. It is additive to
+    the frozen v1 policy and to the v2 support extensions above; none is
+    combined into a composite and none is a qualification input.
+    """
+    from benchmarks.assembler_bench import exact_likelihood as evidence
+    return {
+        "schema": evidence.SCHEMA,
+        "policy": evidence.POLICY,
+        "config": asdict(Config()),
+        "metrics": {
+            "exact_mean_pair_nll": {
+                "unit": "nats / pair",
+                "direction": "lower",
+                "denominator": (
+                    "all sampled original pairs in the shared deterministic "
+                    "bottom-k sample; the stage must agree with the v1 pair "
+                    "sample"
+                ),
+                "missing": (
+                    "unavailable when the source is missing or unverified, "
+                    "there are no sampled pairs, or the exact computation "
+                    "budget is exceeded; missing is distinct from zero"
+                ),
+                "model": (
+                    "fixed uniform viable distinct-contig, fragment and "
+                    "strand prior; observed read lengths conditioned on; "
+                    "Phred substitution errors with Q clamped to [2,60], N "
+                    "observed bases marginalized and ambiguous expected "
+                    "bases emitting uniform ACGT; fixed 1% independent "
+                    "uniform noise component for unmapped or foreign pairs; "
+                    "empty or nonviable assemblies use the pure-noise "
+                    "model; exact reverse-complement duplicates collapse"
+                ),
+                "evaluator": "benchmarks/read_metrics_exact_factorized.py",
+                "evidence": (
+                    "an exact likelihood evaluator report or its "
+                    "Otto-signed publication proof payload under the "
+                    "record slot v2_likelihood; provenance fields owned by "
+                    "the proof family are ignored and the scientific "
+                    "payload is revalidated here"
+                ),
+                "limitation": (
+                    "ordinary floating-point arithmetic, not exact real "
+                    "arithmetic; fixed prior and noise, with no fitted "
+                    "abundance, insert-size, indel or coverage-bias model; "
+                    "the abundance-fitted and cross-fitted mixture values "
+                    "are separate model families and are not wired here"
+                ),
+            },
+        },
+    }
+
+
+def _v2_likelihood_finite(value):
+    """Finite numeric check that refuses an oversized integer instead of raising."""
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _v2_likelihood_proof(proof):
+    """Validate one exact-likelihood proof payload; return status, pairs, value.
+
+    The snapshot has no v1 base proof to rebind, so the proof family's
+    binding digest, implementation pins and schema name are checked only
+    for shape and ignored as provenance, exactly as the other v2
+    extensions ignore collector provenance. The status/value/pair/budget
+    identities are revalidated, and a budget retry must reconstruct the
+    exact prior refusal it upgraded.
+    """
+    from benchmarks.assembler_bench import exact_likelihood as evidence
+    retry = proof.get("schema") == evidence.RETRY_SCHEMA
+    expected = evidence.PROOF_KEYS | ({"prior_refusal"} if retry else set())
+    if set(proof) != expected:
+        raise ValueError("invalid v2 likelihood proof shape")
+    if proof.get("policy") != evidence.POLICY:
+        raise ValueError("v2 likelihood policy differs from the proof family")
+    binding = proof.get("binding_sha256")
+    if (not isinstance(binding, str) or len(binding) != 64
+            or not set(binding) <= set("0123456789abcdef")):
+        raise ValueError("invalid v2 likelihood binding")
+    implementation = proof.get("implementation")
+    if (not isinstance(implementation, dict) or not implementation
+            or not all(isinstance(key, str) and isinstance(value, str)
+                       for key, value in implementation.items())):
+        raise ValueError("invalid v2 likelihood implementation pins")
+    budget = evidence.RETRY_CELL_BUDGET if retry else evidence.CELL_BUDGET
+    if type(proof.get("cell_budget")) is not int or proof["cell_budget"] != budget:
+        raise ValueError("v2 likelihood cell budget differs from the proof family")
+    charged = proof.get("charged_cells")
+    if type(charged) is not int or charged < 0:
+        raise ValueError("invalid v2 likelihood charged cells")
+    n = proof.get("pairs")
+    if type(n) is not int or n < 0:
+        raise ValueError("invalid v2 likelihood pair denominator")
+    if retry:
+        prior = proof["prior_refusal"]
+        if not evidence.is_budget_retry(prior, proof):
+            raise ValueError("invalid v2 likelihood budget retry history")
+        _v2_likelihood_proof(prior)
+    status, value = proof.get("status"), proof.get("value")
+    if status == "measured":
+        if (n <= 0 or charged > budget or not _v2_likelihood_finite(value)
+                or value < 0):
+            raise ValueError("invalid v2 likelihood measurement")
+    elif status == "budget_exceeded":
+        if not (n > 0 and value is None and charged > budget):
+            raise ValueError("invalid v2 likelihood budget refusal")
+    elif status == "no_reads":
+        if not (not retry and n == 0 and value is None and charged == 0):
+            raise ValueError("invalid v2 likelihood missingness")
+    else:
+        raise ValueError("invalid v2 likelihood status")
+    return status, n, value
+
+
+def _v2_likelihood_evaluator(report):
+    """Validate one exact-likelihood evaluator report; return status, pairs, value.
+
+    Mirrors the publication validator's identities without the v1 base:
+    canonical configuration, nonnegative counts, an explicit status for
+    both the exact and seeded calculations, and a value only when the exact
+    calculation completed inside its budget. The seeded value, when both
+    are available, remains an upper bound on the exact one.
+    """
+    from benchmarks import read_metrics_exact_factorized as exact
+    if report.get("schema") != exact.SCHEMA:
+        raise ValueError("invalid v2 likelihood evaluator schema")
+    raw_config = report.get("config")
+    try:
+        config = Config(**raw_config)
+    except (TypeError, ValueError) as error:
+        raise ValueError("invalid v2 likelihood configuration") from error
+    if (raw_config != asdict(config)
+            or any(type(raw_config[name]) is not type(value)
+                   for name, value in asdict(Config()).items())):
+        raise ValueError("v2 likelihood configuration is not canonical")
+    if report.get("qualification_claim") is not False:
+        raise ValueError("v2 likelihood claims qualification")
+    n, charged, budget = (report.get(name) for name in
+                          ("pairs", "charged_cells", "cell_budget"))
+    if not (type(n) is int and n >= 0 and type(charged) is int and charged >= 0
+            and type(budget) is int and budget >= 0):
+        raise ValueError("invalid v2 likelihood evaluator counts")
+    if report.get("seeded_status") not in (
+            "measured", "budget_exceeded", "no_reads", "not_requested"):
+        raise ValueError("invalid v2 likelihood seeded status")
+    status, value = report.get("exact_status"), report.get("exact_mean_pair_nll")
+    if status == "measured":
+        if (n <= 0 or charged > budget or not _v2_likelihood_finite(value)
+                or value < 0):
+            raise ValueError("invalid v2 likelihood evaluator measurement")
+    elif status == "budget_exceeded":
+        if not (n > 0 and value is None and charged > budget):
+            raise ValueError("invalid v2 likelihood evaluator budget refusal")
+    elif status == "no_reads":
+        if not (n == 0 and value is None and charged == 0):
+            raise ValueError("invalid v2 likelihood evaluator missingness")
+    else:
+        raise ValueError("invalid v2 likelihood evaluator status")
+    upper = report.get("seeded_mean_pair_nll_upper_bound")
+    if report["seeded_status"] == "measured":
+        if n <= 0:
+            raise ValueError("v2 likelihood seeded measurement without pairs")
+        if not _v2_likelihood_finite(upper) or upper < 0:
+            raise ValueError("v2 likelihood lacks a finite seeded upper bound")
+        if value is not None and value > upper + 1e-8:
+            raise ValueError("v2 likelihood exceeds the seeded upper bound")
+    elif upper is not None:
+        raise ValueError("v2 likelihood seeded bound without a measurement")
+    return status, n, value
+
+
+def _v2_likelihood_report(evidence):
+    """Validate exact-likelihood evidence and return its canonical report.
+
+    Accepts either the exact evaluator report or its publication proof
+    payload. A claimed qualification is rejected; unknown schemas and
+    malformed status/value combinations fail closed. The returned
+    ``counts``/``values`` shape matches the other v2 extensions so the pair
+    denominator and missingness rules are shared.
+    """
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v2 likelihood evidence")
+    if evidence.get("qualification_claim", False) is not False:
+        raise ValueError("v2 likelihood claims qualification")
+    from benchmarks.assembler_bench import exact_likelihood as proof
+    from benchmarks import read_metrics_exact_factorized as exact
+    schema = evidence.get("schema")
+    if schema in (proof.SCHEMA, proof.RETRY_SCHEMA):
+        status, n, value = _v2_likelihood_proof(evidence)
+    elif schema == exact.SCHEMA:
+        status, n, value = _v2_likelihood_evaluator(evidence)
+    else:
+        raise ValueError("unknown v2 likelihood evidence schema")
+    return {"status": status, "counts": {"pairs": n},
+            "values": {"exact_mean_pair_nll": value}}
+
+
+def _v2_likelihood_stage_values(stages):
+    """Flatten validated v2 likelihood evidence; return values and denominators.
+
+    ``stages`` maps a production stage name to exact-likelihood evidence or
+    None. None is a missing artifact, never zero. Every present report must
+    share one pair denominator, because each stage scores the identical
+    original-pair sample.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, evidence in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if evidence is None:
+            for key in V2_LIKELIHOOD_SNAPSHOT_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        report = _v2_likelihood_report(evidence)
+        denominators.add(report["counts"]["pairs"])
+        for key in V2_LIKELIHOOD_SNAPSHOT_KEYS:
+            values[f"{name}_{key}"] = report["values"][key]
+    if len(denominators) > 1:
+        raise ValueError("v2 likelihood stage denominators differ; use one shared pair sample")
+    return values, denominators
+
+
+def v2_likelihood_snapshot_values(stages):
+    """Map v2 exact-likelihood evidence onto additive snapshot display keys.
+
+    ``stages`` maps a production stage name to exact-likelihood evidence (an
+    evaluator report or publication proof payload) or None when that
+    stage's artifact is absent. Returns ``{stage_<key>: value-or-None}`` for
+    every key in ``V2_LIKELIHOOD_SNAPSHOT_KEYS``. None means missing or
+    refused evidence and stays distinct from a measured zero. This mapping
+    is additive to, never a replacement for, the frozen v1 snapshot keys and
+    the v2 support keys.
+    """
+    return _v2_likelihood_stage_values(stages)[0]
+
+
 def evaluate_stages(stages, pairs, cfg=None):
     """Score native contigs and final consensuses separately on shared pairs.
 
@@ -606,7 +869,7 @@ def evaluate_stages(stages, pairs, cfg=None):
 
 def snapshot_values(
     stages, include_v2=False, include_v2_continuity=False,
-    include_v2_paired_consistency=False,
+    include_v2_paired_consistency=False, include_v2_likelihood=False,
 ):
     """Flatten receipt-bound stage records into snapshot display values.
 
@@ -647,6 +910,17 @@ def snapshot_values(
     mapping stay byte-identical unless explicitly requested. Present paired-
     consistency evidence must share the v1 pair denominator and one
     denominator across stages.
+
+    With ``include_v2_likelihood=True`` the additive v2 exact-likelihood
+    extension is flattened independently: a record may carry
+    ``"v2_likelihood"`` evidence (an exact-likelihood evaluator report or
+    publication proof payload) and the V2_LIKELIHOOD_SNAPSHOT_KEYS appear
+    as ``{stage}_{key}``. An absent artifact defaults to None, never zero;
+    a measured value of zero stays zero, and a budget refusal or no-reads
+    result is None. All flags default to False so every existing mapping
+    stays byte-identical unless explicitly requested. Present likelihood
+    evidence must share the v1 pair denominator and one denominator across
+    stages.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -670,6 +944,8 @@ def snapshot_values(
                 raise ValueError(f"unavailable stage {name!r} carries v2 continuity evidence")
             if include_v2_paired_consistency and record.get("v2_paired_consistency") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries v2 paired-consistency evidence")
+            if include_v2_likelihood and record.get("v2_likelihood") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries v2 likelihood evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -709,6 +985,13 @@ def snapshot_values(
         )
         if pc_denominators and not pc_denominators <= denominators:
             raise ValueError("v2 paired-consistency stage denominator differs from the v1 shared sample")
+        values.update(extra)
+    if include_v2_likelihood:
+        extra, likelihood_denominators = _v2_likelihood_stage_values(
+            {name: record.get("v2_likelihood") for name, record in stages.items()}
+        )
+        if likelihood_denominators and not likelihood_denominators <= denominators:
+            raise ValueError("v2 likelihood stage denominator differs from the v1 shared sample")
         values.update(extra)
     return values
 

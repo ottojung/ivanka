@@ -247,6 +247,10 @@ class ReadbackTests(unittest.TestCase):
             result.update(error="stop_owner_unauthorized", guard_error="stop_owner_unauthorized")
             write(folder / "case.json", row)
             self.assertEqual(verify()["reason"], "stop_owner_unauthorized_prelaunch")
+            result.update(error="parallel_spawn_authority_unavailable",
+                          guard_error="parallel_spawn_authority_unavailable")
+            write(folder / "case.json", row)
+            self.assertEqual(verify()["reason"], "parallel_spawn_authority_unavailable_prelaunch")
             for key, value in (("argv", ["podman"]), ("exit_code", 1),
                                ("peak_sampled_rss_bytes", 100),
                                ("guard_result", {"status": "failed"})):

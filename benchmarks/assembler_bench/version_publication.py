@@ -483,6 +483,161 @@ def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
     return register("core-campaign", path, digest(path.read_bytes()), registry=registry)
 
 
+def _physical_refusal_record(batch, case_id, alias, source, image, pairs, fingerprint_of):
+    """Return a verified physical pre-spawn refusal record, or None.
+
+    Strict identity and exact no-spawn evidence are required, matching the
+    publication gate. A missing ledger is pending, not a refusal. An
+    ambiguous single row raises instead of passing silently.
+    """
+    from benchmarks.expanded import p1_synthetic_readback as p1rb
+    from benchmarks.expanded.p1_full464_controller import input_fingerprint
+    ledger = batch / "results.jsonl"
+    if ledger.is_symlink() or not ledger.is_file():
+        return None
+    rows = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+    if len(rows) != 1 or rows[0].get("case_id") != case_id:
+        if any(p1rb.prelaunch_refusal_reason(r) is not None for r in rows):
+            raise ValueError(f"{case_id}: ambiguous admission refusal")
+        return None
+    row = rows[0]
+    reason = p1rb.prelaunch_refusal_reason(row)
+    if reason is None:
+        return None
+    folder = batch / case_id
+    hashes = pairs[alias]
+    require(not folder.is_symlink() and folder.is_dir()
+            and (folder / "case.json").is_file()
+            and not (folder / "case.json").is_symlink(),
+            "physical refusal case differs")
+    case_row = json.loads((folder / "case.json").read_bytes())
+    require(case_row == row
+            and row.get("candidate_source_commit") == source
+            and row.get("candidate_image") == image
+            and (row.get("result") or {}).get("sha256") == image
+            and row.get("case_hashes") == hashes
+            and row.get("input_sha256") == fingerprint_of[alias]
+            and row.get("input_sha256") == input_fingerprint(hashes),
+            "physical candidate input differs")
+    source_hashes = (row.get("result") or {}).get("source_hashes") or {}
+    require(source_hashes.get("image_id") == image
+            and all(source_hashes.get(k) == v for k, v in hashes.items()),
+            "physical refusal source binding differs")
+    p1rb.verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason)
+    return {"case": case_id, "reason": reason + "_prelaunch",
+            "case_sha256": digest((folder / "case.json").read_bytes()),
+            "batch": str(batch.resolve())}
+
+
+def _skip_verified_refusal_without_summary(batch, case_id, alias, physical_arm,
+                                           source, image, known, pairs,
+                                           fingerprint_of, data):
+    """Verify a summary-less batch: refusal is skipped, pending stays pending.
+
+    Raises on ambiguous rows so they never pass silently as pending.
+    """
+    from benchmarks.expanded import p1_synthetic_readback as p1rb
+    if batch.is_symlink():
+        return
+    if physical_arm:
+        if _physical_refusal_record(batch, case_id, alias, source, image,
+                                    pairs, fingerprint_of) is not None:
+            return
+        ledger = batch / "results.jsonl"
+        if not ledger.is_symlink() and ledger.is_file():
+            rows = [json.loads(line) for line in ledger.read_text().splitlines()
+                    if line.strip()]
+            if any(p1rb.prelaunch_refusal_reason(r) is not None for r in rows):
+                raise ValueError(f"{case_id}: ambiguous admission refusal")
+        return
+    ledger = batch / "results.jsonl"
+    if ledger.is_symlink() or not ledger.is_file():
+        return
+    rows = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+    if len(rows) == 1 and rows[0].get("case_id") == case_id:
+        refusal = p1rb.prelaunch_refusal(batch, rows[0], source, image, data,
+                                         known[case_id])
+        if refusal is not None:
+            return
+        if p1rb.prelaunch_refusal_reason(rows[0]) is not None:
+            raise ValueError(f"{case_id}: ambiguous admission refusal")
+
+
+def core_campaign_refusals(req, spec):
+    """List verified pre-spawn refusals for an armed ordinary core campaign.
+
+    This is the precise actionable record for the refusal path: each entry
+    names the refused case, the exact ``<reason>_prelaunch`` cause (including
+    ``parallel_spawn_authority_unavailable_prelaunch``), the refused
+    ``case.json`` digest, and the evidence batch. Pending cases without a
+    verified refusal row are omitted; ambiguous rows raise instead of passing
+    silently. Refusals are never published as measurements.
+    """
+    from benchmarks.expanded import p0_physical_evidence as physical
+    from benchmarks.expanded import p0_release_readback as p0rb
+    from benchmarks.expanded import p1_synthetic_readback as p1rb
+    from benchmarks.expanded.p1_full464_controller import (
+        DEFAULT_DATA, DEFAULT_FROZEN, PINS, load_frozen,
+    )
+    require(set(spec) == {"schema", "campaign_path", "campaign_sha256"}
+            and spec["schema"] == CORE_CAMPAIGN and not req["preferred"],
+            "invalid core campaign source")
+    campaign_path = Path(spec["campaign_path"])
+    require(campaign_path.name == "campaign.json", "invalid core campaign path")
+    campaign = pinned(campaign_path, spec["campaign_sha256"])
+    require(campaign.get("schema") == "ivanka.core.parallel-campaign.v1"
+            and campaign.get("armed") is True
+            and campaign.get("calibration_plan_sha256") is None
+            and campaign.get("calibration_rival") is None,
+            "publication requires an armed ordinary core campaign")
+    source, image = campaign["candidate_source_commit"], campaign["candidate_image"]
+    require(COMMIT.fullmatch(source) and HEX.fullmatch(image),
+            "invalid coherent candidate identity")
+    selected = campaign["explicit_case_list"]
+    require(selected and len(set(selected)) == len(selected), "empty or duplicate campaign roster")
+    root = campaign_path.parent.resolve()
+    data = Path(DEFAULT_DATA)
+    cohort = pinned(data / "cohort.json", PINS["cohort.json"])
+    known = {row["id"]: row["sha256"] for row in cohort["cases"]}
+    require(len(known) == 464, "464 canonical cases required")
+    _original, _frozen_hash = load_frozen(
+        DEFAULT_FROZEN, PINS["phase-synthetic464/results.jsonl"], known)
+    _original_physical, pairs, _weights = p0rb.canonical_inputs()
+    fingerprint_of = {alias: row["input_sha256"] for alias, row in _original_physical.items()}
+    refusals = []
+    for case_id in selected:
+        alias = case_id.removeprefix("physical-canary-")
+        physical_arm = case_id != alias
+        if physical_arm:
+            require(alias in physical.ROSTER, "noncanonical physical arm")
+        else:
+            require(case_id in known, "noncanonical synthetic arm")
+        home = root / case_id
+        require(not home.is_symlink(), "campaign batch is symlinked")
+        batch = home / "result"
+        if batch.is_symlink():
+            continue
+        summary_present = (batch / "summary.json").is_file()
+        if physical_arm:
+            record = _physical_refusal_record(batch, case_id, alias, source, image,
+                                              pairs, fingerprint_of)
+            if record is not None:
+                refusals.append({**record, "legacy_summary_present": summary_present})
+            continue
+        ledger = batch / "results.jsonl"
+        if ledger.is_symlink() or not ledger.is_file():
+            continue
+        rows = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+        if len(rows) == 1 and rows[0].get("case_id") == case_id:
+            refusal = p1rb.prelaunch_refusal(batch, rows[0], source, image, data,
+                                             known[case_id])
+            if refusal is not None:
+                refusals.append({**refusal, "legacy_summary_present": summary_present})
+            elif p1rb.prelaunch_refusal_reason(rows[0]) is not None:
+                raise ValueError(f"{case_id}: ambiguous admission refusal")
+    return refusals
+
+
 def core_campaign_versions(req, spec, *, mixture_registry=None):
     """Replay ordinary guarded terminal observations, never invent a score.
 
@@ -535,6 +690,14 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
         require(not home.is_symlink(), "campaign batch is symlinked")
         batch = home / "result"
         if batch.is_symlink() or not (batch / "summary.json").is_file():
+            # A deferred pre-spawn refusal has no terminal summary by design.
+            # Verify it strictly here so a silent pending state never hides a
+            # precise refusal, and an ambiguous row never passes as pending.
+            # Refusals are still never published; see core_campaign_refusals.
+            _skip_verified_refusal_without_summary(
+                batch, case_id, alias, physical_arm, source, image,
+                known, pairs, fingerprint_of, data,
+            )
             continue
         if v is None:
             v = version("ivanka", source, image)

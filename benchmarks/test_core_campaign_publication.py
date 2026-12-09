@@ -8,6 +8,7 @@ version publication. No score is invented and no grant is consumed here.
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -530,3 +531,124 @@ class CoreCampaignTests(unittest.TestCase):
                 v._collect(registry, request=stem)
             ready = json.loads((registry / "ready" / (stem + ".json")).read_bytes())
             self.assertEqual(ready, [])
+
+    def _write_r008_refusal(self, root, hashes, *, with_summary):
+        from benchmarks.expanded import p1_synthetic_readback as p1rb  # noqa: F401
+        batch = root / "physical-canary-R008" / "result"
+        case_dir = batch / "physical-canary-R008"
+        case_dir.mkdir(parents=True)
+        if with_summary:
+            (batch / "summary.json").write_text("{}")
+        (case_dir / "bad_cycles.csv").write_text("fixture\n")
+        bad_cycles = controller.sha256(case_dir / "bad_cycles.csv")
+        row = {
+            "case_id": "physical-canary-R008",
+            "candidate_source_commit": SOURCE,
+            "candidate_image": IMAGE,
+            "case_hashes": hashes,
+            "input_sha256": controller.input_fingerprint(hashes),
+            "guard": {
+                "deadline_utc": None,
+                "heartbeat": "guard_owned_real_emitter",
+                "kernel_enforcement": None,
+                "lease": None,
+                "peak_rss": None,
+                "rss_sample_scope": None,
+                "status": "fail_closed",
+                "stop_retired_by": None,
+                "teardown": None,
+            },
+            "result": {
+                "argv": [],
+                "container_name": "ivanka-p1-pilot-acd2904c51a7c04661",
+                "diagnostics": {"physical_canary": True},
+                "error": "parallel_spawn_authority_unavailable",
+                "exit_code": None,
+                "guard_error": "parallel_spawn_authority_unavailable",
+                "guard_result": None,
+                "guard_teardown_error": None,
+                "per_truth": {},
+                "role": "physical_canary",
+                "score": None,
+                "score_origin": None,
+                "sha256": IMAGE,
+                "source_hashes": {**hashes, "image_id": IMAGE,
+                                  "bad_cycles.csv": bad_cycles},
+                "status": "failed",
+                "timing_origin": "micall_in_container_monotonic_v1",
+                "truth_used_at_assembly_time": False,
+            },
+            "role": "physical_canary",
+            "schema": "ivanka.p1.bounded-pilot-case.v2",
+            "status": "ATTEMPTED_NOT_QUALIFIED",
+        }
+        (case_dir / "case.json").write_text(json.dumps(row))
+        (batch / "results.jsonl").write_text(json.dumps(row) + "\n")
+        return row
+
+    def test_spawn_authority_refusal_record_without_summary(self):
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R008"])
+            hashes = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            refusal_row = self._write_r008_refusal(root, hashes, with_summary=False)
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R008": {"input_sha256": controller.input_fingerprint(hashes)}},
+                                            {"R008": hashes}, None)), \
+                    patch.object(physical, "read_rows", return_value=[refusal_row]):
+                self.assertEqual(v.core_campaign_versions(req, doc), [])
+                refusals = v.core_campaign_refusals(req, doc)
+            self.assertEqual(len(refusals), 1)
+            self.assertEqual(refusals[0]["case"], "physical-canary-R008")
+            self.assertEqual(refusals[0]["reason"],
+                             "parallel_spawn_authority_unavailable_prelaunch")
+            self.assertFalse(refusals[0]["legacy_summary_present"])
+            self.assertTrue(re.fullmatch(r"[0-9a-f]{64}", refusals[0]["case_sha256"]))
+
+    def test_spawn_authority_refusal_record_with_legacy_summary(self):
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R008"])
+            hashes = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            refusal_row = self._write_r008_refusal(root, hashes, with_summary=True)
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R008": {"input_sha256": controller.input_fingerprint(hashes)}},
+                                            {"R008": hashes}, None)), \
+                    patch.object(physical, "read_rows", return_value=[refusal_row]):
+                self.assertEqual(v.core_campaign_versions(req, doc), [])
+                refusals = v.core_campaign_refusals(req, doc)
+            self.assertEqual(len(refusals), 1)
+            self.assertTrue(refusals[0]["legacy_summary_present"])
+            self.assertEqual(refusals[0]["reason"],
+                             "parallel_spawn_authority_unavailable_prelaunch")
+
+    def test_spawn_authority_pending_is_not_a_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["physical-canary-R008"])
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R008": {"input_sha256": "c" * 64}},
+                                            {"R008": {"reads/R1.fastq.gz": "1" * 64,
+                                                      "reads/R2.fastq.gz": "2" * 64}}, None)):
+                self.assertEqual(v.core_campaign_versions(req, doc), [])
+                self.assertEqual(v.core_campaign_refusals(req, doc), [])

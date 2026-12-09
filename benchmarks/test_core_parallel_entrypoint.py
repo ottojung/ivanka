@@ -116,3 +116,12 @@ class CoreParallelEntrypointTests(unittest.TestCase):
         row["result"]["argv"] = []
         row["result"]["exit_code"] = 125
         self.assertFalse(runner.is_parallel_prelaunch_refusal(row))
+
+    def test_spawn_authority_refusal_is_a_prelaunch_refusal(self):
+        row = {"guard": {"status": "fail_closed", "teardown": None},
+               "result": {"argv": [], "error": "parallel_spawn_authority_unavailable",
+                          "exit_code": None, "guard_result": None,
+                          "guard_teardown_error": None}}
+        self.assertTrue(runner.is_parallel_prelaunch_refusal(row))
+        row["result"]["argv"] = ["podman", "run"]
+        self.assertFalse(runner.is_parallel_prelaunch_refusal(row))

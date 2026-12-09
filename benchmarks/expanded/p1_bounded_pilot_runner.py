@@ -2024,6 +2024,7 @@ PARALLEL_PRELAUNCH_REASONS = frozenset((
     "lock_unavailable", "global_stop", "parallel_capacity_unavailable",
     "parallel_peer_identity_lost", "parallel_unknown_active_lease",
     "parallel_duplicate_lease", "watchdog_unavailable", "watchdog_unbound",
+    "parallel_spawn_authority_unavailable",
 ))
 
 

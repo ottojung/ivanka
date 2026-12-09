@@ -203,3 +203,52 @@ undefined value stays absent rather than zero. Both independent computations
 must agree, including implementation provenance. A budget refusal in one
 stage does not invalidate an independently verified sibling stage; the
 worker reports that stage's reason separately and caches no partial proof.
+
+## Stage-policy snapshot extension
+
+`benchmarks/read_metrics_stage_policy.py` exposes the four v2 paired-
+consistency values as an additive snapshot extension, one metric
+increment after the v2 continuity wiring. The frozen v1 `SNAPSHOT_KEYS`,
+the v2 k-mer and continuity mappings, the publication proof schema and
+the collector code identity are unchanged: paired-consistency keys live
+in `V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS` and are only emitted when a
+caller asks for `snapshot_values(..., include_v2_paired_consistency=True)`
+(or calls `v2_paired_consistency_snapshot_values` directly). Names are
+the existing `covered_/uncovered_` catalogue and website keys
+(`covered_joint_placement_fraction`,
+`covered_unique_placement_fraction`,
+`covered_ambiguous_placement_fraction`,
+`covered_mate_concordant_fraction`, and the uncovered counterparts).
+
+Evidence is a v2 paired-consistency report or stage proof carrying
+`status`, `counts` and `values` under a record's optional
+`v2_paired_consistency` key. It is re-validated by the v2 evaluator, so
+count identities, denominators and the value formulas cannot drift from
+the evidence. Proof-family provenance fields (schema name, binding
+digest, implementation pins) are ignored here exactly as the v1 snapshot
+ignores collector provenance; the owning proof family validates them. A
+claimed qualification is rejected. A present report must share the v1
+pair denominator, and all stages must share one denominator. An absent
+artifact (old snapshot, stage without paired-consistency evidence,
+unavailable stage) maps to `None`, never zero; a measured empty assembly
+or an unplaced sample maps to `0.0` for the fractions while no sampled
+pairs maps every value to `None`, preserving missing-vs-zero. Units are
+fraction (higher for joint/unique/mate-concordant, lower for ambiguous).
+
+`describe_v2_paired_consistency_policy` records the schema, policy,
+production configuration, missingness and the conservative exact-match /
+no-phase limitation. This is a diagnostic extension, not a gate or
+composite, and `proof_snapshot_values` remains v1-only.
+
+No benchmark arm was executed or rerun for this wiring: validation is the
+deterministic synthetic fixture suite in
+`benchmarks/test_read_metrics_stage_v2_paired_consistency_wiring.py`
+(perfect, substitution, deletion, false join / same-strand-only,
+fragments, repeats, exact duplicates, two variants with single- and
+both-haplotype reads, sparse low depth, insert-incompatible,
+reverse complement, foreign/unmapped reads, ambiguous/unusable inputs,
+absent artifacts versus empty assemblies versus no reads, proof payloads
+and denominator/report tampering). A bounded pilot on retained outputs
+remains future work; these fixtures do not establish cohort behavior. No
+PX arm was measured, no full cohort was rerun, and no qualification rule
+changed.

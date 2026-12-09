@@ -13,7 +13,7 @@ mod reservoir;
 pub(super) fn write(
     out: &str,
     max: usize,
-    audit_path: Option<&str>,
+    path: Option<&str>,
     standard: bool,
     prepared: super::prepare::Prepared,
     residual: Vec<Vec<u8>>,
@@ -21,37 +21,34 @@ pub(super) fn write(
 ) -> Result<usize, Box<dyn Error>> {
     let super::prepare::Prepared {
         reads,
-        contigs,
-        support: supporting_counts,
-        protected: protected_seed_count,
+        mut contigs,
+        support: mut counts,
+        protected,
         rescue,
     } = prepared;
-    let pool = reservoir::prepare(standard, &contigs, &supporting_counts);
-    let (mut contigs, audit) = audit::select(
-        contigs,
-        supporting_counts,
-        max,
-        protected_seed_count,
-        audit_path,
-        &reads,
-    );
-    super::super::run_seed::residual::append(&mut contigs, residual, max, protected_seed_count);
+    // Reachable split runs before every downstream consumer (reservoir
+    // pool, selection, residual/rescue appends and native fragments), so
+    // no pool entry or selected contig can carry a composite this reaches.
+    audit::phase_split(&mut contigs, &mut counts, &reads, protected);
+    let pool = reservoir::prepare(standard, &contigs, &counts);
+    let (mut contigs, audit) = audit::select(contigs, counts, max, protected, path, &reads);
+    super::super::run_seed::residual::append(&mut contigs, residual, max, protected);
     if let Some(rescue) = rescue {
         // Never exceed the user-requested max-contigs cap. Replace only a
         // non-protected path whose canonical 31-mers remain represented;
         // otherwise withhold the rescue to avoid losing distinct evidence.
-        append_preserving_diversity(&mut contigs, rescue, max, protected_seed_count);
+        append_preserving_diversity(&mut contigs, rescue, max, protected);
     }
     let count = reservoir::finish(
         out,
         &mut contigs,
         &reads,
         max,
-        protected_seed_count,
+        protected,
         standard,
         skip_matching_seeds,
         pool,
     )?;
-    audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;
+    audit::write(path, &audit, &contigs, &reads.seed_counts)?;
     Ok(count)
 }

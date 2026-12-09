@@ -1,5 +1,6 @@
 mod choose;
 pub(super) mod evidence;
+pub(super) mod phase;
 use super::{rc, represent, rolling_canonical_kmers, Reads};
 use std::collections::HashSet;
 
@@ -12,7 +13,8 @@ pub(super) fn verified(
     reads: &Reads,
 ) {
     let eligible = evidence::eligible(contigs, candidates, reads);
-    extend(contigs, represented, &eligible);
+    let phased = phase::retain(contigs, &eligible, reads);
+    extend(contigs, represented, &phased);
 }
 
 /// Caller excludes protected seeds; every replaced sequence stays intact.
@@ -25,11 +27,11 @@ pub(super) fn extend(
     while let Some(choice) = choose::best(contigs, represented, candidates) {
         eprintln!(
             "IVANKA_NATIVE_FRAGMENT_EXTENDED old_len={} new_len={} distinct_new_kmers={}",
-            contigs[choice.slot].len(),
-            choice.seq.len(),
-            choice.gain
+            contigs[choice.0].len(),
+            choice.1.len(),
+            choice.2
         );
-        represent::cover(represented, &choice.seq);
-        contigs[choice.slot] = choice.seq;
+        represent::cover(represented, &choice.1);
+        contigs[choice.0] = choice.1;
     }
 }

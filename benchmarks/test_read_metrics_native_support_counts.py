@@ -140,7 +140,7 @@ class NativeSupportCountTests(unittest.TestCase):
             {"covered": rec_frag, "uncovered": rec_frag},
             include_v2=True, include_v2_continuity=True,
             include_v2_paired_consistency=True)
-        self.assertIsInstance(c["covered_distinct_segments"], int)
+        self.assertEqual(c["covered_distinct_segments"], 3)
         # repeats: duplicated contig collapses for values but counts stay consistent
         rec_rep = self.record([self.genome, self.genome])
         n_rep = stage.native_diagnostic_values(rec_rep, include_v2=True)
@@ -155,13 +155,16 @@ class NativeSupportCountTests(unittest.TestCase):
             "v2_paired_consistency": paired.evaluate([self.genome], dup_pairs, self.cfg),
         }
         self.assertEqual(rec_dup["v2"]["counts"]["duplicate_pairs"], 4)
+        dup_counts = stage.native_support_count_values(
+            rec_dup, include_v2=True, include_v2_paired_consistency=True)
+        self.assertEqual(dup_counts["native_duplicate_pairs"], 4)
         # two variants: second haplotype with one substitution
         var = self.genome[:40] + mutate_base(self.genome[40]) + self.genome[41:]
         rec_var = self.record([self.genome, var])
         vc = stage.support_count_snapshot_values(
             {"covered": rec_var, "uncovered": rec_var},
             include_v2_continuity=True)
-        self.assertGreaterEqual(vc["covered_variant_segments"], 0)
+        self.assertEqual(vc["covered_variant_segments"], 1)
         # reverse complement collapses to same values as forward
         rec_rc = self.record([rc(self.genome)])
         n_fwd = stage.native_diagnostic_values(self.record([self.genome]), include_v2=True)
@@ -214,7 +217,7 @@ class NativeSupportCountTests(unittest.TestCase):
         deleted = self.genome[:30] + self.genome[40:]
         rec_del = self.record([deleted])
         n_del = stage.native_diagnostic_values(rec_del, include_v2_paired_consistency=True)
-        self.assertIsNotNone(n_del["native_joint_placement_fraction"])
+        self.assertAlmostEqual(n_del["native_joint_placement_fraction"], 40 / 65)
         # ambiguous N windows are counted, not silently dropped
         n_asm = self.genome[:20] + "N" * 7 + self.genome[27:]
         rec_n = self.record([n_asm])
@@ -231,6 +234,10 @@ class NativeSupportCountTests(unittest.TestCase):
         counts_policy = stage.describe_support_count_policy()
         self.assertIn("unsupported_joins", counts_policy["counts"])
         self.assertIn("assembly_kmers_absent", counts_policy["counts"])
+        published = (set(stage.CONTINUITY_BREAK_COUNT_KEYS)
+                     | set(stage.PAIRED_REASON_COUNT_KEYS)
+                     | set(stage.KMER_STRATA_COUNT_KEYS))
+        self.assertEqual(set(counts_policy["counts"]), published)
         # catalogues are standalone and never merged into the signed catalogue
         from benchmarks.assembler_bench import public_metrics
         signed = set(public_metrics.CATALOG)
@@ -238,6 +245,8 @@ class NativeSupportCountTests(unittest.TestCase):
         self.assertNotIn("covered_unsupported_joins", signed)
         self.assertIn("native_molecule_kmer_recall", native_catalog.catalog())
         self.assertIn("covered_unsupported_joins", counts_catalog.catalog())
+        self.assertTrue(set(native_catalog.catalog()).isdisjoint(signed))
+        self.assertTrue(set(counts_catalog.catalog()).isdisjoint(signed))
         # website carries human-readable entries for the new keys
         from pathlib import Path
         site_text = (Path(__file__).resolve().parents[1] / "site" / "bench"
@@ -245,6 +254,62 @@ class NativeSupportCountTests(unittest.TestCase):
         self.assertIn("covered_unsupported_joins", site_text)
         self.assertIn("native_molecule_kmer_recall", site_text)
         self.assertIn("native_unsupported_joins", site_text)
+
+
+    def test_native_support_counts_fail_closed_on_mixed_denominators(self):
+        rec = self.record([self.genome])
+        # A duplicate pair changes the sampled-pair count (65 -> 66) but
+        # not the distinct-molecule count, so only the pair denominator
+        # distinguishes this mixed sample from the shared one.
+        paired_dup = paired.evaluate(
+            [self.genome], self.pairs + [self.pairs[0]], self.cfg)
+        paired.validate(paired_dup)
+        self.assertEqual(paired_dup["counts"]["distinct_molecules"],
+                         rec["v2_paired_consistency"]["counts"]["distinct_molecules"])
+        rec_mixed = dict(rec)
+        rec_mixed["v2_paired_consistency"] = paired_dup
+        with self.assertRaises(ValueError):
+            stage.native_support_count_values(
+                rec_mixed, include_v2=True,
+                include_v2_paired_consistency=True)
+        # v1 report on the duplicated sample vs k-mer evidence on the
+        # shared sample is likewise a different sample.
+        rec_mixed_v1 = dict(rec)
+        rec_mixed_v1["report"] = evaluate(
+            [self.genome], self.pairs + [self.pairs[0]], self.cfg)
+        with self.assertRaises(ValueError):
+            stage.native_support_count_values(rec_mixed_v1, include_v2=True)
+        # A measured record without a v1 report is refused.
+        with self.assertRaises(ValueError):
+            stage.native_support_count_values(
+                {"status": "measured", "v2": rec["v2"]}, include_v2=True)
+        # Unavailable records must not smuggle a report or requested
+        # family evidence; a clean unavailable record yields None.
+        with self.assertRaises(ValueError):
+            stage.native_support_count_values(
+                {"status": "unavailable", "report": rec["report"],
+                 "v2": None}, include_v2=True)
+        with self.assertRaises(ValueError):
+            stage.native_support_count_values(
+                {"status": "unavailable", "report": None,
+                 "v2": rec["v2"]}, include_v2=True)
+        clean = {"status": "unavailable", "report": None, "v2": None,
+                 "v2_continuity": None, "v2_paired_consistency": None}
+        vals = stage.native_support_count_values(
+            clean, include_v2=True, include_v2_continuity=True,
+            include_v2_paired_consistency=True, reference_pairs=len(self.pairs))
+        self.assertIsNone(vals["native_unsupported_joins"])
+        self.assertIsNone(vals["native_distinct_molecules"])
+        # reference_pairs must match the shared sample exactly.
+        ok = stage.native_support_count_values(
+            rec, include_v2=True, reference_pairs=len(self.pairs))
+        self.assertEqual(ok["native_distinct_molecules"], len(self.pairs))
+        with self.assertRaises(ValueError):
+            stage.native_support_count_values(
+                rec, include_v2=True, reference_pairs=len(self.pairs) + 1)
+        with self.assertRaises(ValueError):
+            stage.native_support_count_values(
+                rec, include_v2=True, reference_pairs=True)
 
 
 if __name__ == "__main__":

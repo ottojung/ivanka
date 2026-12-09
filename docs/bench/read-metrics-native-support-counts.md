@@ -58,8 +58,15 @@ here and diagnostic-only.
   Present evidence must share one pair denominator across stages and with
   the v1 sample. Shared denominator keys (e.g. `distinct_molecules`)
   appearing in two families must agree, otherwise the mapping refuses.
-- `native_support_count_values(native_record, ...)` is the single-record
-  native counterpart with a `native_` prefix.
+- `native_support_count_values(native_record, ..., reference_pairs=None)`
+  is the single-record native counterpart with a `native_` prefix. It
+  applies the same fail-closed validation as the final-stage mapping: an
+  unavailable record must carry no report or requested-family evidence, a
+  measured record must carry a v1 pair denominator, and all present
+  families (plus `reference_pairs` when given) must share that sampled-pair
+  denominator — a duplicate pair that changes the sampled-pair count while
+  leaving the distinct-molecule count unchanged is a different sample and
+  is refused.
 
 `benchmarks/assembler_bench/metric_catalog_support_counts.py` is the
 standalone diagnostic catalogue (stages `covered`/`uncovered`, counts only).

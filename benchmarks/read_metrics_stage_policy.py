@@ -1996,6 +1996,36 @@ def describe_support_count_policy():
                 "denominator": "distinct molecules skipped for ambiguous bases",
                 "missing": "unavailable with no sampled pairs; zero means none",
             },
+            "distinct_molecules": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct sampled molecules after collapsing "
+                               "exact duplicate pairs; shared denominator",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "duplicate_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "sampled pairs identical to an already "
+                               "counted molecule",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "placed_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct molecules with at least one "
+                               "joint placement",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "unique_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct molecules with exactly one "
+                               "joint placement",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
+            "ambiguous_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct molecules with at least two "
+                               "joint placements",
+                "missing": "unavailable with no sampled pairs; zero means none",
+            },
             "assembly_kmers_absent": {
                 "unit": "count", "direction": "lower",
                 "denominator": "distinct assembly k-mers with zero read support",
@@ -2025,6 +2055,24 @@ def describe_support_count_policy():
                 "unit": "count", "direction": "informational",
                 "denominator": "distinct contigs shorter than k with no k-window",
                 "missing": "unavailable in retained v2 reports without contig counts",
+            },
+            "observed_read_kmers": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct canonical read k-mers observed "
+                               "in the sampled pairs",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "reliable_read_kmers": {
+                "unit": "count", "direction": "informational",
+                "denominator": "distinct read k-mers meeting the "
+                               "reliability threshold",
+                "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "read_rejected_windows": {
+                "unit": "count", "direction": "informational",
+                "denominator": "read k-windows omitted for ambiguous "
+                               "bases or low quality",
+                "missing": "unavailable with no sampled pairs; zero means none",
             },
         },
     }
@@ -2155,13 +2203,20 @@ def native_support_count_values(
     include_v2=False,
     include_v2_continuity=False,
     include_v2_paired_consistency=False,
+    reference_pairs=None,
 ):
     """Report one native record's break/support counts with a native_ prefix.
 
     Same validation as ``support_count_snapshot_values`` for a single
     unauthenticated native record. Returns ``{native_<count_key>:
     int-or-None}``. An unavailable record yields None for every requested
-    key. Fail-closed on shape mismatch.
+    key and must carry no report or requested-family evidence. A measured
+    record must carry a v1 report with a pair denominator; present
+    evidence must share one pair denominator across families and with
+    that v1 denominator, and with ``reference_pairs`` when given.
+    Fail-closed on shape or denominator mismatch: a duplicate pair that
+    changes the sampled-pair count while leaving the distinct-molecule
+    count unchanged is still a different sample and is refused.
     """
     if not isinstance(native_record, dict):
         raise ValueError("invalid native stage record")
@@ -2171,13 +2226,34 @@ def native_support_count_values(
     wanted_paired = list(PAIRED_REASON_COUNT_KEYS) if include_v2_paired_consistency else []
     out = {}
     if status == "unavailable":
+        if native_record.get("report") is not None:
+            raise ValueError("unavailable native stage carries a report")
+        for key in ("v2", "v2_continuity", "v2_paired_consistency"):
+            if native_record.get(key) is not None and (
+                (key == "v2" and include_v2)
+                or (key == "v2_continuity" and include_v2_continuity)
+                or (key == "v2_paired_consistency" and include_v2_paired_consistency)
+            ):
+                raise ValueError("unavailable native stage carries count evidence")
+        if reference_pairs is not None and (
+            type(reference_pairs) is not int or reference_pairs < 0
+        ):
+            raise ValueError("invalid native reference denominator")
         for key in wanted_kmer + wanted_continuity + wanted_paired:
             out[f"native_{key}"] = None
         return out
     if status != "measured":
         raise ValueError("invalid status for native stage")
+    report = native_record.get("report")
+    if not isinstance(report, dict) or not isinstance(report.get("counts"), dict):
+        raise ValueError("measured native stage lacks a report")
+    pairs = report["counts"].get("pairs")
+    if type(pairs) is not int or pairs < 0:
+        raise ValueError("measured native stage lacks a pair denominator")
+    denominators = {pairs}
     if include_v2:
         rep = _v2_report(native_record.get("v2"))
+        denominators.add(rep["counts"]["pairs"])
         for key, value in _support_counts_from_kmer(rep).items():
             out_key = f"native_{key}"
             if out_key in out and out[out_key] != value:
@@ -2185,6 +2261,7 @@ def native_support_count_values(
             out[out_key] = value
     if include_v2_continuity:
         rep = _v2_continuity_report(native_record.get("v2_continuity"))
+        denominators.add(rep["counts"]["pairs"])
         for key, value in _support_counts_from_continuity(rep).items():
             out_key = f"native_{key}"
             if out_key in out and out[out_key] != value:
@@ -2192,9 +2269,21 @@ def native_support_count_values(
             out[out_key] = value
     if include_v2_paired_consistency:
         rep = _v2_paired_consistency_report(native_record.get("v2_paired_consistency"))
+        denominators.add(rep["counts"]["pairs"])
         for key, value in _support_counts_from_paired(rep).items():
             out_key = f"native_{key}"
             if out_key in out and out[out_key] != value:
                 raise ValueError("native support-count denominator differs across families")
             out[out_key] = value
+    if len(denominators) > 1:
+        raise ValueError(
+            "native support-count denominators differ; use one shared pair sample"
+        )
+    if reference_pairs is not None:
+        if type(reference_pairs) is not int or reference_pairs < 0:
+            raise ValueError("invalid native reference denominator")
+        if denominators != {reference_pairs}:
+            raise ValueError(
+                "native support-count denominator differs from the reference sample"
+            )
     return out

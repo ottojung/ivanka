@@ -85,8 +85,8 @@ measured value of zero stays `0.0`; a budget refusal or no-reads result is
 `describe_v2_likelihood_policy` records the schema, policy, model,
 missingness and limitations. This is a diagnostic extension, not a gate or
 composite, and `proof_snapshot_values` remains v1-only. The
-abundance-fitted and cross-fitted mixture values are separate model
-families and are not wired into this slot.
+abundance-fitted and cross-fitted mixture values are a separate model
+family wired only through the abundance slot below, not into this slot.
 
 No benchmark arm was executed or rerun for this wiring: validation is the
 deterministic synthetic fixture suite in
@@ -96,6 +96,68 @@ no reads, budget refusal, measured zero, empty assembly, denominator and
 shape refusals, malformed evidence, catalogue/website agreement and
 backward-compatible mappings). These fixtures do not establish cohort
 behavior; no PX arm was measured and no qualification rule changed.
+
+## Abundance-likelihood snapshot extension
+
+The same stage-policy module exposes the abundance-fitted and
+cross-fitted mixture values as a separate additive extension. The frozen
+v1 mapping, every existing v2 mapping and the fixed-prior slot above are
+unchanged and byte-identical by default: the fitted keys live in
+`V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS`
+(`abundance_fitted_mean_pair_nll`, `abundance_cross_fitted_mean_pair_nll`)
+and are only emitted when a caller asks for
+`snapshot_values(..., include_v2_abundance_likelihood=True)` (or calls
+`v2_abundance_likelihood_snapshot_values` directly). The display names are
+the existing `covered_`/`uncovered_` abundance catalogue and website keys
+already published from the abundance proof family; pinning that single
+tuple to `abundance_likelihood.FIT`/`HELD` is asserted by test.
+
+Evidence is either the abundance evaluator report
+(`benchmarks/read_metrics_abundance_mle.py`) or its publication proof
+payload — primary, cross-fit completion or fit completion — carried under
+a record's optional `v2_abundance_likelihood` key. The scientific payload
+is revalidated here: canonical configuration, a fixed (never fitted)
+noise fraction, refusal of any qualification claim, pair/component/matrix
+identities and reported budgets, explicit convergence flags with
+simplex-gradient gap certificates at most `1e-6` total nats, a fitted
+value that never exceeds the same-model uniform-weight value, fold
+coverage and total/mean identities for the cross-fit, and status/value
+combinations in which refusals (`no_reads`, `matrix_exceeded`,
+`budget_exceeded`) and uncertified fits carry no numbers. A completion
+payload must satisfy the proof family's own completion predicate —
+immutable prior, reviewed implementation transition, every carried field
+preserved — and both prior and completion must revalidate as primary
+proofs; a cross-fit completion may only add the held-out value to an
+unchanged fitted value, and a fit completion may only recover a
+previously uncertified fit. Proof-family provenance fields (binding
+digest) are shape-checked and otherwise ignored exactly as the other v2
+extensions ignore collector provenance; the owning proof family validates
+them against the v1 source at the publication boundary.
+
+Present evidence must share the v1 pair denominator, and all stages must
+share one denominator. An absent artifact, a budget/matrix refusal, an
+uncertified fit, or a cross-fit with fewer than two pairs or any
+uncertified training fold maps the affected key to `None`, never zero; a
+measured value of zero stays `0.0`. Both units are nats per pair and the
+direction is lower (better). `describe_v2_abundance_likelihood_policy`
+records the schema, policy, model, missingness and limitations. Cross-fitting
+holds out mixture weights, not the assembly (which may have used every
+read), and the seeded fixed-prior upper bound belongs to a different
+mixture: it is not a bound on, and must not be compared with, these
+values. This is a diagnostic extension, not a gate or composite, and
+`proof_snapshot_values` remains v1-only.
+
+No benchmark arm was executed or rerun for this wiring either: validation
+is the deterministic synthetic fixture suite in
+`benchmarks/test_read_metrics_stage_v2_abundance_likelihood_wiring.py`
+(present abundance values, report/proof/completion equivalence, absent
+evidence, empty assembly, no reads, one pair, budget/matrix refusals,
+uncertified fits, measured zero, substitution, foreign reads,
+duplicate/reverse-complement collapse, an extraneous contig fitted to
+zero weight, denominator and shape refusals, malformed proofs and
+reports, catalogue/website agreement and backward-compatible mappings).
+These fixtures do not establish cohort behavior; no qualification rule
+changed.
 
 ## Deterministic fixture coverage
 

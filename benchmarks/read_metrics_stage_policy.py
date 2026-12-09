@@ -56,6 +56,21 @@ V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS = paired_consistency.VALUES
 # from zero.
 V2_LIKELIHOOD_SNAPSHOT_KEYS = ("exact_mean_pair_nll",)
 
+# Additive v2 abundance-likelihood extension, separate from the v1 keys, the
+# three support extensions and the fixed-prior likelihood above: fitted
+# contig weights have their own evaluator report and publication proof
+# family, so its evidence rides on a distinct record slot
+# ("v2_abundance_likelihood") behind its own opt-in flag. The bare metric
+# names are defined once by that proof family
+# (assembler_bench.abundance_likelihood.FIT/HELD); they are repeated
+# literally here because importing that publication module at module scope
+# would close an import cycle through read_metrics_publication, exactly as
+# for the fixed-prior slot above. Missing stays distinct from zero.
+V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS = (
+    "abundance_fitted_mean_pair_nll",
+    "abundance_cross_fitted_mean_pair_nll",
+)
+
 
 def production_config():
     """Frozen diagnostic production policy: current v1 defaults, not a gate."""
@@ -641,7 +656,8 @@ def describe_v2_likelihood_policy():
                     "arithmetic; fixed prior and noise, with no fitted "
                     "abundance, insert-size, indel or coverage-bias model; "
                     "the abundance-fitted and cross-fitted mixture values "
-                    "are separate model families and are not wired here"
+                    "are a separate model family and are wired only through "
+                    "the v2_abundance_likelihood slot, not here"
                 ),
             },
         },
@@ -842,6 +858,473 @@ def v2_likelihood_snapshot_values(stages):
     return _v2_likelihood_stage_values(stages)[0]
 
 
+def describe_v2_abundance_likelihood_policy():
+    """Human-readable v2 abundance-likelihood extension; a diagnostic, never a gate.
+
+    Describes the abundance-fitted and cross-fitted pair marginals already
+    published by the ``exact-component-abundance-mle-v1`` proof family. It is
+    additive to the frozen v1 policy, the v2 support extensions and the
+    fixed-prior likelihood above; none is combined into a composite and none
+    is a qualification input, and the fitted and fixed-prior families are
+    different mixtures, so their values are never compared directly here.
+    """
+    from benchmarks.assembler_bench import abundance_likelihood as evidence
+    shared = {
+        "unit": "nats / pair",
+        "direction": "lower",
+        "denominator": (
+            "all sampled original pairs in the shared deterministic "
+            "bottom-k sample; the stage must agree with the v1 pair sample"
+        ),
+        "model": (
+            "exact per-pair component marginals under the frozen emission "
+            "model (observed read lengths conditioned on, Phred substitution "
+            "errors with Q clamped to [2,60], fixed 1% independent uniform "
+            "noise component, and the same normalized noise distribution for "
+            "a component with no feasible fragment on a pair's lengths) "
+            "mixed with nonnegative contig weights on the simplex; the noise "
+            "fraction is fixed, never fitted; exact reverse-complement "
+            "duplicates collapse to one component and empty assemblies use "
+            "pure noise"
+        ),
+        "evaluator": "benchmarks/read_metrics_abundance_mle.py",
+        "evidence": (
+            "an abundance evaluator report or its Otto-signed publication "
+            "proof payload (including a one-time fit or cross-fit "
+            "completion payload) under the record slot "
+            "v2_abundance_likelihood; provenance fields owned by the proof "
+            "family are ignored and the scientific payload is revalidated "
+            "here"
+        ),
+        "limitation": (
+            "ordinary floating-point arithmetic, not exact real arithmetic; "
+            "a value is published only when the simplex-gradient gap "
+            "certifies the fit to 1e-6 total nats, so the fitted value is "
+            "the achieved objective within that bound, not the exact "
+            "optimum; the fitted value is in-sample and optimistic by "
+            "construction, and cross-fitting holds out mixture weights, "
+            "not the assembly, which may have used every read; no fitted "
+            "noise, insert-size, indel or coverage-bias model; the seeded "
+            "fixed-prior upper bound belongs to a different mixture and is "
+            "not a bound on these values - the within-family bound "
+            "revalidated here is that the fitted value never exceeds the "
+            "same-model uniform-weight value"
+        ),
+    }
+    return {
+        "schema": evidence.SCHEMA,
+        "policy": evidence.POLICY,
+        "config": asdict(Config()),
+        "metrics": {
+            "abundance_fitted_mean_pair_nll": {
+                "missing": (
+                    "unavailable when the source is missing or unverified, "
+                    "there are no sampled pairs, a computation budget is "
+                    "exceeded, or the fit is not certified to tolerance; "
+                    "missing is distinct from zero"
+                ),
+                **shared,
+            },
+            "abundance_cross_fitted_mean_pair_nll": {
+                "missing": (
+                    "unavailable when the fitted value is unavailable, "
+                    "there are fewer than two sampled pairs, or any "
+                    "training-fold fit is not certified to tolerance; "
+                    "missing is distinct from zero and from the fitted value"
+                ),
+                **shared,
+            },
+        },
+    }
+
+
+def _v2_abundance_finite(value):
+    """Finite numeric check that refuses an oversized integer instead of raising.
+
+    The evaluator reports some means as ``numpy.float64``, which subclasses
+    ``float``; booleans and every other type are refused.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _v2_abundance_nonnegative(value):
+    return _v2_abundance_finite(value) and value >= 0
+
+
+def _v2_abundance_nll(log_value):
+    """Per-pair NLL from a mean log likelihood, mirroring the proof family.
+
+    A mean log likelihood above the rounding allowance of 1e-8 is not a
+    probability mixture and is malformed, never a negative NLL.
+    """
+    if not _v2_abundance_finite(log_value) or log_value > 1e-8:
+        raise ValueError("invalid v2 abundance likelihood log value")
+    return float(max(0., -log_value))
+
+
+def _v2_abundance_primary(proof, evidence):
+    """Validate one primary abundance proof; return status, pairs, values.
+
+    Mirrors ``assembler_bench.abundance_likelihood.validate`` without a v1
+    base proof to rebind to: the binding digest is checked only for shape
+    and ignored as provenance, exactly as the other v2 extensions ignore
+    collector provenance, while policy, implementation pins, fit policy,
+    pair/component/matrix identities, budgets, gap tolerance and the
+    status/value combinations are revalidated.
+    """
+    fit_key, held_key = evidence.FIT, evidence.HELD
+    values = {fit_key: None, held_key: None}
+    if not isinstance(proof, dict) or set(proof) != evidence.PROOF_KEYS:
+        raise ValueError("invalid v2 abundance likelihood proof shape")
+    if proof.get("policy") != evidence.POLICY:
+        raise ValueError("v2 abundance likelihood policy differs from the proof family")
+    binding = proof.get("binding_sha256")
+    if (not isinstance(binding, str) or len(binding) != 64
+            or not set(binding) <= set("0123456789abcdef")):
+        raise ValueError("invalid v2 abundance likelihood binding")
+    if proof.get("implementation") not in (evidence.SCIENCE,
+                                            *evidence.HISTORICAL_SCIENCES):
+        raise ValueError("invalid v2 abundance likelihood implementation pins")
+    if proof.get("fit_policy") != evidence.FIT_POLICY:
+        raise ValueError("v2 abundance likelihood fit policy differs from the proof family")
+    n, components = proof.get("pairs"), proof.get("components")
+    matrix, charged = proof.get("matrix_entries"), proof.get("charged_cells")
+    if (type(n) is not int or n < 0 or type(components) is not int
+            or not 0 <= components <= Config().max_assembly_bases
+            or type(matrix) is not int or matrix != n * components
+            or type(charged) is not int or charged < 0):
+        raise ValueError("invalid v2 abundance likelihood proof counts")
+    gap = proof.get("fit_gap_total_nats")
+    if gap is not None and not _v2_abundance_nonnegative(gap):
+        raise ValueError("invalid v2 abundance likelihood fit gap")
+    fold_gaps = proof.get("fold_gaps_total_nats")
+    if (not isinstance(fold_gaps, list)
+            or any(item is not None and not _v2_abundance_nonnegative(item)
+                   for item in fold_gaps)):
+        raise ValueError("invalid v2 abundance likelihood fold gaps")
+    fit, uniform, held = (proof.get(name) for name in
+                          ("fit_nll", "uniform_nll", "held_out_nll"))
+    status = proof.get("status")
+    if status in ("no_reads", "matrix_exceeded", "budget_exceeded"):
+        if not (fit is None and uniform is None and held is None
+                and gap is None and fold_gaps == []):
+            raise ValueError("refused v2 abundance likelihood calculation has values")
+        if status == "no_reads":
+            if not (n == 0 and charged == 0):
+                raise ValueError("invalid v2 abundance likelihood no-reads proof")
+        elif status == "matrix_exceeded":
+            if not (n > 0 and matrix > evidence.MATRIX_LIMIT and charged == 0):
+                raise ValueError("invalid v2 abundance likelihood matrix refusal")
+        elif not (n > 0 and matrix <= evidence.MATRIX_LIMIT
+                  and charged > evidence.CELL_BUDGET):
+            raise ValueError("invalid v2 abundance likelihood budget refusal")
+        return status, n, values
+    if (n <= 0 or matrix > evidence.MATRIX_LIMIT
+            or charged > evidence.CELL_BUDGET
+            or not _v2_abundance_nonnegative(uniform)):
+        raise ValueError("invalid v2 abundance likelihood completed calculation")
+    if status == "uncertified":
+        if not (fit is None and held is None
+                and (gap is None or gap > evidence.TOLERANCE)
+                and fold_gaps == []):
+            raise ValueError("uncertified v2 abundance likelihood fit has a value")
+        return status, n, values
+    if (status != "measured" or not _v2_abundance_nonnegative(fit)
+            or gap is None or gap > evidence.TOLERANCE
+            or fit > uniform + 1e-8):
+        raise ValueError("invalid v2 abundance likelihood measurement")
+    values[fit_key] = fit
+    if n < 2:
+        if not (held is None and fold_gaps == []):
+            raise ValueError("v2 abundance cross-fit requires at least two pairs")
+    elif len(fold_gaps) != min(evidence.FOLDS, n):
+        raise ValueError("missing v2 abundance cross-fit training gaps")
+    elif all(item is not None and item <= evidence.TOLERANCE for item in fold_gaps):
+        if not _v2_abundance_nonnegative(held):
+            raise ValueError("certified v2 abundance folds lack a held-out value")
+        values[held_key] = held
+    elif held is not None:
+        raise ValueError("uncertified v2 abundance fold has a held-out value")
+    return status, n, values
+
+
+def _v2_abundance_proof(proof, evidence):
+    """Validate one abundance proof payload, including completion histories.
+
+    A completion payload must satisfy the proof family's own completion
+    predicate (immutable prior, reviewed implementation transition, every
+    carried field preserved) and both the prior and the completion itself
+    must revalidate as primary proofs; a cross-fit completion may only add
+    the held-out value to an unchanged fitted value, and a fit completion
+    may only recover a previously uncertified fit.
+    """
+    schema = proof.get("schema") if isinstance(proof, dict) else None
+    if schema == evidence.SCHEMA:
+        return _v2_abundance_primary(proof, evidence)
+    if schema not in evidence.COMPLETION_SCHEMAS:
+        raise ValueError("unknown v2 abundance likelihood proof schema")
+    if set(proof) != evidence.PROOF_KEYS | {"prior_incomplete"}:
+        raise ValueError("invalid v2 abundance likelihood completion shape")
+    prior = proof["prior_incomplete"]
+    crossfit = schema == evidence.COMPLETION_SCHEMA
+    checker = evidence.is_crossfit_completion if crossfit else evidence.is_fit_completion
+    try:
+        completed = checker(prior, proof)
+    except OverflowError as error:
+        # The owning checker's finite check does not guard oversized
+        # integers; refuse as malformed evidence, never leak the type.
+        raise ValueError("invalid v2 abundance likelihood completion history") from error
+    if not completed:
+        raise ValueError("invalid v2 abundance likelihood completion history")
+    _, prior_n, prior_values = _v2_abundance_primary(prior, evidence)
+    swapped = {key: (evidence.SCHEMA if key == "schema" else value)
+               for key, value in proof.items() if key != "prior_incomplete"}
+    status, n, values = _v2_abundance_primary(swapped, evidence)
+    fit_key, held_key = evidence.FIT, evidence.HELD
+    if n != prior_n:
+        raise ValueError("v2 abundance likelihood completion changed the pair denominator")
+    if crossfit:
+        if not (prior_values[fit_key] is not None
+                and prior_values[held_key] is None
+                and values[fit_key] == prior_values[fit_key]
+                and values[held_key] is not None):
+            raise ValueError("v2 abundance cross-fit completion changed a measured value")
+    elif not (prior_values[fit_key] is None and prior_values[held_key] is None
+              and values[fit_key] is not None):
+        raise ValueError("v2 abundance fit completion did not recover an unavailable value")
+    return status, n, values
+
+
+def _v2_abundance_held_out(report, n, evidence):
+    """Validate the evaluator cross-fit block; return held-out NLL or None.
+
+    Shape and fold-count identities are checked even when the held-out
+    value ends up unavailable, so a malformed block fails closed instead of
+    being silently dropped. The value is published only when every
+    training-fold fit is certified to the production tolerance.
+    """
+    cross = report.get("cross_fitted")
+    if n < 2:
+        if cross is not None:
+            raise ValueError("v2 abundance cross-fit requires at least two pairs")
+        return None
+    if cross is None:
+        return None
+    if not isinstance(cross, dict) or cross.get("score_kind") != "held_out_cross_fitted":
+        raise ValueError("invalid v2 abundance cross-fit block")
+    folds = cross.get("folds")
+    if type(folds) is not int or folds != min(evidence.FOLDS, n):
+        raise ValueError("invalid v2 abundance cross-fit fold count")
+    per_fold = cross.get("per_fold")
+    if not isinstance(per_fold, list) or len(per_fold) != folds:
+        raise ValueError("invalid v2 abundance cross-fit folds")
+    total_pairs, scores, all_certified, all_converged = 0, [], True, True
+    for fold in per_fold:
+        if not isinstance(fold, dict):
+            raise ValueError("invalid v2 abundance cross-fit fold")
+        held_pairs = fold.get("held_out_pairs")
+        if type(held_pairs) is not int or not 1 <= held_pairs <= n:
+            raise ValueError("invalid v2 abundance cross-fit fold denominator")
+        total_pairs += held_pairs
+        fitted = fold.get("fit")
+        if not isinstance(fitted, dict):
+            raise ValueError("invalid v2 abundance cross-fit fold fit")
+        converged = fitted.get("converged")
+        if type(converged) is not bool:
+            raise ValueError("invalid v2 abundance cross-fit convergence flag")
+        gap = fitted.get("gradient_gap_upper_bound_nats")
+        if gap is not None and not _v2_abundance_nonnegative(gap):
+            raise ValueError("invalid v2 abundance cross-fit fold gap")
+        all_converged = all_converged and converged
+        all_certified = all_certified and converged and gap is not None \
+            and gap <= evidence.TOLERANCE
+        score = fold.get("held_out_log_likelihood")
+        mean = fold.get("mean_held_out_log_likelihood")
+        if not _v2_abundance_finite(score) or score > 1e-8 or held_pairs == 0:
+            raise ValueError("invalid v2 abundance cross-fit fold score")
+        if (not _v2_abundance_finite(mean)
+                or not math.isclose(mean, score / held_pairs,
+                                    rel_tol=1e-9, abs_tol=1e-9)):
+            raise ValueError("v2 abundance cross-fit fold mean differs from its score")
+        scores.append(score)
+    if total_pairs != n:
+        raise ValueError("v2 abundance cross-fit folds do not cover the pair sample")
+    flag = cross.get("all_training_fits_converged")
+    if type(flag) is not bool or flag != all_converged:
+        raise ValueError("invalid v2 abundance cross-fit convergence summary")
+    total = cross.get("total_held_out_log_likelihood")
+    mean = cross.get("mean_held_out_log_likelihood")
+    if (not _v2_abundance_finite(total) or total > 1e-8
+            or not math.isclose(total, math.fsum(scores),
+                                rel_tol=1e-9, abs_tol=1e-6)
+            or not _v2_abundance_finite(mean) or mean > 1e-8
+            or not math.isclose(mean, total / n, rel_tol=1e-9, abs_tol=1e-9)):
+        raise ValueError("invalid v2 abundance cross-fit totals")
+    if not all_certified:
+        return None
+    return _v2_abundance_nll(mean)
+
+
+def _v2_abundance_evaluator(report, evidence, model):
+    """Validate one abundance evaluator report; return status, pairs, values.
+
+    Mirrors the fixed-prior evaluator validator: canonical configuration,
+    a refusal to claim qualification or a fitted noise fraction, explicit
+    converged/gap certificates, and a value only for a fit certified to
+    the production tolerance whose NLL never exceeds the same-model
+    uniform-weight value. The evaluator raises on budget refusal upstream,
+    so a returned report is always a completed calculation; with no pairs
+    every value is missing rather than zero.
+    """
+    if report.get("schema") != model.SCHEMA:
+        raise ValueError("invalid v2 abundance likelihood evaluator schema")
+    raw_config = report.get("config")
+    try:
+        config = Config(**raw_config)
+    except (TypeError, ValueError) as error:
+        raise ValueError("invalid v2 abundance likelihood configuration") from error
+    if (raw_config != asdict(config)
+            or any(type(raw_config[name]) is not type(value)
+                   for name, value in asdict(Config()).items())):
+        raise ValueError("v2 abundance likelihood configuration is not canonical")
+    if report.get("qualification_claim") is not False:
+        raise ValueError("v2 abundance likelihood claims qualification")
+    if report.get("noise_fitted") is not False:
+        raise ValueError("invalid v2 abundance likelihood noise handling")
+    noise = report.get("noise")
+    if (not _v2_abundance_finite(noise) or not 0 < noise < 1
+            or noise != raw_config["noise"]):
+        raise ValueError("invalid v2 abundance likelihood noise fraction")
+    n, components = report.get("pairs"), report.get("components")
+    matrix, charged = report.get("matrix_entries"), report.get("charged_cells")
+    budget = report.get("cell_budget")
+    matrix_limit = report.get("max_matrix_entries")
+    if (type(n) is not int or n < 0 or type(components) is not int
+            or not 0 <= components <= Config().max_assembly_bases
+            or type(matrix) is not int or matrix != n * components
+            or type(charged) is not int or charged < 0
+            or type(budget) is not int or budget < charged
+            or type(matrix_limit) is not int or matrix_limit < matrix):
+        raise ValueError("invalid v2 abundance likelihood evaluator counts")
+    fitted = report.get("fitted")
+    if not isinstance(fitted, dict):
+        raise ValueError("invalid v2 abundance likelihood evaluator fit")
+    converged = fitted.get("converged")
+    if type(converged) is not bool:
+        raise ValueError("invalid v2 abundance likelihood convergence flag")
+    gap = fitted.get("gradient_gap_upper_bound_nats")
+    if gap is not None and not _v2_abundance_nonnegative(gap):
+        raise ValueError("invalid v2 abundance likelihood evaluator gap")
+    fit_key, held_key = evidence.FIT, evidence.HELD
+    values = {fit_key: None, held_key: None}
+    if n == 0:
+        if (fitted.get("status") not in ("no_reads", "no_components")
+                or charged != 0
+                or report.get("uniform_same_model_mean_log_likelihood") is not None
+                or report.get("cross_fitted") is not None):
+            raise ValueError("invalid v2 abundance likelihood evaluator missingness")
+        return "no_reads", n, values
+    if fitted.get("status") not in ("fitted", "no_components"):
+        raise ValueError("invalid v2 abundance likelihood evaluator fit status")
+    fit_nll = _v2_abundance_nll(fitted.get("mean_log_likelihood"))
+    uniform_mean = report.get("uniform_same_model_mean_log_likelihood")
+    if uniform_mean is None:
+        if components != 0:
+            raise ValueError("v2 abundance likelihood lacks a same-model uniform value")
+    elif fit_nll > _v2_abundance_nll(uniform_mean) + 1e-8:
+        raise ValueError("v2 abundance likelihood exceeds the same-model uniform value")
+    held_nll = _v2_abundance_held_out(report, n, evidence)
+    certified = converged and gap is not None and gap <= evidence.TOLERANCE
+    if not certified:
+        return "uncertified", n, values
+    if (components == 0 and held_nll is not None
+            and not math.isclose(fit_nll, held_nll,
+                                 rel_tol=1e-9, abs_tol=1e-6)):
+        # With no components there is no independent same-model uniform
+        # value, so the cross-fitted value is the only independent check
+        # that the fitted value is the pure-noise mean it claims to be.
+        raise ValueError("empty-assembly fitted and cross-fitted values differ")
+    values[fit_key] = fit_nll
+    values[held_key] = held_nll
+    return "measured", n, values
+
+
+def _v2_abundance_likelihood_report(evidence):
+    """Validate abundance-likelihood evidence and return its canonical report.
+
+    Accepts either the abundance evaluator report or its publication proof
+    payload. A claimed qualification is rejected; unknown schemas and
+    malformed status/value combinations fail closed. The returned
+    ``counts``/``values`` shape matches the other v2 extensions so the pair
+    denominator and missingness rules are shared.
+    """
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v2 abundance likelihood evidence")
+    if evidence.get("qualification_claim", False) is not False:
+        raise ValueError("v2 abundance likelihood claims qualification")
+    from benchmarks.assembler_bench import abundance_likelihood as proof
+    from benchmarks import read_metrics_abundance_mle as model
+    schema = evidence.get("schema")
+    if schema in (proof.SCHEMA, *proof.COMPLETION_SCHEMAS):
+        status, n, values = _v2_abundance_proof(evidence, proof)
+    elif schema == model.SCHEMA:
+        status, n, values = _v2_abundance_evaluator(evidence, proof, model)
+    else:
+        raise ValueError("unknown v2 abundance likelihood evidence schema")
+    return {"status": status, "counts": {"pairs": n}, "values": values}
+
+
+def _v2_abundance_likelihood_stage_values(stages):
+    """Flatten validated v2 abundance evidence; return values and denominators.
+
+    ``stages`` maps a production stage name to abundance-likelihood evidence
+    or None. None is a missing artifact, never zero. Every present report
+    must share one pair denominator, because each stage scores the identical
+    original-pair sample.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, evidence in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if evidence is None:
+            for key in V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        report = _v2_abundance_likelihood_report(evidence)
+        denominators.add(report["counts"]["pairs"])
+        for key in V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS:
+            values[f"{name}_{key}"] = report["values"][key]
+    if len(denominators) > 1:
+        raise ValueError("v2 abundance likelihood stage denominators differ; use one shared pair sample")
+    return values, denominators
+
+
+def v2_abundance_likelihood_snapshot_values(stages):
+    """Map v2 abundance-likelihood evidence onto additive snapshot display keys.
+
+    ``stages`` maps a production stage name to abundance-likelihood evidence
+    (an evaluator report, a publication proof payload, or a completion
+    payload) or None when that stage's artifact is absent. Returns
+    ``{stage_<key>: value-or-None}`` for every key in
+    ``V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS``. None means missing, refused
+    or uncertified evidence and stays distinct from a measured zero. This
+    mapping is additive to, never a replacement for, the frozen v1 snapshot
+    keys, the v2 support keys and the fixed-prior likelihood key.
+    """
+    return _v2_abundance_likelihood_stage_values(stages)[0]
+
+
 def evaluate_stages(stages, pairs, cfg=None):
     """Score native contigs and final consensuses separately on shared pairs.
 
@@ -870,6 +1353,7 @@ def evaluate_stages(stages, pairs, cfg=None):
 def snapshot_values(
     stages, include_v2=False, include_v2_continuity=False,
     include_v2_paired_consistency=False, include_v2_likelihood=False,
+    include_v2_abundance_likelihood=False,
 ):
     """Flatten receipt-bound stage records into snapshot display values.
 
@@ -921,6 +1405,17 @@ def snapshot_values(
     stays byte-identical unless explicitly requested. Present likelihood
     evidence must share the v1 pair denominator and one denominator across
     stages.
+
+    With ``include_v2_abundance_likelihood=True`` the additive v2
+    abundance-likelihood extension is flattened independently: a record may
+    carry ``"v2_abundance_likelihood"`` evidence (an abundance evaluator
+    report, publication proof or completion payload) and the
+    V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS appear as ``{stage}_{key}``. An
+    absent artifact defaults to None, never zero; a measured value of zero
+    stays zero, while a refusal, an uncertified fit or a missing cross-fit
+    is None. All flags default to False so every existing mapping stays
+    byte-identical unless explicitly requested. Present abundance evidence
+    must share the v1 pair denominator and one denominator across stages.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -946,6 +1441,8 @@ def snapshot_values(
                 raise ValueError(f"unavailable stage {name!r} carries v2 paired-consistency evidence")
             if include_v2_likelihood and record.get("v2_likelihood") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries v2 likelihood evidence")
+            if include_v2_abundance_likelihood and record.get("v2_abundance_likelihood") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries v2 abundance likelihood evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -992,6 +1489,13 @@ def snapshot_values(
         )
         if likelihood_denominators and not likelihood_denominators <= denominators:
             raise ValueError("v2 likelihood stage denominator differs from the v1 shared sample")
+        values.update(extra)
+    if include_v2_abundance_likelihood:
+        extra, abundance_denominators = _v2_abundance_likelihood_stage_values(
+            {name: record.get("v2_abundance_likelihood") for name, record in stages.items()}
+        )
+        if abundance_denominators and not abundance_denominators <= denominators:
+            raise ValueError("v2 abundance likelihood stage denominator differs from the v1 shared sample")
         values.update(extra)
     return values
 

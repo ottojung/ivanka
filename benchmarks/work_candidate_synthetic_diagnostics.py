@@ -1,4 +1,4 @@
-"""Backfill work-graph diagnostics from sealed ordinary synthetic candidate arms.
+"""Backfill work-graph diagnostics from sealed ordinary candidate arms.
 
 Use the exact signed image/version observation, canonical input reads and
 sealed uncovered MAX table. No assembly, new metric policy or shared-state
@@ -20,6 +20,8 @@ from benchmarks.assembler_bench import (
     version_publication as vp,
 )
 from benchmarks.assembler_bench.px_exact_source import calculator
+from benchmarks.expanded import p0_physical_evidence as physical
+from benchmarks.expanded import p0_release_readback as p0rb
 from benchmarks.expanded import p1_full464_controller as ctl
 from benchmarks.expanded import p1_synthetic_readback as rb
 from benchmarks.kernel_accounting.public import values as kernel_values
@@ -33,10 +35,11 @@ from benchmarks.work_uncovered_coverage_backfill import calculate_group
 from benchmarks.work_uncovered_softclips import fasta, measure, FLAGS, METHOD, REFERENCE_POLICY
 
 SCHEMA = "ivanka.work-candidate-synthetic-diagnostics.v1"
+PHYSICAL_SCHEMA = "ivanka.work-candidate-physical-diagnostics.v1"
 
 
-def published_case(version, alias):
-    rows = [r for r in version["cases"] if r["cohort"] == "synthetic"
+def published_case(version, alias, *, cohort="synthetic"):
+    rows = [r for r in version["cases"] if r["cohort"] == cohort
             and r["canonical_alias"] == alias and not r.get("input_variant")]
     require(len(rows) == 1 and rows[0]["outcome"] == "success",
             "no unique successful published candidate arm")
@@ -46,12 +49,17 @@ def published_case(version, alias):
 def bind(batch, version):
     """Replay the same exact terminal observation as the version publisher."""
     batch = Path(batch).resolve()
-    data = Path(ctl.DEFAULT_DATA)
-    known = {r["id"]: r["sha256"] for r in vp.pinned(
-        data / "cohort.json", ctl.PINS["cohort.json"])["cases"]}
     source, image = version["source_commit"], version["identity"]
     require(version["kind"] == "image" and version["container_image_id"] == image
             and version["tool"] == "ivanka", "not an integrated candidate image")
+    prepared = physical.read_json(batch / "prepared_manifest.json")
+    names = prepared["explicit_case_list"]
+    require(len(names) == 1, "ordinary singleton case required")
+    if names[0].startswith("physical-canary-"):
+        return bind_physical(batch, version)
+    data = Path(ctl.DEFAULT_DATA)
+    known = {r["id"]: r["sha256"] for r in vp.pinned(
+        data / "cohort.json", ctl.PINS["cohort.json"])["cases"]}
     rows = rb.validate_batch(batch, source, image, known,
                              ctl.PINS["phase-synthetic464/results.jsonl"], require_sealed=True)
     require(len(rows) == 1, "ordinary singleton case required")
@@ -59,7 +67,36 @@ def bind(batch, version):
     name = row["case_id"]
     alias, fingerprint, _ = vp.canonical()[name]
     arm = rb.verify_row(batch, row, source, image, data, known[name], require_sealed=True)
-    case = published_case(version, alias)
+    reads = tuple(data / name / ("reads/R" + str(n) + ".fastq.gz") for n in (1, 2))
+    read_pins = {k: known[name][k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
+    return bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins,
+                        cohort="synthetic")
+
+
+def bind_physical(batch, version):
+    """Use the ordinary physical publication replay and original canonical reads."""
+    source, image = version["source_commit"], version["identity"]
+    original, pairs, _ = p0rb.canonical_inputs()
+    verified = list(physical.batch_rows(batch, image, source))
+    rows = physical.read_rows(batch / "results.jsonl")
+    require(len(verified) == len(rows) == 1, "ordinary singleton physical case required")
+    (alias, fingerprint, arm), = verified
+    row, = rows
+    require(alias in original and fingerprint == original[alias]["input_sha256"]
+            and row["case_hashes"] == pairs[alias] and arm == row["result"],
+            "physical candidate input differs")
+    p0rb.verify_seal(batch, row, pairs[alias], image)
+    spec, _ = p0rb.load_pinned_json(p0rb.SPEC, p0rb.SPEC_PIN, label="physical input spec")
+    item = spec["cases"][row["case_id"]]
+    reads = tuple(Path(item["reads_dir"]) / item[key] for key in ("r1", "r2"))
+    return bind_outputs(batch, version, row, alias, fingerprint, arm, reads, pairs[alias],
+                        cohort="real")
+
+
+def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins, *, cohort):
+    source, image = version["source_commit"], version["identity"]
+    name = row["case_id"]
+    case = published_case(version, alias, cohort=cohort)
     require(arm["status"] == "success"
             and vp.digest(vp.encode(arm)) == case["evidence_sha256"]
             and fingerprint == row["input_sha256"] == case["input_sha256"],
@@ -72,9 +109,9 @@ def bind(batch, version):
     require(vp.digest(raw) == pin
             and arm["uncovered_alignment"]["uncovered"]["output_sha256"] == pin,
             "uncovered stage differs from terminal seal")
-    reads = tuple(data / name / ("reads/R" + str(n) + ".fastq.gz") for n in (1, 2))
-    read_pins = {k: known[name][k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
-    require(all(ctl.sha256(path) == value for path, value in zip(reads, read_pins.values(), strict=True)),
+    require(all(not path.is_symlink() and path.is_file()
+                and ctl.sha256(path) == read_pins[key]
+                for path, key in zip(reads, ("reads/R1.fastq.gz", "reads/R2.fastq.gz"), strict=True)),
             "canonical read pair differs")
     binding = {"sample": alias, "source_commit": source, "identity": image,
                "batch": str(batch), "case_id": name,
@@ -83,6 +120,10 @@ def bind(batch, version):
                "seal_sha256": ctl.sha256(folder / "terminal_evidence.json"),
                "uncovered_sha256": pin, "reads": read_pins}
     return binding, reads, raw, arm
+
+
+def report_schema(binding):
+    return PHYSICAL_SCHEMA if binding["sample"].startswith("R") else SCHEMA
 
 
 def base_proof(binding, total, pairs):
@@ -102,7 +143,7 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
     seqs = [s for _, s in uncovered_consensus.whole_seed_rows(raw, uncovered=True).values()]
     pairs, total = original_pair_sample(*reads, cfg.max_pairs)
     base = base_proof(binding, total, len(pairs))
-    report = {"schema": SCHEMA, "qualification_claim": False, "binding": binding,
+    report = {"schema": report_schema(binding), "qualification_claim": False, "binding": binding,
               "base": base, "mode": "likelihood" if likelihood_only else "fast"}
     if likelihood_only:
         exact_likelihood.verify_implementation()
@@ -137,10 +178,12 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
 
 def records(version, report, reference, *, aligner_sha, aligner_version):
     """Revalidate actual version and stage plus the existing metric proofs."""
-    require(report["schema"] == SCHEMA and report["qualification_claim"] is False,
+    require(report["schema"] in (SCHEMA, PHYSICAL_SCHEMA)
+            and report["qualification_claim"] is False,
             "unexpected candidate diagnostic report")
     binding, _, raw, arm = bind(report["binding"]["batch"], version)
-    require(report["binding"] == binding, "candidate diagnostic source differs")
+    require(report["schema"] == report_schema(binding) and report["binding"] == binding,
+            "candidate diagnostic source differs")
     base = report["base"]
     total = base["sampling"]["original_pair_count"]
     pairs = min(Config().max_pairs, total)
@@ -219,8 +262,12 @@ def main():
             and campaign["candidate_image"] == version["identity"], "campaign identity differs")
     a.out.mkdir(exist_ok=True)
     for name in campaign["explicit_case_list"]:
-        require(name in vp.canonical(), "synthetic canonical cases only")
-        alias = vp.canonical()[name][0]
+        if name.startswith("physical-canary-"):
+            alias = name.removeprefix("physical-canary-")
+            require(alias in physical.ROSTER, "canonical physical case required")
+        else:
+            require(name in vp.canonical(), "canonical synthetic case required")
+            alias = vp.canonical()[name][0]
         dest = a.out / (alias + ".json")
         if dest.exists():
             old = json.loads(dest.read_bytes())

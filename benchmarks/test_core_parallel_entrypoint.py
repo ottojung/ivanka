@@ -111,6 +111,10 @@ class CoreParallelEntrypointTests(unittest.TestCase):
         row = {"guard": {"status": "fail_closed"},
                "result": {"argv": [], "error": "parallel_capacity_unavailable"}}
         self.assertTrue(runner.is_parallel_prelaunch_refusal(row))
+        # Observed bridge R179 shape: pre-spawn watchdog binding failure with
+        # no command, exit code, lease or teardown. Deferrable, not started.
+        row["result"]["error"] = "binding_unavailable"
+        self.assertTrue(runner.is_parallel_prelaunch_refusal(row))
         row["result"]["argv"] = ["podman", "run"]
         self.assertFalse(runner.is_parallel_prelaunch_refusal(row))
         row["result"]["argv"] = []

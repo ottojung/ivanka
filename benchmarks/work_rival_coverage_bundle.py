@@ -33,6 +33,22 @@ def validate_counts(obs):
     return Fraction(covered, n)
 
 
+def validate_calculated_tracks(obs, value):
+    require(obs["overlap_size"] == 70, "coverage margin differs")
+    tracks = obs["tracks"]
+    digests = obs["track_sha256"]
+    require(set(tracks) == set(digests) == {"exact_coverage", "exact_coverage_overlapped"}
+            and all(SHA64.fullmatch(d) for d in digests.values()),
+            "calculation track evidence missing")
+    full, inner = (tracks[k] for k in ("exact_coverage", "exact_coverage_overlapped"))
+    require(full["length"] == inner["length"] == obs["length"]
+            and full["zero_count"] == obs["zero_bases"]
+            and full["zero_count"] <= inner["zero_count"] <= obs["length"]
+            and math.isclose(full["breadth_ge_1"], float(value),
+                             rel_tol=1e-12, abs_tol=1e-12),
+            "calculation track count disagrees")
+
+
 def current_arm(run, row, tool, obs):
     base = row.get(archive.KEY, {}).get(tool)
     require(base is not None and tool not in row.get("failures", []),
@@ -56,19 +72,7 @@ def current_arm(run, row, tool, obs):
                 and row["diagnostics"][tool]["exact_coverage_zero_count"] == obs["zero_bases"],
                 "current reused coverage profile differs")
     elif obs["status"] == "calculated":
-        require(obs["overlap_size"] == 70, "coverage margin differs")
-        tracks = obs["tracks"]
-        digests = obs["track_sha256"]
-        require(set(tracks) == set(digests) == {"exact_coverage", "exact_coverage_overlapped"}
-                and all(SHA64.fullmatch(d) for d in digests.values()),
-                "calculation track evidence missing")
-        full, inner = (tracks[k] for k in ("exact_coverage", "exact_coverage_overlapped"))
-        require(full["length"] == inner["length"] == obs["length"]
-                and full["zero_count"] == obs["zero_bases"]
-                and full["zero_count"] <= inner["zero_count"] <= obs["length"]
-                and math.isclose(full["breadth_ge_1"], float(value),
-                                 rel_tol=1e-12, abs_tol=1e-12),
-                "calculation track count disagrees")
+        validate_calculated_tracks(obs, value)
     else:
         raise ValueError("coverage observation is not measured")
     return value

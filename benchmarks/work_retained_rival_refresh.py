@@ -1,4 +1,4 @@
-"""Refresh only previously adopted original-rival observations.
+"""Refresh previously adopted observations, including the exact selected candidate.
 
 A new publication may add unrelated data without changing the sources of
 these retained observations. Revalidate the actual cited reports against
@@ -24,6 +24,7 @@ from benchmarks.work_evidence import (
     read_json,
     require,
 )
+from benchmarks.work_candidate_synthetic_diagnostics import records as candidate_records
 from benchmarks.work_rival_coverage_bundle import proposals as coverage_proposals
 from benchmarks.work_rival_softclip_bundle import proposals as clipping_proposals
 
@@ -177,11 +178,17 @@ def terminal_failure_records(public, report, reference):
     return records
 
 
-def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None):
+def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None, version=None):
     """Every existing record must be justified by its own cited report."""
     reader = reader or (lambda ref: json.loads(Path(ref).read_bytes()))
     grouped = defaultdict(list)
+    candidates = defaultdict(list)
     for record in records:
+        if record.get("tool") == "ivanka":
+            require(record["kind"] == "metric" and version is not None,
+                    "candidate requires exact version reconciliation")
+            candidates[record["evidence"]].append(record)
+            continue
         kind, metric = record["kind"], record.get("metric")
         require((kind, metric) in {("metric", "exact_coverage"), ("metric", "soft_clip_count"),
                                    ("resolution_batch", "retired_instructions"), ("resolution_batch", "peak_ram"),
@@ -211,6 +218,15 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
             key = record["sample"], record["tool"]
             require(by_arm.get(key) == record, "adopted source/value differs: " + repr(key))
         counts[metric] += len(old)
+    for reference, old in candidates.items():
+        fresh = candidate_records(version, reader(reference), reference,
+                                  aligner_sha=aligner_sha, aligner_version=aligner_version)
+        by_metric = {(r["sample"], r["tool"], r["metric"]): r for r in fresh}
+        require(len(by_metric) == len(fresh), "duplicate candidate metric")
+        for record in old:
+            key = record["sample"], record["tool"], record["metric"]
+            require(by_metric.get(key) == record, "adopted candidate source/value differs")
+            counts[record["metric"]] += 1
     return dict(counts)
 
 
@@ -225,7 +241,7 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
     require(len(version) == 1, "candidate identity no longer integrated")
     version = version[0]
     counts = revalidate_records(public, old["records"], aligner_sha=aligner_sha,
-                               aligner_version=aligner_version)
+                               aligner_version=aligner_version, version=version)
     panel = panel_from_snapshot(report, evidence, version)
     before = resolve(panel, {}, defer_candidate_execution=True)["pending_count"]
     new = {**old, "snapshot": snapshot}

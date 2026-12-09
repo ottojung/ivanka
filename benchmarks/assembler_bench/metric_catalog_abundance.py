@@ -5,7 +5,8 @@ def catalog():
     return {stage+"_"+key:(name+" ("+stage+")","nats / pair")
             for stage in ("covered","uncovered")
             for key,name in (("abundance_fitted_mean_pair_nll","Abundance-fitted negative log likelihood"),
-                             ("abundance_cross_fitted_mean_pair_nll","Abundance cross-fitted negative log likelihood"))}
+                             ("abundance_cross_fitted_mean_pair_nll","Abundance cross-fitted negative log likelihood"),
+                             ("abundance_uniform_mean_pair_nll","Abundance uniform-weight negative log likelihood"))}
 
 
 def explanations():
@@ -24,4 +25,7 @@ def explanations():
         out[stage+"_abundance_cross_fitted_mean_pair_nll"]=(
             prefix+"Scores each pair with weights fitted on other folds of the same sample. All training fits must reach the numerical tolerance. Assembly itself may have used the held-out reads; this is not a held-out assembly test.",
             denom+" Requires at least two pairs.",source,"lower")
+        out[stage+"_abundance_uniform_mean_pair_nll"]=(
+            prefix+"Scores each pair with the same fixed weight on every component contig (equal weights; with no components, the pure-noise value), so no weights are fitted. The fitted value for the same reconstruction and reads is never worse than this value. Extra sequences dilute the equal weights, so unlike the fitted value this cannot assign them zero weight.",
+            "Sum of negative log likelihoods / all sampled original pairs; unavailable for missing source, a budget refusal or no pairs. Unlike the fitted values, an uncertified fit does not make this unavailable, because the weights are fixed.",source,"lower")
     return out

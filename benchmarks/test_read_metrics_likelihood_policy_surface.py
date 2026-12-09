@@ -48,10 +48,20 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
             self.assertEqual(ex[stage + "_exact_mean_pair_nll"][1], "nats / pair")
             self.assertEqual(ab[stage + "_abundance_fitted_mean_pair_nll"][1], "nats / pair")
             self.assertEqual(ab[stage + "_abundance_cross_fitted_mean_pair_nll"][1], "nats / pair")
+            self.assertEqual(ab[stage + "_abundance_uniform_mean_pair_nll"][1], "nats / pair")
         ex_exp = exact_catalog.explanations()
         ab_exp = abundance_catalog.explanations()
         self.assertEqual(ex_exp["covered_exact_mean_pair_nll"][3], "lower")
         self.assertEqual(ab_exp["covered_abundance_fitted_mean_pair_nll"][3], "lower")
+        self.assertEqual(ab_exp["covered_abundance_cross_fitted_mean_pair_nll"][3], "lower")
+        self.assertEqual(ab_exp["covered_abundance_uniform_mean_pair_nll"][3], "lower")
+        self.assertEqual(ab_exp["uncovered_abundance_uniform_mean_pair_nll"][3], "lower")
+        # Uniform weights are fixed: an uncertified fit still publishes it,
+        # unlike the fitted values; missing stays distinct from zero.
+        uni = ab_exp["covered_abundance_uniform_mean_pair_nll"]
+        self.assertIn("equal weight", uni[0].lower())
+        self.assertIn("uncertified", uni[1].lower())
+        self.assertIn("sum of", uni[1].lower())
         self.assertIn("unavailable", ex_exp["covered_exact_mean_pair_nll"][1].lower())
         self.assertIn("sum of", ex_exp["covered_exact_mean_pair_nll"][1].lower())
         # abundance labels state not exact-real arithmetic / not held-out assembly

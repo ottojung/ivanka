@@ -2,7 +2,9 @@
 
 A reported optimum is the achieved numerical objective with a documented
 simplex gradient gap, not exact-real arithmetic or unrestricted genome ML.
-No seeded placement, approximate fallback, or changed qualification policy.
+The same-model uniform-weight value (fixed equal weights) is reported
+alongside it for every completed calculation. No seeded placement,
+approximate fallback, or changed qualification policy.
 """
 from copy import deepcopy
 from dataclasses import asdict
@@ -28,7 +30,8 @@ COMPLETION_SCHEMAS=frozenset((COMPLETION_SCHEMA,FIT_COMPLETION_SCHEMA))
 POLICY="exact-component-abundance-mle-v1"
 FIT="abundance_fitted_mean_pair_nll"
 HELD="abundance_cross_fitted_mean_pair_nll"
-METRICS=frozenset(stage+"_"+key for stage in exact.STAGES for key in (FIT,HELD))
+UNIFORM="abundance_uniform_mean_pair_nll"
+METRICS=frozenset(stage+"_"+key for stage in exact.STAGES for key in (FIT,HELD,UNIFORM))
 CFG=Config()
 CELL_BUDGET=exact.CELL_BUDGET
 MATRIX_LIMIT=1_000_000
@@ -182,8 +185,9 @@ def validate(proof,base,stage):
         old=validate(prior,base,stage)
         new=validate({k:(SCHEMA if k=="schema" else v)
                       for k,v in proof.items() if k!="prior_incomplete"},base,stage)
-        require(not old and stage+"_"+FIT in new
-                and set(new)<={stage+"_"+FIT,stage+"_"+HELD},
+        require(set(old)=={stage+"_"+UNIFORM} and stage+"_"+FIT in new
+                and set(new)<={stage+"_"+FIT,stage+"_"+HELD,stage+"_"+UNIFORM}
+                and new[stage+"_"+UNIFORM]==old[stage+"_"+UNIFORM],
                 "fit completion did not recover an unavailable score")
         return new
     if isinstance(proof,dict) and proof.get("schema")==COMPLETION_SCHEMA:
@@ -192,7 +196,8 @@ def validate(proof,base,stage):
         old=validate(prior,base,stage)
         new=validate({k:(SCHEMA if k=="schema" else v)
                       for k,v in proof.items() if k!="prior_incomplete"},base,stage)
-        require(set(old)=={stage+"_"+FIT} and set(new)=={stage+"_"+FIT,stage+"_"+HELD}
+        require(set(old)=={stage+"_"+FIT,stage+"_"+UNIFORM}
+                and set(new)=={stage+"_"+FIT,stage+"_"+HELD,stage+"_"+UNIFORM}
                 and all(new[k]==v for k,v in old.items()),"crossfit completion changed a measured score")
         return new
     source=binding(base,stage)
@@ -234,11 +239,13 @@ def validate(proof,base,stage):
     if status=="uncertified":
         require(fit is None and held is None and (gap is None or gap>TOLERANCE)
                 and fold_gaps==[],"uncertified abundance fit has a score")
-        return {}
+        # Fixed equal weights need no fit certificate, so the uniform
+        # value is publishable even though the fitted optimum is not.
+        return {stage+"_"+UNIFORM:uniform}
     require(status=="measured" and nonnegative(fit) and gap is not None
             and gap<=TOLERANCE and fit<=uniform+1e-8,
             "invalid certified-to-tolerance abundance measurement")
-    values={stage+"_"+FIT:fit}
+    values={stage+"_"+FIT:fit,stage+"_"+UNIFORM:uniform}
     if n<2:
         require(held is None and fold_gaps==[],"crossfit requires at least two pairs")
     else:
@@ -447,7 +454,14 @@ def validate_report(report):
                     require(token not in target,"duplicate abundance likelihood observation")
                     target[token]=stages
                 actual=row.get("diagnostics",{}).get(tool,{})
-                require({k:v for k,v in actual.items() if k in METRICS}==expected,
+                published={k:v for k,v in actual.items() if k in METRICS}
+                # Retained reports published before the uniform-weight key
+                # was a diagnostic lack exactly those entries. Any uniform
+                # value that is present must still match the proof, and
+                # apply() upgrades retained reports from the proof field.
+                historical={k:v for k,v in expected.items()
+                            if not k.endswith("_"+UNIFORM)}
+                require(published in (expected,historical),
                         "abundance likelihood values differ from proof")
     if any(run["cohort"]=="combined" for run in report["runs"]):
         require(canonical==combined,"combined abundance evidence differs from source cohort")

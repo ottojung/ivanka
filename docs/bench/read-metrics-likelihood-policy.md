@@ -33,15 +33,14 @@ paired-read consistency.
      assembly itself may have used the reads).
 
 4. **Same-model uniform-weight score**
-   (`abundance_uniform_mean_pair_nll`, nats/pair, lower; snapshot slot only).
+   (`abundance_uniform_mean_pair_nll`, nats/pair, lower).
    - Fixed equal weights over the distinct viable components under the
      abundance model above; nothing is fitted, so no fit certificate is
      needed and a completed calculation publishes it even when the fitted
      value is uncertified. It is the bound the fitted value must not exceed.
-     With no components it is the pure-noise value. The proof family already
-     validates this number as a bound but does not yet publish it as a metric,
-     so it is exposed only through the stage-policy snapshot slot below, not
-     yet through the catalogue or website.
+     With no components it is the pure-noise value. The proof family
+     publishes it as a metric alongside the fitted values, and it is also
+     exposed through the stage-policy snapshot slot below.
 
 ## Common semantics
 
@@ -122,14 +121,17 @@ fitted keys live in `V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS`
 (`abundance_fitted_mean_pair_nll`, `abundance_cross_fitted_mean_pair_nll`,
 `abundance_uniform_mean_pair_nll`) and are only emitted when a caller asks
 for `snapshot_values(..., include_v2_abundance_likelihood=True)` (or calls
-`v2_abundance_likelihood_snapshot_values` directly). The fitted display
-names are the existing `covered_`/`uncovered_` abundance catalogue and
-website keys already published from the abundance proof family; pinning
-that single tuple to `abundance_likelihood.FIT`/`HELD` plus the
-snapshot-only uniform name is asserted by test. The uniform key is derived
-at this boundary from the already-validated proof/evaluator uniform fields
-(the proof family and its published metric set are unchanged), so it is a
-snapshot-only diagnostic until a separate catalogue increment publishes it.
+`v2_abundance_likelihood_snapshot_values` directly). The display names are
+the existing `covered_`/`uncovered_` abundance catalogue and website keys
+published from the abundance proof family; pinning that single tuple to
+`abundance_likelihood.FIT`/`HELD`/`UNIFORM` is asserted by test. The
+uniform key is derived at this boundary from the already-validated
+proof/evaluator uniform fields, exactly as the proof family publishes it.
+Reports and signed snapshots published before the uniform key was a
+catalogue metric remain readable: retained reports may lack exactly the
+uniform entries (any present uniform value must still match its proof,
+and re-publication upgrades them from the proof), and the snapshot
+validator admits the exact prior-uniform catalogue, never a partial mix.
 
 Evidence is either the abundance evaluator report
 (`benchmarks/read_metrics_abundance_mle.py`) or its publication proof
@@ -183,9 +185,10 @@ uniform value still published, measured zero, substitution, foreign
 reads, duplicate/reverse-complement collapse, an extraneous contig
 fitted to zero weight while its uniform value stays strictly worse,
 denominator and shape refusals, malformed proofs and reports including
-uniform tampering, catalogue/website agreement for the fitted pair and
-explicit snapshot-only staging for the uniform key, and
-backward-compatible mappings).
+uniform tampering, catalogue/website agreement for all three abundance
+keys, backward-compatible mappings, and retained-report/catalogue
+transition fixtures proving snapshots without the uniform key stay
+readable while partial mixes are refused).
 These fixtures do not establish cohort behavior; no qualification rule
 changed.
 

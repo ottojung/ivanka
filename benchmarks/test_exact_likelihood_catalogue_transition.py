@@ -84,3 +84,43 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             hybrid["metric_catalog"][key] = snapshot["metric_catalog"][key]
             with self.assertRaises(ValueError):
                 check(hybrid)
+
+    def test_prior_uniform_catalogue_only(self):
+        # Snapshots signed after the abundance fitted/cross-fitted keys
+        # but before the uniform-weight key remain readable; a partial
+        # uniform mix is never accepted.
+        run = {"id": "test", "hxb2_truth_verified": True,
+               "weighted_alignment_revision": "fixture", "expected_sample_count": 464,
+               "samples": [], "tools": ["ivanka"]}
+        report = {"runs": [run]}
+        snapshot = {"schema": SCHEMA, "run_id": "test", "status": "INCOMPLETE",
+                    "cases_measured": 0, "expected_cases": 464, "sample_alias": None,
+                    "tools": {"ivanka": missing_arm()}, "metric_catalog": catalog()}
+        uniform_keys = [key for key in abundance_catalog()
+                        if key.endswith("abundance_uniform_mean_pair_nll")]
+        self.assertEqual(len(uniform_keys), 2)
+        prior_uniform = deepcopy(snapshot)
+        for key in uniform_keys:
+            prior_uniform["metric_catalog"].pop(key)
+            prior_uniform["tools"]["ivanka"]["values"].pop(key)
+            prior_uniform["tools"]["ivanka"]["unavailable"].remove(key)
+        self.assertIn("covered_abundance_fitted_mean_pair_nll",
+                      prior_uniform["metric_catalog"])
+        with tempfile.TemporaryDirectory() as d:
+            site = Path(d)
+            (site / "data").mkdir()
+            p = site / "data/mapping-diagnostics.json"
+
+            def check(doc):
+                p.write_text(json.dumps(doc))
+                check_mapping_snapshot(site, report)
+
+            check(snapshot)
+            check(prior_uniform)
+            partial = deepcopy(snapshot)
+            key = uniform_keys[0]
+            partial["metric_catalog"].pop(key)
+            partial["tools"]["ivanka"]["values"].pop(key)
+            partial["tools"]["ivanka"]["unavailable"].remove(key)
+            with self.assertRaises(ValueError):
+                check(partial)

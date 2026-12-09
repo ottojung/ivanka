@@ -71,6 +71,10 @@ for (const stage of ['covered','uncovered']) {
     assert.match(copy.get(stage+'_read_kmer_recall')[0],/90%.*0.90/);
     assert.match(copy.get(stage+'_read_kmer_precision')[0],/90%/);
     assert.match(copy.get(stage+'_paired_read_consistency')[0],/opposite ends of the same DNA fragment/);
+    assert.match(copy.get(stage+'_abundance_uniform_mean_pair_nll')[0],/^How well can the reconstructed DNA explain/);
+    assert.match(copy.get(stage+'_abundance_uniform_mean_pair_nll')[0],/counts equally/);
+    assert.match(copy.get(stage+'_abundance_uniform_mean_pair_nll')[1],/uncertified/);
+    assert.equal(ranks.definition(stage+'_abundance_uniform_mean_pair_nll',catalog,run).direction,'lower');
 }
 const ordered=ranks.metricKeys(catalog,run);
 for(const stage of ['covered','uncovered']){

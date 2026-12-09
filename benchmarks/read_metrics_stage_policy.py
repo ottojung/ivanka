@@ -10,6 +10,7 @@ from dataclasses import asdict
 
 from benchmarks import read_metrics_continuity as continuity_support
 from benchmarks import read_metrics_kmer_support as kmer_support
+from benchmarks import read_metrics_paired_consistency as paired_consistency
 from benchmarks.read_metrics_oracle import Config, evaluate
 
 PRODUCTION_POLICY_VERSION = "read-metrics-production-v1"
@@ -35,6 +36,13 @@ V2_SNAPSHOT_KEYS = ("molecule_kmer_recall", "molecule_kmer_precision")
 # so its evidence rides on a distinct record slot ("v2_continuity") behind
 # its own opt-in flag. Missing stays distinct from zero in both extensions.
 V2_CONTINUITY_SNAPSHOT_KEYS = continuity_support.VALUES
+
+# Additive v2 paired-consistency extension, separate from the v1 keys and
+# the v2 k-mer extension: the paired-consistency evaluator has its own
+# validated schema and proof family, so its evidence rides on a distinct
+# record slot ("v2_paired_consistency") behind its own opt-in flag.
+# Missing stays distinct from zero.
+V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS = paired_consistency.VALUES
 
 
 def production_config():
@@ -336,6 +344,158 @@ def v2_snapshot_values(stages):
     """
     return _v2_stage_values(stages)[0]
 
+def describe_v2_paired_consistency_policy():
+    """Human-readable v2 paired-consistency extension; a diagnostic, never a gate.
+
+    Describes the promoted v2 values from the experimental
+    ``read-metrics-paired-consistency-v2`` evaluator. It is additive to the
+    frozen v1 policy and to the v2 k-mer extension above; the two are never
+    combined into a composite and neither is a qualification input.
+    Read-only placement does not establish phase, a unique molecule or a
+    haplotype.
+    """
+    shared = {
+        "model": (
+            "exact joint inward placement count per distinct original "
+            "molecule: left mate forward and reverse-complemented right "
+            "mate on the same strand, fragment length inside the configured "
+            "insert bounds; overlap allowed; every placement enumerated, "
+            "never a single best mapping; exact matching is a conservative "
+            "lower bound, not a fitted heuristic"
+        ),
+        "evaluator": "benchmarks/read_metrics_paired_consistency.py",
+        "min_pairs_note": (
+            "denominator is distinct original molecules (exact duplicate "
+            "trimmed pairs collapse to one molecule; both mates and "
+            "qualities included)"
+        ),
+        "limitation": (
+            "read-only placement does not establish phase, a unique "
+            "molecule or a haplotype; exact matching can miss a correct "
+            "molecule when sequencing errors remove the exact relation; "
+            "the tolerant v1 seeded diagnostic remains the error-tolerant "
+            "view"
+        ),
+    }
+    return {
+        "schema": paired_consistency.SCHEMA,
+        "policy": paired_consistency.POLICY,
+        "config": asdict(Config()),
+        "metrics": {
+            "joint_placement_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no support",
+                **shared,
+            },
+            "unique_placement_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no unique placement",
+                **shared,
+            },
+            "ambiguous_placement_fraction": {
+                "unit": "fraction",
+                "direction": "lower",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no ambiguous placement",
+                **shared,
+            },
+            "mate_concordant_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no concordant mates",
+                **shared,
+            },
+        },
+    }
+
+
+def _v2_paired_consistency_report(evidence):
+    """Validate v2 paired-consistency evidence and return its canonical report.
+
+    Accepts either a raw evaluator report or a stage proof payload
+    (``status``, ``counts``, ``values`` plus optional config, sampling and
+    provenance keys). Provenance fields owned by the v2 proof family
+    (schema name, binding digest, implementation pins) are ignored exactly
+    as the existing snapshot ignores collector provenance; the payload is
+    revalidated by the v2 evaluator so count identities, fractions and
+    missingness cannot drift. A claimed qualification is rejected.
+    """
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v2 paired consistency evidence")
+    if evidence.get("qualification_claim", False) is not False:
+        raise ValueError("v2 paired consistency claims qualification")
+    counts, values = evidence.get("counts"), evidence.get("values")
+    if not isinstance(counts, dict) or not isinstance(values, dict):
+        raise ValueError("v2 paired consistency evidence lacks counts or values")
+    report = {
+        "schema": paired_consistency.SCHEMA,
+        "policy": paired_consistency.POLICY,
+        "qualification_claim": False,
+        "config": evidence.get("config", asdict(Config())),
+        "status": evidence.get("status"),
+        "counts": counts,
+        "values": values,
+    }
+    if "sampling" in evidence:
+        report["sampling"] = evidence["sampling"]
+    if "policy" in evidence and evidence["policy"] != paired_consistency.POLICY:
+        raise ValueError("v2 paired consistency policy differs from the evaluator")
+    if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
+        raise ValueError("v2 paired consistency proof denominator differs")
+    paired_consistency.validate(report)
+    return report
+
+
+def _v2_paired_consistency_stage_values(stages):
+    """Flatten validated v2 paired-consistency evidence; return values and denominators.
+
+    ``stages`` maps a production stage name to v2 paired-consistency evidence
+    or None. None is a missing artifact, never zero. Every present report must
+    share one pair denominator, because each stage scores the identical
+    original-pair sample.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, evidence in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if evidence is None:
+            for key in V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        report = _v2_paired_consistency_report(evidence)
+        denominators.add(report["counts"]["pairs"])
+        for key in V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS:
+            values[f"{name}_{key}"] = report["values"][key]
+    if len(denominators) > 1:
+        raise ValueError("v2 paired-consistency stage denominators differ; use one shared pair sample")
+    return values, denominators
+
+
+def v2_paired_consistency_snapshot_values(stages):
+    """Map v2 paired-consistency evidence onto additive snapshot display keys.
+
+    ``stages`` maps a production stage name to a validated-shape v2
+    paired-consistency report or proof, or None when that stage's v2 artifact
+    is absent. Returns ``{stage_<key>: value-or-None}`` for every key in
+    ``V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS``. None means missing or undefined
+    evidence and stays distinct from a measured zero. This mapping is
+    additive to, never a replacement for, the frozen v1 snapshot keys and the
+    v2 k-mer keys.
+    """
+    return _v2_paired_consistency_stage_values(stages)[0]
+
+
 
 def _v2_continuity_report(evidence):
     """Validate v2 continuity support evidence and return its canonical report.
@@ -444,7 +604,10 @@ def evaluate_stages(stages, pairs, cfg=None):
     return results
 
 
-def snapshot_values(stages, include_v2=False, include_v2_continuity=False):
+def snapshot_values(
+    stages, include_v2=False, include_v2_continuity=False,
+    include_v2_paired_consistency=False,
+):
     """Flatten receipt-bound stage records into snapshot display values.
 
     `stages` maps a production stage name to a collector record shaped
@@ -470,10 +633,20 @@ def snapshot_values(stages, include_v2=False, include_v2_continuity=False):
     extension is flattened independently: a record may carry
     ``"v2_continuity"`` evidence (a v2 continuity support report or proof)
     and the V2_CONTINUITY_SNAPSHOT_KEYS appear as ``{stage}_{key}``. An
-    absent artifact defaults to None, never zero; both flags default to
+    absent artifact defaults to None, never zero; all flags default to
     False so the frozen v1 mapping and the v2 k-mer mapping stay
     byte-identical unless explicitly requested. Present continuity evidence
     must share the v1 pair denominator and one denominator across stages.
+
+    With ``include_v2_paired_consistency=True`` the additive v2 paired-
+    consistency extension is flattened independently: a record may carry
+    ``"v2_paired_consistency"`` evidence (a v2 paired-consistency report or
+    proof) and the V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS appear as
+    ``{stage}_{key}``. An absent artifact defaults to None, never zero;
+    all flags default to False so the frozen v1 mapping and the v2 k-mer
+    mapping stay byte-identical unless explicitly requested. Present paired-
+    consistency evidence must share the v1 pair denominator and one
+    denominator across stages.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -495,6 +668,8 @@ def snapshot_values(stages, include_v2=False, include_v2_continuity=False):
                 raise ValueError(f"unavailable stage {name!r} carries v2 evidence")
             if include_v2_continuity and record.get("v2_continuity") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries v2 continuity evidence")
+            if include_v2_paired_consistency and record.get("v2_paired_consistency") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries v2 paired-consistency evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -527,6 +702,13 @@ def snapshot_values(stages, include_v2=False, include_v2_continuity=False):
         )
         if continuity_denominators and not continuity_denominators <= denominators:
             raise ValueError("v2 continuity stage denominator differs from the v1 shared sample")
+        values.update(extra)
+    if include_v2_paired_consistency:
+        extra, pc_denominators = _v2_paired_consistency_stage_values(
+            {name: record.get("v2_paired_consistency") for name, record in stages.items()}
+        )
+        if pc_denominators and not pc_denominators <= denominators:
+            raise ValueError("v2 paired-consistency stage denominator differs from the v1 shared sample")
         values.update(extra)
     return values
 

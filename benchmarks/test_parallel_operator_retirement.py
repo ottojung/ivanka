@@ -62,7 +62,8 @@ class OperatorRetirementTests(unittest.TestCase):
         self.stop = names["stop"]
         self.stop.write_text(self.owner+"\n")
         names["pinned"].parent.mkdir(mode=0o700, exist_ok=True)
-        names["pinned"].write_text(json.dumps(dict(
+        self.marker = names["pinned"]
+        self.marker.write_text(json.dumps(dict(
             schema=parallel_p1_reservation.SCHEMA, lease=self.ident,
             owner=self.owner, claim_token=self.token, at_utc=900),
             sort_keys=True)+"\n")
@@ -86,10 +87,12 @@ class OperatorRetirementTests(unittest.TestCase):
         self.assertTrue(self.stop.exists())
         self.assertNotIn("reconciled", json.dumps(lease.events(self.root)))
 
-    def test_retires_exact_claim_and_archives_stop_and_marker(self):
+    def test_retires_exact_claim_and_archives_stop(self):
         archive = operator.retire_authorized(self.root, **self.kw)
         self.assertFalse(self.claim.exists())
         self.assertFalse(self.stop.exists())
+        # The reservation contract keeps its CID marker as a tombstone.
+        self.assertTrue(self.marker.exists())
         record = json.loads((archive/"retirement.json").read_bytes())
         self.assertEqual(record["schema"], operator.SCHEMA)
         self.assertEqual(record["claim_sha256"], self.kw["claim_sha"])
@@ -102,6 +105,44 @@ class OperatorRetirementTests(unittest.TestCase):
         self.assertEqual(closed["reason"], operator.REASON)
         self.assertIsNone(closed["cid"])
         self.assertEqual(closed["proof"], record["proof"])
+        self.assertEqual(closed["archive"], archive.name)
+        self.assertEqual(closed["archive_sha256"],
+                         operator.digest(archive/"retirement.json"))
+
+    def test_already_retired_is_idempotent(self):
+        archive = operator.retire_authorized(self.root, **self.kw)
+        again = operator.retire_authorized(self.root, **self.kw)
+        self.assertIs(again["already_retired"], True)
+        self.assertEqual(Path(again["archive"]), archive)
+
+    def test_interrupted_apply_is_retryable(self):
+        from unittest.mock import patch
+        real = operator.os.rename
+        state = {"calls": 0}
+
+        def failing(source, target):
+            state["calls"] += 1
+            if state["calls"] == 1:
+                raise OSError("simulated crash before the STOP rename")
+            return real(source, target)
+
+        with patch.object(operator.os, "rename", side_effect=failing):
+            with self.assertRaises(OSError):
+                operator.retire_authorized(self.root, **self.kw)
+        self.assertTrue(self.claim.exists())
+        self.assertTrue(self.stop.exists())
+        self.assertEqual(
+            lease.latest(lease.events(self.root))[self.ident]["state"],
+            "reconciled")
+        first = list((self.root/"state/parallel-operator-retirement").iterdir())
+        self.assertEqual(len(first), 1)
+        before = operator.digest(first[0]/"retirement.json")
+        archive = operator.retire_authorized(self.root, **self.kw)
+        self.assertEqual(archive, first[0])
+        self.assertFalse(self.claim.exists())
+        self.assertFalse(self.stop.exists())
+        # The archive record is immutable across the retry.
+        self.assertEqual(operator.digest(archive/"retirement.json"), before)
 
     def test_inspect_returns_proof_without_mutation(self):
         record = operator.retire_authorized(self.root, apply=False, **self.kw)
@@ -168,8 +209,42 @@ class OperatorRetirementTests(unittest.TestCase):
         self.refuse(capability=refused)
 
     def test_absent_spawn_permit_refuses(self):
-        (self.root/"state/parallel-spawn-permits").rename(
-            self.root/"state/parallel-spawn-permits-away")
+        marker, _ = permit.check(self.root, json.loads(self.claim.read_bytes()))
+        marker.unlink()
+        self.refuse()
+
+    def test_permit_binding_mismatch_refuses(self):
+        marker, _ = permit.check(self.root, json.loads(self.claim.read_bytes()))
+        row = json.loads(marker.read_bytes())
+        row["heartbeat_sha256"] = "0"*64
+        marker.write_text(json.dumps(row, sort_keys=True)+"\n")
+        self.refuse()
+
+    def test_owner_arm_live_refuses(self):
+        other = "p1-"+self.owner+"-"+"ab"*12
+        lease.acquire(self.root, other, "pilot", owner=self.owner,
+                      cidfile=self.root/"cidfiles"/("b"*32+".cid"))
+        self.refuse()
+
+    def test_already_closed_lease_refuses(self):
+        lease.release(self.root, self.ident, owner=self.owner,
+                      proof={"method": "pre_spawn_abort", "reason": "wall_limit",
+                             "stopped": True, "kernel_enforcement": False})
+        self.refuse()
+
+    def test_stop_owner_mismatch_refuses(self):
+        self.stop.write_text("somebody-else\n")
+        self.refuse()
+
+    def test_stop_symlink_refuses(self):
+        target = self.root/"foreign-stop"
+        target.write_text(self.owner+"\n")
+        self.stop.unlink()
+        self.stop.symlink_to(target)
+        self.refuse()
+
+    def test_missing_pinned_marker_refuses(self):
+        self.marker.unlink()
         self.refuse()
 
     def test_function_has_no_spawn_or_container_callback(self):

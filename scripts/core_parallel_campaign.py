@@ -572,16 +572,18 @@ def run_many(cases, slots, worker, *, stop_on_failure=False, drain=lambda: False
                    else "not_launched_after_local_drain"), "returncode": 2}
 
 
-def register_retained_image(a):
-    """Register an exact previously measured image before any grant.
+def register_core_version(a):
+    """Register an armed retained or newly built ordinary candidate image.
 
-    Check-only preparation is never registered: nothing is published until
-    the campaign is armed. Registration itself issues no grant.
+    Check-only preparation is never registered. Registration issues no grant.
+    A fresh image uses the same portable build proof as the runner.
     """
-    if not (a.retained_image and a.armed):
+    if not a.armed or not (a.retained_image or a.register_core_version):
         return None
     from benchmarks.assembler_bench.version_publication import register_core_campaign
-    return register_core_campaign(a.out)
+    if a.retained_image:
+        return register_core_campaign(a.out)
+    return register_core_campaign(a.out, portable_receipt=a.receipt)
 
 
 def finalize_controller_summary(out, rows):
@@ -611,6 +613,8 @@ def main(argv=None):
     p.add_argument("--receipt-sha256", required=True)
     p.add_argument("--retained-image", action="store_true",
                    help="--receipt is a previously measured integrated-image reuse record")
+    p.add_argument("--register-core-version", action="store_true",
+                   help="publish sealed ordinary candidate arms from a verified portable build")
     p.add_argument("--cases", required=True)
     p.add_argument("--owner", required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -647,6 +651,8 @@ def main(argv=None):
         p.error("exact calibration plan and digest required")
     if a.retained_image and (a.calibration_plan is not None or a.calibration_rival is not None):
         p.error("retained integrated image requires original canonical candidate inputs")
+    if a.register_core_version and (a.calibration_plan is not None or a.calibration_rival is not None):
+        p.error("ordinary core publication requires original canonical candidate inputs")
     if a.calibration_rival is not None:
         from benchmarks.expanded.calibration_rival import RIVALS, attestation_identity
         if (a.calibration_plan is None or a.calibration_rival not in RIVALS
@@ -704,7 +710,7 @@ def main(argv=None):
         "producer_slots": a.slots, "risk_order_sha256": a.risk_order_sha256,
         "pregrant_wait_seconds": a.pregrant_wait_seconds,
         "original_admission_wait_seconds": a.original_admission_wait_seconds})
-    register_retained_image(a)
+    register_core_version(a)
     if a.register_calibration_version:
         from benchmarks.assembler_bench.version_publication import register_frozen_calibration
         register_frozen_calibration(a.out,a.calibration_plan,a.calibration_plan_sha256)

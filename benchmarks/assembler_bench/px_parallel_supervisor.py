@@ -10,7 +10,7 @@ import os
 from itertools import islice
 
 from benchmarks.kernel_accounting.profile import ResourceProfile
-from fail_closed_guard import parallel_recovery_sweep, resource_pool
+from fail_closed_guard import parallel_recovery_sweep, parallel_stale_stop, resource_pool
 from fail_closed_guard.errors import GuardExceeded
 from fail_closed_guard.resource_budget import PX, Request
 
@@ -292,7 +292,8 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         # A host restart can leave durable claims whose exact controller
         # and container have disappeared. Only the independent recovery
         # transaction may retire them, and ambiguous claims still block.
-        if any((root / "state" / "parallel-claims").iterdir()):
+        if any((root / "state" / "parallel-claims").iterdir()) \
+                or parallel_stale_stop.tokens(root):
             try:
                 for row in parallel_recovery_sweep.from_registry(root, supervisor.registry):
                     logging.info("parallel PX startup recovery %s", row)

@@ -5,17 +5,23 @@ claim and lease intact, and admission still independently checks all peers.
 A claim whose lease was already released before any CID bind cannot pass the
 bound-CID recovery; it is offered to the released-claim retirement, which
 repeats its own independent absence proof before archiving anything.
+After claims, claim-less orphaned ``STOP.<token>`` sentinels whose exact
+lease already closed are offered to the stale-stop retirement, which
+repeats its own identity and absence proof before archiving anything.
+Both phases share the same bounded attempt limit.
 """
 import json
 from pathlib import Path
 
 from . import parallel_recovery as recovery
+from . import parallel_stale_stop as stale_stop
 from . import proc, resource_pool
 from .errors import GuardExceeded
 
 
 def sweep(root, *, graphroot, storage_sha, limit=16,
-          snapshot=proc.snapshot, recover=recovery.recover, retire=None):
+          snapshot=proc.snapshot, recover=recovery.recover, retire=None,
+          stale_stop_retire=None):
     root = Path(root)
     if type(limit) is not int or limit < 1:
         raise ValueError("positive recovery limit required")
@@ -85,6 +91,23 @@ def sweep(root, *, graphroot, storage_sha, limit=16,
             rows.append({"state": "refused", "claim": path.name,
                          "reason": getattr(refused, "reason",
                                            type(refused).__name__)})
+    if stale_stop_retire is None:
+        stale_stop_retire = stale_stop.retire_stale_stop
+    for token in stale_stop.tokens(root):
+        if attempted >= limit:
+            break
+        attempted += 1
+        try:
+            archive = stale_stop_retire(root, token=token,
+                                        snapshot=snapshot)
+            rows.append({"state": "stale_stop_retired",
+                         "stop": "STOP." + token,
+                         "archive": archive.name})
+        except (GuardExceeded, OSError, ValueError, KeyError,
+                TypeError) as refused:
+            rows.append({"state": "refused", "stop": "STOP." + token,
+                         "reason": getattr(refused, "reason",
+                                            type(refused).__name__)})
     return rows
 
 

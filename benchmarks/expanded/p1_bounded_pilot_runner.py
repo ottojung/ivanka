@@ -512,9 +512,11 @@ COPY_OVERLAY_ADMISSION_MERGE = "165a86b38c0bc29b4f8e0281a39ca59b909a6563"
 COPY_OVERLAY_ADMISSION_PR_HEAD = "39317f021f4e5c00f5da859bcdcf755de4c6d353"
 # PR851 reviewed COPY helper-exit race repair; launcher identity remains exact.
 COPY_OVERLAY_RACE_AMENDMENT = "31f054af2fcf483ac4cb7a15635ead8b278e80eb"
+# Prospective failure-diagnostic source amendment; no deployed claim.
+COPY_OVERLAY_DIAGNOSTIC_AMENDMENT = "42ff99b3fdc752a3b521b30f7fc2afdaedbfe4d1"
 COPY_OVERLAY_ADMISSION_DIGESTS = {
     "copy_overlay": ("fail_closed_guard/copy_overlay.py",
-                     "e45859078b10923a9430f3baf7763017cf08192730b03b5dc45cb70f90f653b6"),
+                     "de5e66782e37a3e348e4b4fc63e5b5854e053cf6d78d4cca17439e8e9187fd83"),
     "copy_overlay_helper": ("fail_closed_guard/copy_overlay_helper.py",
                             "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5"),
     "build": ("fail_closed_guard/build.py",
@@ -546,6 +548,7 @@ def verify_copy_overlay_admission_pins(bench_dir=None):
     return {"merge": COPY_OVERLAY_ADMISSION_MERGE,
             "pr_head": COPY_OVERLAY_ADMISSION_PR_HEAD, "digests": got,
             "race_amendment": COPY_OVERLAY_RACE_AMENDMENT,
+            "diagnostic_amendment": COPY_OVERLAY_DIAGNOSTIC_AMENDMENT,
             "parallel_spawn_amendment": GUARD_PARALLEL_SPAWN_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False, "build_executed": False}

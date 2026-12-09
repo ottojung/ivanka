@@ -7,15 +7,15 @@ None, never zero, while a measured zero stays zero. Synthetic fixtures only;
 no patient reads.
 """
 import math
-import random
 import unittest
 from pathlib import Path
 
 from benchmarks import read_metrics_exact_factorized as exact
 from benchmarks import read_metrics_stage_policy as stage
+from benchmarks import read_metrics_wiring_fixtures as fixtures
 from benchmarks.assembler_bench import exact_likelihood
 from benchmarks.assembler_bench import metric_catalog_likelihood as catalog
-from benchmarks.read_metrics_oracle import Config, evaluate, rc
+from benchmarks.read_metrics_oracle import evaluate
 
 SITE = Path(__file__).resolve().parents[1] / "site" / "bench"
 QUAL = "I"
@@ -23,17 +23,8 @@ QUAL = "I"
 
 class StageV2LikelihoodWiringTests(unittest.TestCase):
     def setUp(self):
-        rng = random.Random(20261209)
-        self.genome = "".join(rng.choice("ACGT") for _ in range(80))
-        self.cfg = Config(k=7, min_q=15, min_pairs=1, insert_min=16,
-                          insert_max=16, max_pairs=200)
-        self.pairs = [
-            ((self.genome[i:i + 10], QUAL * 10),
-             (rc(self.genome[i + 6:i + 16]), QUAL * 10))
-            for i in range(len(self.genome) - 15)
-        ]
-        self.v1 = evaluate([self.genome], self.pairs, self.cfg)
-        self.exact = exact.evaluate([self.genome], self.pairs, self.cfg)
+        self.genome, self.cfg, self.pairs, self.v1 = fixtures.oracle_case(20261209)
+        self.exact = fixtures.exact_report(20261209)
         self.assertEqual(self.exact["exact_status"], "measured")
         self.assertIsNotNone(self.exact["exact_mean_pair_nll"])
 

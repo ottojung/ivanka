@@ -26,9 +26,9 @@ pub(crate) fn select_supported_contigs_with_kmers(
             no_extension_support += 1;
             continue;
         }
-        let (valid, shared, short_shadow, snv) =
+        let (valid, shared, short_shadow, snv, unauditable) =
             super::evaluation::evaluate(&seq, support, &retained, &retained_support, sampled);
-        if !is_seed && valid > 0 && (shared * 20 >= valid * 19 || short_shadow) {
+        if !is_seed && valid > 0 && !unauditable && (shared * 20 >= valid * 19 || short_shadow) {
             super::report::duplicate(snv, seq, support, &mut variants, &mut duplicates);
             continue;
         }

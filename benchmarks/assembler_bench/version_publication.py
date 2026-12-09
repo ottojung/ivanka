@@ -124,17 +124,45 @@ def _request_document(registry, req):
     return doc
 
 
+# Git metadata is immutable per commit, but the lookup runs in the caller's
+# working directory, so results are cached per (cwd, source). Repeated
+# publication of the same source otherwise spawns two git processes each time.
+_DESCRIBE = {}
+_EPOCH = {}
+
+
+def _epoch(source):
+    key = (os.getcwd(), source)
+    cached = _EPOCH.get(key)
+    if cached is not None:
+        return cached
+    epoch = 0
+    try:
+        epoch = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", source],
+                                            text=True, stderr=subprocess.DEVNULL))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        epoch = 0
+    _EPOCH[key] = epoch
+    return epoch
+
+
 def describe(source, tool):
-    require(COMMIT.fullmatch(source),"invalid source commit")
-    if tool=="ivanka":
+    require(COMMIT.fullmatch(source), "invalid source commit")
+    key = (os.getcwd(), tool, source)
+    cached = _DESCRIBE.get(key)
+    if cached is not None:
+        return cached
+    value = source[:12]
+    if tool == "ivanka":
         try:
-            value=subprocess.check_output(["git","describe","--tags","--always",source],
-                                          text=True,stderr=subprocess.DEVNULL).strip()
-            if DESCRIBE.fullmatch(value):
-                return value
-        except (OSError,subprocess.SubprocessError):
+            found = subprocess.check_output(["git", "describe", "--tags", "--always", source],
+                                            text=True, stderr=subprocess.DEVNULL).strip()
+            if DESCRIBE.fullmatch(found):
+                value = found
+        except (OSError, subprocess.SubprocessError):
             pass
-    return source[:12]
+    _DESCRIBE[key] = value
+    return value
 
 
 def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=None,
@@ -185,13 +213,7 @@ def metric(value):
 
 
 def version(tool, source, image, *, preferred=False, artifact=None):
-    epoch=0
-    if tool=="ivanka":
-        try:
-            epoch=int(subprocess.check_output(["git","show","-s","--format=%ct",source],
-                                              text=True,stderr=subprocess.DEVNULL))
-        except (OSError,ValueError,subprocess.SubprocessError):
-            pass
+    epoch = _epoch(source) if tool == "ivanka" else 0
     identity=image if artifact is None else digest(encode([image,artifact]))
     return {"schema":SCHEMA,"tool":tool,"source_commit":source,
             "git_describe":describe(source,tool),"source_epoch":epoch,"identity":identity,

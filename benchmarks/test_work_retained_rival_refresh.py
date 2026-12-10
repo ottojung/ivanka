@@ -11,6 +11,7 @@ from benchmarks.assembler_bench import read_metrics_archive_publication as archi
 from benchmarks.work_retained_rival_refresh import (
     historical_counter_records,
     historical_ram_records,
+    partition_missing_candidate_sources,
     revalidate_records,
     terminal_failure_records,
 )
@@ -135,6 +136,35 @@ class RetainedRivalRefresh(unittest.TestCase):
                 receipt.write_bytes(raw+b" ")
                 with self.assertRaisesRegex(ValueError, "receipt changed"):
                     terminal_failure_records({}, report, "failure")
+
+    def test_omit_only_missing_candidate_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            complete = root / "complete"
+            complete.mkdir()
+            (complete / "prepared_manifest.json").write_text("{}")
+            report = root / "report.json"
+            report.write_text(json.dumps({"binding": {"batch": str(complete)}}))
+            missing_batch = root / "missing-batch.json"
+            missing_batch.write_text(json.dumps({"binding": {"batch": str(root / "gone")}}))
+            base = {"kind": "metric", "tool": "ivanka", "sample": "R001",
+                    "metric": "exact_coverage", "value": "1"}
+            retained = {**base, "evidence": str(report)}
+            absent = {**base, "evidence": str(missing_batch)}
+            absent2 = {**absent, "metric": "soft_clip_count", "value": "0"}
+            absent_report = {**base, "evidence": str(root / "gone.json")}
+            rival = {**absent_report, "tool": "iva"}
+            rows = [retained, absent, rival, absent2, absent_report]
+            kept, omitted = partition_missing_candidate_sources(rows)
+            self.assertEqual(kept, [retained, rival])
+            self.assertEqual(omitted, [
+                {"record": absent, "missing": str(root / "gone/prepared_manifest.json")},
+                {"record": absent2, "missing": str(root / "gone/prepared_manifest.json")},
+                {"record": absent_report, "missing": str(root / "gone.json")}])
+            self.assertEqual(len(rows), 5)
+            report.write_text("not JSON")
+            with self.assertRaises(ValueError):
+                partition_missing_candidate_sources([retained])
 
     def test_refresh_only_adopted_records(self):
         c = {"kind": "metric", "sample": "R001", "tool": "iva",

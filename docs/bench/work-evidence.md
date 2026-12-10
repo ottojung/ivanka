@@ -296,6 +296,15 @@ noncapture batches against the exact terminal receipt and archive
 identity. It retains the same records in their original order, never
 adopts other measurements from those reports, and never changes a
 candidate identity. Other artifact kinds require separate reconciliation.
+By default a missing cited artifact refuses the refresh. If an already
+adopted candidate's report or singleton prepared manifest no longer exists,
+`--omit-missing-candidate-sources` prepares a partial proposal: all omitted
+records and missing paths appear in readback.json. The old bundle is
+unchanged; omissions are unresolved evidence, not historical-unrecoverable
+resolutions or numerical observations. Malformed, conflicting and other
+unsupported evidence still refuses the refresh. Keep source batches and
+diagnostic reports outside disposable agent directories.
+
 The ordinary bundle reader validates the result on the signed snapshot.
 The command emits a proposal and before/after digests; a coordinator
 checks that the publication and original bundle have not advanced

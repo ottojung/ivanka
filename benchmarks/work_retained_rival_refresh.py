@@ -230,8 +230,32 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     return dict(counts)
 
 
+def partition_missing_candidate_sources(records):
+    """Omit only absent candidate artifacts, not malformed or conflicting evidence."""
+    checked = {}
+    retained, omitted = [], []
+    for record in records:
+        if record.get("tool") != "ivanka" or record["kind"] != "metric":
+            retained.append(record)
+            continue
+        reference = record["evidence"]
+        if reference not in checked:
+            path = Path(reference)
+            if path.exists() or path.is_symlink():
+                report = json.loads(path.read_bytes())
+                path = Path(report["binding"]["batch"]) / "prepared_manifest.json"
+            checked[reference] = (
+                None if path.exists() or path.is_symlink() else str(path))
+        missing = checked[reference]
+        if missing is None:
+            retained.append(record)
+        else:
+            omitted.append({"record": record, "missing": missing})
+    return retained, omitted
+
+
 def prepare(report, evidence, public, *, snapshot, existing_root, out,
-            aligner_sha, aligner_version):
+            aligner_sha, aligner_version, omit_missing_candidate_sources=False):
     path = Path(existing_root)/"current.json"
     raw = path.read_bytes()
     old = json.loads(raw)
@@ -240,11 +264,13 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
                if v["identity"] == old["identity"] and v["source_commit"] == old["source"]]
     require(len(version) == 1, "candidate identity no longer integrated")
     version = version[0]
-    counts = revalidate_records(public, old["records"], aligner_sha=aligner_sha,
+    records, omitted = (partition_missing_candidate_sources(old["records"])
+                        if omit_missing_candidate_sources else (old["records"], []))
+    counts = revalidate_records(public, records, aligner_sha=aligner_sha,
                                aligner_version=aligner_version, version=version)
     panel = panel_from_snapshot(report, evidence, version)
     before = resolve(panel, {}, defer_candidate_execution=True)["pending_count"]
-    new = {**old, "snapshot": snapshot}
+    new = {**old, "snapshot": snapshot, "records": records}
     out.mkdir()
     with (out/"current.json").open("x") as f:
         json.dump(new, f, sort_keys=True, indent=2, allow_nan=False)
@@ -256,7 +282,8 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
     result = {"old_snapshot": old["snapshot"], "snapshot": snapshot,
               "old_sha256": hashlib.sha256(raw).hexdigest(),
               "proposed_sha256": hashlib.sha256((out/"current.json").read_bytes()).hexdigest(),
-              "revalidated": counts, "record_count": len(old["records"]),
+              "revalidated": counts, "record_count": len(records),
+              "omitted_candidate_records": omitted,
               "pending_without_bundle": before, "pending_after": after,
               "qualification_claim": False}
     with (out/"readback.json").open("x") as f:
@@ -271,12 +298,15 @@ def main():
         p.add_argument("--"+name, required=True, type=Path)
     for name in ("snapshot", "aligner-sha", "aligner-version"):
         p.add_argument("--"+name, required=True)
+    p.add_argument("--omit-missing-candidate-sources", action="store_true",
+                   help="propose only revalidated records; list absent candidate sources in readback")
     a = p.parse_args()
     assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
     result = prepare(read_json(assets["runs.json"]), read_json(assets["assembler-evidence.json"]),
                      json.loads(assets["runs.json"]), snapshot=a.snapshot,
                      existing_root=a.existing_root, out=a.out,
-                     aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
+                     aligner_sha=a.aligner_sha, aligner_version=a.aligner_version,
+                     omit_missing_candidate_sources=a.omit_missing_candidate_sources)
     print(json.dumps(result, sort_keys=True), flush=True)
 
 

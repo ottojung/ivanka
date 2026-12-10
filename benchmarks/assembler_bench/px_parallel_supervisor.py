@@ -179,10 +179,26 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                 return False
             marker = audit_dir/(hashlib.sha256(request.key.encode()).hexdigest()
                                +f".attempt-{attempt:03d}.json")
-            if marker.exists() or marker.is_symlink():
-                if retention._read(marker)!=audit:
-                    return False
-            else:
+            if marker.is_symlink():
+                return False
+            if marker.exists():
+                try:
+                    current = retention._read(marker)
+                except ValueError:
+                    # An interrupted pre-atomic write can leave an unreadable
+                    # marker that would otherwise wedge this arm forever. The
+                    # canonical output still present with no attempt archive
+                    # proves preservation never completed; replace it only
+                    # under this exact arm lock. A readable conflicting audit
+                    # remains a refusal.
+                    if (archive.exists() or not output.is_dir()
+                            or not any(output.iterdir())):
+                        return False
+                    marker.unlink()
+                else:
+                    if current != audit:
+                        return False
+            if not marker.exists():
                 resource_pool._create(marker,audit)
             if not unchanged() or not container_absent():
                 return False

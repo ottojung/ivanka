@@ -261,7 +261,8 @@ def evaluate_physical(folder,panel,*,pins=None,prefix_image=None):
             "raw_sources":sources,"qualification_claim":False}
 
 
-def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None, receipt_sha256=None):
+def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None,
+                  receipt_sha256=None, indexed_source=None):
     """Bind native and copied FASTA digests to an already verified arm."""
     folder=Path(folder)
     path=folder/"terminal_evidence.json"
@@ -286,6 +287,15 @@ def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None
     else:
         raise ValueError("missing raw source binding")
     if not matches:
+        # Only current indexed PX jobs can use the shared retry verifier.
+        # No old failure pin describes the raw output of the successful retry.
+        if (indexed_source is not None and source_hashes is None
+                and diagnostic_sha256 is None and receipt_sha256 is not None
+                and indexed_source["receipt_file_sha256"] == receipt_sha256
+                and indexed_source["covered_sha256"] == covered):
+            from benchmarks.assembler_bench.uncovered_extended import verify_prior_failure_seal
+            verify_prior_failure_seal(folder, indexed_source, seal)
+            return {}
         raise ValueError("raw terminal source differs")
     outputs=seal["metrics"]["outputs"]
     if outputs["conseq.csv"]["sha256"]!=covered:

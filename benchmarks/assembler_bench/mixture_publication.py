@@ -123,6 +123,8 @@ def base_jobs(site, core, extended, *, families=None, raw=False):
                         pinned(receipt,source["receipt_file_sha256"])
                         folder=PX/"outputs"/(tool+"-PX-"+alias)
                     raw_binding={"receipt_sha256":source["receipt_file_sha256"]}
+                    if tool != "micall-remap":
+                        raw_binding["indexed_source"] = source
                     outputs=sealed_pins(folder,source["receipt_file_sha256"],covered)
                     nuc_pin=outputs.get("nuc.csv",{}).get("sha256")
                     insertion_pin=outputs.get("insertions.csv",{}).get("sha256")

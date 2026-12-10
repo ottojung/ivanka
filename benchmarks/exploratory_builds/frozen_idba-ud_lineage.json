@@ -1,0 +1,47 @@
+{
+  "schema": "ivanka.exploratory.frozen-idba-ud-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/assembler-idba-ud-frozen-8458f9e5",
+  "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/loneknightpy/idba",
+  "tool_source_commit": "a1bafe6b012912cd9a76926ec75a98aee6213af6",
+  "native_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+  "native_helper_sha256": "bdea4ad1d91848835b4e6b65f53803ba97467f5fb9a3c1c5ec8af4306294e7f2",
+  "source_patch_sha256": "f501a433b4a15611686d6a226758aa61928ba8fdddbef1b3ae1dfcc3edb56a10",
+  "later_overlay": {
+    "receipt": "image-idba-ud-overlay-25787095fa9584f6.json",
+    "receipt_sha256": "8141b6603580f45dacf55ec1dfd4f5ccb9079a9f85798bcad4de09a9b5402683",
+    "image_sha256": "25787095fa9584f61542d0ce774adac37d97b2cf7202f0d06bb0e50dc0f536ee",
+    "parent_image_sha256": "36ae5c23a20e86cf1f93ef9e85fe9fee8b89b38c405f133e800aecc86a094a94",
+    "native_binary_sha256": "edf3d1fb071b8710ffc17d2e3cbc637fd3103912485d42ed95403e2df8b5f971",
+    "status": "later live-pilot overlay provenance; not the frozen adapter pin"
+  },
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
+    "DEPENDENCY-DONORS.md": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
+    "benchmark_assembler.py": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+    "denovo.py": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+    "test_benchmark_assembler.py": "940acec8ebc92c046b2a17ebf889bf5790e7bbe7b112b2e36e7da1c0b3449eb3"
+  },
+  "existing_image_evidence": {
+    "image_sha256": "25787095fa9584f61542d0ce774adac37d97b2cf7202f0d06bb0e50dc0f536ee",
+    "receipt_sha256": "8141b6603580f45dacf55ec1dfd4f5ccb9079a9f85798bcad4de09a9b5402683",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "edf3d1fb071b8710ffc17d2e3cbc637fd3103912485d42ed95403e2df8b5f971",
+    "exact_committed_recipe_match": false,
+    "reason": "the preserved image chain is a simple COPY packaging of the adapter over localhost/micall:minimal-8458f9e5-ivanka-20261117 (base image 59157a6d, then kMax512 rebuild 36ae5c23, then overlay 25787095 replacing idba_ud with edf3d1fb per build log run-idba-ud-1796098750759656719.log sha256 3dc72ab6), not the committed hash-guarded Containerfile.assembler-bench; the adapter_commands_sha256 still equals the staged benchmark_assembler.py, so the adapter code is exact while the packaging recipe is not, and no native-tool donor image id is attested"
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-idba-ud",
+    "commit": "f9d1a147184ef932a5f0cda4f0eac4a9045b3c5b",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

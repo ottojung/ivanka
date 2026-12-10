@@ -32,6 +32,17 @@ EXPECTED = {
             "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
         },
     },
+    "idba-ud": {
+        "branch": "bench/assembler-idba-ud-frozen-8458f9e5",
+        "commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+        "parent": CLINICAL_MASTER,
+        "hash_args": {
+            "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
+            "MICALL_DENOVO_SHA256": "denovo.py",
+            "CONTAINERFILE_SHA256": "Containerfile.assembler-bench",
+            "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
+        },
+    },
     "unicycler": {
         "branch": "bench/minimal-8458f9e5-unicycler-20261123",
         "commit": "5ad7874fe193043fa378063efc123018bff546da",

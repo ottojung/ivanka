@@ -15,13 +15,13 @@
       "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     },
     "idba-ud": {
-      "adapter_commands_sha256": "4d22cd2cf67b9426d8815cc06cd310285f769b5e223c7eec77bf7fe15ef3c9bd",
-      "adapter_dispatch_sha256": "dcc4561c786ba7b005cc960dbe980cf5119458dfab724981871c984ac17c3384",
-      "extra_build_args": {},
-      "extra_placeholders": [],
-      "attested_binary_sha256": null,
-      "attestation_provenance": null,
-      "blockers": ["no independently attested native binary hash", "no pinned common MiCall base image built yet"]
+      "adapter_commands_sha256": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+      "adapter_denovo_sha256": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+      "extra_build_args": {"CONTAINERFILE_SHA256": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07", "DEPENDENCY_DONORS_SHA256": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0"},
+      "extra_placeholders": ["TOOL_BINARY_SHA256"],
+      "attested_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+      "attestation_provenance": "receipts/image-idba-ud-kmax512-ea51b503-20261123.json (sha256 90cd9eb2) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/idba-context/idba_ud; the live pilot registry points at the later overlay 25787095 (native edf3d1fb) and no donor image id selects between the preserved binaries",
+      "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     },
     "minia": {
       "adapter_commands_sha256": "4743d378cd46bf802b2a1cccade949df1cc219268c499bc5a60ac94c8a6e0d1b",

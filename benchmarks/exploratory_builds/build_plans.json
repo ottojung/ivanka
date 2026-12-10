@@ -77,14 +77,15 @@
       "tool_source_repo": "https://github.com/lh3/fermi-lite"
     },
     {
-      "adapter_branch": "bench/assembler-idba-ud",
-      "adapter_commit": "f9d1a147184ef932a5f0cda4f0eac4a9045b3c5b",
-      "attestation_provenance": null,
-      "attested_binary_sha256": null,
+      "adapter_branch": "bench/assembler-idba-ud-frozen-8458f9e5",
+      "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+      "attestation_provenance": "receipts/image-idba-ud-kmax512-ea51b503-20261123.json (sha256 90cd9eb2) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/idba-context/idba_ud; the live pilot registry points at the later overlay 25787095 (native edf3d1fb) and no donor image id selects between the preserved binaries",
+      "attested_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
       "base_image_digest": null,
       "blockers": [
-        "no independently attested native binary hash",
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no reproducible image build of the committed frozen recipe",
+        "no final image digest attested for this exact frozen recipe"
       ],
       "build_ready": false,
       "command_template": [
@@ -104,45 +105,52 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-idba-ud:f9d1a147184e",
+        "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=f9d1a147184ef932a5f0cda4f0eac4a9045b3c5b",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/loneknightpy/idba",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "TOOL_SOURCE_COMMIT=a1bafe6b012912cd9a76926ec75a98aee6213af6",
+        "MICALL_ADAPTER_SHA256=fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+        "--build-arg",
+        "MICALL_DENOVO_SHA256=7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+        "--build-arg",
+        "CONTAINERFILE_SHA256=413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
+        "--build-arg",
+        "DEPENDENCY_DONORS_SHA256=4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
         "--build-arg",
         "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
-        "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=4d22cd2cf67b9426d8815cc06cd310285f769b5e223c7eec77bf7fe15ef3c9bd",
-        "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=dcc4561c786ba7b005cc960dbe980cf5119458dfab724981871c984ac17c3384",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
-      "extra_placeholders": [],
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+      "extra_placeholders": [
+        "TOOL_BINARY_SHA256"
+      ],
       "id": "idba-ud",
-      "image_tag": "localhost/ivanka-exploratory-idba-ud:f9d1a147184e",
+      "image_tag": "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
       "name": "IDBA-UD",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
+      "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "4d22cd2cf67b9426d8815cc06cd310285f769b5e223c7eec77bf7fe15ef3c9bd",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "dcc4561c786ba7b005cc960dbe980cf5119458dfab724981871c984ac17c3384"
+        "CONTAINERFILE_SHA256": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
+        "DEPENDENCY_DONORS_SHA256": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
+        "MICALL_ADAPTER_SHA256": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+        "MICALL_DENOVO_SHA256": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694"
       },
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_BINARY_SHA256",
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -776,5 +784,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "48f8b67daf0f8f5f8d6f33d8abf8df2ee70107ebcd1244def3b387fb84e05220"
+  "source_registry_sha256": "b9785c8eae6d42d8b38059445da086757d3e418fad248effbda6187cffc30b6b"
 }

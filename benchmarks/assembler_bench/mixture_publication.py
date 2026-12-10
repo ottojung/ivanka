@@ -67,6 +67,18 @@ def work(job):
         return k, None, type(exc).__name__+": "+str(exc)[:160]
 
 
+def legacy_raw_folder(site, source):
+    """Use the exact archived pilot, not a same-alias replacement run."""
+    from . import uncovered_legacy_pilots as legacy
+    evidence=json.loads((Path(site)/"data/assembler-evidence.json").read_bytes())
+    item, = [a for a in evidence["assemblers"] if a["id"] == source["tool"]]
+    case, = [c for c in item["cases"] if c["canonical_alias"] == source["alias"]]
+    archived, folder, _, _ = legacy.inspect(PX, item, case)
+    require(archived == {k:v for k,v in source.items() if k != "reads"},
+            "legacy raw source differs")
+    return folder
+
+
 def base_jobs(site, core, extended, *, families=None, raw=False):
     families=m.RELATED if families is None and not raw else families
     cohort = pinned(Path(DEFAULT_DATA)/"cohort.json", PINS["cohort.json"])
@@ -113,7 +125,9 @@ def base_jobs(site, core, extended, *, families=None, raw=False):
                         raise ValueError("no verified extended registry entry")
                     source=reg["source"]
                     require(source["image_sha256"]==image and source["covered_sha256"]==covered and source["reads"]==reads,"extended source differs")
-                    if tool=="micall-remap":
+                    if raw and "legacy_pilot" in source:
+                        folder=legacy_raw_folder(site,source)
+                    elif tool=="micall-remap":
                         receipt=PX/"remap/receipts"/(alias+".json")
                         r=pinned(receipt,source["receipt_file_sha256"])
                         folder=Path(r["outputs"]["final_max_path_retained"]).parent
@@ -122,10 +136,16 @@ def base_jobs(site, core, extended, *, families=None, raw=False):
                         receipt=PX/"receipts"/(tool+"-synthetic-PX-"+alias+".json")
                         pinned(receipt,source["receipt_file_sha256"])
                         folder=PX/"outputs"/(tool+"-PX-"+alias)
-                    raw_binding={"receipt_sha256":source["receipt_file_sha256"]}
-                    if tool != "micall-remap":
-                        raw_binding["indexed_source"] = source
-                    outputs=sealed_pins(folder,source["receipt_file_sha256"],covered)
+                    if raw and "legacy_pilot" in source:
+                        # Historical pilots have no execution-pinned raw
+                        # seal; the exact archived receipt binds the final.
+                        raw_binding={}
+                        outputs={}
+                    else:
+                        raw_binding={"receipt_sha256":source["receipt_file_sha256"]}
+                        if tool != "micall-remap":
+                            raw_binding["indexed_source"] = source
+                        outputs=sealed_pins(folder,source["receipt_file_sha256"],covered)
                     nuc_pin=outputs.get("nuc.csv",{}).get("sha256")
                     insertion_pin=outputs.get("insertions.csv",{}).get("sha256")
                 uncovered=None

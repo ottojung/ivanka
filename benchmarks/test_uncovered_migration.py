@@ -60,6 +60,45 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             monotone(new, old)
 
+    def test_verified_legacy_source_is_available_to_raw_join(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        from benchmarks.assembler_bench.mixture_canonical import base_measurement
+        from benchmarks.assembler_bench.mixture_publication import base_key
+        source = {"image_sha256": "a"*64, "covered_sha256": "b"*64,
+                  "reads": {"R1": "c"*64, "R2": "d"*64}}
+        r = Registry.__new__(Registry)
+        r.digest = "e"*64
+        r.attached = {}
+        rescore = {"covered": {"score": 10},
+                   "uncovered": {"score": 100, "score_origin": PHYSICAL_ORIGIN},
+                   "low_coverage": {}}
+        r.extended = SimpleNamespace(digest="f"*64,
+            lookup=lambda *args: rescore,
+            entries={"real:R053:minia": {"source": source}})
+        run = {"cohort": "real", "id": "test", "images": {"minia": "a"*64},
+               "tools": ["minia"], "expected_sample_count": 1, "sample_count": 1,
+               "samples": [{"alias": "R053", "score": {"minia": 10},
+                            "seconds": {}, "failures": [],
+                            "measurement_evidence": {"minia": {}}}]}
+        old = deepcopy(run)
+        r.migrate({"runs": [run]})
+        row = run["samples"][0]
+        expected = {"alias": "R053", "tool": "minia",
+                    "image_sha256": source["image_sha256"],
+                    "covered_sha256": source["covered_sha256"], "score": 123}
+        registry = {"base": {base_key("R053", "minia", source["image_sha256"],
+                                  source["covered_sha256"]): expected}}
+        self.assertEqual(base_measurement(row, "minia", registry), expected)
+        self.assertEqual(row["score"]["minia"], 100)
+        bad = deepcopy(old)
+        bad["samples"][0]["measurement_evidence"]["minia"]["image_sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "legacy canonical source differs"):
+            r.migrate({"runs": [bad]})
+        r.extended.lookup = lambda *args: None
+        r.migrate({"runs": [old]})
+        self.assertEqual(old["samples"][0]["measurement_evidence"]["minia"], {})
+
 
 class PhysicalAlignmentParityTests(unittest.TestCase):
     def test_literal_ambiguity_mismatch_preserves_exact_alignment(self):

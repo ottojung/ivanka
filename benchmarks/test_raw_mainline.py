@@ -86,6 +86,23 @@ class RawMainline(unittest.TestCase):
         self.assertFalse(matches_archive_snapshot(original,[{**public[0],"new_field":1}]))
         self.assertFalse(matches_archive_snapshot(original,public+public))
 
+    def test_legacy_raw_folder_uses_verified_pilot_not_replacement(self):
+        from benchmarks.assembler_bench import mixture_publication as mp
+        from benchmarks.assembler_bench import uncovered_legacy_pilots as legacy
+        with TemporaryDirectory() as t:
+            site=Path(t); (site/"data").mkdir()
+            case={"canonical_alias":"H452"}
+            item={"id":"minia","cases":[case]}
+            (site/"data/assembler-evidence.json").write_text(json.dumps({"assemblers":[item]}))
+            archived={"alias":"H452","tool":"minia","image_sha256":"a"*64,
+                      "covered_sha256":"b"*64,"legacy_pilot":{"source_commit":"c"*40}}
+            source={**archived,"reads":{"R1":"d"*64,"R2":"e"*64}}
+            folder=site/"archived"
+            with patch.object(legacy,"inspect",return_value=(archived,folder,None,None)):
+                self.assertEqual(mp.legacy_raw_folder(site,source),folder)
+                with self.assertRaisesRegex(ValueError,"legacy raw source differs"):
+                    mp.legacy_raw_folder(site,{**source,"covered_sha256":"0"*64})
+
     def test_exact_prefix_source_audit_binds_every_enabled_image(self):
         from benchmarks.raw_csv_contract import CONTRACT_SHA256,IMAGE_SOURCE
         doc=json.loads((Path(__file__).resolve().parents[1]/

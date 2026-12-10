@@ -71,7 +71,7 @@ class DeficitAuditTests(unittest.TestCase):
         observed = {
             selected: version(selected, {"H001":arm(4000), "H002":arm(5000),
                                         "H003":no, "H004":arm(9000)}),
-            b: version(b, {"H001":arm(9000, weak=.8, unmatched=0), "H002":no,
+            b: version(b, {"H001":{**arm(9000, weak=.8, unmatched=0), "source_commit":"b"*40}, "H002":no,
                            "H003":arm(10000), "H004":no}, excluded=3),
             c: version(c, {"H001":no, "H002":arm(9500, weak=.9, unmatched=0),
                            "H003":no, "H004":no}),
@@ -87,6 +87,8 @@ class DeficitAuditTests(unittest.TestCase):
         self.assertEqual(result["deficits_without_alternate_meeting_observed_floor"], [])
         versions = {v["identity"]:v for v in result["per_alternative_version"]}
         self.assertEqual(versions[b]["matched"], 1)
+        self.assertEqual(versions[b]["measured_source_commits"], ["b"*40])
+        self.assertEqual(d.public_arm(observed[b][1]["H001"])["source_commit"], "b"*40)
         self.assertEqual(versions[b]["missing"], 1)
         self.assertEqual(versions[b]["meets_same_observed_floor"], 1)
         self.assertEqual(versions[c]["meets_same_observed_floor"], 1)

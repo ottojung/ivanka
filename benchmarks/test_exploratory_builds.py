@@ -88,6 +88,13 @@ EXPECTED = {
             "CONTAINERFILE_SHA256": "Containerfile.assembler-bench",
         },
     },
+    "penguin": {
+        "branch": "bench/frozen-8458f9e5-penguin-20261123",
+        "commit": "8e7c55a3ebcaa4584cb09b1ac743bb5320bd1257",
+        "parent": CLINICAL_MASTER,
+        # The frozen penguin Containerfile takes no adapter hash build args.
+        "hash_args": {},
+    },
 }
 
 
@@ -185,7 +192,10 @@ class TestFrozenBuildLineages(unittest.TestCase):
             row["recipe_args"][sorted(row["recipe_args"])[0]] = "f" * 64
 
         for tool in EXPECTED:
-            for change in (pin, baseline, recipe_arg):
+            changes = [pin, baseline]
+            if self.rows[tool]["recipe_args"]:
+                changes.append(recipe_arg)
+            for change in changes:
                 with self.subTest(tool=tool, change=change.__name__):
                     self.check_mutant(lambda d, t=tool, c=change: c(d, t))
 
@@ -264,7 +274,7 @@ class TestFrozenBuildLineages(unittest.TestCase):
                         "/tmp/adapter", str(plan.REGISTRY), extra)
 
     def test_nonfrozen_tools_keep_the_fork_recipe(self):
-        row = self.rows["penguin"]
+        row = self.rows["savage-denovo"]
         self.assertEqual(row["recipe"], "Dockerfile.assembler-bench")
         self.assertEqual(row["common_baseline_commit"],
                          "eeca0381808a6e9ba5ef791c80238a0e2940abb0")

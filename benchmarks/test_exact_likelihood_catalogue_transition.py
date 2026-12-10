@@ -7,6 +7,7 @@ import unittest
 
 from benchmarks.assembler_bench.current_mapping import catalog, missing_arm
 from benchmarks.assembler_bench.metric_catalog_likelihood import catalog as exact_catalog
+from benchmarks.assembler_bench.metric_catalog_likelihood import explanations as exact_explanations
 from benchmarks.assembler_bench.metric_catalog_abundance import catalog as abundance_catalog
 from benchmarks.assembler_bench.metric_catalog_abundance import explanations as abundance_explanations
 from benchmarks.assembler_bench.metric_catalog_continuity import catalog as continuity_catalog
@@ -32,7 +33,74 @@ def prior_text(doc):
     return out
 
 
+def exact_text(doc, *, legacy=False, prior=False, revision=None):
+    """Rewrite exact-likelihood wording in a fixture snapshot to a prior revision."""
+    text = exact_explanations(revision=revision, legacy_description=legacy,
+                             prior_description=prior)
+    out = deepcopy(doc)
+    for key, info in text.items():
+        if key in out["metric_catalog"]:
+            out["metric_catalog"][key]["description"] = info[0]
+            out["metric_catalog"][key]["denominator"] = info[1]
+    return out
+
+
+def abundance_text(doc, *, revision):
+    """Rewrite abundance-likelihood wording in a fixture snapshot."""
+    text = abundance_explanations(revision=revision)
+    out = deepcopy(doc)
+    for key, info in text.items():
+        if key in out["metric_catalog"]:
+            out["metric_catalog"][key]["description"] = info[0]
+            out["metric_catalog"][key]["denominator"] = info[1]
+    return out
+
+
+# Literal copies of the published sentences, independent of the catalogue
+# implementation, so a silent edit of a retained revision fails a test.
+_EXACT_SAMPLES = (
+    "Common deterministic sample of at most 1,000 original pairs, with "
+    "terminal standard-adapter trimming. ",
+    "Experimental. Common deterministic sample of at most 1,000 original pairs, "
+    "with exact terminal standard-adapter prefixes of at least 12 nt removed. ",
+)
+_EXACT_MODELS = (
+    "Mean negative log probability in the fixed uniform viable consensus, fragment and strand model "
+    "with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without "
+    "seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+    "Mean negative log probability in the fixed uniform viable consensus, fragment and strand model "
+    "with Phred substitution errors (qualities clamped to Q2–Q60; observed N bases marginalised out), "
+    "fragment lengths 100–800 nt, and a 1% noise component. Sums every feasible fragment, without "
+    "seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+)
+
+
 class ExactCatalogueTransitionTests(unittest.TestCase):
+    def test_exact_wording_revisions_are_literal(self):
+        # (sample, model) for every retained exact revision, oldest first.
+        retained = {
+            "first": (0, 0),
+            "adapter_prefix": (1, 0),
+            "model_constants": (1, 1),
+        }
+        for revision, (sample, model) in retained.items():
+            with self.subTest(revision=revision):
+                got = exact_explanations(revision=revision)["covered_exact_mean_pair_nll"]
+                self.assertEqual(got[0],
+                    "Calculated on all final whole-seed MAX MiCall consensus sequences at "
+                    "100× minimum coverage. " + _EXACT_SAMPLES[sample] + _EXACT_MODELS[model])
+        # The pre-rigor abundance wording is retained verbatim too.
+        got = abundance_explanations(revision="rigor_audit")[
+            "covered_abundance_fitted_mean_pair_nll"][0]
+        self.assertIn(
+            "Uniform over every feasible fragment (either orientation, fragment "
+            "lengths 100–800 nt, every start); Phred qualities clamped to Q2–Q60, "
+            "observed N bases marginalised out, and terminal adapter prefixes of at "
+            "least 12 nt removed first.", got)
+        self.assertNotIn("longer trimmed mate", got)
+        self.assertIn("longer trimmed mate", abundance_explanations()[
+            "covered_abundance_fitted_mean_pair_nll"][0])
+
     def test_exact_historical_description_and_current_catalogue_only(self):
         run = {"id": "test", "hxb2_truth_verified": True,
                "weighted_alignment_revision": "fixture", "expected_sample_count": 464,
@@ -48,7 +116,7 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             prior_paired["metric_catalog"].pop(key)
             prior_paired["tools"]["ivanka"]["values"].pop(key)
             prior_paired["tools"]["ivanka"]["unavailable"].remove(key)
-        prior_paired = prior_text(prior_paired)
+        prior_paired = exact_text(prior_text(prior_paired), prior=True)
         prior_continuity = deepcopy(prior_paired)
         for key in continuity_catalog():
             prior_continuity["metric_catalog"].pop(key)
@@ -61,14 +129,8 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             prior_exact["metric_catalog"].pop(key)
             prior_exact["tools"]["ivanka"]["values"].pop(key)
             prior_exact["tools"]["ivanka"]["unavailable"].remove(key)
-        legacy = deepcopy(prior_exact)
+        legacy = exact_text(prior_exact, legacy=True)
         for key in exact_catalog():
-            desc = legacy["metric_catalog"][key]["description"]
-            legacy["metric_catalog"][key]["description"] = desc.replace(
-                "Experimental. Common deterministic sample of at most 1,000 original pairs, "
-                "with exact terminal standard-adapter prefixes of at least 12 nt removed.",
-                "Common deterministic sample of at most 1,000 original pairs, "
-                "with terminal standard-adapter trimming.")
             self.assertNotEqual(legacy["metric_catalog"][key], snapshot["metric_catalog"][key])
         with tempfile.TemporaryDirectory() as d:
             site = Path(d)
@@ -82,6 +144,27 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             check(prior_exact)
             check(prior_continuity)
             check(prior_paired)
+            # The adapter-prefix revision was current both before and after
+            # the v2-family wording revision, and again with the rigor-audit
+            # abundance text until the model-constant revision.
+            adapter_full = abundance_text(
+                exact_text(snapshot, prior=True), revision="rigor_audit")
+            adapter_prior = exact_text(prior_text(snapshot), prior=True)
+            check(adapter_full)
+            check(adapter_prior)
+            # The model-constant exact revision was published only with the
+            # rigor-audit abundance text. Each half alone is a never-signed mix.
+            model_full = exact_text(snapshot, revision="model_constants")
+            check(abundance_text(model_full, revision="rigor_audit"))
+            with self.assertRaises(ValueError):
+                check(model_full)
+            with self.assertRaises(ValueError):
+                check(abundance_text(snapshot, revision="rigor_audit"))
+            with self.assertRaises(ValueError):
+                check(exact_text(snapshot, prior=True))
+            # Current exact wording with prior v2 wording was never signed.
+            with self.assertRaises(ValueError):
+                check(prior_text(snapshot))
             before = deepcopy(prior_exact)
             for key in exact_catalog():
                 before["metric_catalog"].pop(key)
@@ -118,6 +201,12 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             hybrid["metric_catalog"][key] = snapshot["metric_catalog"][key]
             with self.assertRaises(ValueError):
                 check(hybrid)
+            # One exact key at the current revision among adapter-prefix
+            # keys is a never-published mix.
+            mixed_exact = exact_text(prior_text(snapshot), prior=True)
+            mixed_exact["metric_catalog"][key] = snapshot["metric_catalog"][key]
+            with self.assertRaises(ValueError):
+                check(mixed_exact)
 
     def test_prior_uniform_catalogue_only(self):
         # Snapshots signed after the abundance fitted/cross-fitted keys
@@ -138,7 +227,7 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             prior_uniform["metric_catalog"].pop(key)
             prior_uniform["tools"]["ivanka"]["values"].pop(key)
             prior_uniform["tools"]["ivanka"]["unavailable"].remove(key)
-        prior_uniform = prior_text(prior_uniform)
+        prior_uniform = exact_text(prior_text(prior_uniform), prior=True)
         self.assertIn("covered_abundance_fitted_mean_pair_nll",
                       prior_uniform["metric_catalog"])
         with tempfile.TemporaryDirectory() as d:
@@ -181,9 +270,12 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
                 check_mapping_snapshot(site, report)
 
             check(snapshot)
-            check(prior_text(snapshot))
+            check(exact_text(prior_text(snapshot), prior=True))
+            # Current exact wording with prior v2 wording was never signed.
+            with self.assertRaises(ValueError):
+                check(prior_text(snapshot))
             # An older key vintage carrying the prior wording stays readable.
-            prior_paired = prior_text(deepcopy(snapshot))
+            prior_paired = exact_text(prior_text(deepcopy(snapshot)), prior=True)
             uniform_keys = [key for key in abundance_catalog()
                             if key.endswith("abundance_uniform_mean_pair_nll")]
             for key in (*paired_catalog(), *uniform_keys):
@@ -192,13 +284,13 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
                 prior_paired["tools"]["ivanka"]["unavailable"].remove(key)
             check(prior_paired)
             # One key reverted to current wording: a never-published hybrid.
-            hybrid = prior_text(snapshot)
+            hybrid = exact_text(prior_text(snapshot), prior=True)
             key = "covered_longest_supported_segment_nt"
             hybrid["metric_catalog"][key] = snapshot["metric_catalog"][key]
             with self.assertRaises(ValueError):
                 check(hybrid)
             # Arbitrary wording for an affected key: rejected, not drift.
-            bad = prior_text(snapshot)
+            bad = exact_text(prior_text(snapshot), prior=True)
             bad["metric_catalog"][key]["description"] = "arbitrary"
             with self.assertRaises(ValueError):
                 check(bad)

@@ -41,7 +41,9 @@ a separate synthetic calibration experiment.
 * **Probabilistic likelihood**: mean negative log marginal probability
   (nats per original pair, lower is better). Conditional on the observed
   read lengths, first choose a distinct viable contig uniformly, then a
-  fragment uniformly among its allowed insert lengths and start positions,
+  fragment uniformly among its allowed insert lengths (from
+  max(insert_min, the longer mate) through insert_max, within the contig)
+  and start positions,
   then one of its two DNA orientations uniformly. The quality-dependent
   substitution emission probability for a called ACGT base is 1-e for
   a match and e/3 for a mismatch, with e=10^(-Q/10) and Q clamped to

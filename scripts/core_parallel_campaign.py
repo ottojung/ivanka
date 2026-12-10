@@ -290,11 +290,10 @@ def run_one(a, case, contract, *, attempt=0):
                              calibration_sha=a.calibration_plan_sha256, rival=rival)
         if not a.armed:
             return {"case": case, "status": "prepared"}
-        if getattr(a, "retained_image", False):
-            reason = retained_watchdog_refusal(a.lease_root)
-            if reason is not None:
-                return {"case": case, "status": "global_preflight_refused",
-                        "returncode": 2, "global_preflight_reason": reason}
+        reason = retained_watchdog_refusal(a.lease_root)
+        if reason is not None:
+            return {"case": case, "status": "global_preflight_refused",
+                    "returncode": 2, "global_preflight_reason": reason}
         if getattr(a, "register_calibration_version", False):
             # A known-full shared pool must not consume a permanent
             # single-issuance grant. This hint is not a reservation; the
@@ -336,7 +335,7 @@ def run_one(a, case, contract, *, attempt=0):
 
 
 def retained_watchdog_refusal(root):
-    """Report the current guard's readiness before issuing a retained-image slot.
+    """Report the current guard's readiness before issuing any parallel slot.
 
     This is advisory. The armed guard still rechecks the exact observer
     at admission and immediately before spawn.

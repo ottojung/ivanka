@@ -70,10 +70,11 @@ metric definition. Synthetic fixtures only; no cohort run.
     fixed-prior value. This audit records the tension only; no
     qualification change is proposed or made here.
 11. **Exact-likelihood Python catalogue wording** (insert bounds,
-    Q clamp, `N` handling, sampled-pair counts) still trails the
-    website text fixed here; aligning it needs the same
-    retained-snapshot vintage care described above and is left as
-    the next increment. `read_kmer_reliable_fraction` is
+    Q clamp, `N` handling, sampled-pair counts) trailed the
+    website text fixed here; the 2026-12-10 follow-up aligns the
+    catalogue and admits the exact prior wording revisions with the
+    same retained-snapshot vintage care described above (see the
+    follow-up section). `read_kmer_reliable_fraction` is
     assembly-independent yet competitively ranked; demotion is a
     website policy choice.
 
@@ -87,3 +88,33 @@ deterministic fixtures for k-mer recall/precision, continuity
 paired consistency (including false-join and two-variant cases),
 and abundance/exact likelihood (including deletion, false join,
 fragmentation, repeats, RC-only, and two variants).
+
+## Follow-up: exact-likelihood catalogue alignment (2026-12-10)
+
+The Python catalogue text for `exact_mean_pair_nll` now names the same
+fixed model constants as the website technical text (Phred qualities
+clamped to Q2–Q60, observed `N` bases marginalised out, fragment
+lengths 100–800 nt) while keeping the ≤1,000-pair common deterministic
+sample and the full-marginal denominator. The model, evaluator and
+values are unchanged; this is wording only. `site_validation` admits
+each exact published wording revision — the first signed text, the
+adapter-prefix revision and the current text — in uniform per-family
+vintages, never a mixture, and rejects combinations that were never
+signed. The remaining policy item in note 11 (competitive ranking of
+the assembly-independent reliable k-mer fraction) is unchanged.
+
+## Follow-up: longer-mate lower bound and literal wording pins (2026-12-10)
+
+The exact and abundance likelihood catalogue/website texts now name the
+fragment range actually enforced by both evaluators: from
+`max(insert_min, the longer trimmed mate)` through `insert_max`, never
+beyond the contig. They also name the existing uniform emission for
+ambiguous consensus bases. This closes the first review follow-up from
+the exact-likelihood catalogue alignment; no model, evaluator or value
+changed. The retained exact-likelihood and abundance wording revisions
+are pinned by literal strings in
+`benchmarks/test_exact_likelihood_catalogue_transition.py` rather than
+re-derived from the functions under test, closing the second follow-up.
+`site_validation` admits only the actually published combinations of key
+vintage and wording revision; mixing one family's current text with
+another's retained text is rejected.

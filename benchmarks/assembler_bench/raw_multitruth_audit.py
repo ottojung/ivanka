@@ -149,6 +149,8 @@ def version_arm(row, case, version, registry, view, base):
     # If it is absent, do not infer identity from an alias or family label.
     if not measured(base) or result["input_identity"] != base["input_identity"]:
         return {"state": "raw_unavailable", "original_input_unverified": True}
+    if version.get("source_commit"):
+        result["source_commit"] = version_registry.measurement_source(version, case)
     return result
 
 
@@ -225,6 +227,8 @@ def versions(evidence, registry, source_rows, view, base_by_alias):
         observations[v["identity"]] = observed
         result[v["identity"]] = {
             "kind": v["kind"], "source_commit": v.get("source_commit"),
+            "measured_source_commits": sorted({a["source_commit"] for a in observed.values()
+                                               if measured(a) and a.get("source_commit")}),
             "preferred": v.get("preferred") is True,
             "excluded_variant_or_nonoriginal_cases": excluded,
             "original_input_unverified": unverified,

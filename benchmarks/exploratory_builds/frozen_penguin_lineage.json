@@ -1,0 +1,51 @@
+{
+  "schema": "ivanka.exploratory.frozen-penguin-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/frozen-8458f9e5-penguin-20261123",
+  "adapter_commit": "8e7c55a3ebcaa4584cb09b1ac743bb5320bd1257",
+  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/soedinglab/plass",
+  "tool_source_commit": "ac83d8fa2fd315738afe675609a3dea05837cfea",
+  "native_binary_sha256": "a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a",
+  "recipe_guards": {
+    "hash_args": [],
+    "native_tool_image_arg": "ASSEMBLER_TOOL_IMAGE",
+    "note": "the committed frozen Containerfile takes the donor image, the base/source commits and the tool image id only; it verifies no adapter, denovo or native-binary hash. It also sets ENV MICALL_DENOVO_ASSEMBLER=penguin, which denovo.py never reads: the adapter calls benchmark_assembler.assemble directly and its focused test asserts the selector is absent from the source."
+  },
+  "predecessor_attestation": {
+    "adapter_branch": "bench/assembler-penguin",
+    "adapter_commit": "051836e97d461ddb2044cd59c154d22bc2edf591",
+    "adapter_commands_sha256": "09dc0b9b282c03067e399d691bdcdec5292095f6dd8939f42c71ee0284f3f978",
+    "adapter_dispatch_sha256": "61bd4fb4d1e6b274063eb54c9616e89a6f7f59b8e395a9fa804edd47d1466caf",
+    "status": "eeca0381 fork lineage; superseded by the frozen-comparison adapter at the pilot pin"
+  },
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "a25d7b9d99e8502f0ca492855bcb1a509511ccdd166bad8f20d0603018b239ad",
+    "README.md": "0c1703b24c5862eab6f413d633255b8e4e94971a274535d3ea36e5a8facc166e",
+    "benchmark_assembler.py": "85102451b3e10f312c31fb2a6c64b7020bac28fa5e255c9007b4e0a61f6395e1",
+    "denovo.py": "4dd00768d2954345d1e52aeda04ab09b6d3b9a8ad30903c396833ed81ad86def",
+    "test_benchmark_assembler.py": "eda7f658d192de276e97b808b55799f9eac0b139e60277998e2e7c98db2c042d"
+  },
+  "existing_image_evidence": {
+    "image_sha256": "458ff3d095ecf7db1b3622b56dafb9eec0947f2c3e567fcc3da3ea69f7dba924",
+    "receipt_sha256": "5ab7651c768aa29da9346cd5fa51a89d5d14ff757fbdff23e16eefbf6e7af7c1",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a",
+    "adapter_commands_sha256": "85102451b3e10f312c31fb2a6c64b7020bac28fa5e255c9007b4e0a61f6395e1",
+    "denovo_bridge_sha256": "4dd00768d2954345d1e52aeda04ab09b6d3b9a8ad30903c396833ed81ad86def",
+    "exact_committed_recipe_match": false,
+    "reason": "the recorded build log run-penguin-1795549381277570088.log builds FROM localhost/micall:minimal-8458f9e5-ivanka-20261117 with COPY penguin/benchmark_assembler.py/denovo.py, not the committed frozen Containerfile.assembler-bench (which takes ASSEMBLER_TOOL_IMAGE, reinstalls MiCall from source and sets the unread MICALL_DENOVO_ASSEMBLER ENV); the receipt's adapter_commands_sha256 and denovo_bridge_sha256 equal the staged Git blobs, so the adapter code is exact while the packaging recipe is not, and no native-tool donor image id is attested"
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-penguin",
+    "commit": "051836e97d461ddb2044cd59c154d22bc2edf591",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

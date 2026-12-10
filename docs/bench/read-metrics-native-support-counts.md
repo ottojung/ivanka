@@ -113,7 +113,7 @@ Units, direction, denominator, and missingness:
 
 ## Fixtures
 
-`benchmarks/test_read_metrics_native_support_counts.py` (7 tests,
+`benchmarks/test_read_metrics_native_support_counts.py` (8 tests,
 deterministic, synthetic only) covers perfect, substitution, deletion,
 false join (unsupported join = 1), fragments, repeats, exact duplicates,
 two variants, low depth, reverse complement, unmapped reads, ambiguous

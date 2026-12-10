@@ -155,7 +155,8 @@ class WatchdogEvidenceRetryBindingTests(unittest.TestCase):
                 root,record,reports,leases,allow_watchdog_failed=True)[0],cid)
             for change in ({"reason":"error"},
                            {"pilot_cleanup":dict(absence,pilot_container_id="2"*64)},
-                           {"bound_cid":"2"*64}):
+                           {"bound_cid":"2"*64},
+                           {"pilot_cleanup_error":"podman info failed"}):
                 bad=dict(report,**change)
                 with self.assertRaisesRegex(ValueError,"terminal CID"):
                     retention._bound_report(root,record,{digest: [(path,bad)]},
@@ -163,4 +164,13 @@ class WatchdogEvidenceRetryBindingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"not released"):
                 retention._bound_report(root,record,reports,
                                         {"example": [("active",active)]},
+                                        allow_watchdog_failed=True)
+            # A reconciled lease is not a release: even a proven-absent close
+            # leaves the parallel retry to the exclusive idle boundary.
+            with self.assertRaisesRegex(ValueError,"not released"):
+                retention._bound_report(root,record,reports,
+                                        {"example": [("active",active),
+                                                     ("reconciled",dict(
+                                                         release,state="reconciled",
+                                                         reason="proven_absent"))]},
                                         allow_watchdog_failed=True)

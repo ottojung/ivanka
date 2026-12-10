@@ -20,6 +20,16 @@
     "benchmark_assembler.py": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
     "test_benchmark_assembler.py": "8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644"
   },
+  "existing_image_evidence": {
+    "image_sha256": "c736c0c3607002a0198db0bdd9eb36fe2ec7af0b450b4debd2380d3affc8b65e",
+    "receipt_sha256": "fe71ef426fdf1a429a9ea6a42880ef498760c1758798ce819ba940870f037e40",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+    "adapter_commands_sha256": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+    "denovo_bridge_sha256": "1dd29e4aea4b7c2c8cbbd0356452365f29c99bddbaf7f18b735d7924f6ae03e9",
+    "exact_committed_recipe_match": false,
+    "reason": "the recorded build log run-tadpole-1795547056950025336.log builds FROM localhost/micall:minimal-8458f9e5-ivanka-20261117 and copies the adapter, not the committed hash-guarded Containerfile.assembler-bench (which takes ASSEMBLER_TOOL_IMAGE and reinstalls MiCall from source); the receipt's adapter_commit is the current frozen pin 3fd7f695 and its adapter_commands_sha256 and denovo_bridge_sha256 equal the staged Git blobs, so the adapter code is exact while the packaging recipe is not, and no native-tool donor image id is attested"
+  },
   "superseded_lineage": {
     "branch": "bench/assembler-tadpole",
     "commit": "1f03b67750685c9410149b5c6759f1cd4e47b652",

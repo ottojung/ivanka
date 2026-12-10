@@ -23,6 +23,15 @@ class RecoveryTests(unittest.TestCase):
             (p/"request.json").write_text("{}")
             self.assertFalse(r.safe_unlaunched(row,p))
 
+    def test_named_capability_mismatch_is_not_auto_recovered(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            reason=("watchdog_source_mismatch: watchdog.py "
+                    "(observer aaaaaaaaaaaaaaaa != controller bbbbbbbbbbbbbbbb)")
+            row={"status":"global_preflight_refused","global_preflight_reason":reason}
+            (p/"controller.log").write_text("runner: error: gate failed closed: "+reason+"\n")
+            self.assertFalse(r.safe_unlaunched(row,p))
+
     def test_ambiguous_or_deferred_evidence_not_silently_retried(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/"case"

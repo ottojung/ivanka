@@ -18,6 +18,12 @@ from benchmarks.assembler_bench import metric_catalog_likelihood as exact_catalo
 QUAL = "I"
 
 
+def _logadd(a, b):
+    """log(exp(a)+exp(b)) without overflow or underflow of the larger term."""
+    hi, lo = max(a, b), min(a, b)
+    return hi + math.log1p(math.exp(lo - hi))
+
+
 def _pairs(genome, cfg, step=1, offset=6):
     out = []
     for i in range(0, len(genome) - (offset + 10), step):
@@ -102,6 +108,21 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
         self.assertEqual(fragment_count(contig, 20, 10, cfg), 1)
         measured = exact.evaluate([contig], pairs, cfg)
         self.assertEqual(measured["exact_status"], "measured")
+        # The single feasible fragment is span 20 at start zero, so the
+        # measured value is a closed form from the documented model: one
+        # emission sum per strand, the 2-strand normalizer, and the 1% noise
+        # mixture with a 4^-30 noise component.
+        e = 10 ** (-40 / 10)
+        complement = str.maketrans("ACGT", "TGCA")
+        reverse = contig.translate(complement)[::-1]
+        matches = sum(x == y for x, y in zip(contig, reverse))
+        matches += sum(x == y for x, y in zip(contig[10:], reverse[10:]))
+        total = _logadd(30 * math.log1p(-e),
+                        matches * math.log1p(-e)
+                        + (30 - matches) * math.log(e / 3)) - math.log(2)
+        expected = max(0.0, -_logadd(
+            math.log1p(-0.01) + total, math.log(0.01) - 30 * math.log(4)))
+        self.assertAlmostEqual(measured["exact_mean_pair_nll"], expected, places=12)
         # A contig shorter than the longer mate has no feasible fragment and
         # falls back to pure noise over (20+10) called bases.
         short = exact.evaluate([contig[:19]], pairs, cfg)

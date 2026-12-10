@@ -22,8 +22,27 @@ def _cigar_parts(value):
     return parts
 
 
-def summarize_sam(path):
-    """Metric denominator: mapped primary *alignment records*, not molecules."""
+def _merged(intervals):
+    """Sorted disjoint half-open intervals, merging overlap and adjacency."""
+    merged = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return merged
+
+
+def summarize_sam(path, *, clip_spans=False):
+    """Metric denominator: mapped primary *alignment records*, not molecules.
+
+    With ``clip_spans`` the result also carries merged half-open reference
+    intervals adjacent to primary soft clips, keyed by reference name. Each
+    reference seen in a primary alignment is present even when it has no
+    clips, so empty spans mean measured absence, not missing evidence. The
+    entry also carries the @SQ reference length (or None) so a caller can
+    reject coordinates that do not match the sequence being classified.
+    """
     path = Path(path)
     from benchmarks.compressed_tables import TableError, open_scratch_binary
     if not path.is_file() and not path.with_name(path.name + ".zst").is_file():
@@ -39,6 +58,8 @@ def summarize_sam(path):
         "soft_clip_length_max")}
     clip_lengths = Counter()
     mapq_counts = Counter()
+    spans = {}
+    lengths = {}
     digest = hashlib.sha256()
     mapq_sum = 0
     mapped_with_mapq = 0
@@ -47,6 +68,13 @@ def summarize_sam(path):
             for line in src:
                 digest.update(line)
                 if line.startswith(b"@"):
+                    if line.startswith(b"@SQ\t"):
+                        tags = dict(field.split(b":", 1)
+                                    for field in line.rstrip(b"\r\n").split(b"\t")[1:]
+                                    if b":" in field)
+                        if b"SN" in tags and tags.get(b"LN", b"").isdigit():
+                            lengths[tags[b"SN"].decode(
+                                "utf-8", "surrogateescape")] = int(tags[b"LN"])
                     continue
                 fields = line.rstrip(b"\r\n").split(b"\t")
                 if len(fields) < 11:
@@ -88,6 +116,23 @@ def summarize_sam(path):
                     n for n, op in parts if op == b"I")
                 counts["deleted_reference_bases"] += sum(
                     n for n, op in parts if op == b"D")
+                visible = [(n, op) for n, op in parts if op != b"H"]
+                left = visible[0][0] if visible and visible[0][1] == b"S" else 0
+                right = (visible[-1][0] if len(visible) > 1
+                         and visible[-1][1] == b"S" else 0)
+                if clip_spans:
+                    reference = fields[2].decode("utf-8", "surrogateescape")
+                    position = int(fields[3])
+                    if reference == "*" or position < 1:
+                        raise ValueError("invalid mapped primary reference")
+                    intervals = spans.setdefault(reference, [])
+                    aligned = sum(n for n, op in parts if op in b"MDN=X")
+                    if left:
+                        intervals.append((max(0, position - 1 - left),
+                                          position - 1))
+                    if right:
+                        intervals.append((position - 1 + aligned,
+                                          position - 1 + aligned + right))
                 clips = [n for n, op in parts if op == b"S"]
                 if not clips:
                     continue
@@ -97,13 +142,12 @@ def summarize_sam(path):
                 clip_lengths.update(clips)
                 counts["soft_clip_length_max"] = max(
                     counts["soft_clip_length_max"], *clips)
-                visible = [(n, op) for n, op in parts if op != b"H"]
-                if visible[0][1] == b"S":
+                if left:
                     counts["left_clip_events"] += 1
-                    counts["left_clipped_bases"] += visible[0][0]
-                if len(visible) > 1 and visible[-1][1] == b"S":
+                    counts["left_clipped_bases"] += left
+                if right:
                     counts["right_clip_events"] += 1
-                    counts["right_clipped_bases"] += visible[-1][0]
+                    counts["right_clipped_bases"] += right
     except (OSError, ValueError, TableError) as exc:
         return {"schema": SCHEMA, "status": "invalid",
                 "reason": str(exc), "values": {}, "source_sha256": None}
@@ -126,17 +170,22 @@ def summarize_sam(path):
             counts["soft_clipped_bases"] / counts["soft_clip_events"]
             if clip_lengths else None),
     })
-    return {"schema": SCHEMA, "status": "measured",
-            "source_sha256": digest.hexdigest(),
-            "mapping_stage": "MiCall scratch/temp.sam",
-            "denominators": {"mapped_primary_records": mapped,
-                             "mapped_primary_read_bases": read_bases,
-                             "all_primary_records": total_primary,
-                             "mapq_observed_primary": mapped_with_mapq},
-            "values": counts,
-            "distributions": {
-                "soft_clip_event_length": {str(k): v for k, v in sorted(clip_lengths.items())},
-                "primary_mapped_mapq": {str(k): v for k, v in sorted(mapq_counts.items())}}}
+    result = {"schema": SCHEMA, "status": "measured",
+              "source_sha256": digest.hexdigest(),
+              "mapping_stage": "MiCall scratch/temp.sam",
+              "denominators": {"mapped_primary_records": mapped,
+                               "mapped_primary_read_bases": read_bases,
+                               "all_primary_records": total_primary,
+                               "mapq_observed_primary": mapped_with_mapq},
+              "values": counts,
+              "distributions": {
+                  "soft_clip_event_length": {str(k): v for k, v in sorted(clip_lengths.items())},
+                  "primary_mapped_mapq": {str(k): v for k, v in sorted(mapq_counts.items())}}}
+    if clip_spans:
+        result["reference_soft_clip_spans"] = {
+            name: {"length": lengths.get(name), "spans": _merged(intervals)}
+            for name, intervals in sorted(spans.items())}
+    return result
 
 
 def public_diagnostics(folder):

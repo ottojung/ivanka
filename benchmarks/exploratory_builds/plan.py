@@ -363,14 +363,28 @@ def render(plan, tool, base_image_digest, tool_binary_sha256, adapter_checkout,
     if row is None:
         raise ValueError("unknown explorer: " + tool)
     if tool in FROZEN_TOOLS:
-        supplied = extra_values or {}
+        supplied = dict(extra_values or {})
+        # An attested value that the pinned recipe does not consume would be
+        # dropped from the rendered command, so a caller could believe the
+        # build was bound to a digest it never receives. Fail closed instead.
+        if "TOOL_BINARY_SHA256" in supplied:
+            raise ValueError("tool binary digest must be passed positionally")
+        unconsumed = sorted(set(supplied)
+                            - {"ASSEMBLER_TOOL_IMAGE", "TOOL_IMAGE_ID"}
+                            - set(row["extra_placeholders"]))
+        if unconsumed:
+            raise ValueError("unconsumed attested build value: "
+                             + ", ".join(unconsumed))
+        if (tool_binary_sha256 is not None
+                and "TOOL_BINARY_SHA256" not in row["extra_placeholders"]):
+            raise ValueError("recipe takes no tool binary digest: " + tool)
         values = {
             "ASSEMBLER_TOOL_IMAGE": supplied.get("ASSEMBLER_TOOL_IMAGE"),
             "TOOL_IMAGE_ID": supplied.get("TOOL_IMAGE_ID"),
             "ADAPTER_CHECKOUT": adapter_checkout,
             "REGISTRY_PATH": registry_path,
         }
-        extra = dict(supplied)
+        extra = supplied
         if "TOOL_BINARY_SHA256" in row["extra_placeholders"]:
             extra.setdefault("TOOL_BINARY_SHA256", tool_binary_sha256)
         values.update({name: extra.get(name)

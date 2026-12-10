@@ -316,7 +316,18 @@ def summarize(public, registry):
         report.append(row)
     request_names={p.name for p in requests.glob("*.json")}
     orphaned=sorted(p.stem for p in ready.glob("*.json") if p.name not in request_names)
+    projected_rows=rows_by_identity(projected)
+    pending=set(projected_rows)-set(signed)
+    backlog={
+        "unique_receipts":len(pending),
+        "outcomes":dict(Counter(projected_rows[k]["outcome"] for k in pending)),
+        "unique_versions":len(set(projected_versions)-set(signed_versions)),
+        "unique_preferred_flags":sum(
+            row["preferred"] and not signed_versions.get(k,{}).get("preferred",False)
+            for k,row in projected_versions.items()),
+    }
     return {"schema":"ivanka.version-publication-reconciliation.v1",
+            "projected_publication_backlog":backlog,
             "qualification_claim":False,"signed_versions":len(public),
             "signed_receipts":len(signed),"request_statuses":dict(Counter(r["status"] for r in report)),
             "requests_with_source_errors":sum("source_error" in r for r in report),

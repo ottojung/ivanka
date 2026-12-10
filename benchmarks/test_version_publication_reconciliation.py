@@ -69,6 +69,34 @@ class ReconciliationTests(unittest.TestCase):
                  "no_verified_ready_receipts","ready_registry_merge_conflict"])
             self.assertEqual(report["requests"][3]["pending_receipts"],1)
 
+    def test_projected_backlog_deduplicates_and_excludes_conflicts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"ready").mkdir()
+            pins=[]
+            for i in range(5):
+                source=root/(f"source-{i}.json")
+                source.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1","index":i}))
+                pins.append(v.register("selected",source,v.digest(source.read_bytes()),registry=root))
+            first,second,third,fourth,fifth=sorted(pins)
+            public=[version()]
+            pending=version("4"*64,preferred=True)
+            incompatible=deepcopy(pending)
+            incompatible["cases"][0]["runtime_seconds"]=1
+            additional={**v.version("ivanka","a"*40,"6"*64),
+                        "cases":version("5"*64)["cases"]}
+            for pin,rows in ((first,[pending]),(second,[pending]),
+                             (third,[incompatible]),(fourth,[additional]),(fifth,public)):
+                (root/"ready"/(pin+".json")).write_bytes(v.encode(rows))
+            report=r.summarize(public,root)
+            self.assertEqual(report["projected_publication_backlog"],{
+                "unique_receipts":2,"outcomes":{"success":2},
+                "unique_versions":1,"unique_preferred_flags":1})
+            self.assertEqual(report["request_statuses"],{
+                "awaiting_signed_publication":3,"ready_registry_merge_conflict":1,
+                "ready_receipts_signed":1})
+            self.assertEqual(sum(row.get("pending_receipts",0) for row in report["requests"]),4)
+
     def test_overlay_alternate_source_reconciles_against_signed_row(self):
         a={**v.version("ivanka","a"*40,"1"*64,artifact="2"*64),
            "cases":version()["cases"]}

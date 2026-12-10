@@ -19,7 +19,12 @@ records also merge into a read-only projection in publisher order, so
 conflicts between unpublished ready files are distinguished from conflicts
 with already signed receipts. Request
 counts can overlap because the same receipt can be registered more than
-once. An empty ready file is not a failed assembly or proof of no launch.
+once. The top-level `projected_publication_backlog` instead counts unique
+new receipt identities and outcomes, new version identities, and new
+preferred flags in the final compatible projection relative to the signed
+snapshot. Conflicting, malformed, and orphaned ready files are not included
+in that projection. The counts are observational, not independent terminal
+verification or permission to publish. An empty ready file is not a failed assembly or proof of no launch.
 
 Check the pinned original source and private content-addressed source
 archive without creating or changing either. Missing historical source

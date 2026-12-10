@@ -94,6 +94,16 @@ def bind_physical(batch, version):
 
 
 def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins, *, cohort):
+    folder = batch / row["case_id"]
+    return bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pins,
+                          cohort=cohort, case_bytes=(folder / "case.json").read_bytes(),
+                          seal_bytes=(folder / "terminal_evidence.json").read_bytes(),
+                          raw=(folder / "conseq_all.csv").read_bytes())
+
+
+def bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pins, *,
+                   cohort, case_bytes, seal_bytes, raw):
+    """Rebind the exact signed execution and diagnostic inputs, including retained copies."""
     source, image = version["source_commit"], version["identity"]
     name = row["case_id"]
     case = published_case(version, alias, cohort=cohort)
@@ -101,11 +111,8 @@ def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins,
             and vp.digest(vp.encode(arm)) == case["evidence_sha256"]
             and fingerprint == row["input_sha256"] == case["input_sha256"],
             "sealed arm differs from signed observation")
-    folder = batch / name
-    seal = json.loads((folder / "terminal_evidence.json").read_bytes())
-    stage = folder / "conseq_all.csv"
+    seal = json.loads(seal_bytes)
     pin = seal["metrics"]["outputs"]["conseq_all.csv"]["sha256"]
-    raw = stage.read_bytes()
     require(vp.digest(raw) == pin
             and arm["uncovered_alignment"]["uncovered"]["output_sha256"] == pin,
             "uncovered stage differs from terminal seal")
@@ -116,10 +123,79 @@ def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins,
     binding = {"sample": alias, "source_commit": source, "identity": image,
                "batch": str(batch), "case_id": name,
                "input_sha256": fingerprint, "evidence_sha256": case["evidence_sha256"],
-               "case_sha256": ctl.sha256(folder / "case.json"),
-               "seal_sha256": ctl.sha256(folder / "terminal_evidence.json"),
+               "case_sha256": vp.digest(case_bytes),
+               "seal_sha256": vp.digest(seal_bytes),
                "uncovered_sha256": pin, "reads": read_pins}
     return binding, reads, raw, arm
+
+
+def capture_retained(binding, raw):
+    """Keep only the exact small files needed to replay a published diagnostic."""
+    folder = Path(binding["batch"]) / binding["case_id"]
+    case = (folder / "case.json").read_bytes()
+    seal = (folder / "terminal_evidence.json").read_bytes()
+    require(vp.digest(case) == binding["case_sha256"]
+            and vp.digest(seal) == binding["seal_sha256"]
+            and vp.digest(raw) == binding["uncovered_sha256"],
+            "diagnostic source changed during retention")
+    return {"case": case.decode("utf-8"), "seal": seal.decode("utf-8"),
+            "uncovered": raw.decode("utf-8")}
+
+
+def canonical_source(name):
+    """Obtain original read paths and pins from the existing frozen cohort."""
+    if name.startswith("physical-canary-"):
+        alias = name.removeprefix("physical-canary-")
+        original, pairs, _ = p0rb.canonical_inputs()
+        require(alias in original, "canonical physical case required")
+        spec, _ = p0rb.load_pinned_json(p0rb.SPEC, p0rb.SPEC_PIN, label="physical input spec")
+        item = spec["cases"][name]
+        reads = tuple(Path(item["reads_dir"]) / item[key] for key in ("r1", "r2"))
+        return alias, original[alias]["input_sha256"], pairs[alias], reads, "real"
+    data = Path(ctl.DEFAULT_DATA)
+    known = {r["id"]: r["sha256"] for r in vp.pinned(
+        data / "cohort.json", ctl.PINS["cohort.json"])["cases"]}
+    require(name in known, "canonical synthetic case required")
+    alias, fingerprint, _ = vp.canonical()[name]
+    reads = tuple(data / name / ("reads/R" + str(n) + ".fastq.gz") for n in (1, 2))
+    return alias, fingerprint, known[name], reads, "synthetic"
+
+
+def bind_retained(version, binding, retained):
+    """Replay an already-published arm without its disposable execution directory.
+
+    The current signed case digest authenticates the complete arm in case.json.
+    The same arm pins the uncovered table, original reads and accounting.
+    The copied terminal seal and original case bytes preserve the original
+    diagnostic binding, rather than substituting a same-alias execution.
+    """
+    image, source = version["identity"], version["source_commit"]
+    require(version["kind"] == "image" and version["container_image_id"] == image
+            and version["tool"] == "ivanka", "not an integrated candidate image")
+    require(set(retained) == {"case", "seal", "uncovered"}
+            and all(isinstance(v, str) for v in retained.values()),
+            "invalid retained diagnostic source")
+    case_bytes, seal_bytes, raw = (retained[k].encode("utf-8")
+                                   for k in ("case", "seal", "uncovered"))
+    row, seal = json.loads(case_bytes), json.loads(seal_bytes)
+    arm, name = row["result"], row["case_id"]
+    alias, fingerprint, hashes, reads, cohort = canonical_source(name)
+    read_pins = {k: hashes[k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
+    require(row["candidate_image"] == image and row["candidate_source_commit"] == source
+            and row["case_hashes"] == hashes
+            and fingerprint == ctl.input_fingerprint(hashes)
+            and arm["sha256"] == image and arm["truth_used_at_assembly_time"] is False
+            and arm["source_hashes"]["image_id"] == image
+            and all(arm["source_hashes"].get(k) == v for k, v in hashes.items()),
+            "retained candidate source or original inputs differ")
+    require(seal["sealed"] is True and seal["candidate"] == arm
+            and seal["guard"] == row["guard"]
+            and seal["source_hashes"] == arm["source_hashes"]
+            and ("case_sha256" not in seal or seal["case_sha256"] == vp.digest(case_bytes)),
+            "retained terminal seal differs")
+    return bind_artifacts(Path(binding["batch"]), version, row, alias, fingerprint, arm,
+                          reads, read_pins, cohort=cohort, case_bytes=case_bytes,
+                          seal_bytes=seal_bytes, raw=raw)
 
 
 def report_schema(binding):
@@ -173,6 +249,7 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
                 reference + json.dumps(binding["reads"], sort_keys=True).encode())
         report["instructions"] = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
     require(bind(batch, version)[0] == binding, "source changed during calculation")
+    report["retained_source"] = capture_retained(binding, raw)
     return report
 
 
@@ -181,7 +258,10 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
     require(report["schema"] in (SCHEMA, PHYSICAL_SCHEMA)
             and report["qualification_claim"] is False,
             "unexpected candidate diagnostic report")
-    binding, _, raw, arm = bind(report["binding"]["batch"], version)
+    if "retained_source" in report:
+        binding, _, raw, arm = bind_retained(version, report["binding"], report["retained_source"])
+    else:
+        binding, _, raw, arm = bind(report["binding"]["batch"], version)
     require(report["schema"] == report_schema(binding) and report["binding"] == binding,
             "candidate diagnostic source differs")
     base = report["base"]
@@ -244,6 +324,20 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
     return [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
              "metric": name, "value": str(value), "evidence": reference}
             for name, value in sorted(metrics.items())]
+
+
+def retain_report(version, report, *, aligner_sha, aligner_version):
+    """Copy a previously validated report with its exact replay inputs; no recalculation."""
+    kwargs = {"aligner_sha": aligner_sha, "aligner_version": aligner_version}
+    old = records(version, report, "retention", **kwargs)
+    if "retained_source" in report:
+        return report
+    binding, _, raw, _ = bind(report["binding"]["batch"], version)
+    require(binding == report["binding"], "candidate diagnostic source differs")
+    retained = {**report, "retained_source": capture_retained(binding, raw)}
+    require(records(version, retained, "retention", **kwargs) == old,
+            "retained diagnostic measurements differ")
+    return retained
 
 
 def case_alias(name):
@@ -318,13 +412,17 @@ def parse_args(argv=None):
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--campaign", type=Path)
     source.add_argument("--batch", type=Path, nargs="+")
+    source.add_argument("--retain-report", type=Path, nargs="+",
+                        help="copy existing verified reports with compact replay inputs")
     p.add_argument("--aligner", type=Path)
     p.add_argument("--scratch", type=Path)
     p.add_argument("--aligner-sha")
     p.add_argument("--aligner-version")
     p.add_argument("--likelihood-only", action="store_true")
     a = p.parse_args(argv)
-    if not a.likelihood_only and any(x is None for x in (
+    if a.retain_report and a.likelihood_only:
+        p.error("retention preserves each existing report's mode")
+    if not a.retain_report and not a.likelihood_only and any(x is None for x in (
             a.aligner, a.scratch, a.aligner_sha, a.aligner_version)):
         p.error("fast diagnostics require aligner, scratch, aligner-sha and aligner-version")
     return a
@@ -335,6 +433,18 @@ def main():
     assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
     version, = [v for v in integrated_versions(json.loads(assets["assembler-evidence.json"]))
                 if v["identity"] == a.identity]
+    if a.retain_report:
+        a.out.mkdir()
+        for path in a.retain_report:
+            report = retain_report(version, json.loads(path.read_bytes()),
+                                   aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
+            dest = a.out / report["mode"] / (report["binding"]["sample"] + ".json")
+            dest.parent.mkdir(exist_ok=True)
+            with dest.open("x") as stream:
+                json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
+                stream.write("\n")
+            print(dest, flush=True)
+        return
     selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)
     backfill(version, selected, a.out, aligner=a.aligner, aligner_sha=a.aligner_sha,
              aligner_version=a.aligner_version, scratch=a.scratch,

@@ -296,10 +296,53 @@ noncapture batches against the exact terminal receipt and archive
 identity. It retains the same records in their original order, never
 adopts other measurements from those reports, and never changes a
 candidate identity. Other artifact kinds require separate reconciliation.
+By default a missing cited artifact refuses the refresh. If an already
+adopted candidate's report no longer exists, or a report without retained
+source has lost its singleton prepared manifest,
+`--omit-missing-candidate-sources` prepares a partial proposal: all omitted
+records and missing paths appear in readback.json. The old bundle is
+unchanged; omissions are unresolved evidence, not historical-unrecoverable
+resolutions or numerical observations. Malformed, conflicting and other
+unsupported evidence still refuses the refresh. Keep source batches and
+diagnostic reports outside disposable agent directories.
+
 The ordinary bundle reader validates the result on the signed snapshot.
 The command emits a proposal and before/after digests; a coordinator
 checks that the publication and original bundle have not advanced
 before atomically adopting it.
+
+### Retain candidate diagnostic sources
+
+New candidate diagnostic reports keep the exact small original
+`case.json`, `terminal_evidence.json` and `conseq_all.csv` bytes in the
+report itself. Their existing binding remains unchanged. For refresh,
+replay the case result against the current signed version's evidence
+digest, verify the original canonical read pair and uncovered table
+digest, and apply the same metric validators. This avoids depending on
+an entire disposable execution directory for future diagnostic refresh.
+It is not a full execution archive or a new publication proof; native
+and other stage artifacts are not reconstructed. Missing original reads
+or an unavailable exact signed case still prevents replay.
+
+Copy already validated reports to a new directory without recomputing
+measurements:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_synthetic_diagnostics \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --identity EXACT_CANDIDATE_IDENTITY \
+  --retain-report /path/to/fast/H001.json /path/to/likelihood/H001.json \
+  --aligner-sha EXACT_ALIGNER_SHA256 --aligner-version EXACT_VERSION \
+  --out /path/to/new/retained-reports
+```
+
+The command verifies the existing report against its original singleton
+batch, then verifies the copy produces precisely the same metric records.
+It does not edit the original report or shared bundle. The coordinator may
+use the new report paths after validating the same source and metric values.
+An absent original receipt cannot be manufactured from a same-alias or
+even content-identical table from another execution.
 
 ### Inspect one measured candidate using retained diagnostics
 

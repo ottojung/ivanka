@@ -10,7 +10,7 @@ from benchmarks.test_workplan import good_panel, good_arms
 from benchmarks.test_qualification_dsl import panel, row
 from benchmarks.work_evidence import (
     SCHEMA, latest_tag, load_bundle, manifest, read_campaign,
-    panel_from_snapshot, ram_repeat_spans, integrated_versions, qualification_selection,
+    panel_from_snapshot, ram_repeat_spans, integrated_versions, qualification_selection, profile,
     baseline_from_snapshot, baseline_with_common_rivals, synthetic_reliability_audit,
 )
 
@@ -56,6 +56,34 @@ class WorkEvidence(unittest.TestCase):
         self.assertIsNone(audit["records"][4]["weight_exact"])
         self.assertFalse(audit["all_weights_measured"])
         self.assertFalse(audit["admission_changed"])
+
+    def test_profile_distinguishes_dominance_from_floor(self):
+        p = panel(synthetic=("s", "t"),
+                  rows=(row("s", good_arms(hybrid_alignment=800)),
+                        row("t", good_arms(hybrid_alignment=1500))))
+        report = profile(VERSION, p)
+        y = report["scopes"]["synthetic"]
+        self.assertTrue(y["candidate_obligations_satisfied"])
+        self.assertTrue(y["alignment_empirical_pass"])
+        self.assertEqual(y["alignment_dominance"]["status"], "pass")
+        self.assertTrue(y["alignment_dominance"]["empirical_pass"])
+        self.assertEqual(y["alignment_floor"]["status"], "fail")
+        self.assertFalse(y["alignment_floor"]["empirical_pass"])
+        self.assertEqual(y["alignment_floor"]["violations"],
+                         [{"sample": "s", "actual": "800", "required": "950"}])
+        self.assertFalse(report["synthetic_qualified"])
+        self.assertNotIn("alignment_floor", report["scopes"]["physical"])
+
+    def test_profile_explicit_alignment_status_without_observations(self):
+        p = panel(synthetic=("s",), rows=(row("s", {}),))
+        report = profile(VERSION, p)
+        y = report["scopes"]["synthetic"]
+        for check in ("alignment_dominance", "alignment_floor"):
+            self.assertEqual(y[check]["status"], "pass")
+            self.assertTrue(y[check]["vacuous"])
+            self.assertFalse(y[check]["empirical_pass"])
+            self.assertFalse(y[check]["evidence_complete"])
+        self.assertFalse(report["synthetic_qualified"])
 
     def test_plain_fact_and_resolution_binding(self):
         with tempfile.TemporaryDirectory() as folder:

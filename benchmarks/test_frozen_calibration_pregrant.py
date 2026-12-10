@@ -40,6 +40,7 @@ class PregrantTests(unittest.TestCase):
                     patch.object(c.runner,"parallel_slot_path",return_value=root/"grant.json"), \
                     patch.object(c.subprocess,"run",return_value=Mock(returncode=0)) as run, \
                     patch.object(c,"check_manifest",return_value={}), \
+                    patch.object(c,"retained_watchdog_refusal",return_value=None), \
                     patch.object(c,"wait_pregrant_capacity",return_value="pregrant_capacity_deferred"), \
                     patch.object(c,"issue_grant") as issue:
                 result=c.run_one(a,"case",{})
@@ -64,6 +65,7 @@ class PregrantTests(unittest.TestCase):
                     patch.object(c.runner,"parallel_slot_path",return_value=root/"grant.json"), \
                     patch.object(c.subprocess,"run",return_value=Mock(returncode=0)) as run, \
                     patch.object(c,"check_manifest",return_value={}), \
+                    patch.object(c,"retained_watchdog_refusal",return_value=None), \
                     patch.object(c,"wait_pregrant_capacity",return_value=None) as wait, \
                     patch.object(c,"issue_grant") as issue, \
                     patch.object(c.resource_pool,"_create") as request, \
@@ -95,6 +97,7 @@ class PregrantTests(unittest.TestCase):
                     patch.object(c.runner,"parallel_slot_path",return_value=root/"grant.json"), \
                     patch.object(c.subprocess,"run",return_value=Mock(returncode=0)) as run, \
                     patch.object(c,"check_manifest",return_value={}), \
+                    patch.object(c,"retained_watchdog_refusal",return_value=None), \
                     patch.object(c,"wait_pregrant_capacity",side_effect=drift), \
                     patch.object(c,"issue_grant") as issue:
                 with self.assertRaisesRegex(ValueError,"plan drift"):

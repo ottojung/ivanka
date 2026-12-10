@@ -134,6 +134,92 @@ class CandidateDiagnostics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "source differs"):
                 c.records(version, {**report, "schema": c.SCHEMA}, "source", **kw)
 
+    def test_retained_replay_after_batch_removal_and_source_conflicts(self):
+        import shutil
+
+        for name, alias, cohort in (("physical-canary-R042", "R042", "real"),
+                                    ("adapter_tails-s000", "H001", "synthetic")):
+            with self.subTest(cohort=cohort), TemporaryDirectory() as temp:
+                root = Path(temp)
+                batch = root / "batch"
+                folder = batch / name
+                folder.mkdir(parents=True)
+                reads = (root / "R1.fastq.gz", root / "R2.fastq.gz")
+                for path, content in zip(reads, (b"read1", b"read2"), strict=True):
+                    path.write_bytes(content)
+                pins = {f"reads/R{i}.fastq.gz": c.ctl.sha256(path)
+                        for i, path in enumerate(reads, 1)}
+                fingerprint = c.ctl.input_fingerprint(pins)
+                image, source = "a"*64, "b"*40
+                raw = b"uncovered stage"
+                pin = c.vp.digest(raw)
+                arm = {"status": "success", "sha256": image,
+                       "truth_used_at_assembly_time": False,
+                       "source_hashes": {"image_id": image, **pins},
+                       "uncovered_alignment": {"uncovered": {"output_sha256": pin}}}
+                row = {"case_id": name, "case_hashes": pins, "input_sha256": fingerprint,
+                       "result": arm, "candidate_image": image, "candidate_source_commit": source,
+                       "guard": {"status": "completed"}}
+                case_bytes = (json.dumps(row) + "\n").encode()
+                seal = {"sealed": True, "candidate": arm, "guard": row["guard"],
+                        "source_hashes": arm["source_hashes"],
+                        "metrics": {"outputs": {"conseq_all.csv": {"sha256": pin}}}}
+                if cohort == "synthetic":
+                    seal["case_sha256"] = c.vp.digest(case_bytes)
+                seal_bytes = (json.dumps(seal) + "\n").encode()
+                (folder / "case.json").write_bytes(case_bytes)
+                (folder / "terminal_evidence.json").write_bytes(seal_bytes)
+                (folder / "conseq_all.csv").write_bytes(raw)
+                case = {"cohort": cohort, "canonical_alias": alias, "outcome": "success",
+                        "input_sha256": fingerprint, "evidence_sha256": c.vp.digest(c.vp.encode(arm))}
+                version = {"kind": "image", "tool": "ivanka", "identity": image,
+                           "container_image_id": image, "source_commit": source, "cases": [case]}
+                args = (alias, fingerprint, pins, reads, cohort)
+                binding, _, _, _ = c.bind_outputs(
+                    batch, version, row, alias, fingerprint, arm, reads, pins, cohort=cohort)
+                _, report = self.fixture()
+                seq = "CCGTAATGCCTTTCCCTAACAATGGCGTCGTAGAGAAAGCTAGCTAC"
+                pairs = [((seq, q * len(seq)), (rc(seq), q * len(seq))) for q in "IJK"]
+                base = c.base_proof(binding, len(pairs), len(pairs))
+                report.update(schema=c.report_schema(binding), binding=binding, base=base,
+                              continuity=continuity_support.make_proof(
+                                  base, "uncovered", read_metrics_continuity.evaluate([seq], pairs)),
+                              kmer=kmer_support.make_proof(
+                                  base, "uncovered", read_metrics_kmer_support.evaluate([seq], pairs)))
+                kwargs = {"aligner_sha": "c"*64, "aligner_version": "test"}
+                with patch.object(c, "canonical_source", return_value=args), \
+                     patch.object(c, "bind", return_value=(binding, reads, raw, arm)):
+                    original = c.records(version, report, "source", **kwargs)
+                    retained = c.retain_report(version, report, **kwargs)
+                    self.assertNotIn("retained_source", report)
+                shutil.rmtree(batch)
+                with patch.object(c, "canonical_source", return_value=args), \
+                     patch.object(c, "bind", side_effect=AssertionError("missing original batch")):
+                    self.assertEqual(c.records(version, retained, "source", **kwargs), original)
+                    self.assertEqual(revalidate_records({}, original, reader=lambda _, report=retained: report,
+                                                       version=version, **kwargs),
+                                     {"continuity": 1, "kmer_precision": 1, "kmer_recall": 1})
+                    changed = {**version, "cases": [{**case, "evidence_sha256": "f"*64}]}
+                    with self.assertRaisesRegex(ValueError, "signed observation"):
+                        c.records(changed, retained, "source", **kwargs)
+                    bad = copy.deepcopy(retained)
+                    bad["retained_source"]["uncovered"] = "different sequence"
+                    with self.assertRaisesRegex(ValueError, "uncovered stage differs"):
+                        c.records(version, bad, "source", **kwargs)
+                    bad = copy.deepcopy(retained)
+                    bad["binding"]["case_sha256"] = "f"*64
+                    with self.assertRaisesRegex(ValueError, "source differs"):
+                        c.records(version, bad, "source", **kwargs)
+                    bad = copy.deepcopy(retained)
+                    tampered = json.loads(bad["retained_source"]["seal"])
+                    tampered["sealed"] = False
+                    bad["retained_source"]["seal"] = json.dumps(tampered)
+                    with self.assertRaisesRegex(ValueError, "terminal seal differs"):
+                        c.records(version, bad, "source", **kwargs)
+                    reads[0].write_bytes(b"changed")
+                    with self.assertRaisesRegex(ValueError, "read pair differs"):
+                        c.records(version, retained, "source", **kwargs)
+
     def test_likelihood_budget_refusal_does_not_evaluate_discarded_prefix(self):
         from benchmarks import read_metrics_exact_factorized as scalar
         binding, _ = self.fixture()
@@ -152,6 +238,7 @@ class CandidateDiagnostics(unittest.TestCase):
                           return_value={"x": ("x", seq)}), \
              patch.object(c.exact_likelihood, "CELL_BUDGET", cap), \
              patch.object(c.exact_likelihood, "verify_implementation"), \
+             patch.object(c, "capture_retained", return_value={}), \
              patch.object(scalar, "oriented_log_sum", side_effect=AssertionError("placement evaluated")):
             report = c.calculate("/arm", {}, aligner=None, aligner_sha="",
                                  aligner_version="", scratch=None, likelihood_only=True)

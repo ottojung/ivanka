@@ -72,15 +72,13 @@
       "blockers": ["no build-attested native tool donor image id", "no final image digest attested"]
     },
     "fermi-lite": {
-      "adapter_commands_sha256": "1f7fec9c09860bd77a93014b5b465e6805ff1c9a51ce6711b12f0287bce96843",
-      "adapter_dispatch_sha256": "58367354e378e3c31e626f6cd1e3f26bf6ed88209b5e8ea7bd3c1434cfdb667a",
-      "extra_build_args": {
-        "TOOL_LICENSE_SHA256": "e8051edd873472ad73df648dc7bf74d917d90057ae46bf6f3b021c4fff8069e8"
-      },
+      "adapter_commands_sha256": "5fffcea93b50027488a6a88b7b78ab5e83d78b67b645b910ce128d29764d03a9",
+      "adapter_dispatch_sha256": "a519c5e6f1a5711b4253daf838cf1ec91ecad6261f60fdfef6102e0d73f89ddd",
+      "extra_build_args": {"CONTAINERFILE_SHA256": "5200989da6de92ad21d42f06c6f96a831aa8dbaed2389c141979a13b5b47ba09", "DEPENDENCY_DONORS_SHA256": "63baed96262829b97e0dce72415b73973d1a925a9222254f6293c29fe5a708e6"},
       "extra_placeholders": [],
       "attested_binary_sha256": null,
       "attestation_provenance": null,
-      "blockers": ["no independently attested native binary hash", "no pinned common MiCall base image built yet"]
+      "blockers": ["no build-attested native tool donor image id", "no final image digest attested"]
     },
     "penguin": {
       "adapter_commands_sha256": "09dc0b9b282c03067e399d691bdcdec5292095f6dd8939f42c71ee0284f3f978",

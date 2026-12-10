@@ -30,6 +30,11 @@ EXPECTED = {
         "commit": "39cfa22fad92157680382d1ea124b70b2e8515b3",
         "parent": "02aff63992d68ba4a9c98e6917ad27bb402a58f1",
     },
+    "fermi-lite": {
+        "branch": "bench/frozen-8458f9e5-fermi-lite-20261123",
+        "commit": "7947c2a201cf942ca11e76faf0f3a23a900c0d5c",
+        "parent": CLINICAL_MASTER,
+    },
 }
 
 

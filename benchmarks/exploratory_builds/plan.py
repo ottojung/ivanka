@@ -23,7 +23,7 @@ RECIPE = "Dockerfile.assembler-bench"
 # Frozen comparison lineages are a different tool-donor lineage: their
 # immutable recipe is Containerfile.assembler-bench on clinical MiCall master
 # 8458f9e5, not the eeca0381 Dockerfile.assembler-bench branch.
-FROZEN_TOOLS = frozenset(("unicycler", "tadpole", "soapdenovo2"))
+FROZEN_TOOLS = frozenset(("unicycler", "tadpole", "soapdenovo2", "fermi-lite"))
 RECIPES = {tool: "Containerfile.assembler-bench" for tool in FROZEN_TOOLS}
 BASELINES = {tool: "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
              for tool in FROZEN_TOOLS}
@@ -46,7 +46,7 @@ ADAPTER_BRANCHES = {
     "unicycler": "bench/minimal-8458f9e5-unicycler-20261123",
     "tadpole": "bench/minimal-8458f9e5-tadpole-headers-20261124",
     "soapdenovo2": "bench/minimal-8458f9e5-soapdenovo2-readlen-20261124",
-    "fermi-lite": "bench/assembler-fermi-lite",
+    "fermi-lite": "bench/frozen-8458f9e5-fermi-lite-20261123",
     "penguin": "bench/assembler-penguin",
     "savage-denovo": "bench/assembler-savage",
 }

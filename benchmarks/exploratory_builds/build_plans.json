@@ -1,14 +1,14 @@
 {
   "builds": [
     {
-      "adapter_branch": "bench/assembler-fermi-lite",
-      "adapter_commit": "b8e6959b4943be32ee3b7698530d84690018ac1e",
+      "adapter_branch": "bench/frozen-8458f9e5-fermi-lite-20261123",
+      "adapter_commit": "7947c2a201cf942ca11e76faf0f3a23a900c0d5c",
       "attestation_provenance": null,
       "attested_binary_sha256": null,
       "base_image_digest": null,
       "blockers": [
-        "no independently attested native binary hash",
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no final image digest attested"
       ],
       "build_ready": false,
       "command_template": [
@@ -28,48 +28,47 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-fermi-lite:b8e6959b4943",
+        "localhost/ivanka-exploratory-fermi-lite:7947c2a201cf",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=b8e6959b4943be32ee3b7698530d84690018ac1e",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=7947c2a201cf942ca11e76faf0f3a23a900c0d5c",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/lh3/fermi-lite",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "TOOL_SOURCE_COMMIT=85f159e5a2e15a4c4fb41cdfce91ba0c9b68d2e1",
+        "BENCHMARK_ASSEMBLER_SHA256=5fffcea93b50027488a6a88b7b78ab5e83d78b67b645b910ce128d29764d03a9",
         "--build-arg",
-        "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
+        "BENCHMARK_TEST_SHA256=a519c5e6f1a5711b4253daf838cf1ec91ecad6261f60fdfef6102e0d73f89ddd",
         "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=1f7fec9c09860bd77a93014b5b465e6805ff1c9a51ce6711b12f0287bce96843",
+        "CONTAINERFILE_SHA256=5200989da6de92ad21d42f06c6f96a831aa8dbaed2389c141979a13b5b47ba09",
         "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=58367354e378e3c31e626f6cd1e3f26bf6ed88209b5e8ea7bd3c1434cfdb667a",
-        "--build-arg",
-        "TOOL_LICENSE_SHA256=e8051edd873472ad73df648dc7bf74d917d90057ae46bf6f3b021c4fff8069e8",
+        "DEPENDENCY_DONORS_SHA256=63baed96262829b97e0dce72415b73973d1a925a9222254f6293c29fe5a708e6",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
       "extra_placeholders": [],
       "id": "fermi-lite",
-      "image_tag": "localhost/ivanka-exploratory-fermi-lite:b8e6959b4943",
+      "image_tag": "localhost/ivanka-exploratory-fermi-lite:7947c2a201cf",
       "name": "Fermi-lite",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
+      "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "1f7fec9c09860bd77a93014b5b465e6805ff1c9a51ce6711b12f0287bce96843",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "58367354e378e3c31e626f6cd1e3f26bf6ed88209b5e8ea7bd3c1434cfdb667a",
-        "TOOL_LICENSE_SHA256": "e8051edd873472ad73df648dc7bf74d917d90057ae46bf6f3b021c4fff8069e8"
+        "BENCHMARK_ASSEMBLER_SHA256": "5fffcea93b50027488a6a88b7b78ab5e83d78b67b645b910ce128d29764d03a9",
+        "BENCHMARK_TEST_SHA256": "a519c5e6f1a5711b4253daf838cf1ec91ecad6261f60fdfef6102e0d73f89ddd",
+        "CONTAINERFILE_SHA256": "5200989da6de92ad21d42f06c6f96a831aa8dbaed2389c141979a13b5b47ba09",
+        "DEPENDENCY_DONORS_SHA256": "63baed96262829b97e0dce72415b73973d1a925a9222254f6293c29fe5a708e6"
       },
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -763,5 +762,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "019c5e4dd91915fb832db86cc4d7734ce8878b5e02ea770b45f73b79b2a438a5"
+  "source_registry_sha256": "ed8eef28502d7e6e7668a4128d92f322f27ad822bb7062e3059262166d538747"
 }

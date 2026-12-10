@@ -1,0 +1,28 @@
+{
+  "schema": "ivanka.exploratory.frozen-fermi-lite-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/frozen-8458f9e5-fermi-lite-20261123",
+  "adapter_commit": "7947c2a201cf942ca11e76faf0f3a23a900c0d5c",
+  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/lh3/fermi-lite",
+  "tool_source_commit": "85f159e5a2e15a4c4fb41cdfce91ba0c9b68d2e1",
+  "native_binary_sha256": "3d3dfb9f3fb4471e1067a669482f113d8187acb68908f0657a88ff33343ee466",
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "5200989da6de92ad21d42f06c6f96a831aa8dbaed2389c141979a13b5b47ba09",
+    "DEPENDENCY-DONORS.md": "63baed96262829b97e0dce72415b73973d1a925a9222254f6293c29fe5a708e6",
+    "benchmark_assembler.py": "5fffcea93b50027488a6a88b7b78ab5e83d78b67b645b910ce128d29764d03a9",
+    "test_benchmark_assembler.py": "a519c5e6f1a5711b4253daf838cf1ec91ecad6261f60fdfef6102e0d73f89ddd"
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-fermi-lite",
+    "commit": "b8e6959b4943be32ee3b7698530d84690018ac1e",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

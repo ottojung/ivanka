@@ -71,7 +71,7 @@ def base_job(row, run, tool, case, pair, core, extended, panel):
         receipt = PX/"receipts"/(tool+"-physical-PX-"+alias+".json")
         pinned(receipt,source["receipt_file_sha256"])
         folder = PX/"outputs"/(tool+"-PX-"+alias)
-        pins = {"receipt_sha256":source["receipt_file_sha256"]}
+        pins = {"receipt_sha256":source["receipt_file_sha256"], "indexed_source":source}
     require(reg["rescore"]["covered"]["score"]==covered_score
             and reg["rescore"]["covered"]["output_sha256"]==covered
             and reg["rescore"]["uncovered"]["score"]==row["score"][tool],

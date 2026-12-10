@@ -273,7 +273,7 @@ def partition_missing_candidate_sources(records):
                 report = json.loads(path.read_bytes())
                 # Replayable reports do not require the original batch.
                 # Leave malformed retained sources to strict validation.
-                if "retained_source" not in report:
+                if "retained_source" not in report and "historical_source" not in report:
                     path = Path(report["binding"]["batch"]) / "prepared_manifest.json"
             checked[reference] = (
                 None if path.exists() or path.is_symlink() else str(path))

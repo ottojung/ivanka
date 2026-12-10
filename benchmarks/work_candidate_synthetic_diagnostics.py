@@ -200,6 +200,57 @@ def bind_retained(version, binding, retained):
                           seal_bytes=seal_bytes, raw=raw)
 
 
+def bind_historical(version, report):
+    """Recover a formerly adopted report, not a new execution observation.
+
+    The original ordinary bundle is evidence of earlier validation. The exact
+    current signed case must still match, and the original read and output
+    bytes must be available. No missing case or seal is reconstructed.
+    """
+    historical = report["historical_source"]
+    require("retained_source" not in report
+            and set(historical) == {"prior_bundle", "prior_bundle_sha256",
+                                    "prior_report", "prior_report_sha256", "uncovered"},
+            "unexpected historical diagnostic source")
+    original_bytes = Path(historical["prior_report"]).read_bytes()
+    bundle_bytes = Path(historical["prior_bundle"]).read_bytes()
+    require(vp.digest(original_bytes) == historical["prior_report_sha256"]
+            and vp.digest(bundle_bytes) == historical["prior_bundle_sha256"],
+            "historical report or bundle changed")
+    original = json.loads(original_bytes)
+    require(original == {k: v for k, v in report.items() if k != "historical_source"}
+            and "retained_source" not in original and "historical_source" not in original,
+            "historical report differs from previously adopted report")
+    bundle = json.loads(bundle_bytes)
+    binding = report["binding"]
+    image, source = version["identity"], version["source_commit"]
+    require(version["kind"] == "image" and version["container_image_id"] == image
+            and version["tool"] == "ivanka" and bundle["schema"] == BUNDLE_SCHEMA
+            and bundle["identity"] == binding["identity"] == image
+            and bundle["source"] == binding["source_commit"] == source,
+            "historical candidate identity differs")
+    alias, fingerprint, hashes, reads, cohort = canonical_source(binding["case_id"])
+    case = published_case(version, alias, cohort=cohort)
+    pins = {k: hashes[k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
+    require(alias == binding["sample"]
+            and fingerprint == binding["input_sha256"] == case["input_sha256"]
+            and binding["evidence_sha256"] == case["evidence_sha256"]
+            and binding["reads"] == pins,
+            "historical signed observation differs")
+    require(all(not path.is_symlink() and path.is_file()
+                and ctl.sha256(path) == pins[key]
+                for path, key in zip(reads, pins, strict=True)),
+            "historical canonical read pair differs")
+    raw = historical["uncovered"].encode("utf-8")
+    require(vp.digest(raw) == binding["uncovered_sha256"],
+            "historical uncovered stage differs")
+    prior = [r for r in bundle["records"] if r["evidence"] == historical["prior_report"]]
+    require(prior and all(r["kind"] == "metric" and r["tool"] == "ivanka"
+                          and r["sample"] == alias for r in prior),
+            "historical report not previously adopted")
+    return binding, raw, case, prior
+
+
 def report_schema(binding):
     return PHYSICAL_SCHEMA if binding["sample"].startswith("R") else SCHEMA
 
@@ -260,7 +311,10 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
     require(report["schema"] in (SCHEMA, PHYSICAL_SCHEMA)
             and report["qualification_claim"] is False,
             "unexpected candidate diagnostic report")
-    if "retained_source" in report:
+    historical = "historical_source" in report
+    if historical:
+        binding, raw, signed_case, prior = bind_historical(version, report)
+    elif "retained_source" in report:
         binding, _, raw, arm = bind_retained(version, report["binding"], report["retained_source"])
     else:
         binding, _, raw, arm = bind(report["binding"]["batch"], version)
@@ -319,10 +373,24 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
                 fasta(seqs) + json.dumps(binding["reads"], sort_keys=True).encode()),
                 "clipping calculation binding differs")
             metrics["soft_clip_count"] = value
-        user = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
-        require(report["instructions"] == user, "retired instructions differ from sealed accounting")
-        if type(user) is int and user > 0:
-            metrics["retired_instructions"] = user
+        if historical:
+            # A public numeric projection corroborates the prior count but
+            # cannot reconstruct the original PMU comparability receipt.
+            require(report["instructions"] == signed_case["diagnostics"].get("kernel_instructions_user"),
+                    "historical instruction count differs from signed projection")
+        else:
+            user = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
+            require(report["instructions"] == user, "retired instructions differ from sealed accounting")
+            if type(user) is int and user > 0:
+                metrics["retired_instructions"] = user
+    if historical:
+        expected = [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
+                     "metric": name, "value": str(value),
+                     "evidence": report["historical_source"]["prior_report"]}
+                    for name, value in sorted(metrics.items())]
+        require(expected == sorted((r for r in prior if r["metric"] != "retired_instructions"),
+                                   key=lambda r: r["metric"]),
+                "historical diagnostic differs from previously adopted value")
     return [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
              "metric": name, "value": str(value), "evidence": reference}
             for name, value in sorted(metrics.items())]
@@ -332,7 +400,7 @@ def retain_report(version, report, *, aligner_sha, aligner_version):
     """Copy a previously validated report with its exact replay inputs; no recalculation."""
     kwargs = {"aligner_sha": aligner_sha, "aligner_version": aligner_version}
     old = records(version, report, "retention", **kwargs)
-    if "retained_source" in report:
+    if "retained_source" in report or "historical_source" in report:
         return report
     binding, _, raw, _ = bind(report["binding"]["batch"], version)
     require(binding == report["binding"], "candidate diagnostic source differs")

@@ -58,6 +58,17 @@ agent-to-agent messages, board handoffs, machine queries, logs and other
 automated consumers, use the structured work-graph output or concise
 text instead; do not generate SVGs. The visualization is presentation,
 not a source of scheduling authority or a new work obligation.
+For a saved live-query JSON, use the presentation-only DOT exporter and
+Graphviz where available:
+
+```sh
+PYTHONPATH=benchmarks python -m benchmarks.work_graph_dot work.json \
+  --selected EvidenceCollection --selected EvidenceAdapter | dot -Tsvg > work.svg
+```
+
+The exporter uses the actual node statuses and both prerequisite types
+in the saved query. It never queries or changes the live graph; a saved
+report is not automatically current.
 
 ## Non-negotiable: MiCall is frozen
 

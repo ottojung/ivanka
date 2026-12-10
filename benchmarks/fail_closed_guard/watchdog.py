@@ -836,17 +836,29 @@ def pending_copy_exit(root, worker, bound, env, graphroot, beat, snapshot, table
     This neither verifies a build nor releases a lease or grants readiness.
     The ordinary heartbeat/deadline checks still apply on every next tick.
     """
+    def nonrunning(sample):
+        if bound["pid"] not in sample and group_absence_proven(bound, sample):
+            return {"absent": True, "quiescent_zombies": 0}
+        if any(record.get("structural_unavailable") for record in sample.values()):
+            return None
+        proof = group_quiesced(bound, sample)
+        if proof:
+            return {"absent": False, "quiescent_zombies": proof["quiescent_zombies"]}
+        return None
+
     if (bound.get("state") != "bound_group" or bound.get("mode") != "copy_overlay"
             or bound.get("graphroot") != str(graphroot) or bound.get("baseline_ids") != []
-            or bound["pid"] in table or not group_absence_proven(bound, table)):
+            or not nonrunning(table)):
         return False
     try:
         if orphans.capture_baseline(env, graphroot) != {}:
             return False
         fresh = snapshot()
-        return (bound["pid"] not in fresh and group_absence_proven(bound, fresh)
-                and observe_controller(beat, fresh)["pid"] == beat["pid"]
-                and bound_from_lease(root, worker, env) == bound)
+        proof = nonrunning(fresh)
+        if (proof and observe_controller(beat, fresh)["pid"] == beat["pid"]
+                and bound_from_lease(root, worker, env) == bound):
+            return proof
+        return False
     except (GuardExceeded, OSError, ValueError):
         return False
 
@@ -1017,11 +1029,13 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
             except GuardExceeded as exc:
                 if (namespace_ok and controller_live
                         and exc.reason in ("identity_lost", "measurement_unavailable")
-                        and pending_copy_exit(root, worker, bound, pinned, graphroot,
-                                              beat, take, table)):
+                        and (exit_proof := pending_copy_exit(root, worker, bound, pinned, graphroot,
+                                                            beat, take, table))):
                     event = _evidence(root, worker, reason="copy_group_exit_pending_receipt",
                                       result="observing", bound=bound,
-                                      observations={**observations, "fresh_exact_group_absence": True,
+                                      observations={**observations,
+                                                    "fresh_exact_group_absence": exit_proof["absent"],
+                                                    "fresh_quiescent_zombies": exit_proof["quiescent_zombies"],
                                                     "fresh_empty_store_baseline": True},
                                       action=action, rss_limit=rss_limit)
                     append_evidence(root, event)

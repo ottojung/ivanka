@@ -11,7 +11,7 @@ fn union_shadow_switches_only_at_the_canonical_repeat_boundary() {
         let unique = kmers.iter().collect::<HashSet<_>>().len();
         assert_eq!(kmers.len() - unique, length - 30);
         assert_eq!((kmers.len() - unique) * 100 >= kmers.len() * 5, repeated);
-        let (valid, shared, short_shadow) = overlap(&seq, &retained);
+        let (valid, shared, short_shadow, _) = overlap(&seq, &retained);
         assert!(!short_shadow);
         assert_eq!(shared * 20 >= valid * 19, repeated);
     }
@@ -25,18 +25,18 @@ fn short_fragment_shadow_requires_one_contig_unless_substantially_repeated() {
     let retained = vec![long, b.clone()];
     let joined = [a.as_slice(), b.as_slice()].concat();
     let repeated = [a.as_slice(), b.as_slice(), a.as_slice()].concat();
-    let (valid, shared, short) = overlap(&joined, &retained);
+    let (valid, shared, short, _) = overlap(&joined, &retained);
     assert!(shared * 20 < valid * 17);
     assert!(!short);
-    let (valid, shared, short) = overlap(&repeated, &retained);
+    let (valid, shared, short, _) = overlap(&repeated, &retained);
     assert!(shared * 20 >= valid * 19);
     assert!(short);
-    let (valid, shared, short) = overlap(&a, &retained);
+    let (valid, shared, short, _) = overlap(&a, &retained);
     assert_eq!(valid, shared);
     assert!(short);
 }
 
 #[test]
 fn no_valid_windows_do_not_imply_shared_windows() {
-    assert_eq!(overlap(b"NNNN", &[]), (0, 0, false));
+    assert_eq!(overlap(b"NNNN", &[]), (0, 0, false, false));
 }

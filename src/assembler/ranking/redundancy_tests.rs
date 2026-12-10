@@ -18,11 +18,11 @@ fn repeated_union_shadow_is_redundant_but_unique_join_is_not() {
     let joined = [a.as_slice(), b.as_slice()].concat();
     let repeated = [a.as_slice(), b.as_slice(), a.as_slice()].concat();
     let retained = vec![a, b];
-    let (valid, shared, _) = overlap(&joined, &retained);
+    let (valid, shared, _, _) = overlap(&joined, &retained);
     assert!(shared * 20 < valid * 19);
-    let (valid, shared, _) = overlap(&repeated, &retained);
+    let (valid, shared, _, _) = overlap(&repeated, &retained);
     assert!(shared * 20 >= valid * 19);
-    let (valid, shared, _) = overlap(&super::super::super::reads::rc(&repeated), &retained);
+    let (valid, shared, _, _) = overlap(&super::super::super::reads::rc(&repeated), &retained);
     assert!(shared * 20 >= valid * 19);
 }
 
@@ -32,6 +32,6 @@ fn repeated_path_with_novel_sequence_is_not_union_shadow() {
     let b = dna(493, 1600);
     let novel = dna(1631, 1600);
     let repeated = [a.as_slice(), b.as_slice(), a.as_slice(), novel.as_slice()].concat();
-    let (valid, shared, _) = overlap(&repeated, &[a, b]);
+    let (valid, shared, _, _) = overlap(&repeated, &[a, b]);
     assert!(shared * 20 < valid * 19);
 }

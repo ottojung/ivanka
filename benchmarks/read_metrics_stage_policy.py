@@ -2326,3 +2326,80 @@ def native_support_count_values(
                 "native support-count denominator differs from the reference sample"
             )
     return out
+
+
+# Additive abundance fit-complexity diagnostics: descriptive properties of
+# the in-sample fitted point, not a penalty or a ranking key. They are read
+# from one abundance evaluator report and never from a signed proof, because
+# the proof family does not bind them, so they carry no publication
+# provenance. Missing stays distinct from zero and no threshold changes.
+ABUNDANCE_COMPLEXITY_DIAGNOSTIC_SCHEMA = "read-metrics-abundance-complexity-v1"
+ABUNDANCE_COMPLEXITY_KEYS = (
+    "abundance_fitted_support_size",
+    "abundance_fitted_effective_components",
+)
+
+
+def describe_abundance_complexity_policy():
+    """Human-readable fit-complexity diagnostic policy; never a gate.
+
+    Documents the two descriptive values read from one abundance evaluator
+    report: how many fitted components exceed the evaluator's positive-weight
+    cutoff, and the effective number of contributing components. Neither is
+    a penalty, a ranking key, a gate or a composite input, and neither
+    resolves the Founder decision about demoting or penalising the fitted
+    likelihood.
+    """
+    from benchmarks import read_metrics_abundance_complexity as complexity
+    return {
+        **complexity.describe(),
+        "stages": list(PRODUCTION_STAGES),
+        "stage_mapping": (
+            "abundance_complexity_values maps {stage: evaluator-report-or-"
+            "None} to {stage_<key>: value-or-None}; None is missing, never "
+            "zero, and every present report must share one pair denominator"
+        ),
+        "publication": (
+            "diagnostic only; never merged into the signed publication "
+            "catalogue, never ranked, never a qualification input"
+        ),
+    }
+
+
+def abundance_complexity_values(stages):
+    """Map abundance evaluator fit-complexity onto stage display keys.
+
+    ``stages`` maps a production stage name to one abundance evaluator
+    report or None when that stage's artifact is absent. Returns
+    ``{stage_<key>: value-or-None}`` for ``ABUNDANCE_COMPLEXITY_KEYS``.
+    These values are descriptive readback, not a signed publication proof:
+    the abundance proof family does not bind them. None means no sampled
+    pairs, an uncertified fit or an absent artifact, and stays distinct from
+    a measured zero (an assembly with no component). All present
+    reports must share one pair denominator because every stage scores the
+    identical original-pair sample.
+    """
+    from benchmarks import read_metrics_abundance_complexity as complexity
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, report in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if report is None:
+            for key in ABUNDANCE_COMPLEXITY_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        measured = complexity.validate_report(report)
+        denominators.add(report["pairs"])
+        for key in ABUNDANCE_COMPLEXITY_KEYS:
+            values[f"{name}_{key}"] = measured[key]
+    if len(denominators) > 1:
+        raise ValueError(
+            "abundance complexity stage denominators differ; use one shared pair sample"
+        )
+    return values

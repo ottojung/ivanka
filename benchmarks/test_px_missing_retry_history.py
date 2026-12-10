@@ -45,3 +45,38 @@ class MissingHistoryTests(unittest.TestCase):
                 self.assertEqual(restored["blocked_arms"],0)
                 self.assertEqual(restored["accepted_arms"],1)
                 self.assertNotEqual(s._plan_digest(plan),s._plan_digest(restored))
+
+    def test_interrupted_index_write_blocks_only_its_arm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry = root / "registry.json"
+            registry.write_text("{}")
+            tool = {"id": "minia", "source_commit": "a"*40,
+                    "adapter_commit": "b"*40, "image_sha256": "c"*64}
+            pins = {"R1": "d"*64, "R2": "e"*64}
+            arm = {"tool_id": "minia", "cohort": "physical", "alias": "PX-R001",
+                   "input_sha256": pins, **{k: v for k, v in tool.items() if k != "id"}}
+            s.record_outcome(root, arm, None, "failure", failure_reason="measurement_unavailable")
+            path = s.receipt_path(root, arm)
+            original = path.read_bytes()
+            index = s._load_index(root)
+            source = SimpleNamespace(
+                validate=lambda **_: {("physical", alias): pins for alias in ("PX-R001", "PX-R002")},
+                cases=lambda cohort: [SimpleNamespace(alias=a) for a in ("PX-R001", "PX-R002")]
+                if cohort == "physical" else [])
+            for entries in ({}, {s.receipt_id(arm): "f"*64}):
+                with self.subTest(entries=entries):
+                    s._write_index(root, entries)
+                    with self.assertRaises(s.ReceiptIndexMismatch):
+                        s.verify_receipt(root, arm)
+                    with patch.object(s, "_tool_rows", return_value=(
+                            {"policy": {"frozen_seven_manifest_sha256": "a"*64}}, [tool])), \
+                         patch.object(s, "remap_candidates", return_value=([], None)):
+                        plan = s.build_plan(registry, source, root)
+                        self.assertEqual(plan["blocked"], [{"arm": arm, "reason": "receipt_index_mismatch"}])
+                        self.assertEqual(plan["accepted_arms"], 0)
+                        self.assertEqual([a["alias"] for a in s.resume(plan, root)], ["PX-R002"])
+                        self.assertEqual(path.read_bytes(), original)
+                        self.assertEqual(s._load_index(root), entries)
+            s._write_index(root, index)
+            self.assertEqual(s.verify_receipt(root, arm)["failure_reason"], "measurement_unavailable")

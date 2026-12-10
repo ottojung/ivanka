@@ -470,6 +470,10 @@ def _verify_receipt_data(data, arm):
     return data
 
 
+class ReceiptIndexMismatch(ValueError):
+    """A canonical receipt exists but its index entry is absent or differs."""
+
+
 class MissingRetryHistory(ValueError):
     """An indexed, identity-validated retry lacks a preserved prior receipt."""
 
@@ -492,7 +496,7 @@ def _verify_receipt(root, arm):
     recorded = _load_index(root).get(receipt_id(arm))
     blob = path.read_bytes()
     if not isinstance(recorded, str) or sha256_file(path) != recorded:
-        raise ValueError("PX case receipt is unindexed or changed")
+        raise ReceiptIndexMismatch("PX case receipt is unindexed or changed")
     data = _verify_receipt_data(json.loads(blob), arm)
     attempt = data.get("attempt", 1)
     for prior_attempt in range(1, min(attempt, AUTHORIZED_EXTRA_ATTEMPT)):
@@ -1107,6 +1111,12 @@ def build_plan(registry, source, root, *, provenance_root=None):
                 arms.append(arm)
                 try:
                     receipt = verify_receipt(root, arm)
+                except ReceiptIndexMismatch:
+                    # An interrupted receipt/index write requires reconciliation,
+                    # not another execution of the same arm or a cohort-wide stop.
+                    blocked.append({"arm": _arm_identity(arm),
+                                    "reason": "receipt_index_mismatch"})
+                    continue
                 except MissingRetryHistory as exc:
                     # Never accept or rerun an unproven retry. Keep its full
                     # identity in the plan so unrelated arms remain runnable.

@@ -360,3 +360,24 @@ signed current snapshot. This is not a RAM qualification pass; no alternate
 container's peak is substituted. If a missing arm later gains a comparable
 measurement, reconcile the old noncapture batch against the new snapshot
 rather than silently keeping it.
+
+### Sealed native versus final stage diagnostics
+
+For one exact integrated image, compare its retained native FASTA with its
+sealed uncovered consensus on the same deterministic original-pair sample:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_stage_diagnostics \
+  --snapshot-repository /path/to/local/signed-data --snapshot SIGNED_COMMIT \
+  --identity IMAGE --batch /path/to/ordinary/singleton/result \
+  --out /path/to/new/private/inspection
+```
+
+The existing candidate binder rechecks the signed arm, original reads and
+terminal seal. The native FASTA reader also requires a retained pinned FASTA
+and consistent sibling sequences; no historical CSV proxy or unpinned copy
+can substitute. Each report retains separate k-mer, continuity and fixed
+exact likelihood diagnostics, the common sampling counts and source digests.
+Identical sequence multisets share a calculation. Budget-exceeded likelihood
+remains missing. These are inspection-only native/final comparisons, not
+publication proofs, new qualification metrics or candidate work records.

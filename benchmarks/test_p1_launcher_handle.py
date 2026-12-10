@@ -10,6 +10,45 @@ from fail_closed_guard.errors import GuardExceeded
 
 
 class LauncherHandleTests(unittest.TestCase):
+    def test_planned_commands_check_existing_mount_contract(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(out=Path("/work/run"), data=Path("/work/cohort"),
+                               timer=Path("/work/timer.py"), image="b"*64,
+                               lease_root=Path("/work/leases"))
+        case = "physical-canary-R152"
+        runner.verify_planned_commands(args, [case], {case: {}}, None)
+        runner.verify_planned_commands(args, ["synthetic-s000"], {}, None)
+        runner.verify_planned_commands(args, ["replacement-s000"], {},
+                                       {"candidate_root": "/work/replacement"})
+        args.out = Path("/work/physical-panel-armed")
+        with self.assertRaisesRegex(ValueError, "reference or truth reached"):
+            runner.verify_planned_commands(args, [case], {case: {}}, None)
+        args.out = Path("relative-output")
+        with self.assertRaisesRegex(ValueError, "bind sources must be absolute"):
+            runner.verify_planned_commands(args, [case], {case: {}}, None)
+        args.out = Path("/work/run")
+        with self.assertRaisesRegex(ValueError, "reference or truth reached"):
+            runner.verify_planned_commands(args, ["replacement-s000"], {},
+                                           {"candidate_root": "/work/hidden-truth"})
+
+    def test_prepare_refuses_bad_planned_mount_before_manifest(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            case = "physical-canary-R152"
+            args = SimpleNamespace(out=root / "physical-panel-armed", data=root / "data",
+                                   timer=root / "timer.py", image="b"*64,
+                                   cases=case, lease_root=root / "leases")
+            with (patch.object(runner, "request_case_manifest", return_value=({}, "pin")),
+                  patch.object(runner, "load_image_manifest", return_value=({}, "pin")),
+                  patch.object(runner, "explicit_cases", return_value=(case,)),
+                  patch.object(runner, "physical_case_specs", return_value={case: {}}),
+                  patch.object(runner, "atomic_json") as write):
+                with self.assertRaisesRegex(ValueError, "reference or truth reached"):
+                    runner.prepare(args)
+                write.assert_not_called()
+            self.assertFalse(args.out.exists())
+
     def test_case_spawn_forwards_exact_handle(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

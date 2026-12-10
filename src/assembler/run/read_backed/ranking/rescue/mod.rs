@@ -4,12 +4,18 @@ use super::{
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
 mod collinear;
+mod pair;
 mod residual_graph;
 mod search;
 mod split_rescue;
 mod support;
 
-pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, reads: &Reads) {
+pub(in super::super) fn recover(
+    output: &mut Vec<Entry>,
+    pool: Vec<Vec<u8>>,
+    reads: &Reads,
+    max: usize,
+) {
     if output.len() != 1 || pool.len() < 2 || output[0].1.len() < 500 {
         return;
     }
@@ -22,8 +28,6 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
         .enumerate()
         .map(|(i, s)| i == 0 || stats.coverage[i] * 100 >= (s.len() - K + 1) * 95)
         .collect();
-    drop(stats);
-    drop(hits);
     let pairs = masks(&seqs, reads, &eligible, None);
     let Some((a, b)) = search::choose(&seqs, &eligible, &pairs)
         .map(|chosen| collinear::refine(&seqs, reads, &eligible, &pairs, chosen))
@@ -33,16 +37,7 @@ pub(in super::super) fn recover(output: &mut Vec<Entry>, pool: Vec<Vec<u8>>, rea
         residual_graph::recover(output, &seqs, reads, &eligible, &pairs);
         return;
     };
-    eprintln!("IVANKA_RESERVOIR_PAIR components={a},{b}");
-    let entry = |i: usize| {
-        if i == 0 {
-            output[0].clone()
-        } else {
-            (
-                format!(">ivanka_reservoir_{} len={}", i, seqs[i].len()),
-                seqs[i].clone(),
-            )
-        }
-    };
-    *output = vec![entry(a), entry(b)];
+    pair::emit(output, &seqs, &stats.pairs, a, b, max);
+    drop(stats);
+    drop(hits);
 }

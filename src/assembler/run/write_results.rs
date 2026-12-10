@@ -8,12 +8,13 @@ pub(super) fn write(
     out: &str,
     contigs: &[Vec<u8>],
     reads: &Reads,
+    max: usize,
     standard: bool,
     skip_matching_seeds: Option<&str>,
     pool: Vec<Vec<u8>>,
 ) -> io::Result<usize> {
     if standard {
-        read_backed::write(out, contigs, reads, pool)
+        read_backed::write(out, contigs, reads, max, pool)
     } else if let Some(path) = skip_matching_seeds.filter(|_| !reads.seqs.is_empty()) {
         let keep = super::seed_duplicates::keep_indices(contigs, path)?;
         let mut output = BufWriter::new(File::create(out)?);

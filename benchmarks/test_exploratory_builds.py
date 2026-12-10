@@ -27,11 +27,13 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertEqual(plan.dumps(plan.generate()), plan.PLANS.read_text())
 
     def test_frozen_tools_bind_donor_containerfile_on_clinical_master(self):
-        self.assertEqual(plan.FROZEN_TOOLS, {"unicycler", "tadpole"})
+        self.assertEqual(plan.FROZEN_TOOLS, {"unicycler", "tadpole", "ray"})
         self.assertEqual(self.rows["unicycler"]["adapter_commit"],
                          "5ad7874fe193043fa378063efc123018bff546da")
         self.assertEqual(self.rows["tadpole"]["adapter_commit"],
                          "3fd7f695c378875fd7b3b80ca263601a66476c2f")
+        self.assertEqual(self.rows["ray"]["adapter_commit"],
+                         "9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88")
         for tool in plan.FROZEN_TOOLS:
             row = self.rows[tool]
             joined = " ".join(row["command_template"])
@@ -84,6 +86,63 @@ class TestFrozenBuildLineages(unittest.TestCase):
             next(r for r in document["builds"]
                  if r["id"] == "tadpole")["recipe_args"][
                      "DEPENDENCY_DONORS_SHA256"] = "f" * 64
+
+        for change in (pin, baseline, recipe_arg):
+            with self.subTest(change=change.__name__):
+                self.check_mutant(change)
+
+    def test_ray_lineage_bytes_match_staged_fixtures(self):
+        lineage = json.loads(plan.FROZEN_LINEAGE["ray"].read_text())
+        self.assertEqual(lineage["adapter_parent"],
+                         "8458f9e5d34c39a6694b1fb6a40e055d7ce89553")
+        self.assertEqual(lineage["clinical_master"],
+                         "8458f9e5d34c39a6694b1fb6a40e055d7ce89553")
+        fixtures = (plan.FROZEN_LINEAGE["ray"].parent
+                    / "fixtures" / "frozen-ray")
+        for name, expected in lineage["staged_file_sha256"].items():
+            with self.subTest(file=name):
+                blob = (fixtures / name).read_bytes()
+                self.assertEqual(hashlib.sha256(blob).hexdigest(), expected)
+        args = self.rows["ray"]["recipe_args"]
+        staged = lineage["staged_file_sha256"]
+        self.assertEqual(args["MICALL_ADAPTER_SHA256"],
+                         staged["benchmark_assembler.py"])
+        self.assertEqual(args["MICALL_DENOVO_SHA256"], staged["denovo.py"])
+        self.assertEqual(args["CONTAINERFILE_SHA256"],
+                         staged["Containerfile.assembler-bench"])
+        self.assertIn("TOOL_BINARY_SHA256",
+                      self.rows["ray"]["required_placeholders"])
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        self.assertFalse(
+            lineage["existing_image_evidence"]["exact_committed_recipe_match"])
+
+    def test_ray_rendered_build_requires_the_attested_binary_digest(self):
+        binary = "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86"
+        with self.assertRaises(ValueError):
+            plan.render(self.document, "ray", None, None, "/adapter",
+                        str(plan.REGISTRY),
+                        {"ASSEMBLER_TOOL_IMAGE": "sha256:" + "1" * 64,
+                         "TOOL_IMAGE_ID": "2" * 64})
+        command = plan.render(
+            self.document, "ray", None, binary, "/adapter", str(plan.REGISTRY),
+            {"ASSEMBLER_TOOL_IMAGE": "sha256:" + "1" * 64,
+             "TOOL_IMAGE_ID": "2" * 64})
+        self.assertIn("TOOL_BINARY_SHA256=" + binary, command)
+
+    def test_ray_pin_baseline_and_recipe_args_drift_is_rejected(self):
+        def pin(document):
+            next(r for r in document["builds"]
+                 if r["id"] == "ray")["adapter_commit"] = "0" * 40
+
+        def baseline(document):
+            next(r for r in document["builds"]
+                 if r["id"] == "ray")["common_baseline_commit"] = "2" * 40
+
+        def recipe_arg(document):
+            next(r for r in document["builds"]
+                 if r["id"] == "ray")["recipe_args"][
+                     "MICALL_DENOVO_SHA256"] = "f" * 64
 
         for change in (pin, baseline, recipe_arg):
             with self.subTest(change=change.__name__):

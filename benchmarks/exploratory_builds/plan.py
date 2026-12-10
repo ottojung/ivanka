@@ -23,12 +23,24 @@ RECIPE = "Dockerfile.assembler-bench"
 # Frozen comparison lineages are a different tool-donor lineage: their
 # immutable recipe is Containerfile.assembler-bench on clinical MiCall master
 # 8458f9e5, not the eeca0381 Dockerfile.assembler-bench branch.
-FROZEN_TOOLS = frozenset(("unicycler", "tadpole"))
+FROZEN_TOOLS = frozenset(("unicycler", "tadpole", "ray"))
 RECIPES = {tool: "Containerfile.assembler-bench" for tool in FROZEN_TOOLS}
 BASELINES = {tool: "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
              for tool in FROZEN_TOOLS}
 FROZEN_LINEAGE = {tool: HERE / ("frozen_%s_lineage.json" % tool)
                   for tool in FROZEN_TOOLS}
+# The hash-guarded source pair differs by adapter recipe: the clinical
+# comparison adapters guard the benchmark adapter and its focused test, while
+# Ray's fixed adapter guards benchmark_assembler.py and denovo.py.
+_BENCH_ADAPTER_ARGS = (
+    ("BENCHMARK_ASSEMBLER_SHA256", "adapter_commands_sha256"),
+    ("BENCHMARK_TEST_SHA256", "adapter_dispatch_sha256"))
+FROZEN_HASH_ARGS = {
+    "unicycler": _BENCH_ADAPTER_ARGS,
+    "tadpole": _BENCH_ADAPTER_ARGS,
+    "ray": (("MICALL_ADAPTER_SHA256", "adapter_commands_sha256"),
+            ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
+}
 BASELINE = "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json"
 REGISTRY_ARG = "benchmarks/assembler_bench/exploratory_candidates.json"
 FROZEN_MANIFEST = "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f"
@@ -42,7 +54,7 @@ ADAPTER_BRANCHES = {
     "skesa": "bench/assembler-skesa",
     "idba-ud": "bench/assembler-idba-ud",
     "minia": "bench/assembler-minia",
-    "ray": "bench/assembler-ray",
+    "ray": "bench/assembler-ray-frozen-8458f9e5",
     "unicycler": "bench/minimal-8458f9e5-unicycler-20261123",
     "tadpole": "bench/minimal-8458f9e5-tadpole-headers-20261124",
     "soapdenovo2": "bench/assembler-soapdenovo2",
@@ -93,8 +105,7 @@ def _command(tool, adapter_commit, baseline, repo, source_commit, image_tag,
                  for name in sorted(audit["extra_placeholders"]))
     if tool in FROZEN_TOOLS:
         pairs = [
-            ("BENCHMARK_ASSEMBLER_SHA256", audit["adapter_commands_sha256"]),
-            ("BENCHMARK_TEST_SHA256", audit["adapter_dispatch_sha256"]),
+            *((name, audit[field]) for name, field in FROZEN_HASH_ARGS[tool]),
             *pairs,
         ]
         first = [
@@ -167,10 +178,8 @@ def generate(registry_path=REGISTRY):
             "tool_license": item.get("source_license"),
             "recipe": recipe_name,
             "recipe_args": {
-                **({"BENCHMARK_ASSEMBLER_SHA256":
-                    recipe["adapter_commands_sha256"],
-                    "BENCHMARK_TEST_SHA256":
-                    recipe["adapter_dispatch_sha256"]}
+                **({name: recipe[field]
+                    for name, field in FROZEN_HASH_ARGS[tool]}
                    if tool in FROZEN_TOOLS else
                    {"MICALL_ADAPTER_COMMANDS_SHA256":
                     recipe["adapter_commands_sha256"],
@@ -271,8 +280,7 @@ def _validate_build(row, candidate, data, recipe):
         raise ValueError("no binary or image digest may be invented: " + tool)
     if tool in FROZEN_TOOLS:
         expected_args = {
-            "BENCHMARK_ASSEMBLER_SHA256": recipe["adapter_commands_sha256"],
-            "BENCHMARK_TEST_SHA256": recipe["adapter_dispatch_sha256"],
+            **{name: recipe[field] for name, field in FROZEN_HASH_ARGS[tool]},
             **recipe["extra_build_args"],
         }
     else:
@@ -354,6 +362,10 @@ def render(plan, tool, base_image_digest, tool_binary_sha256, adapter_checkout,
             raise ValueError("native tool donor image must be an immutable digest")
         if not SHA64.fullmatch(values["TOOL_IMAGE_ID"] or ""):
             raise ValueError("a real 64-hex native tool image ID is required")
+        if "TOOL_BINARY_SHA256" in row["required_placeholders"]:
+            if not SHA64.fullmatch(tool_binary_sha256 or ""):
+                raise ValueError("a real 64-hex tool binary digest is required")
+            values["TOOL_BINARY_SHA256"] = tool_binary_sha256
     else:
         if not DIGEST.fullmatch(base_image_digest or ""):
             raise ValueError("base image must be an immutable sha256 digest")

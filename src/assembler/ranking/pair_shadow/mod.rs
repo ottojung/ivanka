@@ -1,9 +1,17 @@
+#[cfg(any(feature = "u-shadow-experiment", feature = "guard-u-experiment"))]
+use super::rolling_canonical_kmers;
+#[cfg(feature = "guard-u-experiment")]
+use super::HashSet;
 #[cfg(feature = "u-shadow-experiment")]
-use super::{rolling_canonical_kmers, HashMap, K};
+use super::{HashMap, K};
 #[cfg(feature = "u-shadow-experiment")]
 use cover::Cover;
 #[cfg(feature = "u-shadow-experiment")]
 mod cover;
+#[cfg(feature = "guard-u-experiment")]
+mod guard;
+#[cfg(feature = "guard-u-experiment")]
+pub(super) use guard::guard_shared;
 
 // Original read pairs explained by a candidate but not by any retained contig:
 // both mates occur in the candidate and at least one mate occurs nowhere in

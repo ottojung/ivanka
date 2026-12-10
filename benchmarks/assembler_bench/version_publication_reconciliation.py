@@ -20,7 +20,8 @@ from . import version_source_dependencies as dependencies
 SCHEMAS = {"selected":"ivanka.p1.selected-readback.v1",
            "overlay":"ivanka.p1.development-campaign.v1",
            "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1",
-           "frozen-calibration":v.CALIBRATION}
+           "frozen-calibration":v.CALIBRATION,
+           "core-campaign":v.CORE_CAMPAIGN}
 
 
 def safe_directory(path):
@@ -164,7 +165,34 @@ def calibration_summary(spec):
         source=campaign["candidate_source_commit"],image=campaign["candidate_image"],
         plan_sha=spec["plan_sha256"],receipt_sha=campaign["receipt_sha256"])
     v._pinned_bytes(spec["plan_path"],spec["plan_sha256"])
-    result={"tool":campaign["calibration_rival"],"source_commit":campaign["candidate_source_commit"],
+    return campaign_observations(path.parent, cases, campaign, campaign["calibration_rival"])
+
+
+def core_campaign_summary(spec):
+    """Observe ordinary campaign requests and seals without inferring outcomes."""
+    v.require(set(spec)=={"schema","campaign_path","campaign_sha256"},
+              "invalid core campaign source")
+    path=Path(spec["campaign_path"])
+    v.require(path.name=="campaign.json","invalid core campaign path")
+    campaign=v.pinned(path,spec["campaign_sha256"])
+    v.require(campaign.get("schema")=="ivanka.core.parallel-campaign.v1"
+              and campaign.get("armed") is True
+              and campaign.get("calibration_plan_sha256") is None
+              and campaign.get("calibration_rival") is None,
+              "not an armed ordinary campaign")
+    v.require(v.COMMIT.fullmatch(campaign.get("candidate_source_commit",""))
+              and v.HEX.fullmatch(campaign.get("candidate_image","")),
+              "invalid candidate identity")
+    cases=campaign["explicit_case_list"]
+    v.require(isinstance(cases,list) and cases
+              and all(isinstance(case,str) and re.fullmatch(r"[a-zA-Z0-9_-]+",case)
+                      for case in cases)
+              and len(set(cases))==len(cases),"invalid campaign roster")
+    return campaign_observations(path.parent, cases, campaign, "ivanka")
+
+
+def campaign_observations(root,cases,campaign,tool):
+    result={"tool":tool,"source_commit":campaign["candidate_source_commit"],
             "image":campaign["candidate_image"],"requested_cases":len(cases),
             "observed_controller_statuses":None,
             "observed_armed_requests":0,"observed_seal_files":0,
@@ -172,7 +200,6 @@ def calibration_summary(spec):
             "observed_attempt_file_presence":{},
             "observed_cases_with_same_attempt_request_and_seal":0,
             "terminal_readback_verified":False}
-    root=path.parent
     case_counts=Counter()
     attempt_counts=Counter()
     for case in cases:
@@ -219,7 +246,7 @@ def summarize(public, registry):
             req=v.pinned(path,path.stem)
             v.require(req["schema"]==v.REQUEST and req["kind"] in SCHEMAS
                       and type(req["preferred"]) is bool
-                      and (req["kind"] not in ("overlay","frozen-calibration")
+                      and (req["kind"] not in ("overlay","frozen-calibration","core-campaign")
                            or req["preferred"] is False),
                       "invalid publication request")
             row["kind"]=req["kind"]
@@ -229,6 +256,8 @@ def summarize(public, registry):
                 row["replay_dependencies"]=dependencies.summarize(req,spec)
                 if req["kind"]=="frozen-calibration":
                     row["calibration"]=calibration_summary(spec)
+                elif req["kind"]=="core-campaign":
+                    row["core_campaign"]=core_campaign_summary(spec)
             except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
                 row["source_error"]=("missing_source_document"
                     if isinstance(exc,ValueError) and str(exc)=="registered source unavailable"

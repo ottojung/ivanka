@@ -61,10 +61,12 @@ class StageV2ContinuityWiringTests(unittest.TestCase):
              "covered_longest_supported_segment_nt": 80,
              "covered_assembly_supported_fraction": 1.0,
              "covered_read_word_covered_fraction": 1.0,
+             "covered_junction_supported_fraction": 1.0,
              "uncovered_nonredundant_supported_nt": 0,
              "uncovered_longest_supported_segment_nt": 0,
              "uncovered_assembly_supported_fraction": None,
-             "uncovered_read_word_covered_fraction": 0.0},
+             "uncovered_read_word_covered_fraction": 0.0,
+             "uncovered_junction_supported_fraction": None},
         )
         # Stage attribution is real, not one shared record reused twice.
         self.assertNotEqual(
@@ -77,10 +79,12 @@ class StageV2ContinuityWiringTests(unittest.TestCase):
              "covered_longest_supported_segment_nt": 80,
              "covered_assembly_supported_fraction": 1.0,
              "covered_read_word_covered_fraction": 1.0,
+             "covered_junction_supported_fraction": 1.0,
              "uncovered_nonredundant_supported_nt": 0,
              "uncovered_longest_supported_segment_nt": 0,
              "uncovered_assembly_supported_fraction": None,
-             "uncovered_read_word_covered_fraction": 0.0},
+             "uncovered_read_word_covered_fraction": 0.0,
+             "uncovered_junction_supported_fraction": None},
         )
         # Both v2 extensions compose on one record.
         both = stage.snapshot_values(
@@ -418,10 +422,12 @@ class StageV2ContinuityWiringTests(unittest.TestCase):
              "covered_longest_supported_segment_nt": 80,
              "covered_assembly_supported_fraction": 1.0,
              "covered_read_word_covered_fraction": 1.0,
+             "covered_junction_supported_fraction": 1.0,
              "uncovered_nonredundant_supported_nt": 80,
              "uncovered_longest_supported_segment_nt": 80,
              "uncovered_assembly_supported_fraction": 1.0,
-             "uncovered_read_word_covered_fraction": 1.0},
+             "uncovered_read_word_covered_fraction": 1.0,
+             "uncovered_junction_supported_fraction": 1.0},
         )
         sampled = {**self.v2,
                    "sampling": {"method": "bottom-k",
@@ -438,6 +444,38 @@ class StageV2ContinuityWiringTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stage.v2_continuity_snapshot_values(
                     {"covered": bad, "uncovered": bad})
+
+    def test_retained_v2_evidence_maps_junction_to_missing(self):
+        v2 = {
+            "schema": continuity.V2_SCHEMA, "policy": continuity.V2_POLICY,
+            "qualification_claim": False, "config": self.v2["config"],
+            "status": self.v2["status"],
+            "counts": {key: self.v2["counts"][key]
+                       for key in continuity.V2_COUNTS},
+            "values": {key: self.v2["values"][key]
+                       for key in continuity.V2_VALUES},
+        }
+        values = stage.v2_continuity_snapshot_values(
+            {"covered": v2, "uncovered": v2})
+        # A retained report predates the junction value: unavailable, never
+        # a measured zero, and every retained value is unchanged.
+        self.assertIsNone(values["covered_junction_supported_fraction"])
+        self.assertEqual(values["covered_nonredundant_supported_nt"], 80)
+        self.assertEqual(values["covered_assembly_supported_fraction"], 1.0)
+        current = stage.v2_continuity_snapshot_values(
+            {"covered": self.v2, "uncovered": self.v2})
+        self.assertEqual(current["covered_junction_supported_fraction"], 1.0)
+        # The native diagnostic path maps retained v2 evidence the same way.
+        native = stage.native_diagnostic_values(
+            {"status": "measured", "report": self.v1, "v2_continuity": v2},
+            include_v2_continuity=True)
+        self.assertIsNone(native["native_junction_supported_fraction"])
+        self.assertEqual(native["native_nonredundant_supported_nt"], 80)
+        # Relabelling the retained payload as current is a hybrid.
+        with self.assertRaises(ValueError):
+            stage.v2_continuity_snapshot_values(
+                {"covered": {**v2, "policy": continuity.POLICY},
+                 "uncovered": v2})
 
     def test_policy_schema_matches_catalog_and_site(self):
         policy = stage.describe_v2_continuity_policy()

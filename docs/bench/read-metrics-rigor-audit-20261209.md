@@ -31,7 +31,9 @@ metric definition. Synthetic fixtures only; no cohort run.
 2. **Continuity fractions are intersections, not junction measures.**
    Redefining them (e.g. requiring link-supported interior words or a
    minimum segment length) changes metric identity and the
-   qualification binding in `docs/benchmark-specification.md`.
+   qualification binding in `docs/benchmark-specification.md`. Addressed
+   additively on 2026-12-10 by a version 3 junction-supported fraction
+   (see the follow-up section); the published identity is unchanged.
 3. **Nonredundant nt double-counts homologous flanks across distinct
    contigs.** A reference-blind homology-aware total is a new metric
    definition, not a wording fix.
@@ -118,3 +120,27 @@ re-derived from the functions under test, closing the second follow-up.
 `site_validation` admits only the actually published combinations of key
 vintage and wording revision; mixing one family's current text with
 another's retained text is rejected.
+
+## Follow-up: junction-supported continuity fraction (2026-12-10)
+
+The continuity evaluator is now version 3
+(`read-metrics-continuity-support-v3`). It adds one value,
+`junction_supported_fraction`, and two counts, `observed_junctions` and
+`supported_junctions`: distinct canonical spanning `(k+1)`-mers that lie
+between two consecutive reliable assembly k-mers, and how many of those are
+themselves reliable read links. A junction is one canonical identity, so a
+repeat or duplicated contig cannot inflate it; ambiguous windows create no
+junction; a false join between two reliable blocks is observed and
+unsupported unless the identical junction also occurs as a genuine link
+elsewhere, which the intersection fractions cannot express. The value is
+unavailable when no junction is observed; a measured `0` requires an
+observed junction and none supported. Retained version 2 reports and proofs
+validate under their own schema and policy, and the snapshot maps the new
+key to `None` for them, never zero.
+
+The two intersection fractions keep their exact version 2 meaning, and the
+qualification binding (`longest_supported_segment_nt` in
+`docs/benchmark-specification.md`) is unchanged, so this is an additive
+diagnostic rather than a redefinition of a published metric. No gate,
+threshold, composite, MiCall, stage, lease, grant or cohort changed;
+synthetic fixtures only, no cohort rerun.

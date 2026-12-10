@@ -1,4 +1,4 @@
-# Rigorous read-supported continuity diagnostics (experimental v2)
+# Rigorous read-supported continuity diagnostics (experimental v3, retained v2)
 
 Status: experimental. This is not a qualification gate, composite score, or
 replacement for the frozen v1 public continuity metric. It changes no
@@ -10,7 +10,9 @@ k-mer precision, read-supported continuity, paired-read consistency and the
 seeded likelihood upper bound, plus the separate exact likelihood diagnostic.
 This document specifies the next rigor increment for read-supported
 continuity. It is implemented by `benchmarks/read_metrics_continuity.py` with
-fixtures in `benchmarks/test_read_metrics_continuity.py`.
+fixtures in `benchmarks/test_read_metrics_continuity.py`. The current schema
+is version 3; version 2 reports remain retained science under their own
+schema and policy.
 
 ## Why a v2
 
@@ -81,6 +83,22 @@ into contiguous blocks. This means:
 | `longest_supported_segment_nt` | nt | higher | longest supported run span | none (maximum) |
 | `assembly_supported_fraction` | fraction | higher | distinct assembly k-mers in any supported run / distinct assembly k-mers | distinct assembly k-mers |
 | `read_word_covered_fraction` | fraction | higher | reliable read k-mers in any supported run / reliable read k-mers | distinct reliable read k-mers |
+| `junction_supported_fraction` | fraction | higher | distinct reliable-link junctions / distinct junctions between two reliable assembly k-mers, each junction identified by its canonical spanning `(k+1)`-mer | distinct observed junctions |
+
+The first two fractions are set intersections over k-mers. They answer "how
+much sequence sits in supported runs", not "is the reconstruction joined by
+supported links": every reliable assembly k-mer lies in some supported run,
+even a single-k-mer one, and an unsupported join splits the longest run
+without lowering either fraction. `junction_supported_fraction` supplies the
+junction measure. A junction is observed when two consecutive assembly
+k-mer windows are both reliable; it is supported when its spanning
+`(k+1)`-mer is also a reliable link. A repeated junction is one canonical
+identity, ambiguous windows create no junction, and a false join between two
+reliable blocks is an observed junction; it is unsupported unless the
+identical canonical junction also occurs as a genuine reliable link elsewhere
+(a repeat or duplicate locus), because the fraction counts identities, not
+occurrences. Local links do not establish long-range phase, so the fraction
+measures local junction support, not haplotype continuity.
 
 The total is a base union per distinct assembly sequence, not a sum of
 segment spans: two runs of the same sequence that meet at an unsupported join
@@ -93,9 +111,10 @@ The counts additionally expose `runs`, `distinct_segments`,
 overlapped an earlier one), `credited_novel_kmers`, `credited_novel_blocks`,
 `credited_supported_bases` (the merged union),
 `supported_assembly_kmers`, `covered_reliable_read_kmers`,
-`longest_supported_segment_nt`, `unsupported_joins` and `repeat_breaks`.
+`longest_supported_segment_nt`, `unsupported_joins`, `repeat_breaks`,
+`observed_junctions` and `supported_junctions`.
 `longest_supported_segment_nt` is deliberately reported together with the
-total and the two coverage fractions, never as the only number.
+total and the coverage fractions, never as the only number.
 
 ## Missing, empty and ambiguous cases
 
@@ -114,6 +133,15 @@ Missing is never zero:
 * Empty but valid assembly with usable reads: totals are `0`,
   `assembly_supported_fraction` is `null` (empty denominator) and
   `read_word_covered_fraction` is `0` when reliable words exist.
+* No observed junction between two reliable assembly k-mers (empty assembly,
+  no reliable k-mer, or no adjacency): `junction_supported_fraction` is
+  `null` and `observed_junctions` is `0`. A measured `0` requires at least
+  one observed junction and none supported, so low depth is not confused
+  with a measured zero. For a nonempty assembly with usable reads but no
+  reliable k-mer, the assembly fraction is a measured `0` while the junction
+  fraction is missing: the junction denominator itself does not exist.
+* Retained version 2 evidence has no junction value; the snapshot maps it to
+  `null`, never zero.
 * Absent assembly artifact: the caller fails closed (`FileNotFoundError` from
   the bounded FASTA reader); it is not an empty assembly.
 * Ambiguous assembly windows: excluded from the k-mer walk and counted in
@@ -125,7 +153,10 @@ Missing is never zero:
 
 ## Provenance, versioning and configuration
 
-The report schema and policy are both `read-metrics-continuity-support-v2`.
+The report schema and policy are both `read-metrics-continuity-support-v3`.
+Retained version 2 reports keep `read-metrics-continuity-support-v2`; the
+validator accepts each version only with its own exact count and value sets,
+so a relabelled or hybrid report fails closed.
 Each report contains the full frozen configuration, the exact counts above
 and `qualification_claim: false`. It contains no read names, sequences,
 qualities, paths, segments or individual placements. `adapter_trimmed_mates`
@@ -153,9 +184,16 @@ and refuses rather than truncating.
   forms one uninterrupted supported segment (pinned by a deterministic
   fixture); locality limits the claim to the segment span, not its phase.
 * Every reliable assembly k-mer lies in some supported segment, even a
-  single-k-mer one, so the two fractions measure reliable-k-mer support,
-  not junction continuity: an unsupported join breaks the longest segment
-  without lowering either fraction.
+  single-k-mer one, so the two intersection fractions measure reliable-k-mer
+  support, not junction continuity: an unsupported join breaks the longest
+  segment without lowering either fraction. `junction_supported_fraction`
+  carries the junction measure instead, as a distinct additive value; the
+  intersection fractions keep their exact version 2 meaning.
+* The junction fraction is local and set-valued. It counts distinct canonical
+  junctions, so a repeat or a duplicated contig cannot inflate it, and it
+  excludes junctions whose flank is unreliable or ambiguous. It cannot say
+  which of two possible continuations is the true one, and a single reliable
+  k-mer with no neighbour leaves it unavailable rather than 1.
 * Bases are merged only within each distinct sequence, so overlapping
   fragments can credit homologous flanking bases twice and the total can
   exceed the underlying sequence length (pinned by a deterministic
@@ -178,24 +216,29 @@ and refuses rather than truncating.
 ## Deterministic fixtures
 
 The test suite covers perfect sequence, substitution, deletion, a false join
-of two reliable k-mers with an unsupported junction, fragments, repeats,
-exact duplicates and reverse complements, two variants, a recombinant of
-distant variants (full local credit; phasing limitation), overlapping
-fragments (homologous flanks credited twice), low depth, unmapped reads,
-ambiguous assembly and read windows, absent artifacts versus empty
-assemblies versus no reads, and report tampering.
+of two reliable k-mers with an unsupported junction (the junction fraction is
+a measured zero while the intersection fraction is one), fragments, repeats
+(a repeated junction counts once), exact duplicates and reverse complements,
+two variants, a recombinant of distant variants (full local credit; phasing
+limitation), overlapping fragments (homologous flanks credited twice), low
+depth, unmapped reads, ambiguous assembly and read windows (no junction is
+created across them), absent artifacts versus empty assemblies versus no
+reads, retained version 2 acceptance with hybrid rejection, and report
+tampering.
 
 ## Publication integration
 
-The four values are published per covered and uncovered final stage as
+The five values are published per covered and uncovered final stage as
 `covered_*`/`uncovered_*` diagnostics in the `Reconstruction quality`
 category. They are additive: the frozen v1 keys keep their old proofs and
 values.
 
 A separate proof family,
 `ivanka.final-consensus-continuity-support-proof.v1` with policy
-`read-metrics-continuity-support-v2`, is stored under the distinct
-`continuity_support_evidence` case key. Each stage proof binds the existing v1
+`read-metrics-continuity-support-v3`, is stored under the distinct
+`continuity_support_evidence` case key. Retained version 2 proofs keep their
+version 2 policy and implementation pin and stay valid; the validator never
+relabels one version as the other. Each stage proof binds the existing v1
 stage proof's source identity, stage output hashes, provenance, configuration
 and shared bottom-k sample, plus the evaluator implementation digest. It never
 rewrites or replaces a v1 proof. The private cache is append-only,
@@ -208,7 +251,7 @@ rather than zero.
 
 ## Stage-policy snapshot extension
 
-`benchmarks/read_metrics_stage_policy.py` exposes the four v2 continuity
+`benchmarks/read_metrics_stage_policy.py` exposes the five continuity
 values as an additive snapshot extension, one metric increment after the
 v2 k-mer recall/precision wiring. The frozen v1 `SNAPSHOT_KEYS`, the v2
 k-mer `V2_SNAPSHOT_KEYS` and mapping, the publication proof schema and the
@@ -220,11 +263,13 @@ collector code identity are unchanged: continuity keys live in
 (`covered_nonredundant_supported_nt`,
 `covered_longest_supported_segment_nt`,
 `covered_assembly_supported_fraction`,
-`covered_read_word_covered_fraction`, and the uncovered counterparts).
+`covered_read_word_covered_fraction`,
+`covered_junction_supported_fraction`, and the uncovered counterparts).
 
-Evidence is a v2 continuity report or stage proof carrying `status`,
-`counts` and `values` under a record's optional `v2_continuity` key. It is
-re-validated by the v2 evaluator, so count identities (including the
+Evidence is a version 2 or version 3 continuity report or stage proof
+carrying `status`, `counts` and `values` under a record's optional
+`v2_continuity` key. It is re-validated by the evaluator under the
+evidence's own schema and policy, so count identities (including the
 credited-base union bounds), the explicit reliability threshold from the
 report's own `config`, and the value formulas cannot drift from the
 evidence. Proof-family provenance fields (schema name, binding digest,
@@ -234,10 +279,13 @@ qualification is rejected. A present report must share the v1 pair
 denominator, and all stages must share one denominator. An absent artifact
 (old snapshot, stage without continuity evidence, unavailable stage) maps
 to `None`, never zero; a measured empty assembly maps to `0` for the two
-lengths, `None` for the assembly fraction (empty denominator) and `0.0`
-for read-word coverage when reliable words exist, preserving
-missing-vs-zero. Units are nt (higher) for the two lengths and fraction
-(higher) for the two coverage values.
+lengths, `None` for the assembly and junction fractions (empty denominators)
+and `0.0` for read-word coverage when reliable words exist, preserving
+missing-vs-zero. Retained version 2 evidence has no junction value and maps
+that key to `None`, never zero. Units are nt (higher) for the two lengths
+and fraction (higher) for the three coverage values. The junction counts stay
+in the report and signed proof payload, like the existing fraction
+denominators; the separate break-count extension is unchanged.
 `describe_v2_continuity_policy` records the schema, policy, production
 configuration, missingness and the read-only phasing limitation. This is a
 diagnostic extension, not a gate or composite, and `proof_snapshot_values`

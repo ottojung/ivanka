@@ -152,7 +152,10 @@ non-policy evidence increment. `abundance_fitted_support_size` (components
 with weight above the evaluator's `1e-8` cutoff) and
 `abundance_fitted_effective_components` (`exp(weight entropy)`) are read
 from one validated abundance evaluator report and mapped through
-`read_metrics_stage_policy.abundance_complexity_values`. They carry no
+`read_metrics_stage_policy.abundance_complexity_values`; the opt-in
+`snapshot_values(..., include_abundance_complexity=True)` display path
+consumes that mapping and cross-checks its pair denominator against the v1
+final stages. They carry no
 signed provenance because the abundance proof family does not bind them;
 missing (no pairs, uncertified fit, absent artifact) stays distinct from a
 measured zero (no viable component). No penalty was chosen, no ranking key

@@ -30,6 +30,10 @@ automatically better.
 Missing is never zero:
 
 * No sampled pairs: both values are unavailable (`None`), never zero.
+* A report whose pair denominator differs from the v1 final-stage sample
+  (including a no-pairs report beside a measured stage) is refused with an
+  error, never mapped to `None`: every stage must describe the same
+  original-pair sample.
 * An uncertified fit (simplex-gradient gap above `1e-6` total nats, or no
   certificate) is unavailable: the complexity of a non-optimal point is not
   published as if it were the optimum.
@@ -58,14 +62,23 @@ Missing is never zero:
 ## Integration
 
 `benchmarks/read_metrics_stage_policy.py` exposes
-`abundance_complexity_values({stage: report-or-None})`, which returns
-`{stage_<key>: value-or-None}` for covered and uncovered final stages. Every
-present report must share one pair denominator, because every stage scores
-the identical original-pair sample. `describe_abundance_complexity_policy()`
-records units, direction, missingness and the unauthenticated provenance.
-`benchmarks/assembler_bench/metric_catalog_abundance_complexity.py` is the
-standalone catalogue, and the website carries human-readable entries for both
-stages. The keys have no category entry, so the ranking surface ignores them.
+`abundance_complexity_values({stage: report-or-None}, reference_pairs=None)`,
+which returns `{stage_<key>: value-or-None}` for covered and uncovered final
+stages. Every present report must share one pair denominator, because every
+stage scores the identical original-pair sample; when `reference_pairs` is
+given, present reports must also share that final-stage denominator. The
+snapshot/display path consumes it through
+`snapshot_values(..., include_abundance_complexity=True)`: each stage record's
+optional `abundance_complexity` slot carries one abundance evaluator report
+(or is absent), the flag defaults off so every existing snapshot mapping is
+byte-identical, and the v1 pair denominator is the cross-check. An absent
+artifact is `None`, never zero; a measured zero stays zero and an uncertified
+fit is `None`. `describe_abundance_complexity_policy()` records units,
+direction, missingness, the snapshot wiring and the unauthenticated
+provenance. `benchmarks/assembler_bench/metric_catalog_abundance_complexity.py`
+is the standalone catalogue, and the website carries human-readable entries
+for both stages. The keys have no category entry, so the ranking surface
+ignores them.
 
 ## Limitations
 
@@ -89,5 +102,7 @@ synthetic only) covers a perfect single component, reverse-complement and
 duplicate contig collapse, an extraneous contig that receives negligible
 weight, two genuinely supported variants, an empty assembly (measured zero),
 no sampled pairs (missing), low depth, uncertified fits, tampered summaries,
-shared and mixed stage denominators, absent stages, catalogue/website
-agreement and signed-catalogue disjointness. No cohort arm was run or rerun.
+shared and mixed stage denominators, absent stages, the opt-in snapshot
+wiring with its v1 denominator cross-check and fail-closed cases,
+catalogue/website agreement and signed-catalogue disjointness. No cohort arm
+was run or rerun.

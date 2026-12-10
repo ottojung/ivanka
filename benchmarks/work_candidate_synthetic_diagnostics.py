@@ -21,6 +21,7 @@ from benchmarks.assembler_bench import (
     version_publication as vp,
 )
 from benchmarks.assembler_bench.px_exact_source import calculator
+from benchmarks.assembler_bench.version_publication_reconciliation import source_document
 from benchmarks.expanded import p0_physical_evidence as physical
 from benchmarks.expanded import p0_release_readback as p0rb
 from benchmarks.expanded import p1_full464_controller as ctl
@@ -411,24 +412,36 @@ def registry_candidates(version, registry, wanted):
     names = {name: row[0] for name, row in vp.canonical().items()}
     names.update(("physical-canary-" + alias, alias) for alias in physical.ROSTER)
     for path in sorted((registry / "ready").glob("*.json")):
+        matches = set()
+        origin = None
+        stage = "ready"
         try:
             values = json.loads(path.read_bytes())
             matches = {row["canonical_alias"] for v in values
                        if v.get("identity") == version["identity"]
                        and v.get("source_commit") == version["source_commit"]
-                       for row in v["cases"]
+                       for row in v["cases"] + v.get("other_attempts", [])
                        if not row.get("input_variant") and row["outcome"] == "success"
                        and row["canonical_alias"] in wanted
                        and wanted[row["canonical_alias"]] == row["evidence_sha256"]}
             if not matches:
                 continue
+            stage = "request"
             req = vp.pinned(registry / "requests" / path.name, path.stem)
             require(req["schema"] == vp.REQUEST, "unknown publication request")
             if req["kind"] != "core-campaign":
                 continue
-            spec = vp.pinned(Path(req["path"]), req["sha256"])
-            require(spec["schema"] == vp.CORE_CAMPAIGN, "unexpected core source")
+            stage = "source_manifest"
+            spec, origin = source_document(registry, req)
+            stage = "campaign_manifest"
             campaign_path = Path(spec["campaign_path"])
+            # Metadata retention does not retain the underlying campaign.
+            # A missing campaign must remain unavailable even if its request
+            # manifest survives in the archive.
+            try:
+                campaign_path.lstat()
+            except FileNotFoundError as exc:
+                raise ValueError("registered campaign manifest unavailable") from exc
             campaign = vp.pinned(campaign_path, spec["campaign_sha256"])
             require(campaign["candidate_image"] == version["identity"]
                     and campaign["candidate_source_commit"] == version["source_commit"],
@@ -438,7 +451,9 @@ def registry_candidates(version, registry, wanted):
                 if alias in matches:
                     candidates[alias].add(campaign_path.parent / name / "result")
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            errors.append({"request": path.stem, "error": str(exc)})
+            errors.append({"request": path.stem, "stage": stage,
+                           "samples": sorted(matches), "source_origin": origin,
+                           "error": str(exc)})
     return candidates, errors
 
 
@@ -472,7 +487,9 @@ def discover_pending(version, registry, bundle, snapshot, out, *,
             selected.append((alias, batch))
             break
         else:
-            unavailable[alias] = refused or [{"error": "no matching ordinary registered source"}]
+            locator_errors = [e for e in errors if alias in e["samples"]]
+            unavailable[alias] = refused + locator_errors or [
+                {"error": "no matching ordinary registered source"}]
     return selected, {"mode": mode, "selected": [alias for alias, _ in selected],
                       "existing_reports": existing, "unavailable": unavailable,
                       "registry_errors": errors}

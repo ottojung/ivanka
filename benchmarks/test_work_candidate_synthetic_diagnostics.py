@@ -360,6 +360,7 @@ class CandidateDiagnostics(unittest.TestCase):
                 self.assertEqual(set(report["unavailable"]), {"H002", "H004"})
                 self.assertEqual(len(report["registry_errors"]), 1)
                 self.assertIn("campaign identity differs", report["registry_errors"][0]["error"])
+                self.assertEqual(report["unavailable"]["H004"], report["registry_errors"])
                 self.assertEqual(bound.call_count, 2)
                 replay.assert_called_once()
                 self.assertTrue(all(p not in str(bound.call_args_list)
@@ -369,6 +370,47 @@ class CandidateDiagnostics(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "report sample or mode differs"):
                     c.discover_pending(version, registry, bundle, snapshot, out,
                                        aligner_sha="f"*64, aligner_version="test")
+
+    def test_registry_discovery_reuses_archived_manifest_without_writing(self):
+        with TemporaryDirectory() as temp, \
+             patch.object(c.vp, "canonical", return_value={"case-1": ("H001",)}):
+            registry = Path(temp).resolve()
+            image, source = "a"*64, "b"*40
+            case = {"canonical_alias": "H001", "outcome": "success",
+                    "evidence_sha256": "c"*64}
+            version = {"identity": image, "source_commit": source}
+            campaign = registry / "campaign" / "campaign.json"
+            campaign.parent.mkdir()
+            campaign.write_bytes(c.vp.encode({"candidate_image": image,
+                "candidate_source_commit": source, "explicit_case_list": ["case-1"]}))
+            spec = campaign.parent / "version-source.json"
+            spec.write_bytes(c.vp.encode({"schema": c.vp.CORE_CAMPAIGN,
+                "campaign_path": str(campaign), "campaign_sha256": c.vp.digest(campaign.read_bytes())}))
+            pin = c.vp.digest(spec.read_bytes())
+            request = c.vp.register("core-campaign", spec, pin, registry=registry)
+            (registry / "ready").mkdir()
+            (registry / "ready" / (request + ".json")).write_bytes(c.vp.encode([
+                {**version, "cases": [{**case, "evidence_sha256": "d"*64}],
+                 "other_attempts": [case]}]))
+            wanted = {"H001": case["evidence_sha256"]}
+            spec.unlink()
+            with patch.object(c.vp, "_archive_source") as archive:
+                candidates, errors = c.registry_candidates(version, registry, wanted)
+                archive.assert_not_called()
+            self.assertEqual(candidates, {"H001": {campaign.parent / "case-1" / "result"}})
+            self.assertEqual(errors, [])
+            self.assertFalse(spec.exists())
+            campaign.unlink()
+            candidates, errors = c.registry_candidates(version, registry, wanted)
+            self.assertFalse(candidates)
+            self.assertEqual(errors, [{"request": request, "stage": "campaign_manifest",
+                                       "samples": ["H001"], "source_origin": "archive_only",
+                                       "error": "registered campaign manifest unavailable"}])
+            spec.write_bytes(b"{}")
+            candidates, errors = c.registry_candidates(version, registry, wanted)
+            self.assertFalse(candidates)
+            self.assertEqual(errors[0]["stage"], "source_manifest")
+            self.assertIn("digest differs", errors[0]["error"])
 
     def test_backfill_reuses_only_same_batch_and_mode(self):
         binding, report = self.fixture()

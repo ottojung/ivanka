@@ -29,6 +29,13 @@ pub(crate) fn select_supported_contigs_with_kmers(
         let (valid, shared, short_shadow, snv, unauditable) =
             super::evaluation::evaluate(&seq, support, &retained, &retained_support, sampled);
         if !is_seed && valid > 0 && !unauditable && (shared * 20 >= valid * 19 || short_shadow) {
+            if let Some(slot) =
+                super::containment::terminal_extension(&seq, support, &retained, &retained_support)
+            {
+                retained[slot] = seq;
+                retained_support[slot] = support;
+                continue;
+            }
             super::report::duplicate(snv, seq, support, &mut variants, &mut duplicates);
             continue;
         }

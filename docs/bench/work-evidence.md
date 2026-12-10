@@ -296,6 +296,33 @@ The command emits a proposal and before/after digests; a coordinator
 checks that the publication and original bundle have not advanced
 before atomically adopting it.
 
+### Inspect one measured candidate using retained diagnostics
+
+For an exact integrated image, build a private inspection bundle without
+re-running assemblies or changing the shared qualification target:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_inspection \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --candidate-identity EXACT_INTEGRATED_IMAGE \
+  --rival-root /path/to/current/work-evidence \
+  --candidate-root /path/to/previous/same-image-inspection \
+  --report /path/to/retained/diagnostic.json \
+  --aligner-sha EXACT_ALIGNER_SHA256 --aligner-version EXACT_VERSION \
+  --out /path/to/new/inspection
+```
+
+The prior candidate root and new diagnostic reports are optional. Original
+rival metrics and complete rival-only resolution batches are rechecked
+against the current signed snapshot; prior candidate metrics are reused
+only from that exact source/image and their own cited reports. New reports
+use the same diagnostic reader. Equal duplicate values keep the earlier
+evidence reference; conflicting values require investigation. Facts,
+candidate resolutions, repeat noise and tag state are not transferred.
+The result is an ordinary private bundle and an inspection-only profile,
+not a launch or qualification decision. The shared record is untouched.
+
 ### Reuse an existing measured integrated candidate
 
 An already published integrated image can be measured on additional canonical

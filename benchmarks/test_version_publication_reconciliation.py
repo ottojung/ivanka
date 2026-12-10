@@ -58,6 +58,49 @@ class ReconciliationTests(unittest.TestCase):
             orphan.write_bytes(b"[]")
             self.assertEqual(r.summarize([version()],root)["orphaned_ready_request_sha256"],["f"*64])
 
+    def test_core_campaign_signed_and_observed_metadata_are_separate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            registry=root/"registry"
+            (registry/"ready").mkdir(parents=True)
+            campaign=root/"campaign.json"
+            cases=["physical-canary-R008","minority_30pct-s000"]
+            campaign.write_bytes(v.encode({"schema":"ivanka.core.parallel-campaign.v1",
+                "armed":True,"candidate_source_commit":"a"*40,"candidate_image":"1"*64,
+                "explicit_case_list":cases,"calibration_rival":None,
+                "calibration_plan_sha256":None}))
+            source=root/"version-source.json"
+            source.write_bytes(v.encode({"schema":v.CORE_CAMPAIGN,
+                "campaign_path":str(campaign),"campaign_sha256":v.digest(campaign.read_bytes())}))
+            pin=v.register("core-campaign",source,v.digest(source.read_bytes()),registry=registry)
+            ready=registry/"ready"/(pin+".json")
+            ready.write_bytes(v.encode([version()]))
+            folder=root/cases[0]/"result"/cases[0]
+            folder.mkdir(parents=True)
+            (root/cases[0]/"request.json").write_text("unverified")
+            (folder/"terminal_evidence.json.sha256").write_text("unverified")
+            (root/"controller-summary.json").write_bytes(v.encode({"controllers":[
+                {"case":cases[0],"status":"controller_terminal"},
+                {"case":cases[1],"status":"not_launched_after_local_drain"}]}))
+            before={str(p):p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            report=r.summarize([version()],registry)
+            self.assertEqual(report["request_statuses"],{"ready_receipts_signed":1})
+            row=report["requests"][0]
+            self.assertEqual(row["signed_receipts"],1)
+            self.assertEqual(row["replay_dependencies"]["by_role"]["core_campaign"],{"verified":1})
+            summary=row["core_campaign"]
+            self.assertEqual(summary["requested_cases"],2)
+            self.assertEqual(summary["observed_cases_with_same_attempt_request_and_seal"],1)
+            self.assertEqual(summary["observed_controller_statuses"],{
+                "controller_terminal":1,"not_launched_after_local_drain":1})
+            self.assertFalse(summary["terminal_readback_verified"])
+            self.assertEqual(before,{str(p):p.read_bytes() for p in root.rglob("*") if p.is_file()})
+            campaign.unlink()
+            report=r.summarize([version()],registry)
+            self.assertEqual(report["request_statuses"],{"ready_receipts_signed":1})
+            self.assertEqual(report["requests_with_source_errors"],1)
+            self.assertEqual(report["requests_with_dependency_issues"],1)
+
     def test_malformed_or_changed_ready_conflict_not_pending(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()

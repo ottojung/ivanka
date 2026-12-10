@@ -9,6 +9,14 @@ from pathlib import Path
 from exploratory_builds import plan
 
 
+# Exact adapter parent of each frozen lineage: Unicycler is the direct child of
+# clinical master, Tadpole is three reviewed commits ahead of it.
+FROZEN_PARENTS = {
+    "unicycler": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+    "tadpole": "3bada6131be34aa4305940ebced6e7f97e68868f",
+}
+
+
 class TestFrozenBuildLineages(unittest.TestCase):
     def setUp(self):
         self.document = json.loads(plan.PLANS.read_text())
@@ -46,48 +54,58 @@ class TestFrozenBuildLineages(unittest.TestCase):
             self.assertFalse(row["build_ready"])
             self.assertTrue(row["blockers"])
 
-    def test_tadpole_lineage_bytes_match_staged_fixtures(self):
-        lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
-        self.assertEqual(lineage["adapter_parent"],
-                         "3bada6131be34aa4305940ebced6e7f97e68868f")
-        self.assertEqual(lineage["clinical_master"],
-                         "8458f9e5d34c39a6694b1fb6a40e055d7ce89553")
-        fixtures = (plan.FROZEN_LINEAGE["tadpole"].parent
-                    / "fixtures" / "frozen-tadpole")
-        for name, expected in lineage["staged_file_sha256"].items():
-            with self.subTest(file=name):
-                blob = (fixtures / name).read_bytes()
-                self.assertEqual(hashlib.sha256(blob).hexdigest(), expected)
-        args = self.rows["tadpole"]["recipe_args"]
-        staged = lineage["staged_file_sha256"]
-        self.assertEqual(args["BENCHMARK_ASSEMBLER_SHA256"],
-                         staged["benchmark_assembler.py"])
-        self.assertEqual(args["BENCHMARK_TEST_SHA256"],
-                         staged["test_benchmark_assembler.py"])
-        self.assertEqual(args["CONTAINERFILE_SHA256"],
-                         staged["Containerfile.assembler-bench"])
-        self.assertEqual(args["DEPENDENCY_DONORS_SHA256"],
-                         staged["DEPENDENCY-DONORS.md"])
-        self.assertIsNone(lineage["donor_image_id"])
-        self.assertIsNone(lineage["final_image_sha256"])
+    def test_frozen_lineage_bytes_match_staged_fixtures(self):
+        for tool in sorted(plan.FROZEN_TOOLS):
+            with self.subTest(tool=tool):
+                lineage_path = plan.FROZEN_LINEAGE[tool]
+                lineage = json.loads(lineage_path.read_text())
+                self.assertEqual(lineage["clinical_master"],
+                                 plan.BASELINES[tool])
+                self.assertEqual(lineage["adapter_parent"],
+                                 FROZEN_PARENTS[tool])
+                self.assertEqual(lineage["adapter_commit"],
+                                 self.rows[tool]["adapter_commit"])
+                self.assertNotEqual(lineage["superseded_lineage"]["commit"],
+                                    lineage["adapter_commit"])
+                fixtures = lineage_path.parent / "fixtures" / ("frozen-" + tool)
+                for name, expected in lineage["staged_file_sha256"].items():
+                    with self.subTest(file=name):
+                        blob = (fixtures / name).read_bytes()
+                        self.assertEqual(hashlib.sha256(blob).hexdigest(),
+                                         expected)
+                args = self.rows[tool]["recipe_args"]
+                staged = lineage["staged_file_sha256"]
+                self.assertEqual(args["BENCHMARK_ASSEMBLER_SHA256"],
+                                 staged["benchmark_assembler.py"])
+                self.assertEqual(args["BENCHMARK_TEST_SHA256"],
+                                 staged["test_benchmark_assembler.py"])
+                self.assertEqual(args["CONTAINERFILE_SHA256"],
+                                 staged["Containerfile.assembler-bench"])
+                self.assertEqual(args["DEPENDENCY_DONORS_SHA256"],
+                                 staged["DEPENDENCY-DONORS.md"])
+                self.assertIsNone(lineage["donor_image_id"])
+                self.assertIsNone(lineage["final_image_sha256"])
 
-    def test_tadpole_pin_baseline_and_recipe_args_drift_is_rejected(self):
-        def pin(document):
-            next(r for r in document["builds"]
-                 if r["id"] == "tadpole")["adapter_commit"] = "0" * 40
+    def test_frozen_pin_baseline_and_recipe_args_drift_is_rejected(self):
+        def row(document, tool):
+            return next(r for r in document["builds"] if r["id"] == tool)
 
-        def baseline(document):
-            next(r for r in document["builds"]
-                 if r["id"] == "tadpole")["common_baseline_commit"] = "2" * 40
+        def pin(document, tool):
+            row(document, tool)["adapter_commit"] = "0" * 40
 
-        def recipe_arg(document):
-            next(r for r in document["builds"]
-                 if r["id"] == "tadpole")["recipe_args"][
-                     "DEPENDENCY_DONORS_SHA256"] = "f" * 64
+        def baseline(document, tool):
+            row(document, tool)["common_baseline_commit"] = "2" * 40
+
+        def recipe_arg(document, tool):
+            row(document, tool)["recipe_args"]["DEPENDENCY_DONORS_SHA256"] = (
+                "f" * 64)
 
         for change in (pin, baseline, recipe_arg):
-            with self.subTest(change=change.__name__):
-                self.check_mutant(change)
+            for tool in sorted(plan.FROZEN_TOOLS):
+                with self.subTest(change=change.__name__, tool=tool):
+                    self.check_mutant(
+                        lambda document, change=change, tool=tool:
+                        change(document, tool))
 
     def test_nonfrozen_tools_keep_the_fork_recipe(self):
         row = self.rows["skesa"]

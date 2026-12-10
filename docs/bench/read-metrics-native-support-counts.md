@@ -102,14 +102,15 @@ Units, direction, denominator, and missingness:
   exact matching is a conservative lower bound and sequencing errors can
   hide a correct molecule; the tolerant v1 metric remains the
   error-tolerant view. Documented, not solved, here.
-- Continuity fractions remain reliable-k-mer intersections, not
-  junction-continuity redefinitions; nonredundant totals still merge only
-  within each distinct sequence. Redefinitions would change metric identity
-  and the qualification binding and are not made here.
-- Fitted abundance ranking, minimum-support thresholds, exact-likelihood
-  catalogue wording alignment, and the QMET-vs-diagnostic tension remain
-  policy questions recorded in `read-metrics-rigor-audit-20261209.md` and
-  are not changed here.
+- Continuity fractions remain reliable-k-mer intersections for the
+  assembly and read-word coverage values; a separate additive
+  `junction_supported_fraction` now measures link-supported junctions
+  without redefining them, so the qualification-bound metric identity is
+  unchanged. Nonredundant totals still merge only within each distinct
+  sequence. Fitted abundance ranking, minimum-support thresholds, the
+  QMET-vs-diagnostic tension, reliable-fraction ranking, duplicate-molecule
+  identity and native-stage publication remain policy questions recorded in
+  `read-metrics-rigor-audit-20261209.md` and are not changed here.
 
 ## Fixtures
 

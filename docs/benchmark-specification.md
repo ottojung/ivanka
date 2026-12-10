@@ -86,7 +86,7 @@ fallback for missing uncovered observations. Proposed v1 bindings:
 | --- | --- | --- |
 | ExactCoverage | higher | Full-span exact read coverage breadth >=1 on the longest eligible uncovered final MAX consensus, under [Intent 014](intents/014-exact-read-coverage.md); fraction, not depth or interior coverage |
 | Likelihood | lower | [uncovered_exact_mean_pair_nll](bench/exact-likelihood-publication.md), exact fixed-prior paired marginal, nats per original pair; not seeded or fitted likelihood |
-| Continuity | higher | [v2 longest_supported_segment_nt](bench/read-metrics-continuity-support.md), original-molecule supported junctions, no repeat padding |
+| Continuity | higher | [v3 longest_supported_segment_nt](bench/read-metrics-continuity-support.md), original-molecule supported junctions, no repeat padding; retained v2 reports stay valid |
 | KmerPrecision | higher | [v2 molecule_kmer_precision](bench/read-metrics-kmer-support.md) |
 | KmerRecall | higher | [v2 molecule_kmer_recall](bench/read-metrics-kmer-support.md) |
 | SoftClipCount | lower | [Intent 013](intents/013-alignment-soft-clipping.md) CIGAR soft-clipped bases per 1000 primary mapped sequenced bases, consistently remapped to the uncovered output; never nuc.csv clip aggregate |

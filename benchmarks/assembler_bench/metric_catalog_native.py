@@ -35,6 +35,8 @@ METRICS = (
      "higher"),
     ("read_word_covered_fraction", "read-word covered fraction", "fraction",
      "higher"),
+    ("junction_supported_fraction", "junction supported fraction", "fraction",
+     "higher"),
     ("joint_placement_fraction", "joint placement fraction", "fraction", "higher"),
     ("unique_placement_fraction", "unique placement fraction", "fraction", "higher"),
     ("ambiguous_placement_fraction", "ambiguous placement fraction", "fraction",

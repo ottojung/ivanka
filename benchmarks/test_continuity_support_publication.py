@@ -23,11 +23,12 @@ COUNTS = {
     "credited_supported_bases": 31,
     "supported_assembly_kmers": 3, "covered_reliable_read_kmers": 1,
     "longest_supported_segment_nt": 31, "unsupported_joins": 0,
-    "repeat_breaks": 0,
+    "repeat_breaks": 0, "observed_junctions": 2, "supported_junctions": 1,
 }
 VALUES = {
     "nonredundant_supported_nt": 31, "longest_supported_segment_nt": 31,
     "assembly_supported_fraction": 1.0, "read_word_covered_fraction": 1 / 2,
+    "junction_supported_fraction": 1 / 2,
 }
 
 
@@ -101,6 +102,35 @@ class ContinuitySupportProofTests(unittest.TestCase):
             self.assertEqual(m["category"], "Reconstruction quality")
             self.assertTrue(m["unit"] in ("nt", "fraction"))
             self.assertNotIn(key, e.px.METRICS)
+
+    def test_retained_v2_proof_still_validates_under_its_own_policy(self):
+        from benchmarks import read_metrics_continuity as evaluator
+        b = base()
+        v2_counts = {key: COUNTS[key] for key in evaluator.V2_COUNTS}
+        v2_values = {key: VALUES[key] for key in evaluator.V2_VALUES}
+        historical_binding = {**e.stage_binding(b, "covered"),
+                              "policy": e.HISTORICAL_POLICY}
+        retained = {**proof(b), "policy": e.HISTORICAL_POLICY,
+                    "implementation": e.HISTORICAL_SCIENCE,
+                    "binding_sha256": e.digest(historical_binding),
+                    "counts": v2_counts, "values": v2_values}
+        self.assertEqual(e.validate(retained, b, "covered"), v2_values)
+        # The retained v2 cache address stays readable even though the
+        # current policy has a different address, and a current proof is not
+        # accumulated beside it: the retained observation is authoritative.
+        self.cache.put(b, "covered", retained)
+        self.assertEqual(self.cache.get(b, "covered"), retained)
+        current = proof(b)
+        self.assertFalse(self.cache.put(b, "covered", current))
+        self.assertFalse(self.cache.put(b, "covered", current))
+        self.assertEqual(self.cache.get(b, "covered"), retained)
+        # A retained policy with current science, or current policy with a
+        # v2 payload, is a relabelling and fails closed.
+        for change in ({"implementation": e.SCIENCE},
+                       {"policy": e.POLICY, "implementation": e.SCIENCE},
+                       {"binding_sha256": e.digest(e.stage_binding(b, "covered"))}):
+            with self.subTest(change=sorted(change)), self.assertRaises(ValueError):
+                e.validate({**retained, **change}, b, "covered")
 
     def test_binding_is_stage_specific_and_immutable(self):
         b = base(uncovered=False)

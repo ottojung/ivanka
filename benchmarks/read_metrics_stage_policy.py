@@ -252,12 +252,13 @@ def describe_v2_snapshot_policy():
 def describe_v2_continuity_policy():
     """Human-readable v2 continuity extension; a diagnostic, never a gate.
 
-    Describes the promoted v2 values from the experimental
-    ``read-metrics-continuity-support-v2`` evaluator. It is additive to the
-    frozen v1 policy and to the v2 k-mer extension above; the three are
-    never combined into a composite and none is a qualification input.
-    Read-only links do not establish long-range phase across repeats or
-    variants; that limitation is documented, not solved, here.
+    Describes the promoted continuity values from the experimental
+    ``read-metrics-continuity-support-v3`` evaluator (retained v2 reports
+    keep their own schema). It is additive to the frozen v1 policy and to
+    the v2 k-mer extension above; the three are never combined into a
+    composite and none is a qualification input. Read-only links do not
+    establish long-range phase across repeats or variants; that limitation
+    is documented, not solved, here.
     """
     shared = {
         "model": (
@@ -277,7 +278,7 @@ def describe_v2_continuity_policy():
             "repeats or variants; overlapping but distinct contigs each "
             "contribute their novel k-mer spans, so a fragmented correct "
             "assembly can exceed its contiguous span: read the total with "
-            "the longest segment and the two fractions, never alone"
+            "the longest segment and the fractions, never alone"
         ),
     }
     return {
@@ -311,7 +312,7 @@ def describe_v2_continuity_policy():
                 "missing": (
                     "unavailable with no usable read k-mer; zero means "
                     "unsupported; never report alone, always with the "
-                    "total and the two coverage fractions"
+                    "total and the three coverage values"
                 ),
                 **shared,
             },
@@ -341,6 +342,24 @@ def describe_v2_continuity_policy():
                     "reliable words exist but none were reconstructed in "
                     "supported order; low depth below the reliability "
                     "threshold is missing here, not absence"
+                ),
+                **shared,
+            },
+            "junction_supported_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": (
+                    "distinct reliable-link junctions / distinct junctions "
+                    "between two reliable assembly k-mers, each junction "
+                    "identified by its canonical spanning (k+1)-mer"
+                ),
+                "missing": (
+                    "unavailable when no junction between two reliable "
+                    "assembly k-mers is observed (empty assembly, no "
+                    "reliable k-mer, or no adjacency); a measured zero "
+                    "means at least one junction was observed and none was "
+                    "read-link supported; retained v2 evidence has no "
+                    "junction value and maps to unavailable, never zero"
                 ),
                 **shared,
             },
@@ -626,15 +645,17 @@ def v2_paired_consistency_snapshot_values(stages):
 
 
 def _v2_continuity_report(evidence):
-    """Validate v2 continuity support evidence and return its canonical report.
+    """Validate v2/v3 continuity support evidence and return its canonical report.
 
     Accepts either a raw evaluator report or a stage proof payload
     (``status``, ``counts``, ``values`` plus optional config, sampling and
-    provenance keys). Provenance fields owned by the v2 proof family
-    (schema name, binding digest, implementation pins) are ignored exactly
-    as the existing snapshot ignores collector provenance; the payload is
-    revalidated by the v2 evaluator so count identities, fractions and
-    missingness cannot drift. A claimed qualification is rejected.
+    provenance keys). Retained v2 evidence validates under the v2 schema
+    without a junction value; current v3 evidence carries the junction
+    fraction. Provenance fields owned by the proof family (schema name,
+    binding digest, implementation pins) are ignored exactly as the existing
+    snapshot ignores collector provenance; the payload is revalidated by the
+    evaluator so count identities, fractions and missingness cannot drift.
+    A claimed qualification is rejected.
     """
     if not isinstance(evidence, dict):
         raise ValueError("invalid v2 continuity support evidence")
@@ -643,9 +664,26 @@ def _v2_continuity_report(evidence):
     counts, values = evidence.get("counts"), evidence.get("values")
     if not isinstance(counts, dict) or not isinstance(values, dict):
         raise ValueError("v2 continuity support evidence lacks counts or values")
+    if evidence.get("policy") is not None:
+        policy = evidence["policy"]
+    elif "observed_junctions" in counts or "junction_supported_fraction" in values:
+        policy = continuity_support.POLICY
+    else:
+        policy = continuity_support.HISTORICAL_POLICY
+    if policy == continuity_support.POLICY:
+        schema = continuity_support.SCHEMA
+    elif policy == continuity_support.V2_POLICY:
+        schema = continuity_support.V2_SCHEMA
+    else:
+        raise ValueError("v2 continuity support policy differs from the evaluator")
+    is_proof_payload = any(key in evidence for key in
+                           ("binding_sha256", "implementation", "pairs"))
+    if (not is_proof_payload and evidence.get("schema") is not None
+            and evidence["schema"] != schema):
+        raise ValueError("v2 continuity support schema differs from its policy")
     report = {
-        "schema": continuity_support.SCHEMA,
-        "policy": continuity_support.POLICY,
+        "schema": schema,
+        "policy": policy,
         "qualification_claim": False,
         "config": evidence.get("config", asdict(Config())),
         "status": evidence.get("status"),
@@ -654,8 +692,6 @@ def _v2_continuity_report(evidence):
     }
     if "sampling" in evidence:
         report["sampling"] = evidence["sampling"]
-    if "policy" in evidence and evidence["policy"] != continuity_support.POLICY:
-        raise ValueError("v2 continuity support policy differs from the evaluator")
     if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
         raise ValueError("v2 continuity support proof denominator differs")
     continuity_support.validate(report)
@@ -687,7 +723,9 @@ def _v2_continuity_stage_values(stages):
         report = _v2_continuity_report(evidence)
         denominators.add(report["counts"]["pairs"])
         for key in V2_CONTINUITY_SNAPSHOT_KEYS:
-            values[f"{name}_{key}"] = report["values"][key]
+            # Retained v2 evidence predates the junction value; it is
+            # unavailable (None), never a measured zero.
+            values[f"{name}_{key}"] = report["values"].get(key)
     if len(denominators) > 1:
         raise ValueError("v2 continuity stage denominators differ; use one shared pair sample")
     return values, denominators
@@ -1899,7 +1937,8 @@ def native_diagnostic_values(
         rep = _v2_continuity_report(native_record.get("v2_continuity"))
         denominators.add(rep["counts"]["pairs"])
         for key in V2_CONTINUITY_SNAPSHOT_KEYS:
-            out[f"native_{key}"] = rep["values"][key]
+            # Retained v2 evidence predates the junction value.
+            out[f"native_{key}"] = rep["values"].get(key)
     if include_v2_paired_consistency:
         rep = _v2_paired_consistency_report(native_record.get("v2_paired_consistency"))
         denominators.add(rep["counts"]["pairs"])

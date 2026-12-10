@@ -1,4 +1,4 @@
-"""Rigorous read-supported continuity diagnostics; experimental v2, not a gate.
+"""Rigorous read-supported continuity diagnostics; experimental v3, not a gate.
 
 The v1 public continuity scalar assigns every reliable read k-mer the
 longest duplicate-free supported window covering it and averages over read
@@ -12,13 +12,22 @@ distinctions the average hides:
   k-mers are credited once, while a genuine variant segment is credited for
   its distinguishing k-mers and counted as a variant;
 * total and longest supported length, assembly coverage and reliable
-  read-word coverage, so no single N50-like number stands alone.
+  read-word coverage, so no single N50-like number stands alone;
+* a junction-supported fraction: of the distinct assembly junctions between
+  two reliable k-mers, the share whose spanning (k+1)-mer is itself a
+  reliable read link.  The k-mer intersection fractions above cannot fall
+  when an unsupported join splits a segment; this one can.
 
 Every definition is a set or count, not a fitted heuristic.  The evaluator
 uses the same original-pair sample, adapter policy, canonical strand-aware
 k-mers and bounded inputs as the frozen v1 oracle.  Read-only links do not
 establish long-range phase across repeats or variants; nothing here claims
 a haplotype.
+
+Version 3 adds the junction fraction and its two counts to the version 2
+report.  Version 2 reports are retained science: ``validate`` accepts them
+byte-for-byte under their own schema and policy, and every version 2 count
+and value keeps its exact meaning.
 """
 import argparse
 from collections import Counter
@@ -32,15 +41,50 @@ from benchmarks.read_metrics_oracle import (
     trim_adapter, windows,
 )
 
-SCHEMA = "read-metrics-continuity-support-v2"
-POLICY = "read-metrics-continuity-support-v2"
+SCHEMA = "read-metrics-continuity-support-v3"
+POLICY = "read-metrics-continuity-support-v3"
+V2_SCHEMA = "read-metrics-continuity-support-v2"
+V2_POLICY = "read-metrics-continuity-support-v2"
 VALUES = (
+    "nonredundant_supported_nt",
+    "longest_supported_segment_nt",
+    "assembly_supported_fraction",
+    "read_word_covered_fraction",
+    "junction_supported_fraction",
+)
+V2_VALUES = (
     "nonredundant_supported_nt",
     "longest_supported_segment_nt",
     "assembly_supported_fraction",
     "read_word_covered_fraction",
 )
 COUNTS = (
+    "pairs",
+    "distinct_molecules",
+    "duplicate_pairs",
+    "adapter_trimmed_mates",
+    "observed_read_kmers",
+    "reliable_read_kmers",
+    "reliable_links",
+    "assembly_kmers",
+    "assembly_ambiguous_windows",
+    "read_rejected_windows",
+    "runs",
+    "distinct_segments",
+    "credited_segments",
+    "variant_segments",
+    "credited_novel_kmers",
+    "credited_novel_blocks",
+    "credited_supported_bases",
+    "supported_assembly_kmers",
+    "covered_reliable_read_kmers",
+    "longest_supported_segment_nt",
+    "unsupported_joins",
+    "repeat_breaks",
+    "observed_junctions",
+    "supported_junctions",
+)
+V2_COUNTS = (
     "pairs",
     "distinct_molecules",
     "duplicate_pairs",
@@ -203,6 +247,32 @@ def _segments(seq, k, reliable, links):
     return segments, unsupported, repeats
 
 
+def _junction_support(assembly, reliable, links, k):
+    """Distinct reliable-k-mer junctions and how many are read-link supported.
+
+    A junction is the pair of consecutive k-mer windows starting at one
+    position; it is identified by its canonical spanning (k+1)-mer, so the
+    same junction in a repeat or in two contigs counts once. It is observed
+    when both flanking k-mers are reliable and supported when that spanning
+    (k+1)-mer is a reliable read link. Ambiguous windows are skipped by
+    ``windows``, exactly as in the segment walk, so they never create a
+    junction. Returns ``(observed, supported)``.
+    """
+    observed, supported = set(), set()
+    for seq in assembly:
+        for i, left in windows(seq, k):
+            if left not in reliable or i + k >= len(seq):
+                continue
+            right = canonical(seq[i + 1:i + k + 1])
+            if right not in reliable:
+                continue
+            junction = canonical(seq[i:i + k + 1])
+            observed.add(junction)
+            if junction in links:
+                supported.add(junction)
+    return len(observed), len(supported)
+
+
 def _union_length(intervals):
     """Length of the union of half-open ``(start, end)`` intervals per sequence."""
     total = 0
@@ -283,6 +353,8 @@ def evaluate(contigs, pairs, cfg=Config()):
     credited, variants, novel_kmers, blocks, supported_nt = _credit(records, cfg.k)
     longest = max((span for span, *_ in records.values()), default=0)
     covered = len(reliable & supported)
+    junctions, supported_junctions = _junction_support(
+        assembly, reliable, links, cfg.k)
     available = bool(observed)
     values = dict.fromkeys(VALUES)
     if available:
@@ -292,6 +364,8 @@ def evaluate(contigs, pairs, cfg=Config()):
             "assembly_supported_fraction": (len(supported) / len(assembly_words)
                                             if assembly_words else None),
             "read_word_covered_fraction": covered / len(reliable) if reliable else None,
+            "junction_supported_fraction": (supported_junctions / junctions
+                                            if junctions else None),
         }
     return {
         "schema": SCHEMA,
@@ -323,23 +397,37 @@ def evaluate(contigs, pairs, cfg=Config()):
             "longest_supported_segment_nt": longest,
             "unsupported_joins": unsupported,
             "repeat_breaks": repeats,
+            "observed_junctions": junctions,
+            "supported_junctions": supported_junctions,
         },
         "values": values,
     }
 
 
 def validate(report):
-    """Check schema, exact count identities and documented missingness."""
+    """Check schema, exact count identities and documented missingness.
+
+    Accepts a retained version 2 report under its own schema and policy, or a
+    current version 3 report.  Version 2 reports cannot carry version 3 keys
+    and version 3 reports must carry them, so a relabelled or hybrid report
+    fails closed.
+    """
     base = {"schema", "policy", "qualification_claim", "config",
             "status", "counts", "values"}
-    if (not isinstance(report, dict) or report.get("schema") != SCHEMA
-            or report.get("policy") != POLICY
+    if (not isinstance(report, dict)
             or report.get("qualification_claim") is not False
             or set(report) not in (base, base | {"sampling"})
             or not isinstance(report.get("counts"), dict)
-            or set(report["counts"]) != set(COUNTS)
-            or not isinstance(report.get("values"), dict)
-            or set(report["values"]) != set(VALUES)):
+            or not isinstance(report.get("values"), dict)):
+        raise ValueError("invalid continuity support report")
+    if (report.get("schema"), report.get("policy")) == (V2_SCHEMA, V2_POLICY):
+        expected_counts, expected_values = V2_COUNTS, V2_VALUES
+    elif (report.get("schema"), report.get("policy")) == (SCHEMA, POLICY):
+        expected_counts, expected_values = COUNTS, VALUES
+    else:
+        raise ValueError("invalid continuity support report")
+    if (set(report["counts"]) != set(expected_counts)
+            or set(report["values"]) != set(expected_values)):
         raise ValueError("invalid continuity support report")
     if not isinstance(report["config"], dict):
         raise ValueError("invalid continuity support configuration")
@@ -364,7 +452,8 @@ def validate(report):
                     and type(report["counts"].get("pairs")) is int else True)):
             raise ValueError("invalid continuity support sampling record")
     counts, values = report["counts"], report["values"]
-    if not all(type(counts[key]) is int and counts[key] >= 0 for key in COUNTS):
+    if not all(type(counts[key]) is int and counts[key] >= 0
+               for key in expected_counts):
         raise ValueError("invalid continuity support count")
     n = counts["pairs"]
     k = config.k
@@ -393,12 +482,17 @@ def validate(report):
     elif (counts["longest_supported_segment_nt"] < k
           or counts["longest_supported_segment_nt"] > counts["credited_supported_bases"]):
         raise ValueError("continuity segment length differs from credited bases")
+    if report["schema"] == SCHEMA and not (
+            0 <= counts["supported_junctions"] <= counts["observed_junctions"]
+            and counts["supported_junctions"] <= counts["reliable_links"]
+            and (counts["runs"] or not counts["observed_junctions"])):
+        raise ValueError("continuity junction identity differs")
     observed = counts["observed_read_kmers"]
     if report["status"] != ("no_reads" if not n else "measured" if observed
                             else "no_usable_reads"):
         raise ValueError("continuity support status differs from denominator")
     available = counts["observed_read_kmers"] > 0
-    expected = dict.fromkeys(VALUES)
+    expected = dict.fromkeys(expected_values)
     if available:
         expected = {
             "nonredundant_supported_nt": counts["credited_supported_bases"],
@@ -410,6 +504,10 @@ def validate(report):
                 counts["covered_reliable_read_kmers"] / counts["reliable_read_kmers"]
                 if counts["reliable_read_kmers"] else None),
         }
+        if report["schema"] == SCHEMA:
+            expected["junction_supported_fraction"] = (
+                counts["supported_junctions"] / counts["observed_junctions"]
+                if counts["observed_junctions"] else None)
     if values != expected:
         raise ValueError("continuity support value differs from counts")
     for key, value in values.items():

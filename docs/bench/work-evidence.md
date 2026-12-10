@@ -444,7 +444,12 @@ digest, not by an alias alone; the ordinary binder rechecks the
 selected batch. Valid existing reports in the output directory can be
 replayed without a surviving batch. The command reports missing sources
 and registry read errors explicitly, and processes the available cases.
-A missing source or a diagnostic refusal remains unresolved. Discovery
+A missing source or a diagnostic refusal remains unresolved. The
+read-only lookup can use an exact archived registration manifest when
+the original is absent; that does not recover its referenced campaign
+or outputs. Registry errors name the failed lookup stage and matching
+sample aliases, so an unavailable case is not confused with one that
+was never registered. Discovery
 does not launch assemblies, adopt records, or mark obligations resolved.
 
 ### Backfill ordinary candidate diagnostics from signed singleton batches

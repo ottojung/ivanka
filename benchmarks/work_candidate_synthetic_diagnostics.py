@@ -246,42 +246,94 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
             for name, value in sorted(metrics.items())]
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    for name in ("snapshot-repository", "campaign", "out", "aligner", "scratch"):
-        p.add_argument("--" + name, required=True, type=Path)
-    for name in ("snapshot", "identity", "aligner-sha", "aligner-version"):
-        p.add_argument("--" + name, required=True)
-    p.add_argument("--likelihood-only", action="store_true")
-    a = p.parse_args()
-    assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
-    version, = [v for v in integrated_versions(json.loads(assets["assembler-evidence.json"]))
-                if v["identity"] == a.identity]
-    campaign = json.loads((a.campaign / "campaign.json").read_bytes())
-    require(campaign["candidate_source_commit"] == version["source_commit"]
-            and campaign["candidate_image"] == version["identity"], "campaign identity differs")
-    a.out.mkdir(exist_ok=True)
-    for name in campaign["explicit_case_list"]:
-        if name.startswith("physical-canary-"):
-            alias = name.removeprefix("physical-canary-")
-            require(alias in physical.ROSTER, "canonical physical case required")
-        else:
-            require(name in vp.canonical(), "canonical synthetic case required")
-            alias = vp.canonical()[name][0]
-        dest = a.out / (alias + ".json")
+def case_alias(name):
+    if name.startswith("physical-canary-"):
+        alias = name.removeprefix("physical-canary-")
+        require(alias in physical.ROSTER, "canonical physical case required")
+        return alias
+    require(name in vp.canonical(), "canonical synthetic case required")
+    return vp.canonical()[name][0]
+
+
+def batch_inputs(version, *, campaign=None, batches=None):
+    """Select ordinary singleton batches; never infer source from a folder name."""
+    require((campaign is None) != (batches is None), "choose campaign or batches")
+    expected = {}
+    if campaign is not None:
+        root = Path(campaign)
+        doc = json.loads((root / "campaign.json").read_bytes())
+        require(doc["candidate_source_commit"] == version["source_commit"]
+                and doc["candidate_image"] == version["identity"], "campaign identity differs")
+        batches = [root / name / "result" for name in doc["explicit_case_list"]]
+        expected = {batch.resolve(): name for batch, name in
+                    zip(batches, doc["explicit_case_list"], strict=True)}
+    selected = []
+    seen = set()
+    for batch in batches:
+        batch = Path(batch).resolve()
+        prepared = physical.read_json(batch / "prepared_manifest.json")
+        names = prepared["explicit_case_list"]
+        require(len(names) == 1, "ordinary singleton case required")
+        require(batch not in expected or names[0] == expected[batch], "campaign case differs")
+        alias = case_alias(names[0])
+        require(alias not in seen, "duplicate candidate diagnostic case")
+        seen.add(alias)
+        # Explicit selection permits a signed subset of multiple campaigns.
+        # The binder below checks full source and input identities as before.
+        selected.append((alias, batch))
+    return selected
+
+
+def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
+             scratch, likelihood_only=False):
+    out = Path(out)
+    out.mkdir(exist_ok=True)
+    for alias, batch in selected:
+        dest = out / (alias + ".json")
         if dest.exists():
             old = json.loads(dest.read_bytes())
-            records(version, old, str(dest), aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
-            require(old["mode"] == ("likelihood" if a.likelihood_only else "fast"), "report mode differs")
+            require(Path(old["binding"]["batch"]) == batch
+                    and old["binding"]["sample"] == alias,
+                    "existing report refers to a different batch")
+            records(version, old, str(dest), aligner_sha=aligner_sha, aligner_version=aligner_version)
+            require(old["mode"] == ("likelihood" if likelihood_only else "fast"), "report mode differs")
             continue
-        report = calculate(a.campaign / name / "result", version,
-                           aligner=a.aligner, aligner_sha=a.aligner_sha, aligner_version=a.aligner_version,
-                           scratch=a.scratch, likelihood_only=a.likelihood_only)
-        rows = records(version, report, str(dest), aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
+        report = calculate(batch, version, aligner=aligner, aligner_sha=aligner_sha,
+                           aligner_version=aligner_version, scratch=scratch,
+                           likelihood_only=likelihood_only)
+        require(report["binding"]["sample"] == alias, "candidate alias differs")
+        rows = records(version, report, str(dest), aligner_sha=aligner_sha, aligner_version=aligner_version)
         with dest.open("x") as stream:
             json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
             stream.write("\n")
         print(alias, [(r["metric"], r["value"]) for r in rows], flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("snapshot-repository", "out"):
+        p.add_argument("--" + name, required=True, type=Path)
+    for name in ("snapshot", "identity"):
+        p.add_argument("--" + name, required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--campaign", type=Path)
+    source.add_argument("--batch", type=Path, nargs="+")
+    p.add_argument("--aligner", type=Path)
+    p.add_argument("--scratch", type=Path)
+    p.add_argument("--aligner-sha")
+    p.add_argument("--aligner-version")
+    p.add_argument("--likelihood-only", action="store_true")
+    a = p.parse_args()
+    if not a.likelihood_only and any(x is None for x in (
+            a.aligner, a.scratch, a.aligner_sha, a.aligner_version)):
+        p.error("fast diagnostics require aligner, scratch, aligner-sha and aligner-version")
+    assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
+    version, = [v for v in integrated_versions(json.loads(assets["assembler-evidence.json"]))
+                if v["identity"] == a.identity]
+    selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)
+    backfill(version, selected, a.out, aligner=a.aligner, aligner_sha=a.aligner_sha,
+             aligner_version=a.aligner_version, scratch=a.scratch,
+             likelihood_only=a.likelihood_only)
 
 
 if __name__ == "__main__":

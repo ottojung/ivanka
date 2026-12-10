@@ -199,6 +199,37 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 with self.subTest(tool=tool, change=change.__name__):
                     self.check_mutant(lambda d, t=tool, c=change: c(d, t))
 
+    def test_px_b_render_binds_donor_image_and_rejects_unconsumed_digests(self):
+        # Unicycler and Tadpole take their native tools from the donor image;
+        # their adapter recipes consume no tool-binary build arg. A digest
+        # supplied for one of them must fail closed instead of being silently
+        # dropped from the rendered command.
+        extra = {"ASSEMBLER_TOOL_IMAGE": "sha256:" + "1" * 64,
+                 "TOOL_IMAGE_ID": "2" * 64}
+        for tool in ("unicycler", "tadpole"):
+            with self.subTest(tool=tool):
+                command = plan.render(
+                    self.document, tool, None, None, "/adapter",
+                    str(plan.REGISTRY), extra)
+                joined = " ".join(command)
+                self.assertIn("MICALL_BASE_COMMIT=" + CLINICAL_MASTER, joined)
+                self.assertIn("MICALL_SOURCE_COMMIT="
+                              + self.rows[tool]["adapter_commit"], joined)
+                self.assertNotIn("TOOL_BINARY_SHA256", joined)
+                for values, positional in (
+                        ({**extra, "SPADES_BINARY_SHA256": "3" * 64}, None),
+                        ({**extra, "TOOL_BINARY_SHA256": "3" * 64}, None),
+                        (extra, "4" * 64)):
+                    with self.subTest(values=sorted(values),
+                                      positional=positional):
+                        with self.assertRaises(ValueError):
+                            plan.render(self.document, tool, None, positional,
+                                        "/adapter", str(plan.REGISTRY), values)
+        with self.assertRaises(ValueError):
+            plan.render(self.document, "ray", None, "4" * 64, "/adapter",
+                        str(plan.REGISTRY),
+                        {**extra, "TOOL_BINARY_SHA256": "5" * 64})
+
     def test_ray_lineage_bytes_match_staged_fixtures(self):
         lineage = json.loads(plan.FROZEN_LINEAGE["ray"].read_text())
         self.assertEqual(lineage["adapter_parent"],

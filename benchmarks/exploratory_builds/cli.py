@@ -27,7 +27,6 @@ def main(argv=None):
     render.add_argument("--tool-binary-sha256", required=True)
     render.add_argument("--adapter-checkout", required=True)
     render.add_argument("--registry-path", required=True)
-    render.add_argument("--spades-binary-sha256", default=None)
     render.add_argument("--plans", type=_validate_path, default=plan.PLANS)
 
     args = parser.parse_args(argv)
@@ -40,12 +39,9 @@ def main(argv=None):
         print("validation PASS: %d nonqualifying build plans" % len(loaded["builds"]))
     else:
         document = plan.validate_document(args.plans)
-        extra = None
-        if args.spades_binary_sha256 is not None:
-            extra = {"SPADES_BINARY_SHA256": args.spades_binary_sha256}
         command = plan.render(document, args.tool, args.base_image_digest,
                               args.tool_binary_sha256, args.adapter_checkout,
-                              args.registry_path, extra)
+                              args.registry_path)
         print("\n".join(command))
     return 0
 

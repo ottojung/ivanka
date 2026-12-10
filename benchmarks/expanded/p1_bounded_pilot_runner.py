@@ -1430,6 +1430,23 @@ def build_command(case_dir, output_dir, image, timer, container_name, cidfile, *
     ]
 
 
+def verify_planned_commands(args, requested, physical_specs, calibration):
+    """Check the existing bind/argv contract before issuing a slot or lease."""
+    out = Path(args.out)
+    for case in requested:
+        if case in physical_specs:
+            case_dir = out / "physical-inputs" / case
+        else:
+            root = calibration["candidate_root"] if calibration is not None else args.data
+            case_dir = Path(root) / case
+        dest, timer = out / case, Path(args.timer)
+        if not all(p.is_absolute() for p in (case_dir, dest, timer)):
+            raise ValueError("integrated MiCall bind sources must be absolute paths")
+        command = build_command(case_dir, dest, args.image, timer, "ivanka-p1-pilot-preflight",
+                                Path(args.lease_root) / "cidfiles" / "preflight.cid")
+        assert_reference_blind(command)
+
+
 def wait_for_cidfile(cidfile, process, timeout=60, clock=time.monotonic,
                      sleep=time.sleep):
     """Block until Podman has written a valid CID or the spawn has failed."""
@@ -1829,6 +1846,7 @@ def prepare(args, *, image_inspect=None, image_manifest=None,
     unknown = [case for case in requested if case not in known]
     if unknown:
         raise ValueError(f"unknown case(s): {', '.join(unknown)}")
+    verify_planned_commands(args, requested, physical_specs, calibration)
 
     if "physical_cohort" in cases_manifest:
         cohort = cases_manifest["physical_cohort"]

@@ -9,6 +9,25 @@ from scripts import core_parallel_campaign as campaign
 
 
 class CampaignTests(unittest.TestCase):
+    def test_relative_output_refused_before_registration_or_grant(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        argv = ["--runner", "runner.py", "--runner-sha256", "a"*64,
+                "--image", "b"*64, "--commit", "c"*40,
+                "--receipt", "receipt.json", "--receipt-sha256", "d"*64,
+                "--cases", "case", "--owner", "test", "--out", "relative-output",
+                "--priority", "0", "--armed", "--register-core-version"]
+        with (patch.object(campaign, "register_core_version") as register,
+              patch.object(campaign, "issue_grant") as issue,
+              contextlib.redirect_stderr(io.StringIO()) as errors,
+              self.assertRaises(SystemExit) as raised):
+            campaign.main(argv)
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("--out must be an absolute path", errors.getvalue())
+        register.assert_not_called()
+        issue.assert_not_called()
+
     def test_retained_image_missing_observer_does_not_issue_slot(self):
         from unittest.mock import patch
         from benchmarks.fail_closed_guard.errors import GuardExceeded

@@ -713,6 +713,8 @@ def main(argv=None):
     p.add_argument("--original-admission-wait-seconds", type=int, default=0,
                    help="bounded capacity wait and proven no-spawn retries on original synthetic cases")
     a = p.parse_args(argv)
+    if not a.out.is_absolute():
+        p.error("--out must be an absolute path for Podman bind mounts")
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", a.owner):
         p.error("safe owner identity required")
     cases = validated_cases(a.cases)

@@ -44,6 +44,32 @@ class RawTests(unittest.TestCase):
             self.assertEqual(raw_source(p)[0],[A])
             (sub/"contigs.fasta").write_text(">b\n"+B+"\n")
             with self.assertRaisesRegex(ValueError,"conflicting"):raw_source(p)
+    def test_native_copies_may_differ_in_orientation_and_order(self):
+        with TemporaryDirectory() as t:
+            p=Path(t).resolve()
+            f=p/"unstitched_contigs.fasta"
+            f.write_text(">a\n"+A+"\n>b\n"+B+"\n>duplicate\n"+A+"\n")
+            sub=p/"scratch";sub.mkdir()
+            g=sub/f.name
+            g.write_text(">c\n"+reverse_complement(B)+"\n>d\n"+A+"\n>e\n"+reverse_complement(A)+"\n")
+            seq, proof = raw_source(p)
+            self.assertEqual(seq, sorted([A,B,A]))
+            self.assertEqual(set(proof), {f.name, "scratch/"+f.name})
+            self.assertEqual(proof[f.name]["sha256"], hashlib.sha256(f.read_bytes()).hexdigest())
+            self.assertEqual(proof["scratch/"+f.name]["sha256"], hashlib.sha256(g.read_bytes()).hexdigest())
+            self.assertEqual(score_panel(P,seq),score_panel(P,[A,B,A]))
+            # Orientation equality is not permission to replace a pinned file.
+            with self.assertRaisesRegex(ValueError,"digest differs"):
+                raw_source(p,pins={f.name:hashlib.sha256(f.read_bytes()).hexdigest()})
+            # Same distinct set, different multiplicity remains a conflict.
+            g.write_text(">a\n"+A+"\n>b\n"+B+"\n")
+            with self.assertRaisesRegex(ValueError,"conflicting"):
+                raw_source(p)
+            # Same count and lengths, different sequence remains a conflict.
+            g.write_text(">a\n"+A+"\n>b\n"+B+"\n>mut\n"+A[:-1]+"T\n")
+            with self.assertRaisesRegex(ValueError,"conflicting"):
+                raw_source(p)
+
     def test_csv_counts_and_conflicts(self):
         with TemporaryDirectory() as t:
             p=Path(t).resolve()

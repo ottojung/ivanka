@@ -302,8 +302,12 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         fingerprint = sup.eligibility_fingerprint(root, supervisor.registry)
         plan = sched.build_plan(supervisor.registry, supervisor.source, root)
         if plan.get("blocked"):
-            logging.warning("PX arms blocked by missing retry history: %s",
-                            [sched.receipt_id(x["arm"]) for x in plan["blocked"]])
+            logging.warning("PX arms blocked: %s",
+                            [(sched.receipt_id(x["arm"]), x["reason"])
+                             for x in plan["blocked"]])
+        if plan.get("recovered"):
+            logging.warning("PX receipt index recovered: %s",
+                            [x["receipt_id"] for x in plan["recovered"]])
         runnable = {t for t in plan["tools"]
                     if sup.verify_handoff(root, supervisor.registry, t)}
         if supervisor.remap_runner is not None and supervisor.remap_runner.ready():

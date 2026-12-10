@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from dataclasses import asdict
 import errno
+import hashlib
 import json
 import os
 import select
@@ -858,6 +859,45 @@ class P1ReservationRecoveryTests(unittest.TestCase):
         self.assertEqual(peer.read_bytes(), b"peer\n")
         self.assertIsNone(self.report(archive)["p1_reservations"]["pinned"])
 
+    def exit_slot(self):
+        result = self.slot.__exit__(None, None, None)
+        self.slot.claim_guard = None
+        self.slot.barrier = None
+        return result
+
+    def test_retired_never_leased_claim_archives_owned_stop(self):
+        self.arm()
+        peer = self.root/("STOP."+"b"*24)
+        peer.write_bytes(b"peer\n")
+        raw = self.names["stop"].read_bytes()
+        self.assertFalse(self.exit_slot())
+        self.assertFalse(self.claim.exists())
+        self.assertFalse(self.names["stop"].exists())
+        self.assertEqual(peer.read_bytes(), b"peer\n")
+        base = self.root/"state"/"parallel-pre-spawn-stop-retirement"
+        [archive] = list(base.iterdir())
+        record = json.loads((archive/"retirement.json").read_bytes())
+        self.assertEqual(record["schema"], self.reservation.UNBOUND_STOP_SCHEMA)
+        self.assertTrue(record["lease_absent"])
+        self.assertEqual(record["stop"]["sha256"],
+                         hashlib.sha256(raw).hexdigest())
+        self.assertEqual((archive/self.names["stop"].name).read_bytes(), raw)
+
+    def test_retired_never_leased_claim_keeps_foreign_stop(self):
+        self.names["stop"].write_bytes(b"foreign\n")
+        self.assertFalse(self.exit_slot())
+        self.assertFalse(self.claim.exists())
+        self.assertEqual(self.names["stop"].read_bytes(), b"foreign\n")
+        self.assertFalse(
+            (self.root/"state"/"parallel-pre-spawn-stop-retirement").exists())
+
+    def test_active_lease_keeps_claim_and_stop(self):
+        self.arm()
+        self.acquire()
+        self.assertFalse(self.slot.__exit__(None, None, None))
+        self.assertTrue(self.claim.exists())
+        self.assertTrue(self.names["stop"].exists())
+
     def test_pin_before_lease_keeps_tombstone_and_archives_bytes(self):
         self.reserve()
         raw = self.names["pinned"].read_bytes()
@@ -1123,6 +1163,26 @@ class SpawnOrderingTests(unittest.TestCase):
             self.assertFalse(list(resource_pool._directory(root).iterdir()))
             self.assertEqual(len(list(permit.directory(root).glob("*.json"))), 2)
             self.assertEqual([r["state"] for r in lease.latest(lease.events(root)).values()], ["released"])
+
+    def test_pre_lease_heartbeat_failure_archives_stop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.setup_root(root)
+            request = Request("core:case", 1, ResourceProfile(10, 4*GIB, False))
+            spawn = Mock()
+            with patch.object(heartbeat.Emitter, "before_spawn",
+                              side_effect=OSError("fixture heartbeat")):
+                with self.assertRaisesRegex(GuardExceeded, "heartbeat_unavailable"):
+                    p1_harness.run_prospective(
+                        owner="owner", lease_root=root, stop_path=root/"STOP",
+                        disk_path=str(root), spawn=spawn, env={},
+                        watchdog_ready=ready, running=lambda: True,
+                        measure=lambda: True, parallel_request=request)
+            spawn.assert_not_called()
+            self.assertFalse(list(resource_pool._directory(root).iterdir()))
+            self.assertEqual(list(root.glob("STOP.*")), [])
+            base = root/"state"/"parallel-pre-spawn-stop-retirement"
+            self.assertEqual(len(list(base.iterdir())), 1)
 
     def test_real_px_parallel_launcher_authorizes_before_spawn(self):
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:

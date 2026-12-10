@@ -303,6 +303,15 @@ def run_one(a, case, contract, *, attempt=0):
                 drain=lambda: (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink())
             if reason:
                 return {"case": case, "status": reason, "returncode": 2}
+        elif getattr(a, "retained_image", False) or getattr(a, "register_core_version", False):
+            # Ordinary registered campaigns can observe the same existing
+            # shared boundary before issuing a grant. This is not a new
+            # admission rule or a reservation; the armed runner still
+            # handles races and independently decides admission.
+            marker = shared_boundary_marker(a.lease_root)
+            if marker is not None:
+                return {"case": case, "status": "pregrant_capacity_deferred",
+                        "returncode": 2, "pregrant_reason": marker}
         if (sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256
                 or (a.calibration_plan is not None
                     and sha(a.calibration_plan) != a.calibration_plan_sha256)):
@@ -389,11 +398,17 @@ def retained_watchdog_refusal(root):
     return None
 
 
+def shared_boundary_marker(root):
+    """Observe existing shared admission boundary markers; never modify them."""
+    root = Path(root)
+    return next((name for name in ("STOP", "P1_BOUNDARY_CLAIM")
+                 if (root / name).exists() or (root / name).is_symlink()), None)
+
+
 def capacity_hint(root):
     """Advisory only: the real guard still proves every peer and reserves capacity."""
     root = Path(root)
-    if any((root / name).exists() or (root / name).is_symlink()
-           for name in ("STOP", "P1_BOUNDARY_CLAIM")):
+    if shared_boundary_marker(root) is not None:
         return False
     budget, _ = resource_pool.read_budget(root)
     claims = resource_pool._directory(root)

@@ -76,7 +76,10 @@ merely to reconstruct a tag identity. A tag without matching evidence
 is explicit TagBaseline work. Do not silently fall back to an older
 tag. An explicit tag argument is for inspection; a conflicting private
 tag record is reported, not adopted. Existing tags are
-immutable. The query never creates a tag.
+immutable. The query never creates a tag. A live candidate is already
+tagged only if both its measured source and integrated image agree with
+the verified tag binding. The same source with a different or missing
+image is a reconciliation task, not an automatic tag request.
 When the current panel includes valid private original-rival metric
 records, apply those same observations to the tag comparison panel.
 Both panels retain their own exact candidate measurements; existing

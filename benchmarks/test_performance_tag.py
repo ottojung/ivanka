@@ -30,6 +30,36 @@ class PerformanceTags(unittest.TestCase):
         self.assertNotIn("Tag", report["nodes"])
         self.assertNotIn("PerformanceTag", report["nodes"]["Release"]["ancestors"])
 
+    def test_same_source_shortcut_requires_exact_live_image(self):
+        current = make_panel()
+        baseline = TaggedVersion("v1", "source", current, "image-a")
+        for identity in (None, "image-b"):
+            report = check_performance_tag(current, "source", baseline, identity=identity)
+            self.assertFalse(report["done"])
+            self.assertFalse(report["tag_requested"])
+            self.assertEqual(report["reason"], "same_source_image_binding_unresolved")
+            self.assertEqual(report["baseline_identity"], "image-a")
+            self.assertEqual(report["identity"], identity)
+        report = check_performance_tag(current, "source", baseline, identity="image-a")
+        self.assertTrue(report["done"])
+        self.assertEqual(report["reason"], "source_already_tagged")
+        unknown_baseline = TaggedVersion("v1", "source", current)
+        self.assertFalse(check_performance_tag(current, "source", unknown_baseline,
+                                               identity="image-a")["done"])
+        self.assertTrue(check_performance_tag(current, "source", unknown_baseline)["done"])
+
+    def test_graph_passes_exact_selected_image_into_tag_check(self):
+        current = make_panel()
+        baseline = TaggedVersion("v1", "source", current, "image-a")
+        for identity, done in (("image-a", True), ("image-b", False)):
+            context = Context(current, source="source", tag_baseline=baseline,
+                              candidate_selection={"selected": {"identity": identity},
+                                                   "target_provisional": False})
+            state = GRAPH.query(context)
+            self.assertEqual(state["nodes"]["PerformanceTag"]["check"]["done"], done)
+            self.assertEqual("PerformanceTag" in state["completed"], done)
+            self.assertFalse(state["nodes"]["PerformanceTag"]["check"]["tag_requested"])
+
     def test_equal_and_regressed_versions_do_not_request_tag(self):
         baseline = TaggedVersion("v1", "old-source", make_panel())
         equal = check_performance_tag(make_panel(), "new-source", baseline)

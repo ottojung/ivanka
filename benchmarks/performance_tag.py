@@ -77,7 +77,7 @@ def _resource_tolerance(axis, baselines, repeat_noise):
                    else "provisional_not_empirically_calibrated")
     return _mean(list(tolerances.values())), calibration, tolerances
 
-def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
+def check_performance_tag(panel, source, baseline, *, repeat_noise=None, identity=None):
     """A meaningful Pareto improvement over the latest verified performance tag.
 
     Compare both versions with the same manifest and immutable rival values.
@@ -88,6 +88,13 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
     if not source or baseline is None or not baseline.tag or not baseline.source:
         return _report(False, "verified_current_source_and_tag_baseline_required")
     if source == baseline.source:
+        # A live tag binds an exact measured image, not only a Git commit.
+        # Source-only prevalidated panels retain their provisional behavior.
+        if identity is not None or baseline.identity is not None:
+            if identity is None or baseline.identity is None or identity != baseline.identity:
+                return _report(False, "same_source_image_binding_unresolved",
+                               baseline=baseline.tag, identity=identity,
+                               baseline_identity=baseline.identity)
         return _report(True, "source_already_tagged", baseline=baseline.tag)
 
     current = {r.id: r for r in panel.rows}

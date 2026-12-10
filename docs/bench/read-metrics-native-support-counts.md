@@ -24,9 +24,10 @@ surface:
   validates one native record shaped like one entry of `snapshot_values`
   (`status` measured/unavailable, `report` plus optional `v2`,
   `v2_continuity`, `v2_paired_consistency`, `v2_likelihood`,
-  `v2_abundance_likelihood` slots) and returns `{native_<key>:
-  value-or-None}`. An unavailable record yields None for every requested
-  key. When `reference_pairs` is given, present evidence must share that
+  `v2_abundance_likelihood`, `abundance_complexity` slots) and returns
+  `{native_<key>: value-or-None}`. An unavailable record yields None for
+  every requested key. When `reference_pairs` is given, present evidence
+  must share that
   pair denominator, otherwise the comparison is refused instead of silently
   comparing different samples. Any non-production stage name still raises
   in `snapshot_values`/`proof_snapshot_values`; native values never leak

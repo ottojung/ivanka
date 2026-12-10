@@ -9,6 +9,7 @@ from benchmarks import read_metrics_oracle as oracle
 from benchmarks import read_metrics_stage_policy as stage
 from benchmarks import read_metrics_wiring_fixtures as fixtures
 from benchmarks.assembler_bench import metric_catalog_abundance_complexity as catalogue
+from benchmarks.assembler_bench import metric_catalog_native as native_catalogue
 from benchmarks.assembler_bench import public_metrics
 
 SITE = Path(__file__).resolve().parents[1] / "site" / "bench"
@@ -268,6 +269,109 @@ class AbundanceComplexityTests(unittest.TestCase):
             stage.abundance_complexity_values(
                 {"covered": self.report, "uncovered": self.report},
                 reference_pairs=len(self.pairs) + 1)
+
+    def test_native_mapping_is_opt_in_and_additive(self):
+        record = self.record()
+        baseline = stage.native_diagnostic_values(record)
+        self.assertFalse(any("abundance_fitted" in key for key in baseline))
+        # Ignoring the diagnostic slot by default keeps every existing
+        # native mapping byte-identical.
+        self.assertEqual(
+            baseline, stage.native_diagnostic_values(self.record(None)))
+        wired = stage.native_diagnostic_values(
+            record, reference_pairs=len(self.pairs),
+            include_abundance_complexity=True)
+        expected = {
+            "native_" + complexity.SUPPORT_SIZE: 1,
+            "native_" + complexity.EFFECTIVE_COMPONENTS: 1.0,
+        }
+        self.assertEqual(
+            {key: value for key, value in wired.items()
+             if "abundance_fitted" in key}, expected)
+        self.assertEqual(
+            {key: value for key, value in wired.items()
+             if "abundance_fitted" not in key}, baseline)
+        # An absent artifact is missing, never zero.
+        absent = stage.native_diagnostic_values(
+            self.record(None), include_abundance_complexity=True)
+        for key in complexity.METRICS:
+            self.assertIsNone(absent["native_" + key])
+        # The native catalogue and website describe the same keys, and the
+        # signed catalogue stays disjoint.
+        native_keys = {"native_" + key for key in complexity.METRICS}
+        self.assertTrue(native_keys <= set(native_catalogue.catalog()))
+        self.assertTrue(native_keys <= set(native_catalogue.explanations()))
+        self.assertTrue(native_keys.isdisjoint(public_metrics.CATALOG))
+        # The bare names must not leak into the signed catalogue either.
+        self.assertTrue(set(complexity.METRICS).isdisjoint(public_metrics.CATALOG))
+        site_text = (SITE / "metric_descriptions.js").read_text()
+        for key in native_keys:
+            # Both the technical array entry and the plain-language entry.
+            self.assertIn('"%s": [' % key, site_text)
+            self.assertIn("%s:" % key, site_text)
+
+    def test_native_complexity_missing_is_not_zero_and_fails_closed(self):
+        empty = evaluate([], self.pairs, self.cfg)
+        uncertified = deepcopy(self.report)
+        uncertified["fitted"]["converged"] = False
+        measured_zero = stage.native_diagnostic_values(
+            self.record(empty), include_abundance_complexity=True)
+        self.assertEqual(measured_zero["native_" + complexity.SUPPORT_SIZE], 0)
+        self.assertEqual(
+            measured_zero["native_" + complexity.EFFECTIVE_COMPONENTS], 0.0)
+        missing = stage.native_diagnostic_values(
+            self.record(uncertified), include_abundance_complexity=True)
+        for key in complexity.METRICS:
+            self.assertIsNone(missing["native_" + key])
+        no_pairs = evaluate([self.genome], [], self.cfg)
+        v1_no_pairs = oracle.evaluate([self.genome], [], self.cfg)
+        missing = stage.native_diagnostic_values(
+            {"status": "measured", "report": v1_no_pairs,
+             "abundance_complexity": no_pairs},
+            include_abundance_complexity=True)
+        for key in complexity.METRICS:
+            self.assertIsNone(missing["native_" + key])
+        # A no-pairs complexity report beside a measured native stage is a
+        # different sample and is refused, exactly like the final stages.
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                self.record(no_pairs), include_abundance_complexity=True)
+        # An unavailable record maps every requested key to missing, but must
+        # not smuggle complexity evidence.
+        unavailable = {"status": "unavailable", "report": None}
+        absent = stage.native_diagnostic_values(
+            unavailable, include_abundance_complexity=True)
+        for key in complexity.METRICS:
+            self.assertIsNone(absent["native_" + key])
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                {**unavailable, "abundance_complexity": self.report},
+                include_abundance_complexity=True)
+        # A complexity report on a different pair sample is refused, as is a
+        # mistyped reference denominator.
+        short = evaluate([self.genome], self.pairs[:10], self.cfg)
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                self.record(short), include_abundance_complexity=True)
+        # The complexity denominator joins the shared set, so it is also
+        # refused against an opted-in v2 family, not only against v1.
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                self.record(short), include_v2=True,
+                include_abundance_complexity=True)
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                self.record(), reference_pairs=len(self.pairs) + 1,
+                include_abundance_complexity=True)
+        # A one-pair sample makes the strict int check distinguishable:
+        # {1} == {True} in Python, so mere equality would accept a bool.
+        one = self.pairs[:1]
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                {"status": "measured",
+                 "report": oracle.evaluate([self.genome], one, self.cfg),
+                 "abundance_complexity": evaluate([self.genome], one, self.cfg)},
+                reference_pairs=True, include_abundance_complexity=True)
 
     def test_huge_entropy_fails_closed_with_value_error(self):
         tampered = deepcopy(self.report)

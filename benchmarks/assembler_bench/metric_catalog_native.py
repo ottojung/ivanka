@@ -12,9 +12,10 @@ STAGES = (
     ("native", "Native diagnostic", "Caller-declared native contig FASTA"),
 )
 
-# Metric keys mirror the final-stage v1 and v2 value families. Titles and
-# units match the final-stage catalogue wording; only the provenance prefix
-# differs. Counts use unit count and an informational direction note in the
+# Metric keys mirror the final-stage v1 and v2 value families plus the
+# separate abundance fit-complexity diagnostic family. Titles and units match
+# the final-stage catalogue wording; only the provenance prefix differs.
+# Counts use unit count and an informational direction note in the
 # explanations.
 METRICS = (
     ("seeded_mean_pair_nll_upper_bound", "negative log likelihood (upper bound)",
@@ -49,6 +50,10 @@ METRICS = (
      "nats / pair", "lower"),
     ("abundance_uniform_mean_pair_nll", "abundance uniform mean pair NLL",
      "nats / pair", "lower"),
+    ("abundance_fitted_support_size", "abundance fitted support size",
+     "count", "informational"),
+    ("abundance_fitted_effective_components",
+     "abundance fitted effective components", "count", "informational"),
 )
 
 

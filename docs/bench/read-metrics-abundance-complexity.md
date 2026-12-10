@@ -80,6 +80,22 @@ is the standalone catalogue, and the website carries human-readable entries
 for both stages. The keys have no category entry, so the ranking surface
 ignores them.
 
+## Native diagnostic parity
+
+`native_diagnostic_values(..., include_abundance_complexity=True)` exposes
+the same two values with a `native_` prefix for caller-declared native
+contigs, matching the final-stage mapping. The native record carries the same
+optional `abundance_complexity` slot; its pair denominator must agree with the
+shared original-pair sample (and with `reference_pairs` when supplied),
+otherwise the comparison is refused rather than silently mixing samples. An
+unavailable native record may not carry complexity evidence, an absent report
+maps to `None`, and a measured zero stays zero. The native catalogue
+(`benchmarks/assembler_bench/metric_catalog_native.py`) defines the same
+`native_` keys, and the website carries descriptions for them. Native
+provenance is unauthenticated and
+diagnostic-only: these values are never merged into the signed snapshot and
+change no policy, penalty or ranking.
+
 ## Limitations
 
 * The fitted point is in-sample and optimistic by construction; the
@@ -104,5 +120,7 @@ weight, two genuinely supported variants, an empty assembly (measured zero),
 no sampled pairs (missing), low depth, uncertified fits, tampered summaries,
 shared and mixed stage denominators, absent stages, the opt-in snapshot
 wiring with its v1 denominator cross-check and fail-closed cases,
-catalogue/website agreement and signed-catalogue disjointness. No cohort arm
-was run or rerun.
+catalogue/website agreement and signed-catalogue disjointness, and the
+native mapping (opt-in, absent-is-missing, measured zero, uncertified and
+no-pairs missingness, unavailable-record refusal, mixed-denominator
+refusal, native catalogue/website parity). No cohort arm was run or rerun.

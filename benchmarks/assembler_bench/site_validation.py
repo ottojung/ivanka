@@ -66,16 +66,26 @@ def check_mapping_snapshot(site, report):
     def _prior_text(cat):
         return {key: prior_text_catalog[key] if key in prior_text_catalog
                 else value for key, value in cat.items()}
-    # Exact-likelihood wording changed twice more: the adapter-prefix
-    # revision and the current model-constant text. Admit each precise
-    # revision, never a mix.
+    # Exact and abundance likelihood wording changed across signed
+    # snapshots. Admit each precise published revision, never a mix.
     exact_prior_text = likelihood_explanations(prior_description=True)
+    exact_model_text = likelihood_explanations(revision="model_constants")
+    abundance_prior_text = abundance_explanations(revision="rigor_audit")
+
+    def _wording(cat, text):
+        return {key: ({**value, "description": text[key][0],
+                       "denominator": text[key][1]}
+                      if key in text else value)
+                for key, value in cat.items()}
 
     def _exact_prior(cat):
-        return {key: ({**value, "description": exact_prior_text[key][0],
-                       "denominator": exact_prior_text[key][1]}
-                      if key in exact_prior_text else value)
-                for key, value in cat.items()}
+        return _wording(cat, exact_prior_text)
+
+    def _exact_model(cat):
+        return _wording(cat, exact_model_text)
+
+    def _abundance_prior(cat):
+        return _wording(cat, abundance_prior_text)
     prior_uniform_full = set(CATALOG) - {
         key for key in abundance_catalog()
         if key.endswith("abundance_uniform_mean_pair_nll")}
@@ -141,12 +151,14 @@ def check_mapping_snapshot(site, report):
         _exact_prior(_prior_text(prior_paired_catalog)),
         _exact_prior(_prior_text(prior_uniform_catalog)),
         _exact_prior(prior_text_catalog),
-        _exact_prior(current_catalog),
+        _abundance_prior(_exact_prior(current_catalog)),
+        _abundance_prior(_exact_model(current_catalog)),
         current_catalog,
     )
     if semantic and snapshot["metric_catalog"] not in semantic_catalogs:
         raise ValueError("incomplete or inconsistent semantic metric catalogue")
-    exact_current = _exact_prior(current_catalog)
+    exact_current = _abundance_prior(_exact_prior(current_catalog))
+    exact_model_current = _abundance_prior(_exact_model(current_catalog))
     exact_prior = _exact_prior(prior_text_catalog)
     for metric in catalog_keys:
         label, unit = legacy_labels[metric]
@@ -155,8 +167,8 @@ def check_mapping_snapshot(site, report):
                "denominator": info[1], "stage": info[2], "suggested_direction": info[3]}
         actual = snapshot["metric_catalog"][metric]
         if actual not in (old, current_catalog.get(metric), first_exact_catalog.get(metric),
-                          exact_current.get(metric), prior_text_catalog.get(metric),
-                          exact_prior.get(metric)):
+                          exact_current.get(metric), exact_model_current.get(metric),
+                          prior_text_catalog.get(metric), exact_prior.get(metric)):
             raise ValueError("diagnostic unit, category or label drift")
     if snapshot["cases_measured"] == 0:
         if re.search(r"/workspace/|/home/|\.fastq|patient[-_]?id",

@@ -57,8 +57,9 @@ class Operators(unittest.TestCase):
         self.assertGreater(len(result["value_exact"]), 4300)
         self.assertEqual(exact_fraction_from_text(result["value_exact"]), expected)
         self.assertEqual(result["value"], float(expected))
-        report = _axis_report([expected, -expected / 2], Fraction(0), calibration="fixture")
+        report = _axis_report([expected, -expected / 2], expected / 8, calibration="fixture")
         self.assertEqual(exact_fraction_from_text(report["mean_advantage_exact"]), expected / 4)
+        self.assertEqual(exact_fraction_from_text(report["tolerance_exact"]), expected / 8)
         for value in (Fraction(0), Fraction(-3), Fraction(-19, 20), expected, -expected):
             self.assertEqual(exact_fraction_from_text(exact_fraction_text(value)), value)
         self.assertEqual(exact_fraction_text(Fraction(-19, 20)), "-19/20")

@@ -32,8 +32,9 @@ def check_mapping_snapshot(site, report):
     run = next((r for r in report["runs"]
                 if r["id"] == snapshot.get("run_id")), None)
     from .metric_catalog_kernel import catalog as kernel_catalog
-    # Historical signed snapshots predate additive catalogues. Accept only an
-    # exact historical catalogue or the full current one, never a partial mix.
+    # A signed snapshot carries exactly one published catalogue vintage.
+    # Accept only an exact vintage or the full current catalogue, never a
+    # partial mix.
     catalog_keys = set(snapshot.get("metric_catalog", {}))
     from .uncovered_publication import DIAGNOSTICS, WEIGHT_DIAGNOSTICS, REVISION
     from .metric_catalog_read import catalog as read_catalog
@@ -50,9 +51,9 @@ def check_mapping_snapshot(site, report):
     from .metric_catalog_continuity import explanations as continuity_explanations
     from .metric_catalog_paired import catalog as paired_catalog
     from .metric_catalog_paired import explanations as paired_explanations
-    # Descriptive wording for the v2 families changed in the rigor-audit
-    # revision. Admit that precise prior wording (in any published vintage
-    # key set), never a mix of prior and current wording.
+    # The v2 families retain prior wording. Admit one exact prior revision
+    # (in any semantic vintage key set), never a mix of prior and current
+    # wording.
     prior_text = {**continuity_explanations(legacy_description=True),
                   **paired_explanations(legacy_description=True),
                   **kmer_explanations(legacy_description=True),
@@ -66,8 +67,8 @@ def check_mapping_snapshot(site, report):
     def _prior_text(cat):
         return {key: prior_text_catalog[key] if key in prior_text_catalog
                 else value for key, value in cat.items()}
-    # Exact and abundance likelihood wording changed across signed
-    # snapshots. Admit each precise published revision, never a mix.
+    # Exact and abundance likelihood have several published wording
+    # revisions. Admit each precise revision, never a mix.
     exact_prior_text = likelihood_explanations(prior_description=True)
     exact_model_text = likelihood_explanations(revision="model_constants")
     abundance_prior_text = abundance_explanations(revision="rigor_audit")
@@ -124,9 +125,9 @@ def check_mapping_snapshot(site, report):
     legacy_labels = {**CATALOG, **old_read_catalog}
     semantic = any("category" in v or "competitive" in v
                    for v in snapshot["metric_catalog"].values())
-    # Descriptive wording changed after the first signed exact-likelihood
-    # snapshot. Admit that precise historical catalogue, not arbitrary
-    # descriptions or semantic changes; the next publication rewrites it.
+    # Build each accepted vintage from the current catalogue so wording is
+    # compared exactly; arbitrary descriptions and semantic changes are
+    # rejected.
     prior_paired_catalog = {k:v for k,v in current_catalog.items() if k in prior_paired_full}
     prior_exact_catalog = {k:v for k,v in current_catalog.items() if k in prior_exact_full}
     prior_continuity_catalog = {k:v for k,v in current_catalog.items() if k in prior_continuity_full}
@@ -137,11 +138,11 @@ def check_mapping_snapshot(site, report):
     prior_uniform_catalog = {k:v for k,v in current_catalog.items() if k in prior_uniform_full}
     prior_read_catalog = {k:v for k,v in current_catalog.items()
                           if k in prior_read_full}
-    # Each entry is one actually published combination of key vintage and
-    # wording revision, oldest first. Exact-likelihood wording was at its
-    # adapter-prefix revision while the v2 families were still on their
-    # prior text, and at that revision again after the rigor audit revised
-    # them; only the newest full catalogue carries the current exact text.
+    # Accepted combinations of key vintage and wording revision: prior v2
+    # wording; first exact text; adapter-prefix exact text over each v2
+    # vintage; abundance revision over adapter-prefix and model-constant
+    # exact text (other v2 families current); current catalogue. No other
+    # cross-family mixture is accepted.
     semantic_catalogs = (
         _prior_text(prior_read_catalog),
         first_exact_catalog,

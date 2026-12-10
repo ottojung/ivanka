@@ -227,6 +227,24 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
                         (prefix + _ABUNDANCE_UNIFORM,
                          literal["uniform_denominator"], source, "lower"))
 
+    def test_abundance_revision_selection_is_exclusive(self):
+        # A retained revision is selected by name or by the legacy alias,
+        # never both, and an unknown name is rejected.
+        self.assertEqual(abundance_explanations(revision="legacy"),
+                         abundance_explanations(legacy_description=True))
+        self.assertEqual(abundance_explanations(revision="current"),
+                         abundance_explanations())
+        for revision in ("legacy", "rigor_audit", "current"):
+            with self.subTest(revision=revision):
+                self.assertTrue(abundance_explanations(revision=revision))
+        with self.assertRaises(ValueError):
+            abundance_explanations(revision="unknown")
+        for revision in ("legacy", "rigor_audit", "current"):
+            with self.subTest(revision=revision, alias=True), \
+                    self.assertRaises(ValueError):
+                abundance_explanations(revision=revision,
+                                       legacy_description=True)
+
     def test_exact_historical_description_and_current_catalogue_only(self):
         run = {"id": "test", "hxb2_truth_verified": True,
                "weighted_alignment_revision": "fixture", "expected_sample_count": 464,

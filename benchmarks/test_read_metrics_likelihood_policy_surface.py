@@ -19,7 +19,11 @@ QUAL = "I"
 
 
 def _logadd(a, b):
-    """log(exp(a)+exp(b)) without overflow or underflow of the larger term."""
+    """log(exp(a)+exp(b)) without overflow: max + log1p(exp(min-max)).
+
+    The exponent is nonpositive, so only the smaller term can underflow,
+    where it is negligible.
+    """
     hi, lo = max(a, b), min(a, b)
     return hi + math.log1p(math.exp(lo - hi))
 

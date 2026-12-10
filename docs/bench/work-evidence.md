@@ -510,3 +510,23 @@ final diagnostic, including eligible additional rows, not an exclusive
 haplotype assignment. The existing `same_sequence_multiset` field still
 compares native and final only. These are inspection-only stage comparisons, not
 publication proofs, new qualification metrics or candidate work records.
+
+### Known-truth calibration readback for the six diagnostic variants
+
+Use `benchmarks.work_diagnostic_validation` with an exact signed snapshot,
+a current compatible work-evidence bundle and the already pinned clipping
+aligner. It revalidates the published likelihood, continuity and k-mer
+proofs and the cited private diagnostic reports, then compares each exact
+uncovered-stage diagnostic with uncovered final truth alignment on the
+canonical single-scoring-truth synthetic inputs. The original six rivals
+and one exact selected candidate image are used; historical base Ivanka,
+replacement inputs, PX tools and raw multi-truth alignment are excluded.
+
+The output separates individual metric coverage from the common-six-metric
+arm panel, reports exact concordance, discordance and both kinds of ties,
+and measures best/worst tie-selection regret against the best truth score
+among those same measured arms. It also reports family and per-tool
+coverage. A tie is not a strict correct ordering, and no missing metric or
+alignment is imputed. The audit is descriptive; the canonical cohort is
+not an independent holdout, and it does not set a completion fact, modify
+QMET, or establish a new biological acceptance threshold.

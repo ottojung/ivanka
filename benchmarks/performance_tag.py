@@ -6,7 +6,8 @@ No Git mutation or evidence authentication is performed here.
 from dataclasses import dataclass
 from fractions import Fraction
 
-from benchmarks.qualification_dsl import CANDIDATE, EvidenceSummary, Panel, Physical, RIVALS, rational
+from benchmarks.qualification_dsl import (CANDIDATE, EvidenceSummary, Panel, Physical, RIVALS,
+                                          exact_fraction_from_text, exact_fraction_text, rational)
 from benchmarks.qualifications import CATALOGUE
 
 AXES = (
@@ -51,7 +52,7 @@ RESOURCE_RELATIVE = {"ram": Fraction(1, 100), "instructions": Fraction(1, 1000)}
 
 def _axis_report(differences, tolerance, *, calibration):
     mean = _mean(differences)
-    return {"pairs": len(differences), "mean_advantage_exact": str(mean) if mean is not None else None,
+    return {"pairs": len(differences), "mean_advantage_exact": exact_fraction_text(mean) if mean is not None else None,
             "tolerance_exact": str(tolerance), "calibration": calibration,
             "sign": (mean > tolerance) - (mean < -tolerance) if mean is not None else None}
 
@@ -179,8 +180,8 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None, identit
     if (objective["pair_mask"] == previous_objective["pair_mask"]
             and objective["value_exact"] is not None
             and previous_objective["value_exact"] is not None):
-        diag = [Fraction(objective["value_exact"]) -
-                Fraction(previous_objective["value_exact"])]
+        diag = [exact_fraction_from_text(objective["value_exact"]) -
+                exact_fraction_from_text(previous_objective["value_exact"])]
     axes["diagnostics"] = _axis_report(diag, PRACTICAL["diagnostics"],
                                        calibration="practical_threshold")
 

@@ -144,3 +144,18 @@ qualification binding (`longest_supported_segment_nt` in
 diagnostic rather than a redefinition of a published metric. No gate,
 threshold, composite, MiCall, stage, lease, grant or cohort changed;
 synthetic fixtures only, no cohort rerun.
+
+## Follow-up: abundance fit-complexity readback (2026-12-10)
+
+The first recorded policy item, fitted abundance ranking/penalty, now has a
+non-policy evidence increment. `abundance_fitted_support_size` (components
+with weight above the evaluator's `1e-8` cutoff) and
+`abundance_fitted_effective_components` (`exp(weight entropy)`) are read
+from one validated abundance evaluator report and mapped through
+`read_metrics_stage_policy.abundance_complexity_values`. They carry no
+signed provenance because the abundance proof family does not bind them;
+missing (no pairs, uncertified fit, absent artifact) stays distinct from a
+measured zero (no viable component). No penalty was chosen, no ranking key
+was demoted, and no threshold changed. The ranking/penalty decision remains
+a Founder policy choice; see
+[the complexity diagnostic contract](read-metrics-abundance-complexity.md).

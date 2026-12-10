@@ -8,6 +8,7 @@ proofs or qualification inputs, and contain no reads, contigs or identifiers.
 from dataclasses import asdict
 import math
 
+from benchmarks import read_metrics_abundance_complexity as abundance_complexity
 from benchmarks import read_metrics_abundance_grouped as grouped_mle
 from benchmarks import read_metrics_abundance_mle as model
 from benchmarks import read_metrics_continuity as continuity
@@ -125,6 +126,9 @@ def fitted(contigs, pairs, lengths, cfg, *, cell_budget, matrix_limit):
     second = fit_summary(grouped_mle.fit_report(batch[0], cfg, **options), count,
                          n=n, charge=charge, cell_budget=cell_budget, matrix_limit=matrix_limit)
     require(first == second, "independent stage fit recomputation differs")
+    # Descriptive fit complexity from the validated scalar report. It is a
+    # separate diagnostic field, not a penalty or a change to any value.
+    second["complexity"] = abundance_complexity.validate_report(scalar)
     return second
 
 

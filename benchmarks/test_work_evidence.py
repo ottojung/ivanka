@@ -11,7 +11,7 @@ from benchmarks.test_qualification_dsl import panel, row
 from benchmarks.work_evidence import (
     SCHEMA, latest_tag, load_bundle, manifest, read_campaign,
     panel_from_snapshot, ram_repeat_spans, integrated_versions, qualification_selection,
-    baseline_from_snapshot, synthetic_reliability_audit,
+    baseline_from_snapshot, baseline_with_common_rivals, synthetic_reliability_audit,
 )
 
 MAIN, SNAPSHOT, SOURCE, IMAGE = "1" * 40, "2" * 40, "3" * 40, "4" * 64
@@ -138,6 +138,46 @@ class WorkEvidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 baseline_from_snapshot({}, evidence, "v0.1.0-alpha.8",
                                        binding={**binding, "identity": "9" * 64})
+
+    def test_tag_uses_common_rivals_without_copying_candidate(self):
+        from benchmarks.performance_tag import TaggedVersion, check_performance_tag
+        old = good_arms()
+        current = good_arms()
+        del old["iva"]["metrics"]["retired_instructions"]
+        current["ivanka"]["metrics"]["retired_instructions"] *= 2
+        old_panel = panel(physical=("p",), synthetic=(), rows=(row("p", old),))
+        new_panel = panel(physical=("p",), synthetic=(), rows=(row("p", current),))
+        baseline = TaggedVersion("v0.1.0-alpha.8", SOURCE, old_panel, IMAGE)
+        self.assertEqual(check_performance_tag(new_panel, MAIN, baseline)["reason"],
+                         "matched_rival_evidence_required")
+        enriched = baseline_with_common_rivals(baseline, new_panel)
+        self.assertEqual(enriched.panel.rows[0].arms["iva"], new_panel.rows[0].arms["iva"])
+        self.assertEqual(enriched.panel.rows[0].arms["ivanka"], old_panel.rows[0].arms["ivanka"])
+        self.assertIsNone(old_panel.rows[0].value("retired_instructions", "iva"))
+        self.assertNotEqual(check_performance_tag(new_panel, MAIN, enriched)["reason"],
+                            "matched_rival_evidence_required")
+        self.assertEqual((enriched.tag, enriched.source, enriched.identity),
+                         (baseline.tag, baseline.source, baseline.identity))
+
+    def test_tag_common_rivals_rejects_changed_signed_observation(self):
+        from benchmarks.performance_tag import TaggedVersion
+        old = good_arms()
+        baseline = TaggedVersion("v0.1.0-alpha.8", SOURCE,
+                                 panel(physical=("p",), synthetic=(), rows=(row("p", old),)), IMAGE)
+        for change in ("metric", "status", "missing", "manifest"):
+            current = good_arms()
+            name = "p"
+            if change == "metric":
+                current["iva"]["metrics"]["retired_instructions"] *= 2
+            elif change == "status":
+                current["iva"] = {"status": "failed"}
+            elif change == "missing":
+                del current["iva"]
+            else:
+                name = "q"
+            candidate = panel(physical=(name,), synthetic=(), rows=(row(name, current),))
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "tag "):
+                baseline_with_common_rivals(baseline, candidate)
 
     def test_new_preferred_pilot_does_not_reset_qualified_anchor(self):
         p = good_arms()

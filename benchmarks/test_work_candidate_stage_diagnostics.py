@@ -67,6 +67,59 @@ class CandidateStageDiagnostics(unittest.TestCase):
                 compute.assert_called_once()
 
 
+    def test_unstitched_stage_requires_pin_and_rechecks_source(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp) / "case"
+            binding, _, seq = self.fixture(folder)
+            raw = b"unstitched example"
+            path = folder / c.UNSTITCHED_NAME
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "no pinned unstitched"):
+                c.unstitched_source(binding)
+            seal_path = folder / "terminal_evidence.json"
+            seal = json.loads(seal_path.read_bytes())
+            seal["metrics"]["outputs"][c.UNSTITCHED_NAME] = {"sha256": c.vp.digest(raw)}
+            seal_path.write_text(json.dumps(seal))
+            binding["seal_sha256"] = c.vp.digest(seal_path.read_bytes())
+            pairs = [((seq, "I" * len(seq)), (rc(seq), "I" * len(seq)))]
+            def rows(data, **kwargs):
+                return {"x": ("x", seq if data == raw else seq[:20])}
+            with patch.object(c, "bind", return_value=(binding, ("r1", "r2"), b"final", {})), \
+                 patch.object(c, "original_pair_sample", return_value=(pairs, 1)), \
+                 patch.object(c.uncovered_consensus, "whole_seed_rows", side_effect=rows), \
+                 patch.object(c.kmer_support, "verify_implementation"), \
+                 patch.object(c.continuity_support, "verify_implementation"), \
+                 patch.object(c.exact_likelihood, "verify_implementation"), \
+                 patch.object(c, "stage_metrics", wraps=c.stage_metrics) as compute:
+                result = c.calculate(folder.parent, {}, include_unstitched=True)
+                self.assertEqual(result["unstitched_source"]["sha256"], c.vp.digest(raw))
+                self.assertEqual(result["stages"]["native"], result["stages"]["unstitched_uncovered"])
+                self.assertEqual(result["stages"]["uncovered"]["contig_lengths"], [20])
+                self.assertEqual(compute.call_count, 2)
+                self.assertFalse(result["publication_eligible"])
+                path.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "unstitched consensus digest differs"):
+                    c.calculate(folder.parent, {}, include_unstitched=True)
+                # A missing intermediate is irrelevant to default two-stage inspection.
+                path.unlink()
+                self.assertNotIn("unstitched_source", c.calculate(folder.parent, {}))
+
+    def test_stage_likelihood_refusal_skips_discarded_prefix(self):
+        from benchmarks import read_metrics_exact_factorized as scalar
+        from benchmarks.read_metrics_oracle import Config
+        seq = "ACGT" * 100
+        pairs = [(("ACGT" * 10, "I" * 40), ("ACGT" * 10, "I" * 40))] * 3
+        cfg = Config()
+        cap = scalar.evaluate([seq], pairs[:1], cfg,
+                              cell_budget=10**9, compare_seeded=False)["charged_cells"]
+        self.assertGreater(cap, 0)
+        expected = scalar.evaluate([seq], pairs, cfg, cell_budget=cap, compare_seeded=False)
+        self.assertEqual(expected["exact_status"], "budget_exceeded")
+        with patch.object(c.exact_likelihood, "CELL_BUDGET", cap), \
+             patch.object(scalar, "oriented_log_sum", side_effect=AssertionError("placement evaluated")):
+            report = c.stage_metrics([seq], pairs, cfg)
+        self.assertEqual(report["likelihood"], expected)
+
     def test_different_stages_remain_separate(self):
         with TemporaryDirectory() as temp:
             folder = Path(temp) / "case"

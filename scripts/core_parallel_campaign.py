@@ -334,6 +334,42 @@ def run_one(a, case, contract, *, attempt=0):
             "terminal_utc": time.time(), "evidence_root": str(result)}
 
 
+def capability_refusal_detail(root):
+    """Name the exact source modules an otherwise-opaque capability refusal saw.
+
+    Read-only diagnostics for an already-decided refusal; this returns no
+    authority and never substitutes for ``require_live_capability``. The
+    deployed observer advertises the exact bytes it runs, so a mixed-version
+    observer/controller is otherwise reported only as
+    ``parallel_spawn_authority_unavailable``. Naming the differing modules
+    makes the stall observable without weakening the exact-source binding.
+    """
+    from benchmarks.fail_closed_guard import parallel_spawn_permit
+    path = parallel_spawn_permit.capability_path(root)
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        row = json.loads(path.read_bytes())
+        if not isinstance(row, dict):
+            return None
+        sources = row.get("sources")
+        if not isinstance(sources, dict):
+            return None
+        local = parallel_spawn_permit._source_identity()
+        differing = []
+        for name in sorted(set(local) | set(sources)):
+            observed, expected = sources.get(name), local.get(name)
+            if observed == expected:
+                continue
+            differing.append(
+                f"{name} (observer {str(observed)[:16]} != controller {str(expected)[:16]})")
+    except (OSError, ValueError):
+        return None
+    if not differing:
+        return None
+    return "watchdog_source_mismatch: " + ", ".join(differing)
+
+
 def retained_watchdog_refusal(root):
     """Report the current guard's readiness before issuing any parallel slot.
 
@@ -347,7 +383,7 @@ def retained_watchdog_refusal(root):
             root, snapshot=proc.snapshot,
             controller_pid_ns=Path("/proc/self/ns/pid").stat().st_ino)
     except GuardExceeded as exc:
-        return exc.reason
+        return capability_refusal_detail(root) or exc.reason
     except (OSError, ValueError):
         return "parallel_spawn_authority_unavailable"
     return None

@@ -12,6 +12,7 @@ try:
     from benchmarks.compressed_tables import logical_digest
 except ModuleNotFoundError:
     from compressed_tables import logical_digest
+from assembler_bench.sam_metrics import mapping_provenance
 from produce_exact_coverage import generate
 from micall.utils import exact_coverage
 
@@ -66,11 +67,21 @@ def generate_sidecars(records_jsonl, fastq_root, output_root, names=None):
                 report_file = target / "provenance.json"
                 if csv_file.exists() or report_file.exists():
                     raise FileExistsError(f"sidecar already exists: {target}")
-                result = generate(*reads, conseq, csv_file, overlap_size=70)
+                # The mapping SAM shares the final MAX contig's coordinates,
+                # so its terminal clips can classify uncovered positions.
+                # Absent, invalid and measured SAMs stay distinguishable.
+                mapping = mapping_provenance(folder)
+                spans = (mapping["reference_soft_clip_spans"]
+                         if mapping["source_sam_status"] == "measured" else None)
+                result = generate(*reads, conseq, csv_file, overlap_size=70,
+                                  soft_clip_spans=spans)
                 result.update({
                     "source_sample": sample, "source_arm": arm,
                     "source_artifact_dir": str(folder),
                     "source_conseq_sha256": expected,
+                    "source_sam_status": mapping["source_sam_status"],
+                    "source_sam_sha256": mapping["source_sam_sha256"],
+                    "source_sam_reason": mapping["source_sam_reason"],
                     "source_fastq_sha256": [sha256(f) for f in reads],
                     "exact_coverage_sha256": sha256(csv_file),
                     "micall_exact_coverage_module_sha256": sha256(exact_coverage.__file__),

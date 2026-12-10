@@ -72,6 +72,11 @@ is explicit TagBaseline work. Do not silently fall back to an older
 tag. An explicit tag argument is for inspection; a conflicting private
 tag record is reported, not adopted. Existing tags are
 immutable. The query never creates a tag.
+When the current panel includes valid private original-rival metric
+records, apply those same observations to the tag comparison panel.
+Both panels retain their own exact candidate measurements; existing
+signed rival observations must agree. This permits matched comparison
+without transferring candidate evidence between images.
 
 ## Shared coordination and evidence
 

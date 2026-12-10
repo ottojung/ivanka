@@ -33,9 +33,10 @@ def prior_text(doc):
     return out
 
 
-def exact_text(doc, *, legacy=False, prior=False):
+def exact_text(doc, *, legacy=False, prior=False, revision=None):
     """Rewrite exact-likelihood wording in a fixture snapshot to a prior revision."""
-    text = exact_explanations(legacy_description=legacy, prior_description=prior)
+    text = exact_explanations(revision=revision, legacy_description=legacy,
+                             prior_description=prior)
     out = deepcopy(doc)
     for key, info in text.items():
         if key in out["metric_catalog"]:
@@ -44,7 +45,62 @@ def exact_text(doc, *, legacy=False, prior=False):
     return out
 
 
+def abundance_text(doc, *, revision):
+    """Rewrite abundance-likelihood wording in a fixture snapshot."""
+    text = abundance_explanations(revision=revision)
+    out = deepcopy(doc)
+    for key, info in text.items():
+        if key in out["metric_catalog"]:
+            out["metric_catalog"][key]["description"] = info[0]
+            out["metric_catalog"][key]["denominator"] = info[1]
+    return out
+
+
+# Literal copies of the published sentences, independent of the catalogue
+# implementation, so a silent edit of a retained revision fails a test.
+_EXACT_SAMPLES = (
+    "Common deterministic sample of at most 1,000 original pairs, with "
+    "terminal standard-adapter trimming. ",
+    "Experimental. Common deterministic sample of at most 1,000 original pairs, "
+    "with exact terminal standard-adapter prefixes of at least 12 nt removed. ",
+)
+_EXACT_MODELS = (
+    "Mean negative log probability in the fixed uniform viable consensus, fragment and strand model "
+    "with Phred substitution errors and a 1% noise component. Sums every feasible fragment, without "
+    "seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+    "Mean negative log probability in the fixed uniform viable consensus, fragment and strand model "
+    "with Phred substitution errors (qualities clamped to Q2–Q60; observed N bases marginalised out), "
+    "fragment lengths 100–800 nt, and a 1% noise component. Sums every feasible fragment, without "
+    "seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
+)
+
+
 class ExactCatalogueTransitionTests(unittest.TestCase):
+    def test_exact_wording_revisions_are_literal(self):
+        # (sample, model) for every retained exact revision, oldest first.
+        retained = {
+            "first": (0, 0),
+            "adapter_prefix": (1, 0),
+            "model_constants": (1, 1),
+        }
+        for revision, (sample, model) in retained.items():
+            with self.subTest(revision=revision):
+                got = exact_explanations(revision=revision)["covered_exact_mean_pair_nll"]
+                self.assertEqual(got[0],
+                    "Calculated on all final whole-seed MAX MiCall consensus sequences at "
+                    "100× minimum coverage. " + _EXACT_SAMPLES[sample] + _EXACT_MODELS[model])
+        # The pre-rigor abundance wording is retained verbatim too.
+        got = abundance_explanations(revision="rigor_audit")[
+            "covered_abundance_fitted_mean_pair_nll"][0]
+        self.assertIn(
+            "Uniform over every feasible fragment (either orientation, fragment "
+            "lengths 100–800 nt, every start); Phred qualities clamped to Q2–Q60, "
+            "observed N bases marginalised out, and terminal adapter prefixes of at "
+            "least 12 nt removed first.", got)
+        self.assertNotIn("longer trimmed mate", got)
+        self.assertIn("longer trimmed mate", abundance_explanations()[
+            "covered_abundance_fitted_mean_pair_nll"][0])
+
     def test_exact_historical_description_and_current_catalogue_only(self):
         run = {"id": "test", "hxb2_truth_verified": True,
                "weighted_alignment_revision": "fixture", "expected_sample_count": 464,
@@ -89,11 +145,23 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             check(prior_continuity)
             check(prior_paired)
             # The adapter-prefix revision was current both before and after
-            # the v2-family wording revision.
-            adapter_full = exact_text(snapshot, prior=True)
+            # the v2-family wording revision, and again with the rigor-audit
+            # abundance text until the model-constant revision.
+            adapter_full = abundance_text(
+                exact_text(snapshot, prior=True), revision="rigor_audit")
             adapter_prior = exact_text(prior_text(snapshot), prior=True)
             check(adapter_full)
             check(adapter_prior)
+            # The model-constant exact revision was published only with the
+            # rigor-audit abundance text. Each half alone is a never-signed mix.
+            model_full = exact_text(snapshot, revision="model_constants")
+            check(abundance_text(model_full, revision="rigor_audit"))
+            with self.assertRaises(ValueError):
+                check(model_full)
+            with self.assertRaises(ValueError):
+                check(abundance_text(snapshot, revision="rigor_audit"))
+            with self.assertRaises(ValueError):
+                check(exact_text(snapshot, prior=True))
             # Current exact wording with prior v2 wording was never signed.
             with self.assertRaises(ValueError):
                 check(prior_text(snapshot))

@@ -11,7 +11,7 @@ import unittest
 
 from benchmarks import read_metrics_abundance_mle as abundance
 from benchmarks import read_metrics_exact_factorized as exact
-from benchmarks.read_metrics_oracle import Config, rc
+from benchmarks.read_metrics_oracle import Config, fragment_count, rc
 from benchmarks.assembler_bench import metric_catalog_abundance as abundance_catalog
 from benchmarks.assembler_bench import metric_catalog_likelihood as exact_catalog
 
@@ -86,6 +86,30 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
         self.assertLess(good, sub)
         self.assertLess(good, deletion)
         self.assertLess(good, false_join)
+
+    def test_fragment_lower_bound_is_longer_mate(self):
+        # A fragment cannot be shorter than either trimmed mate, even when
+        # the configured insert minimum is smaller. It also cannot exceed
+        # the contig.
+        cfg = Config(k=7, min_q=15, min_pairs=1, insert_min=16, insert_max=30,
+                     max_pairs=200)
+        rng = random.Random(7)
+        contig = "".join(rng.choice("ACGT") for _ in range(20))
+        pairs = [((contig[:20], QUAL * 20), (rc(contig[10:20]), QUAL * 10))]
+        # Only the 20 nt fragment at start zero is feasible: the lower bound
+        # is the 20 nt mate, not insert_min=16, and the upper bound is the
+        # 20 nt contig, not insert_max=30.
+        self.assertEqual(fragment_count(contig, 20, 10, cfg), 1)
+        measured = exact.evaluate([contig], pairs, cfg)
+        self.assertEqual(measured["exact_status"], "measured")
+        # A contig shorter than the longer mate has no feasible fragment and
+        # falls back to pure noise over (20+10) called bases.
+        short = exact.evaluate([contig[:19]], pairs, cfg)
+        self.assertEqual(short["exact_status"], "measured")
+        self.assertAlmostEqual(short["exact_mean_pair_nll"],
+                               30 * math.log(4), places=10)
+        self.assertLess(measured["exact_mean_pair_nll"],
+                        short["exact_mean_pair_nll"])
 
     def test_empty_assembly_and_no_reads_are_distinct_missingness(self):
         # empty/nonviable assembly with reads falls back to pure noise but remains measured

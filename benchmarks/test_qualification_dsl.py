@@ -14,7 +14,8 @@ from benchmarks.assembler_bench import exact_psi
 from benchmarks.qualification_cli import evaluate
 from benchmarks.qualification_dsl import (
     Advantage, Complete, Dominate, Input, Normalize, Panel, Pass,
-    Q, RIVALS, ROSTER, Synthetic, signed_power_mean,
+    Q, RIVALS, ROSTER, Synthetic, Delta, Maximize,
+    exact_fraction_from_text, exact_fraction_text, signed_power_mean,
 )
 
 
@@ -41,6 +42,28 @@ def panel(*, physical=(), synthetic=(), rows=()):
 
 
 class Operators(unittest.TestCase):
+    def test_exact_large_objective_and_tag_reporting(self):
+        from benchmarks.performance_tag import _axis_report
+        # A sum of normalized sample contributions can have thousands of
+        # denominator digits even though every individual metric is small.
+        # Use pairwise coprime denominators (Fermat numbers) for a compact
+        # deterministic regression independent of the live evidence.
+        values = [Fraction(1, (1 << (1 << n)) + 1) for n in range(15)]
+        names = tuple(str(n) for n in range(len(values)))
+        observed = panel(synthetic=names)
+        expected = sum(values, Fraction()) / len(values)
+        before_limit = sys.get_int_max_str_digits()
+        result = Maximize(Delta("fixture", lambda row, rival: values[int(row.id)])).evaluate(observed)
+        self.assertGreater(len(result["value_exact"]), 4300)
+        self.assertEqual(exact_fraction_from_text(result["value_exact"]), expected)
+        self.assertEqual(result["value"], float(expected))
+        report = _axis_report([expected, -expected / 2], Fraction(0), calibration="fixture")
+        self.assertEqual(exact_fraction_from_text(report["mean_advantage_exact"]), expected / 4)
+        for value in (Fraction(0), Fraction(-3), Fraction(-19, 20), expected, -expected):
+            self.assertEqual(exact_fraction_from_text(exact_fraction_text(value)), value)
+        self.assertEqual(exact_fraction_text(Fraction(-19, 20)), "-19/20")
+        self.assertEqual(sys.get_int_max_str_digits(), before_limit)
+
     def test_catalogue_parses_as_python_and_executes_all_names(self):
         source = Path(q.__file__).read_text()
         ast.parse(source)

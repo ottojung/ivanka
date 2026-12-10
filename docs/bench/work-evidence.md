@@ -14,7 +14,12 @@ No samples are combined across candidate images.
 
 The query reports every integrated candidate's scoped qualifications,
 measurement coverage, additional first attempts, comparable failures and
-all matched pairwise descriptions. If cohorts do not overlap, it proposes
+all matched pairwise descriptions. Each scope reports `alignment_dominance`
+(QA+ for that scope) with its status, empirical coverage and completeness.
+The synthetic scope separately reports `alignment_floor` (QA0), including
+the existing per-sample violations. The legacy `alignment_empirical_pass`
+field describes dominance only, not the joint qualification.
+If cohorts do not overlap, it proposes
 a bounded development bridge of up to 36 new attempts. CandidateSelection
 is a launch prerequisite for P0/P1; a provisional anchor retains its
 local measured pass, but its unfinished campaign cannot launch. Candidate

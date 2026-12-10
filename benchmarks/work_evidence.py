@@ -103,7 +103,8 @@ def profile(version, panel):
         rows = panel.select(scope)
         runs = CandidateRuns(scope)(context)
         values = CandidateMetrics(scope, metric)(context)
-        evidence = EvidenceSummary(Q(predicate).evaluate(panel))
+        dominance = Q(predicate).evaluate(panel)
+        evidence = EvidenceSummary(dominance)
         scopes[scope.value] = {
             "expected": len(rows),
             "attempted": sum(r.arms.get("ivanka", {}).get("status") in ("success", "failed")
@@ -115,9 +116,16 @@ def profile(version, panel):
             "alignment_measured": sum(r.value(metric, "ivanka") is not None for r in rows),
             "candidate_obligations_satisfied": runs["done"] and values["done"],
             "alignment_empirical_pass": evidence["empirical_pass"],
+            "alignment_dominance": {"status": dominance["status"], **evidence},
         }
-    reports = {name: EvidenceSummary(CATALOGUE[name].evaluate(panel))
-               for name in ("QA0", "QR0", "QR+", "QT0", "QT+", "QMET+")}
+    evaluations = {name: CATALOGUE[name].evaluate(panel)
+                   for name in ("QA0", "QR0", "QR+", "QT0", "QT+", "QMET+")}
+    reports = {name: EvidenceSummary(report) for name, report in evaluations.items()}
+    floor = evaluations["QA0"]
+    scopes["synthetic"]["alignment_floor"] = {
+        "status": floor["status"], **reports["QA0"],
+        "violations": [v for check in floor["checks"] for v in check["violations"]],
+    }
     obligations_satisfied = {
         "QA0": scopes["synthetic"]["candidate_obligations_satisfied"],
         "QR0": CandidateMetrics(All, "peak_ram", full_rival_row=True)(context)["done"],

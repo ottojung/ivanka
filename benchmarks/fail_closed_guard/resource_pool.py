@@ -11,6 +11,7 @@ from dataclasses import asdict
 import fcntl
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -350,6 +351,20 @@ class Slot:
                     require_claim_inode(self.target, self.claim_fd)
                 self.target.unlink()
                 _sync(self.target.parent)
+                if self.p1_stop_token is not None and event is None:
+                    # A never-acquired claim has no lease identity, so the
+                    # ordinary stale-stop sweep could never retire its
+                    # sentinel. The exact arm lock is still held here and
+                    # spawn authority was just proven absent.
+                    from . import parallel_p1_reservation
+                    try:
+                        parallel_p1_reservation.retire_unbound_stop(
+                            self.root, self.record)
+                    except (GuardExceeded, OSError, ValueError, KeyError,
+                            TypeError) as exc:
+                        logging.warning(
+                            "parallel pre-spawn STOP retirement deferred: %s",
+                            exc)
         finally:
             if self.claim_guard is not None:
                 self.claim_guard.__exit__(None, None, None)

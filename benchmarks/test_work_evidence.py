@@ -57,6 +57,54 @@ class WorkEvidence(unittest.TestCase):
         self.assertFalse(audit["all_weights_measured"])
         self.assertFalse(audit["admission_changed"])
 
+    def test_reliability_reports_exact_components_for_all_minimizing_rivals(self):
+        from benchmarks.qualification_dsl import Panel
+        from benchmarks.test_weighted_alignment import evidence
+        data = {"physical": [], "synthetic": ["s", "unknown", "missing", "zero-depth"],
+                "rows": []}
+        def arm(value):
+            return {"status": "success", "metrics": {"unmapped_to_covered_fraction": value}}
+        data["rows"] = [
+            {"id": "s", "arms": {"iva": arm("0.28"), "spades": arm("0.28"),
+                                    "abyss": arm("0.5"), "ivanka": arm(0)}},
+            {"id": "unknown", "arms": {"iva": arm(None), "spades": arm("0.28")}},
+            {"id": "missing", "arms": {"iva": arm("0.28")}},
+            {"id": "zero-depth", "arms": {"iva": arm(1)}},
+        ]
+        # Two distinct decompositions can yield the same minimum; retain both.
+        # The float estimator 0.1 + 0.9*0.2 is exactly represented by its
+        # published decimal 0.28 for these fixture counts.
+        signed = {"images": {"iva": "a"*64, "spades": "a"*64},
+                  "samples": [
+                      {"alias": "s", "unmapped_to_covered_evidence": {
+                          "iva": evidence(100, 200), "spades": evidence(280)}},
+                      {"alias": "zero-depth", "unmapped_to_covered_evidence": {
+                          "iva": evidence(100, 0, 0)}},
+                  ]}
+        p = Panel.parse(data)
+        before = synthetic_reliability_audit(p, {})
+        after = synthetic_reliability_audit(p, {}, signed_run=signed)
+        self.assertEqual([{k:v for k,v in r.items() if k!="minimum_witnesses"}
+                          for r in after["records"]], before["records"])
+        by_sample = {r["sample"]: r for r in after["records"]}
+        ws = {w["tool"]: w for w in by_sample["s"]["minimum_witnesses"]}
+        self.assertEqual(set(ws), {"iva", "spades"})
+        self.assertEqual(ws["iva"], {"tool": "iva", "status": "measured",
+            "raw_unmapped_exact": "1/10", "low_depth_fraction_exact": "1/5",
+            "additional_low_depth_loss_exact": "9/50", "total_loss_exact": "7/25"})
+        self.assertEqual(ws["spades"]["raw_unmapped_exact"], "7/25")
+        self.assertEqual(ws["spades"]["additional_low_depth_loss_exact"], "0")
+        self.assertEqual(by_sample["unknown"]["minimum_witnesses"], [])
+        self.assertEqual(by_sample["missing"]["minimum_witnesses"],
+                         [{"tool": "iva", "status": "unavailable"}])
+        zero, = by_sample["zero-depth"]["minimum_witnesses"]
+        self.assertEqual(zero["total_loss_exact"], "1")
+        self.assertEqual(zero["low_depth_fraction_exact"], "1")
+        signed["images"]["iva"] = "b"*64
+        invalid = synthetic_reliability_audit(p, {}, signed_run=signed)
+        self.assertEqual(invalid["records"][0]["minimum_witnesses"][0]["status"], "unavailable")
+        self.assertEqual(invalid["records"][0]["weight_exact"], "18/25")
+
     def test_profile_distinguishes_dominance_from_floor(self):
         p = panel(synthetic=("s", "t"),
                   rows=(row("s", good_arms(hybrid_alignment=800)),

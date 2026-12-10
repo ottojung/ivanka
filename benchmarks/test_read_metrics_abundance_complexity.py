@@ -164,6 +164,35 @@ class AbundanceComplexityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             stage.abundance_complexity_values({})
 
+    def test_founder_assembly_cases_stay_valid(self):
+        # The diagnostic consumes one fit summary; these fixtures exercise the
+        # named assembly shapes without redefining any evaluator behavior.
+        genome = self.genome
+        variant = genome[:20] + ("A" if genome[20] != "A" else "C") + genome[21:]
+        cases = {
+            "substitution": [variant],
+            "deletion": [genome[:30] + genome[40:]],
+            "false_join": [genome[:40] + genome[20:60]],
+            "fragments": [genome[:30], genome[30:60], genome[60:]],
+            "repeat": [genome, genome[:20]],
+            "reverse_complement": [oracle.rc(genome)],
+        }
+        for name, contigs in cases.items():
+            with self.subTest(name=name):
+                report = evaluate(contigs, self.pairs, self.cfg)
+                values = self.values(report)
+                support = values[complexity.SUPPORT_SIZE]
+                effective = values[complexity.EFFECTIVE_COMPONENTS]
+                self.assertIsInstance(support, int)
+                self.assertGreaterEqual(support, 1)
+                self.assertLessEqual(support, report["components"])
+                self.assertGreaterEqual(effective, 1.0)
+                self.assertLessEqual(effective, report["components"] + 1e-9)
+        foreign = pairs_for("".join(
+            {"A": "C", "C": "G", "G": "T", "T": "A"}[base] for base in genome))
+        unmapped = self.values(evaluate([genome], foreign, self.cfg))
+        self.assertEqual(unmapped[complexity.SUPPORT_SIZE], 1)
+
     def test_stage_diagnostics_collects_complexity(self):
         from benchmarks import read_metrics_stage_diagnostics as diagnostics
         report = diagnostics.evaluate(

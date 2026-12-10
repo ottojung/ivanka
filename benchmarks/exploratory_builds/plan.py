@@ -24,7 +24,7 @@ RECIPE = "Dockerfile.assembler-bench"
 # immutable recipe is Containerfile.assembler-bench on clinical MiCall master
 # 8458f9e5, not the eeca0381 Dockerfile.assembler-bench branch.
 FROZEN_TOOLS = frozenset(("unicycler", "tadpole", "soapdenovo2", "fermi-lite",
-                         "ray"))
+                         "ray", "skesa"))
 RECIPES = {tool: "Containerfile.assembler-bench" for tool in FROZEN_TOOLS}
 BASELINES = {tool: "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
              for tool in FROZEN_TOOLS}
@@ -43,6 +43,8 @@ FROZEN_HASH_ARGS = {
     "fermi-lite": _BENCH_ADAPTER_ARGS,
     "ray": (("MICALL_ADAPTER_SHA256", "adapter_commands_sha256"),
             ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
+    "skesa": (("MICALL_ADAPTER_SHA256", "adapter_commands_sha256"),
+              ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
 }
 BASELINE = "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json"
 REGISTRY_ARG = "benchmarks/assembler_bench/exploratory_candidates.json"
@@ -54,7 +56,7 @@ RESERVE_BYTES = 0
 # de-novo-only adapter, so the branch name is pinned explicitly rather than
 # derived from the candidate id.
 ADAPTER_BRANCHES = {
-    "skesa": "bench/assembler-skesa",
+    "skesa": "bench/assembler-skesa-zero-contig-20261123",
     "idba-ud": "bench/assembler-idba-ud",
     "minia": "bench/assembler-minia",
     "ray": "bench/assembler-ray-frozen-8458f9e5",
@@ -361,6 +363,11 @@ def render(plan, tool, base_image_digest, tool_binary_sha256, adapter_checkout,
             "ADAPTER_CHECKOUT": adapter_checkout,
             "REGISTRY_PATH": registry_path,
         }
+        extra = dict(supplied)
+        if "TOOL_BINARY_SHA256" in row["extra_placeholders"]:
+            extra.setdefault("TOOL_BINARY_SHA256", tool_binary_sha256)
+        values.update({name: extra.get(name)
+                       for name in row["extra_placeholders"]})
         if not DIGEST.fullmatch(values["ASSEMBLER_TOOL_IMAGE"] or ""):
             raise ValueError("native tool donor image must be an immutable digest")
         if not SHA64.fullmatch(values["TOOL_IMAGE_ID"] or ""):

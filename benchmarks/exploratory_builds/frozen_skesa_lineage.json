@@ -1,0 +1,43 @@
+{
+  "schema": "ivanka.exploratory.frozen-skesa-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/assembler-skesa-zero-contig-20261123",
+  "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
+  "adapter_parent": "17a0efa0dcfbbbb0e8b3871d7ec7104aa87f92b0",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/ncbi/SKESA",
+  "tool_source_commit": "34c872e7fd61c758d0d3917acd76507a43edfc64",
+  "native_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
+  "predecessor_attestation": {
+    "adapter_branch": "bench/assembler-skesa-frozen-8458f9e5",
+    "adapter_commit": "17a0efa0dcfbbbb0e8b3871d7ec7104aa87f92b0",
+    "adapter_commands_sha256": "0f6865975d64512228b81ad77b293f907383cd087915178b81843ae4388bb277",
+    "status": "first frozen adapter; superseded by the zero-contig repair at the pilot pin"
+  },
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
+    "DEPENDENCY-DONORS.md": "1b0db050585bd9df5ddef690bacf9a3201e57d3b4bec6dd204a6cf57ef49cb1f",
+    "benchmark_assembler.py": "3a6061f8eece3207ed40422d2edf1d9f751eabc87a9866d2674f9d1f9848a5bb",
+    "denovo.py": "c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
+    "test_benchmark_assembler.py": "0c2ad60927efc5b9aa6ac354e0ef8067fa4bf95420a55fcb73b5d75f4ff6e068"
+  },
+  "existing_image_evidence": {
+    "image_sha256": "ed0770eec1d6e7ca9318a447e4f7fbe1cd12b98ea38b50ec766893b8d388392e",
+    "receipt_sha256": "752b2a6d2dee4cf4a86ea722adc49b9dbd14f5a5aedb6bb193b4650dc2d063be",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
+    "exact_committed_recipe_match": false,
+    "reason": "the recorded build log run-skesa-1795466384722895715.log builds FROM localhost/micall:minimal-8458f9e5-ivanka-20261117 with COPY benchmark_assembler.py/denovo.py/skesa, not the committed hash-guarded Containerfile.assembler-bench (which takes ASSEMBLER_TOOL_IMAGE and reinstalls MiCall from source); the receipt's adapter_commands_sha256 still equals the staged benchmark_assembler.py, so the adapter code is exact while the packaging recipe is not, and no native-tool donor image id is attested"
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-skesa",
+    "commit": "dcf57bf112d185fc0c9f2744da6ea79c1c22225b",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

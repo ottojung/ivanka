@@ -452,13 +452,15 @@
       "tool_source_repo": "https://github.com/HaploConduct/HaploConduct"
     },
     {
-      "adapter_branch": "bench/assembler-skesa",
-      "adapter_commit": "dcf57bf112d185fc0c9f2744da6ea79c1c22225b",
-      "attestation_provenance": "pinned source 34c872e7, Debian bookworm g++ 12.2.0/libboost 1.74.0.3 toolchain; verified binary file /workspace/px-skesa-pqhG00h5412U4gNpP6e2KI-20261121/attest/skesa and receipt run-skesa-1795297065583019224.json",
+      "adapter_branch": "bench/assembler-skesa-zero-contig-20261123",
+      "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
+      "attestation_provenance": "receipts/image-skesa-frozen-8458f9e5-2fb3cd5a.json (sha256 752b2a6d) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/skesa-context/skesa; the recorded build log run-skesa-1795466384722895715.log shows the pilot image was not built from the committed Containerfile",
       "attested_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
       "base_image_digest": null,
       "blockers": [
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no reproducible image build of the committed frozen recipe",
+        "no final image digest attested for this exact frozen recipe"
       ],
       "build_ready": false,
       "command_template": [
@@ -478,45 +480,52 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-skesa:dcf57bf112d1",
+        "localhost/ivanka-exploratory-skesa:2fb3cd5af876",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=dcf57bf112d185fc0c9f2744da6ea79c1c22225b",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=2fb3cd5af8769f834635b21187738cf90565c349",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/ncbi/SKESA",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "TOOL_SOURCE_COMMIT=34c872e7fd61c758d0d3917acd76507a43edfc64",
+        "MICALL_ADAPTER_SHA256=3a6061f8eece3207ed40422d2edf1d9f751eabc87a9866d2674f9d1f9848a5bb",
+        "--build-arg",
+        "MICALL_DENOVO_SHA256=c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
+        "--build-arg",
+        "CONTAINERFILE_SHA256=701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
+        "--build-arg",
+        "DEPENDENCY_DONORS_SHA256=1b0db050585bd9df5ddef690bacf9a3201e57d3b4bec6dd204a6cf57ef49cb1f",
         "--build-arg",
         "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
-        "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=4c90bd1b32cdc6be45c28129edbb467a3e6d66ce0ccf05bb85146deeecd0402a",
-        "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=6cf1bccf4f0b0a7eff45a524816ab065ed245755a9e8d446ce75a92ba597fa53",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
-      "extra_placeholders": [],
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+      "extra_placeholders": [
+        "TOOL_BINARY_SHA256"
+      ],
       "id": "skesa",
-      "image_tag": "localhost/ivanka-exploratory-skesa:dcf57bf112d1",
+      "image_tag": "localhost/ivanka-exploratory-skesa:2fb3cd5af876",
       "name": "SKESA",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
+      "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "4c90bd1b32cdc6be45c28129edbb467a3e6d66ce0ccf05bb85146deeecd0402a",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "6cf1bccf4f0b0a7eff45a524816ab065ed245755a9e8d446ce75a92ba597fa53"
+        "CONTAINERFILE_SHA256": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
+        "DEPENDENCY_DONORS_SHA256": "1b0db050585bd9df5ddef690bacf9a3201e57d3b4bec6dd204a6cf57ef49cb1f",
+        "MICALL_ADAPTER_SHA256": "3a6061f8eece3207ed40422d2edf1d9f751eabc87a9866d2674f9d1f9848a5bb",
+        "MICALL_DENOVO_SHA256": "c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230"
       },
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_BINARY_SHA256",
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -767,5 +776,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "d4e2aa5d44a263a2223a488e879d575ab4abbdbde0cfdab31afd018228b1a582"
+  "source_registry_sha256": "48f8b67daf0f8f5f8d6f33d8abf8df2ee70107ebcd1244def3b387fb84e05220"
 }

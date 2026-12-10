@@ -21,6 +21,17 @@ _BENCH_ARGS = {
     "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
 }
 EXPECTED = {
+    "skesa": {
+        "branch": "bench/assembler-skesa-zero-contig-20261123",
+        "commit": "2fb3cd5af8769f834635b21187738cf90565c349",
+        "parent": "17a0efa0dcfbbbb0e8b3871d7ec7104aa87f92b0",
+        "hash_args": {
+            "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
+            "MICALL_DENOVO_SHA256": "denovo.py",
+            "CONTAINERFILE_SHA256": "Containerfile.assembler-bench",
+            "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
+        },
+    },
     "unicycler": {
         "branch": "bench/minimal-8458f9e5-unicycler-20261123",
         "commit": "5ad7874fe193043fa378063efc123018bff546da",
@@ -213,8 +224,25 @@ class TestFrozenBuildLineages(unittest.TestCase):
             with self.subTest(change=change.__name__):
                 self.check_mutant(change)
 
-    def test_nonfrozen_tools_keep_the_fork_recipe(self):
+    def test_skesa_rendered_build_requires_the_attested_binary_digest(self):
         row = self.rows["skesa"]
+        extra = {"ASSEMBLER_TOOL_IMAGE": "sha256:" + "1" * 64,
+                 "TOOL_IMAGE_ID": "2" * 64}
+        command = plan.render(self.document, "skesa", "sha256:" + "3" * 64,
+                              "4" * 64, "/tmp/adapter", str(plan.REGISTRY),
+                              extra)
+        joined = " ".join(command)
+        self.assertIn("TOOL_BINARY_SHA256=" + "4" * 64, joined)
+        self.assertIn("MICALL_ADAPTER_SHA256="
+                      + row["recipe_args"]["MICALL_ADAPTER_SHA256"], joined)
+        self.assertIn("MICALL_DENOVO_SHA256="
+                      + row["recipe_args"]["MICALL_DENOVO_SHA256"], joined)
+        with self.assertRaises(ValueError):
+            plan.render(self.document, "skesa", "sha256:" + "3" * 64, None,
+                        "/tmp/adapter", str(plan.REGISTRY), extra)
+
+    def test_nonfrozen_tools_keep_the_fork_recipe(self):
+        row = self.rows["penguin"]
         self.assertEqual(row["recipe"], "Dockerfile.assembler-bench")
         self.assertEqual(row["common_baseline_commit"],
                          "eeca0381808a6e9ba5ef791c80238a0e2940abb0")

@@ -84,6 +84,15 @@ class ProposalTests(unittest.TestCase):
         self.rows[self.parent]["status"] = "replacement_witness"
         self.assertFalse(self.replay()["review_candidate"])
 
+    def test_alternate_source_is_bound_to_exact_diagnostic(self):
+        merged=copy.deepcopy(self.version)
+        merged["source_commit"]="a"*40
+        merged["cases"][0]["source_commit"]=self.plan["source_commit"]
+        self.assertTrue(self.replay([merged])["review_candidate"])
+        merged["cases"][0]["source_commit"]="b"*40
+        with self.assertRaisesRegex(ValueError,"published overlay input"):
+            self.replay([merged])
+
     def test_failed_thresholds_do_not_propose(self):
         self.admission["pass"] = False
         self.assertFalse(self.replay()["review_candidate"])

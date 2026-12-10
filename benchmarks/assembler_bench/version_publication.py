@@ -723,9 +723,9 @@ def overlay_versions(req, doc, *, mixture_registry=None):
              "peak_sampled_rss_bytes":guard.get("peak_rss"),
              "ram_origin":"whole_container_sampled_rss_bytes" if guard.get("rss_sample_scope")
                  =="whole_container_process_tree" else None}
-        key=(plan["source_commit"],plan["artifact_sha256"])
+        key=(plan["source_commit"],plan["base_image"],plan["artifact_sha256"])
         if key not in groups:
-            groups[key]=version("ivanka",key[0],plan["base_image"],artifact=key[1])
+            groups[key]=version("ivanka",key[0],key[1],artifact=key[2])
         v=groups[key]
         item=case(alias,family,"synthetic",fingerprint,arm,
                   proof["diagnostic_sha256"],variant=variant,rescore=rescore)
@@ -744,7 +744,12 @@ def overlay_versions(req, doc, *, mixture_registry=None):
             from .raw_publication import version_score as raw_version_score
             raw_version_score(mixture_registry,v,item,folder,data,covered=rescore["covered"]["output_sha256"],
                               diagnostic_sha256=proof["diagnostic_sha256"])
-    return list(groups.values())
+    return merge([],list(groups.values()))
+
+
+def measurement_source(version, row):
+    """The actual execution source, including alternate commits of one binary."""
+    return row.get("source_commit",version["source_commit"])
 
 
 def validate(versions):
@@ -771,7 +776,10 @@ def validate(versions):
         for i,c in enumerate(v["cases"]+v.get("other_attempts",[])):
             require(set(c)<={"canonical_alias","cohort","input_sha256","input_variant",
                             "evidence_sha256","outcome","covered_score","uncovered_score",
-                            "runtime_seconds","diagnostics","family"},"unexpected public case field")
+                            "runtime_seconds","diagnostics","family","source_commit"},"unexpected public case field")
+            if "source_commit" in c:
+                require(kind=="overlay" and COMMIT.fullmatch(c["source_commit"])
+                        and c["source_commit"]!=v["source_commit"],"invalid alternate overlay source")
             alias=c["canonical_alias"]; fp=c["input_sha256"]; cohort=c["cohort"]
             require(ALIAS.fullmatch(alias) and HEX.fullmatch(fp) and HEX.fullmatch(c["evidence_sha256"])
                     and cohort in ("real","synthetic") and alias.startswith("R" if cohort=="real" else "H"),
@@ -807,12 +815,24 @@ def merge(before, after):
             entries[key]=v
             continue
         old=entries[key]
-        for k in ("source_commit","container_image_id","kind","artifact_sha256"):
+        for k in ("container_image_id","kind","artifact_sha256"):
             require(old.get(k)==v.get(k),"version metadata conflict")
+        same_source=old["source_commit"]==v["source_commit"]
+        require(same_source or old["kind"]=="overlay","version metadata conflict")
         cases={(c["cohort"],c["canonical_alias"]):c for c in old["cases"]}
         attempts={c["evidence_sha256"]:c for c in old.get("other_attempts",[])}
         all_evidence={c["evidence_sha256"]:c for c in old["cases"]}|attempts
-        for c in v["cases"]+v.get("other_attempts",[]):
+        for incoming in v["cases"]+v.get("other_attempts",[]):
+            # The identity describes executable bytes, not a Git commit.
+            # Keep the first source as the default and preserve the actual
+            # source of every additional receipt from an identical overlay.
+            c=dict(incoming)
+            source=measurement_source(v,c)
+            if source!=old["source_commit"]:
+                require(old["kind"]=="overlay","version metadata conflict")
+                c["source_commit"]=source
+            else:
+                c.pop("source_commit",None)
             ck=c["cohort"],c["canonical_alias"]
             evidence=c["evidence_sha256"]
             if evidence in all_evidence:
@@ -823,7 +843,8 @@ def merge(before, after):
             else:cases[ck]=c
             all_evidence[evidence]=c
         entries[key]={**old,"preferred":old["preferred"] or v["preferred"],
-                      "source_epoch":v.get("source_epoch",old.get("source_epoch",0)),
+                      "source_epoch":(v.get("source_epoch",old.get("source_epoch",0))
+                                      if same_source else old.get("source_epoch",0)),
                       "cases":list(cases.values()),"other_attempts":list(attempts.values())}
     result=list(entries.values())
     validate(result)

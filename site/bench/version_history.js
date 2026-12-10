@@ -335,6 +335,11 @@ const BenchVersionHistory = (() => {
         const link=p.source_url||(commit&&/^[a-f0-9]{40}$/.test(commit)?
           "https://github.com/ottojung/"+(v.tool==="ivanka"&&!v.base&&!v.legacy?
             "ivanka":"MiCall")+"/tree/"+commit:null);
+        const alternate=v.overlay?[...new Set([...(p.cases||[]),...(p.other_attempts||[])]
+          .map(c=>c.source_commit).filter(c=>c&&c!==commit))].sort():[];
+        const alternateLinks=alternate.length?'<br><small>Other measured sources: '+
+          alternate.map(c=>'<a target="_blank" rel="noopener noreferrer" href="https://github.com/ottojung/ivanka/tree/'+
+            esc(c)+'">'+esc(c)+'</a>').join('<br>')+'</small>':"";
         const branch=p.source_branch||(v.base&&inventory[v.tool]?
           "Common source commit (not dedicated)":"—");
         const build=v.base?builds[v.tool]:null;
@@ -354,7 +359,7 @@ const BenchVersionHistory = (() => {
           (selected.includes(v.id)?' checked':'')+'></td><th scope="row">'+esc(name)+
           buildOnly+overlay+'</th><td>'+esc(branch)+'</td><td>'+
           (commit?(link?'<a target="_blank" rel="noopener noreferrer" href="'+esc(link)+
-            '">'+esc(commit)+'</a>':esc(commit)):"—")+'</td><td class="code-hash"'+tip+'>'+
+            '">'+esc(commit)+'</a>':esc(commit)):"—")+alternateLinks+'</td><td class="code-hash"'+tip+'>'+
           esc(imageId)+(v.overlay?'<br><small>Mounted binary: '+esc(p.artifact_sha256)+'</small>':"")+
           '</td></tr>';
       }).join("")+'</tbody></table></div></section>';

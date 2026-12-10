@@ -27,6 +27,34 @@ class VersionPublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"immutable"):
             v.merge(actual,[{**two,"cases":[changed]}])
 
+    def test_identical_overlay_preserves_actual_source_per_receipt(self):
+        a={**v.version("ivanka","a"*40,"1"*64,artifact="2"*64),
+           "source_epoch":1,"cases":[self.case()]}
+        b={**v.version("ivanka","b"*40,"1"*64,artifact="2"*64),
+           "source_epoch":2,"cases":[self.case(evidence="4"*64),
+                                      {**self.case(evidence="5"*64),"canonical_alias":"H002"}]}
+        c={**v.version("ivanka","c"*40,"1"*64,artifact="2"*64),
+           "source_epoch":3,"cases":[self.case(evidence="6"*64)]}
+        result,=v.merge([a],[b,c])
+        self.assertEqual(result["source_commit"],a["source_commit"])
+        self.assertEqual(result["source_epoch"],1)
+        self.assertEqual(result["cases"],[a["cases"][0],
+            {**b["cases"][1],"source_commit":"b"*40}])
+        self.assertEqual(result["other_attempts"],[
+            {**b["cases"][0],"source_commit":"b"*40},
+            {**c["cases"][0],"source_commit":"c"*40}])
+        self.assertEqual(v.merge([result],[b,c]),[result])
+        self.assertEqual(v.merge([a],v.merge([b],[c])),[result])
+        self.assertNotIn("source_commit",b["cases"][0])
+        with self.assertRaisesRegex(ValueError,"immutable"):
+            v.merge([result],[{**c,"cases":[b["cases"][0]]}])
+        with self.assertRaisesRegex(ValueError,"metadata conflict"):
+            v.merge([self.version()],[self.version(source="b"*40)])
+        for bad in ({**a,"cases":[{**a["cases"][0],"source_commit":"invalid"}]},
+                    {**self.version(),"cases":[{**self.case(),"source_commit":"b"*40}]}):
+            with self.assertRaisesRegex(ValueError,"alternate overlay source"):
+                v.validate([bad])
+
     def test_changed_inputs_separate_and_no_fabrication(self):
         a=self.version(cases=[self.case()])
         b=self.version(image="5"*64,cases=[self.case("6"*64,"7"*64,True)])

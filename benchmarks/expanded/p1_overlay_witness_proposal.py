@@ -68,7 +68,6 @@ def published_match(versions, plan, result, alias):
     require(len(matches) == 1, "overlay version absent or ambiguous")
     version = matches[0]
     require(version["kind"] == "overlay" and version["preferred"] is False
-            and version["source_commit"] == plan["source_commit"]
             and version["container_image_id"] == plan["base_image"]
             and version["artifact_sha256"] == plan["artifact_sha256"],
             "overlay publication identity differs")
@@ -77,7 +76,8 @@ def published_match(versions, plan, result, alias):
             if r["evidence_sha256"] == result["diagnostic_sha256"]]
     require(len(rows) == 1, "overlay diagnostic absent or ambiguous in publication")
     row = rows[0]
-    require(row["input_sha256"] == fingerprint
+    require(v.measurement_source(version,row) == plan["source_commit"]
+            and row["input_sha256"] == fingerprint
             and row["canonical_alias"] == alias+"-"+fingerprint[:16]
             and row["input_variant"] == fingerprint and row["cohort"] == "synthetic"
             and row["outcome"] == "success", "published overlay input or outcome differs")

@@ -31,6 +31,17 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"immutable"):
             r.reconcile_ready([first],[altered])
 
+    def test_overlay_alternate_source_reconciles_against_signed_row(self):
+        a={**v.version("ivanka","a"*40,"1"*64,artifact="2"*64),
+           "cases":version()["cases"]}
+        b={**v.version("ivanka","b"*40,"1"*64,artifact="2"*64),
+           "cases":version("4"*64)["cases"]}
+        public=v.merge([a],[b])
+        self.assertEqual(r.reconcile_ready([a],[b])["pending_receipts"],1)
+        self.assertEqual(r.reconcile_ready(public,[b])["signed_receipts"],1)
+        with self.assertRaisesRegex(ValueError,"immutable"):
+            r.reconcile_ready(public,[{**b,"source_commit":"c"*40}])
+
     def test_source_archive_and_ready_are_readonly_and_separate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()

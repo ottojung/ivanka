@@ -188,8 +188,10 @@ def TagBaseline(context):
 
 
 def PerformanceTag(context):
+    selected = context.candidate_selection.get("selected") or {}
     return check_performance_tag(context.panel, context.source, context.tag_baseline,
-                                 repeat_noise=context.repeat_noise)
+                                 repeat_noise=context.repeat_noise,
+                                 identity=selected.get("identity"))
 
 
 NODES = (

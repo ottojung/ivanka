@@ -111,6 +111,30 @@ def historical_ram_records(public, report, reference):
              "members": [{"sample": sample, "tool": tool} for sample, tool in sorted(seen)]}]
 
 
+def physical_no_covered_output(receipt, obs):
+    """An empty covered output can disambiguate a successful pipeline exit."""
+    import csv
+    import io
+
+    arm = receipt["arm"]
+    metrics = arm["metrics"]
+    pin = metrics["outputs"]["conseq.csv"]
+    require(obs["exit_code"] == 0
+            and receipt["error"] == "ValueError: Missing contigs or reference panel"
+            and metrics["num_final_max_conseqs"] == 0
+            and metrics["final_max_conseq_lengths"] == []
+            and pin["exists"] is True and pin["rows"] == 0
+            and pin["sha256"] == obs["covered_output_sha256"],
+            "physical no-covered-output receipt differs")
+    path = Path(arm["artifact_dir"]) / "conseq.csv"
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == pin["sha256"],
+            "physical covered output changed")
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True)
+    require(reader.fieldnames and {"consensus-percent-cutoff", "sequence"} <= set(reader.fieldnames)
+            and next(reader, None) is None, "physical covered output not empty")
+
+
 def terminal_failure_records(public, report, reference):
     """Rebind reviewed, frozen original-rival terminal failures, not scores."""
     require(report.get("schema") == "ivanka.original-rival-terminal-failure-audit.v1"
@@ -153,9 +177,13 @@ def terminal_failure_records(public, report, reference):
                     and receipt["input_sha256"] == hashlib.sha256(
                         (reads["R1"] + reads["R2"]).encode()).hexdigest()
                     and receipt["measurement"] is None
-                    and receipt["arm"]["exit_code"] == obs["exit_code"]
-                    and obs["class"] == "tool_error"
-                    and obs["exit_code"] == 1, "physical failure differs")
+                    and receipt["arm"]["exit_code"] == obs["exit_code"],
+                    "physical failure differs")
+            if obs["class"] == "no_covered_MAX":
+                physical_no_covered_output(receipt, obs)
+            else:
+                require(obs["class"] == "tool_error" and obs["exit_code"] == 1,
+                        "physical failure differs")
         else:
             require(receipt["status"] == "failed" and receipt["score"] == 0.0
                     and receipt["sha256"] == obs["image_sha256"]

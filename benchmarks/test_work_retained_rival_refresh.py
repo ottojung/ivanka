@@ -137,6 +137,61 @@ class RetainedRivalRefresh(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "receipt changed"):
                     terminal_failure_records({}, report, "failure")
 
+    def test_physical_no_covered_output_is_receipt_bound_not_a_zero_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "conseq.csv"
+            raw = b"consensus-percent-cutoff,sequence\n"
+            output.write_bytes(raw)
+            digest = hashlib.sha256(raw).hexdigest()
+            receipt = root / "execution.json"
+            reads = {"R1": "c"*64, "R2": "d"*64}
+            doc = {"status": "finished", "failed": True, "tool": "abyss",
+                   "image_id": "b"*64, "input_sha256": hashlib.sha256(
+                       (reads["R1"] + reads["R2"]).encode()).hexdigest(),
+                   "measurement": None, "error": "ValueError: Missing contigs or reference panel",
+                   "arm": {"exit_code": 0, "artifact_dir": str(root), "metrics": {
+                       "num_final_max_conseqs": 0, "final_max_conseq_lengths": [],
+                       "outputs": {"conseq.csv": {"exists": True, "rows": 0, "sha256": digest}}}}}
+            receipt.write_text(json.dumps(doc))
+            row = {"alias": "R108", "score": {"abyss": None}, "failures": ["abyss"]}
+            run = {"cohort": "real", "source_manifest_sha256": "a"*64,
+                   "images": {"abyss": "b"*64}, "samples": [row]}
+            obs = {"sample": "R108", "tool": "abyss", "cohort": "real",
+                   "source_manifest_sha256": "a"*64, "image_sha256": "b"*64,
+                   "input_sha256": reads, "receipt_path": str(receipt),
+                   "receipt_sha256": hashlib.sha256(receipt.read_bytes()).hexdigest(),
+                   "terminal_status": "failed", "exit_code": 0, "class": "no_covered_MAX",
+                   "covered_output_sha256": digest, "resource_limited": False,
+                   "original_inputs": True, "retry_selected": False, "log_sha256": {}}
+            report = {"schema": "ivanka.original-rival-terminal-failure-audit.v1",
+                      "scope": "genuine_frozen_original_rival_failed_execution",
+                      "qualification_claim": False, "errors": [], "observations": [obs]}
+            expected = {"kind": "resolution", "sample": "R108", "tool": "abyss",
+                        "metric": "execution", "reason": "irreducible_assembler_failure",
+                        "evidence": "failure"}
+            with patch("benchmarks.work_retained_rival_refresh.manifest", return_value={"real": run}):
+                self.assertEqual(terminal_failure_records({}, report, "failure"), [expected])
+                self.assertEqual(revalidate_records({}, [expected], aligner_sha="a"*64,
+                                 aligner_version="test", reader=lambda _: report), {"execution": 1})
+                for key, value in (("exit_code", 1), ("covered_output_sha256", "f"*64),
+                                   ("resource_limited", True)):
+                    bad = copy.deepcopy(report)
+                    bad["observations"][0][key] = value
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        terminal_failure_records({}, bad, "failure")
+                output.write_bytes(raw + b"MAX,ACGT\n")
+                with self.assertRaisesRegex(ValueError, "covered output changed"):
+                    terminal_failure_records({}, report, "failure")
+                # Even a receipt with an updated digest cannot call nonempty output empty.
+                doc["arm"]["metrics"]["outputs"]["conseq.csv"]["sha256"] = hashlib.sha256(
+                    output.read_bytes()).hexdigest()
+                receipt.write_text(json.dumps(doc))
+                obs["receipt_sha256"] = hashlib.sha256(receipt.read_bytes()).hexdigest()
+                obs["covered_output_sha256"] = doc["arm"]["metrics"]["outputs"]["conseq.csv"]["sha256"]
+                with self.assertRaisesRegex(ValueError, "covered output not empty"):
+                    terminal_failure_records({}, report, "failure")
+
     def test_omit_only_missing_candidate_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

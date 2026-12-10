@@ -121,7 +121,13 @@ Example evidence record (illustrative only):
 Resolution reasons are irreducible_assembler_failure for a genuine
 failed execution, or historical_unrecoverable / not_applicable for an
 unavailable metric. An unattempted execution cannot be resolved as a
-failure. A failed candidate against a successful rival remains work.
+failure. A failed candidate against a successful rival remains work. A frozen physical
+pipeline can also finish with exit zero but no covered consensus. To
+resolve such an original-rival execution, bind the terminal receipt to
+its canonical inputs and image, and verify its zero covered MAX count,
+empty covered table and exact output digest. The ambiguous alignment
+error alone is insufficient. The uncovered output may still be present;
+neither a numeric zero nor an uncovered score is substituted.
 
 A batch records the exact missing metric obligations covered by one
 actual investigation. For example, inventory retained pre-counter

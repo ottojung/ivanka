@@ -158,6 +158,89 @@ class CandidateDiagnostics(unittest.TestCase):
             self.assertEqual(report["likelihood"], c.exact_likelihood.make_proof(
                 report["base"], "uncovered", expected))
 
+    def test_select_explicit_singletons_across_campaigns(self):
+        with TemporaryDirectory() as temp, \
+             patch.object(c.vp, "canonical", return_value={"adapter_tails-s000": ("H001",)}):
+            root = Path(temp)
+            version = {"source_commit": "a"*40, "identity": "b"*64}
+            names = ["physical-canary-R001", "adapter_tails-s000"]
+            batches = []
+            for i, name in enumerate(names):
+                batch = root / str(i) / name / "result"
+                batch.mkdir(parents=True)
+                (batch / "prepared_manifest.json").write_text(json.dumps(
+                    {"explicit_case_list": [name]}))
+                (batch.parent.parent / "campaign.json").write_text(json.dumps({
+                    "candidate_source_commit": version["source_commit"],
+                    "candidate_image": version["identity"],
+                    "explicit_case_list": [name]}))
+                batches.append(batch)
+            expected = [("R001", batches[0]), ("H001", batches[1])]
+            self.assertEqual(c.batch_inputs(version, batches=batches), expected)
+            self.assertEqual(c.batch_inputs(version, campaign=root / "0"), expected[:1])
+            with self.assertRaisesRegex(ValueError, "campaign identity differs"):
+                c.batch_inputs({**version, "identity": "c"*64}, campaign=root / "0")
+            with self.assertRaisesRegex(ValueError, "duplicate candidate"):
+                c.batch_inputs(version, batches=[batches[0], batches[0]])
+            with self.assertRaisesRegex(ValueError, "choose campaign or batches"):
+                c.batch_inputs(version, campaign=root / "0", batches=batches)
+            (batches[0] / "prepared_manifest.json").write_text(json.dumps(
+                {"explicit_case_list": [names[1]]}))
+            with self.assertRaisesRegex(ValueError, "campaign case differs"):
+                c.batch_inputs(version, campaign=root / "0")
+            (batches[0] / "prepared_manifest.json").write_text(json.dumps(
+                {"explicit_case_list": names}))
+            with self.assertRaisesRegex(ValueError, "ordinary singleton"):
+                c.batch_inputs(version, batches=batches)
+
+    def test_backfill_reuses_only_same_batch_and_mode(self):
+        binding, report = self.fixture()
+        kw = dict(aligner=None, aligner_sha="c"*64, aligner_version="test", scratch=None)
+        with TemporaryDirectory() as temp:
+            out = Path(temp)
+            version = {"identity": binding["identity"]}
+            batch = Path(binding["batch"])
+            with patch.object(c, "calculate", return_value=report) as compute, \
+                 patch.object(c, "bind", return_value=(binding, (), b"", {})):
+                c.backfill(version, [("H001", batch)], out, **kw)
+                compute.assert_called_once()
+                c.backfill(version, [("H001", batch)], out, **kw)
+                compute.assert_called_once()
+                with self.assertRaisesRegex(ValueError, "different batch"):
+                    c.backfill(version, [("H001", Path("/other"))], out, **kw)
+                with self.assertRaisesRegex(ValueError, "report mode differs"):
+                    c.backfill(version, [("H001", batch)], out, likelihood_only=True, **kw)
+
+    def test_likelihood_cli_does_not_require_clipping_arguments(self):
+        args = ["--snapshot-repository", "/repo", "--snapshot", "a"*40,
+                "--identity", "b"*64, "--out", "/out", "--batch", "/arm"]
+        a = c.parse_args(args + ["--likelihood-only"])
+        self.assertTrue(a.likelihood_only)
+        self.assertIsNone(a.aligner)
+        self.assertEqual(a.batch, [Path("/arm")])
+        with self.assertRaises(SystemExit):
+            c.parse_args(args)
+        with self.assertRaises(SystemExit):
+            c.parse_args(args + ["--campaign", "/campaign", "--likelihood-only"])
+
+    def test_backfill_rejects_wrong_sample_before_writing(self):
+        binding, report = self.fixture()
+        kw = dict(aligner=None, aligner_sha="c"*64, aligner_version="test", scratch=None)
+        with TemporaryDirectory() as temp:
+            out = Path(temp)
+            version = {"identity": binding["identity"]}
+            batch = Path(binding["batch"])
+            with patch.object(c, "calculate", return_value=report), \
+                 patch.object(c, "records") as validate:
+                with self.assertRaisesRegex(ValueError, "candidate alias differs"):
+                    c.backfill(version, [("H002", batch)], out, **kw)
+                validate.assert_not_called()
+                self.assertFalse((out / "H002.json").exists())
+                (out / "H002.json").write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "different batch"):
+                    c.backfill(version, [("H002", batch)], out, **kw)
+                validate.assert_not_called()
+
     def test_publication_requires_unique_successful_original_case(self):
         row = {"cohort": "synthetic", "canonical_alias": "H001", "outcome": "success"}
         self.assertEqual(c.published_case({"cases": [row]}, "H001"), row)

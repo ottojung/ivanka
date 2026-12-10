@@ -366,6 +366,30 @@ container's peak is substituted. If a missing arm later gains a comparable
 measurement, reconcile the old noncapture batch against the new snapshot
 rather than silently keeping it.
 
+### Backfill ordinary candidate diagnostics from signed singleton batches
+
+Use the existing retained diagnostic reader for a completed campaign or an
+explicit subset of singleton result directories across several campaigns:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_synthetic_diagnostics \
+  --snapshot-repository /path/to/local/signed-data --snapshot SIGNED_COMMIT \
+  --identity IMAGE --batch /path/to/arm1/result /path/to/arm2/result \
+  --out /path/to/private/fast --aligner /path/to/minimap2 \
+  --aligner-sha PIN --aligner-version VERSION --scratch /path/to/scratch
+```
+
+For the exact likelihood report, use the same batch arguments with
+`--likelihood-only --out /path/to/private/likelihood`; the clipping aligner
+and scratch arguments are unnecessary in that mode. Alternatively use
+`--campaign /path/to/campaign` for the whole completed campaign; its batch roster is checked before any report is written. The
+explicit batch list permits partial signed publication without waiting
+for unrelated arms. Each batch must bind to a unique canonical successful
+arm of the same exact integrated image in the signed snapshot. Existing
+reports are revalidated against the same batch and mode before reuse.
+The reports can be passed to the candidate inspection command above;
+neither diagnostic command changes the shared evidence.
+
 ### Sealed native versus final stage diagnostics
 
 For one exact integrated image, compare its retained native FASTA with its
@@ -384,5 +408,10 @@ and consistent sibling sequences; no historical CSV proxy or unpinned copy
 can substitute. Each report retains separate k-mer, continuity and fixed
 exact likelihood diagnostics, the common sampling counts and source digests.
 Identical sequence multisets share a calculation. Budget-exceeded likelihood
-remains missing. These are inspection-only native/final comparisons, not
+remains missing. Add `--include-unstitched` to inspect the intermediate
+whole-seed uncovered MAX consensus as well, when its CSV is retained and
+pinned by the terminal seal. This is the same whole-seed selection as the
+final diagnostic, including eligible additional rows, not an exclusive
+haplotype assignment. The existing `same_sequence_multiset` field still
+compares native and final only. These are inspection-only stage comparisons, not
 publication proofs, new qualification metrics or candidate work records.

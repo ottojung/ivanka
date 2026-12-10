@@ -9,7 +9,9 @@ paired-read consistency.
 
 1. **Exact fixed-prior pair marginal** (`exact_mean_pair_nll`, nats/pair, lower).
    - Generative model: uniform viable distinct contig, fragment and strand prior;
-     observed read lengths conditioned on; quality-dependent substitution errors
+     observed read lengths conditioned on (a fragment runs from
+     `max(insert_min, longer trimmed mate)` through `insert_max`, never beyond
+     the contig); quality-dependent substitution errors
      (Phred, Q clamped to [2,60]; `N` observed bases marginalized; ambiguous
      expected bases emit uniform ACGT); fixed 1% independent uniform noise
      component for unmapped/foreign pairs. Empty/nonviable assemblies use the

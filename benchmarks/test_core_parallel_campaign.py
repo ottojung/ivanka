@@ -28,7 +28,7 @@ class CampaignTests(unittest.TestCase):
         register.assert_not_called()
         issue.assert_not_called()
 
-    def test_retained_image_missing_observer_does_not_issue_slot(self):
+    def test_missing_observer_does_not_issue_any_parallel_slot(self):
         from unittest.mock import patch
         from benchmarks.fail_closed_guard.errors import GuardExceeded
         from benchmarks.fail_closed_guard import parallel_spawn_permit
@@ -56,8 +56,14 @@ class CampaignTests(unittest.TestCase):
                 self.assertEqual(result["global_preflight_reason"], "parallel_spawn_authority_unavailable")
                 issue.assert_not_called()
                 self.assertFalse((root/"R001"/"request.json").exists())
+                args.retained_image = False
+                result = campaign.run_one(args, "R002", {})
+                self.assertEqual(result["status"], "global_preflight_refused")
+                self.assertEqual(result["global_preflight_reason"], "parallel_spawn_authority_unavailable")
+                issue.assert_not_called()
+                self.assertFalse((root/"R002"/"request.json").exists())
                 args.armed = False
-                self.assertEqual(campaign.run_one(args, "R002", {})["status"], "prepared")
+                self.assertEqual(campaign.run_one(args, "R003", {})["status"], "prepared")
                 issue.assert_not_called()
 
     def test_retained_observer_ready_is_advisory(self):

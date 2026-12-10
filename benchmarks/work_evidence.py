@@ -651,6 +651,39 @@ def baseline_from_snapshot(report, evidence, tag, *, binding=None):
                          version["identity"])
 
 
+def baseline_with_common_rivals(baseline, observed):
+    """Apply only the common original-rival observations to the tag panel.
+
+    Both base panels came from the same signed snapshot. A valid private
+    bundle adds metrics, not new rival attempts or changed signed values.
+    Retain the exact tagged candidate's observations, never the current
+    candidate's measurements.
+    """
+    from benchmarks.qualification_dsl import CANDIDATE, RIVALS
+    previous = {r.id: r for r in baseline.panel.rows}
+    current = {r.id: r for r in observed.rows}
+    require({k: r.scope for k, r in previous.items()} ==
+            {k: r.scope for k, r in current.items()}, "tag manifest differs")
+    data = {"physical": [], "synthetic": [], "rows": []}
+    for old in baseline.panel.rows:
+        row = current[old.id]
+        arms = {}
+        if CANDIDATE in old.arms:
+            arms[CANDIDATE] = old.arms[CANDIDATE]
+        for rival in RIVALS:
+            before, after = old.arms.get(rival), row.arms.get(rival)
+            require((before is None) == (after is None), "tag rival roster differs")
+            if before is not None:
+                require(before["status"] == after["status"]
+                        and all(after["metrics"].get(k) == v
+                                for k, v in before["metrics"].items()),
+                        "tag rival observation changed")
+                arms[rival] = after
+        data[old.scope.value].append(old.id)
+        data["rows"].append({"id": old.id, "arms": arms})
+    return TaggedVersion(baseline.tag, baseline.source, Panel.parse(data), baseline.identity)
+
+
 def synthetic_reliability_audit(panel, families):
     """Audit every expected original synthetic case without changing admission.
 
@@ -758,6 +791,11 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
             errors.append("work evidence: " + str(exc))
     else:
         errors.append("private work evidence records unavailable")
+    if baseline is not None:
+        try:
+            baseline = baseline_with_common_rivals(baseline, panel)
+        except (ValueError, KeyError, TypeError) as exc:
+            errors.append("performance tag common rivals: " + str(exc))
     families = {row["alias"]: row.get("family", "unknown")
                 for row in manifest(report)["synthetic"]["samples"]}
     reliability = synthetic_reliability_audit(panel, families)

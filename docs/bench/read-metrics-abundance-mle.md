@@ -12,8 +12,9 @@ from the two models are not directly comparable, and no report claims
 an improvement over the frozen prior.
 
 Each component marginal is uniform over every feasible fragment
-(either orientation, fragment lengths between the configured insert
-bounds — 100–800 nt in production — and every start), with Phred
+(either orientation, fragment lengths from `max(insert_min, longer
+trimmed mate)` through `insert_max` and never beyond the contig,
+every start), with Phred
 substitution emission (qualities clamped to Q2–Q60), observed `N`
 bases marginalised out, and exact terminal adapter prefixes of at
 least 12 nt removed first. Reads containing symbols other than

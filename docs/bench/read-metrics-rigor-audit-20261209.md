@@ -102,3 +102,19 @@ adapter-prefix revision and the current text — in uniform per-family
 vintages, never a mixture, and rejects combinations that were never
 signed. The remaining policy item in note 11 (competitive ranking of
 the assembly-independent reliable k-mer fraction) is unchanged.
+
+## Follow-up: longer-mate lower bound and literal wording pins (2026-12-10)
+
+The exact and abundance likelihood catalogue/website texts now name the
+fragment range actually enforced by both evaluators: from
+`max(insert_min, the longer trimmed mate)` through `insert_max`, never
+beyond the contig. They also name the existing uniform emission for
+ambiguous consensus bases. This closes the first review follow-up from
+the exact-likelihood catalogue alignment; no model, evaluator or value
+changed. The retained exact-likelihood and abundance wording revisions
+are pinned by literal strings in
+`benchmarks/test_exact_likelihood_catalogue_transition.py` rather than
+re-derived from the functions under test, closing the second follow-up.
+`site_validation` admits only the actually published combinations of key
+vintage and wording revision; mixing one family's current text with
+another's retained text is rejected.

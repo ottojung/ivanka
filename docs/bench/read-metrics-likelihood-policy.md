@@ -18,6 +18,11 @@ paired-read consistency.
    - Exact within stated model: sums every feasible fragment in log space (no
      seed truncation, no fitted abundance/indel parameters). Ordinary
      floating-point arithmetic, **not exact real arithmetic**.
+   - The public catalogue text states these fixed constants and the
+     ≤1,000-pair common sample. Retained signed snapshots carrying an
+     earlier exact wording revision remain readable through exact
+     per-family vintage admission, never a mixture; new publications
+     carry the current text.
    - Budget refusal is explicit (`budget_exceeded`, value `null`), never zero.
 
 2. **Abundance-fitted mixture** (`abundance_fitted_mean_pair_nll`, nats/pair, lower).

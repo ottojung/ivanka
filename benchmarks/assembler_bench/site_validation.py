@@ -66,6 +66,16 @@ def check_mapping_snapshot(site, report):
     def _prior_text(cat):
         return {key: prior_text_catalog[key] if key in prior_text_catalog
                 else value for key, value in cat.items()}
+    # Exact-likelihood wording changed twice more: the adapter-prefix
+    # revision and the current model-constant text. Admit each precise
+    # revision, never a mix.
+    exact_prior_text = likelihood_explanations(prior_description=True)
+
+    def _exact_prior(cat):
+        return {key: ({**value, "description": exact_prior_text[key][0],
+                       "denominator": exact_prior_text[key][1]}
+                      if key in exact_prior_text else value)
+                for key, value in cat.items()}
     prior_uniform_full = set(CATALOG) - {
         key for key in abundance_catalog()
         if key.endswith("abundance_uniform_mean_pair_nll")}
@@ -115,25 +125,38 @@ def check_mapping_snapshot(site, report):
         key: {**current_catalog[key], "description": info[0]}
         for key, info in likelihood_explanations(legacy_description=True).items()}}
     prior_uniform_catalog = {k:v for k,v in current_catalog.items() if k in prior_uniform_full}
-    # The full current catalogue is the only vintage carrying the revised
-    # wording; every older key set carries the prior wording verbatim.
     prior_read_catalog = {k:v for k,v in current_catalog.items()
                           if k in prior_read_full}
-    semantic_catalogs = (current_catalog, prior_text_catalog,
-                         first_exact_catalog) + tuple(
-        _prior_text(cat) for cat in (
-            prior_paired_catalog, prior_continuity_catalog,
-            prior_exact_catalog, pre_kmer_catalog, prior_uniform_catalog,
-            prior_read_catalog))
+    # Each entry is one actually published combination of key vintage and
+    # wording revision, oldest first. Exact-likelihood wording was at its
+    # adapter-prefix revision while the v2 families were still on their
+    # prior text, and at that revision again after the rigor audit revised
+    # them; only the newest full catalogue carries the current exact text.
+    semantic_catalogs = (
+        _prior_text(prior_read_catalog),
+        first_exact_catalog,
+        _exact_prior(_prior_text(prior_exact_catalog)),
+        _exact_prior(_prior_text(pre_kmer_catalog)),
+        _exact_prior(_prior_text(prior_continuity_catalog)),
+        _exact_prior(_prior_text(prior_paired_catalog)),
+        _exact_prior(_prior_text(prior_uniform_catalog)),
+        _exact_prior(prior_text_catalog),
+        _exact_prior(current_catalog),
+        current_catalog,
+    )
     if semantic and snapshot["metric_catalog"] not in semantic_catalogs:
         raise ValueError("incomplete or inconsistent semantic metric catalogue")
+    exact_current = _exact_prior(current_catalog)
+    exact_prior = _exact_prior(prior_text_catalog)
     for metric in catalog_keys:
         label, unit = legacy_labels[metric]
         info = legacy_info[metric]
         old = {"label": label, "unit": unit, "description": info[0],
                "denominator": info[1], "stage": info[2], "suggested_direction": info[3]}
         actual = snapshot["metric_catalog"][metric]
-        if actual not in (old, current_catalog.get(metric), first_exact_catalog.get(metric), prior_text_catalog.get(metric)):
+        if actual not in (old, current_catalog.get(metric), first_exact_catalog.get(metric),
+                          exact_current.get(metric), prior_text_catalog.get(metric),
+                          exact_prior.get(metric)):
             raise ValueError("diagnostic unit, category or label drift")
     if snapshot["cases_measured"] == 0:
         if re.search(r"/workspace/|/home/|\.fastq|patient[-_]?id",

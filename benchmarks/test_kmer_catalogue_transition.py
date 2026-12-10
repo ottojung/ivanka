@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from benchmarks.assembler_bench.current_mapping import catalog, missing_arm
+from benchmarks.assembler_bench.metric_catalog_likelihood import explanations as exact_explanations
 from benchmarks.assembler_bench.metric_catalog_abundance import catalog as abundance_catalog
 from benchmarks.assembler_bench.metric_catalog_continuity import catalog as continuity_catalog
 from benchmarks.assembler_bench.metric_catalog_paired import catalog as paired_catalog
@@ -31,10 +32,14 @@ class KmerCatalogueTransitionTests(unittest.TestCase):
                     "cases_measured": 0, "expected_cases": 464,
                     "sample_alias": None, "tools": {"ivanka": missing_arm()},
                     "metric_catalog": catalog()}
-        # The signed snapshot predates both additive catalogue families.
+        # The signed snapshot predates both additive catalogue families and
+        # carries the exact-likelihood wording current at that time.
         before_kmer = deepcopy(snapshot)
         for key in (*kmer_catalog(), *abundance_catalog(), *continuity_catalog(), *paired_catalog()):
             drop(before_kmer, key)
+        for key, info in exact_explanations(prior_description=True).items():
+            before_kmer["metric_catalog"][key]["description"] = info[0]
+            before_kmer["metric_catalog"][key]["denominator"] = info[1]
         with tempfile.TemporaryDirectory() as d:
             site = Path(d)
             (site / "data").mkdir()

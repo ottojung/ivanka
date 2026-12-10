@@ -2375,7 +2375,7 @@ def abundance_complexity_values(stages):
     These values are descriptive readback, not a signed publication proof:
     the abundance proof family does not bind them. None means no sampled
     pairs, an uncertified fit or an absent artifact, and stays distinct from
-    a measured zero (an assembly with no viable component). All present
+    a measured zero (an assembly with no component). All present
     reports must share one pair denominator because every stage scores the
     identical original-pair sample.
     """

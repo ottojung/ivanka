@@ -8,8 +8,8 @@ The values are read from the evaluator's own fit summary; this module does
 not refit or alter the model, and it never claims exact real arithmetic.
 
 Missing is distinct from zero: no sampled pairs, or a fit not certified to
-the production tolerance, is unavailable, while an assembly with no viable
-component has a measured structural zero.
+the production tolerance, is unavailable, while an assembly with no
+component (evaluator ``components == 0``) has a measured structural zero.
 """
 import math
 from dataclasses import asdict
@@ -69,8 +69,9 @@ def describe():
             "missing is distinct from zero"
         ),
         "zero": (
-            "a measured zero means the assembly has no viable component; "
-            "it is not a failed fit"
+            "a measured zero means the assembly has no component (the "
+            "evaluator reports zero components); it is not a failed fit. A "
+            "single infeasible contig still counts as a component"
         ),
         "provenance": (
             "read from one abundance evaluator report "
@@ -128,6 +129,12 @@ def validate_report(report, *, tolerance=TOLERANCE):
         and type(matrix) is int and matrix == pairs * components
         and type(charged) is int and charged >= 0,
         "invalid abundance complexity report counts")
+    cell_budget = report.get("cell_budget")
+    matrix_limit = report.get("max_matrix_entries")
+    _require(
+        type(cell_budget) is int and charged <= cell_budget
+        and type(matrix_limit) is int and matrix <= matrix_limit,
+        "invalid abundance complexity report budgets")
     fitted = report.get("fitted")
     _require(isinstance(fitted, dict),
              "abundance complexity report lacks a fit summary")
@@ -138,6 +145,8 @@ def validate_report(report, *, tolerance=TOLERANCE):
         return {SUPPORT_SIZE: None, EFFECTIVE_COMPONENTS: None}
     _require(status in ("fitted", "no_components"),
              "invalid abundance complexity fit status")
+    _require((status == "no_components") == (components == 0),
+             "abundance complexity fit status differs from component count")
     support = fitted.get("support_size")
     entropy = fitted.get("weight_entropy")
     effective = fitted.get("effective_components")
@@ -150,17 +159,26 @@ def validate_report(report, *, tolerance=TOLERANCE):
              "invalid abundance complexity effective components")
     _require(_finite(maximum) and 0 <= maximum <= 1,
              "invalid abundance complexity maximum weight")
+    converged = fitted.get("converged")
+    gap = fitted.get("gradient_gap_upper_bound_nats")
+    _require(type(converged) is bool,
+             "invalid abundance complexity convergence flag")
+    _require(gap is None or (_finite(gap) and gap >= 0),
+             "invalid abundance complexity gradient gap")
+    certified = converged and gap is not None and gap <= tolerance
     if components == 0:
         _require(status == "no_components" and support == 0 and entropy == 0
                  and effective == 0 and maximum == 0,
                  "invalid abundance complexity no-component fit")
+        if not certified:
+            return {SUPPORT_SIZE: None, EFFECTIVE_COMPONENTS: None}
         return {SUPPORT_SIZE: 0, EFFECTIVE_COMPONENTS: 0.0}
-    _require(
-        math.isclose(effective, math.exp(entropy), rel_tol=1e-12, abs_tol=1e-12),
-        "abundance complexity effective components differs from entropy")
     _require(support >= 1, "abundance complexity fit has no supported component")
     _require(entropy <= math.log(components) + 1e-12,
              "abundance complexity entropy exceeds the component bound")
+    _require(
+        math.isclose(effective, math.exp(entropy), rel_tol=1e-12, abs_tol=1e-12),
+        "abundance complexity effective components differs from entropy")
     _require(effective <= components + 1e-9,
              "abundance complexity effective count exceeds components")
     # Supported weights sum to at least 1 minus the unsupported tail, which
@@ -175,6 +193,6 @@ def validate_report(report, *, tolerance=TOLERANCE):
              "invalid abundance complexity convergence flag")
     _require(gap is None or (_finite(gap) and gap >= 0),
              "invalid abundance complexity gradient gap")
-    if not (converged and gap is not None and gap <= tolerance):
+    if not certified:
         return {SUPPORT_SIZE: None, EFFECTIVE_COMPONENTS: None}
     return {SUPPORT_SIZE: support, EFFECTIVE_COMPONENTS: float(effective)}

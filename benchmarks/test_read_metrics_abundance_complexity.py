@@ -164,6 +164,36 @@ class AbundanceComplexityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             stage.abundance_complexity_values({})
 
+    def test_huge_entropy_fails_closed_with_value_error(self):
+        tampered = deepcopy(self.report)
+        tampered["fitted"]["weight_entropy"] = 1e308
+        with self.assertRaises(ValueError):
+            complexity.validate_report(tampered)
+
+    def test_empty_uncertified_fit_is_missing_not_zero(self):
+        report = evaluate([], self.pairs, self.cfg)
+        report["fitted"]["converged"] = False
+        self.assertEqual(self.values(report), {
+            complexity.SUPPORT_SIZE: None,
+            complexity.EFFECTIVE_COMPONENTS: None,
+        })
+
+    def test_status_and_budget_inconsistencies_fail_closed(self):
+        def tampered(change):
+            report = deepcopy(self.report)
+            change(report)
+            return report
+
+        cases = [
+            lambda r: r["fitted"].update(status="no_components"),
+            lambda r: r.update(charged_cells=r["cell_budget"] + 1),
+            lambda r: r.update(matrix_entries=r["pairs"] * r["components"] + 1),
+            lambda r: r.update(cell_budget="large"),
+        ]
+        for index, change in enumerate(cases):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                complexity.validate_report(tampered(change))
+
     def test_founder_assembly_cases_stay_valid(self):
         # The diagnostic consumes one fit summary; these fixtures exercise the
         # named assembly shapes without redefining any evaluator behavior.

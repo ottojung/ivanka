@@ -35,7 +35,7 @@ Missing is never zero:
   published as if it were the optimum.
 * Absent artifact: the caller passes no report and the stage mapping returns
   `None` for both values.
-* An assembly with no viable component has a **measured** structural zero:
+* An assembly with no component has a **measured** structural zero:
   support size `0` and effective components `0`. This is not a failed fit.
 * A fitted mixture with components always has support size at least `1`.
 * Ambiguous assembly bases are handled by the evaluator exactly as before;

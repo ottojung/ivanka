@@ -100,7 +100,9 @@ def fitted(contigs, pairs, lengths, cfg, *, cell_budget, matrix_limit):
                 "cell_budget": cell_budget, "matrix_entries": n*count,
                 "matrix_limit": matrix_limit, "fit_nll": None, "uniform_nll": None,
                 "held_out_nll": None, "fit_gap_total_nats": None,
-                "fold_gaps_total_nats": []}
+                "fold_gaps_total_nats": [],
+                "complexity": {abundance_complexity.SUPPORT_SIZE: None,
+                               abundance_complexity.EFFECTIVE_COMPONENTS: None}}
     options = {"max_iterations": production_mle.MAX_ITERATIONS,
                "tolerance": production_mle.TOLERANCE, "folds": production_mle.FOLDS}
     scalar = model.evaluate(contigs, pairs, cfg, cell_budget=cell_budget,

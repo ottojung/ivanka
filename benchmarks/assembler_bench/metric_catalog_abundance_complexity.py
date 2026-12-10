@@ -18,14 +18,14 @@ METRICS = (
      "count is simpler, but not automatically better: this is not a penalty "
      "and it changes no ranking.",
      "Counted components; unavailable with no sampled pairs or an uncertified "
-     "fit; a measured zero means the assembly has no viable component."),
+     "fit; a measured zero means the assembly has no component."),
     (complexity.EFFECTIVE_COMPONENTS, "fitted effective components", "count",
      "informational",
      "Exponential of the Shannon entropy of the fitted weights: the effective "
      "number of components contributing mass. Uniform weights over c "
      "components give c; a single-component fit gives 1.",
      "Counted components; unavailable with no sampled pairs or an uncertified "
-     "fit; a measured zero means the assembly has no viable component."),
+     "fit; a measured zero means the assembly has no component."),
 )
 
 

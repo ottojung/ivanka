@@ -247,6 +247,13 @@ class AbundanceComplexityTests(unittest.TestCase):
             stage.snapshot_values(
                 {"covered": self.record(), "uncovered": self.record(short)},
                 include_abundance_complexity=True)
+        # Both stages agree with each other but not with the v1 final-stage
+        # sample: the snapshot cross-check, not the mapping's own consistency
+        # check, must refuse the comparison.
+        with self.assertRaises(ValueError):
+            stage.snapshot_values(
+                {"covered": self.record(short), "uncovered": self.record(short)},
+                include_abundance_complexity=True)
         unavailable = {"status": "unavailable", "report": None,
                        "abundance_complexity": self.report}
         with self.assertRaises(ValueError):

@@ -30,6 +30,10 @@ automatically better.
 Missing is never zero:
 
 * No sampled pairs: both values are unavailable (`None`), never zero.
+* A report whose pair denominator differs from the v1 final-stage sample
+  (including a no-pairs report beside a measured stage) is refused with an
+  error, never mapped to `None`: every stage must describe the same
+  original-pair sample.
 * An uncertified fit (simplex-gradient gap above `1e-6` total nats, or no
   certificate) is unavailable: the complexity of a non-optimal point is not
   published as if it were the optimum.

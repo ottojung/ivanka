@@ -239,8 +239,11 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
                 self.assertTrue(abundance_explanations(revision=revision))
         with self.assertRaises(ValueError):
             abundance_explanations(revision="unknown")
-        with self.assertRaises(ValueError):
-            abundance_explanations(revision="legacy", legacy_description=True)
+        for revision in ("legacy", "rigor_audit", "current"):
+            with self.subTest(revision=revision, alias=True), \
+                    self.assertRaises(ValueError):
+                abundance_explanations(revision=revision,
+                                       legacy_description=True)
 
     def test_exact_historical_description_and_current_catalogue_only(self):
         run = {"id": "test", "hxb2_truth_verified": True,

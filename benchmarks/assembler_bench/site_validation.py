@@ -52,7 +52,7 @@ def check_mapping_snapshot(site, report):
     from .metric_catalog_paired import catalog as paired_catalog
     from .metric_catalog_paired import explanations as paired_explanations
     # The v2 families retain prior wording. Admit one exact prior revision
-    # (in any published vintage key set), never a mix of prior and current
+    # (in any semantic vintage key set), never a mix of prior and current
     # wording.
     prior_text = {**continuity_explanations(legacy_description=True),
                   **paired_explanations(legacy_description=True),
@@ -138,11 +138,11 @@ def check_mapping_snapshot(site, report):
     prior_uniform_catalog = {k:v for k,v in current_catalog.items() if k in prior_uniform_full}
     prior_read_catalog = {k:v for k,v in current_catalog.items()
                           if k in prior_read_full}
-    # Accepted combinations of key vintage and wording revision, oldest
-    # first: prior v2 wording; first exact text; adapter-prefix exact text
-    # over each v2 vintage; abundance revision over adapter-prefix and
-    # model-constant exact text; current catalogue. No other cross-family
-    # mixture is accepted.
+    # Accepted combinations of key vintage and wording revision: prior v2
+    # wording; first exact text; adapter-prefix exact text over each v2
+    # vintage; abundance revision over adapter-prefix and model-constant
+    # exact text (other v2 families current); current catalogue. No other
+    # cross-family mixture is accepted.
     semantic_catalogs = (
         _prior_text(prior_read_catalog),
         first_exact_catalog,

@@ -188,6 +188,31 @@ def summarize_sam(path, *, clip_spans=False):
     return result
 
 
+def soft_clip_provenance(path):
+    """Soft-clip spans with explicit source status; never impute an absence.
+
+    A missing SAM, an invalid one and a measured one are distinct
+    observations. Only a measured SAM carries a digest or spans, so a caller
+    cannot silently classify uncovered bases from unverified metadata.
+    """
+    mapping = summarize_sam(path, clip_spans=True)
+    return {"source_sam_status": mapping["status"],
+            "source_sam_sha256": mapping.get("source_sha256"),
+            "source_sam_reason": mapping.get("reason"),
+            "reference_soft_clip_spans": mapping.get("reference_soft_clip_spans")}
+
+
+def mapping_provenance(folder):
+    """Soft-clip provenance from one arm's retained scratch SAM, if present."""
+    sam = Path(folder) / "scratch" / "temp.sam"
+    if sam.is_file() or sam.with_name(sam.name + ".zst").is_file():
+        return soft_clip_provenance(sam)
+    return {"source_sam_status": "unavailable",
+            "source_sam_sha256": None,
+            "source_sam_reason": "SAM artifact not retained",
+            "reference_soft_clip_spans": None}
+
+
 def public_diagnostics(folder):
     """Extract neutral MiCall evidence; no file path or read identity escapes."""
     from benchmarks.diagnostic_metrics import extract

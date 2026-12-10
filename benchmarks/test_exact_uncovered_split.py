@@ -1,9 +1,10 @@
 """Data-independent controls for the uncovered-gap soft-clip split."""
+import random
 import tempfile
 import unittest
 from pathlib import Path
 
-from assembler_bench.sam_metrics import summarize_sam
+from assembler_bench.sam_metrics import mapping_provenance, summarize_sam
 from produce_exact_coverage import generate, split_uncovered
 
 
@@ -40,6 +41,31 @@ class SoftClipSpansTest(unittest.TestCase):
             self.assertNotIn("reference_soft_clip_spans",
                              summarize_sam(path))
 
+    def test_mapping_provenance_distinguishes_absent_invalid_and_measured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            missing = mapping_provenance(folder)
+            self.assertEqual(missing["source_sam_status"], "unavailable")
+            self.assertIsNone(missing["source_sam_sha256"])
+            self.assertTrue(missing["source_sam_reason"])
+            self.assertIsNone(missing["reference_soft_clip_spans"])
+            (folder / "scratch").mkdir()
+            sam = folder / "scratch" / "temp.sam"
+            sam.write_text("a\t0\tc0\t3\t60\tbogus\t*\t0\t0\tAACCGG\tIIIIII\n")
+            broken = mapping_provenance(folder)
+            self.assertEqual(broken["source_sam_status"], "invalid")
+            self.assertIsNone(broken["source_sam_sha256"])
+            self.assertTrue(broken["source_sam_reason"])
+            self.assertIsNone(broken["reference_soft_clip_spans"])
+            sam.write_text("@SQ\tSN:c0\tLN:8\n"
+                           "a\t0\tc0\t3\t60\t2S4M\t*\t0\t0\tAACCGG\tIIIIII\n")
+            good = mapping_provenance(folder)
+            self.assertEqual(good["source_sam_status"], "measured")
+            self.assertRegex(good["source_sam_sha256"], "^[0-9a-f]{64}$")
+            self.assertIsNone(good["source_sam_reason"])
+            self.assertEqual(good["reference_soft_clip_spans"],
+                             {"c0": {"length": 8, "spans": [[0, 2]]}})
+
 
 class UncoveredSplitTest(unittest.TestCase):
     def test_split_sums_to_zero_count_and_fully_clipped_gap_is_interior_zero(self):
@@ -60,6 +86,20 @@ class UncoveredSplitTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reference span"):
             split_uncovered([0], [[1, 0]])
 
+    def test_split_partitions_every_zero_for_arbitrary_spans(self):
+        rng = random.Random(20261210)
+        for _ in range(200):
+            length = rng.randrange(0, 40)
+            depths = [rng.choice((0, 0, 0, 1, 2)) for _ in range(length)]
+            spans = []
+            for _ in range(rng.randrange(0, 5)):
+                start = rng.randrange(0, length + 1)
+                spans.append([start, rng.randrange(start, length + 1)])
+            result = split_uncovered(depths, spans)
+            self.assertEqual(sum(result.values()), sum(d == 0 for d in depths))
+            self.assertGreaterEqual(result["soft_clipped_zero_count"], 0)
+            self.assertGreaterEqual(result["interior_zero_count"], 0)
+
     def test_generate_defaults_to_null_and_uses_matching_spans(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -75,25 +115,33 @@ class UncoveredSplitTest(unittest.TestCase):
                         None)
 
             common = (fastq, fastq, conseq)
-            self.assertEqual(
-                (generate(*common, root / "a.csv", calculate=calculate)
-                 ["soft_clipped_zero_count"],
-                 generate(*common, root / "b.csv", calculate=calculate)
-                 ["interior_zero_count"]), (None, None))
+            default = generate(*common, root / "a.csv", calculate=calculate)
+            self.assertEqual((default["soft_clipped_zero_count"],
+                              default["interior_zero_count"],
+                              default["soft_clip_split_status"]),
+                             (None, None, "no_sam_evidence"))
             result = generate(
                 *common, root / "c.csv", calculate=calculate,
                 soft_clip_spans={"c0": {"length": 10,
                                        "spans": [[0, 2], [8, 10]]}})
             self.assertEqual((result["soft_clipped_zero_count"],
-                              result["interior_zero_count"]), (4, 0))
-            for name, clipped in (
-                    ("other", {"length": 10, "spans": [[0, 2]]}),
-                    ("c0", {"length": 9, "spans": [[0, 2]]})):
-                other = generate(*common, root / (name + "x.csv"),
+                              result["interior_zero_count"],
+                              result["soft_clip_split_status"]),
+                             (4, 0, "measured"))
+            for index, (name, clipped, status) in enumerate((
+                    ("other", {"length": 10, "spans": [[0, 2]]},
+                     "reference_absent"),
+                    ("c0", {"length": 9, "spans": [[0, 2]]},
+                     "reference_length_mismatch"),
+                    # An unknown @SQ length cannot prove coordinate identity.
+                    ("c0", {"length": None, "spans": [[0, 2]]},
+                     "reference_length_unknown"))):
+                other = generate(*common, root / f"{index}-{name}x.csv",
                                  calculate=calculate,
                                  soft_clip_spans={name: clipped})
                 self.assertIsNone(other["soft_clipped_zero_count"])
                 self.assertIsNone(other["interior_zero_count"])
+                self.assertEqual(other["soft_clip_split_status"], status)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from benchmarks.generate_exact_sidecars import sha256
 from benchmarks.produce_exact_coverage import generate
 from micall.utils import exact_coverage
 from .exact_cache import sidecar
+from .sam_metrics import mapping_provenance
 
 
 def source_proof(fastqs, conseq, expected, image):
@@ -40,12 +41,21 @@ def generate_one(cache, cohort, sample, tool, candidate, fastqs,
     fastq_sha = source_proof(fastqs, conseq, expected, image)
     folder.mkdir(parents=True, exist_ok=True)
     temp = folder / (str(os.getpid()) + ".pending.csv")
+    # A retained mapping SAM can classify uncovered positions; absent,
+    # invalid and measured sources stay explicitly distinguishable.
+    mapping = mapping_provenance(Path(conseq).parent)
+    spans = (mapping["reference_soft_clip_spans"]
+             if mapping["source_sam_status"] == "measured" else None)
     try:
-        outcome = generate(*fastqs, conseq, temp, overlap_size=70)
+        outcome = generate(*fastqs, conseq, temp, overlap_size=70,
+                           soft_clip_spans=spans)
         outcome.update({
             "method": "micall-longest-final-MAX-exact-v2",
             "source_conseq_sha256": expected,
             "source_image_sha256": image,
+            "source_sam_status": mapping["source_sam_status"],
+            "source_sam_sha256": mapping["source_sam_sha256"],
+            "source_sam_reason": mapping["source_sam_reason"],
             "source_fastq_sha256": fastq_sha,
             "micall_exact_coverage_module_sha256": sha256(exact_coverage.__file__),
             "micall_fork_source_commit": fork,

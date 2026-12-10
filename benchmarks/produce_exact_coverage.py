@@ -95,9 +95,14 @@ def generate(fastq1, fastq2, conseq, output, overlap_size=70, *, calculate=None,
 
     ``soft_clip_spans`` optionally maps reference names to ``length`` and
     merged ``spans`` from a SAM aligned to the same final consensus. When the
-    selected contig is present with a matching length, the summary splits
-    uncovered bases into soft-clipped and interior counts; otherwise both
-    fields stay null.
+    selected contig is present with a known length equal to the consensus
+    length, the summary splits uncovered bases into soft-clipped and interior
+    counts; otherwise both fields stay null. An unknown length cannot prove
+    that the span coordinates refer to this sequence, so it is not accepted
+    as a match. ``soft_clip_split_status`` records which case applied
+    (``measured``, ``no_sam_evidence``, ``reference_absent``,
+    ``reference_length_unknown`` or ``reference_length_mismatch``) so a null
+    is never mistaken for a measured zero.
     """
     name, sequence = longest_max_conseq(conseq)
     if calculate is None:
@@ -125,11 +130,22 @@ def generate(fastq1, fastq2, conseq, output, overlap_size=70, *, calculate=None,
                              "exact_coverage": int(depth),
                              "exact_coverage_overlapped": int(internal)})
     full, internal = summarize(values), summarize(overlapped)
-    split = {"soft_clipped_zero_count": None, "interior_zero_count": None}
-    if soft_clip_spans is not None and name in soft_clip_spans:
-        clipped = soft_clip_spans[name]
-        if clipped["length"] in (None, len(values)):
-            split = split_uncovered(values, clipped["spans"])
+    # A null split always carries why it is null: absent clip evidence is a
+    # different observation from evidence that cannot be tied to this
+    # sequence, and neither is a measured zero.
+    split = {"soft_clipped_zero_count": None, "interior_zero_count": None,
+             "soft_clip_split_status": "no_sam_evidence"}
+    if soft_clip_spans is not None:
+        split["soft_clip_split_status"] = "reference_absent"
+        if name in soft_clip_spans:
+            clipped = soft_clip_spans[name]
+            if clipped["length"] is None:
+                split["soft_clip_split_status"] = "reference_length_unknown"
+            elif clipped["length"] != len(values):
+                split["soft_clip_split_status"] = "reference_length_mismatch"
+            else:
+                split.update(split_uncovered(values, clipped["spans"]))
+                split["soft_clip_split_status"] = "measured"
     return {"contig": name, "bases": len(values),
             "uncovered": full["zero_count"],
             "selected_sequence_sha256": hashlib.sha256(

@@ -131,7 +131,7 @@ class CopyReleaseTests(unittest.TestCase):
                 self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
                     self.env, self.graph, beat, lambda: {}, table))
                 self.assertFalse(watchdog.pending_copy_exit(self.root, self.ident, bound,
-                    self.env, self.graph, beat, lambda: table, zombie))
+                    self.env, self.graph, beat, lambda table=table: table, zombie))
 
     def test_uncertain_or_reused_group_is_not_neutral(self):
         bound = watchdog.bound_from_lease(self.root, self.ident, self.env)

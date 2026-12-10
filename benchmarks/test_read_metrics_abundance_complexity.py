@@ -5,6 +5,7 @@ import unittest
 
 from benchmarks import read_metrics_abundance_complexity as complexity
 from benchmarks import read_metrics_abundance_mle as model
+from benchmarks import read_metrics_kmer_support as kmer_support
 from benchmarks import read_metrics_oracle as oracle
 from benchmarks import read_metrics_stage_policy as stage
 from benchmarks import read_metrics_wiring_fixtures as fixtures
@@ -275,9 +276,12 @@ class AbundanceComplexityTests(unittest.TestCase):
         baseline = stage.native_diagnostic_values(record)
         self.assertFalse(any("abundance_fitted" in key for key in baseline))
         # Ignoring the diagnostic slot by default keeps every existing
-        # native mapping byte-identical.
+        # native mapping byte-identical, including for an unavailable record.
         self.assertEqual(
             baseline, stage.native_diagnostic_values(self.record(None)))
+        unavailable = stage.native_diagnostic_values(
+            {"status": "unavailable", "report": None})
+        self.assertFalse(any("abundance_fitted" in key for key in unavailable))
         wired = stage.native_diagnostic_values(
             record, reference_pairs=len(self.pairs),
             include_abundance_complexity=True)
@@ -307,8 +311,8 @@ class AbundanceComplexityTests(unittest.TestCase):
         site_text = (SITE / "metric_descriptions.js").read_text()
         for key in native_keys:
             # Both the technical array entry and the plain-language entry.
-            self.assertIn('"%s": [' % key, site_text)
-            self.assertIn("%s:" % key, site_text)
+            self.assertIn(f'"{key}": [', site_text)
+            self.assertIn(f"{key}:", site_text)
 
     def test_native_complexity_missing_is_not_zero_and_fails_closed(self):
         empty = evaluate([], self.pairs, self.cfg)
@@ -354,10 +358,13 @@ class AbundanceComplexityTests(unittest.TestCase):
             stage.native_diagnostic_values(
                 self.record(short), include_abundance_complexity=True)
         # The complexity denominator joins the shared set, so it is also
-        # refused against an opted-in v2 family, not only against v1.
+        # refused against an opted-in v2 family, not only against v1. The v2
+        # report itself is valid on the full sample, so only the complexity
+        # denominator can trigger the refusal.
+        v2_full = kmer_support.evaluate([self.genome], self.pairs, self.cfg)
         with self.assertRaises(ValueError):
             stage.native_diagnostic_values(
-                self.record(short), include_v2=True,
+                {**self.record(short), "v2": v2_full}, include_v2=True,
                 include_abundance_complexity=True)
         with self.assertRaises(ValueError):
             stage.native_diagnostic_values(

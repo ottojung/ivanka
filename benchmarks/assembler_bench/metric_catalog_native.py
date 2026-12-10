@@ -69,14 +69,22 @@ def explanations():
             "terminal standard-adapter prefixes of at least 12 nt removed. "
             "Diagnostic-only, unauthenticated, not publication-eligible. "
             "Experimental. ")
+    no_denominator = {
+        "abundance_fitted_support_size",
+        "abundance_fitted_effective_components",
+    }
     for key, _, _, direction in METRICS:
         out["native_" + key] = (
             head + "Same definition as the final-stage value of the same bare "
             "name; reported separately so native and final reconstructions "
             "are never mixed.",
-            "Same denominator as the final-stage value of the same bare name; "
-            "unavailable when the corresponding final-stage value would be "
-            "unavailable, or when the native artifact is absent.",
+            ("None; describes the native fitted weight vector. Unavailable "
+             "with no sampled pairs or an uncertified fit (missing, never "
+             "zero), or when the native artifact is absent."
+             if key in no_denominator else
+             "Same denominator as the final-stage value of the same bare name; "
+             "unavailable when the corresponding final-stage value would be "
+             "unavailable, or when the native artifact is absent."),
             "Caller-declared native contig FASTA",
             direction,
         )

@@ -66,6 +66,52 @@ class CampaignTests(unittest.TestCase):
                 self.assertEqual(campaign.run_one(args, "R003", {})["status"], "prepared")
                 issue.assert_not_called()
 
+    def test_registered_ordinary_boundary_defers_before_grant(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            launcher = root / "runner.py"
+            receipt = root / "receipt.json"
+            launcher.write_text("pass")
+            receipt.write_text("{}")
+            args = SimpleNamespace(
+                out=root, owner="test", runner=launcher,
+                runner_sha256=campaign.sha(launcher), receipt=receipt,
+                receipt_sha256=campaign.sha(receipt), python="python3",
+                image="a"*64, commit="b"*40, priority=0, lease_root=root,
+                calibration_rival=None, calibration_plan=None,
+                calibration_plan_sha256=None, retained_image=False,
+                register_core_version=True, armed=True)
+            with patch.object(campaign.runner, "parallel_slot_path", return_value=root/"grant"), \
+                    patch.object(campaign, "check_manifest", return_value={}), \
+                    patch.object(campaign.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
+                    patch.object(campaign, "retained_watchdog_refusal", return_value=None), \
+                    patch.object(campaign, "issue_grant") as issue:
+                for i, marker in enumerate(("STOP", "P1_BOUNDARY_CLAIM")):
+                    p = root / marker
+                    p.write_text("existing owner")
+                    args.retained_image = bool(i)
+                    args.register_core_version = not bool(i)
+                    rows = list(campaign.run_many(
+                        [f"R00{i}a", f"R00{i}b"], 1,
+                        lambda case: campaign.run_one(args, case, {})))
+                    self.assertEqual(rows[0]["status"], "pregrant_capacity_deferred")
+                    self.assertEqual(rows[0]["pregrant_reason"], marker)
+                    self.assertEqual(rows[1]["status"], "not_launched_after_pregrant_deferral")
+                    self.assertFalse((root/rows[0]["case"]/"request.json").exists())
+                    self.assertFalse((root/rows[1]["case"]).exists())
+                    self.assertEqual(p.read_text(), "existing owner")
+                    p.unlink()
+                issue.assert_not_called()
+                self.assertEqual(run.call_count, 2)
+                self.assertTrue(all("--check" in call.args[0] and "--armed" not in call.args[0]
+                                    for call in run.call_args_list))
+                # An absent marker must still reach the unchanged grant path.
+                issue.side_effect = RuntimeError("ordinary grant path")
+                with self.assertRaisesRegex(RuntimeError, "ordinary grant path"):
+                    campaign.run_one(args, "R003", {})
+                issue.assert_called_once()
+
     def test_preflight_row_names_exact_capability_mismatch(self):
         from unittest.mock import patch
         from benchmarks.fail_closed_guard.errors import GuardExceeded

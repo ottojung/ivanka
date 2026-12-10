@@ -692,7 +692,41 @@ def baseline_with_common_rivals(baseline, observed):
     return TaggedVersion(baseline.tag, baseline.source, Panel.parse(data), baseline.identity)
 
 
-def synthetic_reliability_audit(panel, families):
+def reliability_minimum_witnesses(row, proofs, images):
+    """Explain the existing published minimum, without recomputing its gate."""
+    from benchmarks.qualification_dsl import RIVALS
+    from benchmarks.weighted_alignment import validate_evidence
+
+    if row.weight is None:
+        return []
+    minimum = 1 - row.weight
+    witnesses = []
+    for tool in RIVALS:
+        if row.value("unmapped_to_covered_fraction", tool) != minimum:
+            continue
+        proof = proofs.get(tool)
+        result = {"tool": tool, "status": "unavailable"}
+        if proof is not None:
+            try:
+                require(images.get(tool) is not None, "missing rival image")
+                value = validate_evidence(proof, image=images[tool])
+                require(rational(value) == minimum, "published weight differs from proof")
+                raw = rational(proof["unmapped_reads"]) / proof["raw_reads"]
+                total = proof["total_q15_depth"]
+                low = rational(proof["low_q15_depth"]) / total if total else rational(1)
+                additional = (1 - raw) * low
+                result.update(status="measured",
+                              raw_unmapped_exact=str(raw),
+                              low_depth_fraction_exact=str(low),
+                              additional_low_depth_loss_exact=str(additional),
+                              total_loss_exact=str(raw + additional))
+            except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+                result["reason"] = str(exc)
+        witnesses.append(result)
+    return witnesses
+
+
+def synthetic_reliability_audit(panel, families, *, signed_run=None):
     """Audit every expected original synthetic case without changing admission.
 
     Unknown reliability is not a low weight. Distinguish the absence of a
@@ -705,6 +739,8 @@ def synthetic_reliability_audit(panel, families):
     threshold = rational("0.9")
     records = []
     counts = defaultdict(Counter)
+    signed_rows = {r["alias"]: r for r in signed_run["samples"]} if signed_run else {}
+    images = signed_run.get("images", {}) if signed_run else {}
     for row in panel.select(Synthetic):
         family = families.get(row.id, "unknown")
         successful = [tool for tool in RIVALS if row.success(tool)]
@@ -720,10 +756,14 @@ def synthetic_reliability_audit(panel, families):
         else:
             status = "below_or_equal_threshold"
         counts[family][status] += 1
-        records.append({"sample": row.id, "family": family, "status": status,
-                        "weight_exact": str(weight) if weight is not None else None,
-                        "successful_rivals": successful,
-                        "missing_rival_weights": missing})
+        record = {"sample": row.id, "family": family, "status": status,
+                  "weight_exact": str(weight) if weight is not None else None,
+                  "successful_rivals": successful,
+                  "missing_rival_weights": missing}
+        if signed_run is not None:
+            proofs = signed_rows.get(row.id, {}).get("unmapped_to_covered_evidence", {})
+            record["minimum_witnesses"] = reliability_minimum_witnesses(row, proofs, images)
+        records.append(record)
     below = [r["sample"] for r in records if r["status"] == "below_or_equal_threshold"]
     unknown = [r["sample"] for r in records if r["weight_exact"] is None]
     measured = len(records) - len(unknown)
@@ -804,9 +844,10 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
             baseline = baseline_with_common_rivals(baseline, panel)
         except (ValueError, KeyError, TypeError) as exc:
             errors.append("performance tag common rivals: " + str(exc))
+    synthetic_run = manifest(report)["synthetic"]
     families = {row["alias"]: row.get("family", "unknown")
-                for row in manifest(report)["synthetic"]["samples"]}
-    reliability = synthetic_reliability_audit(panel, families)
+                for row in synthetic_run["samples"]}
+    reliability = synthetic_reliability_audit(panel, families, signed_run=synthetic_run)
     if reliability["all_weights_measured"]:
         facts.add("synthetic_reliability_audited")
     if tag is None:

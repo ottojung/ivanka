@@ -162,7 +162,13 @@ with successful rivals missing weight evidence, and no successful rival.
 Family counts are descriptive, not new acceptance criteria. The graph still
 requires all original weights measured for its automatic audit fact; it
 does not adopt replacement cases, discard low weights, or replace unknown
-weights with zero.
+weights with zero. The live audit additionally reports every original
+rival attaining the published minimum, with its exact raw-unmapped and
+additional low-depth loss fractions derived from the signed sufficient
+statistics. Tied witnesses remain separate. Missing or inconsistent
+component evidence is reported as unavailable without replacing the
+published weight. These fractions explain the existing value; they do
+not introduce a second threshold or change the arithmetic gate.
 
 On the signed 2026-12-08 snapshot `c038b1d5ad169de4eb796106fcb38a86c390216b`,
 375/464 original synthetic samples exceeded 0.9, 73 had W <= 0.9, and the

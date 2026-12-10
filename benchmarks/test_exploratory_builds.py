@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -329,6 +330,65 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertIn("MICALL_FORK_SOURCE_COMMIT=" + row["adapter_commit"],
                       joined)
         self.assertNotIn("ASSEMBLER_TOOL_IMAGE", joined)
+
+
+class TestBlockedSourceDispositions(unittest.TestCase):
+    """A blocked original tool cannot drift from its documented evidence.
+
+    The registry is the machine-readable authority for a source-only
+    infeasibility, while docs/bench records the exact source facts an auditor
+    would otherwise have to re-derive. Bind them so a later edit cannot
+    quietly weaken a blocker, retarget its replacement, or leave the prose
+    pointing at a different pin or a truncated digest.
+    """
+
+    DOC = (Path(plan.__file__).resolve().parents[2] / "docs" / "bench"
+           / "px-source-infeasibility-vicuna-20261210.md")
+
+    def setUp(self):
+        registry = json.loads(plan.REGISTRY.read_text())
+        self.blocked = {row["id"]: row
+                        for row in registry["blocked_original_candidates"]}
+        self.candidates = {row["id"]: row for row in registry["candidates"]}
+        self.doc = self.DOC.read_text()
+
+    def test_document_records_the_registry_pin_and_replacement(self):
+        vicuna = self.blocked["vicuna"]
+        self.assertEqual(vicuna["status"], "source-only-infeasible")
+        self.assertIn("source-only-infeasible", self.doc)
+        self.assertIn(vicuna["source_commit"], self.doc)
+        self.assertIn(vicuna["replacement"], self.doc)
+
+    def test_replacement_is_a_registered_licensed_candidate(self):
+        replacement = self.candidates[self.blocked["vicuna"]["replacement"]]
+        self.assertEqual(replacement["replaces_blocked"], "vicuna")
+        self.assertIsNotNone(replacement.get("source_license"))
+        self.assertIsNotNone(replacement.get("license_path"))
+
+    def test_document_explains_every_recorded_blocker(self):
+        # The registry records two independent blockers: no redistribution
+        # grant and no contig FASTA contract. The prose must still argue
+        # both, not only the one that is easiest to audit.
+        reasons = " ".join(self.blocked["vicuna"]["blocked_reasons"]).lower()
+        self.assertIn("license", reasons)
+        self.assertIn("fastq", reasons)
+        doc = self.doc.lower()
+        self.assertIn("redistribution", doc)
+        self.assertTrue("license" in doc or "licence" in doc)
+        self.assertIn("fasta", doc)
+        self.assertIn("fastq", doc)
+
+    def test_document_digests_are_complete_and_distinct(self):
+        # 40-hex identifies a commit or tree, 64-hex a sha256. A truncated or
+        # duplicated digest would read like evidence but identify nothing.
+        commits = set(re.findall(r"\b[a-f0-9]{40}\b", self.doc))
+        digests = set(re.findall(r"\b[a-f0-9]{64}\b", self.doc))
+        self.assertIn(self.blocked["vicuna"]["source_commit"], commits)
+        # The pin and the pinned tree are both recorded, and are not equal.
+        self.assertGreaterEqual(len(commits), 2)
+        self.assertGreaterEqual(len(digests), 3)
+        self.assertNotRegex(self.doc, r"\b[a-f0-9]{63}\b")
+        self.assertNotRegex(self.doc, r"\b[a-f0-9]{65}\b")
 
 
 if __name__ == "__main__":

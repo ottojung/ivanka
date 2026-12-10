@@ -216,10 +216,19 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 self.assertIn("MICALL_SOURCE_COMMIT="
                               + self.rows[tool]["adapter_commit"], joined)
                 self.assertNotIn("TOOL_BINARY_SHA256", joined)
-                with self.assertRaises(ValueError):
-                    plan.render(self.document, tool, None, None, "/adapter",
-                                str(plan.REGISTRY),
-                                {**extra, "SPADES_BINARY_SHA256": "3" * 64})
+                for values, positional in (
+                        ({**extra, "SPADES_BINARY_SHA256": "3" * 64}, None),
+                        ({**extra, "TOOL_BINARY_SHA256": "3" * 64}, None),
+                        (extra, "4" * 64)):
+                    with self.subTest(values=sorted(values),
+                                      positional=positional):
+                        with self.assertRaises(ValueError):
+                            plan.render(self.document, tool, None, positional,
+                                        "/adapter", str(plan.REGISTRY), values)
+        with self.assertRaises(ValueError):
+            plan.render(self.document, "ray", None, "4" * 64, "/adapter",
+                        str(plan.REGISTRY),
+                        {**extra, "TOOL_BINARY_SHA256": "5" * 64})
 
     def test_ray_lineage_bytes_match_staged_fixtures(self):
         lineage = json.loads(plan.FROZEN_LINEAGE["ray"].read_text())

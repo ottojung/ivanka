@@ -35,8 +35,17 @@ def pairs_for(genome):
 
 class AbundanceComplexityTests(unittest.TestCase):
     def setUp(self):
-        self.genome, self.cfg, self.pairs, _ = fixtures.oracle_case(20261208)
+        (self.genome, self.cfg, self.pairs,
+         self.v1) = fixtures.oracle_case(20261208)
         self.report = evaluate([self.genome], self.pairs, self.cfg)
+
+    def record(self, complexity="default"):
+        if complexity == "default":
+            complexity = self.report
+        record = {"status": "measured", "report": self.v1}
+        if complexity is not None:
+            record["abundance_complexity"] = complexity
+        return record
 
     def values(self, report=None):
         return complexity.validate_report(self.report if report is None else report)
@@ -163,6 +172,95 @@ class AbundanceComplexityTests(unittest.TestCase):
                 {"covered": self.report, "uncovered": None, "native": self.report})
         with self.assertRaises(ValueError):
             stage.abundance_complexity_values({})
+
+    def test_snapshot_wiring_is_opt_in_and_additive(self):
+        stages = {"covered": self.record(), "uncovered": self.record()}
+        baseline = stage.snapshot_values(stages)
+        self.assertFalse(any("abundance_fitted" in key for key in baseline))
+        # Ignoring the diagnostic slot by default keeps every existing
+        # snapshot mapping byte-identical.
+        self.assertEqual(
+            baseline,
+            stage.snapshot_values(
+                {"covered": self.record(None), "uncovered": self.record(None)}))
+        wired = stage.snapshot_values(stages, include_abundance_complexity=True)
+        expected = {
+            name + "_" + key: value
+            for name in stage.PRODUCTION_STAGES
+            for key, value in ((complexity.SUPPORT_SIZE, 1),
+                               (complexity.EFFECTIVE_COMPONENTS, 1.0))
+        }
+        self.assertEqual(
+            {key: value for key, value in wired.items()
+             if "abundance_fitted" in key}, expected)
+        self.assertEqual(
+            {key: value for key, value in wired.items()
+             if "abundance_fitted" not in key}, baseline)
+        self.assertEqual(
+            stage.abundance_complexity_values(
+                {name: self.report for name in stage.PRODUCTION_STAGES},
+                reference_pairs=len(self.pairs)),
+            expected)
+
+    def test_snapshot_complexity_missing_is_not_zero(self):
+        empty = evaluate([], self.pairs, self.cfg)
+        uncertified = deepcopy(self.report)
+        uncertified["fitted"]["converged"] = False
+        values = stage.snapshot_values(
+            {"covered": self.record(empty),
+             "uncovered": self.record(uncertified)},
+            include_abundance_complexity=True)
+        self.assertEqual(values["covered_" + complexity.SUPPORT_SIZE], 0)
+        self.assertEqual(
+            values["covered_" + complexity.EFFECTIVE_COMPONENTS], 0.0)
+        self.assertIsNone(values["uncovered_" + complexity.SUPPORT_SIZE])
+        self.assertIsNone(
+            values["uncovered_" + complexity.EFFECTIVE_COMPONENTS])
+        absent = stage.snapshot_values(
+            {"covered": self.record(None), "uncovered": self.record(None)},
+            include_abundance_complexity=True)
+        complexity_keys = {
+            name + "_" + key
+            for name in stage.PRODUCTION_STAGES for key in complexity.METRICS
+        }
+        self.assertEqual(set(absent) & complexity_keys, complexity_keys)
+        self.assertTrue(all(absent[key] is None for key in complexity_keys))
+
+    def test_no_pair_report_maps_missing(self):
+        no_pairs = evaluate([self.genome], [], self.cfg)
+        values = stage.abundance_complexity_values(
+            {"covered": no_pairs, "uncovered": no_pairs})
+        self.assertEqual(values, {
+            name + "_" + key: None
+            for name in stage.PRODUCTION_STAGES
+            for key in complexity.METRICS
+        })
+        # A no-pair fit cannot describe the same sample as a measured one.
+        with self.assertRaises(ValueError):
+            stage.abundance_complexity_values(
+                {"covered": no_pairs, "uncovered": no_pairs},
+                reference_pairs=len(self.pairs))
+
+    def test_snapshot_complexity_fails_closed(self):
+        short = evaluate([self.genome], self.pairs[:10], self.cfg)
+        with self.assertRaises(ValueError):
+            stage.snapshot_values(
+                {"covered": self.record(), "uncovered": self.record(short)},
+                include_abundance_complexity=True)
+        unavailable = {"status": "unavailable", "report": None,
+                       "abundance_complexity": self.report}
+        with self.assertRaises(ValueError):
+            stage.snapshot_values(
+                {"covered": unavailable, "uncovered": self.record()},
+                include_abundance_complexity=True)
+        with self.assertRaises(ValueError):
+            stage.abundance_complexity_values(
+                {"covered": self.report, "uncovered": self.report},
+                reference_pairs=True)
+        with self.assertRaises(ValueError):
+            stage.abundance_complexity_values(
+                {"covered": self.report, "uncovered": self.report},
+                reference_pairs=len(self.pairs) + 1)
 
     def test_huge_entropy_fails_closed_with_value_error(self):
         tampered = deepcopy(self.report)

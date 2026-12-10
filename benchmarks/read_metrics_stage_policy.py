@@ -1544,7 +1544,7 @@ def evaluate_stages(stages, pairs, cfg=None):
 def snapshot_values(
     stages, include_v2=False, include_v2_continuity=False,
     include_v2_paired_consistency=False, include_v2_likelihood=False,
-    include_v2_abundance_likelihood=False,
+    include_v2_abundance_likelihood=False, include_abundance_complexity=False,
 ):
     """Flatten receipt-bound stage records into snapshot display values.
 
@@ -1608,6 +1608,16 @@ def snapshot_values(
     to False so every existing mapping stays byte-identical unless
     explicitly requested. Present abundance evidence
     must share the v1 pair denominator and one denominator across stages.
+
+    With ``include_abundance_complexity=True`` the additive fit-complexity
+    diagnostic is flattened independently: a record may carry
+    ``"abundance_complexity"`` evidence (one abundance evaluator report) and
+    the ABUNDANCE_COMPLEXITY_KEYS appear as ``{stage}_{key}``. An absent
+    artifact defaults to None, never zero; a measured zero stays zero while
+    an uncertified fit or no sampled pairs is None. All flags default to
+    False so every existing mapping stays byte-identical unless explicitly
+    requested. Present complexity reports must share the v1 pair
+    denominator and one denominator across stages.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -1635,6 +1645,8 @@ def snapshot_values(
                 raise ValueError(f"unavailable stage {name!r} carries v2 likelihood evidence")
             if include_v2_abundance_likelihood and record.get("v2_abundance_likelihood") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries v2 abundance likelihood evidence")
+            if include_abundance_complexity and record.get("abundance_complexity") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries abundance complexity evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -1689,6 +1701,15 @@ def snapshot_values(
         if abundance_denominators and not abundance_denominators <= denominators:
             raise ValueError("v2 abundance likelihood stage denominator differs from the v1 shared sample")
         values.update(extra)
+    if include_abundance_complexity:
+        # The complexity report is unauthenticated diagnostic evidence, so
+        # it is cross-checked against the same final-stage pair sample as
+        # every signed v2 extension instead of trusting its own denominator.
+        values.update(abundance_complexity_values(
+            {name: record.get("abundance_complexity")
+             for name, record in stages.items()},
+            reference_pairs=next(iter(denominators)) if denominators else None,
+        ))
     return values
 
 
@@ -2359,6 +2380,12 @@ def describe_abundance_complexity_policy():
             "None} to {stage_<key>: value-or-None}; None is missing, never "
             "zero, and every present report must share one pair denominator"
         ),
+        "snapshot": (
+            "snapshot_values(..., include_abundance_complexity=True) consumes "
+            "each record's optional abundance_complexity slot and cross-checks "
+            "it against the v1 final-stage pair denominator; the flag is "
+            "default-off so every existing snapshot mapping is unchanged"
+        ),
         "publication": (
             "diagnostic only; never merged into the signed publication "
             "catalogue, never ranked, never a qualification input"
@@ -2366,7 +2393,7 @@ def describe_abundance_complexity_policy():
     }
 
 
-def abundance_complexity_values(stages):
+def abundance_complexity_values(stages, reference_pairs=None):
     """Map abundance evaluator fit-complexity onto stage display keys.
 
     ``stages`` maps a production stage name to one abundance evaluator
@@ -2377,7 +2404,9 @@ def abundance_complexity_values(stages):
     pairs, an uncertified fit or an absent artifact, and stays distinct from
     a measured zero (an assembly with no component). All present
     reports must share one pair denominator because every stage scores the
-    identical original-pair sample.
+    identical original-pair sample; when ``reference_pairs`` (an int) is
+    given, present reports must also share that final-stage denominator
+    instead of being silently compared across different samples.
     """
     from benchmarks import read_metrics_abundance_complexity as complexity
     if not isinstance(stages, dict) or not stages:
@@ -2402,4 +2431,11 @@ def abundance_complexity_values(stages):
         raise ValueError(
             "abundance complexity stage denominators differ; use one shared pair sample"
         )
+    if reference_pairs is not None:
+        if type(reference_pairs) is not int or reference_pairs < 0:
+            raise ValueError("invalid abundance complexity reference denominator")
+        if denominators and denominators != {reference_pairs}:
+            raise ValueError(
+                "abundance complexity denominator differs from the final sample"
+            )
     return values

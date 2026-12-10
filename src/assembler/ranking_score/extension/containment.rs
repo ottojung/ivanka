@@ -35,7 +35,8 @@ pub(super) fn terminal_extension(short: &[u8], long: &[u8]) -> bool {
     }
     let offset = offset as usize;
     let slack = 5.max(short_kmers.len() / 100);
-    offset <= slack || offset + short_kmers.len() + slack >= long_kmers.len()
+    (offset <= slack || offset + short_kmers.len() + slack >= long_kmers.len())
+        && super::contiguity::end_adjacent(&short_kmers, &positions, offset, long_kmers.len())
 }
 
 /// Mutual component identity: both paths are >=90% represented in the other.

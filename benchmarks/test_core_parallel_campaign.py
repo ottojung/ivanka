@@ -76,6 +76,41 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(campaign.retained_watchdog_refusal(Path("/unused")),
                              "parallel_spawn_authority_unavailable")
 
+    def test_capability_refusal_names_exact_mismatched_source(self):
+        from unittest.mock import patch
+        from benchmarks.fail_closed_guard import parallel_spawn_permit
+        from benchmarks.fail_closed_guard.errors import GuardExceeded
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            row = {"sources": parallel_spawn_permit._source_identity()}
+            row["sources"]["watchdog.py"] = "0"*64
+            parallel_spawn_permit.capability_path(root).write_text(json.dumps(row))
+            with patch.object(parallel_spawn_permit, "require_live_capability",
+                              side_effect=GuardExceeded("parallel_spawn_authority_unavailable")):
+                reason = campaign.retained_watchdog_refusal(root)
+            self.assertTrue(reason.startswith("watchdog_source_mismatch: "), reason)
+            self.assertIn("watchdog.py", reason)
+            self.assertNotIn("parallel_spawn_permit.py", reason)
+            # A matching record adds no detail and preserves the generic reason.
+            row["sources"] = parallel_spawn_permit._source_identity()
+            parallel_spawn_permit.capability_path(root).write_text(json.dumps(row))
+            with patch.object(parallel_spawn_permit, "require_live_capability",
+                              side_effect=GuardExceeded("parallel_spawn_authority_unavailable")):
+                self.assertEqual(campaign.retained_watchdog_refusal(root),
+                                 "parallel_spawn_authority_unavailable")
+
+    def test_capability_refusal_detail_is_read_only_and_bounded(self):
+        from benchmarks.fail_closed_guard import parallel_spawn_permit
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            self.assertIsNone(campaign.capability_refusal_detail(root))
+            path = parallel_spawn_permit.capability_path(root)
+            path.write_text("{not json")
+            self.assertIsNone(campaign.capability_refusal_detail(root))
+            path.unlink()
+            path.symlink_to("/nonexistent")
+            self.assertIsNone(campaign.capability_refusal_detail(root))
+
     def test_explicit_unique_case_roster(self):
         self.assertEqual(campaign.validated_cases("case_a,case-b"), ["case_a", "case-b"])
         for bad in ("", "a,a", "../x", "a/b", "a,"):

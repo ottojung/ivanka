@@ -1,18 +1,22 @@
 use super::{Entry, Statistics, K};
+#[cfg(feature = "nies")]
+mod nies;
 // Condition on assignable original pairs only when most pairs are assignable.
 // This is an experimental abundance estimator, not a proof of abundance:
 // placement success may differ by genome, read error and contig length.
 pub(super) fn additional(
+    _contigs: &[Vec<u8>],
     masks: &[u16],
     eligible: &[bool],
     primary: usize,
     slots: usize,
 ) -> Vec<usize> {
-    let mut selected = 1u16 << primary;
-    let mut result = Vec::new();
+    let (mut selected, mut result) = (1u16 << primary, Vec::new());
     if masks.is_empty() {
         return result;
     }
+    #[cfg(feature = "nies")]
+    let nies = nies::Nies::new(_contigs);
     let placed = masks.iter().filter(|&&mask| mask != 0).count();
     let denominator = if placed * 3 >= masks.len() * 2 {
         placed
@@ -33,6 +37,8 @@ pub(super) fn additional(
         let Some((_, std::cmp::Reverse(i))) = next else {
             break;
         };
+        #[cfg(feature = "nies")]
+        let i = nies.prefer(masks, eligible, selected, i);
         selected |= 1 << i;
         result.push(i);
     }

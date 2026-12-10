@@ -125,6 +125,37 @@ class KmerSupportProofTests(unittest.TestCase):
             e.validate(p, base(), "uncovered")
         self.assertIsNone(self.cache.get(base(), "uncovered"))
 
+    def test_retained_v2_cache_survives_v3_rollout(self):
+        b = base()
+        legacy = proof(b, policy=e.HISTORICAL_POLICY,
+                       implementation=e.HISTORICAL_SCIENCE,
+                       binding_sha256=e.digest({
+                           **e.stage_binding(b, "covered"),
+                           "policy": e.HISTORICAL_POLICY}),
+                       counts={k: v for k, v in COUNTS.items()
+                               if k not in ("assembly_contigs", "assembly_short_contigs")})
+        self.assertTrue(self.cache.put(b, "covered", legacy))
+        self.assertEqual(self.cache.get(b, "covered"), legacy)
+        r = report(b)
+        self.assertEqual(e.apply(r, self.cache), 2)
+        original = deepcopy(r)
+        current = proof(b)
+        self.assertTrue(self.cache.put(b, "covered", current))
+        self.assertFalse(self.cache.put(b, "covered", current))
+        self.assertEqual(self.cache.get(b, "covered"), legacy)
+        self.assertEqual(e.apply(r, self.cache), 2)
+        self.assertEqual(r, original)
+        fresh = report(b)
+        self.assertEqual(e.apply(fresh, self.cache), 2)
+        self.assertEqual(fresh, original)
+        self.assertTrue(self.cache.put(b, "uncovered", proof(b, "uncovered")))
+        self.assertEqual(self.cache.get(b, "uncovered"), proof(b, "uncovered"))
+        self.assertEqual(e.apply(fresh, self.cache), 2)
+        for run in fresh["runs"]:
+            stages = run["samples"][0][e.KEY]["ivanka"]
+            self.assertEqual(stages["covered"], legacy)
+            self.assertEqual(stages["uncovered"], proof(b, "uncovered"))
+
     def test_missing_and_tampered_payloads_are_not_zero(self):
         b = base()
         for bad in ({"pairs": True}, {"pairs": 1}, {"status": "no_reads"},

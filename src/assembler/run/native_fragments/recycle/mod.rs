@@ -10,6 +10,8 @@ use super::tests::{reads, sequence};
 
 /// Preserve the E result. Reuse capacity only if one verified, intact
 /// observation contains two nonprotected slots in the same orientation.
+/// MAS uses the same anchor eligibility as extension; default keeps record
+/// counting. `apply` extends only from the gated list.
 pub(super) fn verified(
     contigs: &mut Vec<Vec<u8>>,
     represented: &mut HashSet<u64>,
@@ -17,6 +19,7 @@ pub(super) fn verified(
     protected: usize,
     limit: usize,
     reads: &Reads,
+    mas: bool,
 ) {
     if !candidates.iter().any(|(seq, _)| {
         choose::slots(contigs, seq, protected).len() >= 2
@@ -24,7 +27,7 @@ pub(super) fn verified(
     }) {
         return;
     }
-    let eligible = extension::evidence::eligible_for(candidates, reads, |_| true);
+    let eligible = extension::evidence::eligible_recycle(contigs, candidates, reads, mas);
     apply(contigs, represented, &eligible, protected, limit);
 }
 

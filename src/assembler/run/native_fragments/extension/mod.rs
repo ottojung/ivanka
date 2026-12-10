@@ -1,17 +1,22 @@
 mod choose;
 pub(super) mod evidence;
+#[cfg(test)]
+mod mas_tests;
 use super::{rc, represent, rolling_canonical_kmers, Reads};
 use std::collections::HashSet;
 
 /// Check an unambiguous original-pair/direct-read witness and local support
-/// before extending. The existing selection rank is not altered.
+/// before extending. The existing selection rank is not altered; anchor
+/// support is an explicit default-off experiment.
 pub(super) fn verified(
     contigs: &mut [Vec<u8>],
     represented: &mut HashSet<u64>,
     candidates: &[(Vec<u8>, usize)],
     reads: &Reads,
+    mas: bool,
 ) {
-    let eligible = evidence::eligible(contigs, candidates, reads);
+    let mas = mas.then(evidence::Mas::default);
+    let eligible = evidence::eligible(contigs, candidates, reads, mas);
     extend(contigs, represented, &eligible);
 }
 

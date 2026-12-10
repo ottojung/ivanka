@@ -11,6 +11,7 @@ pub(super) struct Prepared {
     pub(super) support: Vec<usize>,
     pub(super) protected: usize,
     pub(super) rescue: Option<Vec<u8>>,
+    pub(super) mas: bool,
 }
 
 pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
@@ -36,10 +37,7 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         &contigs,
     )?;
     eprintln!(
-        concat!(
-            "Ivanka ranking {} candidates by read-support density ",
-            "with span-favourite priority; {} supplied seeds protected"
-        ),
+        "Ivanka ranking {} candidates by read-support density with span-favourite priority; {} supplied seeds protected",
         contigs.len(),
         protected_seed_count,
     );
@@ -49,5 +47,6 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         support: supporting_counts,
         protected: protected_seed_count,
         rescue,
+        mas: config.mas_anchor,
     })
 }

@@ -211,6 +211,36 @@ class CandidateDiagnostics(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "report mode differs"):
                     c.backfill(version, [("H001", batch)], out, likelihood_only=True, **kw)
 
+    def test_likelihood_cli_does_not_require_clipping_arguments(self):
+        args = ["--snapshot-repository", "/repo", "--snapshot", "a"*40,
+                "--identity", "b"*64, "--out", "/out", "--batch", "/arm"]
+        a = c.parse_args(args + ["--likelihood-only"])
+        self.assertTrue(a.likelihood_only)
+        self.assertIsNone(a.aligner)
+        self.assertEqual(a.batch, [Path("/arm")])
+        with self.assertRaises(SystemExit):
+            c.parse_args(args)
+        with self.assertRaises(SystemExit):
+            c.parse_args(args + ["--campaign", "/campaign", "--likelihood-only"])
+
+    def test_backfill_rejects_wrong_sample_before_writing(self):
+        binding, report = self.fixture()
+        kw = dict(aligner=None, aligner_sha="c"*64, aligner_version="test", scratch=None)
+        with TemporaryDirectory() as temp:
+            out = Path(temp)
+            version = {"identity": binding["identity"]}
+            batch = Path(binding["batch"])
+            with patch.object(c, "calculate", return_value=report), \
+                 patch.object(c, "records") as validate:
+                with self.assertRaisesRegex(ValueError, "candidate alias differs"):
+                    c.backfill(version, [("H002", batch)], out, **kw)
+                validate.assert_not_called()
+                self.assertFalse((out / "H002.json").exists())
+                (out / "H002.json").write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "different batch"):
+                    c.backfill(version, [("H002", batch)], out, **kw)
+                validate.assert_not_called()
+
     def test_publication_requires_unique_successful_original_case(self):
         row = {"cohort": "synthetic", "canonical_alias": "H001", "outcome": "success"}
         self.assertEqual(c.published_case({"cases": [row]}, "H001"), row)

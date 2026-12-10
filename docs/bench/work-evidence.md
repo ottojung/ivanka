@@ -382,7 +382,7 @@ PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_synthetic_diagnostic
 For the exact likelihood report, use the same batch arguments with
 `--likelihood-only --out /path/to/private/likelihood`; the clipping aligner
 and scratch arguments are unnecessary in that mode. Alternatively use
-`--campaign /path/to/campaign` for the whole completed campaign. The
+`--campaign /path/to/campaign` for the whole completed campaign; its batch roster is checked before any report is written. The
 explicit batch list permits partial signed publication without waiting
 for unrelated arms. Each batch must bind to a unique canonical successful
 arm of the same exact integrated image in the signed snapshot. Existing

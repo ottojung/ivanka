@@ -295,8 +295,8 @@ def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
             require(Path(old["binding"]["batch"]) == batch
                     and old["binding"]["sample"] == alias,
                     "existing report refers to a different batch")
-            records(version, old, str(dest), aligner_sha=aligner_sha, aligner_version=aligner_version)
             require(old["mode"] == ("likelihood" if likelihood_only else "fast"), "report mode differs")
+            records(version, old, str(dest), aligner_sha=aligner_sha, aligner_version=aligner_version)
             continue
         report = calculate(batch, version, aligner=aligner, aligner_sha=aligner_sha,
                            aligner_version=aligner_version, scratch=scratch,
@@ -309,7 +309,7 @@ def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
         print(alias, [(r["metric"], r["value"]) for r in rows], flush=True)
 
 
-def main():
+def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("snapshot-repository", "out"):
         p.add_argument("--" + name, required=True, type=Path)
@@ -323,10 +323,15 @@ def main():
     p.add_argument("--aligner-sha")
     p.add_argument("--aligner-version")
     p.add_argument("--likelihood-only", action="store_true")
-    a = p.parse_args()
+    a = p.parse_args(argv)
     if not a.likelihood_only and any(x is None for x in (
             a.aligner, a.scratch, a.aligner_sha, a.aligner_version)):
         p.error("fast diagnostics require aligner, scratch, aligner-sha and aligner-version")
+    return a
+
+
+def main():
+    a = parse_args()
     assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
     version, = [v for v in integrated_versions(json.loads(assets["assembler-evidence.json"]))
                 if v["identity"] == a.identity]

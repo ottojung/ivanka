@@ -409,6 +409,33 @@ container's peak is substituted. If a missing arm later gains a comparable
 measurement, reconcile the old noncapture batch against the new snapshot
 rather than silently keeping it.
 
+### Discover missing ordinary candidate diagnostics
+
+The same backfill command can discover ordinary singleton batches from the
+publication registry instead of manually listing campaign directories. Use
+the adopted bundle for selection and the exact matching signed snapshot for
+validation:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_synthetic_diagnostics \
+  --snapshot-repository /path/to/local/signed-data --snapshot SIGNED_COMMIT \
+  --identity IMAGE --registry /workspace/ivanka-version-publication-registry \
+  --existing-root /workspace/ivanka-work-evidence \
+  --aligner /path/to/minimap2 --aligner-sha SHA256 --aligner-version VERSION \
+  --scratch /path/to/owned/scratch --out /path/to/new/reports
+```
+
+Use `--likelihood-only` and a separate output directory for likelihood
+reports. Discovery only selects successful original cases missing a
+metric of the requested mode from the matching bundle. It locates
+ordinary registered core campaign sources by the exact signed case
+digest, not by an alias alone; the ordinary binder rechecks the
+selected batch. Valid existing reports in the output directory can be
+replayed without a surviving batch. The command reports missing sources
+and registry read errors explicitly, and processes the available cases.
+A missing source or a diagnostic refusal remains unresolved. Discovery
+does not launch assemblies, adopt records, or mark obligations resolved.
+
 ### Backfill ordinary candidate diagnostics from signed singleton batches
 
 Use the existing retained diagnostic reader for a completed campaign or an

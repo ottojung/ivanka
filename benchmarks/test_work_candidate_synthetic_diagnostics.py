@@ -280,6 +280,96 @@ class CandidateDiagnostics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ordinary singleton"):
                 c.batch_inputs(version, batches=batches)
 
+    def test_discover_pending_uses_exact_signed_receipts_and_reports_missing_sources(self):
+        with TemporaryDirectory() as temp, \
+             patch.object(c.vp, "canonical", return_value={
+                 "adapter_tails-s000": ("H001",), "adapter_tails-s001": ("H002",),
+                 "adapter_tails-s002": ("H003",), "adapter_tails-s003": ("H004",),
+                 "adapter_tails-s004": ("H005",)}):
+            root = Path(temp)
+            registry = root / "registry"
+            (registry / "ready").mkdir(parents=True)
+            (registry / "requests").mkdir()
+            image, source, snapshot = "a"*64, "b"*40, "c"*40
+            cases = [{"cohort": "synthetic", "canonical_alias": f"H{i:03d}",
+                      "outcome": "success", "evidence_sha256": str(i)*64}
+                     for i in range(1, 6)]
+            version = {"identity": image, "source_commit": source, "cases": cases}
+            bundle = {"schema": c.BUNDLE_SCHEMA, "snapshot": snapshot, "source": source,
+                      "identity": image, "records": [
+                          {"kind": "metric", "tool": "ivanka", "sample": "H003",
+                           "metric": metric} for metric in c.FAST_METRICS] + [
+                          {"kind": "metric", "tool": "ivanka", "sample": "H003",
+                           "metric": "likelihood"},
+                          {"kind": "metric", "tool": "iva", "sample": "H002",
+                           "metric": "likelihood"}]}
+
+            def register(label, observations, *, candidate=image, source_commit=source,
+                         campaign_image=image):
+                campaign = root / label / "campaign.json"
+                campaign.parent.mkdir()
+                campaign.write_bytes(c.vp.encode({
+                    "candidate_image": campaign_image, "candidate_source_commit": source,
+                    "explicit_case_list": [f"adapter_tails-s{int(x['canonical_alias'][1:])-1:03d}"
+                                           for x in observations]}))
+                spec = campaign.parent / "version-source.json"
+                spec.write_bytes(c.vp.encode({"schema": c.vp.CORE_CAMPAIGN,
+                    "campaign_path": str(campaign), "campaign_sha256": c.vp.digest(campaign.read_bytes())}))
+                req = c.vp.encode({"schema": c.vp.REQUEST, "kind": "core-campaign",
+                                   "path": str(spec), "sha256": c.vp.digest(spec.read_bytes())})
+                path = registry / "requests" / (c.vp.digest(req) + ".json")
+                path.write_bytes(req)
+                (registry / "ready" / path.name).write_bytes(c.vp.encode([
+                    {"identity": candidate, "source_commit": source_commit, "cases": observations}]))
+                return campaign.parent
+
+            wrong = register("wrong-digest", [{**cases[0], "evidence_sha256": "f"*64}])
+            other = register("other-image", [cases[1]], candidate="d"*64)
+            broken = register("bad-campaign", [cases[3]], campaign_image="d"*64)
+            absent = register("a-deleted-batch", [cases[0]])
+            good = register("b-exact-batch", [cases[0], cases[2], cases[4]])
+            variant = register("variant", [{**cases[1], "input_variant": "f"*64}])
+            valid = good / "adapter_tails-s000" / "result"
+            out = root / "out"
+            out.mkdir()
+            (out / "H005.json").write_text(json.dumps(
+                {"mode": "fast", "binding": {"sample": "H005"}}))
+            missing = c.missing_reports(version, bundle, snapshot, likelihood_only=False)
+            self.assertEqual(set(missing), {"H001", "H002", "H004", "H005"})
+            self.assertEqual(set(c.missing_reports(version, bundle, snapshot, likelihood_only=True)),
+                             set(missing))
+            for key in ("identity", "source", "snapshot"):
+                with self.assertRaisesRegex(ValueError, "exact snapshot and candidate"):
+                    c.missing_reports(version, {**bundle, key: "different"}, snapshot,
+                                      likelihood_only=False)
+
+            def bind(batch, version):
+                if batch == valid:
+                    return {"sample": "H001", "evidence_sha256": cases[0]["evidence_sha256"]}, (), b"", {}
+                if batch.parent.parent == absent:
+                    raise FileNotFoundError("original batch deleted")
+                raise AssertionError(f"must not bind {batch}")
+
+            with patch.object(c, "bind", side_effect=bind) as bound, \
+                 patch.object(c, "records") as replay:
+                selected, report = c.discover_pending(
+                    version, registry, bundle, snapshot, out,
+                    aligner_sha="f"*64, aligner_version="test")
+                self.assertEqual(selected, [("H001", valid)])
+                self.assertEqual(report["existing_reports"], ["H005"])
+                self.assertEqual(set(report["unavailable"]), {"H002", "H004"})
+                self.assertEqual(len(report["registry_errors"]), 1)
+                self.assertIn("campaign identity differs", report["registry_errors"][0]["error"])
+                self.assertEqual(bound.call_count, 2)
+                replay.assert_called_once()
+                self.assertTrue(all(p not in str(bound.call_args_list)
+                                    for p in map(str, (wrong, other, broken, variant))))
+                (out / "H005.json").write_text(json.dumps(
+                    {"mode": "likelihood", "binding": {"sample": "H005"}}))
+                with self.assertRaisesRegex(ValueError, "report sample or mode differs"):
+                    c.discover_pending(version, registry, bundle, snapshot, out,
+                                       aligner_sha="f"*64, aligner_version="test")
+
     def test_backfill_reuses_only_same_batch_and_mode(self):
         binding, report = self.fixture()
         kw = dict(aligner=None, aligner_sha="c"*64, aligner_version="test", scratch=None)
@@ -309,6 +399,14 @@ class CandidateDiagnostics(unittest.TestCase):
             c.parse_args(args)
         with self.assertRaises(SystemExit):
             c.parse_args(args + ["--campaign", "/campaign", "--likelihood-only"])
+        registry = args[:-2] + ["--registry", "/registry", "--likelihood-only"]
+        with self.assertRaises(SystemExit):
+            c.parse_args(registry)
+        discovered = c.parse_args(registry + ["--existing-root", "/evidence"])
+        self.assertEqual(discovered.registry, Path("/registry"))
+        self.assertEqual(discovered.existing_root, Path("/evidence"))
+        with self.assertRaises(SystemExit):
+            c.parse_args(args + ["--existing-root", "/evidence", "--likelihood-only"])
 
     def test_backfill_rejects_wrong_sample_before_writing(self):
         binding, report = self.fixture()

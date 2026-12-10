@@ -5,6 +5,7 @@ sealed uncovered MAX table. No assembly, new metric policy or shared-state
 mutation. Each report is an ordinary reproducible work-evidence source.
 """
 import argparse
+from collections import defaultdict
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -26,7 +27,7 @@ from benchmarks.expanded import p1_full464_controller as ctl
 from benchmarks.expanded import p1_synthetic_readback as rb
 from benchmarks.kernel_accounting.public import values as kernel_values
 from benchmarks.read_metrics_oracle import Config, original_pair_sample
-from benchmarks.work_evidence import SHA64, integrated_versions, require
+from benchmarks.work_evidence import SCHEMA as BUNDLE_SCHEMA, SHA64, integrated_versions, require
 from benchmarks.qualification_dsl import rational
 from benchmarks.work_exact_coverage import longest_uncovered
 from benchmarks.work_rival_coverage_bundle import validate_calculated_tracks, validate_counts
@@ -378,6 +379,105 @@ def batch_inputs(version, *, campaign=None, batches=None):
     return selected
 
 
+FAST_METRICS = frozenset(("continuity", "exact_coverage", "kmer_precision",
+                          "kmer_recall", "retired_instructions", "soft_clip_count"))
+
+
+def missing_reports(version, bundle, snapshot, *, likelihood_only):
+    """The adopted bundle determines work selection, not new metric evidence."""
+    require(bundle.get("schema") == BUNDLE_SCHEMA
+            and bundle["snapshot"] == snapshot
+            and bundle["source"] == version["source_commit"]
+            and bundle["identity"] == version["identity"]
+            and isinstance(bundle["records"], list),
+            "existing bundle does not identify the exact snapshot and candidate")
+    observed = defaultdict(set)
+    for row in bundle["records"]:
+        if row.get("kind") == "metric" and row.get("tool") == "ivanka":
+            observed[row["sample"]].add(row["metric"])
+    metrics = {"likelihood"} if likelihood_only else FAST_METRICS
+    return {row["canonical_alias"]: row["evidence_sha256"] for row in version["cases"]
+            if row["outcome"] == "success" and not row.get("input_variant")
+            and not metrics <= observed[row["canonical_alias"]]}
+
+
+def registry_candidates(version, registry, wanted):
+    """Locate signed ordinary arms; the registry is a locator, not the binder."""
+    registry = Path(registry).resolve()
+    require((registry / "ready").is_dir() and (registry / "requests").is_dir(),
+            "version publication registry is unavailable")
+    candidates = defaultdict(set)
+    errors = []
+    names = {name: row[0] for name, row in vp.canonical().items()}
+    names.update(("physical-canary-" + alias, alias) for alias in physical.ROSTER)
+    for path in sorted((registry / "ready").glob("*.json")):
+        try:
+            values = json.loads(path.read_bytes())
+            matches = {row["canonical_alias"] for v in values
+                       if v.get("identity") == version["identity"]
+                       and v.get("source_commit") == version["source_commit"]
+                       for row in v["cases"]
+                       if not row.get("input_variant") and row["outcome"] == "success"
+                       and row["canonical_alias"] in wanted
+                       and wanted[row["canonical_alias"]] == row["evidence_sha256"]}
+            if not matches:
+                continue
+            req = vp.pinned(registry / "requests" / path.name, path.stem)
+            require(req["schema"] == vp.REQUEST, "unknown publication request")
+            if req["kind"] != "core-campaign":
+                continue
+            spec = vp.pinned(Path(req["path"]), req["sha256"])
+            require(spec["schema"] == vp.CORE_CAMPAIGN, "unexpected core source")
+            campaign_path = Path(spec["campaign_path"])
+            campaign = vp.pinned(campaign_path, spec["campaign_sha256"])
+            require(campaign["candidate_image"] == version["identity"]
+                    and campaign["candidate_source_commit"] == version["source_commit"],
+                    "registered campaign identity differs")
+            for name in campaign["explicit_case_list"]:
+                alias = names.get(name)
+                if alias in matches:
+                    candidates[alias].add(campaign_path.parent / name / "result")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            errors.append({"request": path.stem, "error": str(exc)})
+    return candidates, errors
+
+
+def discover_pending(version, registry, bundle, snapshot, out, *,
+                     aligner_sha, aligner_version, likelihood_only=False):
+    """Find replayable sources for missing diagnostics without rerunning assemblies."""
+    wanted = missing_reports(version, bundle, snapshot, likelihood_only=likelihood_only)
+    candidates, errors = registry_candidates(version, registry, wanted)
+    selected, unavailable, existing = [], {}, []
+    mode = "likelihood" if likelihood_only else "fast"
+    for alias in sorted(wanted):
+        dest = Path(out) / (alias + ".json")
+        if dest.exists():
+            report = json.loads(dest.read_bytes())
+            require(report["binding"]["sample"] == alias and report["mode"] == mode,
+                    "existing report sample or mode differs")
+            records(version, report, str(dest), aligner_sha=aligner_sha,
+                    aligner_version=aligner_version)
+            existing.append(alias)
+            continue
+        refused = []
+        for batch in sorted(candidates.get(alias, ())):
+            try:
+                binding, _, _, _ = bind(batch, version)
+                require(binding["sample"] == alias
+                        and binding["evidence_sha256"] == wanted[alias],
+                        "discovered batch differs from signed observation")
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                refused.append({"batch": str(batch), "error": str(exc)})
+                continue
+            selected.append((alias, batch))
+            break
+        else:
+            unavailable[alias] = refused or [{"error": "no matching ordinary registered source"}]
+    return selected, {"mode": mode, "selected": [alias for alias, _ in selected],
+                      "existing_reports": existing, "unavailable": unavailable,
+                      "registry_errors": errors}
+
+
 def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
              scratch, likelihood_only=False):
     out = Path(out)
@@ -412,6 +512,8 @@ def parse_args(argv=None):
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--campaign", type=Path)
     source.add_argument("--batch", type=Path, nargs="+")
+    source.add_argument("--registry", type=Path, help="discover missing signed ordinary arms")
+    p.add_argument("--existing-root", type=Path, help="current adopted bundle for discovery")
     source.add_argument("--retain-report", type=Path, nargs="+",
                         help="copy existing verified reports with compact replay inputs")
     p.add_argument("--aligner", type=Path)
@@ -420,6 +522,8 @@ def parse_args(argv=None):
     p.add_argument("--aligner-version")
     p.add_argument("--likelihood-only", action="store_true")
     a = p.parse_args(argv)
+    if (a.registry is None) != (a.existing_root is None):
+        p.error("registry discovery requires --registry and --existing-root together")
     if a.retain_report and a.likelihood_only:
         p.error("retention preserves each existing report's mode")
     if not a.retain_report and not a.likelihood_only and any(x is None for x in (
@@ -445,7 +549,15 @@ def main():
                 stream.write("\n")
             print(dest, flush=True)
         return
-    selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)
+    if a.registry is not None:
+        bundle = json.loads((a.existing_root / "current.json").read_bytes())
+        selected, discovery = discover_pending(
+            version, a.registry, bundle, a.snapshot, a.out,
+            aligner_sha=a.aligner_sha, aligner_version=a.aligner_version,
+            likelihood_only=a.likelihood_only)
+        print("REGISTRY_DISCOVERY", json.dumps(discovery, sort_keys=True), flush=True)
+    else:
+        selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)
     backfill(version, selected, a.out, aligner=a.aligner, aligner_sha=a.aligner_sha,
              aligner_version=a.aligner_version, scratch=a.scratch,
              likelihood_only=a.likelihood_only)

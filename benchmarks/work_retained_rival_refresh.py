@@ -24,7 +24,9 @@ from benchmarks.work_evidence import (
     read_json,
     require,
 )
-from benchmarks.work_candidate_synthetic_diagnostics import records as candidate_records
+from benchmarks.work_candidate_synthetic_diagnostics import (
+    bind_historical, records as candidate_records,
+)
 from benchmarks.work_rival_coverage_bundle import proposals as coverage_proposals
 from benchmarks.work_rival_softclip_bundle import proposals as clipping_proposals
 
@@ -63,6 +65,45 @@ def historical_counter_records(public, report, reference):
             "historical counter resolution roster differs")
     return proposed
 
+
+
+def historical_candidate_counter_records(version, report, reference):
+    """Resolve lost original accounting receipts, never project a numeric counter."""
+    require(report.get("schema") == "ivanka.historical-candidate-counter-absence.v1"
+            and report.get("qualification_claim") is False
+            and report["source"] == version["source_commit"]
+            and report["identity"] == version["identity"],
+            "historical candidate counter audit differs")
+    census = json.loads(Path(report["census"]).read_bytes())
+    require(census["schema"] == "ivanka.historical-counter-receipt-census.v1"
+            and census["qualification_claim"] is False
+            and census["stats"]["dirs"] > 0,
+            "historical receipt census unavailable")
+    expected = {b["sample"]: b for b in census["cases"].values()}
+    require(len(expected) == len(census["cases"]) and expected
+            and set(report["historical_reports"]) == set(expected)
+            and census["matches"] == {sample: [] for sample in expected},
+            "historical receipt search found an exact source or differs")
+    for sample, path in report["historical_reports"].items():
+        old = json.loads(Path(path).read_bytes())
+        binding, _, case, prior = bind_historical(version, old)
+        require(old["mode"] == "fast" and binding == expected[sample],
+                "historical counter report binding differs")
+        folder = Path(binding["batch"]) / binding["case_id"]
+        require(not any(p.exists() or p.is_symlink() for p in
+                        (folder / "case.json", folder / "terminal_evidence.json",
+                         Path(binding["batch"]) / "results.jsonl")),
+                "original accounting source reappeared; reconcile")
+        count = old["instructions"]
+        observed = [r for r in prior if r["metric"] == "retired_instructions"]
+        require(type(count) is int and count > 0
+                and count == case["diagnostics"].get("kernel_instructions_user")
+                and len(observed) == 1 and observed[0]["value"] == str(count),
+                "previously adopted counter differs from signed projection")
+    return [{"kind": "resolution_batch", "metric": "retired_instructions",
+             "reason": "historical_unrecoverable", "evidence": reference,
+             "members": [{"sample": sample, "tool": "ivanka"}
+                         for sample in sorted(expected)]}]
 
 
 def historical_ram_records(public, report, reference):
@@ -227,8 +268,13 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     for (kind, metric, reference), old in grouped.items():
         report = reader(reference)
         if kind == "resolution_batch":
-            fresh = (historical_counter_records if metric == "retired_instructions"
-                     else historical_ram_records)(public, report, reference)
+            if metric == "retired_instructions" and all(
+                    m["tool"] == "ivanka" for m in old[0]["members"]):
+                require(version is not None, "candidate requires exact version reconciliation")
+                fresh = historical_candidate_counter_records(version, report, reference)
+            else:
+                fresh = (historical_counter_records if metric == "retired_instructions"
+                         else historical_ram_records)(public, report, reference)
             require(old == fresh, "historical counter resolution changed")
             counts[metric] += len(old[0]["members"])
             continue

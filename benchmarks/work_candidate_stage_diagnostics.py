@@ -1,4 +1,4 @@
-"""Compare sealed native and final consensus on the same original reads.
+"""Compare sealed native, optional unstitched, and final consensus on original reads.
 
 This is an inspection report, not a work-evidence metric source, publication
 proof or qualification. Only a retained, pinned native FASTA is eligible;
@@ -40,6 +40,22 @@ def native_source(binding):
     return sequences, evidence
 
 
+UNSTITCHED_NAME = "unstitched_conseq_all.csv"
+
+
+def unstitched_source(binding):
+    folder = Path(binding["batch"]) / binding["case_id"]
+    seal_bytes = (folder / "terminal_evidence.json").read_bytes()
+    require(vp.digest(seal_bytes) == binding["seal_sha256"], "terminal seal differs")
+    pin = json.loads(seal_bytes)["metrics"]["outputs"].get(UNSTITCHED_NAME, {})
+    require(bool(pin.get("sha256")), "no pinned unstitched consensus")
+    raw = (folder / UNSTITCHED_NAME).read_bytes()
+    require(vp.digest(raw) == pin["sha256"], "unstitched consensus digest differs")
+    sequences = [seq for _, seq in uncovered_consensus.whole_seed_rows(
+        raw, uncovered=True).values()]
+    return sequences, {"sha256": pin["sha256"], "name": UNSTITCHED_NAME}
+
+
 def stage_metrics(sequences, pairs, cfg):
     kmer = read_metrics_kmer_support.evaluate(sequences, pairs, cfg)
     continuity = read_metrics_continuity.evaluate(sequences, pairs, cfg)
@@ -53,31 +69,47 @@ def stage_metrics(sequences, pairs, cfg):
             "kmer": kmer, "continuity": continuity, "likelihood": likelihood}
 
 
-def calculate(batch, version):
+def calculate(batch, version, *, include_unstitched=False):
     binding, reads, final, _ = bind(batch, version)
     native, sources = native_source(binding)
     uncovered = [seq for _, seq in uncovered_consensus.whole_seed_rows(
         final, uncovered=True).values()]
     cfg = Config()
-    for stage in (native, uncovered):
+    stages = {"native": native, "uncovered": uncovered}
+    intermediate = None
+    if include_unstitched:
+        sequences, intermediate = unstitched_source(binding)
+        stages["unstitched_uncovered"] = sequences
+    for stage in stages.values():
         require(sum(map(len, stage)) <= cfg.max_assembly_bases,
                 "stage assembly base budget exceeded")
     kmer_support.verify_implementation()
     continuity_support.verify_implementation()
     exact_likelihood.verify_implementation()
     pairs, total = original_pair_sample(*reads, cfg.max_pairs)
-    raw = stage_metrics(native, pairs, cfg)
+    measured = {}
+    by_sequence = {}
+    for name, sequences in stages.items():
+        key = tuple(sorted(sequences))
+        if key not in by_sequence:
+            by_sequence[key] = stage_metrics(sequences, pairs, cfg)
+        measured[name] = by_sequence[key]
     equal = sorted(native) == sorted(uncovered)
-    final_metrics = raw if equal else stage_metrics(uncovered, pairs, cfg)
     require(bind(batch, version)[0] == binding
             and native_source(binding) == (native, sources),
             "source changed during calculation")
-    return {"schema": SCHEMA, "inspection_only": True, "publication_eligible": False,
+    if include_unstitched:
+        require(unstitched_source(binding) == (stages["unstitched_uncovered"], intermediate),
+                "unstitched source changed during calculation")
+    report = {"schema": SCHEMA, "inspection_only": True, "publication_eligible": False,
             "qualification_claim": False, "binding": binding, "native_sources": sources,
             "config": asdict(cfg), "sampling": {"method": "bottom-k",
                 "original_pair_count": total, "sampled_pairs": len(pairs)},
             "same_sequence_multiset": equal,
-            "stages": {"native": raw, "uncovered": final_metrics}}
+            "stages": measured}
+    if include_unstitched:
+        report["unstitched_source"] = intermediate
+    return report
 
 
 def main():
@@ -87,6 +119,8 @@ def main():
     parser.add_argument("--identity", required=True)
     parser.add_argument("--batch", required=True, type=Path, nargs="+")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--include-unstitched", action="store_true",
+                        help="also inspect the sealed unstitched uncovered consensus")
     args = parser.parse_args()
     assets = branch_data.unpack(branch_data.read_local_commit(
         args.snapshot_repository, args.snapshot))
@@ -96,7 +130,7 @@ def main():
     require(len(matches) == 1, "candidate must identify one current integrated image")
     args.out.mkdir()
     for batch in args.batch:
-        report = calculate(batch, matches[0])
+        report = calculate(batch, matches[0], include_unstitched=args.include_unstitched)
         report["snapshot"] = args.snapshot
         alias = report["binding"]["sample"]
         with (args.out / (alias + ".json")).open("x") as stream:

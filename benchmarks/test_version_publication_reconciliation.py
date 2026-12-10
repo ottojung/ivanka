@@ -31,6 +31,44 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"immutable"):
             r.reconcile_ready([first],[altered])
 
+    def test_contained_ready_validates_receipts_without_full_inventory_merge(self):
+        first, second = version(), version("4"*64)
+        public = v.merge([first], [second])
+        with patch.object(v,"merge", wraps=v.merge) as merge:
+            self.assertEqual(r.reconcile_ready(public,[])["ready_receipts"],0)
+            self.assertEqual(r.reconcile_ready(public,[second])["signed_receipts"],1)
+            merge.assert_not_called()
+            self.assertEqual(r.reconcile_ready(public,[version(preferred=True)])
+                             ["pending_preferred_flags"],1)
+            merge.assert_called_once()
+            changed=deepcopy(second)
+            changed["cases"][0]["runtime_seconds"]=1
+            with self.assertRaisesRegex(ValueError,"immutable"):
+                r.reconcile_ready(public,[changed])
+            self.assertEqual(merge.call_count,2)
+
+    def test_fast_path_does_not_hide_prior_pending_projection_conflict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"ready").mkdir()
+            pins=[]
+            for i in range(4):
+                source=root/(f"source-{i}.json")
+                source.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1","index":i}))
+                pins.append(v.register("selected",source,v.digest(source.read_bytes()),registry=root))
+            first,second,third,fourth=sorted(pins)
+            public=[version()]
+            pending=version("4"*64, preferred=True)
+            conflicting=deepcopy(pending)
+            conflicting["cases"][0]["runtime_seconds"]=1
+            for pin,rows in ((first,[pending]),(second,public),(third,[]),(fourth,[conflicting])):
+                (root/"ready"/(pin+".json")).write_bytes(v.encode(rows))
+            report=r.summarize(public,root)
+            self.assertEqual([x["status"] for x in report["requests"]],
+                ["awaiting_signed_publication","ready_receipts_signed",
+                 "no_verified_ready_receipts","ready_registry_merge_conflict"])
+            self.assertEqual(report["requests"][3]["pending_receipts"],1)
+
     def test_overlay_alternate_source_reconciles_against_signed_row(self):
         a={**v.version("ivanka","a"*40,"1"*64,artifact="2"*64),
            "cases":version()["cases"]}

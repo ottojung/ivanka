@@ -63,16 +63,38 @@ def rows_by_identity(versions):
     return rows
 
 
+def versions_by_identity(versions):
+    return {(row["tool"],row["identity"]):row for row in versions}
+
+
+def metadata_matches(known, incoming):
+    """Exact version metadata equality, ignoring only receipt placement."""
+    def metadata(row):
+        return {k:value for k,value in row.items() if k not in ("cases","other_attempts")}
+    return all(key in known and metadata(known[key])==metadata(row)
+               for key,row in incoming.items())
+
+
 def reconcile_ready(public, ready):
     """Use the same conflict rules as the publisher, count immutable receipts."""
-    signed=rows_by_identity(public)
+    report,_ = _reconcile_ready(public,ready,rows_by_identity(public),
+                                versions_by_identity(public))
+    return report
+
+
+def _reconcile_ready(public, ready, signed, signed_versions):
     available=rows_by_identity(ready)
-    # Validate compatibility, including cross-version inputs, not only hashes.
-    v.merge(public,ready)
     found=set(signed)&set(available)
-    v.require(all(signed[k]==available[k] for k in found),"signed receipt differs")
-    ready_versions={(r["tool"],r["identity"]):r for r in ready}
-    signed_versions={(r["tool"],r["identity"]):r for r in public}
+    same_receipts=all(signed[k]==available[k] for k in found)
+    ready_versions=versions_by_identity(ready)
+    contained=(len(found)==len(available) and same_receipts
+               and metadata_matches(signed_versions,ready_versions))
+    # A validated exact subset adds no receipt or metadata and cannot
+    # introduce a cross-version input conflict. All other cases use the
+    # publisher's ordinary merge, including changes to preference/source.
+    if not contained:
+        v.merge(public,ready)
+    v.require(same_receipts,"signed receipt differs")
     missing_versions=set(ready_versions)-set(signed_versions)
     preferred_pending=sum(
         r["preferred"] and not signed_versions.get(k,{}).get("preferred",False)
@@ -82,7 +104,7 @@ def reconcile_ready(public, ready):
             "ready_outcomes":dict(Counter(row["outcome"] for row in available.values())),
             "signed_outcomes":dict(Counter(available[k]["outcome"] for k in found)),
             "pending_versions":len(missing_versions),
-            "pending_preferred_flags":preferred_pending}
+            "pending_preferred_flags":preferred_pending},contained
 
 
 # These are observed launcher labels, not authenticated scientific outcomes.
@@ -235,11 +257,13 @@ def presence_label(request,seal):
 
 def summarize(public, registry):
     signed=rows_by_identity(public)
+    signed_versions=versions_by_identity(public)
     registry=safe_directory(registry)
     requests=safe_directory(registry/"requests")
     ready=safe_directory(registry/"ready")
     report=[]
     projected=public
+    projected_versions=signed_versions
     for path in sorted(requests.glob("*.json")):
         row={"request_sha256":path.stem}
         try:
@@ -270,11 +294,15 @@ def summarize(public, registry):
                 raw=target.read_bytes()
                 row["ready_sha256"]=v.digest(raw)
                 values=json.loads(raw)
-                row.update(reconcile_ready(public,values))
+                counts,contained=_reconcile_ready(public,values,signed,signed_versions)
+                row.update(counts)
                 # Follow the publisher's sorted ready-file order. A conflict
                 # must not alter the projection for subsequent ready files.
                 try:
-                    projected=v.merge(projected,values)
+                    if not contained or not metadata_matches(projected_versions,
+                                                              versions_by_identity(values)):
+                        projected=v.merge(projected,values)
+                        projected_versions=versions_by_identity(projected)
                 except (ValueError,KeyError,TypeError) as exc:
                     row.update(status="ready_registry_merge_conflict",reason=type(exc).__name__)
                     report.append(row)

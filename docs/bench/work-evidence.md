@@ -362,7 +362,21 @@ batch, then verifies the copy produces precisely the same metric records.
 It does not edit the original report or shared bundle. The coordinator may
 use the new report paths after validating the same source and metric values.
 An absent original receipt cannot be manufactured from a same-alias or
-even content-identical table from another execution.
+even content-identical table from another execution. If an ordinary report
+was previously validated and adopted before its batch disappeared, a
+historical recovery may instead preserve that exact report and prior
+bundle, recover its byte-identical uncovered table, and reproduce the
+deterministic diagnostic values on the original canonical reads. Explicit
+`historical_source` report metadata names the preserved prior report and
+bundle with their exact digests and embeds the recovered uncovered bytes.
+The readback verifies the current signed case, source/image, read pins,
+table digest, old diagnostic proofs and exact previously adopted values.
+This is historical measurement recovery, not reconstruction of a terminal
+seal or a new execution. Retired instructions remain unresolved without
+the original comparable accounting receipt, even when the prior count
+agrees with the signed numerical projection. Do not use this path for
+a never-adopted report. The ordinary and retained-seal validation paths
+remain unchanged.
 
 ### Inspect one measured candidate using retained diagnostics
 

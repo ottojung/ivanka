@@ -220,6 +220,79 @@ class CandidateDiagnostics(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "read pair differs"):
                         c.records(version, retained, "source", **kwargs)
 
+    def test_historical_recovery_requires_previously_adopted_exact_report(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            image, source = "a"*64, "b"*40
+            raw = b"uncovered stage"
+            reads = (root / "R1.fastq.gz", root / "R2.fastq.gz")
+            for path in reads:
+                path.write_bytes(b"original reads")
+            pins = {f"reads/R{i}.fastq.gz": c.ctl.sha256(path)
+                    for i, path in enumerate(reads, 1)}
+            fingerprint = c.ctl.input_fingerprint(pins)
+            case = {"cohort": "synthetic", "canonical_alias": "H001",
+                    "outcome": "success", "input_sha256": fingerprint,
+                    "evidence_sha256": "d"*64,
+                    "diagnostics": {"kernel_instructions_user": 123}}
+            version = {"kind": "image", "tool": "ivanka", "identity": image,
+                       "container_image_id": image, "source_commit": source, "cases": [case]}
+            binding, report = self.fixture()
+            binding.update(source_commit=source, case_id="adapter_tails-s000",
+                           reads=pins, input_sha256=fingerprint,
+                           evidence_sha256=case["evidence_sha256"],
+                           uncovered_sha256=c.vp.digest(raw))
+            seq = "CCGTAATGCCTTTCCCTAACAATGGCGTCGTAGAGAAAGCTAGCTAC"
+            pairs = [((seq, q * len(seq)), (rc(seq), q * len(seq))) for q in "IJK"]
+            base = c.base_proof(binding, len(pairs), len(pairs))
+            report.update(base=base, instructions=123,
+                          continuity=continuity_support.make_proof(
+                              base, "uncovered", read_metrics_continuity.evaluate([seq], pairs)),
+                          kmer=kmer_support.make_proof(
+                              base, "uncovered", read_metrics_kmer_support.evaluate([seq], pairs)))
+            kwargs = {"aligner_sha": "c"*64, "aligner_version": "test"}
+            original = root / "old.json"
+            original.write_text(json.dumps(report))
+            old = [{"kind": "metric", "sample": "H001", "tool": "ivanka",
+                    "metric": metric, "value": str(value), "evidence": str(original)}
+                   for metric, value in (
+                       ("continuity", report["continuity"]["values"]["longest_supported_segment_nt"]),
+                       ("kmer_precision", c.rational(report["kmer"]["values"]["molecule_kmer_precision"])),
+                       ("kmer_recall", c.rational(report["kmer"]["values"]["molecule_kmer_recall"])),
+                       ("retired_instructions", 123))]
+            bundle = root / "prior.json"
+            bundle.write_text(json.dumps({"schema": c.BUNDLE_SCHEMA, "identity": image,
+                                         "source": source, "records": old}))
+            recovered = {**report, "historical_source": {
+                "prior_bundle": str(bundle), "prior_bundle_sha256": c.vp.digest(bundle.read_bytes()),
+                "prior_report": str(original), "prior_report_sha256": c.vp.digest(original.read_bytes()),
+                "uncovered": raw.decode()}}
+            with patch.object(c, "canonical_source", return_value=(
+                    "H001", fingerprint, pins, reads, "synthetic")), \
+                 patch.object(c, "bind", side_effect=AssertionError("original batch absent")):
+                rows = c.records(version, recovered, "new", **kwargs)
+                self.assertEqual(rows, [{**r, "evidence": "new"} for r in old
+                                        if r["metric"] != "retired_instructions"])
+                self.assertEqual(c.retain_report(version, recovered, **kwargs), recovered)
+                self.assertEqual(revalidate_records({}, rows, reader=lambda _: recovered,
+                                                    version=version, **kwargs),
+                                 {"continuity": 1, "kmer_precision": 1, "kmer_recall": 1})
+                for key, value in (("uncovered", "changed"), ("prior_report_sha256", "f"*64),
+                                   ("prior_bundle_sha256", "f"*64)):
+                    bad = copy.deepcopy(recovered)
+                    bad["historical_source"][key] = value
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        c.records(version, bad, "new", **kwargs)
+                with self.assertRaisesRegex(ValueError, "historical signed observation differs"):
+                    c.records({**version, "cases": [{**case, "evidence_sha256": "f"*64}]},
+                              recovered, "new", **kwargs)
+                bundle.write_text(json.dumps({"schema": c.BUNDLE_SCHEMA, "identity": image,
+                                             "source": source, "records": old[:-2]}))
+                bad = copy.deepcopy(recovered)
+                bad["historical_source"]["prior_bundle_sha256"] = c.vp.digest(bundle.read_bytes())
+                with self.assertRaisesRegex(ValueError, "previously adopted value"):
+                    c.records(version, bad, "new", **kwargs)
+
     def test_likelihood_budget_refusal_does_not_evaluate_discarded_prefix(self):
         from benchmarks import read_metrics_exact_factorized as scalar
         binding, _ = self.fixture()

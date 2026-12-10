@@ -90,6 +90,8 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 self.assertEqual(lineage["adapter_branch"], expected["branch"])
                 self.assertEqual(lineage["adapter_commit"], expected["commit"])
                 self.assertEqual(lineage["adapter_parent"], expected["parent"])
+                self.assertNotEqual(lineage["superseded_lineage"]["commit"],
+                                    lineage["adapter_commit"])
                 self.assertEqual(lineage["adapter_repo"],
                                  "https://github.com/ottojung/MiCall.git")
                 self.assertEqual(lineage["recipe"],

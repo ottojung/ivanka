@@ -74,6 +74,98 @@ _EXACT_MODELS = (
     "seed truncation or fitted abundance or indel parameters. Ordinary floating-point arithmetic.",
 )
 
+# Literal copies of every abundance-likelihood sentence that check_mapping_snapshot
+# admits (the pre-rigor legacy text, the rigor-audit revision and the current one).
+# They are independent of the catalogue implementation, so an unrecorded edit of any
+# retained revision fails a test instead of silently changing signed-snapshot meaning.
+_ABUNDANCE_COVERAGE = (
+    "Experimental. Final whole-seed MAX MiCall consensus at {} minimum coverage, "
+    "common sample of at most 1,000 original pairs. Full marginal over every "
+    "feasible placement with Phred substitution errors, fixed 1% noise and noise "
+    "fallback for infeasible components. ")
+_ABUNDANCE_UNIFORM = (
+    "Scores each pair with the same fixed weight on every component contig (equal "
+    "weights; with no components, the pure-noise value), so no weights are fitted. "
+    "The fitted value for the same reconstruction and reads is never worse than "
+    "this value. Extra sequences dilute the equal weights, so unlike the fitted "
+    "value this cannot assign them zero weight.")
+_ABUNDANCE_REVISIONS = {
+    "legacy": {
+        "placement": "",
+        "fitted": (
+            "Fits nonnegative contig weights to these same reads. Numerical global "
+            "objective gap at most 0.000001 nats on the full sample; not exact-real "
+            "arithmetic. Can assign zero weight to extraneous contigs."),
+        "cross": (
+            "Scores each pair with weights fitted on other folds of the same sample. "
+            "All training fits must reach the numerical tolerance. Assembly itself "
+            "may have used the held-out reads; this is not a held-out assembly test."),
+        "denominator": (
+            "Sum of negative log likelihoods / all sampled original pairs; "
+            "unavailable for missing source, budget refusal, no pairs or "
+            "uncertified optimization."),
+        "uniform_denominator": (
+            "Sum of negative log likelihoods / all sampled original pairs; "
+            "unavailable for missing source, a budget refusal or no pairs. Unlike "
+            "the fitted values, an uncertified fit does not make this unavailable, "
+            "because the weights are fixed."),
+    },
+    "rigor_audit": {
+        "placement": (
+            "Uniform over every feasible fragment (either orientation, fragment "
+            "lengths 100–800 nt, every start); Phred qualities clamped to Q2–Q60, "
+            "observed N bases marginalised out, and terminal adapter prefixes of at "
+            "least 12 nt removed first. "),
+        "fitted": (
+            "Fits nonnegative contig weights to these same reads. Numerical global "
+            "objective gap at most 0.000001 nats in total on the full sample (not per "
+            "pair); not exact-real arithmetic. Can assign zero weight to extraneous "
+            "contigs."),
+        "cross": (
+            "Scores each pair with weights fitted without that pair's fold (the "
+            "sample is split into up to five folds). All training fits must reach the "
+            "numerical tolerance. Assembly itself may have used the held-out reads; "
+            "this is not a held-out assembly test."),
+        "denominator": (
+            "Sum of negative log likelihoods / all sampled original pairs; "
+            "unavailable for missing source, budget or matrix-size refusal, no pairs "
+            "or uncertified optimization."),
+        "uniform_denominator": (
+            "Sum of negative log likelihoods / all sampled original pairs; "
+            "unavailable for missing source, a budget or matrix-size refusal or no "
+            "pairs. Unlike the fitted values, an uncertified fit does not make this "
+            "unavailable, because the weights are fixed."),
+    },
+    "current": {
+        "placement": (
+            "Uniform over every feasible fragment (either orientation, fragment "
+            "lengths from max(100 nt, the longer trimmed mate) through 800 nt and "
+            "never beyond the contig, every start); Phred qualities clamped to "
+            "Q2–Q60, observed N bases marginalised out, ambiguous consensus bases "
+            "emitting uniform ACGT, and terminal adapter prefixes of at least 12 nt "
+            "removed first. "),
+        "fitted": (
+            "Fits nonnegative contig weights to these same reads. Numerical global "
+            "objective gap at most 0.000001 nats in total on the full sample (not per "
+            "pair); not exact-real arithmetic. Can assign zero weight to extraneous "
+            "contigs."),
+        "cross": (
+            "Scores each pair with weights fitted without that pair's fold (the "
+            "sample is split into up to five folds). All training fits must reach the "
+            "numerical tolerance. Assembly itself may have used the held-out reads; "
+            "this is not a held-out assembly test."),
+        "denominator": (
+            "Sum of negative log likelihoods / all sampled original pairs; "
+            "unavailable for missing source, budget or matrix-size refusal, no pairs "
+            "or uncertified optimization."),
+        "uniform_denominator": (
+            "Sum of negative log likelihoods / all sampled original pairs; "
+            "unavailable for missing source, a budget or matrix-size refusal or no "
+            "pairs. Unlike the fitted values, an uncertified fit does not make this "
+            "unavailable, because the weights are fixed."),
+    },
+}
+
 
 class ExactCatalogueTransitionTests(unittest.TestCase):
     def test_exact_wording_revisions_are_literal(self):
@@ -100,6 +192,34 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
         self.assertNotIn("longer trimmed mate", got)
         self.assertIn("longer trimmed mate", abundance_explanations()[
             "covered_abundance_fitted_mean_pair_nll"][0])
+
+    def test_abundance_wording_revisions_are_literal(self):
+        # Every abundance wording revision admitted by check_mapping_snapshot
+        # (legacy through prior_text, rigor audit through _abundance_prior, and
+        # current) is pinned as literal text for all six keys. The legacy text
+        # is accepted with older key vintages, the rigor-audit text only beside
+        # the model-constant exact text, and the current text beside the
+        # current exact text; those admissions are exercised in the tests above.
+        for revision, literal in _ABUNDANCE_REVISIONS.items():
+            text = abundance_explanations(revision=revision)
+            for stage, coverage in (("covered", "100×"), ("uncovered", "1×")):
+                prefix = (_ABUNDANCE_COVERAGE.format(coverage)
+                          + literal["placement"])
+                source = "MiCall whole-seed MAX at " + coverage
+                with self.subTest(revision=revision, stage=stage):
+                    self.assertEqual(
+                        text[stage + "_abundance_fitted_mean_pair_nll"],
+                        (prefix + literal["fitted"],
+                         literal["denominator"], source, "lower"))
+                    self.assertEqual(
+                        text[stage + "_abundance_cross_fitted_mean_pair_nll"],
+                        (prefix + literal["cross"],
+                         literal["denominator"]
+                         + " Requires at least two pairs.", source, "lower"))
+                    self.assertEqual(
+                        text[stage + "_abundance_uniform_mean_pair_nll"],
+                        (prefix + _ABUNDANCE_UNIFORM,
+                         literal["uniform_denominator"], source, "lower"))
 
     def test_exact_historical_description_and_current_catalogue_only(self):
         run = {"id": "test", "hxb2_truth_verified": True,

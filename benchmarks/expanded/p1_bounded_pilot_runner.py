@@ -423,12 +423,14 @@ GUARD_COPY_RELEASE_AMENDMENT = "ff8208d946c989c3634bf0e6e812f9b34315f059"
 GUARD_LEASE_RECONCILE_AMENDMENT = "abf198c257384622e34392c1046620fda9e321a2"
 # Prospective COPY natural-exit observation amendment; no deployment claim.
 GUARD_COPY_EXIT_AMENDMENT = "76a84510466ab497827e217ecf45600a1a5c69d9"
+# Prospective complete watchdog roster resampling; no deployment claim.
+GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "b509cd819853f7b8d531ed67c141ed8bb6990de0dd2c4f6f28f452837cb35ff0"),
     "lease": ("fail_closed_guard/lease.py", "63651ccdc2b868c3282ad444339cbffd7ea287e26ec88fdaa71614ac66d4a28b"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "b91bcaf0857ca304ee47e3e60b88659eec2153fff5aa6171943e5bc385b3ed1e"),
+                     "1b505de9544349a05f95ac442c1e2689a2d7a3571a6cf09dacb93aaf9a2c6c3f"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
                             "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
     "build": ("fail_closed_guard/build.py",
@@ -497,6 +499,7 @@ def verify_guard_source_pins(bench_dir=None, *, parallel=False):
             "acquisition_frontier_amendment": GUARD_ACQUISITION_FRONTIER_AMENDMENT,
             "copy_release_amendment": GUARD_COPY_RELEASE_AMENDMENT,
             "copy_exit_amendment": GUARD_COPY_EXIT_AMENDMENT,
+            "watchdog_resample_amendment": GUARD_WATCHDOG_RESAMPLE_AMENDMENT,
             "lease_reconcile_amendment": GUARD_LEASE_RECONCILE_AMENDMENT,
             "exited_member_amendment": GUARD_EXITED_MEMBER_AMENDMENT,
             "prospective": True, "deployed": False}

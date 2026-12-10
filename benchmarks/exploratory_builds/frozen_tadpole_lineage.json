@@ -1,0 +1,30 @@
+{
+  "schema": "ivanka.exploratory.frozen-tadpole-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/minimal-8458f9e5-tadpole-headers-20261124",
+  "adapter_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
+  "adapter_parent": "3bada6131be34aa4305940ebced6e7f97e68868f",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/bbushnell/BBTools",
+  "tool_source_commit": "fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
+  "tool_archive_sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+  "tool_script_member": "BBTools-fb1a2727b7b4994ecae0ddc362d4ed8148307b20/tadpole.sh",
+  "tool_script_sha256": "2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1",
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "2b2bacd918f482b204cdb563e7f1c6120974f71fc37e9da5008072558bdbbe8e",
+    "DEPENDENCY-DONORS.md": "3103d0a5c7af4101076e9de731ae296adae39deb330015677db81fc5f33dc371",
+    "benchmark_assembler.py": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+    "test_benchmark_assembler.py": "8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644"
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-tadpole",
+    "commit": "1f03b67750685c9410149b5c6759f1cd4e47b652",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

@@ -101,6 +101,35 @@ class Operators(unittest.TestCase):
         missing = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
         self.assertIsNone(missing.weight)
 
+    def test_physical_align_matches_legacy_weighted_formula(self):
+        from benchmarks.weighted_alignment import shared_minimum, weighted_scores
+        arms = complete_arms(
+            ivanka={"covered_alignment": 1250, "unmapped_to_covered_fraction": 0},
+            iva={"unmapped_to_covered_fraction": "0.2"},
+            abyss={"unmapped_to_covered_fraction": "0.1"},
+            **{a: {"unmapped_to_covered_fraction": "0.3"}
+               for a in RIVALS if a not in ("iva", "abyss")})
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        covered = {t: arms[t]["metrics"]["covered_alignment"] for t in ROSTER}
+        unmapped = {t: float(arms[t]["metrics"]["unmapped_to_covered_fraction"])
+                    for t in RIVALS}
+        minimum = shared_minimum(covered, unmapped)
+        self.assertEqual(minimum, 0.1)
+        self.assertEqual(r.weight, Fraction(9, 10))
+        legacy = weighted_scores(covered, minimum)
+        for tool in ROSTER:
+            self.assertAlmostEqual(float(q.PhysicalAlign.get(r, tool)), legacy[tool])
+        # A genuine zero minimum is valid: Q=C/M, and M includes the candidate.
+        arms["abyss"]["metrics"]["unmapped_to_covered_fraction"] = 0
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertEqual(r.weight, 1)
+        self.assertEqual(q.PhysicalAlign.get(r, "iva"), Fraction(4, 5))
+        # A missing fraction on an observed rival makes the shared weight unavailable.
+        del arms["iva"]["metrics"]["unmapped_to_covered_fraction"]
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertIsNone(r.weight)
+        self.assertIsNone(q.PhysicalAlign.get(r, "ivanka"))
+
     def test_signed_moments_exact(self):
         values = [Fraction(1, 3), Fraction(-1, 5), Fraction(0)]
         self.assertEqual(signed_power_mean(0, values), 0)

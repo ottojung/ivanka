@@ -479,6 +479,26 @@ class MissingRetryHistory(ValueError):
         self.attempt = attempt
 
 
+class ReceiptIntegrityError(ValueError):
+    """A canonical receipt is unattested, changed, or not valid evidence."""
+
+    def __init__(self, arm, reason, *, expected=None, actual=None, detail=None):
+        self.arm = _arm_identity(arm)
+        self.receipt_id = receipt_id(arm)
+        self.reason = reason
+        self.expected_sha256 = expected
+        self.actual_sha256 = actual
+        self.detail = detail
+        message = f"PX case receipt {self.receipt_id} is {reason}"
+        if expected is not None:
+            message += f": indexed={expected}"
+        if actual is not None:
+            message += f": observed={actual}"
+        if detail:
+            message += f": {detail}"
+        super().__init__(message)
+
+
 def verify_receipt(root, arm):
     """Only a content-hashed, terminal, pin-bound receipt can end an arm."""
     with receipt_transaction(root):
@@ -491,9 +511,32 @@ def _verify_receipt(root, arm):
         return None
     recorded = _load_index(root).get(receipt_id(arm))
     blob = path.read_bytes()
-    if not isinstance(recorded, str) or sha256_file(path) != recorded:
-        raise ValueError("PX case receipt is unindexed or changed")
-    data = _verify_receipt_data(json.loads(blob), arm)
+    actual = hashlib.sha256(blob).hexdigest()
+    if not isinstance(recorded, str):
+        raise ReceiptIntegrityError(arm, "unindexed", actual=actual)
+    if actual != recorded:
+        raise ReceiptIntegrityError(arm, "changed", expected=recorded,
+                                    actual=actual)
+    return _verified_receipt_data(root, arm, blob, actual)
+
+
+def _verified_receipt_data(root, arm, blob, actual):
+    try:
+        data = _verify_receipt_data(json.loads(blob), arm)
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ReceiptIntegrityError(arm, "invalid", actual=actual,
+                                    detail=str(exc)) from exc
+    try:
+        _verify_retry_history(root, arm, data)
+    except MissingRetryHistory:
+        raise
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ReceiptIntegrityError(arm, "retry history", actual=actual,
+                                    detail=str(exc)) from exc
+    return data
+
+
+def _verify_retry_history(root, arm, data):
     attempt = data.get("attempt", 1)
     for prior_attempt in range(1, min(attempt, AUTHORIZED_EXTRA_ATTEMPT)):
         preserved = attempt_path(root, arm, prior_attempt)
@@ -516,7 +559,48 @@ def _verify_receipt(root, arm):
         from . import px_retry_authorization as authz
         if authz.verify_spent(root, arm) is None:
             raise ValueError("extra PX attempt is not authorized or consumed")
+
+
+def recover_unindexed_receipt(root, arm):
+    """Attest a validated receipt left by an interrupted index publication.
+
+    The canonical receipt and its index entry are separate atomic renames.
+    An interruption between them leaves terminal evidence on disk without an
+    index attestation. Re-index it only after every identity, terminal,
+    retry-history and public-safety check passes; changed bytes and invalid
+    evidence remain integrity errors and are never adopted.
+    """
+    with receipt_transaction(root, write=True):
+        return _recover_unindexed_receipt(root, arm)
+
+
+def _recover_unindexed_receipt(root, arm):
+    path = receipt_path(root, arm)
+    if not path.is_file():
+        return None
+    entries = _load_index(root)
+    identifier = receipt_id(arm)
+    blob = path.read_bytes()
+    actual = hashlib.sha256(blob).hexdigest()
+    recorded = entries.get(identifier)
+    if isinstance(recorded, str) and recorded != actual:
+        raise ReceiptIntegrityError(arm, "changed", expected=recorded,
+                                    actual=actual)
+    data = _verified_receipt_data(root, arm, blob, actual)
+    if not isinstance(recorded, str):
+        entries[identifier] = actual
+        _write_index(root, entries)
     return data
+
+
+def _receipt_block(exc):
+    """Public, precise blocked-arm record for an unattested receipt."""
+    row = {"arm": exc.arm, "reason": "receipt_" + exc.reason.replace(" ", "_")}
+    if exc.expected_sha256 is not None:
+        row["expected_sha256"] = exc.expected_sha256
+    if exc.actual_sha256 is not None:
+        row["actual_sha256"] = exc.actual_sha256
+    return row
 
 
 def _write_canonical_receipt(root, arm, receipt):
@@ -546,7 +630,14 @@ def _record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None
     Sampler and timer attestations are read only from the runner's bound
     evidence, never from dispatch metadata or post-hoc side files.
     """
-    existing = _verify_receipt(root, arm)
+    try:
+        existing = _verify_receipt(root, arm)
+    except ReceiptIntegrityError as exc:
+        if exc.reason != "unindexed":
+            raise
+        # The caller holds the write transaction; finish the interrupted
+        # receipt/index publication only after full validation.
+        existing = _recover_unindexed_receipt(root, arm)
     attempt = 1
     if existing is not None:
         previous = existing.get("attempt", 1)
@@ -1093,7 +1184,7 @@ def build_plan(registry, source, root, *, provenance_root=None):
     """
     data, tools = _tool_rows(registry, provenance_root=provenance_root)
     case_hashes = source.validate(collect_hashes=True)
-    arms, accepted_ids, pending, blocked = [], [], [], []
+    arms, accepted_ids, pending, blocked, recovered = [], [], [], [], []
     # Founder order applies globally: every assembler finishes the 198 physical
     # cases before any assembler starts a 464-synthetic case.
     for cohort in COHORTS:
@@ -1114,6 +1205,23 @@ def build_plan(registry, source, root, *, provenance_root=None):
                                     "reason": "missing_retry_history",
                                     "missing_attempt": exc.attempt})
                     continue
+                except ReceiptIntegrityError as exc:
+                    if exc.reason != "unindexed":
+                        blocked.append(_receipt_block(exc))
+                        continue
+                    try:
+                        receipt = recover_unindexed_receipt(root, arm)
+                    except MissingRetryHistory as retry_exc:
+                        blocked.append({"arm": _arm_identity(arm),
+                                        "reason": "missing_retry_history",
+                                        "missing_attempt": retry_exc.attempt})
+                        continue
+                    except ReceiptIntegrityError as recovery_exc:
+                        blocked.append(_receipt_block(recovery_exc))
+                        continue
+                    if receipt is not None:
+                        recovered.append({"receipt_id": exc.receipt_id,
+                                          "receipt_sha256": exc.actual_sha256})
                 if (_receipt_accepted(receipt)
                         and not _authorized_retry_available(root, arm, receipt)):
                     accepted_ids.append(receipt_id(arm))
@@ -1131,6 +1239,9 @@ def build_plan(registry, source, root, *, provenance_root=None):
         "pending_arms": len(pending), "pending": pending,
         "blocked_arms": len(blocked), "blocked": blocked,
     }
+    if recovered:
+        plan["recovered"] = recovered
+
     remap_all, remap_registry_sha = remap_candidates(root, case_hashes, source)
     plan["remap_arms"] = remap_all
     plan["remap_all_ids"] = [receipt_id(arm) for arm in remap_all]

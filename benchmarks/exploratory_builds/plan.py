@@ -20,12 +20,15 @@ AUDIT = HERE / "recipe_audit.json"
 SCHEMA = "ivanka.exploratory.build-plan.v1"
 LAUNCHER = "assembler_bench.exploratory_runtime.cli"
 RECIPE = "Dockerfile.assembler-bench"
-# Unicycler's frozen comparison lineage is a different tool-donor lineage:
-# its immutable recipe is Containerfile.assembler-bench on clinical MiCall
-# master 8458f9e5, not the eeca0381 Dockerfile.assembler-bench branch.
-RECIPES = {"unicycler": "Containerfile.assembler-bench"}
-BASELINES = {"unicycler": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"}
-FROZEN_LINEAGE = HERE / "frozen_unicycler_lineage.json"
+# Frozen comparison lineages are a different tool-donor lineage: their
+# immutable recipe is Containerfile.assembler-bench on clinical MiCall master
+# 8458f9e5, not the eeca0381 Dockerfile.assembler-bench branch.
+FROZEN_TOOLS = frozenset(("unicycler", "tadpole"))
+RECIPES = {tool: "Containerfile.assembler-bench" for tool in FROZEN_TOOLS}
+BASELINES = {tool: "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
+             for tool in FROZEN_TOOLS}
+FROZEN_LINEAGE = {tool: HERE / ("frozen_%s_lineage.json" % tool)
+                  for tool in FROZEN_TOOLS}
 BASELINE = "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json"
 REGISTRY_ARG = "benchmarks/assembler_bench/exploratory_candidates.json"
 FROZEN_MANIFEST = "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f"
@@ -41,7 +44,7 @@ ADAPTER_BRANCHES = {
     "minia": "bench/assembler-minia",
     "ray": "bench/assembler-ray",
     "unicycler": "bench/minimal-8458f9e5-unicycler-20261123",
-    "tadpole": "bench/assembler-tadpole",
+    "tadpole": "bench/minimal-8458f9e5-tadpole-headers-20261124",
     "soapdenovo2": "bench/assembler-soapdenovo2",
     "fermi-lite": "bench/assembler-fermi-lite",
     "penguin": "bench/assembler-penguin",
@@ -88,7 +91,7 @@ def _command(tool, adapter_commit, baseline, repo, source_commit, image_tag,
     pairs = sorted(audit["extra_build_args"].items())
     pairs.extend((name, "{" + name + "}")
                  for name in sorted(audit["extra_placeholders"]))
-    if tool == "unicycler":
+    if tool in FROZEN_TOOLS:
         pairs = [
             ("BENCHMARK_ASSEMBLER_SHA256", audit["adapter_commands_sha256"]),
             ("BENCHMARK_TEST_SHA256", audit["adapter_dispatch_sha256"]),
@@ -149,7 +152,7 @@ def generate(registry_path=REGISTRY):
         image_tag = "localhost/ivanka-exploratory-%s:%s" % (tool, adapter[:12])
         placeholders = ["ADAPTER_CHECKOUT", "REGISTRY_PATH"]
         placeholders.extend(("ASSEMBLER_TOOL_IMAGE", "TOOL_IMAGE_ID")
-                            if tool == "unicycler" else
+                            if tool in FROZEN_TOOLS else
                             ("BASE_IMAGE_DIGEST", "TOOL_BINARY_SHA256"))
         placeholders.extend(recipe["extra_placeholders"])
         builds.append({
@@ -168,7 +171,7 @@ def generate(registry_path=REGISTRY):
                     recipe["adapter_commands_sha256"],
                     "BENCHMARK_TEST_SHA256":
                     recipe["adapter_dispatch_sha256"]}
-                   if tool == "unicycler" else
+                   if tool in FROZEN_TOOLS else
                    {"MICALL_ADAPTER_COMMANDS_SHA256":
                     recipe["adapter_commands_sha256"],
                     "MICALL_ADAPTER_DISPATCH_SHA256":
@@ -266,7 +269,7 @@ def _validate_build(row, candidate, data, recipe):
     if (row.get("base_image_digest") is not None
             or row.get("tool_binary_sha256") is not None):
         raise ValueError("no binary or image digest may be invented: " + tool)
-    if tool == "unicycler":
+    if tool in FROZEN_TOOLS:
         expected_args = {
             "BENCHMARK_ASSEMBLER_SHA256": recipe["adapter_commands_sha256"],
             "BENCHMARK_TEST_SHA256": recipe["adapter_dispatch_sha256"],
@@ -307,7 +310,7 @@ def _validate_build(row, candidate, data, recipe):
         position = command.index("--reserve-bytes") + 1
         if position >= len(command) or not command[position].isdigit():
             raise ValueError("legacy reserve-bytes arg must be numeric: " + tool)
-    if tool == "unicycler":
+    if tool in FROZEN_TOOLS:
         if adapter not in joined or "MICALL_BASE_COMMIT=" + baseline not in joined:
             raise ValueError("frozen lineage pins missing from build command: " + tool)
         if "FORK_BASE_IMAGE" in joined or "MICALL_FORK_SOURCE_COMMIT" in joined:
@@ -339,7 +342,7 @@ def render(plan, tool, base_image_digest, tool_binary_sha256, adapter_checkout,
     row = next((item for item in plan["builds"] if item["id"] == tool), None)
     if row is None:
         raise ValueError("unknown explorer: " + tool)
-    if tool == "unicycler":
+    if tool in FROZEN_TOOLS:
         supplied = extra_values or {}
         values = {
             "ASSEMBLER_TOOL_IMAGE": supplied.get("ASSEMBLER_TOOL_IMAGE"),

@@ -10,7 +10,11 @@ Receipt identity uses the tool, executable identity, and evidence hash;
 the complete receipt must match, including metrics and input identity.
 An additional attempt can match a signed primary receipt and vice versa.
 The normal publisher's merge validator checks compatibility; missing
-receipts and version/preferred metadata are counted separately. Ready
+receipts and version/preferred metadata are counted separately. The audit
+validates the signed inventory once and every ready document independently.
+An exact contained set with unchanged version metadata needs no repeated
+full-inventory merge; any new or changed observation or metadata uses the
+ordinary merge validator. This is only an audit optimization. Ready
 records also merge into a read-only projection in publisher order, so
 conflicts between unpublished ready files are distinguished from conflicts
 with already signed receipts. Request

@@ -169,6 +169,32 @@ class ExactFactorizedTests(unittest.TestCase):
                 self.assertAlmostEqual(
                     f.exact_pair_nll([contig], left, right, cfg, counts),
                     expected, places=12)
+        # Two viable components: the normalizer divides each by 2*n*viable.
+        contigs = ["AACG", "TTTT"]
+        counts = [o.fragment_count(seq, 2, 2, cfg) for seq in contigs]
+        self.assertEqual(counts, [1, 1])
+        total = np.logaddexp(
+            np.logaddexp(4 * math.log1p(-e), 4 * math.log(e / 3)),
+            np.logaddexp(4 * math.log(e / 3),
+                         2 * math.log1p(-e) + 2 * math.log(e / 3))
+        ) - math.log(2 * 1 * 2)
+        expected = max(0.0, -np.logaddexp(
+            math.log1p(-cfg.noise) + total, math.log(cfg.noise) - 4 * math.log(4)))
+        self.assertAlmostEqual(
+            f.exact_pair_nll(contigs, left, right, cfg, counts), expected, places=12)
+        # A 5 nt contig admits two starts at the 4 nt insert, so the
+        # fragment count n enters the normalizer as well.
+        contig = "AACGT"
+        counts = [o.fragment_count(contig, 2, 2, cfg)]
+        self.assertEqual(counts, [2])
+        total = np.logaddexp(
+            np.logaddexp(4 * math.log1p(-e), math.log1p(-e) + 3 * math.log(e / 3)),
+            np.logaddexp(math.log1p(-e) + 3 * math.log(e / 3), 4 * math.log(e / 3))
+        ) - math.log(2 * 2 * 1)
+        expected = max(0.0, -np.logaddexp(
+            math.log1p(-cfg.noise) + total, math.log(cfg.noise) - 4 * math.log(4)))
+        self.assertAlmostEqual(
+            f.exact_pair_nll([contig], left, right, cfg, counts), expected, places=12)
 
     def test_exact_only_does_not_run_seeded_and_preserves_full_marginal(self):
         from unittest.mock import patch

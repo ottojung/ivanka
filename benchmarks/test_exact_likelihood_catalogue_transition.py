@@ -196,12 +196,18 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
     def test_abundance_wording_revisions_are_literal(self):
         # Every abundance wording revision admitted by check_mapping_snapshot
         # (legacy through prior_text, rigor audit through _abundance_prior, and
-        # current) is pinned as literal text for all six keys. The legacy text
-        # is accepted with older key vintages, the rigor-audit text only beside
-        # the model-constant exact text, and the current text beside the
-        # current exact text; those admissions are exercised in the tests above.
+        # current) is pinned as literal text for all six keys and both stages.
+        # The admission combinations themselves are exercised in the tests
+        # below.
         for revision, literal in _ABUNDANCE_REVISIONS.items():
-            text = abundance_explanations(revision=revision)
+            if revision == "legacy":
+                # site_validation selects the legacy text through the
+                # historical alias, so pin through it and require the named
+                # revision to agree.
+                text = abundance_explanations(legacy_description=True)
+                self.assertEqual(abundance_explanations(revision="legacy"), text)
+            else:
+                text = abundance_explanations(revision=revision)
             for stage, coverage in (("covered", "100×"), ("uncovered", "1×")):
                 prefix = (_ABUNDANCE_COVERAGE.format(coverage)
                           + literal["placement"])

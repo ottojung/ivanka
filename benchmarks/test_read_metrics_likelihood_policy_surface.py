@@ -9,8 +9,6 @@ import math
 import random
 import unittest
 
-import numpy as np
-
 from benchmarks import read_metrics_abundance_mle as abundance
 from benchmarks import read_metrics_exact_factorized as exact
 from benchmarks.read_metrics_oracle import Config, fragment_count, rc
@@ -18,6 +16,12 @@ from benchmarks.assembler_bench import metric_catalog_abundance as abundance_cat
 from benchmarks.assembler_bench import metric_catalog_likelihood as exact_catalog
 
 QUAL = "I"
+
+
+def _logadd(a, b):
+    """log(exp(a)+exp(b)) without overflow or underflow of the larger term."""
+    hi, lo = max(a, b), min(a, b)
+    return hi + math.log1p(math.exp(lo - hi))
 
 
 def _pairs(genome, cfg, step=1, offset=6):
@@ -113,10 +117,10 @@ class LikelihoodPolicySurfaceTests(unittest.TestCase):
         reverse = contig.translate(complement)[::-1]
         matches = sum(x == y for x, y in zip(contig, reverse))
         matches += sum(x == y for x, y in zip(contig[10:], reverse[10:]))
-        total = np.logaddexp(30 * math.log1p(-e),
-                             matches * math.log1p(-e)
-                             + (30 - matches) * math.log(e / 3)) - math.log(2)
-        expected = max(0.0, -np.logaddexp(
+        total = _logadd(30 * math.log1p(-e),
+                        matches * math.log1p(-e)
+                        + (30 - matches) * math.log(e / 3)) - math.log(2)
+        expected = max(0.0, -_logadd(
             math.log1p(-0.01) + total, math.log(0.01) - 30 * math.log(4)))
         self.assertAlmostEqual(measured["exact_mean_pair_nll"], expected, places=12)
         # A contig shorter than the longer mate has no feasible fragment and

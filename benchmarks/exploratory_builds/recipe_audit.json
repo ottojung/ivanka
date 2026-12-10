@@ -63,13 +63,13 @@
       "blockers": ["no build-attested native tool donor image id", "no final image digest attested"]
     },
     "soapdenovo2": {
-      "adapter_commands_sha256": "bdd6a765feeaa4688c03983df5bdecc603d51b5e4814733ed41b5645407355db",
-      "adapter_dispatch_sha256": "6fd0f06c0c8313f11c38345b6fce43101db4bb427340aa5308a958b0aa5ff79d",
-      "extra_build_args": {},
+      "adapter_commands_sha256": "edf51c9a68301a347dd98ec2822a7ce9e35987e320a0e004eb867283396045ca",
+      "adapter_dispatch_sha256": "e8d1cb6208cda36d939b1067a8a10aa5e0b69e9d0cb28f8369dd716e95301596",
+      "extra_build_args": {"CONTAINERFILE_SHA256": "cbb171daea08383c43a28ae674a41a707aff4061acd2e64d0b3e13dabdd267e1", "DEPENDENCY_DONORS_SHA256": "7b475d63b91c3afa77c02fddce619b29904552af59c702e949346753967d358c"},
       "extra_placeholders": [],
       "attested_binary_sha256": null,
       "attestation_provenance": null,
-      "blockers": ["no independently attested native binary hash", "upstream generic 5 GB RAM minimum may exceed 4 GB pilot cap", "no pinned common MiCall base image built yet"]
+      "blockers": ["no build-attested native tool donor image id", "no final image digest attested"]
     },
     "fermi-lite": {
       "adapter_commands_sha256": "1f7fec9c09860bd77a93014b5b465e6805ff1c9a51ce6711b12f0287bce96843",

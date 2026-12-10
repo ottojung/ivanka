@@ -521,15 +521,14 @@
       "tool_source_repo": "https://github.com/ncbi/SKESA"
     },
     {
-      "adapter_branch": "bench/assembler-soapdenovo2",
-      "adapter_commit": "a02075c1549160e61abd435b6bf75ee88aa4988e",
+      "adapter_branch": "bench/minimal-8458f9e5-soapdenovo2-readlen-20261124",
+      "adapter_commit": "39cfa22fad92157680382d1ea124b70b2e8515b3",
       "attestation_provenance": null,
       "attested_binary_sha256": null,
       "base_image_digest": null,
       "blockers": [
-        "no independently attested native binary hash",
-        "upstream generic 5 GB RAM minimum may exceed 4 GB pilot cap",
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no final image digest attested"
       ],
       "build_ready": false,
       "command_template": [
@@ -549,45 +548,47 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-soapdenovo2:a02075c15491",
+        "localhost/ivanka-exploratory-soapdenovo2:39cfa22fad92",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=a02075c1549160e61abd435b6bf75ee88aa4988e",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=39cfa22fad92157680382d1ea124b70b2e8515b3",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/aquaskyline/SOAPdenovo2",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "TOOL_SOURCE_COMMIT=7560c0b9d59e253cb0c819eca40d60f8636b4a11",
+        "BENCHMARK_ASSEMBLER_SHA256=edf51c9a68301a347dd98ec2822a7ce9e35987e320a0e004eb867283396045ca",
         "--build-arg",
-        "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
+        "BENCHMARK_TEST_SHA256=e8d1cb6208cda36d939b1067a8a10aa5e0b69e9d0cb28f8369dd716e95301596",
         "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=bdd6a765feeaa4688c03983df5bdecc603d51b5e4814733ed41b5645407355db",
+        "CONTAINERFILE_SHA256=cbb171daea08383c43a28ae674a41a707aff4061acd2e64d0b3e13dabdd267e1",
         "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=6fd0f06c0c8313f11c38345b6fce43101db4bb427340aa5308a958b0aa5ff79d",
+        "DEPENDENCY_DONORS_SHA256=7b475d63b91c3afa77c02fddce619b29904552af59c702e949346753967d358c",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
       "extra_placeholders": [],
       "id": "soapdenovo2",
-      "image_tag": "localhost/ivanka-exploratory-soapdenovo2:a02075c15491",
+      "image_tag": "localhost/ivanka-exploratory-soapdenovo2:39cfa22fad92",
       "name": "SOAPdenovo2",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
+      "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "bdd6a765feeaa4688c03983df5bdecc603d51b5e4814733ed41b5645407355db",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "6fd0f06c0c8313f11c38345b6fce43101db4bb427340aa5308a958b0aa5ff79d"
+        "BENCHMARK_ASSEMBLER_SHA256": "edf51c9a68301a347dd98ec2822a7ce9e35987e320a0e004eb867283396045ca",
+        "BENCHMARK_TEST_SHA256": "e8d1cb6208cda36d939b1067a8a10aa5e0b69e9d0cb28f8369dd716e95301596",
+        "CONTAINERFILE_SHA256": "cbb171daea08383c43a28ae674a41a707aff4061acd2e64d0b3e13dabdd267e1",
+        "DEPENDENCY_DONORS_SHA256": "7b475d63b91c3afa77c02fddce619b29904552af59c702e949346753967d358c"
       },
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -762,5 +763,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "ec8b2ab248638bc7352be199c3c104c47799fc0ee1abaf6fa25f21b76d744a8c"
+  "source_registry_sha256": "019c5e4dd91915fb832db86cc4d7734ce8878b5e02ea770b45f73b79b2a438a5"
 }

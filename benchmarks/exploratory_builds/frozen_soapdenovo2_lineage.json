@@ -1,0 +1,29 @@
+{
+  "schema": "ivanka.exploratory.frozen-soapdenovo2-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/minimal-8458f9e5-soapdenovo2-readlen-20261124",
+  "adapter_commit": "39cfa22fad92157680382d1ea124b70b2e8515b3",
+  "adapter_parent": "02aff63992d68ba4a9c98e6917ad27bb402a58f1",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/aquaskyline/SOAPdenovo2",
+  "tool_source_commit": "7560c0b9d59e253cb0c819eca40d60f8636b4a11",
+  "native_binary_sha256": "87eed4aa2e2b0944584d57e054f0a0b139ecf5fc39b52f05266d321eda617811",
+  "source_patch_sha256": "47a94054ebddcd05012c00015f8f2d805a79357d789f7c34d867769d3288a327",
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "cbb171daea08383c43a28ae674a41a707aff4061acd2e64d0b3e13dabdd267e1",
+    "DEPENDENCY-DONORS.md": "7b475d63b91c3afa77c02fddce619b29904552af59c702e949346753967d358c",
+    "benchmark_assembler.py": "edf51c9a68301a347dd98ec2822a7ce9e35987e320a0e004eb867283396045ca",
+    "test_benchmark_assembler.py": "e8d1cb6208cda36d939b1067a8a10aa5e0b69e9d0cb28f8369dd716e95301596"
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-soapdenovo2",
+    "commit": "a02075c1549160e61abd435b6bf75ee88aa4988e",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

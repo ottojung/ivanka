@@ -1850,8 +1850,10 @@ def describe_native_stage_policy():
         ),
         "values": (
             "the same v1 and opted-in v2 value keys as the final stages, "
-            "returned with a native_ prefix; None means missing or "
-            "undefined evidence and stays distinct from a measured zero"
+            "returned with a native_ prefix; the opt-in abundance "
+            "fit-complexity diagnostic is included on the same terms; None "
+            "means missing or undefined evidence and stays distinct from a "
+            "measured zero"
         ),
         "missing": (
             "unavailable with no sampled pairs, no usable read evidence, "
@@ -1892,20 +1894,27 @@ def native_diagnostic_values(
     include_v2_paired_consistency=False,
     include_v2_likelihood=False,
     include_v2_abundance_likelihood=False,
+    include_abundance_complexity=False,
 ):
     """Report one native diagnostic record separately from final stages.
 
     ``native_record`` uses the same shape as one entry of
     ``snapshot_values`` stages: ``{"status": "measured" | "unavailable",
     "report": v1-report-or-None}`` with optional ``"v2"``,
-    ``"v2_continuity"``, ``"v2_paired_consistency"``, ``"v2_likelihood"``
-    and ``"v2_abundance_likelihood"`` evidence slots. Returns
-    ``{native_<key>: value-or-None}`` for the requested value families.
-    An unavailable record yields None for every requested key. When
-    ``reference_pairs`` (an int) is given, present evidence must share
-    that pair denominator, otherwise the comparison is refused instead
-    of silently comparing different samples. Fail-closed on shape or
-    denominator mismatch. Reference-blind and bounded.
+    ``"v2_continuity"``, ``"v2_paired_consistency"``, ``"v2_likelihood"``,
+    ``"v2_abundance_likelihood"`` and ``"abundance_complexity"`` evidence
+    slots. Returns ``{native_<key>: value-or-None}`` for the requested
+    value families. An unavailable record yields None for every requested
+    key. When ``reference_pairs`` (an int) is given, present evidence must
+    share that pair denominator, otherwise the comparison is refused
+    instead of silently comparing different samples. Fail-closed on shape
+    or denominator mismatch. Reference-blind and bounded.
+
+    ``include_abundance_complexity`` mirrors the opt-in final-stage flag:
+    the record's ``abundance_complexity`` slot is one abundance evaluator
+    report (or absent), its pair denominator is cross-checked against the
+    shared sample, and an absent report maps to None, never zero. It is
+    default-off so every existing native mapping stays byte-identical.
     """
     if not isinstance(native_record, dict):
         raise ValueError("invalid native stage record")
@@ -1925,7 +1934,9 @@ def native_diagnostic_values(
         if include_v2_abundance_likelihood
         else []
     )
-    wanted = v1_keys + v2_keys + continuity_keys + paired_keys + likelihood_keys + abundance_keys
+    complexity_keys = list(ABUNDANCE_COMPLEXITY_KEYS) if include_abundance_complexity else []
+    wanted = (v1_keys + v2_keys + continuity_keys + paired_keys + likelihood_keys
+              + abundance_keys + complexity_keys)
     if status == "unavailable":
         for key in ("v2", "v2_continuity", "v2_paired_consistency",
                     "v2_likelihood", "v2_abundance_likelihood"):
@@ -1937,6 +1948,10 @@ def native_diagnostic_values(
                 or (key == "v2_abundance_likelihood" and include_v2_abundance_likelihood)
             ):
                 raise ValueError("unavailable native stage carries v2 evidence")
+        if (include_abundance_complexity
+                and native_record.get("abundance_complexity") is not None):
+            raise ValueError(
+                "unavailable native stage carries abundance complexity evidence")
         if native_record.get("report") is not None:
             raise ValueError("unavailable native stage carries a report")
         for key in wanted:
@@ -1975,6 +1990,20 @@ def native_diagnostic_values(
         denominators.add(rep["counts"]["pairs"])
         for key in V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS:
             out[f"native_{key}"] = rep["values"][key]
+    if include_abundance_complexity:
+        # Mirror the final-stage snapshot: the complexity report is
+        # unauthenticated diagnostic evidence, so its own denominator is
+        # cross-checked against the shared sample instead of trusted.
+        from benchmarks import read_metrics_abundance_complexity as complexity
+        complexity_report = native_record.get("abundance_complexity")
+        if complexity_report is None:
+            for key in ABUNDANCE_COMPLEXITY_KEYS:
+                out[f"native_{key}"] = None
+        else:
+            measured = complexity.validate_report(complexity_report)
+            denominators.add(complexity_report["pairs"])
+            for key in ABUNDANCE_COMPLEXITY_KEYS:
+                out[f"native_{key}"] = measured[key]
     if len(denominators) > 1:
         raise ValueError("native stage denominators differ; use one shared pair sample")
     if reference_pairs is not None:

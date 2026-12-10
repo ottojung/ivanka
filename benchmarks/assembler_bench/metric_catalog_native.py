@@ -12,9 +12,10 @@ STAGES = (
     ("native", "Native diagnostic", "Caller-declared native contig FASTA"),
 )
 
-# Metric keys mirror the final-stage v1 and v2 value families. Titles and
-# units match the final-stage catalogue wording; only the provenance prefix
-# differs. Counts use unit count and an informational direction note in the
+# Metric keys mirror the final-stage v1 and v2 value families plus the
+# separate abundance fit-complexity diagnostic family. Titles and units match
+# the final-stage catalogue wording; only the provenance prefix differs.
+# Counts use unit count and an informational direction note in the
 # explanations.
 METRICS = (
     ("seeded_mean_pair_nll_upper_bound", "negative log likelihood (upper bound)",
@@ -49,6 +50,10 @@ METRICS = (
      "nats / pair", "lower"),
     ("abundance_uniform_mean_pair_nll", "abundance uniform mean pair NLL",
      "nats / pair", "lower"),
+    ("abundance_fitted_support_size", "abundance fitted support size",
+     "count", "informational"),
+    ("abundance_fitted_effective_components",
+     "abundance fitted effective components", "count", "informational"),
 )
 
 
@@ -64,14 +69,22 @@ def explanations():
             "terminal standard-adapter prefixes of at least 12 nt removed. "
             "Diagnostic-only, unauthenticated, not publication-eligible. "
             "Experimental. ")
+    no_denominator = {
+        "abundance_fitted_support_size",
+        "abundance_fitted_effective_components",
+    }
     for key, _, _, direction in METRICS:
         out["native_" + key] = (
             head + "Same definition as the final-stage value of the same bare "
             "name; reported separately so native and final reconstructions "
             "are never mixed.",
-            "Same denominator as the final-stage value of the same bare name; "
-            "unavailable when the corresponding final-stage value would be "
-            "unavailable, or when the native artifact is absent.",
+            ("None; describes the native fitted weight vector. Unavailable "
+             "with no sampled pairs or an uncertified fit (missing, never "
+             "zero), or when the native artifact is absent."
+             if key in no_denominator else
+             "Same denominator as the final-stage value of the same bare name; "
+             "unavailable when the corresponding final-stage value would be "
+             "unavailable, or when the native artifact is absent."),
             "Caller-declared native contig FASTA",
             direction,
         )

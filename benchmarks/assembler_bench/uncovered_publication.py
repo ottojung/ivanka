@@ -164,8 +164,14 @@ class Registry:
                     if tool in row.get("truth_recovery", {}):
                         row.setdefault("covered_truth_recovery", {})[tool] = row["truth_recovery"].pop(tool)
                     r = self.attached.get((source_cohort, alias, tool))
+                    extended_source = None
                     if r is None and extended is not None:
                         r = extended.lookup(source_cohort, alias, tool, row, legacy_items.get(tool))
+                        if r is not None:
+                            from .uncovered_legacy_pilots import PILOTS
+                            if (tool, alias) in PILOTS:
+                                extended_source = extended.entries[
+                                    ":".join((source_cohort, alias, tool))]["source"]
                     if r is None:
                         # PX/remap covered evidence remains available in the
                         # secondary metric, not in the uncovered ranking.
@@ -189,6 +195,19 @@ class Registry:
                         proof["output_sha256"] = correction["covered_output_sha256"]
                     else:
                         require(r["covered"]["score"] == old, "public covered score drift")
+                    if extended_source is not None:
+                        # The existing lookup has reverified the exact
+                        # indexed/pilot source; retain its canonical binding
+                        # for the raw-alignment join, not a guessed image.
+                        proof = row["measurement_evidence"][tool]
+                        for field, value in (
+                            ("image_sha256", extended_source["image_sha256"]),
+                            ("output_sha256", extended_source["covered_sha256"]),
+                            ("input_sha256", extended_source["reads"]),
+                        ):
+                            require(proof.get(field, value) == value,
+                                    "legacy canonical source differs")
+                            proof[field] = value
                     require(r["uncovered"]["score_origin"] == ORIGINS[source_cohort],
                             "uncovered score unit drift")
                     score = r["uncovered"]["score"]

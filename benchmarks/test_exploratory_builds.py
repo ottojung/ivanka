@@ -178,6 +178,21 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 self.assertEqual(lineage["tool_source_commit"],
                                  self.rows[tool]["tool_source_commit"])
 
+    def test_frozen_lineage_records_preserve_existing_image_evidence(self):
+        for tool in EXPECTED:
+            with self.subTest(tool=tool):
+                lineage = json.loads(plan.FROZEN_LINEAGE[tool].read_text())
+                evidence = lineage["existing_image_evidence"]
+                self.assertFalse(evidence["exact_committed_recipe_match"])
+                self.assertTrue(evidence["reason"].strip())
+                for field in ("image_sha256", "receipt_sha256",
+                              "registry_sha256"):
+                    with self.subTest(field=field):
+                        self.assertRegex(evidence[field],
+                                         r"\A[a-f0-9]{64}\Z")
+                self.assertIsNone(lineage["donor_image_id"])
+                self.assertIsNone(lineage["final_image_sha256"])
+
     def test_frozen_pin_baseline_and_recipe_args_drift_is_rejected(self):
         def pin(document, tool):
             next(r for r in document["builds"]

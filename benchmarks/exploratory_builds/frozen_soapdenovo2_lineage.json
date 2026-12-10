@@ -19,6 +19,16 @@
     "benchmark_assembler.py": "edf51c9a68301a347dd98ec2822a7ce9e35987e320a0e004eb867283396045ca",
     "test_benchmark_assembler.py": "e8d1cb6208cda36d939b1067a8a10aa5e0b69e9d0cb28f8369dd716e95301596"
   },
+  "existing_image_evidence": {
+    "image_sha256": "bac9c5c1b45ea8e9f0d9501357bd9bf1ebe2412fefa73598ce96e5ce0fd6d8e6",
+    "receipt_sha256": "968aee45a0a3930be17d93132abf74129aef752136f9014bf3a45098dbbfa2cf",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "87eed4aa2e2b0944584d57e054f0a0b139ecf5fc39b52f05266d321eda617811",
+    "adapter_commands_sha256": "edf51c9a68301a347dd98ec2822a7ce9e35987e320a0e004eb867283396045ca",
+    "denovo_bridge_sha256": "546a7e1d17be8c24e5a178926d308afbaac01c0d7be1ffaa00ae950d0640cbb1",
+    "exact_committed_recipe_match": false,
+    "reason": "the recorded build log run-soapdenovo2-1795488310851715827.log builds FROM localhost/micall:minimal-8458f9e5-ivanka-20261117 and copies the adapter, not the committed hash-guarded Containerfile.assembler-bench (which takes ASSEMBLER_TOOL_IMAGE and reinstalls MiCall from source); the receipt's adapter_commands_sha256 and denovo_bridge_sha256 equal the staged Git blobs, so the adapter code is exact while the packaging recipe is not, and no native-tool donor image id is attested"
+  },
   "superseded_lineage": {
     "branch": "bench/assembler-soapdenovo2",
     "commit": "a02075c1549160e61abd435b6bf75ee88aa4988e",

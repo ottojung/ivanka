@@ -18,6 +18,16 @@
     "benchmark_assembler.py": "5fffcea93b50027488a6a88b7b78ab5e83d78b67b645b910ce128d29764d03a9",
     "test_benchmark_assembler.py": "a519c5e6f1a5711b4253daf838cf1ec91ecad6261f60fdfef6102e0d73f89ddd"
   },
+  "existing_image_evidence": {
+    "image_sha256": "3cfc23c8b1bd7311d8bdc7c4c615092a7bdcc075e55541290bbee418fda6006e",
+    "receipt_sha256": "fe673542ff2b760b764f1ff42eee3e19b197f9c0c483761ba410f75949da1f28",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "3d3dfb9f3fb4471e1067a669482f113d8187acb68908f0657a88ff33343ee466",
+    "adapter_commands_sha256": "5fffcea93b50027488a6a88b7b78ab5e83d78b67b645b910ce128d29764d03a9",
+    "denovo_bridge_sha256": "b591442da2b63684387dd0614a58b31cfafaab02cd49d4f2260a2f77bd585830",
+    "exact_committed_recipe_match": false,
+    "reason": "the recorded build log run-fermi-lite-1795468841496697160.log builds FROM localhost/micall:minimal-8458f9e5-ivanka-20261117 and copies the adapter, not the committed hash-guarded Containerfile.assembler-bench (which takes ASSEMBLER_TOOL_IMAGE and reinstalls MiCall from source); the receipt's adapter_commands_sha256 and denovo_bridge_sha256 equal the staged Git blobs, so the adapter code is exact while the packaging recipe is not, and no native-tool donor image id is attested"
+  },
   "superseded_lineage": {
     "branch": "bench/assembler-fermi-lite",
     "commit": "b8e6959b4943be32ee3b7698530d84690018ac1e",

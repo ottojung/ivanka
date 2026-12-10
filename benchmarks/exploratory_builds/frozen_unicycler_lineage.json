@@ -25,6 +25,18 @@
     "benchmark_assembler.py": "3848b4442b5015057fce79c5cfc8ecc761d1713fb7c59834929e6a147883bdc0",
     "test_benchmark_assembler.py": "0fb24ae4fb6fc4ab1428faed576ea703b8b90f06a1aa599414020e48edd60f8b"
   },
+  "existing_image_evidence": {
+    "image_sha256": "7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411",
+    "receipt_sha256": "03a9167c162b3ba2ea6db819c44af9d450514105497bab08e679a57d2401546f",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "26e25faf6be54637d7029052f12d66019935872163cc291f3ed2ab76c1b6a13f",
+    "cpp_functions_sha256": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668",
+    "native_donor_image": "abb7e0ba0c590b2fc1bd7aabb255ee21cbb335a3db06325fb4969c6a6267bf6d",
+    "native_donor_sha256": "sha256:f039e684db6268f92660aaf12fd0926d775178e513982ae528e4138d91eab9fb",
+    "build_receipt_sha256": "e8bcbbf90dec9f0615048d38d716ef48bb834eb1115ad754b62b6a0bebfd714d",
+    "exact_committed_recipe_match": false,
+    "reason": "the recorded build log run-unicycler-1795895556733241548.log builds FROM localhost/ivanka-exploratory-unicycler-donor@sha256:f039e684db6268f92660aaf12fd0926d775178e513982ae528e4138d91eab9fb and installs MiCall from the copied source, not the committed Containerfile.assembler-bench (which takes ASSEMBLER_TOOL_IMAGE, passes TOOL_IMAGE_ID and guards adapter hashes); the donor digest, SPAdes core and cpp_functions hashes are receipt-attested, but no final image digest for the committed recipe exists"
+  },
   "superseded_lineage": {
     "branch": "bench/assembler-unicycler",
     "commit": "fada133c16ca2c58d60f3cb5ad06eb65565a440d",

@@ -8,7 +8,7 @@ pub(in super::super) fn choose(
     sequence: &[u8],
     masks: &[u16],
 ) -> Vec<Selected> {
-    let mut result = choice::additional(masks, eligible, primary, 15)
+    let mut result = choice::additional(contigs, masks, eligible, primary, 15)
         .into_iter()
         .map(|index| Selected {
             index,

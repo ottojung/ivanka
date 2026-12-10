@@ -3,13 +3,13 @@ use super::{Entry, Statistics, K};
 // This is an experimental abundance estimator, not a proof of abundance:
 // placement success may differ by genome, read error and contig length.
 pub(super) fn additional(
+    _contigs: &[Vec<u8>],
     masks: &[u16],
     eligible: &[bool],
     primary: usize,
     slots: usize,
 ) -> Vec<usize> {
-    let mut selected = 1u16 << primary;
-    let mut result = Vec::new();
+    let (mut selected, mut result) = (1u16 << primary, Vec::new());
     if masks.is_empty() {
         return result;
     }
@@ -33,6 +33,8 @@ pub(super) fn additional(
         let Some((_, std::cmp::Reverse(i))) = next else {
             break;
         };
+        #[cfg(feature = "nies_guard")]
+        let i = guard::prefer(_contigs, masks, eligible, selected, primary, i);
         selected |= 1 << i;
         result.push(i);
     }
@@ -46,4 +48,6 @@ pub(super) fn primary_supported(masks: &[u16], primary: usize) -> bool {
 }
 
 mod cover;
+#[cfg(feature = "nies_guard")]
+mod guard;
 pub(super) use cover::replace;

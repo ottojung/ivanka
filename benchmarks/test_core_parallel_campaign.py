@@ -66,6 +66,41 @@ class CampaignTests(unittest.TestCase):
                 self.assertEqual(campaign.run_one(args, "R003", {})["status"], "prepared")
                 issue.assert_not_called()
 
+    def test_preflight_row_names_exact_capability_mismatch(self):
+        from unittest.mock import patch
+        from benchmarks.fail_closed_guard.errors import GuardExceeded
+        from benchmarks.fail_closed_guard import parallel_spawn_permit
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            launcher = root / "runner.py"
+            receipt = root / "receipt.json"
+            launcher.write_text("pass")
+            receipt.write_text("{}")
+            row = {"sources": parallel_spawn_permit._source_identity()}
+            row["sources"]["watchdog.py"] = "0"*64
+            parallel_spawn_permit.capability_path(root).write_text(json.dumps(row))
+            args = SimpleNamespace(
+                out=root, owner="test", runner=launcher,
+                runner_sha256=campaign.sha(launcher), receipt=receipt,
+                receipt_sha256=campaign.sha(receipt), python="python3",
+                image="a"*64, commit="b"*40, priority=0, lease_root=root,
+                calibration_rival=None, calibration_plan=None,
+                calibration_plan_sha256=None, retained_image=True, armed=True)
+            with patch.object(campaign.runner, "parallel_slot_path", return_value=root/"grant"), \
+                    patch.object(campaign, "check_manifest", return_value={}), \
+                    patch.object(campaign.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                    patch.object(parallel_spawn_permit, "require_live_capability",
+                                 side_effect=GuardExceeded("parallel_spawn_authority_unavailable")), \
+                    patch.object(campaign, "issue_grant") as issue:
+                result = campaign.run_one(args, "R010", {})
+            self.assertEqual(result["status"], "global_preflight_refused")
+            reason = result["global_preflight_reason"]
+            self.assertTrue(reason.startswith("watchdog_source_mismatch: "), reason)
+            self.assertIn("watchdog.py", reason)
+            self.assertNotIn("parallel_spawn_permit.py", reason)
+            issue.assert_not_called()
+            self.assertFalse((root/"R010"/"request.json").exists())
+
     def test_retained_observer_ready_is_advisory(self):
         from unittest.mock import patch
         from benchmarks.fail_closed_guard import parallel_spawn_permit

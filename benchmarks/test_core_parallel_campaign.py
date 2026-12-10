@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -27,6 +28,66 @@ class CampaignTests(unittest.TestCase):
         self.assertIn("--out must be an absolute path", errors.getvalue())
         register.assert_not_called()
         issue.assert_not_called()
+
+    def test_relative_output_leaves_grant_ledger_and_claim_state_unchanged(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            grant_root = root / "auth"
+            grants = grant_root / "parallel-grants"
+            grants.mkdir(parents=True)
+            retained = grants / "retained-grant.json"
+            retained.write_text('{"schema":"retained"}\n')
+            before = {p.name: campaign.sha(p) for p in grants.iterdir()}
+            lease = root / "lease"
+            argv = ["--runner", "runner.py", "--runner-sha256", "a"*64,
+                    "--image", "b"*64, "--commit", "c"*40,
+                    "--receipt", "receipt.json", "--receipt-sha256", "d"*64,
+                    "--cases", "case", "--owner", "test", "--out", "relative-output",
+                    "--priority", "0", "--armed", "--register-core-version",
+                    "--lease-root", str(lease)]
+            previous = Path.cwd()
+            os.chdir(root)
+            try:
+                with (patch.object(campaign.runner, "SLOT_AUTH_ROOT", grant_root),
+                      contextlib.redirect_stderr(io.StringIO()) as errors,
+                      self.assertRaises(SystemExit) as raised):
+                    campaign.main(argv)
+            finally:
+                os.chdir(previous)
+            self.assertEqual(raised.exception.code, 2)
+            self.assertIn("--out must be an absolute path", errors.getvalue())
+            self.assertEqual({p.name: campaign.sha(p) for p in grants.iterdir()}, before)
+            self.assertFalse((root / "relative-output").exists())
+            self.assertFalse((lease / "state" / "parallel-claims").exists())
+
+    def test_absolute_output_reaches_the_existing_campaign_path(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "campaign"
+            launcher = root / "runner.py"
+            receipt = root / "receipt.json"
+            launcher.write_text("pass")
+            receipt.write_text("{}")
+            seen = []
+            def bounded(cases, slots, worker, **kwargs):
+                seen.extend(cases)
+                return iter(())
+            argv = ["--runner", str(launcher), "--runner-sha256", campaign.sha(launcher),
+                    "--image", "b"*64, "--commit", "c"*40,
+                    "--receipt", str(receipt), "--receipt-sha256", campaign.sha(receipt),
+                    "--cases", "case", "--owner", "test", "--out", str(out), "--priority", "0"]
+            with (patch.object(campaign.runner, "parallel_contract", return_value={"priority": 0}),
+                  patch.object(campaign.resource_pool, "read_budget",
+                               return_value=(SimpleNamespace(core_slots=3), "budget")),
+                  patch.object(campaign, "run_many", side_effect=bounded)):
+                self.assertEqual(campaign.main(argv), 0)
+            self.assertEqual(seen, ["case"])
+            self.assertTrue((out / "campaign.json").is_file())
+            self.assertTrue((out / "controller-summary.json").is_file())
 
     def test_missing_observer_does_not_issue_any_parallel_slot(self):
         from unittest.mock import patch

@@ -19,6 +19,7 @@ pub(super) fn write(
     path: &str,
     contigs: &[Vec<u8>],
     reads: &Reads,
+    max: usize,
     pool: Vec<Vec<u8>>,
 ) -> io::Result<usize> {
     if contigs.is_empty() {
@@ -32,7 +33,7 @@ pub(super) fn write(
     output::report(contigs.len(), chosen, &statistics);
     drop(statistics);
     drop(hits);
-    ranking::recover(&mut selected, pool, reads);
+    ranking::recover(&mut selected, pool, reads, max);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

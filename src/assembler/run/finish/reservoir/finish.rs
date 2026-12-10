@@ -13,6 +13,6 @@ pub(in super::super) fn finish(
 ) -> Result<usize, Box<dyn std::error::Error>> {
     native_fragments::retain_seeded(contigs, reads, max, seeds, protected, mas)?;
     Ok(write_results::write(
-        out, contigs, reads, standard, seeds, pool,
+        out, contigs, reads, max, standard, seeds, pool,
     )?)
 }

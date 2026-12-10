@@ -5,6 +5,7 @@ receipts. The existing qualification and score fields remain untouched.
 """
 import argparse
 from dataclasses import asdict
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -76,6 +77,12 @@ def make_proof(report):
     return result
 
 
+@lru_cache(maxsize=1)
+def implementation_keys():
+    """Schema roster only; source verification still computes current hashes."""
+    return frozenset(core.code_identity())
+
+
 def values(proof):
     """Validate the complete neutral public proof and recompute count ratios."""
     require(set(proof)=={"schema","source","archive","global_pins","implementation",
@@ -99,7 +106,7 @@ def values(proof):
             and pins["synthetic_data_manifest"]==COHORT_SHA
             and pins["synthetic_matrix"]==core.PINS["phase-synthetic464/results.jsonl"],
             "archive cohort pins differ")
-    require(set(proof["implementation"])==set(core.code_identity())
+    require(set(proof["implementation"])==implementation_keys()
             and all(is_sha(v) for v in proof["implementation"].values()),
             "invalid archive metric implementation hashes")
     policy.require_implementation(proof["implementation"], proof["config"])

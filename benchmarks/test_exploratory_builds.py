@@ -43,6 +43,17 @@ EXPECTED = {
             "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
         },
     },
+    "minia": {
+        "branch": "bench/assembler-minia-frozen-8458f9e5",
+        "commit": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
+        "parent": CLINICAL_MASTER,
+        "hash_args": {
+            "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
+            "MICALL_DENOVO_SHA256": "denovo.py",
+            "CONTAINERFILE_SHA256": "Containerfile.assembler-bench",
+            "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
+        },
+    },
     "unicycler": {
         "branch": "bench/minimal-8458f9e5-unicycler-20261123",
         "commit": "5ad7874fe193043fa378063efc123018bff546da",

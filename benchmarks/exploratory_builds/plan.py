@@ -24,7 +24,7 @@ RECIPE = "Dockerfile.assembler-bench"
 # immutable recipe is Containerfile.assembler-bench on clinical MiCall master
 # 8458f9e5, not the eeca0381 Dockerfile.assembler-bench branch.
 FROZEN_TOOLS = frozenset(("unicycler", "tadpole", "soapdenovo2", "fermi-lite",
-                         "ray", "skesa", "idba-ud"))
+                         "ray", "skesa", "idba-ud", "minia"))
 RECIPES = {tool: "Containerfile.assembler-bench" for tool in FROZEN_TOOLS}
 BASELINES = {tool: "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
              for tool in FROZEN_TOOLS}
@@ -47,6 +47,8 @@ FROZEN_HASH_ARGS = {
               ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
     "idba-ud": (("MICALL_ADAPTER_SHA256", "adapter_commands_sha256"),
                 ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
+    "minia": (("MICALL_ADAPTER_SHA256", "adapter_commands_sha256"),
+              ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
 }
 BASELINE = "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json"
 REGISTRY_ARG = "benchmarks/assembler_bench/exploratory_candidates.json"
@@ -60,7 +62,7 @@ RESERVE_BYTES = 0
 ADAPTER_BRANCHES = {
     "skesa": "bench/assembler-skesa-zero-contig-20261123",
     "idba-ud": "bench/assembler-idba-ud-frozen-8458f9e5",
-    "minia": "bench/assembler-minia",
+    "minia": "bench/assembler-minia-frozen-8458f9e5",
     "ray": "bench/assembler-ray-frozen-8458f9e5",
     "unicycler": "bench/minimal-8458f9e5-unicycler-20261123",
     "tadpole": "bench/minimal-8458f9e5-tadpole-headers-20261124",

@@ -159,14 +159,15 @@
       "tool_source_repo": "https://github.com/loneknightpy/idba"
     },
     {
-      "adapter_branch": "bench/assembler-minia",
-      "adapter_commit": "18de45342ea4723f18154a746ed2e13108f45b3a",
-      "attestation_provenance": null,
-      "attested_binary_sha256": null,
+      "adapter_branch": "bench/assembler-minia-frozen-8458f9e5",
+      "adapter_commit": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
+      "attestation_provenance": "receipts/image-minia-frozen-8458f9e5-ff75f0f2.json (sha256 32058af0) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/native/minia-image/minia; the recorded build log run-minia-1795469757899017110.log shows the pilot image was not built from the committed Containerfile",
+      "attested_binary_sha256": "7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023",
       "base_image_digest": null,
       "blockers": [
-        "no independently attested native binary hash",
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no reproducible image build of the committed frozen recipe",
+        "no final image digest attested for this exact frozen recipe"
       ],
       "build_ready": false,
       "command_template": [
@@ -186,45 +187,52 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-minia:18de45342ea4",
+        "localhost/ivanka-exploratory-minia:ff75f0f2dca4",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=18de45342ea4723f18154a746ed2e13108f45b3a",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/GATB/minia",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "TOOL_SOURCE_COMMIT=7b7239c69ecc63534a20fc0d0c2de30f0f67e31c",
+        "MICALL_ADAPTER_SHA256=bb6c492f43d6e6a1ac182efdc3c255a98505eeac6273d9a7af6ca7b54ba7fee2",
+        "--build-arg",
+        "MICALL_DENOVO_SHA256=bc89e6f1e6241df7b328e973292961104065f9349c07b5665758f58f6501ef41",
+        "--build-arg",
+        "CONTAINERFILE_SHA256=022e39303cbb45f98143fd198708daa6afda38cb690eb697f69d8a63772ba42c",
+        "--build-arg",
+        "DEPENDENCY_DONORS_SHA256=f7f5b2f7a4c4b6dad347ed15f7f5d66ea70556d9524a36c92b0906653dfb0ce1",
         "--build-arg",
         "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
-        "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=4743d378cd46bf802b2a1cccade949df1cc219268c499bc5a60ac94c8a6e0d1b",
-        "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=0db12b85da09f356717ae0c0684ca67b7005acafd03b0bf07aa66133bff7804e",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
-      "extra_placeholders": [],
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+      "extra_placeholders": [
+        "TOOL_BINARY_SHA256"
+      ],
       "id": "minia",
-      "image_tag": "localhost/ivanka-exploratory-minia:18de45342ea4",
+      "image_tag": "localhost/ivanka-exploratory-minia:ff75f0f2dca4",
       "name": "Minia",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
+      "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "4743d378cd46bf802b2a1cccade949df1cc219268c499bc5a60ac94c8a6e0d1b",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "0db12b85da09f356717ae0c0684ca67b7005acafd03b0bf07aa66133bff7804e"
+        "CONTAINERFILE_SHA256": "022e39303cbb45f98143fd198708daa6afda38cb690eb697f69d8a63772ba42c",
+        "DEPENDENCY_DONORS_SHA256": "f7f5b2f7a4c4b6dad347ed15f7f5d66ea70556d9524a36c92b0906653dfb0ce1",
+        "MICALL_ADAPTER_SHA256": "bb6c492f43d6e6a1ac182efdc3c255a98505eeac6273d9a7af6ca7b54ba7fee2",
+        "MICALL_DENOVO_SHA256": "bc89e6f1e6241df7b328e973292961104065f9349c07b5665758f58f6501ef41"
       },
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_BINARY_SHA256",
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -784,5 +792,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "b9785c8eae6d42d8b38059445da086757d3e418fad248effbda6187cffc30b6b"
+  "source_registry_sha256": "d1b51e89687835e46344f696883645fbe01bd13d3a48f15eebd0be4de8fd6b50"
 }

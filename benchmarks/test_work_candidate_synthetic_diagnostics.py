@@ -159,7 +159,8 @@ class CandidateDiagnostics(unittest.TestCase):
                 report["base"], "uncovered", expected))
 
     def test_select_explicit_singletons_across_campaigns(self):
-        with TemporaryDirectory() as temp:
+        with TemporaryDirectory() as temp, \
+             patch.object(c.vp, "canonical", return_value={"adapter_tails-s000": ("H001",)}):
             root = Path(temp)
             version = {"source_commit": "a"*40, "identity": "b"*64}
             names = ["physical-canary-R001", "adapter_tails-s000"]

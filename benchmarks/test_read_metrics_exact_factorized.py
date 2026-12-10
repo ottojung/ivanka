@@ -169,6 +169,9 @@ class ExactFactorizedTests(unittest.TestCase):
                 self.assertAlmostEqual(
                     f.exact_pair_nll([contig], left, right, cfg, counts),
                     expected, places=12)
+        # Explicit reads for the remaining cases: do not inherit the loop
+        # variables from the last case above.
+        left, right = ("AA", "II"), ("CG", "II")
         # Two viable components: the normalizer divides each by 2*n*viable.
         contigs = ["AACG", "TTTT"]
         counts = [o.fragment_count(seq, 2, 2, cfg) for seq in contigs]

@@ -8,9 +8,9 @@ def catalog():
                              ("abundance_cross_fitted_mean_pair_nll","Abundance cross-fitted negative log likelihood"),
                              ("abundance_uniform_mean_pair_nll","Abundance uniform-weight negative log likelihood"))}
 
-# Placement sentence per published revision. The rigor audit added model
-# constants; the later revision added the longer-mate and contig bounds and
-# the handling of ambiguous consensus bases. Both were already enforced.
+# Placement sentence per retained published revision. Every revision
+# describes the same evaluator model; older revisions omit details the
+# evaluator enforces and are kept verbatim for signed snapshots.
 _PLACEMENTS = {
     "legacy": "",
     "rigor_audit": (
@@ -29,11 +29,11 @@ _PLACEMENTS = {
 
 
 def explanations(*, revision=None, legacy_description=False):
-    """Current catalogue text, or an exact published prior revision.
+    """Current catalogue text, or one exact retained published revision.
 
-    ``legacy_description`` selects the pre-rigor-audit wording. The
-    rigor-audit revision that followed is ``revision="rigor_audit"``; it is
-    retained because signed snapshots may carry it. Revisions are never
+    ``revision`` selects ``"legacy"``, ``"rigor_audit"`` or ``"current"``
+    (the default); ``legacy_description`` is the boolean alias for
+    ``"legacy"``. Retained revisions serve signed snapshots and are never
     combined.
     """
     if revision is not None:

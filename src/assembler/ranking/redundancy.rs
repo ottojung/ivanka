@@ -1,6 +1,6 @@
 use super::{canonical_kmer, rolling_canonical_kmers, supported_snv_alternative, HashSet};
 
-pub(super) fn overlap(seq: &[u8], retained: &[Vec<u8>]) -> (usize, usize, bool) {
+pub(super) fn overlap(seq: &[u8], retained: &[Vec<u8>]) -> (usize, usize, bool, bool) {
     let sets = retained
         .iter()
         .map(|c| rolling_canonical_kmers(c).collect::<HashSet<_>>())
@@ -32,7 +32,8 @@ pub(super) fn overlap(seq: &[u8], retained: &[Vec<u8>]) -> (usize, usize, bool) 
     // equal-length alternatives retain the normal haplotype-diversity rule.
     let longest = retained.iter().map(Vec::len).max().unwrap_or(0);
     let short_shadow = seq.len() * 4 <= longest * 3 && shared * 20 >= valid * 17;
-    (valid, shared, short_shadow)
+    let union_shadow = valid > 0 && union * 20 >= valid * 19;
+    (valid, shared, short_shadow, union_shadow)
 }
 
 // A one-base difference is retained separately only with enough read evidence.

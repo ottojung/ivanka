@@ -335,7 +335,17 @@ def compatible_archive_implementation(old, current):
     # merely authenticates the previously adopted R001 historical location.
     final_only = {**current,
                   "core_archive":"c2de2e7eec0c59d29e5d5417955ae814d24a641d38d09325bc0a8051d4a4c84a"}
-    return old in (current, prior, final_only)
+    variants = (current, prior, final_only)
+    # e30db45 extracted and strengthened only the non-remap prior-failure
+    # seal branch. CoreArchive uses seal_digest only for micall-remap,
+    # which rejects that branch in both revisions. No metric or remap
+    # source binding changed. Recognize the exact preceding module bytes,
+    # but only while the current module is the reviewed replacement.
+    key = "benchmarks.assembler_bench.uncovered_extended"
+    if current.get(key) == "029289dd6c3032e125c2130bdbed0f6d9c6090d1d0e5aca4146b7be283138f18":
+        variants += tuple({**v, key: "0302becd9489c6c80aaef494ff2d00e7b9c1fa2fe41d7f54174e2181a97ea3b3"}
+                          for v in variants)
+    return old in variants
 
 
 def verify_sources(proof,archive):

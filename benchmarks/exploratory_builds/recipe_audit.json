@@ -54,13 +54,13 @@
       "blockers": ["no build-attested native tool donor image id", "no build-attested SPAdes core binary hash", "no build-attested Unicycler cpp_functions.so binary hash", "no final image digest attested"]
     },
     "tadpole": {
-      "adapter_commands_sha256": "28e61e3095a91107897134b92c564629eaaf056c5946665c5effd16182e445b0",
-      "adapter_dispatch_sha256": "f69f9a76682089ec6690cb8116cc472a805905c40a7bc85ee8583fcc974688b1",
-      "extra_build_args": {},
+      "adapter_commands_sha256": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+      "adapter_dispatch_sha256": "8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644",
+      "extra_build_args": {"CONTAINERFILE_SHA256": "2b2bacd918f482b204cdb563e7f1c6120974f71fc37e9da5008072558bdbbe8e", "DEPENDENCY_DONORS_SHA256": "3103d0a5c7af4101076e9de731ae296adae39deb330015677db81fc5f33dc371"},
       "extra_placeholders": [],
       "attested_binary_sha256": null,
       "attestation_provenance": null,
-      "blockers": ["no independently attested native binary hash (launcher only; Java classes need content integrity)", "no pinned common MiCall base image built yet"]
+      "blockers": ["no build-attested native tool donor image id", "no final image digest attested"]
     },
     "soapdenovo2": {
       "adapter_commands_sha256": "bdd6a765feeaa4688c03983df5bdecc603d51b5e4814733ed41b5645407355db",

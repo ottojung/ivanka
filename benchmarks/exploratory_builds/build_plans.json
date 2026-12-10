@@ -596,14 +596,14 @@
       "tool_source_repo": "https://github.com/aquaskyline/SOAPdenovo2"
     },
     {
-      "adapter_branch": "bench/assembler-tadpole",
-      "adapter_commit": "1f03b67750685c9410149b5c6759f1cd4e47b652",
+      "adapter_branch": "bench/minimal-8458f9e5-tadpole-headers-20261124",
+      "adapter_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
       "attestation_provenance": null,
       "attested_binary_sha256": null,
       "base_image_digest": null,
       "blockers": [
-        "no independently attested native binary hash (launcher only; Java classes need content integrity)",
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no final image digest attested"
       ],
       "build_ready": false,
       "command_template": [
@@ -623,45 +623,47 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-tadpole:1f03b6775068",
+        "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=1f03b67750685c9410149b5c6759f1cd4e47b652",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=3fd7f695c378875fd7b3b80ca263601a66476c2f",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/bbushnell/BBTools",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "TOOL_SOURCE_COMMIT=fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
+        "BENCHMARK_ASSEMBLER_SHA256=906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
         "--build-arg",
-        "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
+        "BENCHMARK_TEST_SHA256=8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644",
         "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=28e61e3095a91107897134b92c564629eaaf056c5946665c5effd16182e445b0",
+        "CONTAINERFILE_SHA256=2b2bacd918f482b204cdb563e7f1c6120974f71fc37e9da5008072558bdbbe8e",
         "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=f69f9a76682089ec6690cb8116cc472a805905c40a7bc85ee8583fcc974688b1",
+        "DEPENDENCY_DONORS_SHA256=3103d0a5c7af4101076e9de731ae296adae39deb330015677db81fc5f33dc371",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
       "extra_placeholders": [],
       "id": "tadpole",
-      "image_tag": "localhost/ivanka-exploratory-tadpole:1f03b6775068",
+      "image_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
       "name": "Tadpole",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
+      "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "28e61e3095a91107897134b92c564629eaaf056c5946665c5effd16182e445b0",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "f69f9a76682089ec6690cb8116cc472a805905c40a7bc85ee8583fcc974688b1"
+        "BENCHMARK_ASSEMBLER_SHA256": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+        "BENCHMARK_TEST_SHA256": "8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644",
+        "CONTAINERFILE_SHA256": "2b2bacd918f482b204cdb563e7f1c6120974f71fc37e9da5008072558bdbbe8e",
+        "DEPENDENCY_DONORS_SHA256": "3103d0a5c7af4101076e9de731ae296adae39deb330015677db81fc5f33dc371"
       },
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -760,5 +762,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "a2427d5a9a361330903ea6050819ca27c6bcbc20598627dfc1f306d4251d7cb2"
+  "source_registry_sha256": "ec8b2ab248638bc7352be199c3c104c47799fc0ee1abaf6fa25f21b76d744a8c"
 }

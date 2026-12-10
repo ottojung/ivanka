@@ -79,15 +79,17 @@ class RawAuditTests(unittest.TestCase):
 
     def test_version_exact_binding_and_original_input(self):
         base = audit.arm(self.row, "ivanka", self.registry, self.view)
-        version = {"identity": "f"*64}
+        version = {"identity": "f"*64, "source_commit": "a"*40}
         case = {"canonical_alias": "H001", "cohort": "synthetic",
                 "family": "equal_strains", "outcome": "success",
-                "input_sha256": "a"*64, "evidence_sha256": "1"*64}
+                "input_sha256": "a"*64, "evidence_sha256": "1"*64,
+                "source_commit": "b"*40}
         p = {**proof(), "identity": version["identity"]}
         registry = {"versions": {"1"*64: p}}
         view = {"values": {"ivanka--"+"f"*64: [10000, 10000]}}
         a = audit.version_arm(self.row, case, version, registry, view, base)
         self.assertEqual((a["score"], a["unmatched"]), (10000, 0))
+        self.assertEqual(a["source_commit"], "b"*40)
         p["input_sha256"] = case["input_sha256"] = "2"*64
         a = audit.version_arm(self.row, case, version, registry, view, base)
         self.assertEqual(a, {"state": "raw_unavailable", "original_input_unverified": True})

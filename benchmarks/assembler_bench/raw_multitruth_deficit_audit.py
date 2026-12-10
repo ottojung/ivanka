@@ -25,6 +25,8 @@ def public_arm(arm):
     if arm.get("original_input_unverified"):
         result["original_input_unverified"] = True
     if audit.measured(arm):
+        if arm.get("source_commit"):
+            result["source_commit"] = arm["source_commit"]
         result.update({k: arm[k] for k in ("score", "weak_truth", "strong_truth",
                                           "unmatched", "image")})
     return result
@@ -67,9 +69,11 @@ def compare_case(candidate, base):
     return result
 
 
-def version_metadata(v):
+def version_metadata(v, arms):
     return {"identity": v["identity"], "source_commit": v.get("source_commit"),
-            "kind": v["kind"], "preferred": v.get("preferred") is True}
+            "kind": v["kind"], "preferred": v.get("preferred") is True,
+            "measured_source_commits": sorted({a["source_commit"] for a in arms.values()
+                                               if audit.measured(a) and a.get("source_commit")})}
 
 
 def panel(source_rows, bases, observed, version_identity):
@@ -97,13 +101,13 @@ def panel(source_rows, bases, observed, version_identity):
             elif status != "matched":
                 missing += 1
             else:
-                item = {**version_metadata(v), **public_arm(b),
+                item = {**version_metadata(v, arms), **public_arm(b),
                         "difference_from_selected": b["score"]-a["score"],
                         "meets_same_observed_floor": b["score"] >= row["observed_floor"]}
                 alternative_rows[alias].append(item)
                 comparisons.append(item)
         differences = [r["difference_from_selected"] for r in comparisons]
-        per_version.append({**version_metadata(v), "eligible_deficits": len(deficits),
+        per_version.append({**version_metadata(v, arms), "eligible_deficits": len(deficits),
                             "matched": len(comparisons), "missing": missing,
                             "incompatible": incompatible, "excluded_variant_or_nonoriginal_cases": v_excluded,
                             "original_input_unverified": v_unverified,
@@ -119,7 +123,7 @@ def panel(source_rows, bases, observed, version_identity):
     return {"schema": SCHEMA, "qualification_claim": False, "cohort_adopted": False,
             "scope": "original synthetic two-scoring-truth inputs; one exact Ivanka version and original six rival base receipts",
             "limitations": "partial historical observations; not current champion or adopted P1 cohort; no mixed-version maximum, no admission witness or individual-truth floor",
-            "selected_version": version_metadata(version),
+            "selected_version": version_metadata(version, candidate),
             "selected_excluded_variant_or_nonoriginal_cases": excluded,
             "selected_original_input_unverified": unverified,
             "observed_rival_floor_fraction": FLOOR, "cases": len(rows),

@@ -338,8 +338,8 @@ const BenchVersionHistory = (() => {
         const alternate=v.overlay?[...new Set([...(p.cases||[]),...(p.other_attempts||[])]
           .map(c=>c.source_commit).filter(c=>c&&c!==commit))].sort():[];
         const alternateLinks=alternate.length?'<br><small>Other measured sources: '+
-          alternate.map(c=>'<a target="_blank" rel="noopener noreferrer" href="https://github.com/ottojung/ivanka/tree/'+
-            esc(c)+'">'+esc(c)+'</a>').join('<br>')+'</small>':"";
+          alternate.map(c=>v.tool==="ivanka"?'<a target="_blank" rel="noopener noreferrer" href="https://github.com/ottojung/ivanka/tree/'+
+            esc(c)+'">'+esc(c)+'</a>':esc(c)).join('<br>')+'</small>':"";
         const branch=p.source_branch||(v.base&&inventory[v.tool]?
           "Common source commit (not dedicated)":"—");
         const build=v.base?builds[v.tool]:null;

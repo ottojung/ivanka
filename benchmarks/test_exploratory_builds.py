@@ -14,26 +14,46 @@ CLINICAL_MASTER = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
 # Every frozen comparison lineage is the exact adapter pinned by the live
 # pilot registry, not the eeca0381 fork lineage still recorded for the other
 # explorers. ``parent`` is the adapter commit's immediate parent.
+_BENCH_ARGS = {
+    "BENCHMARK_ASSEMBLER_SHA256": "benchmark_assembler.py",
+    "BENCHMARK_TEST_SHA256": "test_benchmark_assembler.py",
+    "CONTAINERFILE_SHA256": "Containerfile.assembler-bench",
+    "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
+}
 EXPECTED = {
     "unicycler": {
         "branch": "bench/minimal-8458f9e5-unicycler-20261123",
         "commit": "5ad7874fe193043fa378063efc123018bff546da",
         "parent": CLINICAL_MASTER,
+        "hash_args": _BENCH_ARGS,
     },
     "tadpole": {
         "branch": "bench/minimal-8458f9e5-tadpole-headers-20261124",
         "commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
         "parent": "3bada6131be34aa4305940ebced6e7f97e68868f",
+        "hash_args": _BENCH_ARGS,
     },
     "soapdenovo2": {
         "branch": "bench/minimal-8458f9e5-soapdenovo2-readlen-20261124",
         "commit": "39cfa22fad92157680382d1ea124b70b2e8515b3",
         "parent": "02aff63992d68ba4a9c98e6917ad27bb402a58f1",
+        "hash_args": _BENCH_ARGS,
     },
     "fermi-lite": {
         "branch": "bench/frozen-8458f9e5-fermi-lite-20261123",
         "commit": "7947c2a201cf942ca11e76faf0f3a23a900c0d5c",
         "parent": CLINICAL_MASTER,
+        "hash_args": _BENCH_ARGS,
+    },
+    "ray": {
+        "branch": "bench/assembler-ray-frozen-8458f9e5",
+        "commit": "9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
+        "parent": CLINICAL_MASTER,
+        "hash_args": {
+            "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
+            "MICALL_DENOVO_SHA256": "denovo.py",
+            "CONTAINERFILE_SHA256": "Containerfile.assembler-bench",
+        },
     },
 }
 
@@ -108,14 +128,9 @@ class TestFrozenBuildLineages(unittest.TestCase):
                                          digest)
                 staged = lineage["staged_file_sha256"]
                 args = self.rows[tool]["recipe_args"]
-                self.assertEqual(args["BENCHMARK_ASSEMBLER_SHA256"],
-                                 staged["benchmark_assembler.py"])
-                self.assertEqual(args["BENCHMARK_TEST_SHA256"],
-                                 staged["test_benchmark_assembler.py"])
-                self.assertEqual(args["CONTAINERFILE_SHA256"],
-                                 staged["Containerfile.assembler-bench"])
-                self.assertEqual(args["DEPENDENCY_DONORS_SHA256"],
-                                 staged["DEPENDENCY-DONORS.md"])
+                for arg, staged_name in expected["hash_args"].items():
+                    with self.subTest(arg=arg):
+                        self.assertEqual(args[arg], staged[staged_name])
                 self.assertIsNone(lineage["donor_image_id"])
                 self.assertIsNone(lineage["final_image_sha256"])
                 self.assertEqual(lineage["tool_source_repo"],
@@ -133,14 +148,70 @@ class TestFrozenBuildLineages(unittest.TestCase):
                  if r["id"] == tool)["common_baseline_commit"] = "2" * 40
 
         def recipe_arg(document, tool):
-            next(r for r in document["builds"]
-                 if r["id"] == tool)["recipe_args"][
-                     "DEPENDENCY_DONORS_SHA256"] = "f" * 64
+            row = next(r for r in document["builds"] if r["id"] == tool)
+            row["recipe_args"][sorted(row["recipe_args"])[0]] = "f" * 64
 
         for tool in EXPECTED:
             for change in (pin, baseline, recipe_arg):
                 with self.subTest(tool=tool, change=change.__name__):
                     self.check_mutant(lambda d, t=tool, c=change: c(d, t))
+
+    def test_ray_lineage_bytes_match_staged_fixtures(self):
+        lineage = json.loads(plan.FROZEN_LINEAGE["ray"].read_text())
+        self.assertEqual(lineage["adapter_parent"],
+                         "8458f9e5d34c39a6694b1fb6a40e055d7ce89553")
+        self.assertEqual(lineage["clinical_master"],
+                         "8458f9e5d34c39a6694b1fb6a40e055d7ce89553")
+        fixtures = (plan.FROZEN_LINEAGE["ray"].parent
+                    / "fixtures" / "frozen-ray")
+        for name, expected in lineage["staged_file_sha256"].items():
+            with self.subTest(file=name):
+                blob = (fixtures / name).read_bytes()
+                self.assertEqual(hashlib.sha256(blob).hexdigest(), expected)
+        args = self.rows["ray"]["recipe_args"]
+        staged = lineage["staged_file_sha256"]
+        self.assertEqual(args["MICALL_ADAPTER_SHA256"],
+                         staged["benchmark_assembler.py"])
+        self.assertEqual(args["MICALL_DENOVO_SHA256"], staged["denovo.py"])
+        self.assertEqual(args["CONTAINERFILE_SHA256"],
+                         staged["Containerfile.assembler-bench"])
+        self.assertIn("TOOL_BINARY_SHA256",
+                      self.rows["ray"]["required_placeholders"])
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        self.assertFalse(
+            lineage["existing_image_evidence"]["exact_committed_recipe_match"])
+
+    def test_ray_rendered_build_requires_the_attested_binary_digest(self):
+        binary = "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86"
+        with self.assertRaises(ValueError):
+            plan.render(self.document, "ray", None, None, "/adapter",
+                        str(plan.REGISTRY),
+                        {"ASSEMBLER_TOOL_IMAGE": "sha256:" + "1" * 64,
+                         "TOOL_IMAGE_ID": "2" * 64})
+        command = plan.render(
+            self.document, "ray", None, binary, "/adapter", str(plan.REGISTRY),
+            {"ASSEMBLER_TOOL_IMAGE": "sha256:" + "1" * 64,
+             "TOOL_IMAGE_ID": "2" * 64})
+        self.assertIn("TOOL_BINARY_SHA256=" + binary, command)
+
+    def test_ray_pin_baseline_and_recipe_args_drift_is_rejected(self):
+        def pin(document):
+            next(r for r in document["builds"]
+                 if r["id"] == "ray")["adapter_commit"] = "0" * 40
+
+        def baseline(document):
+            next(r for r in document["builds"]
+                 if r["id"] == "ray")["common_baseline_commit"] = "2" * 40
+
+        def recipe_arg(document):
+            next(r for r in document["builds"]
+                 if r["id"] == "ray")["recipe_args"][
+                     "MICALL_DENOVO_SHA256"] = "f" * 64
+
+        for change in (pin, baseline, recipe_arg):
+            with self.subTest(change=change.__name__):
+                self.check_mutant(change)
 
     def test_nonfrozen_tools_keep_the_fork_recipe(self):
         row = self.rows["skesa"]

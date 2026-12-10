@@ -1,0 +1,42 @@
+{
+  "schema": "ivanka.exploratory.frozen-ray-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/assembler-ray-frozen-8458f9e5",
+  "adapter_commit": "9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
+  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/sebhtml/ray",
+  "tool_source_commit": "621dfe8454dc96d49f405e413cb759d3f48790b2",
+  "sibling_source_repo": "https://github.com/sebhtml/RayPlatform",
+  "sibling_source_commit": "c8d9fe2e1347be299f2e74dd8a0fc278b5a02e16",
+  "license_text_sha256": {
+    "LICENSE.txt": "fc24be5a854af6d2669d9db7f02fdbaf1bab72d16089362fa39f3169666e4956",
+    "gpl-3.0.txt": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+  },
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
+    "README.md": "0611ecf93aac375266b5da5f22ddd4356c7d26480cbef28d96564b01afeaf059",
+    "benchmark_assembler.py": "482428df56171ce545dd18c1c03147bc8b67fe26f84d4c9689cdb07b70f62e7e",
+    "denovo.py": "21fb9779eaf0b87b5d630339a6e9f655cc502238ad3722eec28d667b2833c6f5",
+    "test_benchmark_assembler.py": "100dc6c737cc89d846a1c822d05c14b2b6b4e45e496ec61be134779d08628ae7"
+  },
+  "existing_image_evidence": {
+    "image_sha256": "ef26acf7212682124adde73329a4395aedf7e7a4d4a06e94a48307a59a353aad",
+    "receipt_sha256": "a4c139b5d462edd822e0346104b5cc53e6453882d41b819371f9514a19213574",
+    "registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "native_binary_sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
+    "exact_committed_recipe_match": false,
+    "reason": "podman image history and the recorded build log run-ray-1795546123734249374.log show a different recipe (FROM localhost/micall:minimal-8458f9e5-ivanka-20261117, apt-get OpenMPI, COPY Ray) than the committed Containerfile.assembler-bench; the image is preserved evidence but is not a reproducible build of this lineage, and no native-tool donor image id is attested"
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-ray",
+    "commit": "01e9b305eb67118c80b6ce72953c14ed4b7e821e",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

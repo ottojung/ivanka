@@ -299,14 +299,15 @@
       "tool_source_repo": "https://github.com/soedinglab/plass"
     },
     {
-      "adapter_branch": "bench/assembler-ray",
-      "adapter_commit": "01e9b305eb67118c80b6ce72953c14ed4b7e821e",
-      "attestation_provenance": null,
-      "attested_binary_sha256": null,
+      "adapter_branch": "bench/assembler-ray-frozen-8458f9e5",
+      "adapter_commit": "9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
+      "attestation_provenance": "px_frozen_ten_attestation.json native ray-image/Ray sha256 and receipts/image-ray-frozen-8458f9e5-9e02a920.json (sha256 a4c139b5) native_binary_sha256 agree; live registry 57091afd pins image ef26acf7; the recorded build log shows the image was not built from the committed Containerfile",
+      "attested_binary_sha256": "3e93abc529fc9120cfbf97459049b8d0ac6794bc60918862cf61a85d1b5fbd86",
       "base_image_digest": null,
       "blockers": [
-        "no independently attested native binary hash",
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no reproducible image build of the committed frozen recipe",
+        "no final image digest attested for this exact frozen recipe"
       ],
       "build_ready": false,
       "command_template": [
@@ -326,45 +327,49 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-ray:01e9b305eb67",
+        "localhost/ivanka-exploratory-ray:9e02a9205fc3",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=01e9b305eb67118c80b6ce72953c14ed4b7e821e",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=9e02a9205fc338e1be4f0cd4a8dd4a13b406ae88",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/sebhtml/ray",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "TOOL_SOURCE_COMMIT=621dfe8454dc96d49f405e413cb759d3f48790b2",
+        "MICALL_ADAPTER_SHA256=482428df56171ce545dd18c1c03147bc8b67fe26f84d4c9689cdb07b70f62e7e",
+        "--build-arg",
+        "MICALL_DENOVO_SHA256=21fb9779eaf0b87b5d630339a6e9f655cc502238ad3722eec28d667b2833c6f5",
+        "--build-arg",
+        "CONTAINERFILE_SHA256=0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
         "--build-arg",
         "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
-        "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=d2ea52c667f948f424d730f8bcab7eb1e7ce2862d41cc1c03be8ec60aeb21703",
-        "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=fd524e8a64e2835700b51309dcb06422e13a899d2ef8fc6f5503ca8d6c175296",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
-      "extra_placeholders": [],
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+      "extra_placeholders": [
+        "TOOL_BINARY_SHA256"
+      ],
       "id": "ray",
-      "image_tag": "localhost/ivanka-exploratory-ray:01e9b305eb67",
+      "image_tag": "localhost/ivanka-exploratory-ray:9e02a9205fc3",
       "name": "Ray",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
+      "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "d2ea52c667f948f424d730f8bcab7eb1e7ce2862d41cc1c03be8ec60aeb21703",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "fd524e8a64e2835700b51309dcb06422e13a899d2ef8fc6f5503ca8d6c175296"
+        "CONTAINERFILE_SHA256": "0b659e0d725dbd022cdfc49539d2a0a4355c9aec9db2eaa34d7be4c9e76a0934",
+        "MICALL_ADAPTER_SHA256": "482428df56171ce545dd18c1c03147bc8b67fe26f84d4c9689cdb07b70f62e7e",
+        "MICALL_DENOVO_SHA256": "21fb9779eaf0b87b5d630339a6e9f655cc502238ad3722eec28d667b2833c6f5"
       },
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_BINARY_SHA256",
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -762,5 +767,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "ed8eef28502d7e6e7668a4128d92f322f27ad822bb7062e3059262166d538747"
+  "source_registry_sha256": "d4e2aa5d44a263a2223a488e879d575ab4abbdbde0cfdab31afd018228b1a582"
 }

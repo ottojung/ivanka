@@ -13,7 +13,7 @@ from fractions import Fraction
 
 from benchmarks import (
     read_metrics_continuity, read_metrics_kmer_support,
-    read_metrics_exact_factorized, uncovered_consensus,
+    read_metrics_exact_budget, uncovered_consensus,
 )
 from benchmarks.assembler_bench import (
     branch_data, continuity_support, exact_likelihood, kmer_support,
@@ -147,8 +147,8 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
               "base": base, "mode": "likelihood" if likelihood_only else "fast"}
     if likelihood_only:
         exact_likelihood.verify_implementation()
-        result = read_metrics_exact_factorized.evaluate(
-            seqs, pairs, cfg, cell_budget=exact_likelihood.CELL_BUDGET, compare_seeded=False)
+        result, = read_metrics_exact_budget.evaluate_many(
+            [seqs], pairs, cfg, budgets=[exact_likelihood.CELL_BUDGET])
         report["likelihood"] = exact_likelihood.make_proof(base, "uncovered", result)
     else:
         continuity_support.verify_implementation()

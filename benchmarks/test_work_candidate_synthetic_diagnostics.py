@@ -134,6 +134,30 @@ class CandidateDiagnostics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "source differs"):
                 c.records(version, {**report, "schema": c.SCHEMA}, "source", **kw)
 
+    def test_likelihood_budget_refusal_does_not_evaluate_discarded_prefix(self):
+        from benchmarks import read_metrics_exact_factorized as scalar
+        binding, _ = self.fixture()
+        seq = "ACGT" * 100
+        pairs = [(("ACGT" * 10, "I" * 40), ("ACGT" * 10, "I" * 40))] * 3
+        cfg = c.Config()
+        # One pair fits, but the complete sample does not.
+        cap = scalar.evaluate([seq], pairs[:1], cfg,
+                              cell_budget=10**9, compare_seeded=False)["charged_cells"]
+        self.assertGreater(cap, 0)
+        expected = scalar.evaluate([seq], pairs, cfg, cell_budget=cap, compare_seeded=False)
+        self.assertEqual(expected["exact_status"], "budget_exceeded")
+        with patch.object(c, "bind", return_value=(binding, (), b"", {})), \
+             patch.object(c, "original_pair_sample", return_value=(pairs, len(pairs))), \
+             patch.object(c.uncovered_consensus, "whole_seed_rows",
+                          return_value={"x": ("x", seq)}), \
+             patch.object(c.exact_likelihood, "CELL_BUDGET", cap), \
+             patch.object(c.exact_likelihood, "verify_implementation"), \
+             patch.object(scalar, "oriented_log_sum", side_effect=AssertionError("placement evaluated")):
+            report = c.calculate("/arm", {}, aligner=None, aligner_sha="",
+                                 aligner_version="", scratch=None, likelihood_only=True)
+            self.assertEqual(report["likelihood"], c.exact_likelihood.make_proof(
+                report["base"], "uncovered", expected))
+
     def test_publication_requires_unique_successful_original_case(self):
         row = {"cohort": "synthetic", "canonical_alias": "H001", "outcome": "success"}
         self.assertEqual(c.published_case({"cases": [row]}, "H001"), row)

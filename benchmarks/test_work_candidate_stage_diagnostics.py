@@ -67,6 +67,22 @@ class CandidateStageDiagnostics(unittest.TestCase):
                 compute.assert_called_once()
 
 
+    def test_stage_likelihood_refusal_skips_discarded_prefix(self):
+        from benchmarks import read_metrics_exact_factorized as scalar
+        from benchmarks.read_metrics_oracle import Config
+        seq = "ACGT" * 100
+        pairs = [(("ACGT" * 10, "I" * 40), ("ACGT" * 10, "I" * 40))] * 3
+        cfg = Config()
+        cap = scalar.evaluate([seq], pairs[:1], cfg,
+                              cell_budget=10**9, compare_seeded=False)["charged_cells"]
+        self.assertGreater(cap, 0)
+        expected = scalar.evaluate([seq], pairs, cfg, cell_budget=cap, compare_seeded=False)
+        self.assertEqual(expected["exact_status"], "budget_exceeded")
+        with patch.object(c.exact_likelihood, "CELL_BUDGET", cap), \
+             patch.object(scalar, "oriented_log_sum", side_effect=AssertionError("placement evaluated")):
+            report = c.stage_metrics([seq], pairs, cfg)
+        self.assertEqual(report["likelihood"], expected)
+
     def test_different_stages_remain_separate(self):
         with TemporaryDirectory() as temp:
             folder = Path(temp) / "case"

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from benchmarks import (
     raw_multitruth_alignment, read_metrics_continuity,
-    read_metrics_exact_factorized, read_metrics_kmer_support, uncovered_consensus,
+    read_metrics_exact_budget, read_metrics_kmer_support, uncovered_consensus,
 )
 from benchmarks.assembler_bench import (
     branch_data, continuity_support, exact_likelihood, kmer_support,
@@ -45,9 +45,8 @@ def stage_metrics(sequences, pairs, cfg):
     continuity = read_metrics_continuity.evaluate(sequences, pairs, cfg)
     read_metrics_kmer_support.validate(kmer)
     read_metrics_continuity.validate(continuity)
-    likelihood = read_metrics_exact_factorized.evaluate(
-        sequences, pairs, cfg, cell_budget=exact_likelihood.CELL_BUDGET,
-        compare_seeded=False)
+    likelihood, = read_metrics_exact_budget.evaluate_many(
+        [sequences], pairs, cfg, budgets=[exact_likelihood.CELL_BUDGET])
     require(kmer["counts"]["pairs"] == continuity["counts"]["pairs"]
             == likelihood["pairs"] == len(pairs), "stage sample differs")
     return {"contig_lengths": sorted(map(len, sequences)),

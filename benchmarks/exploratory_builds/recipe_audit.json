@@ -83,13 +83,13 @@
       "blockers": ["no build-attested native tool donor image id", "no final image digest attested"]
     },
     "penguin": {
-      "adapter_commands_sha256": "09dc0b9b282c03067e399d691bdcdec5292095f6dd8939f42c71ee0284f3f978",
-      "adapter_dispatch_sha256": "61bd4fb4d1e6b274063eb54c9616e89a6f7f59b8e395a9fa804edd47d1466caf",
+      "adapter_commands_sha256": "85102451b3e10f312c31fb2a6c64b7020bac28fa5e255c9007b4e0a61f6395e1",
+      "adapter_denovo_sha256": "4dd00768d2954345d1e52aeda04ab09b6d3b9a8ad30903c396833ed81ad86def",
       "extra_build_args": {},
       "extra_placeholders": [],
-      "attested_binary_sha256": null,
-      "attestation_provenance": null,
-      "blockers": ["no independently attested native binary hash", "no pinned common MiCall base image built yet"]
+      "attested_binary_sha256": "a175c7af8bed75b9add8229b30ee57380eaa4ffb67e351a8f5e91e43584bec0a",
+      "attestation_provenance": "receipts/image-penguin-frozen-8458f9e5-8e7c55a3.json (sha256 5ab7651c) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/native/penguin-image/penguin; the recorded build log run-penguin-1795549381277570088.log shows the pilot image was not built from the committed Containerfile",
+      "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     },
     "savage-denovo": {
       "adapter_commands_sha256": "0b31fde4b2bdc7922bf8bee33e0d88b7cea7e2953019208fa2598e267cd652c4",

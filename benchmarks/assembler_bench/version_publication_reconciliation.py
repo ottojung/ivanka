@@ -58,7 +58,7 @@ def rows_by_identity(versions):
         for row in version["cases"]+version.get("other_attempts",[]):
             key=(version["tool"],version["identity"],row["evidence_sha256"])
             v.require(key not in rows,"duplicate version receipt identity")
-            rows[key]=row
+            rows[key]={**row,"source_commit":v.measurement_source(version,row)}
     return rows
 
 

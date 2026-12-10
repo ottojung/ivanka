@@ -8,6 +8,15 @@ carries an additive `image_versions` inventory. Actual images use their
 immutable local ID; a bind-mounted development binary has a distinct
 base-image/artifact identity and is explicitly marked as an overlay.
 
+Different source commits may produce exactly the same mounted binary on
+the same base image. Such overlays share one executable identity; the
+first published source remains the version's default, and each receipt
+from a different commit retains its actual `source_commit` on that case
+or additional attempt. This preserves the original measurements, source
+bindings and selection identity. Integrated images still require one
+consistent source commit. The builds table exposes the other measured
+overlay sources rather than treating them as distinct executables.
+
 On Marceline-dev use the installed registry
 `/workspace/ivanka-version-publication-registry`. Register an immutable
 source with its exact SHA256 before launch:

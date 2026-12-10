@@ -10,6 +10,7 @@ from unittest.mock import patch
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.work_retained_rival_refresh import (
     historical_counter_records,
+    historical_candidate_counter_records,
     historical_ram_records,
     partition_missing_candidate_sources,
     revalidate_records,
@@ -54,6 +55,53 @@ class RetainedRivalRefresh(unittest.TestCase):
             run["samples"][0]["failures"] = ["iva"]
             with self.assertRaises(ValueError):
                 historical_counter_records({}, report, "counter")
+
+    def test_candidate_counter_absence_is_not_a_measurement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binding = {"sample": "H009", "batch": str(root / "gone"),
+                       "case_id": "adapter_tails-s008"}
+            version = {"source_commit": "a"*40, "identity": "b"*64}
+            census = root / "census.json"
+            doc = {"schema": "ivanka.historical-counter-receipt-census.v1",
+                   "qualification_claim": False, "stats": {"dirs": 100},
+                   "cases": {"adapter_tails-s008": binding}, "matches": {"H009": []}}
+            census.write_text(json.dumps(doc))
+            old = root / "old.json"
+            old.write_text(json.dumps({"mode": "fast", "instructions": 123}))
+            report = {"schema": "ivanka.historical-candidate-counter-absence.v1",
+                      "qualification_claim": False, "source": version["source_commit"],
+                      "identity": version["identity"], "census": str(census),
+                      "historical_reports": {"H009": str(old)}}
+            case = {"diagnostics": {"kernel_instructions_user": 123}}
+            prior = [{"metric": "retired_instructions", "value": "123"}]
+            expected = {"kind": "resolution_batch", "metric": "retired_instructions",
+                        "reason": "historical_unrecoverable", "evidence": "counter",
+                        "members": [{"sample": "H009", "tool": "ivanka"}]}
+            with patch("benchmarks.work_retained_rival_refresh.bind_historical",
+                       return_value=(binding, b"", case, prior)):
+                self.assertEqual(historical_candidate_counter_records(version, report, "counter"),
+                                 [expected])
+                self.assertEqual(revalidate_records({}, [expected], aligner_sha="a"*64,
+                                 aligner_version="test", version=version,
+                                 reader=lambda _: report), {"retired_instructions": 1})
+                with self.assertRaisesRegex(ValueError, "exact version"):
+                    revalidate_records({}, [expected], aligner_sha="a"*64,
+                                       aligner_version="test", reader=lambda _: report)
+                case["diagnostics"]["kernel_instructions_user"] = 124
+                with self.assertRaisesRegex(ValueError, "signed projection"):
+                    historical_candidate_counter_records(version, report, "counter")
+                case["diagnostics"]["kernel_instructions_user"] = 123
+                doc["matches"]["H009"] = [{"file": "found"}]
+                census.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(ValueError, "search found"):
+                    historical_candidate_counter_records(version, report, "counter")
+                doc["matches"]["H009"] = []
+                census.write_text(json.dumps(doc))
+                Path(binding["batch"]).mkdir()
+                (Path(binding["batch"]) / "results.jsonl").write_text("{}")
+                with self.assertRaisesRegex(ValueError, "reappeared"):
+                    historical_candidate_counter_records(version, report, "counter")
 
     def test_ram_absence_revalidated_without_imputing_value(self):
         source = {"receipt_file_sha256": "a"*64, "image_sha256": "b"*64}

@@ -378,6 +378,16 @@ agrees with the signed numerical projection. Do not use this path for
 a never-adopted report. The ordinary and retained-seal validation paths
 remain unchanged.
 
+If an independently reviewed search establishes that the original candidate
+accounting receipt has been lost, record an exact candidate-specific
+`resolution_batch` with reason `historical_unrecoverable`, citing the
+receipt census and previously adopted historical fast reports. The refresh
+reader rebinds the signed image, cases and prior numeric projections,
+checks that the original receipt has not reappeared and emits no numeric
+counter. Candidate inspection carries this resolution only for the exact
+same image; a later recovered receipt requires explicit reconciliation.
+This resolves P5 missingness, not QT0, QT+ or a complete numerical row.
+
 ### Inspect one measured candidate using retained diagnostics
 
 For an exact integrated image, build a private inspection bundle without

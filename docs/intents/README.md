@@ -27,7 +27,7 @@
 
 | [018 — no free-space admission](018-no-free-space-admission.md) | No available-space checks or thresholds may gate benchmark execution or builds; independent cleanup and actual I/O error handling remain | **Binding immediately; remove all runtime and admission checks** |
 
-| [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; two-job structure implemented, reliably-under-60s not yet demonstrated on hosted CI (recent main sample: Python 3/10 runs ≥60s, max 66s)** |
+| [019 — exactly two fast CI jobs](019-two-fast-ci-jobs.md) | Rust and Python only; each strictly under 60 seconds on hosted CI, including setup, lint and tests | **Binding; two-job structure implemented; latest hosted main runs are under 60s (Python 42–45s, Rust 14–16s) after the uv-based dependency install, and the unchanged canonical Python tests now run across worker processes inside the single Python job; a hard reliability bound remains a founder acceptance decision** |
 | [020 — minimal canonical test suites](020-minimal-canonical-test-suites.md) | All necessary tests in their canonical repository suites, no out-of-suite tests or redundant slow work | **Binding; canonical suites implemented, redundant slow work being removed, out-of-suite tests being placed** |
 
 | [021 — alignment and RAM qualification](021-alignment-ram-qualification.md) | Historical alignment and RAM definitions; current predicates in qualification algebra | **Historical numerical definitions; superseded where inconsistent with current algebra** |

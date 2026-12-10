@@ -23,6 +23,22 @@ BINDING = dict(snapshot=SNAPSHOT, source=SOURCE, identity=IMAGE)
 
 
 class WorkEvidence(unittest.TestCase):
+    def test_matched_candidate_comparison_large_exact_mean(self):
+        from fractions import Fraction
+        from benchmarks.qualification_dsl import Panel, Row, Synthetic, exact_fraction_from_text
+        from benchmarks.work_evidence import matched_candidate_comparison
+        values = [Fraction(1, (1 << (1 << n)) + 1) for n in range(15)]
+        def make_panel(scores):
+            return Panel(tuple(Row(str(i), Synthetic, {"ivanka": {
+                "status": "success", "metrics": {"hybrid_alignment": score}}})
+                for i, score in enumerate(scores)))
+        result = matched_candidate_comparison(make_panel(values),
+                                              make_panel([Fraction(0)] * len(values)))
+        axis = result["synthetic_alignment"]
+        self.assertEqual(axis["pairs"], len(values))
+        self.assertEqual(exact_fraction_from_text(axis["mean_advantage_exact"]),
+                         sum(values, Fraction()) / len(values))
+
     def make_bundle(self, root, artifacts):
         doc = {"schema": SCHEMA, **BINDING, "records": [
             {"evidence": "fixture receipt", **a} for a in artifacts]}

@@ -16,7 +16,7 @@ from benchmarks.assembler_bench import branch_data
 from benchmarks.evidence_resolution import RESOLUTION_REASONS, obligations
 from benchmarks.performance_tag import TaggedVersion
 from benchmarks.qualification_dsl import (All, EvidenceSummary, METRIC_KEYS, Panel, Physical, Q,
-                                           ROSTER, Synthetic, rational)
+                                           ROSTER, Synthetic, exact_fraction_text, rational)
 
 SCHEMA = "ivanka.work-evidence.v2"
 DEFAULT_ROOT = Path("/workspace/ivanka-work-evidence")
@@ -181,7 +181,7 @@ def matched_candidate_comparison(left, right):
                 delta = r.weight * delta / max(100, a, b, *(v for v in rivals if v is not None))
             differences.append(delta)
         axes[label] = {"pairs": len(differences),
-                       "mean_advantage_exact": (str(sum(differences, Fraction()) / len(differences))
+                       "mean_advantage_exact": (exact_fraction_text(sum(differences, Fraction()) / len(differences))
                                                 if differences else None),
                        "wins": sum(x > 0 for x in differences),
                        "losses": sum(x < 0 for x in differences)}

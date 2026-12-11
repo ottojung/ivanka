@@ -84,6 +84,7 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertEqual(run_storage.read(site), second)
             self.assertFalse((site / "data/runs.json").exists())
 
+    def test_aggregate_catchup_serves_laggard_first(self):
         plan = {"tools": ["minia", "skesa"],
                 "expected_counts": {"physical": 2, "synthetic": 2}}
         pending = ([arm("skesa", c, str(i)) for c in sched.COHORTS for i in range(2)]

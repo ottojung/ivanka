@@ -196,3 +196,31 @@ def retire_unbound_stop(root, claim):
     resource_pool._sync(root)
     resource_pool._sync(base)
     return archive
+
+
+def retire_unbound_stop_or_keep(root, claim):
+    """Retire the owned pre-spawn sentinel; False keeps the claim for retry.
+
+    A failed archive after the claim was unlinked would leave a sentinel with
+    no lease identity and no claim for any later exact sweep, which is the
+    unrecoverable orphan this path exists to prevent. Foreign or unreadable
+    sentinels are not ours: they stay untouched and the claim may retire.
+    """
+    names = paths(root, claim)
+    if names is None:
+        return True
+    try:
+        observed = read_exact(names["stop"])
+    except GuardExceeded:
+        return True
+    if observed is None or observed[0] != (claim["lease_owner"] + "\n").encode():
+        return True
+    try:
+        retire_unbound_stop(root, claim)
+    except (GuardExceeded, OSError, ValueError, KeyError, TypeError):
+        try:
+            after = read_exact(names["stop"])
+        except GuardExceeded:
+            after = observed
+        return after is None or after[0] != observed[0]
+    return True

@@ -34,6 +34,12 @@ pub(in super::super) fn collect(
     for (key, count) in &mut counts {
         let distinct = by_molecule.get(key).map_or(0, HashSet::len) as u32;
         *count = (*count).max(SOLID * distinct);
+        // The seed experiment refuses k-mers only one molecule emitted, so an
+        // amplified molecule cannot seed a contig on its own.
+        #[cfg(feature = "umi-multimolecule-seed-experiment")]
+        if distinct < 2 {
+            *count = 0;
+        }
     }
     if !audit {
         counts.retain(|_, n| *n >= SOLID);
@@ -41,5 +47,11 @@ pub(in super::super) fn collect(
     counts
 }
 
-#[cfg(all(test, feature = "umi-molecule-experiment"))]
+#[cfg(all(test, feature = "umi-multimolecule-seed-experiment"))]
+mod test_seed_multi;
+#[cfg(all(
+    test,
+    feature = "umi-molecule-experiment",
+    not(feature = "umi-multimolecule-seed-experiment")
+))]
 mod tests;

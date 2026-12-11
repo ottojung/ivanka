@@ -2,6 +2,9 @@ mod consensus;
 mod fork;
 #[cfg(feature = "umi-molecule-experiment")]
 pub(super) mod molecule;
+#[cfg(feature = "umi-multimolecule-experiment")]
+#[cfg(test)]
+mod test_molecule_multi;
 pub(crate) use consensus::choose_extension_forked;
 
 /// Use molecule-aware admissibility only when paired molecule ids are

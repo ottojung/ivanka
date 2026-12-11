@@ -5,8 +5,10 @@ use std::collections::HashSet;
 /// Molecule-aware consensus. The read majority still chooses every base and
 /// fork exactly as the ordinary path; only admissibility changes: a base is
 /// accepted when its read count or its distinct-molecule count, in solid
-/// units, reaches the coverage floor. One molecule can therefore vouch for
-/// its own fragment, while amplified copies of it cannot multiply support.
+/// units, reaches the coverage floor, and enough distinct molecules support
+/// it. The multi-molecule experiment requires two (the singleton experiment
+/// one), so one amplified molecule cannot pose as independent fragment
+/// support; amplified copies of it cannot multiply support either way.
 pub(crate) fn choose_extension_molecules(
     overhangs: &[impl AsRef<[u8]>],
     molecules: &[u32],
@@ -40,6 +42,7 @@ pub(crate) fn choose_extension_molecules(
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
         if sorted[0].max(SOLID * mols[rank].len()) < min_cov
             || sorted[0] < min_ratio.saturating_mul(sorted[1])
+            || mols[rank].len() < 1 + usize::from(cfg!(feature = "umi-multimolecule-experiment"))
         {
             break;
         }

@@ -520,9 +520,15 @@ def run_prospective(*, owner, lease_root, stop_path, disk_path, spawn,
                                 "owner": str(owner), "cidfile": cidfile,
                                 "detail": str(exc)[:200]})
             # A launcher that wrote its pinned cidfile before raising may
-            # already own a live container; it must not be abandoned.
-            _startup_abort(lease_root, ident, owner, cidfile, failure,
-                           stopper=stopper, snapshot=snapshot, handle=None)
+            # already own a live container; it must not be abandoned. The
+            # abort evidence is the only record of whether anything was
+            # spawned, so carry it with the exception instead of leaving it
+            # only in the lease journal: without it a proven pre-spawn
+            # refusal is indistinguishable from an unproven teardown.
+            abort = _startup_abort(lease_root, ident, owner, cidfile, failure,
+                                   stopper=stopper, snapshot=snapshot,
+                                   handle=None)
+            failure.guard_result = {"startup_abort": abort}
             raise failure from exc
 
         # Exact CID comes only from the cidfile pinned to THIS lease. Podman

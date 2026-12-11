@@ -434,6 +434,33 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(len(again["px"]["progress_gaps"]), observer.GAP_HISTORY)
             self.assertEqual(again["px"]["last_gap_seconds"], 3601)
 
+    def test_completed_publication_gap_is_recorded_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            def publish(sha):
+                publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + sha * 40
+                                     + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            publish("a")
+            first = observer.collect(index, publisher, worker, {}, 0)
+            self.assertEqual(first["publication"]["progress_gaps"], [])
+            publish("b")
+            second = observer.collect(index, publisher, worker, first,
+                                      observer.PUBLICATION_STALE)
+            self.assertEqual(second["publication"]["progress_gaps"], [{
+                "started_epoch": 0, "ended_epoch": observer.PUBLICATION_STALE,
+                "seconds": observer.PUBLICATION_STALE,
+                "snapshot_before": "a" * 40, "snapshot_after": "b" * 40}])
+            self.assertEqual(second["publication"]["last_change_epoch"],
+                             observer.PUBLICATION_STALE)
+            publish("c")
+            third = observer.collect(index, publisher, worker, second,
+                                     observer.PUBLICATION_STALE + 1)
+            self.assertEqual(len(third["publication"]["progress_gaps"]), 1)
+
     def test_short_progress_pause_is_not_a_gap(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

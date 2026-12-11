@@ -267,21 +267,20 @@ def publication_observation(lines):
     return complete
 
 
-def progress_gaps(prior, now, changed, entries):
-    """Completed PX progress gaps, bounded and recorded exactly once.
+def progress_gaps(prior, now, changed, threshold, before_key, before, after_key, after):
+    """Completed progress gaps, bounded and recorded exactly once.
 
     The live stall warning disappears when progress resumes; this history
     keeps the outage reconstructible from the durable status document.
+    Identities before/after name the observed progress, not an inferred cause.
     """
     old = prior.get("progress_gaps")
     gaps = [dict(row) for row in old if isinstance(row, dict)] if isinstance(old, list) else []
     gaps = gaps[-GAP_HISTORY:]
     since = prior.get("last_change_epoch")
-    if changed and type(since) is int and now - since >= PX_STALE:
+    if changed and type(since) is int and now - since >= threshold:
         gaps.append({"started_epoch": since, "ended_epoch": now,
-                     "seconds": now - since,
-                     "entries_before": prior.get("observed_index_entries"),
-                     "entries_after": entries})
+                     "seconds": now - since, before_key: before, after_key: after})
         gaps = gaps[-GAP_HISTORY:]
     return gaps
 
@@ -343,7 +342,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         digest = hashlib.sha256(raw).hexdigest()
         prior = prior_section(previous, "px")
         changed = prior.get("index_sha256") != digest
-        gaps = progress_gaps(prior, now, changed, len(entries))
+        gaps = progress_gaps(prior, now, changed, PX_STALE, "entries_before",
+                             prior.get("observed_index_entries"),
+                             "entries_after", len(entries))
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
             "last_change_epoch": now if changed or "last_change_epoch" not in prior
@@ -356,10 +357,13 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
     try:
         current = publication_observation(tail(publisher))
         prior = prior_section(previous, "publication")
+        sha = current["reported_verified_sha"]
+        changed = prior.get("reported_verified_sha") != sha
         current["last_change_epoch"] = (
-            prior.get("last_change_epoch", now)
-            if prior.get("reported_verified_sha") == current["reported_verified_sha"] else now
-        )
+            now if changed or "last_change_epoch" not in prior else prior["last_change_epoch"])
+        current["progress_gaps"] = progress_gaps(
+            prior, now, changed, PUBLICATION_STALE, "snapshot_before",
+            prior.get("reported_verified_sha"), "snapshot_after", sha)
         coverage = current.get("reported_metric_coverage")
         if coverage is not None:
             measured = tuple(coverage[k][stage] for k in ("archive", "px")

@@ -354,6 +354,49 @@ def storage_observation(path, prior, now):
     return out
 
 
+MEMORY_EVENTS = ("low", "high", "max", "oom", "oom_kill")
+
+
+def memory_observation(path, prior, now):
+    """Read cgroup v2 memory counters; never control a workload."""
+    before = path.stat()
+
+    def counter(value):
+        if not re.fullmatch(r"[0-9]+", value):
+            raise ValueError("invalid memory counter")
+        return int(value)
+
+    current = counter((path / "memory.current").read_text().strip())
+    limit = (path / "memory.max").read_text().strip()
+    limit = None if limit == "max" else counter(limit)
+    events = {}
+    for line in (path / "memory.events").read_text().splitlines():
+        key, value = line.split()
+        if key in events:
+            raise ValueError("duplicate memory event")
+        events[key] = counter(value)
+    if not set(MEMORY_EVENTS) <= events.keys():
+        raise ValueError("incomplete memory event counters")
+    after = path.stat()
+    identity = (before.st_dev, before.st_ino)
+    if identity != (after.st_dev, after.st_ino):
+        raise ValueError("memory cgroup changed during observation")
+    out = {"status": "observed", "observed_epoch": now,
+           "device": identity[0], "inode": identity[1],
+           "current_bytes": current, "limit_bytes": limit,
+           "events": events, "event_deltas": None, "elapsed_seconds": None}
+    old = prior_mapping(prior.get("events")) if isinstance(prior, dict) else {}
+    if (isinstance(prior, dict) and prior.get("status") == "observed"
+            and all(prior.get(k) == out[k] for k in ("device", "inode"))
+            and type(prior.get("observed_epoch")) is int
+            and prior["observed_epoch"] < now
+            and all(type(old.get(k)) is int and 0 <= old[k] <= events[k]
+                    for k in MEMORY_EVENTS)):
+        out["event_deltas"] = {k: events[k] - old[k] for k in MEMORY_EVENTS}
+        out["elapsed_seconds"] = now - prior["observed_epoch"]
+    return out
+
+
 def version_collection_observation(path, now):
     """Observe the last completed collection cycle, not individual proof validity."""
     with path.open("rb") as stream:
@@ -373,7 +416,8 @@ def version_collection_observation(path, now):
 
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
-            storage_path=None, storage_probe=None, version_collection_path=None):
+            storage_path=None, storage_probe=None, version_collection_path=None,
+            memory_cgroup=None):
     observations = {}
     errors = []
     previous = prior_mapping(previous)
@@ -541,6 +585,17 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             observations["storage"] = {"status": "unavailable", "observed_epoch": now,
                                        "error_type": type(exc).__name__}
             warnings.append("storage_observation_unavailable")
+    if memory_cgroup is not None:
+        try:
+            memory = memory_observation(memory_cgroup, previous.get("memory", {}), now)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            memory = {"status": "unavailable", "observed_epoch": now,
+                      "error_type": type(exc).__name__}
+            warnings.append("memory_observation_unavailable")
+        else:
+            if (memory["event_deltas"] or {}).get("oom_kill", 0):
+                warnings.append("cgroup_oom_kills_observed")
+        observations["memory"] = memory
     if version_collection_path is not None:
         try:
             collection = version_collection_observation(version_collection_path, now)
@@ -611,6 +666,8 @@ def main():
     parser.add_argument("--boundary-root", type=Path, default=None)
     parser.add_argument("--storage-path", type=Path, default=None,
                         help="optional read-only capacity telemetry; never controls workers")
+    parser.add_argument("--memory-cgroup", type=Path, default=None,
+                        help="optional cgroup v2 memory observation; never controls workers")
     parser.add_argument("--version-collection-path", type=Path, default=None,
                         help="optional completed version-collection status document")
     parser.add_argument("--require-likelihood-coverage", action="store_true",
@@ -626,7 +683,8 @@ def main():
                          require_likelihood_coverage=args.require_likelihood_coverage,
                          require_support_coverage=args.require_support_coverage,
                          storage_path=args.storage_path,
-                         version_collection_path=args.version_collection_path)
+                         version_collection_path=args.version_collection_path,
+                         memory_cgroup=args.memory_cgroup)
         try:
             write_status(args.status, report)
         except (OSError, ValueError) as exc:

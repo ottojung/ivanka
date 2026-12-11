@@ -566,6 +566,61 @@ class ObserverTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"filesystem changed"):
                 observer.storage_observation(Path("/workspace"),{},0)
 
+    def test_memory_cgroup_deltas_and_resets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "memory.current").write_text("100\n")
+            (root / "memory.max").write_text("max\n")
+
+            def events(kills):
+                (root / "memory.events").write_text(
+                    f"low 0\nhigh 0\nmax 10\noom 8\noom_kill {kills}\n")
+
+            events(2)
+            first = observer.memory_observation(root, {}, 10)
+            self.assertIsNone(first["limit_bytes"])
+            self.assertIsNone(first["event_deltas"])
+            (root / "memory.max").write_text("90")
+            events(5)
+            second = observer.memory_observation(root, first, 20)
+            self.assertEqual(second["current_bytes"], 100)
+            self.assertEqual(second["limit_bytes"], 90)
+            self.assertEqual(second["event_deltas"]["oom_kill"], 3)
+            self.assertEqual(second["elapsed_seconds"], 10)
+            self.assertIsNone(observer.memory_observation(root, second, 20)["event_deltas"])
+            self.assertIsNone(observer.memory_observation(
+                root, dict(second, inode=-1), 30)["event_deltas"])
+            events(1)
+            self.assertIsNone(observer.memory_observation(root, second, 30)["event_deltas"])
+            (root / "memory.events").write_text("oom_kill 1\noom_kill 2\n")
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                observer.memory_observation(root, {}, 40)
+
+    def test_memory_observation_is_optional_and_noncontrolling(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,'
+                              '"cached_awaiting_publication":0}\n')
+            with patch.object(observer, "memory_observation",
+                              side_effect=AssertionError("unexpected read")):
+                plain = observer.collect(index, publisher, worker, {}, 0)
+            with patch.object(observer, "memory_observation", return_value={
+                    "status": "observed", "event_deltas": {"oom_kill": 2}}):
+                result = observer.collect(index, publisher, worker, plain, 0,
+                                          memory_cgroup=root)
+            self.assertEqual(result["memory"]["event_deltas"]["oom_kill"], 2)
+            self.assertEqual(result["warnings"], ["cgroup_oom_kills_observed"])
+            self.assertEqual(result["backlog_attention_needed"], plain["backlog_attention_needed"])
+            missing = observer.collect(index, publisher, worker, plain, 0, memory_cgroup=root)
+            self.assertEqual(missing["memory"]["status"], "unavailable")
+            self.assertEqual(missing["warnings"], ["memory_observation_unavailable"])
+            self.assertEqual(missing["errors"], [])
+
     def test_version_collection_is_optional_and_distinguishes_blocked_from_retained(self):
         import os
         with tempfile.TemporaryDirectory() as directory:

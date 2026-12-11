@@ -56,6 +56,24 @@ class RunStorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_storage.read(self.site)
 
+    def test_large_ascii_vocabulary_prefilter_preserves_regex_results(self):
+        from unittest.mock import patch
+        # Force literal starts across every window boundary, including the
+        # unbounded whitespace of the two-word token. Non-ASCII uses the
+        # original Unicode regex semantics.
+        examples = ("QUALIFICATION", "INELIGIBLE", "gAtEs", "aggregate",
+                    "gateside", "xgate", "PX" + " \t" * 30 + "CANDIDATE",
+                    "px_candidate", "qualİf", "px\u2003candidate", "αgateβ",
+                    "qualif ineligib gates PX CANDIDATE", "clean")
+        with patch.object(public_vocabulary, "SCAN_CHUNK", 16):
+            for padding in range(16):
+                for example in examples:
+                    text = "x" * padding + " " + example + " " + "x" * 40
+                    expected = [token.pattern for token in public_vocabulary.TOKENS
+                                if token.search(text)]
+                    with self.subTest(padding=padding, example=example):
+                        self.assertEqual(public_vocabulary.find_tokens(text), expected)
+
     def test_public_vocabulary_reads_compressed_text(self):
         from unittest.mock import patch
         with patch.object(public_vocabulary, "find_tokens", return_value=["marker"]) as scan:

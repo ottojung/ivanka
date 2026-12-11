@@ -27,9 +27,33 @@ TOKENS = (
 TEXT_SUFFIXES = frozenset((".html", ".js", ".css", ".json", ".md"))
 
 
+# Each ASCII token match necessarily contains these case-insensitive literals.
+# The regular expressions remain authoritative for word boundaries, whitespace,
+# and Unicode case folding.
+ASCII_NEEDLES = (("qualif",), ("ineligib",), ("gate",), ("px", "candidate"))
+SCAN_CHUNK = 1024 * 1024
+
+
+def _possible_ascii_tokens(text):
+    needles = {needle for group in ASCII_NEEDLES for needle in group}
+    overlap = max(map(len, needles)) - 1
+    # Lowercase a bounded overlapping window, not a second full snapshot.
+    # Every required literal straddling a window boundary remains visible.
+    missing = set(needles)
+    for start in range(0, len(text), SCAN_CHUNK):
+        chunk = text[start:start + SCAN_CHUNK + overlap].lower()
+        missing = {needle for needle in missing if needle not in chunk}
+        if not missing:
+            break
+    return [token for token, group in zip(TOKENS, ASCII_NEEDLES, strict=True)
+            if not missing.intersection(group)]
+
+
 def find_tokens(text):
     """Return every forbidden token found in a text blob, in stable order."""
-    return [token.pattern for token in TOKENS if token.search(text)]
+    tokens = (_possible_ascii_tokens(text)
+              if len(text) > SCAN_CHUNK and text.isascii() else TOKENS)
+    return [token.pattern for token in tokens if token.search(text)]
 
 
 def scan_tree(site=SITE, *, include_browser=True):

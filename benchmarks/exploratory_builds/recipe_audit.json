@@ -92,13 +92,13 @@
       "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     },
     "savage-denovo": {
-      "adapter_commands_sha256": "0b31fde4b2bdc7922bf8bee33e0d88b7cea7e2953019208fa2598e267cd652c4",
-      "adapter_dispatch_sha256": "422e35adb7bc4c669e2590d3fc932f660f7516820752cefa9a46cca3ceb02caf",
+      "adapter_commands_sha256": "687bdbbe155ffe1243957394fdb889a51223fde80595b682747ffa99a399b919",
+      "adapter_denovo_sha256": "7a5be8d7d26f5232b0cebf4a054e5d769afd29a2e7375e9eeb0f5786568ceedb",
       "extra_build_args": {},
       "extra_placeholders": [],
-      "attested_binary_sha256": null,
-      "attestation_provenance": null,
-      "blockers": ["no independently attested native executable hash (compiler may emit a different path)", "no pinned common MiCall base image built yet"]
+      "attested_binary_sha256": "199d97b7330df213f0adf99aaebb8f74d59806dfe90379f15dea28f0aa0c6590",
+      "attestation_provenance": "px_frozen_ten_attestation.json native savage-pinned/ViralQuasispecies sha256 and ivanka-px-runtime-sWZPYlIs-20261124/donor-artifacts-sWZPYlIs-20261124.json (sha256 17bfe14d) agree on adapter pin 0919ffa9 and native_binary_sha256; that receipt explicitly claims no OCI image, no pilot and no benchmark arm, so no image digest exists to reconcile",
+      "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     }
   }
 }

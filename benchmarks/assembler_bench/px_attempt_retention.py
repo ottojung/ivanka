@@ -299,7 +299,8 @@ def _watchdog_terminal(prior, report, cid):
 
 def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
                   allow_success=False, allow_watchdog_failed=False,
-                  allow_watchdog_terminal=False, retry_absence=None):
+                  allow_watchdog_terminal=False, retry_absence=None,
+                  success_absence=None):
     """Bind one launcher report to its exact CID and closed worker lease.
 
     ``retry_absence`` is a retry-only callable that freshly proves exact-CID
@@ -309,6 +310,12 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
     failure prevented launcher cleanup, and may accept a reconciled close,
     because the retry caller holds the arm lock and rechecks absence after
     writing its preservation marker.
+
+    ``success_absence`` is the explicit storage opt-in for a successful arm
+    whose launcher teardown predates the recorded fresh-absence field. The
+    historical proof is preferred; the callable is consulted only for an
+    otherwise exact teardown that claims the CID was removed. It never
+    substitutes for the launcher's pilot cleanup or the released lease.
     """
     digest = prior.get("runner_receipt_sha256")
     if not isinstance(digest, str) or not sched.SHA256.fullmatch(digest):
@@ -329,12 +336,21 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
         reason = "disk_stop"
     from fail_closed_guard.teardown import valid_proof
     guard = report.get("guard_result")
-    success = (allow_success and prior.get("outcome") == "success"
-               and expected_reason is None and reason is None
-               and report.get("status") == "finished"
-               and type(report.get("exit_code")) is int and report["exit_code"] == 0
-               and isinstance(guard, dict) and guard.get("cid") == cid
-               and valid_proof(guard.get("teardown"), cid))
+    proof = guard.get("teardown") if isinstance(guard, dict) else None
+    success_shape = (allow_success and prior.get("outcome") == "success"
+                     and expected_reason is None and reason is None
+                     and report.get("status") == "finished"
+                     and type(report.get("exit_code")) is int
+                     and report["exit_code"] == 0
+                     and isinstance(guard, dict) and guard.get("cid") == cid)
+    historical_success = success_shape and valid_proof(proof, cid)
+    # A recorded negative is evidence, not a missing field to paper over.
+    reproof_success = (success_shape and success_absence is not None
+                       and isinstance(proof, dict)
+                       and proof.get("cid") == cid
+                       and proof.get("container_removed") is True
+                       and "fresh_absence_check" not in proof)
+    success = historical_success or reproof_success
     if prior.get("outcome") == "success" and not success:
         raise ValueError("launcher lacks exact successful teardown proof")
     # The launcher deliberately records watchdog-evidence failures as
@@ -356,11 +372,13 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
             or not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)):
         raise ValueError("launcher lacks matching terminal CID proof")
     fresh = None
+    probe = (retry_absence if retry_absence is not None
+             else success_absence if prior.get("outcome") == "success" else None)
 
     def absent_now():
         nonlocal fresh
         if fresh is None:
-            fresh = bool(retry_absence is not None and retry_absence(cid))
+            fresh = bool(probe is not None and probe(cid))
         return fresh
 
     cleanup_error = report.get("pilot_cleanup_error")
@@ -384,7 +402,7 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
         if last.get("cid") != cid or not _absence(last.get("proof"), cid):
             raise ValueError("worker lease not released for exact CID")
         source["released_lease"] = hashlib.sha256(line.encode()).hexdigest()
-    elif retry_absence is not None and last.get("state") == "reconciled":
+    elif probe is not None and last.get("state") == "reconciled":
         close_absence = _close_absence(last.get("proof"), cid)
         if last.get("cid") != cid or not (close_absence or absent_now()):
             raise ValueError("worker lease not released for exact CID: "
@@ -406,6 +424,16 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
         source["retry_absence_check"] = True
         source["launcher_cleanup_error"] = (
             cleanup_error[:160] if isinstance(cleanup_error, str) else None)
+    if reproof_success and not historical_success:
+        if not absent_now():
+            raise ValueError(
+                "successful arm lacks fresh exact-CID absence proof")
+        source["success_absence_check"] = True
+    # The report and its log are root-level evidence outside the arm lock.
+    # Re-read them so a concurrent rewrite cannot slip between binding and
+    # the caller's retirement decision.
+    if _sha(path) != source["launcher_report"] or _sha(log) != digest:
+        raise ValueError("launcher evidence changed during binding")
     return cid, source
 
 

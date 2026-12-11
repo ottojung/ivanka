@@ -72,9 +72,11 @@ class FreshAbsenceAdmissionTests(unittest.TestCase):
     def test_ordinary_failed_terminal_attempt_is_admitted(self):
         fresh_absence_admission(self.receipt(), False)
 
-    def test_success_is_never_admitted(self):
-        with self.assertRaisesRegex(ValueError, "limited to failed"):
+    def test_success_requires_a_superseded_seal(self):
+        with self.assertRaisesRegex(ValueError, "superseded"):
             fresh_absence_admission(self.receipt(outcome="success"), False)
+        fresh_absence_admission(
+            self.receipt(outcome="success", attempt=2), False, superseded=True)
 
     def test_unterminal_receipt_is_refused(self):
         with self.assertRaisesRegex(ValueError, "terminal"):
@@ -200,8 +202,8 @@ class UnsealedIdentityFreshTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not applicable"):
             self.identity(self.failure(), proof={})
 
-    def test_success_is_refused_with_the_flag(self):
-        with self.assertRaisesRegex(ValueError, "limited to failed"):
+    def test_success_without_a_superseded_seal_is_refused_with_the_flag(self):
+        with self.assertRaisesRegex(ValueError, "superseded"):
             self.identity(self.failure(outcome="success"))
 
     def test_retry_preserved_is_refused_with_the_flag(self):

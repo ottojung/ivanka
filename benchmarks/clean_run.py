@@ -96,14 +96,15 @@ class SharedStore:
                    for x in self.latest.values())
 
     def launcher_proof(self,receipt,*,allow_watchdog_terminal=False,
-                       fresh_absence=None):
+                       fresh_absence=None,success_absence=None):
         self.lease_active("")
         if self.reports is None:
             self.reports=attempts._reports(self.root)
         return attempts._bound_report(self.root,receipt,self.reports,self.lease_rows,
                                       allow_rss_stop=True,allow_success=True,
                                       allow_watchdog_terminal=allow_watchdog_terminal,
-                                      retry_absence=fresh_absence)
+                                      retry_absence=fresh_absence,
+                                      success_absence=success_absence)
 
 
 @contextmanager
@@ -438,21 +439,33 @@ def _retry_preserved(root,arm,receipt):
             or marker.exists() or marker.is_symlink())
 
 
-def fresh_absence_admission(receipt,retry_preserved):
+def fresh_absence_admission(receipt,retry_preserved,*,superseded=None):
     """Fail-closed shape check for the explicit fresh-absence retention path.
 
-    The historical teardown proof is still preferred. This path exists only
-    for a failed arm whose launcher cleanup proof is missing, whose exact CID
-    is independently absent twice from the pinned store, whose worker lease
-    is closed for that CID, and which is not preserved for a retry.
+    The historical teardown proof is still preferred. For a failed arm this
+    path exists when its launcher cleanup proof is missing. A successful arm
+    is admitted only when its canonical seal provably belongs to an earlier
+    attempt (``superseded``), so the current receipt has no seal of its own.
+    In both cases the exact CID must be independently absent twice from the
+    pinned store, its worker lease must be closed, and no retry may be
+    preserved.
     """
     if receipt.get("terminal") is not True:
         raise ValueError("fresh absence requires a terminal receipt")
-    if receipt.get("outcome")!="failure":
-        raise ValueError("fresh absence is limited to failed PX arms")
+    outcome=receipt.get("outcome")
     attempt=receipt.get("attempt")
-    if type(attempt) is not int or not 1<=attempt<=sched.MAX_INFRA_ATTEMPTS:
-        raise ValueError("fresh absence requires a bounded attempt")
+    if outcome=="failure":
+        if type(attempt) is not int or not 1<=attempt<=sched.MAX_INFRA_ATTEMPTS:
+            raise ValueError("fresh absence requires a bounded attempt")
+    elif outcome=="success":
+        if superseded is not True:
+            raise ValueError("fresh absence for success requires a "
+                             "superseded canonical seal")
+        if (type(attempt) is not int
+                or not 2<=attempt<=sched.AUTHORIZED_EXTRA_ATTEMPT):
+            raise ValueError("fresh absence requires a bounded attempt")
+    else:
+        raise ValueError("fresh absence requires a terminal outcome")
     if retry_preserved:
         raise ValueError("prior attempt is preserved for retry")
 
@@ -465,9 +478,11 @@ def unsealed_px_identity(folder,store,*,watchdog_only=False,
     the arm lock; the audit path may use it without mutation.  With
     ``watchdog_only`` the function returns None unless the canonical receipt
     is the retryable watchdog-evidence failure.  ``allow_fresh_absence`` is an
-    explicit opt-in for a failed arm whose launcher cleanup failed: the exact
+    explicit opt-in for a failed arm whose launcher cleanup failed, or for a
+    successful arm whose canonical seal is a proven earlier attempt: the exact
     bound CID must be absent in two fresh store listings, its lease must be
-    closed, and no retry may be preserved.
+    closed, and no retry may be preserved. The receipt and canonical seal
+    hashes must stay unchanged across that re-proof.
     """
     root=store.root
     ident=px_arm_identity(folder)
@@ -483,21 +498,44 @@ def unsealed_px_identity(folder,store,*,watchdog_only=False,
         return None
     if watchdog and _retry_preserved(root,arm,receipt):
         raise ValueError("prior attempt is preserved for retry")
+    success=receipt.get("outcome")=="success"
+    superseded=(superseded_terminal_seal(folder,root,arm,receipt)
+                if allow_fresh_absence and not watchdog and success else None)
     if allow_fresh_absence and not watchdog:
-        fresh_absence_admission(receipt,_retry_preserved(root,arm,receipt))
+        fresh_absence_admission(receipt,_retry_preserved(root,arm,receipt),
+                                superseded=superseded)
+    # Pin exactly the evidence this re-proof must not reinterpret: the
+    # indexed receipt and the immutable canonical earlier-attempt seal. Both
+    # are re-hashed after the two uncached pinned-store listings.
+    pinned={}
+    if allow_fresh_absence and not watchdog and success:
+        seal=folder/"terminal_evidence.json"
+        receipt_path=sched.receipt_path(root,arm)
+        pinned={receipt_path:sched.sha256_file(receipt_path),
+                seal:r._hash(seal)}
     # A watchdog arm keeps its own exact report/CID/teardown rule; fresh
     # absence never rescues it.
     fresh=(store.fresh_absent if allow_fresh_absence and not watchdog else None)
     proof_args={"allow_watchdog_terminal":watchdog}
     if fresh is not None:
-        proof_args["fresh_absence"]=fresh
+        proof_args["success_absence" if success else "fresh_absence"]=fresh
     cid,proof=store.launcher_proof(receipt,**proof_args)
-    # The flag is exactly for a missing launcher cleanup proof.  If the
-    # historical proof was present, the ordinary path already applies and no
+    if pinned:
+        for path,digest in pinned.items():
+            if sched.sha256_file(path)!=digest:
+                raise ValueError("terminal evidence changed during "
+                                 "fresh-absence re-proof")
+        # The eventual attempt-qualified seal records which canonical seal it
+        # superseded, so a later reader need not reconstruct that binding.
+        proof=dict(proof,terminal_seal=pinned[folder/"terminal_evidence.json"])
+    # The flag is exactly for a missing launcher proof field. If the
+    # historical proof was complete, the ordinary path already applies and no
     # substituted absence may be recorded in the seal.
-    if fresh is not None and proof.get("retry_absence_check") is not True:
-        raise ValueError("launcher cleanup proof is present; "
-                         "fresh absence is not applicable")
+    if fresh is not None:
+        flag="success_absence_check" if success else "retry_absence_check"
+        if proof.get(flag) is not True:
+            raise ValueError("launcher cleanup proof is present; "
+                             "fresh absence is not applicable")
     if store.lease_active(cid) or not store.dead(cid) or _active_fds(folder,os.getpid()) is not None:
         raise ValueError("PX terminal ownership unresolved")
     if receipt["outcome"]=="success":
@@ -529,6 +567,10 @@ def clean_unsealed_px(folder,store,apply=False,*,reviewed=None,
         # the retention call; retire_finished_arm rechecks absence again.
         if allow_fresh_absence and not store.fresh_absent(cid):
             raise ValueError("exact-CID absence changed before retirement")
+        if (proof.get("terminal_seal") is not None
+                and r._hash(folder/"terminal_evidence.json")
+                != proof["terminal_seal"]):
+            raise ValueError("terminal seal changed before retirement")
         result=px.retire_finished_arm(root,arm,receipt,
                     {"retention_container_id":cid,"runner_receipt_sha256":receipt["runner_receipt_sha256"]},
                     parallel=True,launcher_binding=proof)
@@ -864,8 +906,10 @@ def main(argv=None):
     parser.add_argument("--reviewed-plan",type=Path,help="exact prior PX dry-run log")
     parser.add_argument("--plan-sha256",help="SHA-256 of complete reviewed plan")
     parser.add_argument("--fresh-absence",action="store_true",
-        help="for one failed PX arm: allow two fresh exact-CID absence probes "
-             "to stand in for a launcher cleanup error, with a closed lease")
+        help="for one PX arm: allow two fresh exact-CID absence probes to "
+             "stand in for a missing launcher cleanup or teardown field, "
+             "with a closed lease; a successful arm also needs a proven "
+             "superseded canonical seal")
     args=parser.parse_args(argv)
     if bool(args.reviewed_plan) != bool(args.plan_sha256):
         parser.error("--reviewed-plan and --plan-sha256 are required together")

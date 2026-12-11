@@ -10,7 +10,8 @@ use self::compare::compare;
 // crossing pairs this keeps the smaller flank at a quarter of the larger.
 const SHARE: usize = 5;
 // Ignore tiny inputs and flanks too short to stand as contigs themselves.
-const MIN_PAIRS: usize = 100;
+// A junction is only credible when most reads placed uniquely at all.
+const MIN_PAIRS: usize = 1000;
 const FLANK: usize = 500;
 
 pub(super) fn junction(spans: &[(usize, usize)], length: usize) -> Option<usize> {

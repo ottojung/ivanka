@@ -58,32 +58,39 @@ def pack(files):
 def unpack(frame):
     if not 0 < len(frame) <= MAX_COMPRESSED:
         raise ValueError("invalid compressed snapshot size")
+    # Validate and retain one asset at a time, rather than copying the whole
+    # decoded snapshot into a second body buffer before parsing its assets.
     with gzip.GzipFile(fileobj=io.BytesIO(frame)) as stream:
-        raw = stream.read(MAX_DECODED+1)
-    if len(raw) > MAX_DECODED:
-        raise ValueError("invalid decoded snapshot size")
-    header, sep, body = raw.partition(b"\n")
-    if not sep or len(header) > 16384:
-        raise ValueError("invalid snapshot header")
-    doc = json.loads(header)
-    entries = doc["assets"]
-    if doc["schema"] != SCHEMA or set(entries) != set(ASSETS):
-        raise ValueError("invalid snapshot schema or assets")
-    result = {}
-    offset = 0
-    for name in ASSETS:
-        entry = entries[name]
-        count = entry["bytes"]
-        if type(count) is not int or count <= 0 or count > len(body)-offset:
-            raise ValueError("invalid asset length: " + name)
-        value = body[offset:offset+count]
-        if digest(value) != entry["sha256"]:
-            raise ValueError("asset digest mismatch: " + name)
-        json.loads(value.decode("utf-8"))
-        result[name] = value
-        offset += count
-    if offset != len(body):
-        raise ValueError("unexpected trailing snapshot bytes")
+        line = stream.readline(min(16385, MAX_DECODED + 1))
+        if len(line) > MAX_DECODED:
+            raise ValueError("invalid decoded snapshot size")
+        if not line.endswith(b"\n"):
+            raise ValueError("invalid snapshot header")
+        doc = json.loads(line[:-1])
+        entries = doc["assets"]
+        if doc["schema"] != SCHEMA or set(entries) != set(ASSETS):
+            raise ValueError("invalid snapshot schema or assets")
+        result = {}
+        remaining = MAX_DECODED - len(line)
+        for name in ASSETS:
+            entry = entries[name]
+            count = entry["bytes"]
+            if type(count) is not int or count <= 0:
+                raise ValueError("invalid asset length: " + name)
+            if count > remaining:
+                raise ValueError("invalid decoded snapshot size")
+            value = stream.read(count)
+            if len(value) != count:
+                raise ValueError("invalid asset length: " + name)
+            if digest(value) != entry["sha256"]:
+                raise ValueError("asset digest mismatch: " + name)
+            json.loads(value.decode("utf-8"))
+            result[name] = value
+            remaining -= count
+        if stream.read(1):
+            if not remaining:
+                raise ValueError("invalid decoded snapshot size")
+            raise ValueError("unexpected trailing snapshot bytes")
     return result
 
 

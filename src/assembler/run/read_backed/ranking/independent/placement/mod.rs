@@ -4,6 +4,9 @@ mod membership;
 use super::{encode, K};
 use std::collections::HashMap;
 
+// Generous short-read span bound for same-contig, inward-facing mates.
+pub(super) const INSERT_MAX: usize = 2000;
+
 pub(super) struct Index<'a> {
     sequence: &'a [u8],
     locations: HashMap<u64, Vec<usize>>,
@@ -39,13 +42,15 @@ impl<'a> Index<'a> {
         self.unique(forward).is_some() ^ self.unique(reverse).is_some()
     }
 
-    // Same-contig, inward-facing uniquely placed complete mates. A generous
-    // short-read span bound excludes widely separated accidental matches.
+    // Same-contig, inward-facing uniquely placed complete mates, as the
+    // half-open interval each original pair spans.
+    pub(super) fn inward_span(&self, left: &[u8], right_rc: &[u8]) -> Option<(usize, usize)> {
+        let (a, b) = (self.unique(left)?, self.unique(right_rc)?);
+        (a <= b && b + right_rc.len() - a <= INSERT_MAX).then_some((a, b + right_rc.len()))
+    }
+
     pub(super) fn inward(&self, left: &[u8], right_rc: &[u8]) -> bool {
-        let (Some(a), Some(b)) = (self.unique(left), self.unique(right_rc)) else {
-            return false;
-        };
-        a <= b && b + right_rc.len() - a <= 2000
+        self.inward_span(left, right_rc).is_some()
     }
 
     pub(super) fn paired(&self, pair: &[Vec<u8>]) -> bool {

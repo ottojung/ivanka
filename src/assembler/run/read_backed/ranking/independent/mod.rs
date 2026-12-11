@@ -6,6 +6,8 @@ mod identity_tests;
 mod placement;
 mod primary;
 mod single;
+#[cfg(any(feature = "independent-fusion-split", test))]
+pub(super) mod split;
 pub(in super::super) use {evidence::*, primary::prefer};
 mod report;
 #[cfg(test)]
@@ -22,13 +24,7 @@ pub(in super::super) fn append(
     if contigs.len() < 2 || contigs.len() > 16 || output.len() != 1 {
         return;
     }
-    let eligible = contigs
-        .iter()
-        .enumerate()
-        .map(|(i, seq)| {
-            i == primary || (seq.len() >= 500 && stats.coverage[i] * 5 >= (seq.len() - K + 1) * 4)
-        })
-        .collect::<Vec<_>>();
+    let eligible = choice::eligible_paths(contigs, stats, primary);
     report::eligibility(contigs, stats, &eligible, primary);
     if eligible.iter().filter(|&&yes| yes).count() < 2 {
         return;

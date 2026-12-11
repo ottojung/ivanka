@@ -4,6 +4,13 @@ use super::scoring::Statistics;
 use super::{encode, index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K};
 pub(super) use independent::append as append_independent;
 pub(super) use rescue::recover;
+
+#[cfg(feature = "independent-fusion-split")]
+pub(super) fn split_fusion(output: &mut Vec<Entry>, reads: &Reads) {
+    if output.len() == 1 {
+        independent::split::emit(output, reads);
+    }
+}
 use std::cmp::Ordering;
 
 /// Read-covered breadth squared, weighted by supporting original fragments.

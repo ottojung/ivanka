@@ -4,7 +4,10 @@
 //! pair spans. Only placements on the candidate itself are used.
 use super::INSERT_MAX;
 mod compare;
+mod window;
 use self::compare::compare;
+#[cfg(feature = "independent-fusion-split")]
+pub(super) use window::junction as window_junction;
 
 // Each flank must carry at least one fifth of the spanning pairs. With no
 // crossing pairs this keeps the smaller flank at a quarter of the larger.

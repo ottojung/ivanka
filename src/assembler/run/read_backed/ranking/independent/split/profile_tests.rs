@@ -11,14 +11,20 @@ fn read_spans_distinguish_fusion_from_one_genome() {
         split_pairs.push(pair(&fusion, start, start + 200));
         split_pairs.push(pair(&fusion, 1200 + start, 1200 + start + 200));
     }
-    let doubled = split_pairs.clone();
-    split_pairs.extend(doubled);
+    for _ in 0..5 {
+        let more = split_pairs.clone();
+        split_pairs.extend(more);
+    }
     let split = reads(split_pairs);
     assert!(junction(&spans(&fusion, &split), fusion.len()).is_some());
-    let whole_pairs = (0..2100)
+    let mut whole_pairs = (0..2100)
         .step_by(20)
         .map(|start| pair(&fusion, start, start + 200))
-        .collect();
+        .collect::<Vec<_>>();
+    for _ in 0..4 {
+        let more = whole_pairs.clone();
+        whole_pairs.extend(more);
+    }
     let whole = reads(whole_pairs);
     assert_eq!(junction(&spans(&fusion, &whole), fusion.len()), None);
 }

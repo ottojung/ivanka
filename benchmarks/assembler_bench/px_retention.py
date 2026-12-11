@@ -142,8 +142,15 @@ def _observed_dead(root, cid):
         return False
 
 
-def retire_finished_arm(root, arm, receipt, report, *, parallel=False):
-    """Use common terminal retirement only with current guarded-launcher proof."""
+def retire_finished_arm(root, arm, receipt, report, *, parallel=False,
+                        launcher_binding=None):
+    """Use common terminal retirement only with current guarded-launcher proof.
+
+    ``launcher_binding`` is the exact launcher/lease proof summary the caller
+    used. When present it is sealed alongside the failure receipt so a later
+    reader can tell a historical launcher teardown from a substituted fresh
+    exact-CID absence probe.
+    """
     root = Path(root).resolve()
     cid = report.get("retention_container_id")
     log_hash = report.get("runner_receipt_sha256")
@@ -167,6 +174,8 @@ def retire_finished_arm(root, arm, receipt, report, *, parallel=False):
         source = {"receipt": sched.sha256_file(sched.receipt_path(root, arm)),
                   "launcher_log": log_hash, "launcher_container_id": cid}
         evidence = {"launcher_container_id": cid, "native_outputs": native_artifacts(output)}
+        if launcher_binding is not None:
+            evidence["launcher_binding"] = dict(launcher_binding)
         if receipt["outcome"] == "success":
             if reclaimable_receipt(root, arm) != receipt:
                 raise ValueError("terminal PX results are not reclaimable")

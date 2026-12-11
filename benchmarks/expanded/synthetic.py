@@ -17,6 +17,12 @@ DNA = "ACGT"
 COMP = str.maketrans("ACGT", "TGCA")
 READ_LENGTH = 150
 FRAGMENT = 270
+# Benchmark-only UMI mode. The ordinary generator never emits these tokens;
+# opt-in generation is used solely to measure exact-UMI molecule grouping.
+PCR_JACKPOT_UMI_MODE = "pcr_jackpot_umi_v1"
+UMI_LENGTH = 12
+UMI_POOLS = ("jackpot", "clonal", "independent", "coordinate-collision",
+             "umi-collision", "umi-error")
 # Historical HXB2 families remain unchanged; four new mixed-virus cases
 # make the active benchmark 29 families x 16 seeds = 464 samples.
 FAMILIES = (
@@ -173,13 +179,68 @@ def _write_gzip(path, records):
                 output.writelines(records)
 
 
+def _umi_rng(seed):
+    return random.Random(int.from_bytes(
+        hashlib.sha256(f"{PCR_JACKPOT_UMI_MODE}:{seed}".encode()).digest()[:8], "big"))
+
+
+def _distinct_umis(rng, count):
+    umis = []
+    while len(umis) < count:
+        umi = "".join(rng.choice(DNA) for _ in range(UMI_LENGTH))
+        if umi not in umis:
+            umis.append(umi)
+    return umis
+
+
+def _mutate_umi(umi, rng):
+    position = rng.randrange(len(umi))
+    return umi[:position] + pick_alt(umi[position], rng) + umi[position+1:]
+
+
+def _umi_molecules(reusable, umis, pool, genome_length):
+    """Return (start, insert, umi) per original molecule for one pool."""
+    if pool in ("jackpot", "independent"):
+        return [(start, insert, umi)
+                for (start, insert), umi in zip(reusable, umis)]
+    if pool == "clonal":
+        return [(reusable[0][0], reusable[0][1], umis[0])]
+    if pool == "coordinate-collision":
+        start, insert = reusable[0]
+        return [(start, insert, umis[0]), (start, insert, umis[1])]
+    if pool == "umi-collision":
+        first = reusable[0]
+        second = next((fragment for fragment in reusable[1:] if fragment != first),
+                      None)
+        if second is None:
+            second = ((first[0] + 1) % (genome_length - FRAGMENT + 1), FRAGMENT)
+        return [(first[0], first[1], umis[0]), (second[0], second[1], umis[0])]
+    if pool == "umi-error":
+        return [(reusable[0][0], reusable[0][1], umis[0])]
+    raise ValueError("unknown UMI pool")
+
+
 def generate_case(root, family, seed, pairs=900, *,
-                  truth_model=None, historical_random=False):
+                  truth_model=None, historical_random=False,
+                  umi_mode=None, umi_pool="jackpot"):
     if family not in ACTIVE_FAMILIES or not isinstance(seed, int) or seed < 0:
         raise ValueError("invalid synthetic case")
-    if pairs < 20:
-        raise ValueError("at least 20 pairs required")
-    case = Path(root) / f"{family}-s{seed:03d}"
+    if umi_mode is not None:
+        if umi_mode != PCR_JACKPOT_UMI_MODE:
+            raise ValueError("unknown UMI mode")
+        if family != "pcr_jackpot":
+            raise ValueError("UMI mode requires pcr_jackpot")
+        if historical_random or truth_model is not None:
+            raise ValueError("UMI mode requires the active HXB2 generator")
+        if umi_pool not in UMI_POOLS:
+            raise ValueError("unknown UMI pool")
+    minimum_pairs = (13 if umi_mode is not None and umi_pool == "independent"
+                     else 20)
+    if pairs < minimum_pairs:
+        raise ValueError(f"at least {minimum_pairs} pairs required")
+    case_name = (f"{family}-{umi_pool}-s{seed:03d}"
+                 if umi_mode is not None else f"{family}-s{seed:03d}")
+    case = Path(root) / case_name
     if case.exists():
         raise FileExistsError(f"refusing to overwrite {case}")
     read_dir = case / "reads"
@@ -206,13 +267,26 @@ def generate_case(root, family, seed, pairs=900, *,
         genomes, fractions, decoy, ancestry = truth_model(family, seed)
     reusable = [(rng.randrange(len(genomes[0])-FRAGMENT+1), FRAGMENT)
                 for _ in range(13)] if family == "pcr_jackpot" else []
+    umi_molecules = None
+    umi_rng = None
+    mutated_umi = None
+    if umi_mode is not None:
+        umi_rng = _umi_rng(seed)
+        umis = _distinct_umis(umi_rng, 13)
+        umi_molecules = _umi_molecules(
+            reusable, umis, umi_pool, len(genomes[0]))
+        if umi_pool == "umi-error":
+            mutated_umi = _mutate_umi(umis[0], umi_rng)
     low_target = None
     if new_model and family == "low_depth":
         total, low_target = low_depth_pair_count(len(genomes[0]), seed, pairs)
+    elif umi_molecules is not None and umi_pool == "independent":
+        total = len(umi_molecules)
     else:
         total = max(20, pairs//4) if family == "low_depth" else (
             3*pairs if family == "ultradeep" else pairs)
     first, second = [], []
+    labels = []
     counts = [0] * len(genomes)
     starts = set()
     contaminants = chimeras = 0
@@ -224,7 +298,22 @@ def generate_case(root, family, seed, pairs=900, *,
         if contaminated:
             genome = decoy
             contaminants += 1
-        start, insert = choose_fragment(rng, genome, family, reusable=reusable)
+        umi = molecule = None
+        if umi_molecules is not None:
+            if umi_pool == "independent":
+                molecule = i
+            elif umi_pool == "clonal":
+                molecule = 0
+            else:
+                molecule = rng.randrange(len(umi_molecules))
+            start, insert, umi = umi_molecules[molecule]
+            if umi_pool == "umi-error" and rng.random() < 0.10:
+                umi = mutated_umi
+            labels.append({"pair": i, "molecule": molecule, "umi": umi,
+                           "fragment_start": start, "fragment_insert": insert})
+        else:
+            start, insert = choose_fragment(
+                rng, genome, family, reusable=reusable)
         starts.add((start, insert, index))
         r1 = genome[start:start+READ_LENGTH]
         r2 = rc(genome[start+insert-READ_LENGTH:start+insert])
@@ -245,16 +334,33 @@ def generate_case(root, family, seed, pairs=900, *,
             # A shared technical tail can falsely join unrelated templates.
             r1, r2 = r1[:-18] + "AGATCGGAAGAGCACACG", r2[:-18] + "AGATCGGAAGAGCACACG"
         name = f"synthetic:{family}:{seed}:{i:08d}"
+        # A UMI is a trailing comment token after the CASAVA descriptor, so
+        # existing consumers still see the same two header fields.
+        umi_token = f" UB:Z:{umi}" if umi is not None else ""
         # MiCall fastq_g2p parses the Illumina CASAVA read descriptor as
         # a separate whitespace-delimited token; no wrapper rewrites reads.
-        first.append(f"@{name} 1:N:0:1\n{r1}\n+\n{q1}\n")
-        second.append(f"@{name} 2:N:0:1\n{r2}\n+\n{q2}\n")
+        first.append(f"@{name} 1:N:0:1{umi_token}\n{r1}\n+\n{q1}\n")
+        second.append(f"@{name} 2:N:0:1{umi_token}\n{r2}\n+\n{q2}\n")
     fq1, fq2 = read_dir / "R1.fastq.gz", read_dir / "R2.fastq.gz"
     truth = truth_dir / "haplotypes.fasta"
     _write_gzip(fq1, first)
     _write_gzip(fq2, second)
     truth.write_text("".join(
         f">haplotype_{i+1}\n{genome}\n" for i, genome in enumerate(genomes)))
+    labels_path = None
+    if umi_molecules is not None:
+        labels_path = truth_dir / "molecule-labels.json"
+        labels_path.write_text(json.dumps({
+            "schema": "ivanka.expanded.pcr-jackpot-umi-labels.v1",
+            "mode": umi_mode, "pool": umi_pool, "seed": seed,
+            "evaluation_only": True,
+            "method": "generator-assigned original-fragment identity",
+            "molecules": [
+                {"molecule": i, "fragment_start": start,
+                 "fragment_insert": insert, "umi": umi}
+                for i, (start, insert, umi) in enumerate(umi_molecules)],
+            "pairs": labels,
+        }, indent=2, sort_keys=True) + "\n")
     data = {
         "schema": ("ivanka.expanded.synthetic.multi_viral.v1" if mixed_model
                    else "ivanka.expanded.synthetic.hxb2.v2" if new_model
@@ -278,8 +384,15 @@ def generate_case(root, family, seed, pairs=900, *,
         "hidden_truth_file": "hidden-truth/haplotypes.fasta",
         **({("mixed_ancestry" if mixed_model else "hxb2_ancestry"): ancestry}
            if ancestry is not None else {}),
+        **({"synthetic_mode": umi_mode, "umi_pool": umi_pool,
+            "umi_length": UMI_LENGTH,
+            "umi_molecule_count": len(umi_molecules),
+            "molecule_labels_file": "hidden-truth/molecule-labels.json",
+            "umi_error_rate": 0.10 if umi_pool == "umi-error" else 0.0}
+           if umi_molecules is not None else {}),
         "sha256": {str(path.relative_to(case)): fingerprint(path)
-                   for path in (fq1, fq2, truth)},
+                   for path in (fq1, fq2, truth,
+                                *((labels_path,) if labels_path else ()))},
     }
     (case / "manifest.json").write_text(json.dumps(data, indent=2, sort_keys=True)+"\n")
     return data

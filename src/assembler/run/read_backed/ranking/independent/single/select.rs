@@ -1,3 +1,5 @@
+#[cfg(feature = "near-copy-tiebreak-experiment")]
+use super::near_copy;
 use super::{choice, supplement, Reads, Selected, Statistics};
 pub(in super::super) fn choose(
     contigs: &[Vec<u8>],
@@ -8,7 +10,10 @@ pub(in super::super) fn choose(
     sequence: &[u8],
     masks: &[u16],
 ) -> Vec<Selected> {
-    let mut result = choice::additional(masks, eligible, primary, 15)
+    let mut picked = choice::additional(masks, eligible, primary, 15);
+    #[cfg(feature = "near-copy-tiebreak-experiment")]
+    near_copy::prefer(&mut picked, contigs, masks, eligible, primary);
+    let mut result = picked
         .into_iter()
         .map(|index| Selected {
             index,

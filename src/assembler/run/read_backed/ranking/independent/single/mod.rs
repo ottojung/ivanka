@@ -4,6 +4,8 @@ use std::collections::HashSet;
 mod classify;
 mod counts;
 mod emit;
+#[cfg(feature = "near-copy-tiebreak-experiment")]
+mod near_copy;
 mod select;
 mod threshold;
 pub(super) use emit::emit;

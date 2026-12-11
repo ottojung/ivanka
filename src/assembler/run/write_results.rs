@@ -14,9 +14,18 @@ pub(super) fn write(
     skip_matching_seeds: Option<&str>,
     pool: Vec<Vec<u8>>,
     phase_variants: Vec<Vec<u8>>,
+    late_phase_variants: Vec<(Vec<u8>, usize)>,
 ) -> io::Result<usize> {
     if standard {
-        read_backed::write(out, contigs, reads, max, pool, phase_variants)
+        read_backed::write(
+            out,
+            contigs,
+            reads,
+            max,
+            pool,
+            phase_variants,
+            late_phase_variants,
+        )
     } else if let Some(path) = skip_matching_seeds.filter(|_| !reads.seqs.is_empty()) {
         let keep = super::seed_duplicates::keep_indices(contigs, path)?;
         let mut output = BufWriter::new(File::create(out)?);
@@ -31,7 +40,7 @@ pub(super) fn write(
         output.flush()?;
         Ok(keep.len())
     } else {
-        let _ = phase_variants;
+        let _ = (phase_variants, late_phase_variants);
         write_fasta(out, contigs)?;
         Ok(contigs.len())
     }

@@ -5,6 +5,7 @@ use super::{HashSet, Reads};
 pub(super) struct Walk {
     pub(super) seq: Vec<u8>,
     pub(super) fork: Option<Fork>,
+    pub(super) late_forks: Vec<Fork>,
     pub(super) support: usize,
 }
 
@@ -33,6 +34,7 @@ pub(super) fn grow(
                 return Walk {
                     seq: Vec::new(),
                     fork: None,
+                    late_forks: Vec::new(),
                     support: 0,
                 }
             }
@@ -40,7 +42,8 @@ pub(super) fn grow(
     }
     Walk {
         seq,
-        fork: round.forked,
+        fork: round.forked.first,
+        late_forks: round.forked.late,
         support: round.supporting.len(),
     }
 }

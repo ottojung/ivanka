@@ -17,3 +17,10 @@ pub(super) fn load(config: &Config) -> std::io::Result<Reads> {
         config.audit.is_some(),
     )
 }
+
+/// Report the ranking stage without adding work to the assembly function.
+pub(super) fn report(contigs: usize, protected: usize) {
+    eprintln!(
+        "Ivanka ranking {contigs} candidates by read-support density with span-favourite priority; {protected} supplied seeds protected",
+    );
+}

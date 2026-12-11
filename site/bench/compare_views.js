@@ -73,21 +73,31 @@ const BenchViews = (() => {
         '). This is a separate stop observation, not a comparable container peak.</p>';
     }).join("");
   }
+  function kernelRows(record,snapshot,run) {
+    if(record?.schema!=="ivanka.px.failed-attempt-kernel.v1")return "";
+    return Object.entries(record.values||{}).filter(([k,v])=>
+      k.startsWith("kernel_")&&Number.isFinite(v)).map(([key,v])=>{
+      const info=ranks.definition(key,snapshot?.metric_catalog,run);
+      return info?'<tr><th scope="row">'+safe(info.label)+'</th><td class="number">'+
+        value(v)+' '+safe(info.unit)+'</td></tr>':"";
+    }).join("");
+  }
   function failedAttemptNotes(run,snapshot,alias,a,b) {
     const sample=(run.samples||[]).find(s=>s.alias===alias);
     return [a,b].filter(Boolean).map(tool=>{
-      const record=sample?.measurement_evidence?.[tool]?.failed_attempt_kernel;
-      if(!sample?.failures?.includes(tool)||
-         record?.schema!=="ivanka.px.failed-attempt-kernel.v1")return "";
-      const rows=Object.entries(record.values||{}).filter(([k,v])=>
-        k.startsWith("kernel_")&&Number.isFinite(v)).map(([key,v])=>{
-        const info=ranks.definition(key,snapshot?.metric_catalog,run);
-        return info?'<tr><th scope="row">'+safe(info.label)+'</th><td class="number">'+
-          value(v)+' '+safe(info.unit)+'</td></tr>':"";
-      }).join("");
-      return rows?'<section class="sample-metric-group"><h3>'+safe(label(run,tool))+
-        ': resources consumed by failed attempt</h3><p class="subtle">These kernel measurements describe incomplete work and are excluded from comparisons and rankings.</p>'+
-        '<table class="sample-metric-table"><tbody>'+rows+'</tbody></table></section>':"";
+      const evidence=sample?.measurement_evidence?.[tool];
+      if(!sample?.failures?.includes(tool))return "";
+      const sections=[];
+      const current=kernelRows(evidence?.failed_attempt_kernel,snapshot,run);
+      if(current)sections.push(["resources consumed by failed attempt",current]);
+      for(const entry of evidence?.previous_failed_attempts||[]){
+        const rows=kernelRows(entry?.case?.failed_attempt_kernel,snapshot,run);
+        if(rows)sections.push(["resources consumed by earlier failed attempt "+
+          Number(entry?.attempt),rows]);
+      }
+      return sections.map(([title,rows])=>'<section class="sample-metric-group"><h3>'+
+        safe(label(run,tool))+': '+safe(title)+'</h3><p class="subtle">These kernel measurements describe incomplete work and are excluded from comparisons and rankings.</p>'+
+        '<table class="sample-metric-table"><tbody>'+rows+'</tbody></table></section>').join("");
     }).join("");
   }
   function sampleTable(run,snapshot,alias,a,b) {

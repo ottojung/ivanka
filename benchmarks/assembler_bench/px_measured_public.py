@@ -27,6 +27,10 @@ def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
     if KEY in expected and KEY not in old and old == {
             k: v for k, v in expected.items() if k != KEY}:
         return expected
+    from . import px_failed_accounting as failed
+    bound = failed.archive_binding(old, expected)
+    if bound is not None:
+        return bound
     from .px_legacy_history import preserve
     return preserve(old, expected, pilot, tool, pilot_sha)
 
@@ -91,6 +95,15 @@ def measured_cases(archive, marker, item, report):
         # Existing public readings survive verbatim, not reserialized with
         # new diagnostics. Unpublished terminal observations are added.
         indexed[case_key(old)] = checked
+        from . import px_failed_accounting as failed
+        if failed.HISTORY_KEY in checked:
+            cohort = "physical" if checked["cohort"] == "real" else checked["cohort"]
+            name = sched.receipt_id(dict(tool_id=item["id"], cohort=cohort,
+                                         alias="PX-" + checked["canonical_alias"]))
+            arm = sched.arm_from_receipt(archive, name)
+            if arm is None:
+                raise ValueError("failed-attempt history lacks indexed receipt")
+            failed.verify_history(archive, arm, checked)
     tool = item["id"]
     for run in report.get("runs", []):
         for row in run["samples"]:

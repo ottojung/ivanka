@@ -23,6 +23,8 @@ def check_version(version):
             if (case.get("outcome") != "failure" or case.get("score") is not None
                     or case.get("runtime_seconds") is not None):
                 raise ValueError("failed-image history contains a measurement")
+            from .px_failed_accounting import validate_history
+            validate_history(case)
             continue
         if (case.get("source_commit") != version.get("source_commit")
                 or case.get("adapter_commit") != version.get("adapter_commit")):
@@ -37,6 +39,8 @@ def check_version(version):
         if "failed_attempt_kernel" in case:
             from .px_failed_accounting import validate
             validate(case["failed_attempt_kernel"], case["outcome"])
+        from .px_failed_accounting import validate_history
+        validate_history(case)
         score = case.get("score")
         if score is not None and not math.isfinite(score):
             raise ValueError("invalid historical score")

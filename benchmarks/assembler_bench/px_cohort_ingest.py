@@ -325,39 +325,54 @@ def _metrics(diagnostics):
     return result
 
 
-def _failed_case(root, name, receipt, provenance, cohort, alias):
-    """Publish an accepted terminal failure without fabricating measurements."""
+def _failed_case(root, name, receipt, provenance, cohort, alias, *,
+                 published=True):
+    """Publish an accepted terminal failure without fabricating measurements.
+
+    ``published`` is false only while reconstructing an earlier attempt that
+    already lives inside a later canonical case; such an attempt no longer
+    owns the per-arm resource side file.
+    """
     arm = {key: receipt[key] for key in (
         "tool_id", "cohort", "alias", "source_commit", "adapter_commit",
         "image_sha256", "input_sha256")}
     if sched.receipt_id(arm) != name:
         raise ValueError("PX failure receipt name differs from identity")
-    verified = sched.verify_receipt(root, arm)
-    if verified != receipt:
-        raise ValueError("PX failure receipt is not verified")
+    if published:
+        verified = sched.verify_receipt(root, arm)
+        if verified != receipt:
+            raise ValueError("PX failure receipt is not verified")
+    elif (receipt.get("outcome") != "failure"
+            or receipt.get("terminal") is not True):
+        raise ValueError("preserved attempt is not a terminal failure")
     if (receipt["failure_reason"] in sched.INFRASTRUCTURE_FAILURE_REASONS
             and receipt.get("attempt", 1) < sched.MAX_INFRA_ATTEMPTS):
         return None  # pending retry, not a completed failed measurement
     resource_path = root / "results" / (name + "-resource.json")
-    if not resource_path.is_file():
+    if published and not resource_path.is_file():
         return None
-    resource = _load(resource_path)
+    resource = None
     raw = receipt.get(RAW_BYTES_KEY)
-    if (resource.get("schema") != RESOURCE_SCHEMA
-            or resource.get("tool_id") != receipt["tool_id"]
-            or resource.get("alias") != receipt["alias"]
-            or resource.get("cohort") != receipt["cohort"]
-            or resource.get("outcome") != "failure"
-            or resource.get("attempt", 1) != receipt.get("attempt", 1)
-            or resource.get(RAW_BYTES_KEY) != raw
-            or resource.get("kernel_accounting") != receipt.get("kernel_accounting")):
-        raise ValueError("PX failure resource evidence differs from receipt")
+    if resource_path.is_file():
+        loaded = _load(resource_path)
+        # The side file belongs to the canonical attempt. A preserved earlier
+        # attempt is validated from its own immutable receipt instead.
+        if loaded.get("attempt", 1) == receipt.get("attempt", 1):
+            if (loaded.get("schema") != RESOURCE_SCHEMA
+                    or loaded.get("tool_id") != receipt["tool_id"]
+                    or loaded.get("alias") != receipt["alias"]
+                    or loaded.get("cohort") != receipt["cohort"]
+                    or loaded.get("outcome") != "failure"
+                    or loaded.get(RAW_BYTES_KEY) != raw
+                    or loaded.get("kernel_accounting") != receipt.get("kernel_accounting")):
+                raise ValueError("PX failure resource evidence differs from receipt")
+            resource = loaded
     if raw is not None and observed_mib(raw) is None:
         raise ValueError("PX failure has invalid RAM observation")
     fields, diagnostics = classify(raw, receipt)
     from .px_ram_semantics import stop_observation
     stop = stop_observation(receipt)
-    if stop != stop_observation(dict(receipt, resource_stop_observation=resource.get("resource_stop_observation"))):
+    if resource is not None and stop != stop_observation(dict(receipt, resource_stop_observation=resource.get("resource_stop_observation"))):
         raise ValueError("PX resource stop differs from receipt")
     fields.update(stop)
     diagnostics.update(stop)
@@ -381,7 +396,33 @@ def _failed_case(root, name, receipt, provenance, cohort, alias):
     observation = failed.observation(receipt)
     if observation is not None:
         fields[failed.KEY] = observation
+    if published and failed.KEY in fields:
+        attempts = _previous_failed_attempts(root, arm, receipt, provenance,
+                                             cohort, alias)
+        if attempts:
+            fields[failed.HISTORY_KEY] = attempts
     return fields
+
+
+def _previous_failed_attempts(root, arm, receipt, provenance, cohort, alias):
+    """Reconstruct already-published earlier attempts from their receipts."""
+    from . import px_failed_accounting as failed
+    attempts = []
+    for number in range(1, receipt.get("attempt", 1)):
+        path = sched.attempt_path(root, arm, number)
+        if not path.is_file():
+            continue
+        prior = _load(path)
+        if (prior.get("failure_reason") in sched.INFRASTRUCTURE_FAILURE_REASONS
+                and number < sched.MAX_INFRA_ATTEMPTS):
+            continue  # pending retry, never published
+        case = _failed_case(root, sched.receipt_id(arm), prior, provenance,
+                            cohort, alias, published=False)
+        if case is None:
+            continue
+        attempts.append({"schema": failed.HISTORY_SCHEMA, "attempt": number,
+                         "receipt_sha256": _digest(path), "case": case})
+    return attempts
 
 
 def _case(root, name, receipt, assembler, real_data, bindings=None,
@@ -580,9 +621,16 @@ def reconcile_case(cases, case, root, receipt, *, assembler=None):
             if distinct.verify_existing(root, assembler, existing, case, receipt):
                 return False
             if case.get("outcome") == "failure" and failed.KEY in case:
+                arm = _arm_of(receipt)
+                if failed.verify_existing(root, arm, existing, case):
+                    return False
                 migrated = distinct.preserve(root, assembler, existing, case, receipt)
                 if migrated is not None:
                     cases[index] = migrated
+                    return True
+                chained = failed.preserve(root, arm, existing, case)
+                if chained is not None:
+                    cases[index] = chained
                     return True
             return failed.extend(existing, case)
         superseding = dict(case)
@@ -904,8 +952,14 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             # execution of the same alias. Keep that snapshot verbatim.
             if distinct.is_pilot(case):
                 continue
-            normalize_case(case, bound_receipts.get(key))
-            timing.normalize_case(case, bound_receipts.get(key))
+            # A preserved earlier attempt keeps its published reading. Only
+            # the canonical receipt may re-scope the canonical case.
+            bound = bound_receipts.get(key)
+            if (bound is not None
+                    and case.get("attempt", 1) != bound.get("attempt", 1)):
+                continue
+            normalize_case(case, bound)
+            timing.normalize_case(case, bound)
     for name, receipt in receipts.items():
         tool = receipt.get("tool_id")
         if tool not in assemblers:

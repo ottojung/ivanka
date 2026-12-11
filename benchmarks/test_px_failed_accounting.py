@@ -70,11 +70,15 @@ const snapshot={metric_catalog:{[key]:{label:'Retired CPU instructions',unit:'in
 const run={cohort:'real',tools:[tool],samples:[
  {alias:'R001',failures:[tool],score:{[tool]:null},diagnostics:{[tool]:{}},
   measurement_evidence:{[tool]:{failed_attempt_kernel:{schema:'ivanka.px.failed-attempt-kernel.v1',
-    values:{[key]:128300000000000}}}}},
+    values:{[key]:128300000000000}},previous_failed_attempts:[{attempt:2,
+    case:{failed_attempt_kernel:{schema:'ivanka.px.failed-attempt-kernel.v1',
+      values:{[key]:64000000000}}}}]}}},
  {alias:'R002',failures:[],score:{[tool]:10},diagnostics:{[tool]:{[key]:10230000000000}}}]};
 const html=V.sampleTable(run,snapshot,'R001',tool,null);
 assert(html.includes('resources consumed by failed attempt'));
 assert(html.includes('128,300,000,000,000'));
+assert(html.includes('earlier failed attempt 2'));
+assert(html.includes('64,000,000,000'));
 assert(html.includes('excluded from comparisons and rankings'));
 assert.deepEqual(R.measurements(run,snapshot,key,tool).map(x=>x.id),['R002']);
 assert(!V.sampleTable(run,snapshot,'R002',tool,null).includes('failed attempt'));

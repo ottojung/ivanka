@@ -95,6 +95,8 @@ def check_evidence(evidence):
             if "failed_attempt_kernel" in case:
                 from .px_failed_accounting import validate
                 validate(case["failed_attempt_kernel"], case.get("outcome"))
+            from .px_failed_accounting import validate_history
+            validate_history(case)
             if versions and case.get("image_sha256") != image:
                 raise ValueError("active case image differs from current version")
             mates = case.get("read_sha256") or case.get("input_sha256") or {}
@@ -185,6 +187,9 @@ def check_joined_measurements(run, evidence):
                 raise ValueError("joined read metric evidence differs")
             if item.get("failed_attempt_kernel") != case.get("failed_attempt_kernel"):
                 raise ValueError("joined failed-attempt kernel observation differs")
+            from .px_failed_accounting import HISTORY_KEY as FAILED_HISTORY
+            if item.get(FAILED_HISTORY) != case.get(FAILED_HISTORY):
+                raise ValueError("joined failed-attempt history differs")
             from .px_distinct_pilot_failure import KEY
             if item.get(KEY) != case.get(KEY):
                 raise ValueError("joined distinct pilot failure differs")

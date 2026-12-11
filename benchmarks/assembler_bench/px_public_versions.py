@@ -25,6 +25,11 @@ def _archived_failure(root, tool, case, old_image, entries):
             or receipt.get("adapter_commit") != case.get("adapter_commit")
             or receipt.get("source_commit") != case.get("source_commit")):
         raise ValueError("historical public case disagrees with archived failure")
+    from . import px_failed_accounting as failed
+    if failed.HISTORY_KEY in case:
+        failed.verify_history(root, {key: receipt[key] for key in (
+            "tool_id", "cohort", "alias", "input_sha256", "source_commit",
+            "adapter_commit", "image_sha256")}, case)
 
 
 def archive_failed_cases(root, report, item, new_image):

@@ -22,6 +22,7 @@ pub(super) fn write(
     max: usize,
     pool: Vec<Vec<u8>>,
     phase_variants: Vec<Vec<u8>>,
+    late_phase_variants: Vec<(Vec<u8>, usize)>,
 ) -> io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
@@ -38,6 +39,11 @@ pub(super) fn write(
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
     output::append(&mut selected, phase_variants, max);
+    output::append_late(
+        &mut selected,
+        late_phase_variants.into_iter().map(|(s, _)| s).collect(),
+        max,
+    );
     output::trim_repeat(&mut selected);
     output::write(path, &selected)?;
     Ok(selected.len())

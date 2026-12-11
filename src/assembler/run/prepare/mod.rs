@@ -18,13 +18,14 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         &mut supporting_counts,
     )?;
     let protected_seed_count = contigs.len();
-    let mut phase_variants = Vec::new();
+    let (mut phase_variants, mut late_phase_variants) = (Vec::new(), Vec::new());
     assemble_candidates(
         candidates,
         &reads,
         &mut contigs,
         &mut supporting_counts,
         &mut phase_variants,
+        &mut late_phase_variants,
     )?;
     release_completed_extension(&mut reads, config.audit.is_some());
     let rescue = rescue_short(
@@ -34,11 +35,7 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         config.max_pairs,
         &contigs,
     )?;
-    eprintln!(
-        "Ivanka ranking {} candidates by read-support density with span-favourite priority; {} supplied seeds protected",
-        contigs.len(),
-        protected_seed_count,
-    );
+    release::report(contigs.len(), protected_seed_count);
     Ok(Prepared {
         reads,
         contigs,
@@ -46,6 +43,7 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         protected: protected_seed_count,
         rescue,
         phase_variants,
+        late_phase_variants,
         mas: config.mas_anchor,
     })
 }

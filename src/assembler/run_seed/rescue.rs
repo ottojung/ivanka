@@ -32,6 +32,7 @@ pub(crate) fn rescue_short(
         &mut more,
         &mut supports,
         &mut Vec::new(),
+        &mut Vec::new(),
     )
     .map_err(std::io::Error::other)?;
     let rescued = best_long(more, supports, contigs).map(|(seq, _)| seq);

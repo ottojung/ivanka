@@ -1,4 +1,4 @@
-use super::branch::{fork, Fork};
+use super::branch::ForkSet;
 use super::probe::Probe;
 use super::HashSet;
 
@@ -32,13 +32,29 @@ pub(super) fn track(blocked: &mut HashSet<u32>, proposal: &Probe) {
 /// forked on, while the primary path only remembers its first fork.
 pub(super) fn decide(
     blocked: &mut Option<HashSet<u32>>,
-    forked: &mut Option<Fork>,
+    forked: &mut ForkSet,
     seq: &[u8],
     proposal: &Probe,
 ) {
     match blocked {
         Some(set) => track(set, proposal),
-        None if forked.is_none() => *forked = fork(seq, proposal),
-        None => {}
+        None => {
+            #[cfg(feature = "late-fork-append-experiment")]
+            super::branch::collect_late(forked, seq, proposal);
+            #[cfg(not(feature = "late-fork-append-experiment"))]
+            if forked.first.is_none() {
+                forked.first = super::branch::fork(seq, proposal);
+            }
+        }
+    }
+}
+
+/// Keep a later fork only when it is spaced at least 1000 nt beyond the last
+/// retained fork snapshot; at most two later forks are kept per walk.
+#[cfg(feature = "late-fork-append-experiment")]
+pub(super) fn retain_late(forks: &mut ForkSet, f: super::branch::Fork) {
+    if forks.late.len() < 2 && f.seq.len() >= forks.last_len + 1000 {
+        forks.last_len = f.seq.len();
+        forks.late.push(f);
     }
 }

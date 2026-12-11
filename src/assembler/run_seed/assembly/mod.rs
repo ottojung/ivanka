@@ -2,6 +2,11 @@ use super::{decode, extend, extend_forked, rolling_canonical_kmers, HashSet, Rea
 mod deep;
 mod experiment_budget;
 mod keep;
+mod late;
+#[cfg(feature = "late-fork-append-experiment")]
+mod late_select;
+#[cfg(all(test, feature = "late-fork-append-experiment"))]
+mod late_tests;
 mod primary;
 mod variants;
 pub(crate) fn assemble_candidates(
@@ -10,6 +15,7 @@ pub(crate) fn assemble_candidates(
     contigs: &mut Vec<Vec<u8>>,
     supporting_counts: &mut Vec<usize>,
     phase_variants: &mut Vec<Vec<u8>>,
+    late_phase_variants: &mut Vec<(Vec<u8>, usize)>,
 ) -> Result<(), String> {
     let (primary_limit, rescue_limit) = experiment_budget::limits()?;
     let attempted_seeds = primary::assemble_primary(
@@ -19,6 +25,7 @@ pub(crate) fn assemble_candidates(
         supporting_counts,
         primary_limit,
         phase_variants,
+        late_phase_variants,
     );
     deep::assemble_deep(
         reads,

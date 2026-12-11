@@ -1,4 +1,4 @@
-use super::branch::Fork;
+use super::branch::ForkSet;
 use super::path::Step;
 use super::phase;
 use super::{probe, summarize, update, CycleTracker, HashSet, Reads};
@@ -10,7 +10,7 @@ pub(super) struct Round {
     cycles: CycleTracker,
     pub(super) supporting: HashSet<u32>,
     blocked: Option<HashSet<u32>>,
-    pub(super) forked: Option<Fork>,
+    pub(super) forked: ForkSet,
 }
 
 mod advance;

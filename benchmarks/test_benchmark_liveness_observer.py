@@ -375,6 +375,59 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(len(result["errors"]), 3)
             self.assertNotIn("px", result)
 
+    def test_malformed_source_documents_are_reported_not_fatal(self):
+        """Unattended observation outlives corrupt durable inputs."""
+        malformed = ("[]", "null", "5", "true", '"x"', "{}")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            for shape in malformed:
+                with self.subTest(shape=shape):
+                    index.write_text(shape)
+                    worker.write_text("READ_METRICS_QUEUE_PROGRESS " + shape + "\n")
+                    report = observer.collect(index, publisher, worker, {}, 0)
+                    self.assertEqual(report["errors"], [
+                        "receipt_index: ValueError", "worker_log: ValueError"])
+                    self.assertNotIn("px", report)
+                    self.assertNotIn("metrics", report)
+            # A non-mapping entries field is a document error, not progress.
+            index.write_text('{"entries": []}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            self.assertEqual(observer.collect(index, publisher, worker, {}, 0)["errors"],
+                             ["receipt_index: ValueError"])
+            # Corrupted prior sections are ignored, never indexed as mappings.
+            prior = {"px": [], "publication": 5, "metrics": "x"}
+            report = observer.collect(index, publisher, worker, prior, 0)
+            self.assertEqual(report["errors"], ["receipt_index: ValueError"])
+            self.assertEqual(report["metrics"]["queued"], 0)
+            self.assertEqual(report["publication"]["reported_verified_sha"], "a" * 40)
+            # Object sections with corrupt fields are readable, not trusted.
+            prior = {"px": {"index_sha256": None, "last_change_epoch": "bad"},
+                     "publication": {"last_change_epoch": "bad",
+                                     "metric_coverage_last_change_epoch": [],
+                                     "reported_metric_coverage": [],
+                                     "likelihood_progress": {"fixed": []},
+                                     "support_progress": "x"},
+                     "metrics": {"last_change_epoch": []}}
+            index.write_text('{"entries": {}}')
+            report = observer.collect(index, publisher, worker, prior, 0)
+            self.assertEqual(report["errors"], [])
+            self.assertEqual(report["px"]["last_change_epoch"], 0)
+            self.assertEqual(report["publication"]["last_change_epoch"], 0)
+            self.assertEqual(report["metrics"]["last_change_epoch"], 0)
+            # A matching prior count must not smuggle a non-integer clock.
+            prior = {"metrics": {"queued": 0, "pending_compute": 0,
+                                 "cached_awaiting_publication": 0,
+                                 "last_change_epoch": []}}
+            report = observer.collect(index, publisher, worker, prior, 0)
+            self.assertEqual(report["errors"], [])
+            self.assertEqual(report["metrics"]["last_change_epoch"], 0)
+            # The prior document itself is durable input.
+            self.assertEqual(observer.collect(index, publisher, worker, [], 0)["errors"], [])
+
     def test_completed_progress_gaps_are_recorded_once_and_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -403,6 +456,33 @@ class ObserverTests(unittest.TestCase):
                                          7400 + (count - 2) * 3601)
             self.assertEqual(len(again["px"]["progress_gaps"]), observer.GAP_HISTORY)
             self.assertEqual(again["px"]["last_gap_seconds"], 3601)
+
+    def test_completed_publication_gap_is_recorded_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            def publish(sha):
+                publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + sha * 40
+                                     + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            publish("a")
+            first = observer.collect(index, publisher, worker, {}, 0)
+            self.assertEqual(first["publication"]["progress_gaps"], [])
+            publish("b")
+            second = observer.collect(index, publisher, worker, first,
+                                      observer.PUBLICATION_STALE)
+            self.assertEqual(second["publication"]["progress_gaps"], [{
+                "started_epoch": 0, "ended_epoch": observer.PUBLICATION_STALE,
+                "seconds": observer.PUBLICATION_STALE,
+                "snapshot_before": "a" * 40, "snapshot_after": "b" * 40}])
+            self.assertEqual(second["publication"]["last_change_epoch"],
+                             observer.PUBLICATION_STALE)
+            publish("c")
+            third = observer.collect(index, publisher, worker, second,
+                                     observer.PUBLICATION_STALE + 1)
+            self.assertEqual(len(third["publication"]["progress_gaps"]), 1)
 
     def test_short_progress_pause_is_not_a_gap(self):
         with tempfile.TemporaryDirectory() as directory:

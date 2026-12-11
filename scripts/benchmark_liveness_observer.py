@@ -31,6 +31,28 @@ RECOVERY_COUNTS = ("cross_fitted_missing", "cross_fitted_not_applicable",
                    "fit_completion_proofs", "crossfit_completion_proofs")
 
 
+def prior_mapping(value):
+    """Durable JSON state is usable only when it is an object."""
+    return value if isinstance(value, dict) else {}
+
+
+def prior_epoch(prior, now, name="last_change_epoch"):
+    """A clock is usable only when it is an integer epoch."""
+    value = prior.get(name)
+    return value if type(value) is int else now
+
+
+def prior_int(prior, name, default):
+    value = prior.get(name)
+    return value if type(value) is int else default
+
+
+def prior_progress(prior, name):
+    """Carry forward only object-valued family progress records."""
+    return {family: state for family, state in prior_mapping(prior.get(name)).items()
+            if isinstance(state, dict)}
+
+
 def likelihood_counts(raw, sha):
     """Validate the publisher's coverage marker, not the underlying proofs."""
     report = json.loads(raw)
@@ -91,18 +113,20 @@ def likelihood_progress(coverage, prior, now):
         secondary = ("retry_proofs" if family == "fixed" else "cross_fitted_measured")
         source = "fixed_retry_proofs" if family == "fixed" else "cross_fitted_measured"
         secondary_count = sum(row[source] for row in rows)
-        old = prior.get(family, {})
-        water = old.get("high_water", {})
+        old = prior_mapping(prior.get(family))
+        water = {k: v for k, v in prior_mapping(old.get("high_water")).items()
+                 if type(v) is int}
         advanced = any(v > water.get(k, -1) for k, v in progress.items())
         out[family] = {
             "counts": counts,
             **progress,
             "high_water": {k: max(v, water.get(k, 0)) for k, v in progress.items()},
-            "last_change_epoch": now if advanced else old.get("last_change_epoch", now),
+            "last_change_epoch": now if advanced else prior_epoch(old, now),
             secondary: secondary_count,
-            "secondary_high_water": max(secondary_count, old.get("secondary_high_water", 0)),
-            "secondary_last_change_epoch": (now if secondary_count > old.get("secondary_high_water", -1)
-                                             else old.get("secondary_last_change_epoch", now)),
+            "secondary_high_water": max(secondary_count, prior_int(old, "secondary_high_water", 0)),
+            "secondary_last_change_epoch": (
+                now if secondary_count > prior_int(old, "secondary_high_water", -1)
+                else prior_epoch(old, now, "secondary_last_change_epoch")),
         }
     if all(k in rows[0] for k in RECOVERY_COUNTS):
         out["fitted"]["recovery"] = {k: sum(row[k] for row in rows) for k in RECOVERY_COUNTS}
@@ -153,12 +177,13 @@ def support_progress(coverage, prior, now):
                    for k in module.evaluator.VALUES}
         progress = {"measured": counts["measured"],
                     "resolved": sum(v for k, v in counts.items() if k != "missing")}
-        old = prior.get(name, {})
-        water = old.get("high_water", {})
+        old = prior_mapping(prior.get(name))
+        water = {k: v for k, v in prior_mapping(old.get("high_water")).items()
+                 if type(v) is int}
         advanced = any(v > water.get(k, -1) for k, v in progress.items())
         out[name] = {"counts": counts, "defined": defined, **progress,
                      "high_water": {k: max(v, water.get(k, 0)) for k, v in progress.items()},
-                     "last_change_epoch": now if advanced else old.get("last_change_epoch", now)}
+                     "last_change_epoch": now if advanced else prior_epoch(old, now)}
     return out
 
 
@@ -267,21 +292,20 @@ def publication_observation(lines):
     return complete
 
 
-def progress_gaps(prior, now, changed, entries):
-    """Completed PX progress gaps, bounded and recorded exactly once.
+def progress_gaps(prior, now, changed, threshold, before_key, before, after_key, after):
+    """Completed progress gaps, bounded and recorded exactly once.
 
     The live stall warning disappears when progress resumes; this history
     keeps the outage reconstructible from the durable status document.
+    Identities before/after name the observed progress, not an inferred cause.
     """
     old = prior.get("progress_gaps")
     gaps = [dict(row) for row in old if isinstance(row, dict)] if isinstance(old, list) else []
     gaps = gaps[-GAP_HISTORY:]
     since = prior.get("last_change_epoch")
-    if changed and type(since) is int and now - since >= PX_STALE:
+    if changed and type(since) is int and now - since >= threshold:
         gaps.append({"started_epoch": since, "ended_epoch": now,
-                     "seconds": now - since,
-                     "entries_before": prior.get("observed_index_entries"),
-                     "entries_after": entries})
+                     "seconds": now - since, before_key: before, after_key: after})
         gaps = gaps[-GAP_HISTORY:]
     return gaps
 
@@ -334,19 +358,22 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             storage_path=None, storage_probe=None):
     observations = {}
     errors = []
+    previous = prior_mapping(previous)
     try:
         raw = index.read_bytes()
-        entries = json.loads(raw)["entries"]
-        if not isinstance(entries, dict):
+        document = json.loads(raw)
+        if not isinstance(document, dict) or not isinstance(document.get("entries"), dict):
             raise ValueError("invalid receipt index entries")
+        entries = document["entries"]
         digest = hashlib.sha256(raw).hexdigest()
-        prior = previous.get("px", {})
+        prior = prior_section(previous, "px")
         changed = prior.get("index_sha256") != digest
-        gaps = progress_gaps(prior, now, changed, len(entries))
+        gaps = progress_gaps(prior, now, changed, PX_STALE, "entries_before",
+                             prior.get("observed_index_entries"),
+                             "entries_after", len(entries))
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
-            "last_change_epoch": now if changed or "last_change_epoch" not in prior
-            else prior["last_change_epoch"],
+            "last_change_epoch": now if changed else prior_epoch(prior, now),
             "progress_gaps": gaps,
             "last_gap_seconds": gaps[-1]["seconds"] if gaps else 0,
         }
@@ -354,33 +381,36 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         errors.append(f"receipt_index: {type(exc).__name__}")
     try:
         current = publication_observation(tail(publisher))
-        prior = previous.get("publication", {})
-        current["last_change_epoch"] = (
-            prior.get("last_change_epoch", now)
-            if prior.get("reported_verified_sha") == current["reported_verified_sha"] else now
-        )
+        prior = prior_section(previous, "publication")
+        sha = current["reported_verified_sha"]
+        changed = prior.get("reported_verified_sha") != sha
+        current["last_change_epoch"] = now if changed else prior_epoch(prior, now)
+        current["progress_gaps"] = progress_gaps(
+            prior, now, changed, PUBLICATION_STALE, "snapshot_before",
+            prior.get("reported_verified_sha"), "snapshot_after", sha)
         coverage = current.get("reported_metric_coverage")
         if coverage is not None:
             measured = tuple(coverage[k][stage] for k in ("archive", "px")
                              for stage in ("covered_measured", "uncovered_measured"))
-            prior_coverage = prior.get("reported_metric_coverage", {})
-            old_measured = tuple(prior_coverage.get(k, {}).get(stage)
+            prior_coverage = prior_mapping(prior.get("reported_metric_coverage"))
+            old_measured = tuple(prior_mapping(prior_coverage.get(k)).get(stage)
                                  for k in ("archive", "px")
                                  for stage in ("covered_measured", "uncovered_measured"))
             # Compare individual value counts too when the publisher reports
             # them; a proof stage alone does not imply all five values exist.
             value_counts = tuple(coverage[k].get("defined_values") for k in ("archive", "px"))
-            old_value_counts = tuple(prior_coverage.get(k, {}).get("defined_values")
+            old_value_counts = tuple(prior_mapping(prior_coverage.get(k)).get("defined_values")
                                      for k in ("archive", "px"))
             current["metric_coverage_last_change_epoch"] = (
-                prior.get("metric_coverage_last_change_epoch", now)
+                prior_epoch(prior, now, "metric_coverage_last_change_epoch")
                 if measured == old_measured and value_counts == old_value_counts else now
             )
         elif "metric_coverage_last_change_epoch" in prior:
-            current["metric_coverage_last_change_epoch"] = prior["metric_coverage_last_change_epoch"]
+            current["metric_coverage_last_change_epoch"] = prior_epoch(
+                prior, now, "metric_coverage_last_change_epoch")
             current["metric_coverage_unavailable"] = True
         likelihood = current.get("reported_likelihood_coverage")
-        prior_likelihood = prior.get("likelihood_progress", {})
+        prior_likelihood = prior_progress(prior, "likelihood_progress")
         if likelihood is not None:
             current["likelihood_progress"] = likelihood_progress(likelihood, prior_likelihood, now)
         else:
@@ -389,7 +419,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             if (prior_likelihood or require_likelihood_coverage) and not current.get("likelihood_coverage_invalid"):
                 current["likelihood_coverage_unavailable"] = True
         support = current.get("reported_support_coverage")
-        prior_support = prior.get("support_progress", {})
+        prior_support = prior_progress(prior, "support_progress")
         if support is not None:
             current["support_progress"] = support_progress(support, prior_support, now)
         else:
@@ -406,6 +436,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         if report is None:
             raise ValueError("worker progress marker unavailable")
         counts = json.loads(report)
+        if not isinstance(counts, dict):
+            raise ValueError("invalid queue counts")
         names = ("queued", "pending_compute", "cached_awaiting_publication")
         if any(type(counts.get(name)) is not int or counts[name] < 0 for name in names):
             raise ValueError("invalid queue counts")
@@ -416,12 +448,12 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError("invalid queue state digest")
             names += ("queue_state_sha256",)
-        prior = previous.get("metrics", {})
+        prior = prior_section(previous, "metrics")
         key = tuple(counts[name] for name in names)
         unchanged = all(prior.get(name) == value for name, value in zip(names, key))
         observations["metrics"] = {
             **{name: counts[name] for name in names},
-            "last_change_epoch": prior.get("last_change_epoch", now) if unchanged else now,
+            "last_change_epoch": prior_epoch(prior, now) if unchanged else now,
         }
     except (OSError, ValueError, TypeError) as exc:
         errors.append(f"worker_log: {type(exc).__name__}")
@@ -451,19 +483,26 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
     if publication.get("likelihood_coverage_unavailable"):
         warnings.append("likelihood_coverage_unavailable")
     for family, state in publication.get("likelihood_progress", {}).items():
-        age = max(0, now - state["last_change_epoch"])
+        if not isinstance(state, dict):
+            continue
+        age = max(0, now - prior_epoch(state, now))
         state["unchanged_seconds"] = age
-        state["secondary_unchanged_seconds"] = max(0, now-state["secondary_last_change_epoch"])
-        if state["counts"]["missing"] and age >= PUBLICATION_STALE:
+        state["secondary_unchanged_seconds"] = max(
+            0, now - prior_epoch(state, now, "secondary_last_change_epoch"))
+        counts = state.get("counts")
+        if isinstance(counts, dict) and counts.get("missing") and age >= PUBLICATION_STALE:
             warnings.append(f"{family}_likelihood_no_observed_progress")
     if publication.get("support_coverage_invalid"):
         warnings.append("support_coverage_invalid")
     if publication.get("support_coverage_unavailable"):
         warnings.append("support_coverage_unavailable")
     for family, state in publication.get("support_progress", {}).items():
-        age = max(0, now - state["last_change_epoch"])
+        if not isinstance(state, dict):
+            continue
+        age = max(0, now - prior_epoch(state, now))
         state["unchanged_seconds"] = age
-        if state["counts"]["missing"] and age >= PUBLICATION_STALE:
+        counts = state.get("counts")
+        if isinstance(counts, dict) and counts.get("missing") and age >= PUBLICATION_STALE:
             warnings.append(f"{family}_support_no_observed_progress")
     if boundary_root is not None:
         from benchmarks.assembler_bench.build_drain_claim import observe
@@ -494,6 +533,16 @@ def read_previous(path):
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def prior_section(previous, name):
+    """A prior observation is usable only when it is a JSON object.
+
+    The status file is durable input, not trusted code: an older schema,
+    partial edit or corrupted section must not terminate observation.
+    """
+    value = previous.get(name)
+    return value if isinstance(value, dict) else {}
 
 
 def write_status(path, data):

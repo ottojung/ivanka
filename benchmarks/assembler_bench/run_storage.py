@@ -5,7 +5,9 @@ A checkout may carry exactly one representation; mixed or symlinked assets
 fail closed. Writers preserve the checkout's representation and compare
 logical bytes/JSON rather than compressed frame bytes.
 """
+from contextlib import contextmanager
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,7 @@ import tempfile
 
 PLAIN = "runs.json"
 COMPRESSED = PLAIN+".gz"
+CHUNK = 1024 * 1024
 
 
 def path(site, *, missing_ok=False):
@@ -68,6 +71,96 @@ def write_bytes(site,payload):
         return False
     atomic_write(target,encode(payload,target))
     return True
+
+
+def _copy(source,destination):
+    while True:
+        chunk=source.read(CHUNK)
+        if not chunk:
+            return
+        destination.write(chunk)
+
+
+def _digest(stream):
+    value=hashlib.sha256()
+    while True:
+        chunk=stream.read(CHUNK)
+        if not chunk:
+            return value.hexdigest()
+        value.update(chunk)
+
+
+@contextmanager
+def _logical_stream(target):
+    """Yield the logical snapshot bytes without materializing them."""
+    with target.open("rb") as raw:
+        if target.name==COMPRESSED:
+            with gzip.GzipFile(fileobj=raw,mode="rb") as stream:
+                yield stream
+        else:
+            yield raw
+
+
+def _same_logical(target,source):
+    """Compare on disk and candidate snapshots in bounded chunks."""
+    with _logical_stream(target) as old, source.open("rb") as new:
+        return _digest(old)==_digest(new)
+
+
+def _gzip_file(source,target):
+    """Encode one file exactly like encode(), but as a bounded stream."""
+    fd,name=tempfile.mkstemp(prefix="."+target.name+".",suffix=".pending",
+                            dir=target.parent)
+    pending=Path(name)
+    try:
+        with os.fdopen(fd,"wb") as raw:
+            os.fchmod(raw.fileno(),0o644)
+            with gzip.GzipFile(fileobj=raw,mode="wb",compresslevel=4,
+                               mtime=0,filename="") as stream:
+                with source.open("rb") as input:
+                    _copy(input,stream)
+            raw.flush()
+            os.fsync(raw.fileno())
+        return pending
+    except BaseException:
+        pending.unlink(missing_ok=True)
+        raise
+
+
+def write_json(site,document):
+    """Write one canonical JSON snapshot without materializing its bytes.
+
+    The logical payload is exactly
+    ``(json.dumps(document,sort_keys=True,separators=(",",":"))+"\\n").encode()``.
+    The candidate is streamed to a private file, compared with the checkout
+    representation in bounded chunks, and only then atomically installed.
+    """
+    target=path(site,missing_ok=True)
+    fd,name=tempfile.mkstemp(prefix="."+target.name+".",suffix=".pending",
+                            dir=target.parent)
+    pending=Path(name)
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8",newline="\n") as stream:
+            os.fchmod(stream.fileno(),0o644)
+            json.dump(document,stream,sort_keys=True,separators=(",",":"))
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        if target.is_file() and _same_logical(target,pending):
+            return False
+        if target.name==COMPRESSED:
+            encoded=_gzip_file(pending,target)
+            try:
+                encoded.replace(target)
+            finally:
+                encoded.unlink(missing_ok=True)
+        else:
+            pending.replace(target)
+            pending=None
+        return True
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
 
 
 def replace_json(source,destination):

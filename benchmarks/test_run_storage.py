@@ -56,6 +56,67 @@ class RunStorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_storage.read(self.site)
 
+    def test_write_json_matches_canonical_bytes_in_both_representations(self):
+        import json
+        document = {"runs": [{"alias": "R-001", "score": {"x": 1.5, "y": None}}],
+                    "unicode": "Čα", "values": [0, -1, 2.5e-3, True, False, None]}
+        expected = (json.dumps(document, sort_keys=True,
+                               separators=(",", ":")) + "\n").encode()
+        self.assertTrue(run_storage.write_json(self.site, document))
+        self.assertEqual(self.plain.read_bytes(), expected)
+        self.assertFalse(run_storage.write_json(self.site, document))
+        run_storage.migrate(self.site)
+        self.assertFalse(run_storage.write_json(self.site, document))
+        changed = {**document, "extra": 1}
+        self.assertTrue(run_storage.write_json(self.site, changed))
+        expected = (json.dumps(changed, sort_keys=True,
+                               separators=(",", ":")) + "\n").encode()
+        self.assertEqual(run_storage.read_bytes(self.site), expected)
+        self.assertEqual(self.compressed.read_bytes(),
+                         run_storage.encode(expected, self.compressed))
+
+    def test_write_json_streams_without_materializing_payload(self):
+        from unittest.mock import patch
+        document = {"runs": [{"value": "y" * 1000}]}
+        self.assertTrue(run_storage.write_json(self.site, document))
+        for representation in (self.plain, self.compressed):
+            with self.subTest(representation=representation.name):
+                if representation is self.compressed:
+                    run_storage.migrate(self.site)
+                with patch.object(run_storage.json, "dumps",
+                                  side_effect=AssertionError("materialized")), \
+                     patch.object(run_storage, "read_bytes",
+                                  side_effect=AssertionError("materialized")), \
+                     patch.object(run_storage, "encode",
+                                  side_effect=AssertionError("materialized")):
+                    self.assertFalse(run_storage.write_json(self.site, document))
+
+    def test_write_json_creates_plain_when_absent(self):
+        import json
+        empty = Path(self.tmp.name) / "empty"
+        (empty / "data").mkdir(parents=True)
+        document = {"runs": [], "value": 1}
+        self.assertTrue(run_storage.write_json(empty, document))
+        self.assertEqual(
+            (empty / "data/runs.json").read_text(),
+            json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n")
+        self.assertFalse(run_storage.write_json(empty, document))
+
+    def test_current_runs_write_delegates_snapshot_to_streaming_writer(self):
+        from unittest.mock import patch
+        from assembler_bench import current_runs
+        public = {"runs": [{"id": "current-real-micall-2026-12-11",
+                            "cohort": "real", "sample_count": 0,
+                            "tools": ["ivanka"], "tool_progress": {},
+                            "expected_sample_count": 1,
+                            "samples": []}]}
+        with patch.object(current_runs, "blank_mapping",
+                          return_value={"schema": "test"}), \
+             patch("assembler_bench.run_storage.write_json",
+                   return_value=False) as writer:
+            self.assertFalse(current_runs.write(self.site, public, {"schema": "test"}))
+        writer.assert_called_once_with(self.site, public)
+
     def test_large_ascii_vocabulary_prefilter_preserves_regex_results(self):
         from unittest.mock import patch
         # Force literal starts across every window boundary, including the

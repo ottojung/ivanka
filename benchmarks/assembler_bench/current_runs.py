@@ -174,8 +174,10 @@ def write(site,public,attestation):
     (data/"mapping-diagnostics.json").write_text(json.dumps(mapping,sort_keys=True,indent=2)+"\n")
     # The combined view repeats cohort metrics. Lossless compact encoding
     # leaves room for additional verified observations under GitHub's blob cap.
+    # Stream the snapshot instead of materializing its complete string and
+    # byte encodings beside the already-live report object.
     from . import run_storage
-    run_storage.write_bytes(site,(json.dumps(public,sort_keys=True,separators=(",",":"))+"\n").encode())
+    run_storage.write_json(site,public)
     print("CURRENT_RUNS_UPDATED",[(r["cohort"],r["sample_count"],
           {k:v["finished"] for k,v in r["tool_progress"].items()})
           for r in public["runs"]],flush=True)

@@ -1,9 +1,6 @@
 use super::insert::insert;
 use super::position::position;
-use super::support::{admissible, COPY_CAP};
 use super::K;
-
-mod support;
 
 fn genome(len: usize) -> Vec<u8> {
     let mut state = 0x2545_F491_4F6C_DD1Du64;

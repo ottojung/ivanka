@@ -8,7 +8,7 @@
 //! estimated from the mate overlap alone, because the reverse complement of
 //! the second mate is a forward-strand copy of the fragment's right end.
 //!
-//! One amplified molecule yields hundreds of copies of one coordinate, while
+//! One amplified molecule yields hundreds of copies of one placement, while
 //! an independent fragment yields one pair. A placement whose copy count
 //! exceeds the shared cap is amplification-dominated and cannot vouch for
 //! independent fragment support. This is a conservative admissibility filter,
@@ -22,41 +22,47 @@ mod position;
 mod support;
 
 use insert::insert;
-use position::coordinate;
-pub(super) use support::admissible;
+use position::position;
+use std::collections::HashSet;
+pub(crate) use support::Coordinates;
 
-/// Fragment-coordinate support per sampled k-mer: (molecule, coordinate,
-/// copies). Copies counts pairs of one molecule at one coordinate, so
-/// amplification is visible without any truth.
-pub(super) fn collect(seqs: &[Vec<u8>], molecules: &[u32]) -> HashMap<u64, Vec<(u32, u64, u32)>> {
-    let mut seen: HashMap<u64, HashMap<(u32, u64), u32>> = HashMap::new();
+/// Strand-invariant fragment support per sampled k-mer: one (molecule,
+/// coordinate) entry per distinct pair placement, with placement copy counts
+/// kept separately so amplification is visible without any truth.
+pub(super) fn collect(seqs: &[Vec<u8>], molecules: &[u32]) -> Coordinates {
+    let mut seen: HashMap<u64, HashSet<(u32, u64)>> = HashMap::new();
+    let mut copies: HashMap<(u32, u64), u32> = HashMap::new();
     for (pair, chunk) in seqs.as_chunks::<4>().0.iter().take(50_000).enumerate() {
-        let insert = insert(&chunk[0], &chunk[2]);
+        // Without a decidable mate overlap the fragment coordinate is unknown;
+        // dropping the pair is conservative, while a read-placement fallback
+        // would manufacture distinct low-copy placements from one molecule.
+        let Some(insert) = insert(&chunk[0], &chunk[2]) else {
+            continue;
+        };
         let molecule = molecules[pair];
         let mut emitted = Vec::new();
-        for (mate, read) in [(0u64, &chunk[0]), (1u64, &chunk[2])] {
-            visit_positioned(read, |k, pos, _| {
-                emitted.push((k, coordinate(mate, pos, insert)));
-            });
+        for read in [&chunk[0], &chunk[2]] {
+            visit_positioned(read, |k, pos, _| emitted.push((k, position(pos, insert))));
         }
         emitted.sort_unstable();
         emitted.dedup();
+        let mut placed = Vec::new();
         for (k, at) in emitted {
-            *seen
-                .entry(k)
-                .or_default()
-                .entry((molecule, at))
-                .or_insert(0) += 1;
+            seen.entry(k).or_default().insert((molecule, at));
+            placed.push(at);
+        }
+        placed.sort_unstable();
+        placed.dedup();
+        for at in placed {
+            *copies.entry((molecule, at)).or_insert(0) += 1;
         }
     }
-    seen.into_iter()
-        .map(|(k, support)| {
-            (
-                k,
-                support.into_iter().map(|((m, at), n)| (m, at, n)).collect(),
-            )
-        })
-        .collect()
+    Coordinates::new(
+        seen.into_iter()
+            .map(|(k, support)| (k, support.into_iter().collect()))
+            .collect(),
+        copies,
+    )
 }
 
 #[cfg(test)]

@@ -133,6 +133,7 @@ def decide(deltas, identity_ok, arms_ok):
 
 PREDECLARATION_SHA256 = {
     "strand": "9438052e00daf02ca4197b40ef2f67112996c76cff7005cd051a8e962a70aa53",
+    "strand-v2": "d355a95ae379b5569653f62936cef85beced33ca79c7f7675543ddd4681efaf9",
 }
 
 
@@ -145,7 +146,7 @@ def main():
     parser.add_argument("--on-bin", type=Path, required=True)
     parser.add_argument("--seeds", type=int, nargs="+", default=list(SEEDS))
     parser.add_argument("--rule", choices=sorted(PREDECLARATION_SHA256),
-                        default="strand")
+                        default="strand-v2")
     args = parser.parse_args()
     seeds = tuple(args.seeds)
     out_dir = args.out

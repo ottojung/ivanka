@@ -26,13 +26,11 @@ fn rc(seq: &[u8]) -> Vec<u8> {
 }
 
 fn pair(first: &[u8], second: &[u8]) -> Vec<Vec<u8>> {
-    let filler = |n: usize| vec![b'T'; n];
-    vec![
-        first.to_vec(),
-        filler(first.len()),
-        second.to_vec(),
-        filler(second.len()),
-    ]
+    // Only the original mates at chunk positions 0 and 2 are sampled.
+    [first, first, second, second]
+        .iter()
+        .map(|s| s.to_vec())
+        .collect()
 }
 
 #[test]
@@ -42,12 +40,14 @@ fn strand_flipped_copies_of_one_fragment_share_one_coordinate() {
     let first = genome[start..start + read].to_vec();
     let second = rc(&genome[start + insert - read..start + insert]);
     let seqs = [pair(&first, &second), pair(&second, &first)].concat();
-    let support = collect(&seqs, &[0, 0]);
-    assert!(!support.is_empty());
+    let coordinates = collect(&seqs, &[0, 0]);
+    assert!(!coordinates.support.is_empty());
     assert!(
-        support
-            .values()
-            .all(|entries| entries.len() == 1 && entries[0].2 == 2),
-        "one fragment must stay one coordinate with two copies"
+        coordinates.support.values().all(|e| e.len() == 1)
+            && coordinates.copies.values().all(|&c| c == 2)
     );
+    assert!(coordinates
+        .support
+        .keys()
+        .all(|&k| !coordinates.admissible(k)));
 }

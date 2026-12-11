@@ -37,14 +37,14 @@ pub(in super::super) fn collect(
     // collision cannot pose as independent fragment support.
     #[cfg(feature = "umi-multimolecule-strand-experiment")]
     let coordinates = super::strand::collect(seqs, molecules);
+    // Copy counts are per placement, not per exact k-mer: sequencing errors
+    // disperse one molecule's copies across k-mer variants, so only the
+    // placement-level count measures amplification.
     for (key, count) in &mut counts {
         let distinct = by_molecule.get(key).map_or(0, HashSet::len) as u32;
         *count = (*count).max(SOLID * distinct);
         #[cfg(feature = "umi-multimolecule-strand-experiment")]
-        if !coordinates
-            .get(key)
-            .is_some_and(|support| super::strand::admissible(support))
-        {
+        if !coordinates.admissible(*key) {
             *count = 0;
         }
     }

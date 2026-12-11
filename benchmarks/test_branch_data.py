@@ -147,3 +147,246 @@ async function request(url,opts) {
         result=subprocess.run(["node","-e",script,str(SITE/"branch_data.js"),str(frame)],
                               capture_output=True,text=True,timeout=10)
         self.assertEqual(result.returncode,0,result.stderr)
+
+    @staticmethod
+    def sample(alias, family=None, score=1.0):
+        row = {"alias": alias, "score": {"ivanka": score}, "failures": []}
+        if family is not None:
+            row["family"] = family
+        return row
+
+    def runs_files(self, document):
+        text = branch_data.canonical(document)
+        return {name: (text if name == "runs.json"
+                       else (json.dumps({"asset": name}) + "\n").encode())
+                for name in branch_data.ASSETS}
+
+    def public_document(self, *, order=None, edit=None, combined_override=None,
+                        roster=None):
+        synthetic = {"cohort": "synthetic",
+                     "samples": [self.sample("H001"),
+                                 self.sample("H002", family="adapter_tails")],
+                     "roster": roster or []}
+        real = {"cohort": "real",
+                "samples": [self.sample("R001"), self.sample("R002")],
+                "roster": roster or []}
+        rows = [{**item, "alias": prefix + "-" + item["alias"],
+                 "family": item.get("family", "physical")}
+                for prefix, run in (("S", synthetic), ("R", real))
+                for item in run["samples"]]
+        rows.sort(key=lambda item: item["alias"])
+        if order == "reversed":
+            rows.reverse()
+        if edit:
+            edit(rows)
+        combined = {"cohort": "combined", "samples": rows,
+                    "roster": roster or []}
+        if combined_override is not None:
+            combined["samples"] = combined_override
+        return {"schema": "ivanka.assembler-bench.public.v1",
+                "runs": [synthetic, real, combined]}
+
+    def transported_runs(self, frame):
+        raw = gzip.decompress(frame)
+        end = raw.index(b"\n")
+        header = json.loads(raw[:end])
+        offset = end + 1
+        for name in branch_data.ASSETS:
+            entry = header["assets"][name]
+            count = entry.get("transport_bytes", entry["bytes"])
+            if name == "runs.json":
+                return header, json.loads(raw[offset:offset + count])
+            offset += count
+
+    def reframe(self, frame, *, header=None, runs=None):
+        raw = gzip.decompress(frame)
+        end = raw.index(b"\n")
+        document = json.loads(raw[:end])
+        entries = document["assets"]
+        payloads = {}
+        offset = end + 1
+        for name in branch_data.ASSETS:
+            entry = entries[name]
+            count = entry.get("transport_bytes", entry["bytes"])
+            payloads[name] = raw[offset:offset + count]
+            offset += count
+        if runs is not None:
+            transported = json.loads(payloads["runs.json"])
+            runs(transported)
+            payloads["runs.json"] = branch_data.canonical(transported)
+            entries["runs.json"]["transport_bytes"] = len(payloads["runs.json"])
+            entries["runs.json"]["transport_sha256"] = branch_data.digest(
+                payloads["runs.json"])
+        if header is not None:
+            header(document)
+        line = json.dumps(document, separators=(",", ":")).encode() + b"\n"
+        return gzip.compress(line + b"".join(payloads[name] for name in branch_data.ASSETS),
+                             mtime=0)
+
+    def test_v2_combined_references_roundtrip(self):
+        files = self.runs_files(self.public_document())
+        frame = branch_data.pack(files, stage=1)
+        header, transported = self.transported_runs(frame)
+        self.assertEqual(header["schema"], branch_data.SCHEMA_V2)
+        self.assertEqual(header["stage"], branch_data.TRANSPORT_STAGE)
+        entry = header["assets"]["runs.json"]
+        self.assertEqual(entry["encoding"], branch_data.COMBINED_ENCODING)
+        self.assertLess(entry["transport_bytes"], entry["bytes"])
+        self.assertEqual(branch_data.unpack(frame), files)
+        self.assertEqual(branch_data.pack(files, stage=1), frame)
+        combined = [run for run in transported["runs"]
+                    if run["cohort"] == "combined"][0]
+        self.assertTrue(all(isinstance(item, str) for item in combined["samples"]))
+        for run in transported["runs"]:
+            if run["cohort"] != "combined":
+                self.assertTrue(all(isinstance(item, dict) for item in run["samples"]))
+
+    def test_v2_empty_and_single_roster(self):
+        roster = [{"id": "ivanka", "cases": ["a"]}]
+        files = self.runs_files(self.public_document(roster=roster,
+                                                     combined_override=[]))
+        frame = branch_data.pack(files, stage=1)
+        header, transported = self.transported_runs(frame)
+        self.assertEqual(header["schema"], branch_data.SCHEMA_V2)
+        combined = [run for run in transported["runs"]
+                    if run["cohort"] == "combined"][0]
+        self.assertEqual(combined["samples"], [])
+        self.assertEqual(combined["roster"], roster)
+        self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_v2_roster_multisets_stay_literal(self):
+        def roster(prefix, reverse=False):
+            items = [{"id": "tool%02d" % index, "cases": [prefix + "-%d" % index]}
+                     for index in range(18)]
+            return list(reversed(items)) if reverse else items
+        synthetic_roster = roster("synthetic")
+        real_roster = roster("real", reverse=True)
+        combined_roster = [{"id": "tool%02d" % index,
+                            "cases": ["real-%d" % index, "synthetic-%d" % index]}
+                           for index in reversed(range(18))]
+        # Every combined tool has exactly the union multiset of both cohorts.
+        for entry in combined_roster:
+            index = int(entry["id"][4:])
+            self.assertEqual(sorted(entry["cases"]),
+                             ["real-%d" % index, "synthetic-%d" % index])
+        synthetic = {"cohort": "synthetic", "samples": [self.sample("H001")],
+                     "roster": synthetic_roster}
+        real = {"cohort": "real", "samples": [self.sample("R001")],
+                "roster": real_roster}
+        rows = [{**synthetic["samples"][0], "alias": "S-H001",
+                 "family": "physical"},
+                {**real["samples"][0], "alias": "R-R001", "family": "physical"}]
+        rows.sort(key=lambda item: item["alias"])
+        document = {"runs": [synthetic, real,
+                             {"cohort": "combined", "samples": rows,
+                              "roster": combined_roster}]}
+        files = self.runs_files(document)
+        frame = branch_data.pack(files, stage=1)
+        header, transported = self.transported_runs(frame)
+        self.assertEqual(header["schema"], branch_data.SCHEMA_V2)
+        by_cohort = {run["cohort"]: run for run in transported["runs"]}
+        self.assertEqual(by_cohort["synthetic"]["roster"], synthetic_roster)
+        self.assertEqual(by_cohort["real"]["roster"], real_roster)
+        self.assertEqual(by_cohort["combined"]["roster"], combined_roster)
+        self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_v2_order_only_differences(self):
+        # Reversing each source cohort cannot change the derived combined order.
+        document = self.public_document()
+        document["runs"][0]["samples"].reverse()
+        document["runs"][1]["samples"].reverse()
+        files = self.runs_files(document)
+        frame = branch_data.pack(files, stage=1)
+        self.assertEqual(self.transported_runs(frame)[0]["schema"],
+                         branch_data.SCHEMA_V2)
+        self.assertEqual(branch_data.unpack(frame), files)
+        # A non-lexicographic combined order is never guessed; it stays literal.
+        files = self.runs_files(self.public_document(order="reversed"))
+        frame = branch_data.pack(files, stage=1)
+        self.assertEqual(self.transported_runs(frame)[0]["schema"],
+                         branch_data.SCHEMA)
+        self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_v2_nonreconstructable_row_stays_literal(self):
+        document = self.public_document()
+        edited = json.loads(json.dumps(document["runs"][2]))
+        edited["samples"][0]["score"]["ivanka"] = 0.5
+        document["runs"].append(edited)
+        files = self.runs_files(document)
+        frame = branch_data.pack(files, stage=1)
+        header, transported = self.transported_runs(frame)
+        self.assertEqual(header["schema"], branch_data.SCHEMA_V2)
+        combined = [run for run in transported["runs"]
+                    if run["cohort"] == "combined"]
+        self.assertTrue(all(isinstance(item, str) for item in combined[0]["samples"]))
+        self.assertTrue(all(isinstance(item, dict) for item in combined[1]["samples"]))
+        self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_v2_unknown_stage_encoding_and_reference_fail_closed(self):
+        files = self.runs_files(self.public_document())
+        frame = branch_data.pack(files, stage=1)
+
+        def stage_two(document):
+            document["stage"] = 2
+        with self.assertRaisesRegex(ValueError,
+                                    "unsupported snapshot transport stage"):
+            branch_data.unpack(self.reframe(frame, header=stage_two))
+
+        def future_encoding(document):
+            document["assets"]["runs.json"]["encoding"] = (
+                "combined-samples-reference-v2")
+        with self.assertRaisesRegex(ValueError,
+                                    "unsupported snapshot transport encoding"):
+            branch_data.unpack(self.reframe(frame, header=future_encoding))
+
+        def unknown_reference(document):
+            combined = [run for run in document["runs"]
+                        if run["cohort"] == "combined"][0]
+            combined["samples"][0] = "R-NOPE"
+        with self.assertRaisesRegex(ValueError,
+                                    "unknown combined sample reference"):
+            branch_data.unpack(self.reframe(frame, runs=unknown_reference))
+
+        def invalid_entry(document):
+            combined = [run for run in document["runs"]
+                        if run["cohort"] == "combined"][0]
+            combined["samples"][0] = 7
+        with self.assertRaisesRegex(ValueError, "invalid combined sample entry"):
+            branch_data.unpack(self.reframe(frame, runs=invalid_entry))
+
+    def test_v2_decoded_budget_counts_transport(self):
+        files = self.runs_files(self.public_document())
+        frame = branch_data.pack(files, stage=1)
+        raw = gzip.decompress(frame)
+        with patch.object(branch_data, "MAX_DECODED", len(raw)):
+            self.assertEqual(branch_data.pack(files, stage=1), frame)
+            self.assertEqual(branch_data.unpack(frame), files)
+        with patch.object(branch_data, "MAX_DECODED", len(raw) - 1):
+            with self.assertRaisesRegex(ValueError, "decoded limit"):
+                branch_data.pack(files, stage=1)
+            with self.assertRaisesRegex(ValueError, "decoded snapshot size"):
+                branch_data.unpack(frame)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js unavailable")
+    def test_browser_v2_expands_combined_samples(self):
+        files = self.runs_files(self.public_document())
+        v2, v1 = self.root/"v2.gz", self.root/"v1.gz"
+        v2.write_bytes(branch_data.pack(files, stage=1))
+        v1.write_bytes(branch_data.pack(files))
+        script = r"""
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const [modulePath,v2Path,v1Path]=process.argv.slice(1);
+const reader=require(modulePath);
+function fetcher(file){const raw=fs.readFileSync(file);return async()=>new Response(raw);}
+(async()=>{
+  const v2=await reader.load(fetcher(v2Path));
+  const v1=await reader.load(fetcher(v1Path));
+  for(const name of ["runs.json","history.json","resource-policy.json"])
+    assert.deepEqual(await v2.get(name),await v1.get(name));
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        result = subprocess.run(["node", "-e", script,
+                                 str(SITE/"branch_data.js"), str(v2), str(v1)],
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)

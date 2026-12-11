@@ -656,6 +656,82 @@ class CoreCampaignTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     v.core_campaign_versions(req, doc)
 
+    def test_synthetic_sealed_retry_after_refusal_is_published(self):
+        from benchmarks.expanded import p1_synthetic_readback as p1rb
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign", ["clonal-s000"])
+            base = root / "clonal-s000" / "result"
+            base.mkdir(parents=True)
+            (base / "results.jsonl").write_text(
+                json.dumps({"case_id": "clonal-s000"}) + "\n")
+            retry = root / "clonal-s000" / "retry-0001" / "result"
+            retry.mkdir(parents=True)
+            (retry / "summary.json").write_text("{}")
+            (retry / "results.jsonl").write_text(
+                json.dumps({"case_id": "clonal-s000"}) + "\n")
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            cohort = json.loads((Path(controller.DEFAULT_DATA) / "cohort.json").read_text())
+            hashes = {row["id"]: row["sha256"] for row in cohort["cases"]}
+            matrix = {"input_sha256": controller.input_fingerprint(hashes["clonal-s000"]),
+                      "results": {"ivanka": {"status": "success", "score": 1.0}}}
+            control = {"clonal-s000": {"truth_validation": {}, "family": "clonal"}}
+            seen = []
+
+            def refusal(batch, row, source, image, data, case_hashes):
+                if Path(batch).parent.name == "clonal-s000":
+                    return {"case": row["case_id"]}
+                return None
+
+            def validate(batch, *args, **kwargs):
+                seen.append(Path(batch))
+                return [{"case_id": "clonal-s000"}]
+
+            with patch.object(p1rb, "prelaunch_refusal", side_effect=refusal), \
+                    patch.object(p1rb, "validate_batch", side_effect=validate), \
+                    patch.object(p1rb, "verify_row",
+                                 return_value={"status": "success", "score": 1.0}), \
+                    patch.object(controller, "load_frozen",
+                                 return_value=(control, "f" * 64)), \
+                    patch.object(controller, "assemble_row", return_value=matrix), \
+                    patch.object(v, "synthetic_rescore", return_value=None):
+                versions = v.core_campaign_versions(req, doc)
+            self.assertEqual(seen, [retry])
+            self.assertEqual(len(versions[0]["cases"]), 1)
+
+    def test_synthetic_retry_requires_one_verified_base_refusal(self):
+        from benchmarks.expanded import p1_synthetic_readback as p1rb
+        for sealed in (1, 2):
+            with self.subTest(sealed=sealed), tempfile.TemporaryDirectory() as tmp:
+                pinned_data(self, tmp)
+                registry = Path(tmp) / "registry"
+                registry.mkdir()
+                seed_measured_image(registry)
+                root = write_campaign(Path(tmp) / "campaign", ["clonal-s000"])
+                base = root / "clonal-s000" / "result"
+                base.mkdir(parents=True)
+                (base / "results.jsonl").write_text(
+                    json.dumps({"case_id": "clonal-s000"}) + "\n")
+                for attempt in range(1, sealed + 1):
+                    retry = root / "clonal-s000" / f"retry-{attempt:04d}" / "result"
+                    retry.mkdir(parents=True)
+                    (retry / "summary.json").write_text("{}")
+                stem = v.register_core_campaign(root, registry=registry)
+                req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+                doc = json.loads((root / "version-source.json").read_bytes())
+                with patch.object(p1rb, "prelaunch_refusal", return_value=None):
+                    self.assertEqual(v.core_campaign_versions(req, doc), [])
+                if sealed == 2:
+                    with patch.object(p1rb, "prelaunch_refusal",
+                                      return_value={"case": "clonal-s000"}):
+                        with self.assertRaisesRegex(ValueError, "multiple sealed retries"):
+                            v.core_campaign_versions(req, doc)
+
     def test_collect_wires_through_existing_publication(self):
         with tempfile.TemporaryDirectory() as tmp:
             pinned_data(self, tmp)

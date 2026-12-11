@@ -505,6 +505,45 @@ def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
     return register("core-campaign", path, digest(path.read_bytes()), registry=registry)
 
 
+RETRY = re.compile(r"retry-[0-9]{4}\Z")
+
+
+def sealed_retry(home, case_id, source, image, data, case_hashes):
+    """Return the one sealed retry batch after a verified prelaunch refusal.
+
+    The base attempt consumed no measurement when its single ledger row is a
+    verified pre-spawn refusal (capacity, STOP, watchdog or binding). A later
+    sealed attempt is then the first actual execution and must not stay
+    unpublished merely because the base directory has no summary. Ambiguous
+    multiple sealed retries require explicit reconciliation.
+    """
+    from benchmarks.expanded import p1_synthetic_readback as p1rb
+    home = Path(home)
+    base = home / "result"
+    if base.is_symlink() or not base.is_dir():
+        return None
+    ledger = base / "results.jsonl"
+    if ledger.is_symlink() or not ledger.is_file():
+        return None
+    rows = [json.loads(line) for line in ledger.read_text().splitlines()
+            if line.strip()]
+    if not (len(rows) == 1 and rows[0].get("case_id") == case_id
+            and p1rb.prelaunch_refusal(base, rows[0], source, image, data,
+                                      case_hashes) is not None):
+        return None
+    sealed = []
+    for folder in sorted(home.iterdir(), key=lambda path: path.name):
+        if (folder.is_symlink() or not folder.is_dir()
+                or RETRY.fullmatch(folder.name) is None):
+            continue
+        result = folder / "result"
+        if result.is_symlink() or not (result / "summary.json").is_file():
+            continue
+        sealed.append(result)
+    require(len(sealed) <= 1, "multiple sealed retries require reconciliation")
+    return sealed[0] if sealed else None
+
+
 def core_campaign_versions(req, spec, *, mixture_registry=None):
     """Replay ordinary guarded terminal observations, never invent a score.
 
@@ -556,8 +595,13 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
         home = root / case_id
         require(not home.is_symlink(), "campaign batch is symlinked")
         batch = home / "result"
-        if batch.is_symlink() or not (batch / "summary.json").is_file():
+        if batch.is_symlink():
             continue
+        if not (batch / "summary.json").is_file():
+            batch = (None if physical_arm else
+                     sealed_retry(home, case_id, source, image, data, known[case_id]))
+            if batch is None:
+                continue
         if v is None:
             v = version("ivanka", source, image)
         if physical_arm:

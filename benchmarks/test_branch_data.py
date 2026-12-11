@@ -106,6 +106,54 @@ class BranchDataTests(unittest.TestCase):
             self.assertEqual(b.publish(frame,"a"*40),"a"*40)
             git.assert_not_called()
 
+    def test_publish_reuses_validated_report_and_keeps_logical_noop(self):
+        files = self.runs_files(self.public_document())
+        literal = branch_data.pack(files)
+        compact = branch_data.pack(files, stage=1)
+        repo = self.root / "repo"
+        repo.mkdir()
+        branch = branch_data.Branch(repo)
+        expected = "a" * 40
+        with patch.object(branch, "tip", return_value=expected), \
+             patch.object(branch, "read", return_value=literal), \
+             patch.object(branch, "git") as git, \
+             patch.object(branch_data, "unpack", wraps=branch_data.unpack) as decode:
+            inspect = Mock()
+            self.assertEqual(branch.publish(literal, expected, inspect_runs=inspect), expected)
+            inspect.assert_called_once_with(json.loads(files["runs.json"]))
+            self.assertEqual(decode.call_count, 1)
+            decode.reset_mock()
+            inspect.reset_mock()
+            self.assertEqual(branch.publish(compact, expected, inspect_runs=inspect), expected)
+            inspect.assert_called_once_with(json.loads(files["runs.json"]))
+            self.assertEqual(decode.call_count, 2)
+            git.assert_not_called()
+            broken = bytearray(gzip.decompress(literal))
+            broken[-2] ^= 1
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                branch.publish(gzip.compress(broken), expected, inspect_runs=inspect)
+            git.assert_not_called()
+
+    def test_v2_pack_parses_each_asset_once(self):
+        files = self.runs_files(self.public_document())
+        with patch.object(branch_data.json, "loads", wraps=json.loads) as loads:
+            frame = branch_data.pack(files, stage=1)
+            self.assertEqual(loads.call_count, len(branch_data.ASSETS))
+        self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_v2_pack_rejects_unreadable_logical_asset(self):
+        document = self.public_document()
+        for run in document["runs"]:
+            for row in run["samples"]:
+                row["payload"] = "x" * 4000
+        files = self.runs_files(document)
+        frame = branch_data.pack(files, stage=1)
+        transported = len(gzip.decompress(frame))
+        self.assertLess(transported, len(files["runs.json"]))
+        with patch.object(branch_data, "MAX_DECODED", transported):
+            with self.assertRaisesRegex(ValueError, "logical asset limit"):
+                branch_data.pack(files, stage=1)
+
     def test_source_only_pages_build(self):
         src=self.root/"source"
         shutil.copytree(SITE,src,ignore=shutil.ignore_patterns("data"))

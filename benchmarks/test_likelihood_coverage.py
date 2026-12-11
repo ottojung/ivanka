@@ -157,15 +157,16 @@ class CoverageTests(unittest.TestCase):
     def test_verified_log_only_after_successful_signed_readback(self):
         frame=branch_data.pack({name:json.dumps(self.r if name=="runs.json" else {}).encode()
                                for name in branch_data.ASSETS})
-        branch=Mock()
-        branch.publish.side_effect=ValueError("stale")
-        with patch("builtins.print") as output,self.assertRaisesRegex(ValueError,"stale"):
+        (self.root/"publication").mkdir()
+        branch=branch_data.Branch(self.root/"publication")
+        branch.tip=Mock(return_value="b"*40)
+        branch.read=Mock(return_value=frame)
+        branch.git=Mock()
+        with patch("builtins.print") as output,self.assertRaisesRegex(ValueError,"advanced"):
             branch_data.publish_with_coverage(branch,frame,"a"*40)
         output.assert_not_called()
-        branch.publish.side_effect=None
-        branch.publish.return_value="b"*40
         with patch("builtins.print") as output:
-            self.assertEqual(branch_data.publish_with_coverage(branch,frame,"a"*40),"b"*40)
+            self.assertEqual(branch_data.publish_with_coverage(branch,frame,"b"*40),"b"*40)
         self.assertEqual(output.call_args_list[0].args,("VERIFIED_BENCHMARK_DATA_BRANCH","b"*40))
         key,raw=output.call_args_list[1].args
         self.assertEqual(key,"VERIFIED_LIKELIHOOD_COVERAGE")

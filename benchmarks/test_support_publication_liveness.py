@@ -28,15 +28,16 @@ class LivenessTests(unittest.TestCase):
         r=report(base())
         frame=branch_data.pack({n:json.dumps(r if n=="runs.json" else {}).encode()
                                for n in branch_data.ASSETS})
-        branch=Mock()
-        branch.publish.side_effect=ValueError("stale")
-        with patch("builtins.print") as out,self.assertRaisesRegex(ValueError,"stale"):
+        with tempfile.TemporaryDirectory() as directory:
+            branch=branch_data.Branch(directory)
+        branch.tip=Mock(return_value="b"*40)
+        branch.read=Mock(return_value=frame)
+        branch.git=Mock()
+        with patch("builtins.print") as out,self.assertRaisesRegex(ValueError,"advanced"):
             branch_data.publish_with_coverage(branch,frame,"a"*40)
         out.assert_not_called()
-        branch.publish.side_effect=None
-        branch.publish.return_value="b"*40
         with patch("builtins.print") as out:
-            branch_data.publish_with_coverage(branch,frame,"a"*40)
+            branch_data.publish_with_coverage(branch,frame,"b"*40)
         key,raw=out.call_args_list[2].args
         self.assertEqual(key,"VERIFIED_READ_SUPPORT_COVERAGE")
         self.assertEqual(json.loads(raw)["snapshot_commit"],"b"*40)

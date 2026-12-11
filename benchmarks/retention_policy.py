@@ -57,6 +57,12 @@ NATIVE_FILES = frozenset({"contigs.fasta", "seeds.fasta", "assembler.log"})
 LOG_NAMES = frozenset({"launcher.stdout.log", "launcher.stderr.log",
                        "container.log", "timing.json", "stdout.log", "stderr.log"})
 CODECS = (".zst", ".gz", ".bz2", ".xz", ".zst.meta.json")
+# Immutable per-attempt terminal seals. A later attempt in the same output
+# directory must never overwrite the canonical seal, so it gets an exact
+# attempt-qualified sibling (and its raw digest sidecar). This is deliberately
+# narrower than any terminal_evidence.* wildcard.
+ATTEMPT_SEAL = re.compile(
+    r"terminal_evidence\.attempt-[0-9]{3}\.json(?:\.sha256)?\Z")
 
 
 def allowed(path):
@@ -67,6 +73,7 @@ def allowed(path):
     if len(parts) == 1:
         name = parts[0]
         return (name in RECORDS or name in SCIENTIFIC
+                or ATTEMPT_SEAL.fullmatch(name) is not None
                 or any(name.endswith(s) and name[:-len(s)] in SCIENTIFIC
                        for s in CODECS))
     if len(parts) == 2:

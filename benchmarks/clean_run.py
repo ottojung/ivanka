@@ -134,6 +134,63 @@ def _retry_marker(root, ident, attempt):
               +f".attempt-{attempt:03d}.json"))
 
 
+def terminal_seals(folder):
+    """Every immutable terminal seal in one arm, canonical first."""
+    folder = Path(folder)
+    paths = []
+    canonical = folder / "terminal_evidence.json"
+    if canonical.exists() or canonical.is_symlink():
+        paths.append(canonical)
+    for path in sorted(folder.iterdir()):
+        if r.ATTEMPT_SEAL.fullmatch(path.name):
+            paths.append(path)
+    return paths
+
+
+def _bound_seal(folder, receipt_path, launcher_log):
+    """Exactly one seal that binds this indexed receipt and launcher log."""
+    receipt_sha = sched.sha256_file(receipt_path)
+    matches, reasons = [], []
+    for path in terminal_seals(folder):
+        try:
+            document = r.sealed_document(path)
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            reasons.append(f"{path.name}: {exc}")
+            continue
+        source = document.get("source_hashes") or {}
+        if (source.get("receipt") == receipt_sha
+                and source.get("launcher_log") == launcher_log):
+            matches.append((path, document))
+    if not matches:
+        detail = f" ({'; '.join(reasons)})" if reasons else ""
+        raise ValueError("PX terminal seal differs from indexed receipt" + detail)
+    if len(matches) != 1:
+        raise ValueError("PX terminal seal is ambiguous for indexed receipt")
+    return matches[0]
+
+
+def superseded_terminal_seal(folder, root, arm, receipt):
+    """True only for an exact earlier-attempt seal on a current success.
+
+    This proves the canonical seal is stale historical failure evidence; it
+    never treats it as current and never authorizes rewriting it.
+    """
+    seal = Path(folder) / "terminal_evidence.json"
+    attempt = receipt.get("attempt")
+    if (not seal.is_file() or seal.is_symlink()
+            or receipt.get("outcome") != "success"
+            or type(attempt) is not int or attempt < 2):
+        return False
+    try:
+        document = r.sealed_document(seal)
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return False
+    sealed = (document.get("source_hashes") or {}).get("receipt")
+    if sealed == sched.sha256_file(sched.receipt_path(root, arm)):
+        return False
+    return px.superseded_seal_attempt(root, arm, attempt, document) is not None
+
+
 def attempt_archive_binding(folder, store, evidence, source):
     """Bind one preserved PX attempt archive to its own attempt proof.
 
@@ -203,14 +260,10 @@ def attempt_archive_binding(folder, store, evidence, source):
     return evidence, source, cid, "px:" + ident
 
 
-def sealed_binding(folder, store):
-    seal = folder/"terminal_evidence.json"
-    doc = load(seal)
-    source = doc["source_hashes"]
-    evidence = r._load_sealed_evidence(seal,source)
-    verify_local_sources(folder,source)
-    r.verify_policy_evidence(evidence,seal,folder)
+def sealed_binding_with_seal(folder, store):
+    """Canonical binding plus the exact seal path it was proven from."""
     root = store.root
+    receipt = ident = arm = None
     if folder.parent == root/"outputs":
         tool, alias = folder.name.rsplit("-PX-",1)
         alias = "PX-"+alias
@@ -219,9 +272,16 @@ def sealed_binding(folder, store):
         if arm is None or px.arm_output_dir(root,arm)!=folder:
             raise ValueError("no canonical indexed arm")
         receipt = sched.verify_receipt(root,arm)
-        if (source.get("receipt")!=r._hash(sched.receipt_path(root,arm))
-                or source.get("launcher_log")!=receipt.get("runner_receipt_sha256")):
-            raise ValueError("PX terminal seal differs from indexed receipt")
+        seal, doc = _bound_seal(folder, sched.receipt_path(root,arm),
+                                receipt.get("runner_receipt_sha256"))
+    else:
+        seal = folder/"terminal_evidence.json"
+        doc = load(seal)
+    source = doc["source_hashes"]
+    evidence = r._load_sealed_evidence(seal,source)
+    verify_local_sources(folder,source)
+    r.verify_policy_evidence(evidence,seal,folder)
+    if folder.parent == root/"outputs":
         if receipt["outcome"]=="success":
             final=folder/"conseq.csv"
             if not final.is_file() or r._hash(final)!=receipt["output_sha256"]:
@@ -236,9 +296,11 @@ def sealed_binding(folder, store):
                         or record.get("output_sha256")!=receipt["output_sha256"]):
                     raise ValueError("PX diagnostic evidence incomplete")
         cid = source.get("launcher_container_id")
-        return evidence,source,cid,"px:"+ident
+        return evidence,source,cid,"px:"+ident,seal
     if folder.parent == root/"outputs"/"attempts":
-        return attempt_archive_binding(folder,store,evidence,source)
+        evidence,source,cid,key = attempt_archive_binding(
+            folder,store,evidence,source)
+        return evidence,source,cid,key,seal
     if folder.parent == root/"remap/attempts":
         receipt = load(folder/"receipt.json")
         guard = receipt.get("guard_receipt") or {}
@@ -269,7 +331,7 @@ def sealed_binding(folder, store):
                 raise ValueError("remap log binding differs")
         alias=receipt["alias"]
         ident=f"micall-remap-{'physical' if alias.startswith('R') else 'synthetic'}-{alias}"
-        return evidence,source,cid,"px:"+ident
+        return evidence,source,cid,"px:"+ident,seal
     # Ordinary guarded case: require the immutable local case row and its
     # exact terminal guard, not an arbitrary self-asserted CID in a receipt.
     row=load(folder/"case.json")
@@ -290,7 +352,28 @@ def sealed_binding(folder, store):
         rows=[json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
         if sum(x==row for x in rows)!=1:
             raise ValueError("case row not in completed ledger")
-    return evidence,source,cid,None
+    return evidence,source,cid,None,seal
+
+
+def sealed_binding(folder, store):
+    """Backward-compatible canonical binding without the seal path."""
+    evidence, source, cid, key, _ = sealed_binding_with_seal(folder, store)
+    return evidence, source, cid, key
+
+
+def bound_seal(folder, source):
+    """The unique on-disk seal carrying this already-verified source binding."""
+    matches = []
+    for path in terminal_seals(folder):
+        try:
+            document = r.sealed_document(path)
+        except (OSError, ValueError, TypeError, RuntimeError):
+            continue
+        if document.get("source_hashes") == source:
+            matches.append(path)
+    if len(matches) != 1:
+        raise ValueError("terminal seal binding is ambiguous")
+    return matches[0]
 
 
 def clean_sealed(folder,store,apply=False,*,reviewed=None):
@@ -314,6 +397,7 @@ def clean_sealed(folder,store,apply=False,*,reviewed=None):
     with locked():
         if sealed_binding(folder,store)!=(evidence,source,cid,key):
             raise ValueError("terminal binding changed")
+        seal=bound_seal(folder,source)
         if not store.dead(cid) or _active_fds(folder,os.getpid()) is not None:
             raise ValueError("container or writer not proven absent")
         # No currently active lease for the exact CID may survive.
@@ -327,7 +411,7 @@ def clean_sealed(folder,store,apply=False,*,reviewed=None):
         check_arm(plan,reviewed)
         if not apply:
             return {**plan,"status":"planned"}
-        result=r.terminal_retire(folder,evidence_path=folder/"terminal_evidence.json",
+        result=r.terminal_retire(folder,evidence_path=seal,
                                  source_hashes=source,container_dead=lambda:store.dead(cid),
                                  compress_tables=False)
         return {**plan,**result,"status":"cleaned"}
@@ -525,7 +609,27 @@ def clean_one(folder,store,apply,*,reviewed=None,allow_fresh_absence=False):
         raise ValueError("unsafe run path")
     if "unicycler" in str(folder) and "H192" in str(folder):
         raise ValueError("legacy H192 input-correction witness")
-    if (folder/"terminal_evidence.json").is_file():
+    if terminal_seals(folder):
+        if folder.parent == store.root/"outputs":
+            receipt = None
+            try:
+                arm = sched.arm_from_receipt(store.root, px_arm_identity(folder))
+                receipt = (sched.verify_receipt(store.root, arm)
+                           if arm is not None else None)
+            except ValueError:
+                # clean_sealed reports the exact integrity refusal verbatim.
+                receipt = None
+            if (receipt is not None
+                    and superseded_terminal_seal(folder, store.root, arm,
+                                                 receipt)
+                    and not any(r.ATTEMPT_SEAL.fullmatch(path.name)
+                                for path in terminal_seals(folder))):
+                # The canonical seal is provably an earlier attempt. Prove the
+                # current attempt independently; on apply the sealing path
+                # writes its own attempt-qualified seal and never rewrites the
+                # historical one.
+                return clean_unsealed_px(folder, store, apply, reviewed=reviewed,
+                                         allow_fresh_absence=allow_fresh_absence)
         return clean_sealed(folder,store,apply,reviewed=reviewed)
     files,_=r.deletion_plan(folder)
     if not files:
@@ -733,7 +837,8 @@ def discover(root,shared_root=pilot.ROOT):
             dirs[:]=[]
             yield path
             continue
-        if "terminal_evidence.json" in files:
+        if ("terminal_evidence.json" in files
+                or any(r.ATTEMPT_SEAL.fullmatch(name) for name in files)):
             dirs[:]=[]
             yield path
             continue

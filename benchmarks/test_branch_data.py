@@ -50,6 +50,20 @@ class BranchDataTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"decoded"):
                 branch_data.unpack(frame)
 
+    def test_streaming_decoded_budget_and_declared_lengths(self):
+        raw = gzip.decompress(branch_data.pack(self.files))
+        with patch.object(branch_data, "MAX_DECODED", len(raw)):
+            self.assertEqual(branch_data.unpack(gzip.compress(raw)), self.files)
+            with self.assertRaisesRegex(ValueError, "decoded snapshot size"):
+                branch_data.unpack(gzip.compress(raw + b"x"))
+        with patch.object(branch_data, "MAX_DECODED", len(raw)-1):
+            with self.assertRaisesRegex(ValueError, "decoded snapshot size"):
+                branch_data.unpack(gzip.compress(raw))
+        with self.assertRaisesRegex(ValueError, "asset length"):
+            branch_data.unpack(gzip.compress(raw[:-1]))
+        with self.assertRaisesRegex(ValueError, "snapshot header"):
+            branch_data.unpack(gzip.compress(b" " * 16385 + b"\n"))
+
     def test_stage_restores_remote_without_git_data(self):
         src = self.root/"source"
         shutil.copytree(SITE,src,ignore=shutil.ignore_patterns("data"))

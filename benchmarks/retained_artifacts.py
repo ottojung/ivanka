@@ -260,6 +260,11 @@ def verify_native_artifacts(arm, evidence, *, include_scratch=False):
     return len(expected)
 
 
+def promotion_variant_name(name, digest):
+    """Deterministic name for a further distinct copy promoted from scratch."""
+    return f"scratch_{digest[:16]}_{name}"
+
+
 def _promotion_plan(arm):
     arm = Path(arm)
     scratch = arm / "scratch"
@@ -278,6 +283,14 @@ def _promotion_plan(arm):
                     # Historical MiCall versions may write different root and
                     # scratch results. Preserve both rather than overwriting.
                     target = arm / ("scratch_" + item.name)
+                    if (target.exists() and not target.is_symlink()
+                            and target.is_file()
+                            and _hash(target) != _hash(item)):
+                        # A third distinct copy is still scientific evidence.
+                        # Its content-qualified name cannot overwrite either
+                        # earlier variant and is stable on replay.
+                        target = arm / promotion_variant_name(
+                            item.name, _hash(item))
             _safe_existing(target, item)
             chosen.append((item, target))
         elif item.is_dir() and re.fullmatch(r"assembly_[A-Za-z0-9_.-]+", item.name):

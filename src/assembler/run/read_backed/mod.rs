@@ -38,6 +38,7 @@ pub(super) fn write(
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
     output::append(&mut selected, phase_variants, max);
+    output::trim_repeat(&mut selected);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

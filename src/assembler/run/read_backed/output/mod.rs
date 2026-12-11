@@ -1,8 +1,10 @@
-use super::{circle, island, tiling, Entry, Reads, K};
+use super::{circle, island, rc, tiling, Entry, Reads, K};
 mod phase_variants;
 pub(super) use phase_variants::append;
 mod primary;
 pub(super) use primary::select;
+mod repeat_join;
+pub(super) use repeat_join::trim_repeat;
 mod secondary;
 pub(super) use secondary::repair_secondary;
 use std::fs::File;

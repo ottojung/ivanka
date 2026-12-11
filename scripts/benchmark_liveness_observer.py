@@ -18,6 +18,7 @@ TAIL_BYTES = 1024 * 1024
 PX_STALE = 60 * 60
 PUBLICATION_STALE = 45 * 60
 METRICS_STALE = 15 * 60
+COLLECTOR_STALE = 15 * 60
 # Keep enough completed-gap history to reconstruct a long unattended outage
 # without letting the status document grow without bound.
 GAP_HISTORY = 8
@@ -353,9 +354,26 @@ def storage_observation(path, prior, now):
     return out
 
 
+def version_collection_observation(path, now):
+    """Observe the last completed collection cycle, not individual proof validity."""
+    with path.open("rb") as stream:
+        doc = json.load(stream)
+        updated = int(os.fstat(stream.fileno()).st_mtime)
+    fields = ("requests", "verified", "error_total", "blocked")
+    if (not isinstance(doc, dict)
+            or doc.get("schema") != "ivanka.assembler-bench.version-collection-status.v1"
+            or any(type(doc.get(key)) is not int or doc[key] < 0 for key in fields)
+            or doc["requests"] != doc["verified"] + doc["error_total"]
+            or doc["blocked"] > doc["error_total"]):
+        raise ValueError("invalid version collection counts")
+    return {"status": "observed", "updated_epoch": updated,
+            "age_seconds": max(0, now - updated),
+            **{key: doc[key] for key in fields}}
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
-            storage_path=None, storage_probe=None):
+            storage_path=None, storage_probe=None, version_collection_path=None):
     observations = {}
     errors = []
     previous = prior_mapping(previous)
@@ -523,6 +541,18 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             observations["storage"] = {"status": "unavailable", "observed_epoch": now,
                                        "error_type": type(exc).__name__}
             warnings.append("storage_observation_unavailable")
+    if version_collection_path is not None:
+        try:
+            collection = version_collection_observation(version_collection_path, now)
+        except (OSError, ValueError, TypeError) as exc:
+            collection = {"status": "unavailable", "error_type": type(exc).__name__}
+            warnings.append("version_collection_unavailable")
+        else:
+            if collection["age_seconds"] >= COLLECTOR_STALE:
+                warnings.append("version_collection_stale")
+            if collection["blocked"]:
+                warnings.append("version_collection_blocked")
+        observations["version_collection"] = collection
     return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
             "qualification_claim": False, "backlog_attention_needed": backlog}
 
@@ -581,6 +611,8 @@ def main():
     parser.add_argument("--boundary-root", type=Path, default=None)
     parser.add_argument("--storage-path", type=Path, default=None,
                         help="optional read-only capacity telemetry; never controls workers")
+    parser.add_argument("--version-collection-path", type=Path, default=None,
+                        help="optional completed version-collection status document")
     parser.add_argument("--require-likelihood-coverage", action="store_true",
                         help="warn even on first observation without a likelihood marker")
     parser.add_argument("--require-support-coverage", action="store_true",
@@ -593,7 +625,8 @@ def main():
                          boundary_root=args.boundary_root,
                          require_likelihood_coverage=args.require_likelihood_coverage,
                          require_support_coverage=args.require_support_coverage,
-                         storage_path=args.storage_path)
+                         storage_path=args.storage_path,
+                         version_collection_path=args.version_collection_path)
         try:
             write_status(args.status, report)
         except (OSError, ValueError) as exc:

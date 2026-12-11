@@ -566,6 +566,52 @@ class ObserverTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"filesystem changed"):
                 observer.storage_observation(Path("/workspace"),{},0)
 
+    def test_version_collection_is_optional_and_distinguishes_blocked_from_retained(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker, status = (root / name for name in
+                                                ("index", "pub", "worker", "collection"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,"cached_awaiting_publication":0}\n')
+            plain = observer.collect(index, publisher, worker, {}, 1000)
+            self.assertNotIn("version_collection", plain)
+            status.write_text(json.dumps({"schema": "ivanka.assembler-bench.version-collection-status.v1",
+                                          "requests": 176, "verified": 108,
+                                          "error_total": 68, "blocked": 1, "errors": {}}))
+            os.utime(status, (1000, 1000))
+            observed = observer.collect(index, publisher, worker, plain, 1001,
+                                        version_collection_path=status)
+            self.assertEqual(observed["version_collection"], {
+                "status": "observed", "updated_epoch": 1000, "age_seconds": 1,
+                "requests": 176, "verified": 108, "error_total": 68, "blocked": 1})
+            self.assertEqual(observed["warnings"], ["version_collection_blocked"])
+            self.assertFalse(observed["backlog_attention_needed"])
+            self.assertFalse(observed["qualification_claim"])
+            doc = json.loads(status.read_text())
+            doc["blocked"] = 0
+            status.write_text(json.dumps(doc))
+            os.utime(status, (1000, 1000))
+            retained = observer.collect(index, publisher, worker, plain, 1002,
+                                        version_collection_path=status)
+            self.assertEqual(retained["warnings"], [])
+            stale = observer.collect(index, publisher, worker, plain, 1900,
+                                     version_collection_path=status)
+            self.assertEqual(stale["warnings"], ["version_collection_stale"])
+            doc["verified"] = 107
+            status.write_text(json.dumps(doc))
+            invalid = observer.collect(index, publisher, worker, plain, 1003,
+                                       version_collection_path=status)
+            self.assertEqual(invalid["warnings"], ["version_collection_unavailable"])
+            self.assertEqual(invalid["version_collection"]["status"], "unavailable")
+            status.unlink()
+            absent = observer.collect(index, publisher, worker, plain, 1004,
+                                      version_collection_path=status)
+            self.assertEqual(absent["warnings"], ["version_collection_unavailable"])
+            self.assertEqual(absent["errors"], [])
+
     def test_status_write_is_atomic_and_failed_flush_preserves_prior(self):
         import errno
         from unittest.mock import patch

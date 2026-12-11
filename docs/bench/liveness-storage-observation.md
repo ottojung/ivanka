@@ -30,3 +30,15 @@ unsuccessfully, while the service loop waits for its next ordinary
 observation interval. A failure after replacement (directory fsync)
 does not claim the old file survived or the new status is durable.
 No change to worker service control or benchmark evidence retention.
+
+## Version collection
+
+Optionally pass `--version-collection-path` with the version registry's
+`collection-status.json`. The observer reports the most recent completed
+cycle's request, verified, error and blocked counts, and the age of the
+atomic status file. A blocked request has no ready record yet; an error
+with a previously ready record does not mean that record was deleted or
+invalidated. Warnings distinguish unavailable status, a status older than
+15 minutes, and blocked requests. Per-request reasons stay in the collector
+status file. These observations never change worker admission, publication
+or qualification.

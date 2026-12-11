@@ -20,12 +20,14 @@ import gzip
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 
-from . import run_storage
+from . import branch_stream, run_storage
 
 REF = "refs/heads/benchmark-data"
 REMOTE = "git@github.com:ottojung/ivanka.git"
@@ -37,6 +39,9 @@ COMBINED_ENCODING = "combined-samples-reference-v1"
 SIGNER = "08AF2726387BD4A4C87DF1821BEDDF96D7B1BA2B"
 MAX_COMPRESSED = 90 * 1024 * 1024
 MAX_DECODED = 512 * 1024 * 1024
+# One transported sample row is a few hundred kilobytes; this only bounds a
+# single decoded row, never the whole document.
+MAX_SAMPLE = 16 * 1024 * 1024
 ASSETS = (
     "runs.json", "history.json", "mapping-diagnostics.json",
     "assembler-evidence.json", "container-image-ids.json",
@@ -389,15 +394,363 @@ def prepare(site, *, stage=0):
     return pack(files, stage=stage)
 
 
+class _Fallback(Exception):
+    """The transported text is not canonical enough for a single-pass scan."""
+
+
+class _SampleSpool:
+    """Source rows staged on disk so expansion never retains the document.
+
+    Every row is canonical JSON at a known offset; one row is decoded at a
+    time. This is the same per-row representation ``expand_runs`` derives,
+    just not all resident at once.
+    """
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.index = {}
+        self._writer = open(self.path, "wb")
+        self._reader = None
+
+    def __contains__(self, alias):
+        return alias in self.index
+
+    def put(self, alias, sample):
+        payload = json.dumps(sample, sort_keys=True, separators=(",", ":")).encode()
+        offset = self._writer.tell()
+        self._writer.write(struct.pack(">Q", len(payload)))
+        self._writer.write(payload)
+        self.index[alias] = offset
+
+    def get(self, alias):
+        if self._reader is None:
+            self._writer.flush()
+            self._reader = open(self.path, "rb")
+        self._reader.seek(self.index[alias])
+        size = struct.unpack(">Q", self._reader.read(8))[0]
+        return json.loads(self._reader.read(size))
+
+    def close(self):
+        self._writer.close()
+        if self._reader is not None:
+            self._reader.close()
+
+
+def _walk_object(stream, sink, visit):
+    stream.expect("{")
+    sink.write(b"{")
+    first = True
+    while stream.peek() != "}":
+        if not first:
+            stream.expect(",")
+            sink.write(b",")
+        first = False
+        key = stream.read_string()
+        sink.write(json.dumps(key).encode())
+        stream.expect(":")
+        sink.write(b":")
+        visit(key, stream, sink)
+    stream.expect("}")
+    sink.write(b"}")
+
+
+def _walk_array(stream, sink, visit):
+    stream.expect("[")
+    sink.write(b"[")
+    first = True
+    while stream.peek() != "]":
+        if not first:
+            stream.expect(",")
+            sink.write(b",")
+        first = False
+        visit(stream, sink)
+    stream.expect("]")
+    sink.write(b"]")
+
+
+def _spool_sources(stream, spool):
+    """Collect source rows from a transported runs document, one row at a time.
+
+    Source rows are the sole stored copy of a sample, so they must be indexed
+    before a combined row can be expanded. Only canonical key order (cohort
+    before samples) can be scanned in one pass; anything else falls back.
+    """
+    null = branch_stream.NullSink()
+
+    def visit(key, stream, sink):
+        if key != "runs":
+            stream.copy_value(sink)
+            return
+
+        def run(stream, sink):
+            cohort = [None]
+
+            def run_key(key, stream, sink):
+                if key == "cohort":
+                    cohort[0] = stream.read_value(1024)
+                    sink.write(json.dumps(cohort[0]).encode())
+                elif key == "samples" and cohort[0] in ("real", "synthetic"):
+                    prefix = "R-" if cohort[0] == "real" else "S-"
+
+                    def sample(stream, sink):
+                        value = stream.read_value(MAX_SAMPLE)
+                        if (not isinstance(value, dict)
+                                or not isinstance(value.get("alias"), str)):
+                            raise ValueError("invalid transported source sample")
+                        alias = prefix + value["alias"]
+                        if alias in spool:
+                            raise ValueError("duplicate transported source alias")
+                        spool.put(alias, value)
+
+                    _walk_array(stream, sink, sample)
+                elif key == "samples" and cohort[0] is None:
+                    raise _Fallback()
+                else:
+                    stream.copy_value(sink)
+
+            _walk_object(stream, sink, run_key)
+
+        _walk_array(stream, null, run)
+
+    _walk_object(stream, null, visit)
+    stream.finish()
+
+
+def _emit_expanded(stream, sink, spool):
+    """Write the canonical expanded document while decoding one row at a time."""
+    def visit(key, stream, sink):
+        if key != "runs":
+            stream.copy_value(sink)
+            return
+
+        def run(stream, sink):
+            cohort = [None]
+
+            def run_key(key, stream, sink):
+                if key == "cohort":
+                    cohort[0] = stream.read_value(1024)
+                    sink.write(json.dumps(cohort[0]).encode())
+                elif key == "samples" and cohort[0] == "combined":
+                    def sample(stream, sink):
+                        char = stream.peek()
+                        if char == '"':
+                            alias = stream.read_string()
+                            try:
+                                origin = spool.get(alias)
+                            except KeyError:
+                                raise ValueError(
+                                    "unknown combined sample reference") from None
+                            sink.write(json.dumps(
+                                {**origin, "alias": alias,
+                                 "family": origin.get("family", "physical")},
+                                sort_keys=True, separators=(",", ":")).encode())
+                        elif char == "{":
+                            stream.copy_value(sink)
+                        else:
+                            raise ValueError("invalid combined sample entry")
+
+                    _walk_array(stream, sink, sample)
+                elif key == "samples":
+                    if cohort[0] is None:
+                        raise _Fallback()
+                    stream.copy_value(sink)
+                else:
+                    stream.copy_value(sink)
+
+            _walk_object(stream, sink, run_key)
+
+        _walk_array(stream, sink, run)
+
+    _walk_object(stream, sink, visit)
+    sink.write(b"\n")
+    stream.finish()
+
+
+class _DigestSink:
+    """Write bytes, and digest the exact logical bytes written."""
+
+    def __init__(self, stream):
+        self._stream = stream
+        self._digest = hashlib.sha256()
+        self.length = 0
+
+    def write(self, payload):
+        self._stream.write(payload)
+        self._digest.update(payload)
+        self.length += len(payload)
+
+    def hexdigest(self):
+        return self._digest.hexdigest()
+
+
+def _copy_exact(stream, count, sink, name):
+    digest = hashlib.sha256()
+    left = count
+    while left:
+        chunk = stream.read(min(left, 1 << 20))
+        if not chunk:
+            raise ValueError("invalid asset length: " + name)
+        digest.update(chunk)
+        sink(chunk)
+        left -= len(chunk)
+    return digest.hexdigest()
+
+
+def _validate_written(target, name):
+    opener = gzip.open if name == "runs.json" else open
+    with opener(target, "rb") as source:
+        branch_stream.validate(source)
+
+
+def _restore_literal(stream, target, count, sha, name):
+    if name == "runs.json":
+        with open(target, "wb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=4,
+                              mtime=0) as out:
+                actual = _copy_exact(stream, count, out.write, name)
+    else:
+        with open(target, "wb") as out:
+            actual = _copy_exact(stream, count, out.write, name)
+    if actual != sha:
+        raise ValueError("asset digest mismatch: " + name)
+    _validate_written(target, name)
+
+
+def _expand_transport(transport, target, entry):
+    """Stream ``canonical(expand_runs(document))`` into the runs gzip file."""
+    with open(target, "wb") as raw:
+        with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=4,
+                          mtime=0) as out:
+            sink = _DigestSink(out)
+            spool = _SampleSpool(target.parent / "samples")
+            try:
+                with open(transport, "rb") as source:
+                    _spool_sources(branch_stream.JSONStream(source), spool)
+                with open(transport, "rb") as source:
+                    _emit_expanded(branch_stream.JSONStream(source), sink, spool)
+            finally:
+                spool.close()
+    if sink.length != entry["bytes"] or sink.hexdigest() != entry["sha256"]:
+        raise ValueError("asset digest mismatch: runs.json")
+
+
+def _expand_materialized(transport, target, entry):
+    """The pre-streaming expansion, retained for non-canonical transported text."""
+    document = json.loads(Path(transport).read_text())
+    value = canonical(expand_runs(document))
+    del document
+    if len(value) != entry["bytes"] or digest(value) != entry["sha256"]:
+        raise ValueError("asset digest mismatch: runs.json")
+    Path(target).write_bytes(gzip.compress(value, compresslevel=4, mtime=0))
+
+
+def _restore_transport(stream, target, entry, remaining, directory):
+    stored = entry.get("transport_bytes")
+    if type(stored) is not int or stored <= 0:
+        raise ValueError("invalid asset length: runs.json")
+    if stored > remaining:
+        raise ValueError("invalid decoded snapshot size")
+    transport = Path(directory) / "runs-transport.json"
+    with open(transport, "wb") as out:
+        actual = _copy_exact(stream, stored, out.write, "runs.json")
+    if actual != entry.get("transport_sha256"):
+        raise ValueError("asset digest mismatch: runs.json")
+    temp = Path(directory) / "runs.json.gz"
+    try:
+        _expand_transport(transport, temp, entry)
+    except _Fallback:
+        _expand_materialized(transport, temp, entry)
+    os.replace(temp, target)
+    return stored
+
+
 def restore(frame, site):
-    files = unpack(frame)
+    """Restore a validated frame with memory bounded by one asset row.
+
+    Logical asset bytes and the runs gzip bytes are exactly what the
+    materializing path produced; each asset is verified against the signed
+    header digest before it is kept.
+    """
     data = Path(site) / "data"
-    data.mkdir(exist_ok=False)
-    for name, value in files.items():
-        if name == "runs.json":
-            (data / "runs.json.gz").write_bytes(gzip.compress(value, compresslevel=4, mtime=0))
-        else:
-            (data / name).write_bytes(value)
+    if data.exists():
+        raise FileExistsError("snapshot data directory already exists")
+    if not 0 < len(frame) <= MAX_COMPRESSED:
+        raise ValueError("invalid compressed snapshot size")
+    with tempfile.TemporaryDirectory(prefix=".ivanka-restore-",
+                                     dir=Path(site)) as directory:
+        work = Path(directory) / "data"
+        work.mkdir()
+        with gzip.GzipFile(fileobj=io.BytesIO(frame)) as stream:
+            line = stream.readline(min(16385, MAX_DECODED + 1))
+            if len(line) > MAX_DECODED:
+                raise ValueError("invalid decoded snapshot size")
+            if not line.endswith(b"\n"):
+                raise ValueError("invalid snapshot header")
+            document = json.loads(line[:-1])
+            if not isinstance(document, dict):
+                raise ValueError("invalid snapshot header")
+            schema = document.get("schema")
+            remaining = MAX_DECODED - len(line)
+            if schema == SCHEMA:
+                entries = document["assets"]
+                if set(entries) != set(ASSETS):
+                    raise ValueError("invalid snapshot schema or assets")
+                for name in ASSETS:
+                    entry = entries[name]
+                    count = entry["bytes"]
+                    if type(count) is not int or count <= 0:
+                        raise ValueError("invalid asset length: " + name)
+                    if count > remaining:
+                        raise ValueError("invalid decoded snapshot size")
+                    target = work / ("runs.json.gz" if name == "runs.json" else name)
+                    _restore_literal(stream, target, count, entry["sha256"], name)
+                    remaining -= count
+            elif schema == SCHEMA_V2:
+                if document.get("stage") != TRANSPORT_STAGE:
+                    if type(document.get("stage")) is not int:
+                        raise ValueError("invalid snapshot transport stage")
+                    raise UnsupportedSnapshot("unsupported snapshot transport stage")
+                entries = document.get("assets")
+                if not isinstance(entries, dict) or set(entries) != set(ASSETS):
+                    raise ValueError("invalid snapshot schema or assets")
+                for name in ASSETS:
+                    entry = entries[name]
+                    if not isinstance(entry, dict):
+                        raise ValueError("invalid asset entry: " + name)
+                    logical = entry.get("bytes")
+                    if (type(logical) is not int or logical <= 0
+                            or logical > MAX_DECODED):
+                        raise ValueError("invalid asset length: " + name)
+                    target = work / ("runs.json.gz" if name == "runs.json" else name)
+                    if name == "runs.json":
+                        if entry.get("encoding") != COMBINED_ENCODING:
+                            if not isinstance(entry.get("encoding"), str):
+                                raise ValueError("invalid snapshot transport encoding")
+                            raise UnsupportedSnapshot(
+                                "unsupported snapshot transport encoding")
+                        remaining -= _restore_transport(
+                            stream, target, entry, remaining, directory)
+                    else:
+                        if logical > remaining:
+                            raise ValueError("invalid decoded snapshot size")
+                        with open(target, "wb") as out:
+                            actual = _copy_exact(stream, logical, out.write, name)
+                        if actual != entry["sha256"]:
+                            raise ValueError("asset digest mismatch: " + name)
+                        _validate_written(target, name)
+                        remaining -= logical
+            elif not isinstance(schema, str):
+                raise ValueError("invalid snapshot schema")
+            else:
+                raise UnsupportedSnapshot("unsupported snapshot schema")
+            if stream.read(1):
+                if not remaining:
+                    raise ValueError("invalid decoded snapshot size")
+                raise ValueError("unexpected trailing snapshot bytes")
+        data.mkdir(exist_ok=False)
+        for name in ASSETS:
+            filename = "runs.json.gz" if name == "runs.json" else name
+            os.replace(work / filename, data / filename)
 
 
 def verify_commit(directory, sha, git):

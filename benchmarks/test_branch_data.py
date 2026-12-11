@@ -225,6 +225,69 @@ class BranchDataTests(unittest.TestCase):
                 site_build.validate_public_site(site)
             neutral.assert_not_called()
 
+    def test_restore_does_not_materialize_unpacked_assets(self):
+        for stage in (0, 1):
+            with self.subTest(stage=stage):
+                # Exercise the v2 reference expansion as well as the literal
+                # frame: neither may route through the materializing unpack
+                # or a whole-asset gzip.compress copy.
+                files = (self.runs_files(self.public_document()) if stage
+                         else self.files)
+                frame = branch_data.pack(files, stage=stage)
+                site = self.root / ("site%d" % stage)
+                site.mkdir()
+                with patch.object(branch_data, "unpack",
+                                   side_effect=AssertionError("materialized")) as unpack, \
+                     patch.object(gzip, "compress",
+                                  side_effect=AssertionError("materialized")) as compress:
+                    branch_data.restore(frame, site)
+                unpack.assert_not_called()
+                compress.assert_not_called()
+                for name, value in files.items():
+                    path = site / "data" / name
+                    actual = (gzip.decompress(
+                        path.with_suffix(".json.gz").read_bytes())
+                        if name == "runs.json" else path.read_bytes())
+                    self.assertEqual(actual, value)
+
+    def test_restore_failure_leaves_no_partial_data(self):
+        frame = bytearray(gzip.decompress(branch_data.pack(self.files)))
+        frame[-2] ^= 1
+        site = self.root / "partial"
+        site.mkdir()
+        with self.assertRaises(ValueError):
+            branch_data.restore(gzip.compress(bytes(frame)), site)
+        self.assertFalse((site / "data").exists())
+
+    def test_stream_scanner_survives_tiny_chunk_boundaries(self):
+        import io
+        from assembler_bench import branch_stream
+        document = {"a": [1, 22, 333],
+                    "b": "quoted \" and \\ and \n é",
+                    "c": {"d": []}}
+        raw = json.dumps(document, ensure_ascii=False,
+                         separators=(",", ":")).encode()
+
+        class Sink:
+            def __init__(self):
+                self.parts = []
+
+            def write(self, data):
+                self.parts.append(bytes(data))
+
+        for chunk in (1, 2, 3, 7):
+            stream = branch_stream.JSONStream(io.BytesIO(raw), chunk=chunk)
+            sink = Sink()
+            stream.copy_value(sink)
+            stream.finish()
+            self.assertEqual(b"".join(sink.parts), raw)
+            strict = branch_stream.JSONStream(io.BytesIO(raw), chunk=chunk)
+            branch_stream.strict_value(strict)
+            strict.finish()
+            self.assertEqual(
+                branch_stream.JSONStream(
+                    io.BytesIO(raw), chunk=chunk).read_value(), document)
+
     def test_source_only_pages_build(self):
         src=self.root/"source"
         shutil.copytree(SITE,src,ignore=shutil.ignore_patterns("data"))

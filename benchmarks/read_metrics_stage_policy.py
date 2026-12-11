@@ -12,6 +12,7 @@ import math
 from benchmarks import read_metrics_continuity as continuity_support
 from benchmarks import read_metrics_kmer_support as kmer_support
 from benchmarks import read_metrics_paired_consistency as paired_consistency
+from benchmarks import read_metrics_paired_consistency_v3 as paired_consistency_v3
 from benchmarks.read_metrics_oracle import Config, evaluate
 
 PRODUCTION_POLICY_VERSION = "read-metrics-production-v1"
@@ -49,6 +50,19 @@ V2_CONTINUITY_SNAPSHOT_KEYS = continuity_support.VALUES
 # record slot ("v2_paired_consistency") behind its own opt-in flag.
 # Missing stays distinct from zero.
 V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS = paired_consistency.VALUES
+
+# Additive v3 paired-consistency readback: the explicit physical-placement
+# revision of the same four values plus the representation count that makes
+# mirrored duplicates visible. Keys are namespaced with a v3_ prefix so a
+# mapping that requests both versions keeps each value instead of silently
+# overwriting the version 2 identity. Missing stays distinct from zero.
+V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS = (
+    "v3_joint_placement_fraction",
+    "v3_unique_placement_fraction",
+    "v3_ambiguous_placement_fraction",
+    "v3_mate_concordant_fraction",
+    "v3_placement_representations",
+)
 
 # Additive v2 exact-likelihood extension, separate from the v1 keys and the
 # three support extensions above: the exact fixed-prior likelihood has its
@@ -683,6 +697,139 @@ def v2_paired_consistency_snapshot_values(stages):
     v2 k-mer keys.
     """
     return _v2_paired_consistency_stage_values(stages)[0]
+
+
+
+def _v3_paired_consistency_report(evidence):
+    """Validate v3 paired-consistency evidence and return its canonical report.
+
+    Accepts either a raw v3 evaluator report or a stage proof payload
+    (``status``, ``counts``, ``values`` plus optional config, sampling and
+    provenance keys). Provenance fields owned by the proof family are
+    ignored exactly as the existing snapshot ignores collector provenance;
+    the payload is revalidated by the v3 evaluator so count identities,
+    fractions and missingness cannot drift. A claimed qualification is
+    rejected. A relabelled version 2 report lacks
+    ``placement_representations`` and fails closed.
+    """
+    if not isinstance(evidence, dict):
+        raise ValueError("invalid v3 paired consistency evidence")
+    if evidence.get("qualification_claim", False) is not False:
+        raise ValueError("v3 paired consistency claims qualification")
+    counts, values = evidence.get("counts"), evidence.get("values")
+    if not isinstance(counts, dict) or not isinstance(values, dict):
+        raise ValueError("v3 paired consistency evidence lacks counts or values")
+    report = {
+        "schema": paired_consistency_v3.SCHEMA,
+        "policy": paired_consistency_v3.POLICY,
+        "qualification_claim": False,
+        "config": evidence.get("config", asdict(Config())),
+        "status": evidence.get("status"),
+        "counts": counts,
+        "values": values,
+    }
+    if "sampling" in evidence:
+        report["sampling"] = evidence["sampling"]
+    if "policy" in evidence and evidence["policy"] != paired_consistency_v3.POLICY:
+        raise ValueError("v3 paired consistency policy differs from the evaluator")
+    if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
+        raise ValueError("v3 paired consistency proof denominator differs")
+    paired_consistency_v3.validate(report)
+    # Mirror the configuration canonicality enforced for the v2 slot: a
+    # mistyped value that merely compares equal to the canonical one fails
+    # closed at this boundary.
+    if any(type(report["config"][name]) is not type(value)
+           for name, value in asdict(Config()).items()):
+        raise ValueError("v3 paired consistency configuration is not canonical")
+    _require_support_count_contract(report, "paired")
+    return report
+
+
+def _require_paired_v3_refines_v2(label, v2_report, v3_report):
+    """Check that v3 is the documented refinement of v2 for one assembly.
+
+    Version 3 only collapses mirrored representations of one physical
+    placement. It therefore keeps the pair denominator, the placed-pair
+    classification and mate concordance, can only move a pair from
+    ambiguous to unique, and never changes the joint or mate-concordant
+    fraction. Any other relation means the two slots do not describe the
+    same assembly, so the readback fails closed instead of combining them.
+    """
+    v2_counts, v3_counts = v2_report["counts"], v3_report["counts"]
+    if v2_counts["distinct_molecules"] != v3_counts["distinct_molecules"]:
+        raise ValueError(f"{label} paired-consistency denominators differ")
+    if (v2_counts["placed_pairs"] != v3_counts["placed_pairs"]
+            or v2_counts["mate_concordant_pairs"]
+            != v3_counts["mate_concordant_pairs"]):
+        raise ValueError(f"{label} paired-consistency joint classes differ")
+    if v3_counts["unique_pairs"] < v2_counts["unique_pairs"]:
+        raise ValueError(f"{label} v3 paired consistency loses unique placements")
+    if v3_counts["ambiguous_pairs"] > v2_counts["ambiguous_pairs"]:
+        raise ValueError(f"{label} v3 paired consistency adds ambiguous placements")
+    for key in ("joint_placement_fraction", "mate_concordant_fraction"):
+        if v2_report["values"][key] != v3_report["values"][key]:
+            raise ValueError(
+                f"{label} paired-consistency {key} differs between versions")
+
+
+def _check_paired_versions_agree(label, v2_evidence, v3_evidence):
+    """Cross-check one v2/v3 evidence pair when both slots are present."""
+    if v2_evidence is None or v3_evidence is None:
+        return
+    _require_paired_v3_refines_v2(
+        label,
+        _v2_paired_consistency_report(v2_evidence),
+        _v3_paired_consistency_report(v3_evidence),
+    )
+
+
+def _v3_paired_consistency_stage_values(stages):
+    """Flatten validated v3 paired-consistency evidence; return values and denominators.
+
+    ``stages`` maps a production stage name to v3 paired-consistency evidence
+    or None. None is a missing artifact, never zero. Every present report must
+    share one pair denominator, because each stage scores the identical
+    original-pair sample.
+    """
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, evidence in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if evidence is None:
+            for key in V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        report = _v3_paired_consistency_report(evidence)
+        denominators.add(report["counts"]["pairs"])
+        for key in paired_consistency_v3.VALUES:
+            values[f"{name}_v3_{key}"] = report["values"][key]
+        values[f"{name}_v3_placement_representations"] = (
+            report["counts"]["placement_representations"])
+    if len(denominators) > 1:
+        raise ValueError("v3 paired-consistency stage denominators differ; use one shared pair sample")
+    return values, denominators
+
+
+def v3_paired_consistency_snapshot_values(stages):
+    """Map v3 paired-consistency evidence onto additive snapshot display keys.
+
+    ``stages`` maps a production stage name to a validated-shape v3
+    paired-consistency report or proof, or None when that stage's v3 artifact
+    is absent. Returns ``{stage_v3_<key>: value-or-None}`` for every key in
+    ``V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS``. The four fractions are None for a
+    missing artifact or a no-read sample and are measured zeros for an empty
+    assembly with reads; ``placement_representations`` is an integer count
+    that is zero when no pair was represented and None only when the artifact
+    is absent. This mapping is additive to, never a replacement for, the
+    frozen v1 snapshot keys and the v2 families.
+    """
+    return _v3_paired_consistency_stage_values(stages)[0]
 
 
 
@@ -1588,6 +1735,7 @@ def snapshot_values(
     stages, include_v2=False, include_v2_continuity=False,
     include_v2_paired_consistency=False, include_v2_likelihood=False,
     include_v2_abundance_likelihood=False, include_abundance_complexity=False,
+    include_v3_paired_consistency=False,
 ):
     """Flatten receipt-bound stage records into snapshot display values.
 
@@ -1661,6 +1809,22 @@ def snapshot_values(
     False so every existing mapping stays byte-identical unless explicitly
     requested. Present complexity reports must share the v1 pair
     denominator and one denominator across stages.
+
+    With ``include_v3_paired_consistency=True`` the explicit v3 paired-
+    consistency readback is flattened independently: a record may carry
+    ``"v3_paired_consistency"`` evidence (a v3 paired-consistency report or
+    proof) and the V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS appear as
+    ``{stage}_v3_<key>``. The v3_ prefix keeps them distinct from the v2
+    keys, so requesting both versions never overwrites either. An absent
+    artifact defaults to None, never zero. For a present report the four
+    fractions keep the v3 missingness (None with no sampled pairs, measured
+    zeros for an empty assembly with reads) and
+    ``placement_representations`` is its integer count. When both the v2 and
+    v3 flags are set, each stage's two reports must describe the same
+    assembly: equal pair denominators, placed-pair and mate-concordant
+    classes, unchanged joint and mate fractions, and v3 unique no smaller and
+    v3 ambiguous no larger than v2. All flags default to False so every
+    existing mapping stays byte-identical.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -1690,6 +1854,8 @@ def snapshot_values(
                 raise ValueError(f"unavailable stage {name!r} carries v2 abundance likelihood evidence")
             if include_abundance_complexity and record.get("abundance_complexity") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries abundance complexity evidence")
+            if include_v3_paired_consistency and record.get("v3_paired_consistency") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries v3 paired-consistency evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -1753,6 +1919,22 @@ def snapshot_values(
              for name, record in stages.items()},
             reference_pairs=next(iter(denominators)) if denominators else None,
         ))
+    if include_v3_paired_consistency:
+        extra, v3_pc_denominators = _v3_paired_consistency_stage_values(
+            {name: record.get("v3_paired_consistency")
+             for name, record in stages.items()}
+        )
+        if v3_pc_denominators and not v3_pc_denominators <= denominators:
+            raise ValueError(
+                "v3 paired-consistency stage denominator differs from the v1 shared sample")
+        values.update(extra)
+        if include_v2_paired_consistency:
+            for name, record in stages.items():
+                _check_paired_versions_agree(
+                    name,
+                    record.get("v2_paired_consistency"),
+                    record.get("v3_paired_consistency"),
+                )
     return values
 
 
@@ -1938,6 +2120,7 @@ def native_diagnostic_values(
     include_v2_likelihood=False,
     include_v2_abundance_likelihood=False,
     include_abundance_complexity=False,
+    include_v3_paired_consistency=False,
 ):
     """Report one native diagnostic record separately from final stages.
 
@@ -1958,6 +2141,15 @@ def native_diagnostic_values(
     report (or absent), its pair denominator is cross-checked against the
     shared sample, and an absent report maps to None, never zero. It is
     default-off so every existing native mapping stays byte-identical.
+
+    ``include_v3_paired_consistency`` mirrors the opt-in final-stage v3
+    readback: the record's ``v3_paired_consistency`` slot is one v3
+    paired-consistency report or proof (or absent) and the
+    V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS appear as ``native_v3_<key>``. An
+    absent artifact maps to None, never zero; a present no-read sample keeps
+    its fractions None while its representation count is the measured zero.
+    When the v2 paired slot is also requested, the two reports must satisfy
+    the same refinement contract as the final-stage mapping.
     """
     if not isinstance(native_record, dict):
         raise ValueError("invalid native stage record")
@@ -1978,8 +2170,13 @@ def native_diagnostic_values(
         else []
     )
     complexity_keys = list(ABUNDANCE_COMPLEXITY_KEYS) if include_abundance_complexity else []
+    v3_paired_keys = (
+        list(V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS)
+        if include_v3_paired_consistency
+        else []
+    )
     wanted = (v1_keys + v2_keys + continuity_keys + paired_keys + likelihood_keys
-              + abundance_keys + complexity_keys)
+              + abundance_keys + complexity_keys + v3_paired_keys)
     if status == "unavailable":
         for key in ("v2", "v2_continuity", "v2_paired_consistency",
                     "v2_likelihood", "v2_abundance_likelihood"):
@@ -1995,6 +2192,10 @@ def native_diagnostic_values(
                 and native_record.get("abundance_complexity") is not None):
             raise ValueError(
                 "unavailable native stage carries abundance complexity evidence")
+        if (include_v3_paired_consistency
+                and native_record.get("v3_paired_consistency") is not None):
+            raise ValueError(
+                "unavailable native stage carries v3 paired-consistency evidence")
         if native_record.get("report") is not None:
             raise ValueError("unavailable native stage carries a report")
         for key in wanted:
@@ -2047,6 +2248,24 @@ def native_diagnostic_values(
             denominators.add(complexity_report["pairs"])
             for key in ABUNDANCE_COMPLEXITY_KEYS:
                 out[f"native_{key}"] = measured[key]
+    if include_v3_paired_consistency:
+        v3_evidence = native_record.get("v3_paired_consistency")
+        if v3_evidence is None:
+            for key in V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS:
+                out[f"native_{key}"] = None
+        else:
+            v3_report = _v3_paired_consistency_report(v3_evidence)
+            denominators.add(v3_report["counts"]["pairs"])
+            for key in paired_consistency_v3.VALUES:
+                out[f"native_v3_{key}"] = v3_report["values"][key]
+            out["native_v3_placement_representations"] = (
+                v3_report["counts"]["placement_representations"])
+            if include_v2_paired_consistency:
+                _check_paired_versions_agree(
+                    "native",
+                    native_record.get("v2_paired_consistency"),
+                    v3_evidence,
+                )
     if len(denominators) > 1:
         raise ValueError("native stage denominators differ; use one shared pair sample")
     if reference_pairs is not None:

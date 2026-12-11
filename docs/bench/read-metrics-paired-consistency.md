@@ -181,10 +181,59 @@ What changes and what does not:
   be relabelled as version 3 (it lacks `placement_representations`), and a
   version 3 report cannot be relabelled as version 2.
 * The version 2 evaluator file is untouched, so the proof family's recorded
-  implementation digest still matches. Version 3 is not yet wired into the
-  proof family, the stage-policy snapshot or the indexed fallback; those
-  remain version 2 and are the next separate increment. The indexed
-  implementation therefore still computes the version 2 arithmetic.
+  implementation digest still matches. The stage-policy snapshot and the
+  native diagnostic readback now expose version 3 behind an explicit
+  opt-in flag (see the next section); the proof family and the indexed
+  fallback remain version 2. The indexed implementation therefore still
+  computes the version 2 arithmetic.
+
+## Stage-policy snapshot and native readback
+
+`benchmarks/read_metrics_stage_policy.py` reads version 3 evidence from a
+`v3_paired_consistency` record slot only when the caller passes
+`include_v3_paired_consistency=True` to `snapshot_values` or
+`native_diagnostic_values`. Every flag defaults to `False`, so the frozen
+version 1 mapping and every version 2 mapping stay byte-identical.
+
+The four fractions keep the version 3 names, units and directions (joint,
+unique and mate-concordant higher is better; ambiguous lower is better) and
+the distinct-molecule denominator. At this boundary they are namespaced
+`v3_` (`{stage}_v3_joint_placement_fraction`, ..., `native_v3_...`) so
+requesting both versions never overwrites the version 2 identity.
+`v3_placement_representations` is an informational integer count with no
+direction: it is the number of strand representations enumerated, at least
+the sum of the placement buckets, exact below the bucket cap and a lower
+bound at it. The difference between it and the bucket total is the number of
+mirrored duplicates collapsed.
+
+Missing and empty remain distinct:
+
+* An absent version 3 artifact maps every key to `None`, never zero.
+* A report with no sampled pairs has all four fractions `None`; its
+  representation count is the measured zero.
+* An empty but valid assembly with sampled pairs has measured zero
+  fractions, not missing values.
+* An unavailable stage that carries version 3 evidence is refused.
+
+Provenance, versioning and configuration are the version 3 report's own:
+schema and policy `read-metrics-paired-consistency-v3`, the frozen
+configuration, the sampling record (bottom-k method and original pair
+count), and `qualification_claim: false`. No signed provenance is claimed
+for this diagnostic readback; the proof family remains version 2.
+
+No minimum read support is introduced: as in version 2 a single distinct
+molecule can define a fraction, and a no-read sample yields unavailable
+rather than a zero. The reliability threshold of the k-mer and continuity
+families is a different metric and does not apply here.
+
+When both the version 2 and version 3 flags are requested, the two reports
+for a stage must describe the same assembly. The boundary requires equal
+pair denominators, equal placed-pair and mate-concordant classes, unchanged
+joint and mate-concordant fractions, version 3 unique placements no smaller
+and version 3 ambiguous placements no larger than version 2. These are
+exactly the properties of the collapse; any other relation fails closed
+instead of mixing evidence. This readback is diagnostic only and changes no
+gate, threshold, default or composite.
 
 ## Provenance, versioning and configuration
 

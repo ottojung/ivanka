@@ -41,6 +41,6 @@ pub(super) fn grow(
     Walk {
         seq,
         fork: round.forked,
-        support: round.supporting.len(),
+        support: reads.solid_support(&round.supporting),
     }
 }

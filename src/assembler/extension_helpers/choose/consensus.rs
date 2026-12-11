@@ -1,3 +1,4 @@
+use super::fork::detect;
 use super::Fork;
 
 /// Report the strongest second allele once per extension. A minority is
@@ -30,16 +31,8 @@ pub(crate) fn choose_extension_forked(
         }
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
         let base = bases[rank];
-        if fork.is_none() && sorted[1] >= min_cov.max(6) && sorted[1] * 10 >= sorted[0] + sorted[1]
-        {
-            let alt = (0..4)
-                .find(|&j| j != rank && counts[j] == sorted[1])
-                .unwrap();
-            fork = Some(Fork {
-                at: i,
-                base: bases[alt],
-                support: sorted[1],
-            });
+        if fork.is_none() {
+            fork = detect(counts, rank, i, min_cov);
         }
         out.push(base);
         remaining.retain(|suffix| suffix.get(i) == Some(&base));

@@ -333,12 +333,18 @@ def _unpack(frame, *, inspect_runs, retain_assets):
             raise ValueError("invalid snapshot header")
         schema = document.get("schema")
         if schema == SCHEMA:
-            return _unpack_v1(stream, document, len(line), inspect_runs, retain_assets)
-        if schema == SCHEMA_V2:
-            return _unpack_v2(stream, document, len(line), inspect_runs, retain_assets)
-        if not isinstance(schema, str):
+            assets = _unpack_v1(stream, document, len(line), inspect_runs, retain_assets)
+        elif schema == SCHEMA_V2:
+            assets = _unpack_v2(stream, document, len(line), inspect_runs, retain_assets)
+        elif not isinstance(schema, str):
             raise ValueError("invalid snapshot schema")
-        raise UnsupportedSnapshot("unsupported snapshot schema")
+        else:
+            raise UnsupportedSnapshot("unsupported snapshot schema")
+        # These lengths and digests have been checked against every logical
+        # asset, including expanded v2 runs and the end of the frame.
+        identity = tuple((name, document["assets"][name]["bytes"],
+                          document["assets"][name]["sha256"]) for name in ASSETS)
+        return assets, identity
 
 
 def unpack(frame, *, inspect_runs=None):
@@ -347,7 +353,12 @@ def unpack(frame, *, inspect_runs=None):
     The callback is read-only; its observations are not a verified snapshot
     until the complete frame has been validated and read back.
     """
-    return _unpack(frame, inspect_runs=inspect_runs, retain_assets=True)
+    return _unpack(frame, inspect_runs=inspect_runs, retain_assets=True)[0]
+
+
+def verified_asset_identity(frame, *, inspect_runs=None):
+    """Validate the complete frame without retaining its decoded assets."""
+    return _unpack(frame, inspect_runs=inspect_runs, retain_assets=False)[1]
 
 
 def unpack_report(frame):
@@ -459,10 +470,11 @@ class Branch:
         if self.tip() != expected:
             raise ValueError("data branch advanced; refuse stale publication")
         old = self.read(expected)
-        current = unpack(frame, inspect_runs=inspect_runs)
-        # A byte-identical frame needs no second decode. For a different
-        # transport retain the exact logical byte comparison.
-        if old is not None and (old == frame or unpack(old) == current):
+        current = verified_asset_identity(frame, inspect_runs=inspect_runs)
+        # A byte-identical frame needs no second decode. Otherwise compare
+        # verified logical lengths and digests, not compressed framing or
+        # unverified header claims. Do not hold decoded assets across frames.
+        if old is not None and (old == frame or verified_asset_identity(old) == current):
             return expected
         del current, old
         blob = self.git("hash-object", "-w", "--stdin", data=frame).decode().strip()

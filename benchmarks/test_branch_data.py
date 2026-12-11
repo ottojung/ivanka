@@ -117,7 +117,8 @@ class BranchDataTests(unittest.TestCase):
         with patch.object(branch, "tip", return_value=expected), \
              patch.object(branch, "read", return_value=literal), \
              patch.object(branch, "git") as git, \
-             patch.object(branch_data, "unpack", wraps=branch_data.unpack) as decode:
+             patch.object(branch_data, "verified_asset_identity",
+                          wraps=branch_data.verified_asset_identity) as decode:
             inspect = Mock()
             self.assertEqual(branch.publish(literal, expected, inspect_runs=inspect), expected)
             inspect.assert_called_once_with(json.loads(files["runs.json"]))
@@ -133,6 +134,25 @@ class BranchDataTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
                 branch.publish(gzip.compress(broken), expected, inspect_runs=inspect)
             git.assert_not_called()
+
+    def test_verified_identity_compares_logical_assets_not_transport(self):
+        files = self.runs_files(self.public_document())
+        expected = tuple((name, len(files[name]), branch_data.digest(files[name]))
+                         for name in branch_data.ASSETS)
+        for stage in (0, 1):
+            frame = branch_data.pack(files, stage=stage)
+            with patch.object(branch_data, "_unpack", wraps=branch_data._unpack) as decode:
+                self.assertEqual(branch_data.verified_asset_identity(frame), expected)
+                self.assertFalse(decode.call_args.kwargs["retain_assets"])
+            changed = dict(files, **{"history.json": b'{"changed":true}\n'})
+            self.assertNotEqual(branch_data.verified_asset_identity(
+                branch_data.pack(changed, stage=stage)), expected)
+            corrupt = bytearray(gzip.decompress(frame))
+            corrupt[-2] ^= 1
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                branch_data.verified_asset_identity(gzip.compress(corrupt))
+            with self.assertRaisesRegex(ValueError, "trailing"):
+                branch_data.verified_asset_identity(gzip.compress(gzip.decompress(frame) + b"x"))
 
     def test_readonly_report_decodes_once_and_checks_all_assets(self):
         files = self.runs_files(self.public_document())

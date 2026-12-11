@@ -48,7 +48,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_scope_and_signed_readback(self):
         with patch.object(service.branch_data, "Branch") as branch, \
-                patch.object(service.branch_data, "unpack", return_value={"runs.json": b"{}"}):
+                patch.object(service.branch_data, "unpack_report", return_value={}):
             branch.return_value.tip.return_value = "a" * 40
             mocks = {n: (MagicMock(), MagicMock()) for n in self.stores}
             with patch.object(service, "FAMILIES", mocks):

@@ -93,7 +93,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_signed_groups_rejects_invalid_snapshot_before_scheduling(self):
         with patch.object(s.branch_data,"Branch") as branch, \
-                patch.object(s.branch_data,"unpack",return_value={"runs.json":b'{}'}), \
+                patch.object(s.branch_data,"unpack_report",return_value={}), \
                 patch.object(s.exact,"validate_report",side_effect=ValueError("bad proof")), \
                 patch.object(s.worker,"jobs") as jobs:
             branch.return_value.tip.return_value="a"*40
@@ -103,7 +103,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_signed_groups_passes_exact_scope(self):
         with patch.object(s.branch_data,"Branch") as branch, \
-                patch.object(s.branch_data,"unpack",return_value={"runs.json":b'{}'}), \
+                patch.object(s.branch_data,"unpack_report",return_value={}), \
                 patch.object(s.exact,"validate_report"), \
                 patch.object(s.worker,"jobs",return_value=[]) as jobs:
             branch.return_value.tip.return_value="a"*40

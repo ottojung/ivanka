@@ -98,17 +98,48 @@ PRELAUNCH_REFUSAL_REASONS = frozenset({
 })
 
 
+def pre_spawn_abort(result):
+    """Recognize a pre-command abort in the runner receipt.
+
+    A spawn failure is not a refusal by itself: the launcher may have created
+    a container before raising. The runner sets its command before invoking
+    the launcher, so an empty argv is necessary in addition to both absent
+    cidfile reads. The caller checks the complete receipt and directory.
+    This classification does not release the active lease. A historical
+    receipt without the abort remains unproven.
+    """
+    if result.get("argv") != []:
+        return None
+    abort = (result.get("guard_result") or {}).get("startup_abort")
+    if not isinstance(abort, dict):
+        return None
+    if (abort.get("event") != "startup_abort"
+            or abort.get("reason") != "spawn_failed"
+            or abort.get("lease_state") != "active_unreleased"
+            or "cid" in abort or "teardown" in abort
+            or "launcher_teardown_error" in abort
+            or abort.get("late_cid") != "absent"
+            or abort.get("late_cid_after_reap") != "absent"):
+        return None
+    return abort
+
+
 def prelaunch_refusal_reason(row):
     """Return a recognized pre-spawn refusal reason, or None.
 
     watchdog_failed is only a refusal when there is no exact CID teardown
-    proof showing a real container was started.
+    proof showing a real container was started. spawn_failed is only a
+    refusal when the startup abort and empty command identify a pre-command failure.
     """
     result = row.get("result") or {}
     guard = row.get("guard") or {}
     reason = result.get("error")
-    if guard.get("status") != "fail_closed" or reason not in PRELAUNCH_REFUSAL_REASONS:
+    if (guard.get("status") != "fail_closed"
+            or (reason not in PRELAUNCH_REFUSAL_REASONS
+                and reason != "spawn_failed")):
         return None
+    if reason == "spawn_failed":
+        return reason if pre_spawn_abort(result) is not None else None
     started = result.get("guard_result") or {}
     if (reason == "watchdog_failed" and result.get("argv")
             and guard.get("teardown") and started.get("teardown") == guard["teardown"]
@@ -123,7 +154,8 @@ def verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason
 
     A refusal is not a measurement: no command, CID, lease, timing, score,
     or process evidence is permitted, and the case dir contains only the
-    receipt and bad_cycles.csv bound by source hashes.
+    receipt and bad_cycles.csv bound by source hashes. The sole exception is
+    the bounded startup-abort record of a pre-command failure.
     """
     result = row.get("result") or {}
     guard = row.get("guard") or {}
@@ -132,8 +164,10 @@ def verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason
             or result.get("guard_error") != reason
             or result.get("argv") != [] or result.get("score") is not None
             or result.get("per_truth") != {}
+            or (result.get("guard_result") is not None
+                and not (reason == "spawn_failed" and pre_spawn_abort(result)))
             or any(result.get(k) is not None for k in (
-                "exit_code", "returncode", "guard_result", "guard_teardown_error",
+                "exit_code", "returncode", "guard_teardown_error",
                 "container_dead", "teardown", "peak_sampled_rss_bytes",
                 "kernel_accounting", "final_dominant"))
             or any(guard.get(k) is not None for k in (

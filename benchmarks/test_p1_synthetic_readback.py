@@ -267,6 +267,42 @@ class ReadbackTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify()
                 result[key] = old
+            # A spawn failure is a refusal only with the harness's explicit
+            # no-CID startup-abort evidence; a bare spawn_failed stays
+            # unproven and must never be skipped as a refusal.
+            result.update(error="spawn_failed", guard_error="spawn_failed",
+                          guard_result=None)
+            write(folder / "case.json", row)
+            self.assertIsNone(verify())
+            abort = {"event": "startup_abort", "reason": "spawn_failed",
+                     "lease_state": "active_unreleased", "late_cid": "absent",
+                     "late_cid_after_reap": "absent"}
+            result["guard_result"] = {"startup_abort": abort}
+            write(folder / "case.json", row)
+            self.assertEqual(verify()["reason"], "spawn_failed_prelaunch")
+            # CaseExecution sets the command before Popen; a launcher may
+            # raise before the cidfile appears. Both absent CID reads do
+            # not identify that as a pre-command refusal.
+            result["argv"] = ["podman", "run"]
+            write(folder / "case.json", row)
+            self.assertIsNone(verify())
+            result["argv"] = []
+            write(folder / "case.json", row)
+            (folder / "podman.log").touch()
+            with self.assertRaisesRegex(ValueError, "ambiguous admission refusal"):
+                verify()
+            (folder / "podman.log").unlink()
+            for change in ({"cid": "e" * 64}, {"teardown": {"cid": "e" * 64}},
+                           {"late_cid": "cidfile_unavailable"},
+                           {"launcher_teardown_error": "launcher_identity_lost"},
+                           {"late_cid_after_reap": "cid_mismatch"}):
+                result["guard_result"] = {"startup_abort": {**abort, **change}}
+                write(folder / "case.json", row)
+                self.assertIsNone(verify())
+            result["guard_result"] = None
+            result.update(error="binding_unavailable",
+                          guard_error="binding_unavailable")
+            write(folder / "case.json", row)
             guard["lease"] = "started"
             write(folder / "case.json", row)
             with self.assertRaises(ValueError):

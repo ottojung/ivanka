@@ -2,7 +2,10 @@ use super::support::Coordinates;
 use super::HashMap;
 
 fn coordinates(entries: &[(u32, u64, u32)]) -> Coordinates {
-    let support = entries.iter().map(|&(molecule, at, _)| (molecule, at)).collect();
+    let support = entries
+        .iter()
+        .map(|&(molecule, at, _)| (molecule, at))
+        .collect();
     let copies = entries
         .iter()
         .map(|&(molecule, at, copies)| ((molecule, at), copies))
@@ -26,4 +29,24 @@ fn amplification_dominated_placement_cannot_vouch() {
     assert!(!coordinates(&[(3, 10, COPY_CAP + 1), (4, 11, 1)]).admissible(0));
     assert!(!coordinates(&[(3, 10, 1), (4, 11, COPY_CAP + 1)]).admissible(0));
     assert!(coordinates(&[(3, 10, COPY_CAP), (4, 11, COPY_CAP)]).admissible(0));
+}
+
+#[test]
+fn primary_cap_is_64_without_a_sweep_feature() {
+    use super::support::COPY_CAP;
+    #[cfg(not(any(
+        feature = "umi-copy-cap-32",
+        feature = "umi-copy-cap-128",
+        feature = "umi-copy-cap-256",
+        feature = "umi-copy-cap-512",
+        feature = "umi-copy-cap-1024"
+    )))]
+    assert_eq!(COPY_CAP, 64);
+}
+
+#[cfg(feature = "umi-copy-cap-128")]
+#[test]
+fn cap_128_sweep_admits_100_copies_and_rejects_129() {
+    assert!(coordinates(&[(3, 10, 100), (4, 11, 1)]).admissible(0));
+    assert!(!coordinates(&[(3, 10, 129), (4, 11, 1)]).admissible(0));
 }

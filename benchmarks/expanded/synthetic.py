@@ -222,7 +222,8 @@ def _umi_molecules(reusable, umis, pool, genome_length):
 
 def generate_case(root, family, seed, pairs=900, *,
                   truth_model=None, historical_random=False,
-                  umi_mode=None, umi_pool="jackpot", umi_molecules=13):
+                  umi_mode=None, umi_pool="jackpot", umi_molecules=13,
+                  umi_insert_range=None):
     if family not in ACTIVE_FAMILIES or not isinstance(seed, int) or seed < 0:
         raise ValueError("invalid synthetic case")
     if umi_mode is not None:
@@ -236,6 +237,12 @@ def generate_case(root, family, seed, pairs=900, *,
             raise ValueError("unknown UMI pool")
         if umi_molecules < 1:
             raise ValueError("at least one UMI molecule required")
+        if umi_insert_range is not None:
+            lower, upper = umi_insert_range
+            if lower < READ_LENGTH or upper < lower:
+                raise ValueError("invalid UMI insert range")
+    elif umi_insert_range is not None:
+        raise ValueError("UMI insert range requires UMI mode")
     molecule_count = umi_molecules
     minimum_pairs = (13 if umi_mode is not None and umi_pool == "independent"
                      else 20)
@@ -271,8 +278,20 @@ def generate_case(root, family, seed, pairs=900, *,
     else:
         genomes, fractions, decoy, ancestry = truth_model(family, seed)
     fragment_count = molecule_count if umi_mode is not None else 13
-    reusable = [(rng.randrange(len(genomes[0])-FRAGMENT+1), FRAGMENT)
-                for _ in range(fragment_count)] if family == "pcr_jackpot" else []
+    if family != "pcr_jackpot":
+        reusable = []
+    elif umi_mode is not None and umi_insert_range is not None:
+        # Broadened insert mixture for the UMI experiment: each original
+        # molecule keeps one (start, insert) for all its amplified copies.
+        lower, upper = umi_insert_range
+        reusable = []
+        for _ in range(fragment_count):
+            insert = rng.randrange(lower, upper + 1)
+            reusable.append(
+                (rng.randrange(len(genomes[0]) - insert + 1), insert))
+    else:
+        reusable = [(rng.randrange(len(genomes[0])-FRAGMENT+1), FRAGMENT)
+                    for _ in range(fragment_count)]
     umi_molecules = None
     umi_rng = None
     mutated_umi = None
@@ -394,7 +413,9 @@ def generate_case(root, family, seed, pairs=900, *,
             "umi_length": UMI_LENGTH,
             "umi_molecule_count": len(umi_molecules),
             "molecule_labels_file": "hidden-truth/molecule-labels.json",
-            "umi_error_rate": 0.10 if umi_pool == "umi-error" else 0.0}
+            "umi_error_rate": 0.10 if umi_pool == "umi-error" else 0.0,
+            **({"umi_insert_range": list(umi_insert_range)}
+               if umi_insert_range is not None else {})}
            if umi_molecules is not None else {}),
         "sha256": {str(path.relative_to(case)): fingerprint(path)
                    for path in (fq1, fq2, truth,

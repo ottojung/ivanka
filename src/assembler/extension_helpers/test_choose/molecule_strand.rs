@@ -23,8 +23,11 @@ fn two_molecules_at_distinct_placements_extend() {
 
 #[test]
 fn amplification_dominated_placement_cannot_vouch() {
-    let mut overhangs: Vec<Vec<u8>> = (0..65).map(|_| b"ACGT".to_vec()).collect();
-    let mut molecules = vec![0u32; 65];
+    // One past the largest predeclared sweep cap, so this holds for every
+    // cap build rather than only the primary value.
+    let copies = 1025;
+    let mut overhangs: Vec<Vec<u8>> = (0..copies).map(|_| b"ACGT".to_vec()).collect();
+    let mut molecules = vec![0u32; copies];
     overhangs.push(b"ACGTA".to_vec());
     molecules.push(1);
     let (seq, _) = choose_extension_molecules(&overhangs, &molecules, 2, 1, 100);

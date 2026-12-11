@@ -4,9 +4,21 @@ use super::HashMap;
 /// independent evidence. A design constant fixed in the predeclaration before
 /// any case was generated, not fitted to results: a placement copied far past
 /// this is amplification-dominated, while a molecule seen once or a few times
-/// is not. The dense positive panel bounds it from above and the sparse
-/// jackpot negative from below in the predeclared experiment.
-pub(super) const COPY_CAP: u32 = 64;
+/// is not. The primary value is 64; the `umi-copy-cap-*` features are the
+/// mutually exclusive predeclared sensitivity sweep around it.
+pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-32") {
+    32
+} else if cfg!(feature = "umi-copy-cap-128") {
+    128
+} else if cfg!(feature = "umi-copy-cap-256") {
+    256
+} else if cfg!(feature = "umi-copy-cap-512") {
+    512
+} else if cfg!(feature = "umi-copy-cap-1024") {
+    1024
+} else {
+    64
+};
 
 /// Sealed coordinate evidence: per-k-mer distinct placements plus the global
 /// copy count of every placement.

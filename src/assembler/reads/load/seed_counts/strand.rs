@@ -68,4 +68,6 @@ pub(super) fn collect(seqs: &[Vec<u8>], molecules: &[u32]) -> Coordinates {
 #[cfg(test)]
 mod collect_tests;
 #[cfg(test)]
+mod support_tests;
+#[cfg(test)]
 mod tests;

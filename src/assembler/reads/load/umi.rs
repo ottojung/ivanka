@@ -1,5 +1,5 @@
 use super::seed_counts as counts;
-#[cfg(test)]
+#[cfg(all(test, feature = "umi-seed-experiment"))]
 use super::seed_counts::collect;
 use std::collections::HashMap;
 

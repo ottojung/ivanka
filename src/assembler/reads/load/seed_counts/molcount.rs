@@ -25,7 +25,7 @@ pub(in super::super) fn collect(
         ids.entry(umi.as_str()).or_insert(next);
     }
     let mut molecules: HashMap<u64, HashSet<u32>> = HashMap::new();
-    for (pair, chunk) in seqs.chunks_exact(4).take(50_000).enumerate() {
+    for (pair, chunk) in seqs.as_chunks::<4>().0.iter().take(50_000).enumerate() {
         let mut emitted = Vec::new();
         for read in [&chunk[0], &chunk[2]] {
             visit(read, |k| emitted.push(k));

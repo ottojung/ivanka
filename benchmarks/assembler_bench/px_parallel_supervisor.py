@@ -34,7 +34,9 @@ def request_key(arm):
 
 def maintenance_requested(supervisor):
     """Respect the existing pool boundary without cancelling live work."""
-    return supervisor._stopped() or (supervisor.root / "P1_BOUNDARY_CLAIM").exists()
+    return (supervisor._stopped()
+            or resource_pool.boundary_present(
+                supervisor.root / "P1_BOUNDARY_CLAIM"))
 
 
 def _legacy_reconciled_proof(root, arm, prior, request):

@@ -151,3 +151,44 @@ class SupervisorTests(unittest.TestCase):
                 with self.assertRaises(parallel.Deferred):
                     parallel.execute_arm(supervisor, {}, {}, None, "pin")
                 verify.assert_not_called()
+
+
+class MaintenanceBoundaryTests(unittest.TestCase):
+    """The maintenance hint treats every boundary representation as present."""
+
+    def maintenance(self, root):
+        supervisor = MagicMock()
+        supervisor.root = root
+        supervisor._stopped.return_value = False
+        return parallel.maintenance_requested(supervisor)
+
+    def test_absent_boundary_is_not_maintenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(self.maintenance(Path(tmp)))
+
+    def test_regular_boundary_is_maintenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "P1_BOUNDARY_CLAIM").write_text("hold\n")
+            self.assertTrue(self.maintenance(root))
+
+    def test_dangling_boundary_symlink_is_maintenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "P1_BOUNDARY_CLAIM").symlink_to(root / "missing-target")
+            self.assertTrue(self.maintenance(root))
+
+    def test_cyclic_boundary_symlink_is_maintenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            marker = root / "P1_BOUNDARY_CLAIM"
+            marker.symlink_to(marker)
+            self.assertTrue(self.maintenance(root))
+
+    def test_replaced_boundary_symlink_is_maintenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "foreign-sentinel"
+            target.write_text("foreign\n")
+            (root / "P1_BOUNDARY_CLAIM").symlink_to(target)
+            self.assertTrue(self.maintenance(root))

@@ -135,7 +135,10 @@ any grant; a check-only campaign (without `--armed`) is never registered.
 The explicit roster must contain only original canonical physical
 (`physical-canary-RNNN`) or synthetic cohort cases, and the campaign must be
 ordinary (no calibration plan or rival). Collection reads the expected
-`<campaign>/<case>/result` paths and accepts only sealed terminal receipts:
+`<campaign>/<case>/result` paths and accepts only sealed terminal receipts;
+after a verified prelaunch refusal of that base attempt, one sealed
+synthetic `retry-NNNN/result` is accepted instead, with ambiguous multiple
+retries left for reconciliation.
 physical scores and diagnostics come from the actual verified output, while
 synthetic arms reuse the existing sealed readback plus covered/uncovered
 rescore, raw and mixture publication. Covered and uncovered scores stay

@@ -99,15 +99,17 @@ PRELAUNCH_REFUSAL_REASONS = frozenset({
 
 
 def pre_spawn_abort(result):
-    """Return a startup abort only when it proves no container was touched.
+    """Recognize a pre-command abort in the runner receipt.
 
     A spawn failure is not a refusal by itself: the launcher may have created
-    a container before raising. The harness records its startup abort with the
-    failure, so accept it only when both cidfile reads were absent, no CID was
-    ever observed and no exact-CID teardown happened. A historical receipt
-    without this evidence stays an unproven teardown rather than an assumed
-    pre-spawn refusal.
+    a container before raising. The runner sets its command before invoking
+    the launcher, so an empty argv is necessary in addition to both absent
+    cidfile reads. The caller checks the complete receipt and directory.
+    This classification does not release the active lease. A historical
+    receipt without the abort remains unproven.
     """
+    if result.get("argv") != []:
+        return None
     abort = (result.get("guard_result") or {}).get("startup_abort")
     if not isinstance(abort, dict):
         return None
@@ -127,7 +129,7 @@ def prelaunch_refusal_reason(row):
 
     watchdog_failed is only a refusal when there is no exact CID teardown
     proof showing a real container was started. spawn_failed is only a
-    refusal when the recorded startup abort proves no container existed.
+    refusal when the startup abort and empty command identify a pre-command failure.
     """
     result = row.get("result") or {}
     guard = row.get("guard") or {}
@@ -153,8 +155,7 @@ def verify_prelaunch_refusal_evidence(folder, row, source_hashes, hashes, reason
     A refusal is not a measurement: no command, CID, lease, timing, score,
     or process evidence is permitted, and the case dir contains only the
     receipt and bad_cycles.csv bound by source hashes. The sole exception is
-    the bounded startup-abort record of a spawn failure that proves no
-    container existed.
+    the bounded startup-abort record of a pre-command failure.
     """
     result = row.get("result") or {}
     guard = row.get("guard") or {}

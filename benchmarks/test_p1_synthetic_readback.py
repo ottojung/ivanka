@@ -280,6 +280,18 @@ class ReadbackTests(unittest.TestCase):
             result["guard_result"] = {"startup_abort": abort}
             write(folder / "case.json", row)
             self.assertEqual(verify()["reason"], "spawn_failed_prelaunch")
+            # CaseExecution sets the command before Popen; a launcher may
+            # raise before the cidfile appears. Both absent CID reads do
+            # not identify that as a pre-command refusal.
+            result["argv"] = ["podman", "run"]
+            write(folder / "case.json", row)
+            self.assertIsNone(verify())
+            result["argv"] = []
+            write(folder / "case.json", row)
+            (folder / "podman.log").touch()
+            with self.assertRaisesRegex(ValueError, "ambiguous admission refusal"):
+                verify()
+            (folder / "podman.log").unlink()
             for change in ({"cid": "e" * 64}, {"teardown": {"cid": "e" * 64}},
                            {"late_cid": "cidfile_unavailable"},
                            {"launcher_teardown_error": "launcher_identity_lost"},

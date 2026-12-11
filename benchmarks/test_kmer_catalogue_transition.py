@@ -10,6 +10,7 @@ from benchmarks.assembler_bench.metric_catalog_likelihood import explanations as
 from benchmarks.assembler_bench.metric_catalog_abundance import catalog as abundance_catalog
 from benchmarks.assembler_bench.metric_catalog_continuity import catalog as continuity_catalog
 from benchmarks.assembler_bench.metric_catalog_paired import catalog as paired_catalog
+from benchmarks.assembler_bench.metric_catalog_paired_v3 import catalog as paired_v3_catalog
 from benchmarks.assembler_bench.metric_catalog_kmer import catalog as kmer_catalog
 from benchmarks.assembler_bench.public_metrics import SCHEMA
 from benchmarks.assembler_bench.site_validation import check_mapping_snapshot
@@ -35,7 +36,7 @@ class KmerCatalogueTransitionTests(unittest.TestCase):
         # The signed snapshot predates both additive catalogue families and
         # carries the exact-likelihood wording current at that time.
         before_kmer = deepcopy(snapshot)
-        for key in (*kmer_catalog(), *abundance_catalog(), *continuity_catalog(), *paired_catalog()):
+        for key in (*kmer_catalog(), *abundance_catalog(), *continuity_catalog(), *paired_catalog(), *paired_v3_catalog()):
             drop(before_kmer, key)
         for key, info in exact_explanations(prior_description=True).items():
             before_kmer["metric_catalog"][key]["description"] = info[0]

@@ -14,19 +14,24 @@ from benchmarks.assembler_bench.metric_catalog_continuity import catalog as cont
 from benchmarks.assembler_bench.metric_catalog_continuity import explanations as continuity_explanations
 from benchmarks.assembler_bench.metric_catalog_kmer import explanations as kmer_explanations
 from benchmarks.assembler_bench.metric_catalog_paired import catalog as paired_catalog
+from benchmarks.assembler_bench.metric_catalog_paired_v3 import catalog as paired_v3_catalog
 from benchmarks.assembler_bench.metric_catalog_paired import explanations as paired_explanations
 from benchmarks.assembler_bench.public_metrics import SCHEMA
 from benchmarks.assembler_bench.site_validation import check_mapping_snapshot
 
 
 def drop_junction(doc):
-    """Simulate a snapshot signed before the junction value existed."""
+    """Simulate a snapshot signed before the junction and paired-v3 values."""
     out = deepcopy(doc)
     for key in continuity_catalog():
         if key.endswith("junction_supported_fraction"):
             out["metric_catalog"].pop(key)
             out["tools"]["ivanka"]["values"].pop(key)
             out["tools"]["ivanka"]["unavailable"].remove(key)
+    for key in paired_v3_catalog():
+        out["metric_catalog"].pop(key)
+        out["tools"]["ivanka"]["values"].pop(key)
+        out["tools"]["ivanka"]["unavailable"].remove(key)
     return out
 
 
@@ -422,7 +427,7 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
                          if key.endswith("junction_supported_fraction")]
         self.assertEqual(len(junction_keys), 2)
         prior_junction = deepcopy(snapshot)
-        for key in junction_keys:
+        for key in (*junction_keys, *paired_v3_catalog()):
             prior_junction["metric_catalog"].pop(key)
             prior_junction["tools"]["ivanka"]["values"].pop(key)
             prior_junction["tools"]["ivanka"]["unavailable"].remove(key)
@@ -439,6 +444,41 @@ class ExactCatalogueTransitionTests(unittest.TestCase):
             check(prior_junction)
             partial = deepcopy(snapshot)
             key = junction_keys[0]
+            partial["metric_catalog"].pop(key)
+            partial["tools"]["ivanka"]["values"].pop(key)
+            partial["tools"]["ivanka"]["unavailable"].remove(key)
+            with self.assertRaises(ValueError):
+                check(partial)
+
+    def test_pre_v3_catalogue_only(self):
+        # Snapshots signed before the paired v3 values existed remain
+        # readable; a partial v3 mix is never accepted.
+        run = {"id": "test", "hxb2_truth_verified": True,
+               "weighted_alignment_revision": "fixture", "expected_sample_count": 464,
+               "samples": [], "tools": ["ivanka"]}
+        report = {"runs": [run]}
+        snapshot = {"schema": SCHEMA, "run_id": "test", "status": "INCOMPLETE",
+                    "cases_measured": 0, "expected_cases": 464, "sample_alias": None,
+                    "tools": {"ivanka": missing_arm()}, "metric_catalog": catalog()}
+        self.assertEqual(len(paired_v3_catalog()), 10)
+        prior_v3 = deepcopy(snapshot)
+        for key in paired_v3_catalog():
+            prior_v3["metric_catalog"].pop(key)
+            prior_v3["tools"]["ivanka"]["values"].pop(key)
+            prior_v3["tools"]["ivanka"]["unavailable"].remove(key)
+        with tempfile.TemporaryDirectory() as d:
+            site = Path(d)
+            (site / "data").mkdir()
+            p = site / "data/mapping-diagnostics.json"
+
+            def check(doc):
+                p.write_text(json.dumps(doc))
+                check_mapping_snapshot(site, report)
+
+            check(snapshot)
+            check(prior_v3)
+            partial = deepcopy(snapshot)
+            key = next(iter(paired_v3_catalog()))
             partial["metric_catalog"].pop(key)
             partial["tools"]["ivanka"]["values"].pop(key)
             partial["tools"]["ivanka"]["unavailable"].remove(key)

@@ -226,6 +226,13 @@ def monotone(prior,current, *, migrate_alignment=False):
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in PAIRED_KEYS)):
                     raise ValueError("previously verified paired consistency changed or disappeared")
+                from .paired_consistency import V3_KEY as PAIRED_V3_KEY, METRICS_V3 as PAIRED_V3_KEYS
+                prior_paired_v3 = row.get(PAIRED_V3_KEY,{}).get(tool,{})
+                new_paired_v3 = newer.get(PAIRED_V3_KEY,{}).get(tool,{})
+                if (any(new_paired_v3.get(stage)!=proof for stage,proof in prior_paired_v3.items())
+                        or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
+                               for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in PAIRED_V3_KEYS)):
+                    raise ValueError("previously verified paired consistency v3 changed or disappeared")
                 old_seconds = row.get("seconds", {}).get(tool)
                 if old_seconds is not None and newer.get("seconds", {}).get(
                         tool) != old_seconds:
@@ -337,7 +344,7 @@ def _check_legacy_remap(generated, evidence):
                 raise ValueError("legacy remap R001 observation is not publishable")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None):
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None,paired_consistency_v3_cache=None):
     site=Path(site)
     if uncovered is not None:
         coverage = uncovered
@@ -391,6 +398,9 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     if paired_consistency_cache is not None:
         from .paired_consistency import apply as apply_paired
         apply_paired(generated,paired_consistency_cache)
+    if paired_consistency_v3_cache is not None:
+        from .paired_consistency import apply as apply_paired_v3
+        apply_paired_v3(generated,paired_consistency_v3_cache)
     same = _check_predecessor(site, generated, migrate=migrate)
     # An additive catalogue can be published without any new sample
     # measurements. Do not leave the site's metric selector on the old schema.
@@ -487,6 +497,7 @@ def main():
     parser.add_argument("--abundance-likelihood-cache",type=Path)
     parser.add_argument("--continuity-support-cache",type=Path)
     parser.add_argument("--paired-consistency-cache",type=Path)
+    parser.add_argument("--paired-consistency-v3-cache",type=Path)
     parser.add_argument("--automatic-read-metrics-registry-versions",type=Path)
     parser.add_argument("--verified-archive-read-metrics-registry",type=Path)
     parser.add_argument("--verified-archive-read-metrics-sha256")
@@ -573,6 +584,10 @@ def main():
     if args.paired_consistency_cache:
         from .paired_consistency import Cache as PairedConsistencyCache
         paired_consistency_cache=PairedConsistencyCache(args.paired_consistency_cache, readonly=True)
+    paired_consistency_v3_cache=None
+    if args.paired_consistency_v3_cache:
+        from .paired_consistency import Cache as PairedConsistencyV3Cache
+        paired_consistency_v3_cache=PairedConsistencyV3Cache(args.paired_consistency_v3_cache, readonly=True, revision="v3")
     update(args.site,args.synthetic,args.real,args.real_data,args.runner,
            args.attestation,images,args.physical_witness,args.physical_attestation,
            migrate=args.migrate,include_workload=args.with_activity,
@@ -585,7 +600,8 @@ def main():
            kmer_support_cache=kmer_support_cache,
            abundance_likelihood_cache=abundance_likelihood_cache,
            continuity_support_cache=continuity_support_cache,
-           paired_consistency_cache=paired_consistency_cache)
+           paired_consistency_cache=paired_consistency_cache,
+           paired_consistency_v3_cache=paired_consistency_v3_cache)
 
 
 if __name__=="__main__":

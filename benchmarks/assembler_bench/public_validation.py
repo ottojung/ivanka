@@ -195,13 +195,14 @@ def check_joined_measurements(run, evidence):
             from .abundance_likelihood import METRICS as ABUNDANCE_KEYS
             from .continuity_support import METRICS as CONTINUITY_KEYS
             from .paired_consistency import METRICS as PAIRED_KEYS
+            from .paired_consistency import METRICS_V3 as PAIRED_V3_KEYS
             archive_proof = sample.get(ARCHIVE_KEY, {}).get(tool)
             if ("diagnostics" in case and case["diagnostics"] and
                     {k: v for k, v in sample.get("diagnostics", {}).get(tool, {}).items()
                      if k not in EXACT_NLL_KEYS and k not in KMER_SUPPORT_KEYS
                      and k not in ABUNDANCE_KEYS
                      and k not in CONTINUITY_KEYS
-                     and k not in PAIRED_KEYS
+                     and k not in PAIRED_KEYS and k not in PAIRED_V3_KEYS
                      and (archive_proof is None or k not in READ_KEYS)
                      and (not migrated or k not in DIAGNOSTICS and k not in WEIGHT_DIAGNOSTICS)} != case["diagnostics"]):
                 raise ValueError("joined diagnostic metrics differ")

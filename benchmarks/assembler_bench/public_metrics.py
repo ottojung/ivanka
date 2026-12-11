@@ -11,6 +11,7 @@ from .metric_catalog_read import catalog as read_catalog
 from .metric_catalog_likelihood import catalog as likelihood_catalog
 from .metric_catalog_kmer import catalog as kmer_catalog
 from .metric_catalog_paired import catalog as paired_catalog
+from .metric_catalog_paired_v3 import catalog as paired_v3_catalog
 from .metric_catalog_abundance import catalog as abundance_catalog
 from .metric_catalog_continuity import catalog as continuity_catalog
 from .px_ram_semantics import LAUNCHER_DIAGNOSTIC
@@ -63,6 +64,7 @@ CATALOG.update(read_catalog())
 CATALOG.update(likelihood_catalog())
 CATALOG.update(kmer_catalog())
 CATALOG.update(paired_catalog())
+CATALOG.update(paired_v3_catalog())
 CATALOG.update(abundance_catalog())
 CATALOG.update(continuity_catalog())
 

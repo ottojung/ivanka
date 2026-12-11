@@ -203,7 +203,8 @@ def validate_publication(report, evidence):
                 from .continuity_support import METRICS as CONTINUITY_KEYS
                 arm = {k:v for k,v in arm.items() if k not in CONTINUITY_KEYS}
                 from .paired_consistency import METRICS as PAIRED_KEYS
-                arm = {k:v for k,v in arm.items() if k not in PAIRED_KEYS}
+                from .paired_consistency import METRICS_V3 as PAIRED_V3_KEYS
+                arm = {k:v for k,v in arm.items() if k not in PAIRED_KEYS and k not in PAIRED_V3_KEYS}
                 if diag and arm != diag:
                     raise ValueError("published diagnostics differ from case evidence")
     return checked

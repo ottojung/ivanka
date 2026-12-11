@@ -323,6 +323,32 @@ class ArchivedReadMetricTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"exact likelihood"):
             current_publish.monotone(new,tampered)
 
+    def test_paired_v3_is_monotone_and_additive(self):
+        from benchmarks.assembler_bench import paired_consistency as paired_v3
+        from benchmarks import read_metrics_paired_consistency_v3 as evaluator_v3
+        old=self.public()
+        self.registry().apply(old)
+        result=evaluator_v3.evaluate([self.seq],self.pairs,Config())
+        proof=paired_v3.make_v3_proof(self.proof,"covered",result)
+        store=paired_v3.Cache(self.root/"paired-v3-cache",revision="v3")
+        store.put(self.proof,"covered",proof)
+        new=deepcopy(old)
+        paired_v3.apply(new,store)
+        current_publish.monotone(old,new)
+        current_publish.monotone(new,deepcopy(new))
+        with self.assertRaisesRegex(ValueError,"paired consistency v3"):
+            current_publish.monotone(new,old)
+        tampered=deepcopy(new)
+        row=tampered["runs"][0]["samples"][0]
+        row.pop(paired_v3.V3_KEY)
+        with self.assertRaisesRegex(ValueError,"paired consistency v3"):
+            current_publish.monotone(new,tampered)
+        tampered=deepcopy(new)
+        row=tampered["runs"][0]["samples"][0]
+        row[paired_v3.V3_KEY]["ivanka"]["covered"]["counts"]["pairs"]=999
+        with self.assertRaisesRegex(ValueError,"paired consistency v3"):
+            current_publish.monotone(new,tampered)
+
     def test_fitted_likelihood_is_monotone_and_additive(self):
         from benchmarks.assembler_bench import abundance_likelihood as mle
         old=self.public()

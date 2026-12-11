@@ -22,8 +22,12 @@ from . import read_metrics_policy as old_policy
 from . import read_metrics_publication as px
 
 KEY = "paired_consistency_evidence"
+V3_KEY = "paired_consistency_v3_evidence"
 STAGES = ("covered", "uncovered")
 METRICS = frozenset(stage + "_" + metric for stage in STAGES for metric in evaluator.VALUES)
+METRICS_V3 = frozenset(
+    stage + "_v3_" + metric for stage in STAGES for metric in evaluator_v3.VALUES
+) | frozenset(stage + "_v3_placement_representations" for stage in STAGES)
 SCHEMA = "ivanka.final-consensus-paired-consistency-proof.v1"
 INDEX_SCHEMA = "ivanka.final-consensus-paired-consistency-indexed-proof.v1"
 POLICY = evaluator.POLICY
@@ -338,53 +342,138 @@ def v3_stages(base, store):
     return record
 
 
+def _require_v3_refines_v2(stage, v2_proof, v3_proof):
+    """Require version 3 to be the documented refinement of version 2.
+
+    Version 3 only collapses mirrored representations of one physical
+    placement, so for one stage the two proofs must keep the pair and
+    distinct-molecule denominators, the placed-pair and mate-concordant
+    classes and the joint/mate fractions, with version 3 unique placements
+    no smaller and ambiguous placements no larger than version 2. Any other
+    relation means the slots do not describe the same assembly.
+    """
+    old_counts, new_counts = v2_proof["counts"], v3_proof["counts"]
+    require(old_counts["pairs"] == new_counts["pairs"]
+            and old_counts["distinct_molecules"]
+            == new_counts["distinct_molecules"]
+            and old_counts["placed_pairs"] == new_counts["placed_pairs"]
+            and old_counts["mate_concordant_pairs"]
+            == new_counts["mate_concordant_pairs"]
+            and new_counts["unique_pairs"] >= old_counts["unique_pairs"]
+            and new_counts["ambiguous_pairs"]
+            <= old_counts["ambiguous_pairs"],
+            f"paired-consistency v3 does not refine v2 for stage {stage}")
+    for key in ("joint_placement_fraction", "mate_concordant_fraction"):
+        require(v2_proof["values"][key] == v3_proof["values"][key],
+                f"paired-consistency v3 does not refine v2 for stage {stage}")
+
+
+def _diag_updates(found, revision):
+    """Diagnostic fields one revision's proofs contribute to a row."""
+    updates = {}
+    for stage, proof in found.items():
+        prefix = stage + ("_v3_" if revision == "v3" else "_")
+        for metric, value in proof["values"].items():
+            if value is not None:
+                updates[prefix + metric] = value
+        if revision == "v3":
+            updates[prefix + "placement_representations"] = (
+                proof["counts"]["placement_representations"])
+    return updates
+
+
 def validate_report(report):
-    """Reject unbound values and unequal canonical/combined stage evidence."""
-    canonical, combined = {}, {}
+    """Reject unbound values and unequal canonical/combined stage evidence.
+
+    Both revisions are validated in their own evidence slots: version 2
+    under ``KEY`` with bare diagnostic keys, version 3 under ``V3_KEY``
+    with ``v3_``-namespaced diagnostic keys. When both slots carry a stage
+    they must describe the same assembly, with version 3 refining version 2
+    exactly as the stage-policy readback requires.
+    """
+    slots = (("v2", KEY, validate, METRICS),
+             ("v3", V3_KEY, validate_v3, METRICS_V3))
+    observed = {revision: ({}, {}) for revision, _, _, _ in slots}
     for run in report["runs"]:
         for row in run["samples"]:
-            proofs = row.get(KEY, {})
-            require(isinstance(proofs, dict) and set(proofs) <= set(run["tools"]),
-                    "unknown paired support tool")
             for tool in run["tools"]:
                 diag = row.get("diagnostics", {}).get(tool, {})
-                stages = proofs.get(tool, {})
-                require(isinstance(stages, dict) and set(stages) <= set(STAGES),
-                        "unknown paired support stage")
                 expected = {}
-                if stages:
-                    base = base_proof(row, tool)
-                    require(base is not None, "paired support has no v1 source proof")
-                    row_identity(run, row, tool, base)
-                    for stage, proof in stages.items():
-                        for metric, value in validate(proof, base, stage).items():
-                            if value is not None:
-                                expected[stage + "_" + metric] = value
-                    source = base["source"]
-                    token = (source["cohort"], source["alias"], tool)
-                    target = combined if run["cohort"] == "combined" else canonical
-                    require(token not in target, "duplicate paired support observation")
-                    target[token] = stages
-                require({k: v for k, v in diag.items() if k in METRICS} == expected,
+                by_revision = {}
+                base = None
+                for revision, key, validator, _ in slots:
+                    proofs = row.get(key, {})
+                    require(isinstance(proofs, dict)
+                            and set(proofs) <= set(run["tools"]),
+                            f"unknown paired support {revision} tool")
+                    stages = proofs.get(tool, {})
+                    require(isinstance(stages, dict)
+                            and set(stages) <= set(STAGES),
+                            f"unknown paired support {revision} stage")
+                    by_revision[revision] = stages
+                    if stages:
+                        if base is None:
+                            base = base_proof(row, tool)
+                            require(base is not None,
+                                    "paired support has no v1 source proof")
+                            row_identity(run, row, tool, base)
+                        for stage, proof in stages.items():
+                            validator(proof, base, stage)
+                        expected.update(_diag_updates(stages, revision))
+                        source = base["source"]
+                        token = (source["cohort"], source["alias"], tool)
+                        canonical, combined = observed[revision]
+                        target = (combined if run["cohort"] == "combined"
+                                  else canonical)
+                        require(token not in target,
+                                f"duplicate paired support {revision} observation")
+                        target[token] = stages
+                for stage, v3_proof in by_revision["v3"].items():
+                    if stage in by_revision["v2"]:
+                        _require_v3_refines_v2(
+                            stage, by_revision["v2"][stage], v3_proof)
+                require({k: v for k, v in diag.items()
+                         if k in METRICS or k in METRICS_V3} == expected,
                         "paired support values differ from proof")
     if any(run["cohort"] == "combined" for run in report["runs"]):
-        require(canonical == combined,
-                "combined paired support differs from source cohort")
+        for revision, (canonical, combined) in observed.items():
+            require(canonical == combined,
+                    f"combined paired support {revision} differs from source cohort")
 
 
 def apply(report, store):
-    """Project independently measured cache entries without replacing old evidence."""
+    """Project independently measured cache entries without replacing old evidence.
+
+    The cache's explicit revision selects the projection: a version 2 cache
+    (the default) projects version 2 proofs under ``KEY`` exactly as before;
+    a version 3 cache projects version 3 proofs under ``V3_KEY`` with
+    ``v3_``-namespaced diagnostics and never rewrites version 2 evidence.
+    """
+    declared = getattr(store, "revision", "v2")
+    # A real Cache always declares a validated revision; duck-typed stores
+    # without one keep the historical version 2 projection.
+    revision = (require_revision(declared) if isinstance(declared, str)
+                else "v2")
     validate_report(report)
     from .exact_likelihood import PublicationReadback
+    if revision == "v3":
+        binding_for, validator, slot, metrics = (
+            v3_stage_binding, validate_v3, V3_KEY, METRICS_V3)
+        values = evaluator_v3.VALUES
+    else:
+        binding_for, validator, slot, metrics = (
+            stage_binding, validate, KEY, METRICS)
+        values = evaluator.VALUES
     plans = []
-    readback = PublicationReadback(store, stage_binding, validate)
+    readback = PublicationReadback(store, binding_for, validator)
     for run in report["runs"]:
         for row in run["samples"]:
             for tool in run["tools"]:
                 base = base_proof(row, tool)
-                old = row.get(KEY, {}).get(tool, {})
+                old = row.get(slot, {}).get(tool, {})
+                label = "paired support v3" if revision == "v3" else "paired support"
                 if base is None:
-                    require(not old, "paired support source proof disappeared")
+                    require(not old, f"{label} source proof disappeared")
                     continue
                 row_identity(run, row, tool, base)
                 found = {}
@@ -395,18 +484,20 @@ def apply(report, store):
                     if proof is not None:
                         found[stage] = proof
                 require(all(found.get(stage) == proof for stage, proof in old.items()),
-                        "existing paired support proof changed or disappeared")
+                        f"existing {label} proof changed or disappeared")
                 if found:
                     diag = row.get("diagnostics", {}).get(tool, {})
-                    for key in diag.keys() & METRICS:
-                        stage, metric = key.split("_", 1)
-                        require(stage in old and metric in evaluator.VALUES
-                                and old[stage]["values"].get(metric) == diag[key],
-                                "unbound prior paired support value")
-                    updated = {**diag, **{stage + "_" + metric: value
-                                         for stage, proof in found.items()
-                                         for metric, value in proof["values"].items()
-                                         if value is not None}}
+                    for key in diag.keys() & metrics:
+                        stage = key.split("_", 1)[0]
+                        metric = key[len(stage) + (4 if revision == "v3" else 1):]
+                        bound = (stage in old and metric in values
+                                 and old[stage]["values"].get(metric) == diag[key])
+                        if not bound and revision == "v3" and stage in old:
+                            bound = (metric == "placement_representations"
+                                     and old[stage]["counts"].get(metric)
+                                     == diag[key])
+                        require(bound, f"unbound prior {label} value")
+                    updated = {**diag, **_diag_updates(found, revision)}
                     plans.append((row, tool, found, updated))
     from .publication_projection import apply_plans
-    return apply_plans(report, KEY, plans, validate_report)
+    return apply_plans(report, slot, plans, validate_report)

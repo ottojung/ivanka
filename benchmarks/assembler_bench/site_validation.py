@@ -51,6 +51,7 @@ def check_mapping_snapshot(site, report):
     from .metric_catalog_continuity import explanations as continuity_explanations
     from .metric_catalog_paired import catalog as paired_catalog
     from .metric_catalog_paired import explanations as paired_explanations
+    from .metric_catalog_paired_v3 import catalog as paired_v3_catalog
     # The v2 families retain prior wording. Admit one exact prior revision
     # (in any semantic vintage key set), never a mix of prior and current
     # wording.
@@ -89,10 +90,13 @@ def check_mapping_snapshot(site, report):
         return _wording(cat, abundance_prior_text)
     junction_keys = {key for key in continuity_catalog()
                      if key.endswith("junction_supported_fraction")}
-    # The junction value is the newest continuity addition. Every older
-    # vintage predates it, so subtract it before rebuilding the chain; this
+    v3_keys = set(paired_v3_catalog())
+    # The paired v3 values are the newest addition. Every older vintage
+    # predates them, so subtract them first; then the junction value, the
+    # next-newest addition, whose older vintages likewise predate it. This
     # keeps each previously signed catalogue exactly as it was.
-    pre_junction_full = set(CATALOG) - junction_keys
+    pre_v3_full = set(CATALOG) - v3_keys
+    pre_junction_full = pre_v3_full - junction_keys
     prior_uniform_full = pre_junction_full - {
         key for key in abundance_catalog()
         if key.endswith("abundance_uniform_mean_pair_nll")}
@@ -107,11 +111,11 @@ def check_mapping_snapshot(site, report):
     previous_keys = uncovered_keys - set(DIAGNOSTICS)
     legacy_keys = previous_keys - set(kernel_catalog())
     if run and run.get("weighted_alignment_revision"):
-        allowed_catalogs = (previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, prior_uniform_full, pre_junction_full, set(CATALOG), legacy_full)
+        allowed_catalogs = (previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, prior_uniform_full, pre_junction_full, pre_v3_full, set(CATALOG), legacy_full)
     elif run and run.get("alignment_revision") == REVISION:
-        allowed_catalogs = (uncovered_keys, previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, prior_uniform_full, pre_junction_full, set(CATALOG), legacy_full)
+        allowed_catalogs = (uncovered_keys, previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, prior_uniform_full, pre_junction_full, pre_v3_full, set(CATALOG), legacy_full)
     else:
-        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, prior_uniform_full, pre_junction_full, set(CATALOG), legacy_full)
+        allowed_catalogs = (legacy_keys, previous_keys, uncovered_keys, previous_full, prior_read_full, pre_kmer_full, prior_exact_full, prior_continuity_full, prior_paired_full, prior_uniform_full, pre_junction_full, pre_v3_full, set(CATALOG), legacy_full)
     if (snapshot.get("schema") != DIAGNOSTIC_SCHEMA
             or run is None
             or run.get("hxb2_truth_verified") is not True
@@ -144,13 +148,17 @@ def check_mapping_snapshot(site, report):
     prior_uniform_catalog = {k:v for k,v in current_catalog.items() if k in prior_uniform_full}
     prior_read_catalog = {k:v for k,v in current_catalog.items()
                           if k in prior_read_full}
-    # The junction value was never signed with any prior wording revision,
-    # so every non-current semantic vintage excludes it. This restores each
-    # vintage to exactly what was published before the junction addition.
+    # The junction and paired-v3 values were never signed with any prior
+    # wording revision, so every non-current semantic vintage excludes
+    # both. This restores each vintage to exactly what was published before
+    # those additions; the pre-v3 catalogue (with the junction value) is
+    # the newest previously signed vintage.
     def _pre_junction(cat):
         return {key: value for key, value in cat.items()
-                if key not in junction_keys}
+                if key not in junction_keys and key not in v3_keys}
     pre_junction_catalog = _pre_junction(current_catalog)
+    pre_v3_catalog = {key: value for key, value in current_catalog.items()
+                      if key not in v3_keys}
     # Accepted combinations of key vintage and wording revision: prior v2
     # wording; first exact text; adapter-prefix exact text over each v2
     # vintage; abundance revision over adapter-prefix and model-constant
@@ -168,6 +176,7 @@ def check_mapping_snapshot(site, report):
         _pre_junction(_abundance_prior(_exact_prior(current_catalog))),
         _pre_junction(_abundance_prior(_exact_model(current_catalog))),
         pre_junction_catalog,
+        pre_v3_catalog,
         current_catalog,
     )
     if semantic and snapshot["metric_catalog"] not in semantic_catalogs:

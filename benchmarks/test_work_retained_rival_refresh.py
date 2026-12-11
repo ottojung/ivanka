@@ -274,6 +274,16 @@ class RetainedRivalRefresh(unittest.TestCase):
             with self.assertRaises(ValueError):
                 partition_missing_candidate_sources([retained])
 
+    def test_relative_report_is_not_a_missing_source_or_replayable(self):
+        row = {"kind": "metric", "tool": "ivanka", "sample": "R001",
+               "metric": "exact_coverage", "value": "1",
+               "evidence": "diagnostics/report.json"}
+        with self.assertRaisesRegex(ValueError, "report path must be absolute"):
+            partition_missing_candidate_sources([row])
+        with self.assertRaisesRegex(ValueError, "report path must be absolute"):
+            revalidate_records({}, [{**row, "tool": "iva"}],
+                               aligner_sha="a"*64, aligner_version="test")
+
     def test_refresh_only_adopted_records(self):
         c = {"kind": "metric", "sample": "R001", "tool": "iva",
              "metric": "exact_coverage", "value": "3/4", "evidence": "coverage"}

@@ -108,8 +108,14 @@ keys, protected accounts, artifact envelope or receipt store.
 - current.json is a single ordinary JSON document with schema
   ivanka.work-evidence.v2, snapshot, source, identity, and records (list).
   Each record has a kind and an evidence string locating the actual
-  measurement, receipt, or reproducible check. Bind to the snapshot
-  being evaluated to avoid accidentally mixing incompatible evidence.
+  measurement, receipt, or reproducible check. For metric, resolution and
+  resolution_batch records, use the absolute path of the original report
+  on the benchmark host. Do not store paths relative to a producer's
+  checkout: another agent must be able to replay the same report from its
+  own working directory. The live bundle reader and retained-refresh refuse
+  relative replayable paths rather than guessing a base or omitting a record.
+  Bind to the snapshot being evaluated to avoid accidentally mixing
+  incompatible evidence.
 
 Example evidence record (illustrative only):
 

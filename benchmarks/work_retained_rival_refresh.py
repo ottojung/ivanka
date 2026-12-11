@@ -249,7 +249,11 @@ def terminal_failure_records(public, report, reference):
 
 def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None, version=None):
     """Every existing record must be justified by its own cited report."""
-    reader = reader or (lambda ref: json.loads(Path(ref).read_bytes()))
+    def read_report(reference):
+        path = Path(reference)
+        require(path.is_absolute(), "replayable evidence report path must be absolute")
+        return json.loads(path.read_bytes())
+    reader = reader or read_report
     grouped = defaultdict(list)
     candidates = defaultdict(list)
     for record in records:
@@ -315,6 +319,7 @@ def partition_missing_candidate_sources(records):
         reference = record["evidence"]
         if reference not in checked:
             path = Path(reference)
+            require(path.is_absolute(), "replayable evidence report path must be absolute")
             if path.exists() or path.is_symlink():
                 report = json.loads(path.read_bytes())
                 # Replayable reports do not require the original batch.

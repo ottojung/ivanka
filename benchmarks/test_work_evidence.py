@@ -41,7 +41,7 @@ class WorkEvidence(unittest.TestCase):
 
     def make_bundle(self, root, artifacts):
         doc = {"schema": SCHEMA, **BINDING, "records": [
-            {"evidence": "fixture receipt", **a} for a in artifacts]}
+            {"evidence": "/fixture/receipt.json", **a} for a in artifacts]}
         (root / "current.json").write_text(json.dumps(doc))
 
     def test_reliability_audit_distinguishes_missing_from_low(self):
@@ -184,6 +184,22 @@ class WorkEvidence(unittest.TestCase):
                  "metric": "covered_alignment", "value": 99999}])
             with self.assertRaisesRegex(ValueError, "conflicts"):
                 load_bundle(root, REFS, VERSION, good_panel())
+
+    def test_replayable_evidence_requires_checkout_independent_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for record in (
+                {"kind": "metric", "sample": "p", "tool": "ivanka",
+                 "metric": "likelihood", "value": 10},
+                {"kind": "resolution", "sample": "p", "tool": "iva",
+                 "metric": "retired_instructions", "reason": "historical_unrecoverable"},
+                {"kind": "resolution_batch", "metric": "retired_instructions",
+                 "reason": "historical_unrecoverable", "members": [{"sample": "p", "tool": "iva"}]},
+            ):
+                with self.subTest(kind=record["kind"]):
+                    self.make_bundle(root, [{**record, "evidence": "diagnostics/report.json"}])
+                    with self.assertRaisesRegex(ValueError, "report path must be absolute"):
+                        load_bundle(root, REFS, VERSION, good_panel())
 
     def test_batch_resolution_only_exact_current_missing_metrics(self):
         p_arms, s_arms = good_arms(), good_arms()

@@ -316,13 +316,25 @@ def is_hash(value):
     return isinstance(value, str) and bool(SHA64.fullmatch(value))
 
 
-def check_public_site(site):
-    """Validate an entire neutral public site snapshot."""
+def check_public_site(site, *, inspect_report=None):
+    """Validate a neutral site, optionally inspecting the same decoded report.
+
+    The read-only callback runs only after neutral validation succeeds.
+    No caller can substitute an in-memory report for the staged bytes.
+    """
     assert_clean(site, include_browser=True)
     report = run_storage.read(site)
+    checked = _check_report(site, report)
+    if inspect_report is not None:
+        inspect_report(report)
+    return checked
+
+
+def _check_report(site, report):
     evidence = json.loads((site / "data/assembler-evidence.json").read_text())
     history = json.loads((site / "data/history.json").read_text())
-    if report.get("schema") != SCHEMA or not report.get("runs"):
+    if (report.get("schema") != SCHEMA or not isinstance(report.get("runs"), list)
+            or not report["runs"]):
         raise ValueError("unsupported public result schema")
     assert_clean_object(report)
     check_evidence(evidence)

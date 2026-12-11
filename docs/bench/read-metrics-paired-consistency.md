@@ -147,6 +147,15 @@ distinct loci, including the copies of a genuine repeat, keep distinct keys.
 Multiplicity is the size of that set, saturated at the documented bucket
 cap.
 
+One boundary remains. An assembly sequence equal to its own reverse
+complement (for example `ACGTACGT`) cannot distinguish one locus from a
+tandem repeat: the sequence is its own canonical representative, so a
+fragment interval and its mirror interval both keep their canonical-strand
+coordinates and distinct keys. Collapsing mirror intervals in that case
+would wrongly merge genuinely distinct mirror-symmetric loci, so version 3
+conservatively keeps such a pair ambiguous (`placements_2`). The
+`joint_placement_fraction` and `mate_concordant_fraction` are unaffected.
+
 The revision is selected explicitly by schema and policy
 `read-metrics-paired-consistency-v3`, implemented in
 `benchmarks/read_metrics_paired_consistency_v3.py` with fixtures in
@@ -226,6 +235,9 @@ not on invalid input or source errors.
   estimated insert distribution.
 * Read-only placement does not establish phase, a unique molecule or a
   haplotype; repeats can make a correct pair look ambiguous.
+* If an assembly sequence equals its own reverse complement, one locus
+  seen from opposite strands cannot be distinguished from a tandem repeat;
+  the conservative choice keeps the pair ambiguous.
 * Multiplicity above 8 is bucketed, not counted exactly.
 * The version 3 revision is a separate explicit evaluator; the proof family,
   stage-policy snapshot and indexed fallback still use version 2 until they
@@ -258,6 +270,7 @@ reads, ambiguous bases, an empty assembly versus no reads versus an absent
 artifact, bucket saturation and report tampering. Version 3 adds the
 palindromic double-representation reproduction, a genuine repeat that stays
 ambiguous, a mirror-symmetric repeat whose two distinct loci stay distinct,
+a self-reverse-complement assembly that conservatively stays ambiguous,
 two variants, reverse-complement assemblies, insert and
 same-strand cases, the unchanged joint/concordant fractions against version 2
 on fixed and generated cases, bucket saturation, hybrid/relabelled report

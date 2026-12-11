@@ -54,6 +54,36 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertEqual(dest.read_bytes(), source.read_bytes())
             self.assertFalse(dest.with_suffix(".json.pending").exists())
 
+    def test_snapshot_install_is_bounded_and_preserves_unchanged_bytes(self):
+        from assembler_bench import px_cohort_ingest as ingest, run_storage
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            (site / "data").mkdir(parents=True)
+            snapshot = site / "data/runs.json"
+            document = {"runs": [{"alias": "R001", "score": 1}],
+                        "published_at": "old"}
+            prior = b'{\n  "runs": [{"alias": "R001", "score": 1}],\n  "published_at": "old"\n}\n'
+            snapshot.write_bytes(prior)
+            digest = run_storage.canonical_sha256(document)
+            with patch.object(run_storage, "read_bytes",
+                              side_effect=AssertionError("materialized")), \
+                 patch.object(run_storage.json, "dumps",
+                              side_effect=AssertionError("materialized")):
+                self.assertFalse(ingest._install_snapshot(site, document, digest))
+                self.assertEqual(snapshot.read_bytes(), prior)
+                changed = {**document, "published_at": "new"}
+                self.assertTrue(ingest._install_snapshot(site, changed, digest))
+            self.assertEqual(run_storage.read(site), changed)
+            self.assertEqual([p.name for p in (site / "data").iterdir()],
+                             ["runs.json"])
+            # The install keeps the checkout's current representation.
+            run_storage.migrate(site)
+            second = {**changed, "published_at": "newer"}
+            self.assertTrue(ingest._install_snapshot(
+                site, second, run_storage.canonical_sha256(changed)))
+            self.assertEqual(run_storage.read(site), second)
+            self.assertFalse((site / "data/runs.json").exists())
+
     def test_aggregate_catchup_serves_laggard_first(self):
         plan = {"tools": ["minia", "skesa"],
                 "expected_counts": {"physical": 2, "synthetic": 2}}

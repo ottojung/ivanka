@@ -1007,6 +1007,9 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
     site = Path(site)
     evidence = _load(site / "data/assembler-evidence.json")
     report = run_storage.read(site)
+    # The canonical digest fixes the install decision to the snapshot as it
+    # was read; ingest never mutates this document, it returns a merged copy.
+    report_digest = run_storage.canonical_sha256(report)
     updated, merged, added, joined = ingest(
         report, evidence, root, real_data, registry_path, handoff_dir,
         read_metrics_manifest, read_metrics_cache, read_metrics_sibling)
@@ -1026,8 +1029,7 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
         (staged / "data/assembler-evidence.json").write_text(
             json.dumps(updated, sort_keys=True,
                        separators=(",", ":")) + "\n")
-        run_storage.write_bytes(staged, (
-            json.dumps(merged, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        run_storage.write_json(staged, merged)
         assets = ["assembler-evidence.json", "mapping-diagnostics.json"]
         if identity_evidence:
             if not registry_path:
@@ -1040,8 +1042,22 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
         validate_public_site(staged)
         for name in assets:
             _replace_changed_json(staged / "data" / name, site / "data" / name)
-        run_storage.replace_json(staged,site)
+        _install_snapshot(site, merged, report_digest)
     return updated, merged, added
+
+
+def _install_snapshot(site, merged, report_digest):
+    """Install the validated snapshot only when its canonical content changed.
+
+    replace_json re-reads and re-serializes both full snapshots beside the
+    live documents, which is the PX ingestion memory peak this avoids. A
+    formatting-only difference stays untouched, exactly as replace_json
+    preserved it.
+    """
+    from . import run_storage
+    if run_storage.canonical_sha256(merged) == report_digest:
+        return False
+    return run_storage.write_json(site, merged)
 
 
 def main():

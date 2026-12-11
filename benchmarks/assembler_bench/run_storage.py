@@ -163,6 +163,19 @@ def write_json(site,document):
             pending.unlink(missing_ok=True)
 
 
+def canonical_sha256(document):
+    """Digest the canonical JSON encoding without materializing it.
+
+    Equal digests mean two in-memory documents would serialize to the same
+    bytes, which is the identity replace_json compares on disk.
+    """
+    digest=hashlib.sha256()
+    encoder=json.JSONEncoder(sort_keys=True,separators=(",",":"))
+    for chunk in encoder.iterencode(document):
+        digest.update(chunk.encode("utf-8"))
+    return digest.hexdigest()
+
+
 def replace_json(source,destination):
     """Preserve formatting/bytes when canonical JSON has not changed."""
     def canonical(site):

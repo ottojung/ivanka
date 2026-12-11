@@ -91,6 +91,20 @@ class RunStorageTests(unittest.TestCase):
                                   side_effect=AssertionError("materialized")):
                     self.assertFalse(run_storage.write_json(self.site, document))
 
+    def test_canonical_sha256_matches_canonical_bytes_without_materializing(self):
+        import hashlib
+        import json
+        from unittest.mock import patch
+        document = {"runs": [{"alias": "R-001", "score": {"x": 1.5, "y": None}}],
+                    "unicode": "Čα", "values": [0, -1, 2.5e-3, True, False, None]}
+        canonical = json.dumps(document, sort_keys=True, separators=(",", ":"))
+        expected = hashlib.sha256(canonical.encode()).hexdigest()
+        with patch.object(run_storage.json, "dumps",
+                          side_effect=AssertionError("materialized")):
+            self.assertEqual(run_storage.canonical_sha256(document), expected)
+            self.assertNotEqual(run_storage.canonical_sha256({**document, "x": 1}),
+                                expected)
+
     def test_write_json_creates_plain_when_absent(self):
         import json
         empty = Path(self.tmp.name) / "empty"

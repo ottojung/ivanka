@@ -152,17 +152,21 @@ def encode_runs(value, document):
     return transport
 
 
-def _validate_assets(files):
+def _validate_assets(files, *, retain_runs=False):
     if set(files) != set(ASSETS):
         raise ValueError("incomplete public assets")
     entries = {}
+    runs = None
     for name in ASSETS:
         value = files[name]
         if not isinstance(value, bytes) or not value:
             raise ValueError("invalid asset bytes: " + name)
-        json.loads(value.decode("utf-8"))
+        parsed = json.loads(value.decode("utf-8"))
+        if retain_runs and name == "runs.json":
+            runs = parsed
+        del parsed
         entries[name] = {"bytes": len(value), "sha256": digest(value)}
-    return entries
+    return entries, runs
 
 
 def pack(files, *, stage=0):
@@ -174,12 +178,14 @@ def pack(files, *, stage=0):
     """
     if stage not in (0, TRANSPORT_STAGE):
         raise ValueError("unsupported transport stage")
-    entries = _validate_assets(files)
+    entries, document = _validate_assets(files, retain_runs=stage == TRANSPORT_STAGE)
     payloads, transport = files, None
     if stage == TRANSPORT_STAGE:
-        document = json.loads(files["runs.json"].decode("utf-8"))
         transport = encode_runs(files["runs.json"], document)
+        del document
         if transport is not None:
+            if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
+                raise ValueError("benchmark snapshot exceeds logical asset limit")
             entries["runs.json"].update(
                 {"transport_bytes": len(transport),
                  "transport_sha256": digest(transport),
@@ -223,7 +229,7 @@ def _finish(stream, remaining):
         raise ValueError("unexpected trailing snapshot bytes")
 
 
-def _unpack_v1(stream, document, header_bytes):
+def _unpack_v1(stream, document, header_bytes, inspect_runs):
     entries = document["assets"]
     if document.get("schema") != SCHEMA or set(entries) != set(ASSETS):
         raise ValueError("invalid snapshot schema or assets")
@@ -235,14 +241,17 @@ def _unpack_v1(stream, document, header_bytes):
         value = _read(stream, count, remaining, name)
         if digest(value) != entry["sha256"]:
             raise ValueError("asset digest mismatch: " + name)
-        json.loads(value.decode("utf-8"))
+        parsed = json.loads(value.decode("utf-8"))
+        if name == "runs.json" and inspect_runs is not None:
+            inspect_runs(parsed)
+        del parsed
         result[name] = value
         remaining -= count
     _finish(stream, remaining)
     return result
 
 
-def _unpack_v2(stream, document, header_bytes):
+def _unpack_v2(stream, document, header_bytes, inspect_runs):
     stage = document.get("stage")
     if type(stage) is not int or stage != TRANSPORT_STAGE:
         raise ValueError("unsupported snapshot transport stage")
@@ -268,9 +277,13 @@ def _unpack_v2(stream, document, header_bytes):
             value = _read(stream, stored, remaining, name)
             if digest(value) != entry.get("transport_sha256"):
                 raise ValueError("asset digest mismatch: " + name)
-            value = canonical(expand_runs(json.loads(value.decode("utf-8"))))
+            parsed = expand_runs(json.loads(value.decode("utf-8")))
+            value = canonical(parsed)
             if len(value) != logical or digest(value) != entry.get("sha256"):
                 raise ValueError("asset digest mismatch: " + name)
+            if inspect_runs is not None:
+                inspect_runs(parsed)
+            del parsed
             remaining -= stored
         else:
             value = _read(stream, logical, remaining, name)
@@ -283,7 +296,12 @@ def _unpack_v2(stream, document, header_bytes):
     return result
 
 
-def unpack(frame):
+def unpack(frame, *, inspect_runs=None):
+    """Validate assets and optionally inspect the already parsed run report.
+
+    The callback is read-only; its observations are not a verified snapshot
+    until the complete frame has been validated and read back.
+    """
     if not 0 < len(frame) <= MAX_COMPRESSED:
         raise ValueError("invalid compressed snapshot size")
     # Validate and retain one asset at a time, rather than copying the whole
@@ -298,9 +316,9 @@ def unpack(frame):
         if not isinstance(document, dict):
             raise ValueError("invalid snapshot header")
         if document.get("schema") == SCHEMA:
-            return _unpack_v1(stream, document, len(line))
+            return _unpack_v1(stream, document, len(line), inspect_runs)
         if document.get("schema") == SCHEMA_V2:
-            return _unpack_v2(stream, document, len(line))
+            return _unpack_v2(stream, document, len(line), inspect_runs)
         raise ValueError("invalid snapshot schema or assets")
 
 
@@ -397,12 +415,16 @@ class Branch:
         self.verify(sha)
         return self.git("show", sha+":"+FILENAME)
 
-    def publish(self, frame, expected):
+    def publish(self, frame, expected, *, inspect_runs=None):
         if self.tip() != expected:
             raise ValueError("data branch advanced; refuse stale publication")
         old = self.read(expected)
-        if old is not None and unpack(old) == unpack(frame):
+        current = unpack(frame, inspect_runs=inspect_runs)
+        # A byte-identical frame needs no second decode. For a different
+        # transport retain the exact logical byte comparison.
+        if old is not None and (old == frame or unpack(old) == current):
             return expected
+        del current, old
         blob = self.git("hash-object", "-w", "--stdin", data=frame).decode().strip()
         tree = self.git("mktree", data=f"100644 blob {blob}\t{FILENAME}\n".encode()).decode().strip()
         message = ("Publish validated Assembler Bench data snapshot\n\n"
@@ -448,10 +470,14 @@ def publish_with_coverage(branch,frame,expected):
     """Log counts only after the exact signed frame has been read back."""
     from .likelihood_coverage import summarize
     from .read_support_coverage import summarize as summarize_support
-    report=json.loads(unpack(frame)["runs.json"])
-    coverage=summarize(report)
-    support=summarize_support(report)
-    sha=branch.publish(frame,expected)
+    coverage, support = None, None
+
+    def inspect(report):
+        nonlocal coverage, support
+        coverage = summarize(report)
+        support = summarize_support(report)
+
+    sha=branch.publish(frame,expected,inspect_runs=inspect)
     print("VERIFIED_BENCHMARK_DATA_BRANCH",sha,flush=True)
     print("VERIFIED_LIKELIHOOD_COVERAGE",json.dumps(
         {"snapshot_commit":sha,**coverage},sort_keys=True),flush=True)

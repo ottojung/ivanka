@@ -69,7 +69,7 @@ def _read_index(root):
 
 
 def _publication_receipts(root):
-    """Snapshot indexed receipts; isolate only missing prior retry history.
+    """Snapshot indexed receipts; defer unfinished retry chains.
 
     The canonical index and identity checks remain strict. A blocked arm
     contributes no new evidence, including timing/RAM normalization. Its
@@ -83,6 +83,15 @@ def _publication_receipts(root):
             arm = _arm_of(receipt)
             if sched.receipt_id(arm) != name:
                 raise ValueError("PX receipt name differs from identity")
+            # A retryable first failure is not a public terminal measurement.
+            # Exclude it while holding the snapshot lock: the worker may
+            # advance the canonical receipt as soon as the lock is released.
+            if (receipt.get("outcome") == "failure"
+                    and receipt.get("failure_reason") in sched.INFRASTRUCTURE_FAILURE_REASONS
+                    and receipt.get("attempt", 1) < sched.MAX_INFRA_ATTEMPTS):
+                sched._verify_receipt_data(receipt, arm)
+                blocked[name] = receipt
+                continue
             if receipt.get("attempt", 1) > 1:
                 try:
                     verified = sched._verify_receipt(root, arm)

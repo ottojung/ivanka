@@ -500,6 +500,50 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(short["px"]["last_gap_seconds"], 0)
 
 
+    def test_transient_collection_error_preserves_stall_clocks_and_gaps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text(json.dumps({"entries": {"a": "digest"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 1, '
+                              '"pending_compute": 1, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            self.assertEqual(first["errors"], [])
+            # One torn read of every source: the error is reported, but the
+            # last validated section and its stall clock survive.
+            index.write_text("[]")
+            publisher.write_text("")
+            worker.write_text("READ_METRICS_QUEUE_PROGRESS {not json}\n")
+            interim = observer.collect(index, publisher, worker, first, 1800)
+            self.assertEqual(set(interim["errors"]), {
+                "receipt_index: ValueError", "publisher_log: ValueError",
+                "worker_log: JSONDecodeError"})
+            for section in ("px", "publication", "metrics"):
+                self.assertTrue(interim[section]["unavailable"], section)
+                self.assertEqual(interim[section]["last_change_epoch"], 0, section)
+            self.assertTrue(interim["backlog_attention_needed"])
+            # Progress resumes after the stale threshold: gaps are recorded
+            # from the original clock, not reset by the transient error.
+            index.write_text(json.dumps({"entries": {"a": "digest", "b": "other"}}))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "b" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 1, '
+                              '"pending_compute": 1, "cached_awaiting_publication": 0}\n')
+            resumed = observer.collect(index, publisher, worker, interim, 3601)
+            self.assertEqual(resumed["errors"], [])
+            for section in ("px", "publication", "metrics"):
+                self.assertNotIn("unavailable", resumed[section], section)
+            self.assertEqual(resumed["px"]["progress_gaps"], [{
+                "started_epoch": 0, "ended_epoch": 3601, "seconds": 3601,
+                "entries_before": 1, "entries_after": 2}])
+            self.assertEqual(resumed["publication"]["progress_gaps"], [{
+                "started_epoch": 0, "ended_epoch": 3601, "seconds": 3601,
+                "snapshot_before": "a" * 40, "snapshot_after": "b" * 40}])
+            self.assertEqual(resumed["metrics"]["last_change_epoch"], 0)
+            self.assertIn("metrics_no_observed_progress", resumed["warnings"])
+
     def test_capacity_observation_distinguishes_available_free_and_allocated(self):
         from types import SimpleNamespace
         from unittest.mock import patch

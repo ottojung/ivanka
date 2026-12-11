@@ -414,6 +414,22 @@ def version_collection_observation(path, now):
             **{key: doc[key] for key in fields}}
 
 
+def carried_section(previous, name):
+    """Last validated section across a transient collection error.
+
+    A torn read must not erase the stall clock: carrying the prior section
+    (marked unavailable, never presented as current) keeps its age and
+    progress-gap history reconstructible when collection succeeds again.
+    A section without a usable integer clock carries nothing.
+    """
+    section = prior_section(previous, name)
+    if type(section.get("last_change_epoch")) is not int:
+        return None
+    carried = deepcopy(section)
+    carried["unavailable"] = True
+    return carried
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
             storage_path=None, storage_probe=None, version_collection_path=None,
@@ -441,6 +457,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         }
     except (OSError, ValueError, KeyError) as exc:
         errors.append(f"receipt_index: {type(exc).__name__}")
+        carried = carried_section(previous, "px")
+        if carried is not None:
+            observations["px"] = carried
     try:
         current = publication_observation(tail(publisher))
         prior = prior_section(previous, "publication")
@@ -493,6 +512,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
+        carried = carried_section(previous, "publication")
+        if carried is not None:
+            observations["publication"] = carried
     try:
         report = latest(tail(worker), "READ_METRICS_QUEUE_PROGRESS ")
         if report is None:
@@ -519,6 +541,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         }
     except (OSError, ValueError, TypeError) as exc:
         errors.append(f"worker_log: {type(exc).__name__}")
+        carried = carried_section(previous, "metrics")
+        if carried is not None:
+            observations["metrics"] = carried
     warnings = []
     for kind, limit in (("px", PX_STALE), ("publication", PUBLICATION_STALE),
                         ("metrics", METRICS_STALE)):

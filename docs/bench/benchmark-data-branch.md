@@ -16,12 +16,33 @@ be retained by GitHub or other refs. Current and historical benchmark
 results remain in the seven assets inside the snapshot.
 
 The gzip frame contains a one-line JSON schema/length/digest header followed
-by the exact UTF-8 bytes of all seven assets in fixed order. One public,
-credential-free GET from raw.githubusercontent.com supplies a consistent
-generation to the browser. SHA-256 checks detect corrupt assets. The browser
-never receives Git credentials, and Pages does not include result data.
-GitHub raw caching can delay visibility by approximately five minutes.
-The 90 MiB compressed-file limit fails closed before GitHub's file limit.
+by the exact UTF-8 bytes of all seven assets in fixed order (the literal v1
+transport). One public, credential-free GET from raw.githubusercontent.com
+supplies a consistent generation to the browser. SHA-256 checks detect
+corrupt assets. The browser never receives Git credentials, and Pages does
+not include result data. GitHub raw caching can delay visibility by
+approximately five minutes. The 90 MiB compressed-file limit fails closed
+before GitHub's file limit.
+
+## Transport generations
+
+The frame is versioned. The v2 transport (schema
+`ivanka.assembler-bench.branch-snapshot.v2`, stage 1) keeps the same seven
+logical assets but may store the combined run's duplicated sample rows as
+references to the physical/synthetic source rows, which remain the only
+stored copies. A reader expands a reference to exactly the source row with
+the cohort-prefixed alias and the defaulted family, then verifies the logical
+byte length and SHA-256. A document that cannot be expanded exactly stays
+literal, and the publisher defaults to stage 0; only an explicit
+`--transport-stage 1` selects v2.
+
+Readers must distinguish version skew from corruption. An unknown schema,
+stage or encoding raises `UnsupportedSnapshot` (a `ValueError`): a
+long-running consumer logs it, keeps its last validated groups and retries at
+the next refresh instead of terminating. A digest, length, identity or JSON
+failure remains a hard error. Old readers reject a newer frame, so every
+consumer of the live branch tip must run a v2 reader before stage 1 is
+enabled; the browser reader ships with the site and is likewise versioned.
 
 ## Publisher operation (marceline-dev)
 

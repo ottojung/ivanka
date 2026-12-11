@@ -287,6 +287,39 @@ async function request(url,opts) {
         return gzip.compress(line + b"".join(payloads[name] for name in branch_data.ASSETS),
                              mtime=0)
 
+    def test_reader_generation_skew_is_not_corruption(self):
+        files = self.runs_files(self.public_document())
+        v1 = branch_data.pack(files)
+        v2 = branch_data.pack(files, stage=1)
+        self.assertEqual(branch_data.unpack(v1), files)
+        self.assertEqual(branch_data.unpack(v2), files)
+        # A reader that predates the v2 transport knows only the v1 schema.
+        def v1_only(frame):
+            with patch.object(branch_data, "SCHEMA_V2",
+                              "ivanka.assembler-bench.branch-snapshot.future"):
+                return branch_data.unpack(frame)
+        self.assertEqual(v1_only(v1), files)
+        with self.assertRaises(ValueError):
+            v1_only(v2)
+        # The current reader classifies a future generation as retryable skew.
+        future_stage = self.reframe(v2, header=lambda document: document.update(stage=2))
+        future_encoding = self.reframe(
+            v2, header=lambda document: document["assets"]["runs.json"].update(
+                encoding="combined-samples-reference-v2"))
+        unknown_schema = self.reframe(
+            v2, header=lambda document: document.update(
+                schema="ivanka.assembler-bench.branch-snapshot.v3"))
+        for frame in (future_stage, future_encoding, unknown_schema):
+            with self.assertRaises(branch_data.UnsupportedSnapshot):
+                branch_data.unpack(frame)
+        self.assertTrue(issubclass(branch_data.UnsupportedSnapshot, ValueError))
+        # Integrity failures stay corruption, not a version mismatch.
+        broken = bytearray(gzip.decompress(v2))
+        broken[-2] ^= 1
+        with self.assertRaises(ValueError) as caught:
+            branch_data.unpack(gzip.compress(broken))
+        self.assertNotIsInstance(caught.exception, branch_data.UnsupportedSnapshot)
+
     def test_v2_combined_references_roundtrip(self):
         files = self.runs_files(self.public_document())
         frame = branch_data.pack(files, stage=1)

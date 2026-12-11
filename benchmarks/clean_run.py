@@ -28,6 +28,8 @@ from benchmarks.expanded.micall_lock import exclusive_lock
 from benchmarks.migrate_scratch_archives import _active_fds
 
 CID = re.compile(r"[0-9a-f]{64}")
+ATTEMPT_ARCHIVE = re.compile(
+    r"([a-z0-9-]+)-(PX-[RH][0-9]{3})\.attempt-([0-9]{3})\Z")
 
 
 def load(path):
@@ -126,6 +128,81 @@ def verify_local_sources(folder, sources):
                 raise ValueError("local source digest differs: "+name)
 
 
+def _retry_marker(root, ident, attempt):
+    return (Path(root)/"state"/"parallel-retry-preservation"
+            /(hashlib.sha256(("px:"+ident).encode()).hexdigest()
+              +f".attempt-{attempt:03d}.json"))
+
+
+def attempt_archive_binding(folder, store, evidence, source):
+    """Bind one preserved PX attempt archive to its own attempt proof.
+
+    The seal must name the exact attempt receipt, that receipt must be part
+    of the canonical retry history, and the launcher report plus released
+    worker lease must prove the same exact CID. An archive preserved for a
+    retry is never retired.
+    """
+    root = store.root
+    match = ATTEMPT_ARCHIVE.fullmatch(folder.name)
+    if not match or folder.resolve() != folder or not folder.is_dir():
+        raise ValueError("not an exact PX attempt archive")
+    tool, alias, attempt = match.groups()
+    attempt = int(attempt)
+    if not 1 <= attempt <= sched.AUTHORIZED_EXTRA_ATTEMPT:
+        raise ValueError("PX attempt archive is not a bounded attempt")
+    cohort = "physical" if alias.startswith("PX-R") else "synthetic"
+    ident = f"{tool}-{cohort}-{alias}"
+    marker = _retry_marker(root, ident, attempt)
+    if marker.exists() or marker.is_symlink():
+        raise ValueError("PX attempt archive is preserved for retry")
+    receipt_path = (root/"receipts"/"attempts"
+                    /f"{ident}.attempt-{attempt:03d}.json")
+    receipt = load(receipt_path)
+    try:
+        arm = {key: receipt[key] for key in (
+            "tool_id", "cohort", "alias", "input_sha256", "source_commit",
+            "adapter_commit", "image_sha256")}
+    except KeyError as exc:
+        raise ValueError("PX attempt receipt identity is incomplete") from exc
+    if (sched.receipt_id(arm) != ident
+            or receipt.get("attempt") != attempt
+            or receipt.get("terminal") is not True
+            or receipt.get("outcome") != "failure"
+            or receipt.get("failure_reason")
+            not in sched.INFRASTRUCTURE_FAILURE_REASONS):
+        raise ValueError(
+            "PX attempt archive is not a preserved infrastructure failure")
+    sealed = [source[key] for key in ("attempt_receipt", "receipt")
+              if key in source]
+    if len(sealed) != 1 or sealed[0] != r._hash(receipt_path):
+        raise ValueError("PX attempt seal differs from its attempt receipt")
+    if evidence.get("failure") != receipt:
+        raise ValueError(
+            "PX attempt seal payload differs from its attempt receipt")
+    runner = receipt.get("runner_receipt_sha256")
+    named = [source[key] for key in ("runner_receipt", "launcher_log")
+             if key in source]
+    if not named or any(value != runner for value in named):
+        raise ValueError("PX attempt seal differs from its launcher log")
+    inputs = receipt.get("input_sha256") or {}
+    for name, expected in (("image", receipt.get("image_sha256")),
+                           ("source_commit", receipt.get("source_commit")),
+                           ("input_R1", inputs.get("R1")),
+                           ("input_R2", inputs.get("R2"))):
+        if name in source and source[name] != expected:
+            raise ValueError("PX attempt seal source differs: " + name)
+    current = sched.verify_receipt(root, arm)
+    if current is None or current.get("attempt", 1) <= attempt:
+        raise ValueError("PX attempt archive is not superseded")
+    cid, _ = store.launcher_proof(receipt)
+    if not isinstance(cid, str) or not CID.fullmatch(cid):
+        raise ValueError("PX attempt archive lacks an exact launcher CID")
+    for name in ("launcher_container_id", "bound_cid"):
+        if name in source and source[name] != cid:
+            raise ValueError("PX attempt seal CID differs from launcher proof")
+    return evidence, source, cid, "px:" + ident
+
+
 def sealed_binding(folder, store):
     seal = folder/"terminal_evidence.json"
     doc = load(seal)
@@ -160,6 +237,8 @@ def sealed_binding(folder, store):
                     raise ValueError("PX diagnostic evidence incomplete")
         cid = source.get("launcher_container_id")
         return evidence,source,cid,"px:"+ident
+    if folder.parent == root/"outputs"/"attempts":
+        return attempt_archive_binding(folder,store,evidence,source)
     if folder.parent == root/"remap/attempts":
         receipt = load(folder/"receipt.json")
         guard = receipt.get("guard_receipt") or {}
@@ -270,9 +349,7 @@ def _retry_preserved(root,arm,receipt):
         return True
     name=arm["tool_id"]+"-"+arm["alias"]
     archive=root/"outputs"/"attempts"/(name+f".attempt-{attempt:03d}")
-    marker=(root/"state"/"parallel-retry-preservation"
-            /(hashlib.sha256(("px:"+sched.receipt_id(arm)).encode()).hexdigest()
-              +f".attempt-{attempt:03d}.json"))
+    marker=_retry_marker(root,sched.receipt_id(arm),attempt)
     return (archive.exists() or archive.is_symlink()
             or marker.exists() or marker.is_symlink())
 

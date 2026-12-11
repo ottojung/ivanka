@@ -24,7 +24,8 @@ RECIPE = "Dockerfile.assembler-bench"
 # immutable recipe is Containerfile.assembler-bench on clinical MiCall master
 # 8458f9e5, not the eeca0381 Dockerfile.assembler-bench branch.
 FROZEN_TOOLS = frozenset(("unicycler", "tadpole", "soapdenovo2", "fermi-lite",
-                         "ray", "skesa", "idba-ud", "minia", "penguin"))
+                         "ray", "skesa", "idba-ud", "minia", "penguin",
+                         "savage-denovo"))
 RECIPES = {tool: "Containerfile.assembler-bench" for tool in FROZEN_TOOLS}
 BASELINES = {tool: "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
              for tool in FROZEN_TOOLS}
@@ -49,9 +50,11 @@ FROZEN_HASH_ARGS = {
                 ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
     "minia": (("MICALL_ADAPTER_SHA256", "adapter_commands_sha256"),
               ("MICALL_DENOVO_SHA256", "adapter_denovo_sha256")),
-    # Penguin's frozen recipe takes only the donor image, the base/source
-    # commits and the tool image id; it guards no adapter hash as a build arg.
+    # Penguin's and SAVAGE's frozen recipes take only the donor image, the
+    # base/source commits and the tool image id; they guard no adapter hash as
+    # a build arg.
     "penguin": (),
+    "savage-denovo": (),
 }
 BASELINE = "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json"
 REGISTRY_ARG = "benchmarks/assembler_bench/exploratory_candidates.json"
@@ -60,7 +63,7 @@ FROZEN_MANIFEST = "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df368
 RESERVE_BYTES = 0
 
 # SAVAGE's adapter branch drops the '-denovo' registry suffix: it is the one
-# de-novo-only adapter, so the branch name is pinned explicitly rather than
+# de-novo-only adapter, so every branch name stays explicit rather than being
 # derived from the candidate id.
 ADAPTER_BRANCHES = {
     "skesa": "bench/assembler-skesa-zero-contig-20261123",
@@ -72,7 +75,7 @@ ADAPTER_BRANCHES = {
     "soapdenovo2": "bench/minimal-8458f9e5-soapdenovo2-readlen-20261124",
     "fermi-lite": "bench/frozen-8458f9e5-fermi-lite-20261123",
     "penguin": "bench/frozen-8458f9e5-penguin-20261123",
-    "savage-denovo": "bench/assembler-savage",
+    "savage-denovo": "bench/frozen-8458f9e5-savage-20261123",
 }
 
 POLICY_KEYS = (

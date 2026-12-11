@@ -1,0 +1,52 @@
+{
+  "schema": "ivanka.exploratory.frozen-savage-denovo-lineage.v1",
+  "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
+  "adapter_repo": "https://github.com/ottojung/MiCall.git",
+  "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/frozen-8458f9e5-savage-20261123",
+  "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "recipe": "Containerfile.assembler-bench",
+  "tool_source_repo": "https://github.com/HaploConduct/HaploConduct",
+  "tool_source_commit": "24e4d9fc35ef6a93e336949a9a8f98ed4ceef362",
+  "native_binary_sha256": "199d97b7330df213f0adf99aaebb8f74d59806dfe90379f15dea28f0aa0c6590",
+  "recipe_guards": {
+    "hash_args": [],
+    "native_tool_image_arg": "ASSEMBLER_TOOL_IMAGE",
+    "note": "the committed frozen Containerfile takes the donor image, the base/source commits and the tool image id only; it verifies no adapter, denovo or native-binary hash. It also sets ENV MICALL_DENOVO_ASSEMBLER=savage, which denovo.py never reads: the adapter calls benchmark_assembler.assemble directly and its focused test asserts the selector is absent from the source."
+  },
+  "predecessor_attestation": {
+    "adapter_branch": "bench/assembler-savage",
+    "adapter_commit": "92360b67c8240c3fb5084cd32fbc531e6f6de2d8",
+    "adapter_commands_sha256": "0b31fde4b2bdc7922bf8bee33e0d88b7cea7e2953019208fa2598e267cd652c4",
+    "adapter_dispatch_sha256": "422e35adb7bc4c669e2590d3fc932f660f7516820752cefa9a46cca3ceb02caf",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "status": "eeca0381 fork lineage; superseded by the frozen-comparison adapter at the pilot pin"
+  },
+  "donor_image_id": null,
+  "final_image_sha256": null,
+  "staged_file_sha256": {
+    "Containerfile.assembler-bench": "15ff35dfe8dbdb6126cdb0adc471b8423752f786160d4448bce5f362c19824ef",
+    "benchmark_assembler.py": "687bdbbe155ffe1243957394fdb889a51223fde80595b682747ffa99a399b919",
+    "denovo.py": "7a5be8d7d26f5232b0cebf4a054e5d769afd29a2e7375e9eeb0f5786568ceedb",
+    "test_benchmark_assembler.py": "15ba6edeb2c891c4f44e759b86a9b3e8115d75360ffbfc5f1ccadac094d060cf"
+  },
+  "existing_image_evidence": {
+    "image_sha256": null,
+    "receipt_sha256": "17bfe14d6e84da452f2543d4f13d4de6d18f0c20970e97376a4f1768bf01c52a",
+    "registry_sha256": null,
+    "native_binary_sha256": "199d97b7330df213f0adf99aaebb8f74d59806dfe90379f15dea28f0aa0c6590",
+    "adapter_commands_sha256": "687bdbbe155ffe1243957394fdb889a51223fde80595b682747ffa99a399b919",
+    "denovo_bridge_sha256": "7a5be8d7d26f5232b0cebf4a054e5d769afd29a2e7375e9eeb0f5786568ceedb",
+    "exact_committed_recipe_match": false,
+    "image_evidence_absent": true,
+    "reason": "no OCI image exists for SAVAGE. The preserved donor receipt /workspace/ivanka-px-runtime-sWZPYlIs-20261124/donor-artifacts-sWZPYlIs-20261124.json (sha256 17bfe14d) attests adapter pin 0919ffa9 and the native ViralQuasispecies 199d97b7, but explicitly does not claim an OCI image, pilot or benchmark arm. There is therefore no image digest, no image registry entry and no build log for the committed frozen recipe to reconcile; only the source-only attestation and the host-built donor binary exist."
+  },
+  "superseded_lineage": {
+    "branch": "bench/assembler-savage",
+    "commit": "92360b67c8240c3fb5084cd32fbc531e6f6de2d8",
+    "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+    "recipe": "Dockerfile.assembler-bench",
+    "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  }
+}

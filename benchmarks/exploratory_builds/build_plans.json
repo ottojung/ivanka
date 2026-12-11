@@ -384,14 +384,15 @@
       "tool_source_repo": "https://github.com/sebhtml/ray"
     },
     {
-      "adapter_branch": "bench/assembler-savage",
-      "adapter_commit": "92360b67c8240c3fb5084cd32fbc531e6f6de2d8",
-      "attestation_provenance": null,
-      "attested_binary_sha256": null,
+      "adapter_branch": "bench/frozen-8458f9e5-savage-20261123",
+      "adapter_commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+      "attestation_provenance": "px_frozen_ten_attestation.json native savage-pinned/ViralQuasispecies sha256 and ivanka-px-runtime-sWZPYlIs-20261124/donor-artifacts-sWZPYlIs-20261124.json (sha256 17bfe14d) agree on adapter pin 0919ffa9 and native_binary_sha256; that receipt explicitly claims no OCI image, no pilot and no benchmark arm, so no image digest exists to reconcile",
+      "attested_binary_sha256": "199d97b7330df213f0adf99aaebb8f74d59806dfe90379f15dea28f0aa0c6590",
       "base_image_digest": null,
       "blockers": [
-        "no independently attested native executable hash (compiler may emit a different path)",
-        "no pinned common MiCall base image built yet"
+        "no build-attested native tool donor image id",
+        "no reproducible image build of the committed frozen recipe",
+        "no final image digest attested for this exact frozen recipe"
       ],
       "build_ready": false,
       "command_template": [
@@ -411,45 +412,34 @@
         "build",
         "--pull=never",
         "--file",
-        "{ADAPTER_CHECKOUT}/Dockerfile.assembler-bench",
+        "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-savage-denovo:92360b67c824",
+        "localhost/ivanka-exploratory-savage-denovo:0919ffa97f60",
         "--build-arg",
-        "FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}",
+        "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
-        "MICALL_FORK_SOURCE_COMMIT=92360b67c8240c3fb5084cd32fbc531e6f6de2d8",
+        "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_FORK_BASE_COMMIT=eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+        "MICALL_SOURCE_COMMIT=0919ffa97f609b6f0b650ce834f0fc79822f18e5",
         "--build-arg",
-        "TOOL_SOURCE_REPO=https://github.com/HaploConduct/HaploConduct",
-        "--build-arg",
-        "TOOL_SOURCE_COMMIT=24e4d9fc35ef6a93e336949a9a8f98ed4ceef362",
-        "--build-arg",
-        "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
-        "--build-arg",
-        "MICALL_ADAPTER_COMMANDS_SHA256=0b31fde4b2bdc7922bf8bee33e0d88b7cea7e2953019208fa2598e267cd652c4",
-        "--build-arg",
-        "MICALL_ADAPTER_DISPATCH_SHA256=422e35adb7bc4c669e2590d3fc932f660f7516820752cefa9a46cca3ceb02caf",
+        "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "{ADAPTER_CHECKOUT}"
       ],
-      "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
+      "common_baseline_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
       "extra_placeholders": [],
       "id": "savage-denovo",
-      "image_tag": "localhost/ivanka-exploratory-savage-denovo:92360b67c824",
+      "image_tag": "localhost/ivanka-exploratory-savage-denovo:0919ffa97f60",
       "name": "SAVAGE de novo",
       "nonqualifying": true,
       "qualifying": false,
-      "recipe": "Dockerfile.assembler-bench",
-      "recipe_args": {
-        "MICALL_ADAPTER_COMMANDS_SHA256": "0b31fde4b2bdc7922bf8bee33e0d88b7cea7e2953019208fa2598e267cd652c4",
-        "MICALL_ADAPTER_DISPATCH_SHA256": "422e35adb7bc4c669e2590d3fc932f660f7516820752cefa9a46cca3ceb02caf"
-      },
+      "recipe": "Containerfile.assembler-bench",
+      "recipe_args": {},
       "reference_blind": true,
       "required_placeholders": [
         "ADAPTER_CHECKOUT",
-        "BASE_IMAGE_DIGEST",
+        "ASSEMBLER_TOOL_IMAGE",
         "REGISTRY_PATH",
-        "TOOL_BINARY_SHA256"
+        "TOOL_IMAGE_ID"
       ],
       "status": "source-pinned",
       "tool_binary_sha256": null,
@@ -782,5 +772,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "c4c11f7a658d82d0f8dc925009960508f22a8cf3fd62f83c47f45f27f59e59f4"
+  "source_registry_sha256": "b9c6cb359b91375fe39d0296d3d957166751244e44eb6327aec5ff9ef913c4ac"
 }

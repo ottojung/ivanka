@@ -12,9 +12,10 @@ from exploratory_builds import plan
 
 
 CLINICAL_MASTER = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
-# Every frozen comparison lineage is the exact adapter pinned by the live
-# pilot registry, not the eeca0381 fork lineage still recorded for the other
-# explorers. ``parent`` is the adapter commit's immediate parent.
+# Every explorer uses a frozen comparison lineage. Nine are the exact adapter
+# pinned by the live pilot registry or a documented repair descendant of it;
+# SAVAGE is the exact adapter pinned by the frozen-ten attestation. ``parent``
+# is the adapter commit's immediate parent in the lineage record.
 _BENCH_ARGS = {
     "BENCHMARK_ASSEMBLER_SHA256": "benchmark_assembler.py",
     "BENCHMARK_TEST_SHA256": "test_benchmark_assembler.py",
@@ -94,6 +95,13 @@ EXPECTED = {
         "commit": "8e7c55a3ebcaa4584cb09b1ac743bb5320bd1257",
         "parent": CLINICAL_MASTER,
         # The frozen penguin Containerfile takes no adapter hash build args.
+        "hash_args": {},
+    },
+    "savage-denovo": {
+        "branch": "bench/frozen-8458f9e5-savage-20261123",
+        "commit": "0919ffa97f609b6f0b650ce834f0fc79822f18e5",
+        "parent": CLINICAL_MASTER,
+        # The frozen SAVAGE Containerfile takes no adapter hash build args.
         "hash_args": {},
     },
 }
@@ -186,11 +194,20 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 evidence = lineage["existing_image_evidence"]
                 self.assertFalse(evidence["exact_committed_recipe_match"])
                 self.assertTrue(evidence["reason"].strip())
-                for field in ("image_sha256", "receipt_sha256",
-                              "registry_sha256"):
-                    with self.subTest(field=field):
-                        self.assertRegex(evidence[field],
-                                         r"\A[a-f0-9]{64}\Z")
+                if evidence.get("image_evidence_absent"):
+                    # SAVAGE has only a source-only donor receipt: no OCI
+                    # image and no image registry entry exist, so those
+                    # digests are explicitly null rather than invented.
+                    self.assertIsNone(evidence["image_sha256"])
+                    self.assertIsNone(evidence["registry_sha256"])
+                    self.assertRegex(evidence["receipt_sha256"],
+                                     r"\A[a-f0-9]{64}\Z")
+                else:
+                    for field in ("image_sha256", "receipt_sha256",
+                                  "registry_sha256"):
+                        with self.subTest(field=field):
+                            self.assertRegex(evidence[field],
+                                             r"\A[a-f0-9]{64}\Z")
                 self.assertIsNone(lineage["donor_image_id"])
                 self.assertIsNone(lineage["final_image_sha256"])
 
@@ -320,16 +337,20 @@ class TestFrozenBuildLineages(unittest.TestCase):
             plan.render(self.document, "skesa", "sha256:" + "3" * 64, None,
                         "/tmp/adapter", str(plan.REGISTRY), extra)
 
-    def test_nonfrozen_tools_keep_the_fork_recipe(self):
-        row = self.rows["savage-denovo"]
-        self.assertEqual(row["recipe"], "Dockerfile.assembler-bench")
-        self.assertEqual(row["common_baseline_commit"],
-                         "eeca0381808a6e9ba5ef791c80238a0e2940abb0")
-        joined = " ".join(row["command_template"])
-        self.assertIn("FORK_BASE_IMAGE={BASE_IMAGE_DIGEST}", joined)
-        self.assertIn("MICALL_FORK_SOURCE_COMMIT=" + row["adapter_commit"],
-                      joined)
-        self.assertNotIn("ASSEMBLER_TOOL_IMAGE", joined)
+    def test_no_tool_keeps_the_retired_fork_recipe(self):
+        # The eeca0381 fork lineage is historical: every current explorer
+        # builds a frozen-8458f9e5 donor recipe, including SAVAGE.
+        for tool, row in self.rows.items():
+            with self.subTest(tool=tool):
+                self.assertEqual(row["recipe"],
+                                 "Containerfile.assembler-bench")
+                self.assertEqual(row["common_baseline_commit"],
+                                 CLINICAL_MASTER)
+                joined = " ".join(row["command_template"])
+                self.assertNotIn("FORK_BASE_IMAGE", joined)
+                self.assertNotIn("MICALL_FORK_SOURCE_COMMIT", joined)
+                self.assertIn("ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
+                              joined)
 
 
 class TestBlockedSourceDispositions(unittest.TestCase):

@@ -229,7 +229,7 @@ def _finish(stream, remaining):
         raise ValueError("unexpected trailing snapshot bytes")
 
 
-def _unpack_v1(stream, document, header_bytes, inspect_runs):
+def _unpack_v1(stream, document, header_bytes, inspect_runs, retain_assets):
     entries = document["assets"]
     if document.get("schema") != SCHEMA or set(entries) != set(ASSETS):
         raise ValueError("invalid snapshot schema or assets")
@@ -245,13 +245,15 @@ def _unpack_v1(stream, document, header_bytes, inspect_runs):
         if name == "runs.json" and inspect_runs is not None:
             inspect_runs(parsed)
         del parsed
-        result[name] = value
+        if retain_assets:
+            result[name] = value
+        del value
         remaining -= count
     _finish(stream, remaining)
     return result
 
 
-def _unpack_v2(stream, document, header_bytes, inspect_runs):
+def _unpack_v2(stream, document, header_bytes, inspect_runs, retain_assets):
     stage = document.get("stage")
     if type(stage) is not int or stage != TRANSPORT_STAGE:
         raise ValueError("unsupported snapshot transport stage")
@@ -291,17 +293,14 @@ def _unpack_v2(stream, document, header_bytes, inspect_runs):
                 raise ValueError("asset digest mismatch: " + name)
             json.loads(value.decode("utf-8"))
             remaining -= logical
-        result[name] = value
+        if retain_assets:
+            result[name] = value
+        del value
     _finish(stream, remaining)
     return result
 
 
-def unpack(frame, *, inspect_runs=None):
-    """Validate assets and optionally inspect the already parsed run report.
-
-    The callback is read-only; its observations are not a verified snapshot
-    until the complete frame has been validated and read back.
-    """
+def _unpack(frame, *, inspect_runs, retain_assets):
     if not 0 < len(frame) <= MAX_COMPRESSED:
         raise ValueError("invalid compressed snapshot size")
     # Validate and retain one asset at a time, rather than copying the whole
@@ -316,10 +315,31 @@ def unpack(frame, *, inspect_runs=None):
         if not isinstance(document, dict):
             raise ValueError("invalid snapshot header")
         if document.get("schema") == SCHEMA:
-            return _unpack_v1(stream, document, len(line), inspect_runs)
+            return _unpack_v1(stream, document, len(line), inspect_runs, retain_assets)
         if document.get("schema") == SCHEMA_V2:
-            return _unpack_v2(stream, document, len(line), inspect_runs)
+            return _unpack_v2(stream, document, len(line), inspect_runs, retain_assets)
         raise ValueError("invalid snapshot schema or assets")
+
+
+def unpack(frame, *, inspect_runs=None):
+    """Validate assets and optionally inspect the already parsed run report.
+
+    The callback is read-only; its observations are not a verified snapshot
+    until the complete frame has been validated and read back.
+    """
+    return _unpack(frame, inspect_runs=inspect_runs, retain_assets=True)
+
+
+def unpack_report(frame):
+    """Return the parsed run report after validating every asset in the frame.
+
+    For read-only consumers: v2 combined rows can share nested values with
+    their source rows. Do not mutate the report. Avoid retaining decoded asset
+    bytes or parsing runs.json a second time. No result escapes a failed frame.
+    """
+    report = []
+    _unpack(frame, inspect_runs=report.append, retain_assets=False)
+    return report[0]
 
 
 def prepare(site, *, stage=0):

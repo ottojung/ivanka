@@ -151,7 +151,7 @@ def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False,fit
         tip=branch.tip()
         exact.require(tip is not None,"signed benchmark-data unavailable")
         frame=branch.read(tip)
-        report=json.loads(branch_data.unpack(frame)["runs.json"])
+        report=branch_data.unpack_report(frame)
         exact.validate_report(report)
         if fit_abundance:
             mle.validate_report(report)

@@ -134,6 +134,22 @@ class BranchDataTests(unittest.TestCase):
                 branch.publish(gzip.compress(broken), expected, inspect_runs=inspect)
             git.assert_not_called()
 
+    def test_readonly_report_decodes_once_and_checks_all_assets(self):
+        files = self.runs_files(self.public_document())
+        for stage in (0, 1):
+            with self.subTest(stage=stage):
+                frame = branch_data.pack(files, stage=stage)
+                with patch.object(branch_data.json, "loads", wraps=json.loads) as loads:
+                    report = branch_data.unpack_report(frame)
+                    self.assertEqual(loads.call_count, len(branch_data.ASSETS) + 1)
+                self.assertEqual(report, json.loads(files["runs.json"]))
+                raw = bytearray(gzip.decompress(frame))
+                raw[-2] ^= 1
+                with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                    branch_data.unpack_report(gzip.compress(raw))
+                with self.assertRaisesRegex(ValueError, "trailing"):
+                    branch_data.unpack_report(gzip.compress(gzip.decompress(frame) + b"x"))
+
     def test_v2_pack_parses_each_asset_once(self):
         files = self.runs_files(self.public_document())
         with patch.object(branch_data.json, "loads", wraps=json.loads) as loads:

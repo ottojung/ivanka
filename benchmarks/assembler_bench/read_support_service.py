@@ -40,7 +40,7 @@ def signed_groups(stores, *, cohort=None, aliases=(), tools=()):
         branch = branch_data.Branch(tmp)
         tip = branch.tip()
         exact.require(tip is not None, "signed benchmark-data unavailable")
-        report = json.loads(branch_data.unpack(branch.read(tip))["runs.json"])
+        report = branch_data.unpack_report(branch.read(tip))
         for module, _ in FAMILIES.values():
             module.validate_report(report)
         return tip, {

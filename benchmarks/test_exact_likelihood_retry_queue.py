@@ -135,7 +135,7 @@ class QueueTests(unittest.TestCase):
     def test_signed_refresh_consumes_only_opted_in_before_job_selection(self):
         pin = self.register()
         with patch.object(s.branch_data,"Branch") as br, \
-                patch.object(s.branch_data,"unpack",return_value={"runs.json":json.dumps(self.report).encode()}), \
+                patch.object(s.branch_data,"unpack_report",return_value=self.report), \
                 patch.object(s.worker,"jobs", side_effect=lambda *a, **k: [self.dst.get(self.base,"covered")]):
             br.return_value.tip.return_value = "b"*40
             self.assertEqual(s.signed_groups(self.dst)[1], [self.prior])

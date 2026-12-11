@@ -97,3 +97,107 @@ class BranchServiceTransportTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 3)
                 self.assertIn("Unsupported benchmark snapshot transport stage", result.stderr)
                 self.assertNotIn("missing owned per-cycle staging directory", result.stderr)
+
+
+class BranchServiceAttributionTests(unittest.TestCase):
+    def _cgroup(self, root, *, oom_kill, current=1234, limit="max"):
+        directory = Path(root)
+        (directory / "memory.events").write_text(
+            "low 0\nhigh 0\nmax 7\noom 9\noom_kill %d\noom_group_kill 0\n" % oom_kill)
+        (directory / "memory.current").write_text(str(current))
+        (directory / "memory.max").write_text(limit)
+        return directory
+
+    def test_memory_observation_reads_v2_fields_and_unlimited_max(self):
+        with tempfile.TemporaryDirectory() as root:
+            cgroup = self._cgroup(root, oom_kill=4, limit="max")
+            observed = service.memory_observation(cgroup)
+            self.assertEqual(observed["cgroup"], str(cgroup))
+            self.assertEqual(observed["current_bytes"], 1234)
+            self.assertIsNone(observed["limit_bytes"])
+            self.assertEqual(observed["events"]["oom_kill"], 4)
+            (cgroup / "memory.max").write_text("2048")
+            self.assertEqual(service.memory_observation(cgroup)["limit_bytes"], 2048)
+
+    def test_memory_observation_is_unavailable_without_events(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIsNone(service.memory_observation(Path(root) / "absent"))
+            self.assertIsNone(service.memory_observation(Path(root)))
+
+    def test_oom_kill_delta_requires_same_cgroup_and_monotone_counter(self):
+        before = {"cgroup": "/a", "events": {"oom_kill": 4}}
+        self.assertEqual(service.oom_kill_delta(before, {"cgroup": "/a", "events": {"oom_kill": 5}}), 1)
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a", "events": {"oom_kill": 3}}))
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/b", "events": {"oom_kill": 5}}))
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a", "events": {}}))
+        self.assertIsNone(service.oom_kill_delta(None, before))
+
+    def test_signal_identity_distinguishes_kill_from_ordinary_failure(self):
+        self.assertEqual(service.signal_identity(137), (9, "SIGKILL"))
+        self.assertEqual(service.signal_identity(143), (15, "SIGTERM"))
+        self.assertEqual(service.signal_identity(1), (None, None))
+        self.assertEqual(service.signal_identity(0), (None, None))
+
+    def test_cycle_record_attributes_sigkill_to_kernel_oom_delta(self):
+        before = {"cgroup": "/a", "events": {"oom_kill": 4}}
+        after = {"cgroup": "/a", "events": {"oom_kill": 5}}
+        killed = service.cycle_record(137, 12.34, before, after, "STAGE_MARKER")
+        self.assertEqual(killed["outcome"], "killed")
+        self.assertEqual(killed["signal_name"], "SIGKILL")
+        self.assertEqual(killed["oom_kill_delta"], 1)
+        self.assertEqual(killed["last_log_marker"], "STAGE_MARKER")
+        failed = service.cycle_record(1, 1.0, before, after, None)
+        # The cgroup delta is reported beside any outcome; it never claims
+        # that this process was the killed one.
+        self.assertEqual((failed["outcome"], failed["signal"], failed["oom_kill_delta"]), ("failure", None, 1))
+        passed = service.cycle_record(0, 1.0, before, before, None)
+        self.assertEqual(passed["outcome"], "success")
+
+    def test_log_marker_is_last_nonempty_line_bounded(self):
+        with tempfile.TemporaryDirectory() as root:
+            log = Path(root) / "publisher.log"
+            log.write_text("first\n\n" + "x" * 500 + "\n")
+            marker = service.log_marker(log)
+            self.assertTrue(marker.startswith("xxx"))
+            self.assertEqual(len(marker), service.LOG_MARKER_CHARS)
+            self.assertIsNone(service.log_marker(Path(root) / "absent"))
+
+    def test_status_keeps_bounded_history_and_survives_corruption(self):
+        with tempfile.TemporaryDirectory() as root:
+            status = Path(root) / "status.json"
+            status.write_text("{not json")
+            for index in range(service.STATUS_HISTORY + 5):
+                service.write_status(status, {"finished_at_utc": "t%d" % index,
+                                              "returncode": index})
+            document = __import__("json").loads(status.read_text())
+            self.assertEqual(document["schema"], service.STATUS_SCHEMA)
+            self.assertEqual(len(document["cycles"]), service.STATUS_HISTORY)
+            self.assertEqual(document["cycles"][-1]["returncode"], service.STATUS_HISTORY + 4)
+            self.assertEqual([p.name for p in Path(root).iterdir()], ["status.json"])
+
+    def test_status_write_failure_is_reported_not_fatal(self):
+        with tempfile.TemporaryDirectory() as root, \
+                patch.object(service.os, "replace", side_effect=OSError("full")), \
+                patch("builtins.print") as log:
+            service.write_status(Path(root) / "status.json", {"finished_at_utc": "t"})
+            log.assert_called_once_with("NEUTRAL_PUBLICATION_STATUS_FAILED", "OSError", flush=True)
+            self.assertEqual([p.name for p in Path(root).iterdir()], [])
+
+    def test_once_cycle_records_kill_and_exits_with_its_status(self):
+        with tempfile.TemporaryDirectory() as root:
+            cgroup = self._cgroup(root, oom_kill=4)
+            status = Path(root) / "status.json"
+            argv = ["prog", "--script", str(Path(root) / "unused-script"),
+                    "--stage-parent", str(Path(root) / "unused-parent"), "--once",
+                    "--memory-cgroup", str(cgroup), "--status", str(status)]
+            with patch.object(service, "cycle", return_value=137), \
+                    patch.object(service, "memory_observation",
+                                 side_effect=[{"cgroup": str(cgroup), "events": {"oom_kill": 4}},
+                                              {"cgroup": str(cgroup), "events": {"oom_kill": 5}}]), \
+                    patch("sys.argv", argv), patch("builtins.print"):
+                with self.assertRaises(SystemExit) as raised:
+                    service.main()
+            self.assertEqual(raised.exception.code, 137)
+            record = __import__("json").loads(status.read_text())["cycles"][-1]
+            self.assertEqual((record["returncode"], record["signal_name"],
+                              record["oom_kill_delta"]), (137, "SIGKILL", 1))

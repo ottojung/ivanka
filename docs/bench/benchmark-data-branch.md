@@ -67,6 +67,19 @@ checkout. The existing Git identity and authorized signing key are used.
 Bootstrap is an explicit validated publish with a prior file containing
 `absent`; the ongoing publisher refuses to bootstrap from an absent data ref.
 
+The branch service can record every cycle outcome in an optional bounded
+status file (`--status` or `IVANKA_PUBLISHER_STATUS`). With a cgroup v2
+directory supplied (`--memory-cgroup` or `IVANKA_PUBLISHER_MEMORY_CGROUP`),
+it reads hierarchical `memory.events` before and after the cycle, so a
+signal return code is reported with its signal name and the `oom_kill`
+delta on that same cgroup. The delta describes the cgroup, not the killed
+process: it is evidence to correlate, never proof of which workload the
+kernel selected. When a publisher log is supplied (`--publisher-log` or
+`IVANKA_PUBLISHER_LOG`), the last non-empty line names the stage that was
+running. Status updates are atomic and keep the last 20 cycles; they never
+change retry timing, admission or publication behavior. An unreadable
+source is reported as unavailable, never as zero.
+
 ## History rewrite
 
 `scripts/rewrite_benchmark_history.py` removes only historical

@@ -261,38 +261,51 @@ class BranchDataTests(unittest.TestCase):
 
     def test_restore_install_failure_leaves_no_partial_data_and_can_retry(self):
         replace = branch_data.os.replace
+        expected = {"runs.json.gz" if n == "runs.json" else n for n in branch_data.ASSETS}
         for stage in (0, 1):
-            with self.subTest(stage=stage):
-                files = (self.runs_files(self.public_document()) if stage
-                         else self.files)
-                frame = branch_data.pack(files, stage=stage)
-                site = self.root / ("interrupted-install-%d" % stage)
-                site.mkdir()
-                data = site / "data"
-                moves = []
+            files = (self.runs_files(self.public_document()) if stage
+                     else self.files)
+            frame = branch_data.pack(files, stage=stage)
+            # Count this transport's replace calls on an uninterrupted restore,
+            # then interrupt each one in turn: the inner staged file move and the
+            # final directory install are both part of the move phase.
+            probe = self.root / ("replace-count-%d" % stage)
+            probe.mkdir()
+            calls = []
 
-                def interrupt(source, dest, *, data=data, moves=moves):
-                    dest = Path(dest)
-                    if dest == data or dest.parent == data:
-                        moves.append(dest)
-                        if dest == data or len(moves) == 2:
+            def count(source, dest, *, calls=calls):
+                calls.append(Path(dest))
+                return replace(source, dest)
+
+            with patch.object(branch_data.os, "replace", side_effect=count):
+                branch_data.restore(frame, probe)
+            self.assertTrue(calls)
+            for index in range(len(calls)):
+                with self.subTest(stage=stage, fail_at=index):
+                    site = self.root / ("interrupted-install-%d-%d" % (stage, index))
+                    site.mkdir()
+                    data = site / "data"
+                    seen = []
+
+                    def interrupt(source, dest, *, seen=seen, index=index):
+                        seen.append(Path(dest))
+                        if len(seen) == index + 1:
                             raise OSError("injected install interruption")
-                    return replace(source, dest)
+                        return replace(source, dest)
 
-                with patch.object(branch_data.os, "replace", side_effect=interrupt):
-                    with self.assertRaisesRegex(OSError, "install interruption"):
-                        branch_data.restore(frame, site)
-                self.assertFalse(data.exists())
-                self.assertEqual(list(site.iterdir()), [])
-                # The caller can retry without retiring a partial public tree.
-                branch_data.restore(frame, site)
-                self.assertEqual({path.name for path in data.iterdir()},
-                                 {"runs.json.gz" if n == "runs.json" else n for n in files})
-                for name, value in files.items():
-                    path = data / name
-                    actual = (gzip.decompress(path.with_suffix(".json.gz").read_bytes())
-                              if name == "runs.json" else path.read_bytes())
-                    self.assertEqual(actual, value)
+                    with patch.object(branch_data.os, "replace", side_effect=interrupt):
+                        with self.assertRaisesRegex(OSError, "install interruption"):
+                            branch_data.restore(frame, site)
+                    self.assertFalse(data.exists())
+                    self.assertEqual(list(site.iterdir()), [])
+                    # The caller can retry without retiring a partial public tree.
+                    branch_data.restore(frame, site)
+                    self.assertEqual({path.name for path in data.iterdir()}, expected)
+                    for name, value in files.items():
+                        path = data / name
+                        actual = (gzip.decompress(path.with_suffix(".json.gz").read_bytes())
+                                  if name == "runs.json" else path.read_bytes())
+                        self.assertEqual(actual, value)
 
     def test_restore_preserves_existing_destination(self):
         frame = branch_data.pack(self.files)
@@ -355,6 +368,23 @@ class BranchDataTests(unittest.TestCase):
             self.assertEqual(
                 branch_stream.JSONStream(
                     io.BytesIO(raw), chunk=chunk).read_value(), document)
+
+    def test_stream_scanner_enforces_explicit_value_limits(self):
+        import io
+        from assembler_bench import branch_stream
+
+        def scanner(raw):
+            return branch_stream.JSONStream(io.BytesIO(raw))
+
+        self.assertEqual(scanner(b'"' + b"a" * 6 + b'"').read_string(limit=8),
+                         "aaaaaa")
+        with self.assertRaisesRegex(branch_stream.StreamError,
+                                    "oversized json string"):
+            scanner(b'"' + b"a" * 7 + b'"').read_string(limit=8)
+        self.assertEqual(scanner(b"12345678").read_value(limit=8), 12345678)
+        with self.assertRaisesRegex(branch_stream.StreamError,
+                                    "invalid or oversized json value"):
+            scanner(b"123456789").read_value(limit=8)
 
     def test_source_only_pages_build(self):
         src=self.root/"source"

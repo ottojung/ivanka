@@ -24,6 +24,15 @@ not include result data. GitHub raw caching can delay visibility by
 approximately five minutes. The 90 MiB compressed-file limit fails closed
 before GitHub's file limit.
 
+## Size bounds
+
+Every bound is per frame or per value, never the whole document retained in
+memory, and each one fails closed: 90 MiB for the compressed frame, 512 MiB
+for the decoded frame, 16 MiB for one transported sample row, and in the shared
+JSON scanner 32 MiB for one string and 16 MiB for one decoded value. The
+compressed bound is also well below GitHub's file limit; none of these is an
+available-space admission check.
+
 ## Transport generations
 
 The frame is versioned. The v2 transport (schema

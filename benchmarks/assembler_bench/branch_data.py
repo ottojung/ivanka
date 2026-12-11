@@ -14,6 +14,12 @@ old readers reject the unknown schema and a newer stage fails closed.
 An unknown schema, stage or encoding raises UnsupportedSnapshot (a
 ValueError) so a long-running consumer can distinguish retryable version
 skew from corruption without weakening the fail-closed default.
+
+Transport bounds are explicit and fail closed: a compressed frame is at most
+MAX_COMPRESSED, a decoded frame at most MAX_DECODED, one transported sample row
+at most MAX_SAMPLE, and the shared scanner retains at most one string
+(branch_stream.MAX_STRING) or one decoded value (branch_stream.MAX_VALUE).
+Each bound applies to one frame or value, never to the whole document.
 """
 import argparse
 import gzip

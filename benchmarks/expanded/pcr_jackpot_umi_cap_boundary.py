@@ -13,9 +13,6 @@ import time
 from pathlib import Path
 from statistics import mean, median
 
-from benchmarks.expanded.score import reference_truths
-from benchmarks.raw_multitruth_alignment import score_panel
-
 from .pcr_jackpot_umi_cap import core_separates, score_output
 from .pcr_jackpot_umi_molecule import clear_partial, run_arm, seal_outputs
 from .synthetic import PCR_JACKPOT_UMI_MODE, fingerprint, generate_case

@@ -56,6 +56,51 @@ class RunStorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_storage.read(self.site)
 
+    def test_large_ascii_vocabulary_prefilter_preserves_regex_results(self):
+        from unittest.mock import patch
+        # Force literal starts across every window boundary, including the
+        # unbounded whitespace of the two-word token. Non-ASCII uses the
+        # original Unicode regex semantics.
+        examples = ("QUALIFICATION", "INELIGIBLE", "gAtEs", "aggregate",
+                    "gateside", "xgate", "PX" + " \t" * 30 + "CANDIDATE",
+                    "px_candidate", "qualİf", "px\u2003candidate", "αgateβ",
+                    "qualif ineligib gates PX CANDIDATE", "clean")
+        with patch.object(public_vocabulary, "SCAN_CHUNK", 16):
+            for padding in range(16):
+                for example in examples:
+                    text = "x" * padding + " " + example + " " + "x" * 40
+                    expected = [token.pattern for token in public_vocabulary.TOKENS
+                                if token.search(text)]
+                    with self.subTest(padding=padding, example=example):
+                        self.assertEqual(public_vocabulary.find_tokens(text), expected)
+
+    def test_object_vocabulary_scan_matches_serialized_json(self):
+        import json
+        import random
+        from unittest.mock import patch
+        rng = random.Random(861)
+        strings = ("clean", "gate", "aggregate", "gateside", "qualification", "ineligible",
+                   "px candidate", "px\tcandidate", "px" + " " * 50 + "candidate",
+                   "qualİf", "αgateβ", "\\ngate", "\npx candidate", "candidate", "px")
+
+        def tree(depth):
+            if depth and rng.randrange(3):
+                if rng.randrange(2):
+                    return {rng.choice(strings): tree(depth - 1) for _ in range(4)}
+                return [tree(depth - 1) for _ in range(5)]
+            return rng.choice((*strings, None, 1, True, 0.5))
+
+        with patch.object(public_vocabulary, "SCAN_CHUNK", 32):
+            for obj in [tree(5) for _ in range(100)] + [
+                    {"runs": [{"samples": [{"name": "px"}, {"name": "candidate"}]}]},
+                    ("aggregate", "gate"), {1: "px candidate", 2: "clean"}]:
+                self.assertEqual(public_vocabulary.find_object_tokens(obj),
+                                 public_vocabulary.find_tokens(json.dumps(obj, sort_keys=True)))
+        with self.assertRaises(TypeError):
+            public_vocabulary.find_object_tokens({"gate": 1, 2: "clean"})
+        with self.assertRaises(TypeError):
+            public_vocabulary.find_object_tokens({"gate": 1, "later": object()})
+
     def test_public_vocabulary_reads_compressed_text(self):
         from unittest.mock import patch
         with patch.object(public_vocabulary, "find_tokens", return_value=["marker"]) as scan:

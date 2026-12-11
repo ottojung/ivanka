@@ -40,7 +40,7 @@ def signed_groups(stores, *, cohort=None, aliases=(), tools=()):
         branch = branch_data.Branch(tmp)
         tip = branch.tip()
         exact.require(tip is not None, "signed benchmark-data unavailable")
-        report = json.loads(branch_data.unpack(branch.read(tip))["runs.json"])
+        report = branch_data.unpack_report(branch.read(tip))
         for module, _ in FAMILIES.values():
             module.validate_report(report)
         return tip, {
@@ -50,12 +50,27 @@ def signed_groups(stores, *, cohort=None, aliases=(), tools=()):
         }
 
 
+def refresh_groups(stores, previous, *, cohort=None, aliases=(), tools=()):
+    """Refresh signed groups, retaining the prior mapping across version skew.
+
+    A newer transport generation is retryable version skew: the publisher
+    may be ahead of this checkout. Corruption and identity errors still
+    propagate, and a skewed frame is never treated as progress.
+    """
+    try:
+        tip, groups = signed_groups(stores, cohort=cohort, aliases=aliases, tools=tools)
+    except branch_data.UnsupportedSnapshot as error:
+        print("READ_SUPPORT_BACKFILL_SNAPSHOT_UNSUPPORTED", str(error), flush=True)
+        return None, previous, error
+    return tip, groups, None
+
+
 def choose(groups, stores, states, cursor, now):
     names = tuple(FAMILIES)
     for offset in range(len(names)):
         index = (cursor + offset) % len(names)
         name = names[index]
-        batch = scheduler.choose(groups[name], stores[name], states[name], now, 1,
+        batch = scheduler.choose(groups.get(name, []), stores[name], states[name], now, 1,
                                  token_for=token_for(name))
         if batch:
             return name, batch[0], (index + 1) % len(names)
@@ -101,11 +116,13 @@ def run(options, px_root, sibling, pin, versions, root, *, limit=None,
                 controller, initialize, (options, px_root, sibling, pin, versions, root))) as pool:
             while not stopping():
                 if time.monotonic() >= refresh_at:
-                    tip, groups = signed_groups(stores, cohort=cohort, aliases=aliases, tools=tools)
+                    tip, groups, skew = refresh_groups(
+                        stores, groups, cohort=cohort, aliases=aliases, tools=tools)
                     refresh_at = time.monotonic() + scheduler.REFRESH_SECONDS
-                    print("READ_SUPPORT_BACKFILL_SNAPSHOT", tip,
-                          json.dumps({n: len(g) for n, g in groups.items()}, sort_keys=True),
-                          flush=True)
+                    if skew is None:
+                        print("READ_SUPPORT_BACKFILL_SNAPSHOT", tip,
+                              json.dumps({n: len(g) for n, g in groups.items()}, sort_keys=True),
+                              flush=True)
                     idle = False
                 now = time.time()
                 docs = {n: state.read(now) for n, state in states.items()}

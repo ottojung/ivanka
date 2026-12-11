@@ -906,6 +906,61 @@ class P1ReservationRecoveryTests(unittest.TestCase):
         self.assertFalse(self.names["stop"].exists())
         self.assertEqual((archive/self.names["stop"].name).read_bytes(), raw)
 
+    def test_unreadable_stop_is_quarantined_before_claim_retirement(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can read a mode-000 sentinel")
+        self.arm()
+        raw = self.names["stop"].read_bytes()
+        info = self.names["stop"].lstat()
+        os.chmod(self.names["stop"], 0)
+        self.assertFalse(self.exit_slot())
+        # The sentinel has no lease identity, so an unlinked claim would leave
+        # it unreachable forever. Its exact identity is preserved instead.
+        self.assertFalse(self.claim.exists())
+        self.assertFalse(self.names["stop"].exists())
+        base = self.root/"state"/"parallel-pre-spawn-stop-retirement"
+        [archive] = list(base.iterdir())
+        record = json.loads((archive/"retirement.json").read_bytes())
+        self.assertEqual(record["schema"],
+                         self.reservation.UNREADABLE_STOP_SCHEMA)
+        self.assertTrue(record["lease_absent"])
+        self.assertEqual(record["stop"]["content"], "unreadable")
+        self.assertEqual((record["stop"]["device"], record["stop"]["inode"]),
+                         (info.st_dev, info.st_ino))
+        moved = archive/self.names["stop"].name
+        os.chmod(moved, 0o600)
+        self.assertEqual(moved.read_bytes(), raw)
+
+    def test_unreadable_stop_quarantine_failure_keeps_claim(self):
+        self.arm()
+        raw = self.names["stop"].read_bytes()
+        original = self.reservation.read_exact
+
+        def unreadable(path):
+            if Path(path) == self.names["stop"]:
+                raise GuardExceeded("fixture unreadable")
+            return original(path)
+
+        with patch.object(self.reservation, "read_exact",
+                          side_effect=unreadable), \
+                patch.object(self.reservation, "quarantine_unreadable_stop",
+                             side_effect=OSError("fixture archive failure"),
+                             create=True):
+            self.assertFalse(self.exit_slot())
+        self.assertTrue(self.claim.exists())
+        self.assertEqual(self.names["stop"].read_bytes(), raw)
+
+    def test_foreign_symlink_stop_stays_and_claim_retires(self):
+        target = self.root/"foreign-stop"
+        target.write_bytes(b"foreign\n")
+        self.names["stop"].symlink_to(target)
+        self.assertFalse(self.exit_slot())
+        self.assertFalse(self.claim.exists())
+        self.assertTrue(self.names["stop"].is_symlink())
+        self.assertEqual(target.read_bytes(), b"foreign\n")
+        self.assertFalse(
+            (self.root/"state"/"parallel-pre-spawn-stop-retirement").exists())
+
     def test_active_lease_keeps_claim_and_stop(self):
         self.arm()
         self.acquire()

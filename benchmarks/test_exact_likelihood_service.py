@@ -1,5 +1,7 @@
 """Durable scheduler state is not scientific evidence."""
 from copy import deepcopy
+import gzip
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -91,9 +93,63 @@ class SchedulerTests(unittest.TestCase):
             self.state.read(10)
 
 
+    def test_refresh_retains_groups_across_snapshot_skew(self):
+        import contextlib
+        import io
+        prior = [[job("R001")]]
+        skew = s.branch_data.UnsupportedSnapshot("unsupported snapshot transport stage")
+        with patch.object(s, "signed_groups", side_effect=skew):
+            tip, groups, error = s.refresh_groups(self.store, prior)
+        self.assertIsNone(tip)
+        self.assertIs(groups, prior)
+        self.assertIsInstance(error, s.branch_data.UnsupportedSnapshot)
+        with patch.object(s, "signed_groups", side_effect=ValueError("asset digest mismatch: runs.json")):
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                s.refresh_groups(self.store, prior)
+        for fitted, marker in ((False, "EXACT_BACKFILL_SNAPSHOT_UNSUPPORTED"),
+                               (True, "ABUNDANCE_BACKFILL_SNAPSHOT_UNSUPPORTED")):
+            output = io.StringIO()
+            with patch.object(s, "signed_groups", side_effect=skew), \
+                    contextlib.redirect_stdout(output):
+                _, kept, _ = s.refresh_groups(self.store, prior, fit_abundance=fitted)
+            self.assertIs(kept, prior)
+            self.assertIn(marker, output.getvalue())
+
+    def test_signed_groups_reads_v2_and_classifies_future_transport(self):
+        runs = {"runs": [
+            {"cohort": "real", "tools": [], "samples": [{"alias": "R001"}]},
+            {"cohort": "combined", "tools": [],
+             "samples": [{"alias": "R-R001", "family": "physical"}]},
+        ]}
+        files = {"runs.json": json.dumps(runs, sort_keys=True,
+                                         separators=(",", ":")).encode() + b"\n",
+                 **{name: b"{}\n" for name in s.branch_data.ASSETS[1:]}}
+        frame = s.branch_data.pack(files, stage=1)
+        self.assertEqual(
+            json.loads(gzip.decompress(frame).split(b"\n", 1)[0])["schema"],
+            s.branch_data.SCHEMA_V2)
+
+        def future_stage(header):
+            header["stage"] = 2
+
+        def reframe(change):
+            line, body = gzip.decompress(frame).split(b"\n", 1)
+            document = json.loads(line)
+            change(document)
+            return gzip.compress(
+                json.dumps(document, separators=(",", ":")).encode() + b"\n" + body, mtime=0)
+
+        with patch.object(s.branch_data, "Branch") as branch:
+            branch.return_value.tip.return_value = "a" * 40
+            branch.return_value.read.return_value = frame
+            self.assertEqual(s.signed_groups(self.store), ("a" * 40, []))
+            branch.return_value.read.return_value = reframe(future_stage)
+            with self.assertRaises(s.branch_data.UnsupportedSnapshot):
+                s.signed_groups(self.store)
+
     def test_signed_groups_rejects_invalid_snapshot_before_scheduling(self):
         with patch.object(s.branch_data,"Branch") as branch, \
-                patch.object(s.branch_data,"unpack",return_value={"runs.json":b'{}'}), \
+                patch.object(s.branch_data,"unpack_report",return_value={}), \
                 patch.object(s.exact,"validate_report",side_effect=ValueError("bad proof")), \
                 patch.object(s.worker,"jobs") as jobs:
             branch.return_value.tip.return_value="a"*40
@@ -103,7 +159,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_signed_groups_passes_exact_scope(self):
         with patch.object(s.branch_data,"Branch") as branch, \
-                patch.object(s.branch_data,"unpack",return_value={"runs.json":b'{}'}), \
+                patch.object(s.branch_data,"unpack_report",return_value={}), \
                 patch.object(s.exact,"validate_report"), \
                 patch.object(s.worker,"jobs",return_value=[]) as jobs:
             branch.return_value.tip.return_value="a"*40

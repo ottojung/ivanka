@@ -13,6 +13,7 @@ import unittest
 
 from benchmarks import read_metrics_continuity as continuity
 from benchmarks import read_metrics_kmer_support as kmer
+from benchmarks import read_metrics_paired_consistency as paired
 from benchmarks import read_metrics_stage_policy as stage
 from benchmarks.read_metrics_oracle import Config, rc
 
@@ -40,6 +41,8 @@ class SupportCountContractTests(unittest.TestCase):
         kmer.validate(self.kmer)
         self.continuity = continuity.evaluate([GENOME], PAIRS, CFG)
         continuity.validate(self.continuity)
+        self.paired = paired.evaluate([GENOME], PAIRS, CFG)
+        paired.validate(self.paired)
 
     def kmer_stages(self, report):
         return stage.v2_snapshot_values({"covered": report,
@@ -49,6 +52,10 @@ class SupportCountContractTests(unittest.TestCase):
         return stage.v2_continuity_snapshot_values({"covered": report,
                                                     "uncovered": report})
 
+    def paired_stages(self, report):
+        return stage.v2_paired_consistency_snapshot_values(
+            {"covered": report, "uncovered": report})
+
     def test_genuine_reports_pass_the_boundary(self):
         self.assertEqual(set(self.kmer_stages(self.kmer)),
                          {f"{s}_{k}" for s in ("covered", "uncovered")
@@ -56,6 +63,9 @@ class SupportCountContractTests(unittest.TestCase):
         self.assertEqual(set(self.continuity_stages(self.continuity)),
                          {f"{s}_{k}" for s in ("covered", "uncovered")
                           for k in stage.V2_CONTINUITY_SNAPSHOT_KEYS})
+        self.assertEqual(set(self.paired_stages(self.paired)),
+                         {f"{s}_{k}" for s in ("covered", "uncovered")
+                          for k in stage.V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS})
 
     def test_kmer_adapter_trim_count_exceeds_sampled_mates(self):
         bad = copy.deepcopy(self.kmer)
@@ -121,6 +131,22 @@ class SupportCountContractTests(unittest.TestCase):
         continuity.validate(credited)  # the pinned evaluator accepts it
         with self.assertRaisesRegex(ValueError, "differ from credit"):
             self.continuity_stages(credited)
+
+    def test_paired_mate_concordance_must_match_its_classes(self):
+        # One foreign pair guarantees an unplaced class to move a count from.
+        foreign = (("AAATTTAAAT", "I" * 10), ("CCCGGGCCCG", "I" * 10))
+        base = paired.evaluate([GENOME], PAIRS + [foreign], CFG)
+        paired.validate(base)
+        bad = copy.deepcopy(base)
+        counts = bad["counts"]
+        donor = next(key for key in ("different_sequence_pairs",
+                                    "one_mate_pairs", "no_mate_pairs")
+                     if counts[key])
+        counts[donor] -= 1
+        counts["same_strand_only_pairs"] += 1
+        paired.validate(bad)  # the pinned evaluator accepts it
+        with self.assertRaisesRegex(ValueError, "mate concordance differs"):
+            self.paired_stages(bad)
 
     def test_retained_v2_genuine_reports_still_pass(self):
         old_kmer = retained_v2(

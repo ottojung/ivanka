@@ -37,7 +37,7 @@ class AbundanceServiceTests(unittest.TestCase):
 
     def test_fitted_snapshot_checks_both_proof_families(self):
         with patch.object(s.branch_data,"Branch") as branch, \
-                patch.object(s.branch_data,"unpack",return_value={"runs.json":b'{}'}), \
+                patch.object(s.branch_data,"unpack_report",return_value={}), \
                 patch.object(s.exact,"validate_report") as fixed, \
                 patch.object(s.mle,"validate_report",side_effect=ValueError("bad fitted proof")), \
                 patch.object(s.worker,"jobs") as jobs:

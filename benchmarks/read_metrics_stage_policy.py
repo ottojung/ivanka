@@ -398,6 +398,11 @@ def _require_support_count_contract(report, family):
                 or counts["credited_novel_kmers"] != supported):
             raise ValueError(
                 "continuity supported assembly k-mers differ from credit")
+    elif family == "paired":
+        if counts["mate_concordant_pairs"] != (
+                counts["placed_pairs"] + counts["same_strand_only_pairs"]
+                + counts["insert_incompatible_pairs"]):
+            raise ValueError("paired mate concordance differs from its classes")
     else:
         raise ValueError("unknown support count family")
 
@@ -631,6 +636,7 @@ def _v2_paired_consistency_report(evidence):
     if any(type(report["config"][name]) is not type(value)
            for name, value in asdict(Config()).items()):
         raise ValueError("v2 paired consistency configuration is not canonical")
+    _require_support_count_contract(report, "paired")
     return report
 
 

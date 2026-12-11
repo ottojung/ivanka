@@ -19,6 +19,7 @@ from .errors import GuardExceeded
 
 SCHEMA = "ivanka.parallel.p1-reservation.v1"
 UNBOUND_STOP_SCHEMA = "ivanka.parallel.pre-spawn-stop-retirement.v1"
+UNREADABLE_STOP_SCHEMA = "ivanka.parallel.pre-spawn-stop-quarantine.v1"
 STOP_TOKEN = re.compile(r"[0-9a-f]{24}\Z")
 CLAIM_TOKEN = re.compile(r"[0-9a-f]{32}\Z")
 
@@ -198,13 +199,80 @@ def retire_unbound_stop(root, claim):
     return archive
 
 
+def _present_regular(path):
+    """lstat identity of a present STOP; None when absent, "foreign" if not regular.
+
+    The owner-bound sentinel is always a regular file. A symlink or special
+    file is not interpreted as one: it is foreign and is never followed.
+    """
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        return "foreign"
+    return info
+
+
+def quarantine_unreadable_stop(root, claim):
+    """Preserve an unreadable regular STOP instead of orphaning it.
+
+    The caller holds the exact claim lock and has proven spawn authority
+    absent, so this sentinel cannot still guard a live arm. Its bytes are
+    never interpreted: the exact lstat identity is recorded and the file is
+    moved into evidence for later inspection. That keeps the sentinel out of
+    the pool without dropping the only handle that could ever retire it.
+    Symlinks and special files stay untouched. Returns True when the exact
+    path no longer holds a regular file.
+    """
+    from . import resource_pool
+    root = Path(root)
+    names = paths(root, claim)
+    if names is None:
+        return True
+    info = _present_regular(names["stop"])
+    if info is None or info == "foreign":
+        return True
+    base = root/"state"/"parallel-pre-spawn-stop-retirement"
+    require(not (root/"state").is_symlink() and not base.is_symlink()
+            and (not base.exists() or base.is_dir()))
+    base.mkdir(mode=0o700, exist_ok=True)
+    archive = base/("unreadable-%d-%d-%s" % (
+        info.st_dev, info.st_ino, secrets.token_hex(8)))
+    archive.mkdir(mode=0o700)
+    record = {
+        "schema": UNREADABLE_STOP_SCHEMA, "at_utc": time.time(),
+        "claim": claim, "lease_absent": True,
+        "stop": {"path": str(names["stop"]),
+                 "disposition": "quarantine_unreadable_stop",
+                 "content": "unreadable", "device": info.st_dev,
+                 "inode": info.st_ino, "size": info.st_size,
+                 "mode": info.st_mode, "uid": info.st_uid,
+                 "gid": info.st_gid, "mtime_ns": info.st_mtime_ns,
+                 "ctime_ns": info.st_ctime_ns}}
+    resource_pool._create(archive/"retirement.json", record)
+    current = _present_regular(names["stop"])
+    require(current not in (None, "foreign")
+            and (current.st_dev, current.st_ino, current.st_size,
+                 current.st_mtime_ns)
+            == (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))
+    os.rename(names["stop"], archive/names["stop"].name)
+    moved = (archive/names["stop"].name).lstat()
+    require((moved.st_dev, moved.st_ino) == (info.st_dev, info.st_ino))
+    resource_pool._sync(archive)
+    resource_pool._sync(root)
+    resource_pool._sync(base)
+    return True
+
+
 def retire_unbound_stop_or_keep(root, claim):
     """Retire the owned pre-spawn sentinel; False keeps the claim for retry.
 
     A failed archive after the claim was unlinked would leave a sentinel with
     no lease identity and no claim for any later exact sweep, which is the
-    unrecoverable orphan this path exists to prevent. Foreign or unreadable
-    sentinels are not ours: they stay untouched and the claim may retire.
+    unrecoverable orphan this path exists to prevent. An unreadable regular
+    sentinel is quarantined with its exact identity before the claim moves;
+    only a symlink or special file is foreign and may stay behind.
     """
     names = paths(root, claim)
     if names is None:
@@ -212,7 +280,10 @@ def retire_unbound_stop_or_keep(root, claim):
     try:
         observed = read_exact(names["stop"])
     except GuardExceeded:
-        return True
+        try:
+            return quarantine_unreadable_stop(root, claim)
+        except (GuardExceeded, OSError, ValueError, KeyError, TypeError):
+            return False
     if observed is None or observed[0] != (claim["lease_owner"] + "\n").encode():
         return True
     try:
@@ -221,6 +292,9 @@ def retire_unbound_stop_or_keep(root, claim):
         try:
             after = read_exact(names["stop"])
         except GuardExceeded:
-            after = observed
+            try:
+                return quarantine_unreadable_stop(root, claim)
+            except (GuardExceeded, OSError, ValueError, KeyError, TypeError):
+                return False
         return after is None or after[0] != observed[0]
     return True

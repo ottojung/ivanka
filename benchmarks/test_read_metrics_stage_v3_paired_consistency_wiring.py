@@ -284,6 +284,78 @@ class StageV3PairedConsistencyWiringTests(unittest.TestCase):
                 stage.v3_paired_consistency_snapshot_values(
                     {"covered": bad, "uncovered": bad})
 
+    def test_v3_proof_family_payloads_are_read_back(self):
+        from benchmarks.assembler_bench import paired_consistency as family
+        from benchmarks.test_paired_consistency_publication import base
+        from benchmarks.test_paired_consistency_v3_proof import (
+            INDEXED_RESULT, RESULT, SEQ, PAIRS,
+        )
+        b = base()
+        scalar_proof = family.make_v3_proof(b, "covered", RESULT)
+        indexed_proof = family.make_v3_proof(
+            b, "covered", INDEXED_RESULT, indexed_calculation=True)
+        self.assertEqual(scalar_proof["schema"], family.V3_SCHEMA)
+        self.assertEqual(indexed_proof["schema"], family.V3_INDEX_SCHEMA)
+        expected = {}
+        for prefix in stage.PRODUCTION_STAGES:
+            for key in paired_v3.VALUES:
+                expected[f"{prefix}_v3_{key}"] = RESULT["values"][key]
+            expected[f"{prefix}_v3_placement_representations"] = (
+                RESULT["counts"]["placement_representations"])
+        mapped = []
+        for item in (scalar_proof, indexed_proof):
+            values = stage.v3_paired_consistency_snapshot_values(
+                {"covered": item, "uncovered": item})
+            self.assertEqual(values, expected)
+            mapped.append(values)
+        self.assertEqual(mapped[0], mapped[1])
+        # The retained v2 proof of the same assembly cross-checks as the
+        # documented refinement: same denominator and joint classes, unique
+        # can only rise, ambiguous can only fall.
+        v1_report = evaluate([SEQ], PAIRS, Config())
+        v2_report = paired.evaluate([SEQ], PAIRS, Config())
+        v2_proof = family.make_proof(b, "covered", v2_report)
+        record = {"status": "measured", "report": v1_report,
+                  "v2_paired_consistency": v2_proof,
+                  "v3_paired_consistency": scalar_proof}
+        values = stage.snapshot_values(
+            {"covered": record, "uncovered": record},
+            include_v2_paired_consistency=True,
+            include_v3_paired_consistency=True)
+        self.assertEqual(values["covered_v3_joint_placement_fraction"],
+                         values["covered_joint_placement_fraction"])
+        self.assertGreaterEqual(values["covered_v3_unique_placement_fraction"],
+                                values["covered_unique_placement_fraction"])
+        broken = {**scalar_proof,
+                  "counts": {**scalar_proof["counts"], "unique_pairs": 0,
+                             "ambiguous_pairs": 2, "placements_1": 0,
+                             "placements_2": 2}}
+        with self.assertRaises(ValueError):
+            stage.snapshot_values(
+                {"covered": {**record, "v3_paired_consistency": broken},
+                 "uncovered": {**record, "v3_paired_consistency": broken}},
+                include_v2_paired_consistency=True,
+                include_v3_paired_consistency=True)
+
+    def test_v3_indexed_report_maps_exactly_like_the_scalar_report(self):
+        from benchmarks import read_metrics_paired_index_v3 as indexed_v3
+        from benchmarks.test_paired_consistency_v3_proof import (
+            INDEXED_RESULT, RESULT,
+        )
+        scalar_values = stage.v3_paired_consistency_snapshot_values(
+            {"covered": RESULT, "uncovered": RESULT})
+        indexed_values = stage.v3_paired_consistency_snapshot_values(
+            {"covered": INDEXED_RESULT, "uncovered": INDEXED_RESULT})
+        self.assertEqual(scalar_values, indexed_values)
+        no_reads = paired_v3.evaluate([self.genome], [], self.cfg)
+        indexed_no_reads = indexed_v3.evaluate([self.genome], [], self.cfg)
+        self.assertEqual(no_reads, indexed_no_reads)
+        values = stage.v3_paired_consistency_snapshot_values(
+            {"covered": indexed_no_reads, "uncovered": indexed_no_reads})
+        self.assertTrue(all(values[f"covered_v3_{key}"] is None
+                            for key in paired_v3.VALUES))
+        self.assertEqual(values["covered_v3_placement_representations"], 0)
+
     def test_native_readback(self):
         record = {"status": "measured", "report": self.v1,
                   "v2_paired_consistency": self.v2,

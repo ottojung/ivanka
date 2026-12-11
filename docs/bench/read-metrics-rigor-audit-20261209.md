@@ -184,8 +184,14 @@ count so a relabelled version 2 report fails closed.
 
 The version 2 evaluator file is untouched and its recorded implementation
 digest still matches, so retained version 2 reports and proofs stay
-byte-identical. The proof family and the indexed arithmetic remain version
-2; the stage-policy snapshot and native diagnostic readback now expose
-version 3 behind an explicit, default-off flag with a v2/v3 refinement
-cross-check. No gate, threshold, composite, MiCall, stage, lease, grant or
+byte-identical. The stage-policy snapshot and native diagnostic readback
+expose version 3 behind an explicit, default-off flag with a v2/v3
+refinement cross-check. An additive version 3 proof family
+(`ivanka.final-consensus-paired-consistency-v3-proof.v1` and its indexed
+variant) pins the version 3 evaluator, and
+`benchmarks/read_metrics_paired_index_v3.py` computes the version 3
+physical-placement arithmetic under the frozen index budgets; the version 2
+schemas, science maps and index are unchanged. The publication worker and
+its cache still select version 2 by default, so no version 3 production path
+is enabled. No gate, threshold, composite, MiCall, stage, lease, grant or
 cohort changed; synthetic fixtures only, no cohort rerun.

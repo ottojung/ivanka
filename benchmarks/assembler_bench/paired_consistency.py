@@ -11,7 +11,9 @@ from dataclasses import asdict
 from pathlib import Path
 
 from benchmarks import read_metrics_paired_consistency as evaluator
+from benchmarks import read_metrics_paired_consistency_v3 as evaluator_v3
 from benchmarks import read_metrics_paired_index as indexed
+from benchmarks import read_metrics_paired_index_v3 as indexed_v3
 from benchmarks.read_metrics_oracle import Config
 
 from . import read_metrics_archive_publication as archive
@@ -30,6 +32,22 @@ SCIENCE = {**old_policy.SCIENCE,
            "1f92e79ea35a32d05e7698d67adbb189b32080576fdda54b02bbf8b7bb23a2e2"}
 INDEX_SCIENCE = {**SCIENCE, "benchmarks.read_metrics_paired_index":
                  "f71d0e269e733aef81a4a4130e2b1d811c556e7f873c65155b00d3d31132dba9"}
+# Additive version 3 family. The version 2 schemas and science maps above are
+# retained byte-identical: retained proofs keep validating at their historical
+# identity, and version 2 evidence never claims a version 3 implementation.
+# Version 3 pins its evaluator and the modules it reuses; the indexed variant
+# additionally pins both the frozen version 2 index it builds on and the
+# version 3 physical-placement index.
+V3_SCHEMA = "ivanka.final-consensus-paired-consistency-v3-proof.v1"
+V3_INDEX_SCHEMA = "ivanka.final-consensus-paired-consistency-v3-indexed-proof.v1"
+V3_SCIENCE = {**SCIENCE,
+              "benchmarks.read_metrics_paired_consistency_v3":
+              "8dadf1ef52a39372a9036b989ee931714b130afaa6d097105532711029762230"}
+V3_INDEX_SCIENCE = {**V3_SCIENCE,
+                    "benchmarks.read_metrics_paired_index":
+                    INDEX_SCIENCE["benchmarks.read_metrics_paired_index"],
+                    "benchmarks.read_metrics_paired_index_v3":
+                    "7716241f0f497b28cdfcd97a896cab285ea7f3fce05179559bbde6ebe02f82b8"}
 
 
 def require(condition, message):
@@ -107,6 +125,78 @@ def make_proof(base, stage, result, *, indexed_calculation=False):
              "status": result["status"], "counts": result["counts"],
              "values": result["values"]}
     validate(proof, base, stage)
+    return proof
+
+
+def verify_v3_implementation():
+    """Require every module of the version 3 family at its recorded digest."""
+    from benchmarks import read_metrics_oracle, snv_q15_fastq, uncovered_consensus
+    modules = (evaluator, evaluator_v3, indexed, indexed_v3,
+               read_metrics_oracle, snv_q15_fastq, uncovered_consensus)
+    actual = {m.__name__: hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()
+              for m in modules}
+    require(actual == V3_INDEX_SCIENCE,
+            "paired v3 support science differs from versioned policy")
+
+
+def v3_stage_binding(base, stage):
+    """Bind a validated source proof to the version 3 policy identity.
+
+    The input, stage and common-sample checks are the retained version 2
+    binding; only the declared policy differs, because a version 3 proof
+    describes the version 3 physical-placement arithmetic on the same sample.
+    """
+    return {**stage_binding(base, stage), "policy": evaluator_v3.POLICY}
+
+
+def validate_v3(proof, base, stage):
+    """Validate one version 3 proof against its source binding and payload."""
+    binding = v3_stage_binding(base, stage)
+    require(set(proof) == {"schema", "policy", "binding_sha256", "implementation",
+                           "pairs", "status", "counts", "values"}
+            and proof["schema"] in (V3_SCHEMA, V3_INDEX_SCHEMA)
+            and proof["policy"] == evaluator_v3.POLICY
+            and proof["binding_sha256"] == digest(binding)
+            and proof["implementation"] == (
+                V3_SCIENCE if proof["schema"] == V3_SCHEMA else V3_INDEX_SCIENCE)
+            and type(proof["pairs"]) is int
+            and proof["pairs"] == binding["sampling"]["sampled_pairs"],
+            "paired v3 support proof differs from source or policy")
+    counts, values = proof["counts"], proof["values"]
+    require(isinstance(counts, dict) and isinstance(values, dict),
+            "invalid paired v3 support proof payload")
+    # The version 3 evaluator owns every count identity, value formula and
+    # missingness rule, including the physical-placement representation bound.
+    evaluator_v3.validate({"schema": evaluator_v3.SCHEMA,
+                           "policy": evaluator_v3.POLICY,
+                           "qualification_claim": False,
+                           "config": binding["config"],
+                           "status": proof["status"], "counts": counts,
+                           "values": values})
+    require(counts["pairs"] == proof["pairs"],
+            "paired v3 support proof denominator differs")
+    return values
+
+
+def make_v3_proof(base, stage, result, *, indexed_calculation=False):
+    """Build and validate a version 3 proof from an exact v3 calculation."""
+    evaluator_v3.validate(result)
+    require(result["config"] == asdict(Config())
+            and result["policy"] == evaluator_v3.POLICY
+            and result["qualification_claim"] is False,
+            "unexpected paired v3 calculation")
+    require(type(indexed_calculation) is bool,
+            "invalid paired calculation identity")
+    proof = {
+        "schema": V3_INDEX_SCHEMA if indexed_calculation else V3_SCHEMA,
+        "policy": evaluator_v3.POLICY,
+        "binding_sha256": digest(v3_stage_binding(base, stage)),
+        "implementation": (V3_INDEX_SCIENCE if indexed_calculation
+                           else V3_SCIENCE),
+        "pairs": result["counts"]["pairs"], "status": result["status"],
+        "counts": result["counts"], "values": result["values"],
+    }
+    validate_v3(proof, base, stage)
     return proof
 
 

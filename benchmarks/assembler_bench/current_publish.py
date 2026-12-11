@@ -10,6 +10,7 @@ import re
 import shutil
 import tempfile
 
+from . import run_storage
 from .current_inputs import PANEL, PHYSICAL_MANIFEST, PROGRESS_SCHEMA
 from .current_validation_v2 import V6_COHORT_SHA
 from .remap_diagnostic import TOOL_ID
@@ -252,80 +253,8 @@ def monotone(prior,current, *, migrate_alignment=False):
                         raise ValueError("unverified old arm failure disappeared")
 
 
-def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None):
-    site=Path(site)
-    if uncovered is not None:
-        coverage = uncovered
-    when=frozen_date(synth)
-    generated=current(synth,physical,data,runner,attestation,images,when,
-                      physical_witness,physical_attestation,resources,real_retries,
-                      synthetic_data=synthetic_data,synthetic_runner=synthetic_runner,coverage=coverage)
-    # Private canonical-seven validation happens on the source artifact,
-    # before the neutral public transform. Nothing below this point carries
-    # project acceptance into /bench/.
-    from .current_validation_v2 import check_current as check_canonical_seven
-    check_canonical_seven(generated)
-    # The source attestation is private evidence: scrub acceptance framing at
-    # the publication boundary and bind the published digest to those bytes.
-    neutral_attestation=sanitize_document(json.loads(Path(attestation).read_text()))
-    attestation_bytes=(json.dumps(neutral_attestation,sort_keys=True,indent=2)+
-                       "\n").encode()
-    attestation_digest=hashlib.sha256(attestation_bytes).hexdigest()
-    for run in generated["runs"]:
-        proof=run.get("micall_fork_provenance",{})
-        if proof.get("status")=="verified":
-            proof["attestation_sha256"]=attestation_digest
-    evidence_path=site/"data/assembler-evidence.json"
-    evidence=json.loads(evidence_path.read_text())
-    prior_evidence=json.dumps(evidence,sort_keys=True)
-    # Fail closed: the historical Ivanka-image R001 remap observation must
-    # never be published as verified upstream base-image remap data.
-    from .remap_legacy_archive import legacy_case, legacy_measurement
-    for item in evidence.get("assemblers", []):
-        if item.get("id") == TOOL_ID:
-            for case in item.get("cases", []):
-                if legacy_case(case):
-                    raise ValueError("legacy remap R001 observation is not publishable")
-    for run in generated.get("runs", []):
-        for sample in run.get("samples", []):
-            if legacy_measurement(sample, run.get("cohort")):
-                raise ValueError("legacy remap R001 observation is not publishable")
-    generated,_=merge_evidence(generated,evidence)
-    if remap_registry is not None:
-        if remap_root is None:
-            raise ValueError("remap receipt root is required with its registry")
-        from .remap_cohort_publication import prepare_remap_report
-        generated, proof = prepare_remap_report(
-            report=generated, root=remap_root, registry=remap_registry,
-            public_evidence=evidence)
-        print("REMAP_PUBLICATION_PROOF " + json.dumps(proof, sort_keys=True),
-              flush=True)
-    if include_workload:
-        generated["workload"]=worker_snapshot(synth,physical,images,
-            order=cohort_order,
-            storage_conf=os.environ.get("PX_STORAGE_CONF"),
-            cohort_roots={"synthetic":synthetic_data,"real":data},
-            px_images=px_images)
-    if uncovered is not None:
-        generated = uncovered.migrate(generated, evidence=evidence)
-    if archive_read_metrics is not None:
-        archive_read_metrics.apply(generated)
-    if exact_likelihood_cache is not None:
-        from .exact_likelihood import apply
-        apply(generated,exact_likelihood_cache)
-    if kmer_support_cache is not None:
-        from .kmer_support import apply
-        apply(generated,kmer_support_cache)
-    if abundance_likelihood_cache is not None:
-        from .abundance_likelihood import apply as apply_abundance
-        apply_abundance(generated,abundance_likelihood_cache)
-    if continuity_support_cache is not None:
-        from .continuity_support import apply as apply_continuity
-        apply_continuity(generated,continuity_support_cache)
-    if paired_consistency_cache is not None:
-        from .paired_consistency import apply as apply_paired
-        apply_paired(generated,paired_consistency_cache)
-    from . import run_storage
+def _check_predecessor(site, generated, *, migrate):
+    """Check monotonicity and exact no-op equality in a bounded lifetime."""
     old=run_storage.read(site)
     before=all(run.get("progress_schema")==PROGRESS_SCHEMA
                for run in old["runs"])
@@ -354,11 +283,98 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         raise ValueError("old misleading current cohorts require explicit migration")
     elif any(r.get("progress_schema")==PROGRESS_SCHEMA for r in old["runs"]):
         raise ValueError("partially migrated current runs are unsafe")
-    # Validation uses an entire identical site snapshot before touching Git.
-    payload=json.dumps(generated,sort_keys=True,separators=(",",":"))
-    same=(before and payload==json.dumps(
+    # Keep the exact serialized comparison, including numeric types.
+    # Returning from this function releases the entire predecessor and
+    # its serialized form before the caller stages and validates the new site.
+    return before and json.dumps(generated,sort_keys=True,separators=(",",":"))==json.dumps(
         {k:v for k,v in old.items() if k!="published_at"},
-        sort_keys=True,separators=(",",":")))
+        sort_keys=True,separators=(",",":"))
+
+
+def _bind_public_attestation(generated, attestation):
+    # The source attestation is private evidence: scrub acceptance framing at
+    # the publication boundary and bind the published digest to those bytes.
+    neutral_attestation=sanitize_document(json.loads(Path(attestation).read_text()))
+    attestation_bytes=(json.dumps(neutral_attestation,sort_keys=True,indent=2)+
+                       "\n").encode()
+    attestation_digest=hashlib.sha256(attestation_bytes).hexdigest()
+    for run in generated["runs"]:
+        proof=run.get("micall_fork_provenance",{})
+        if proof.get("status")=="verified":
+            proof["attestation_sha256"]=attestation_digest
+    return neutral_attestation
+
+
+def _check_legacy_remap(generated, evidence):
+    # Fail closed: the historical Ivanka-image R001 remap observation must
+    # never be published as verified upstream base-image remap data.
+    from .remap_legacy_archive import legacy_case, legacy_measurement
+    for item in evidence.get("assemblers", []):
+        if item.get("id") == TOOL_ID:
+            for case in item.get("cases", []):
+                if legacy_case(case):
+                    raise ValueError("legacy remap R001 observation is not publishable")
+    for run in generated.get("runs", []):
+        for sample in run.get("samples", []):
+            if legacy_measurement(sample, run.get("cohort")):
+                raise ValueError("legacy remap R001 observation is not publishable")
+
+
+def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None):
+    site=Path(site)
+    if uncovered is not None:
+        coverage = uncovered
+    when=frozen_date(synth)
+    generated=current(synth,physical,data,runner,attestation,images,when,
+                      physical_witness,physical_attestation,resources,real_retries,
+                      synthetic_data=synthetic_data,synthetic_runner=synthetic_runner,coverage=coverage)
+    # Private canonical-seven validation happens on the source artifact,
+    # before the neutral public transform. Nothing below this point carries
+    # project acceptance into /bench/.
+    from .current_validation_v2 import check_current as check_canonical_seven
+    check_canonical_seven(generated)
+    neutral_attestation = _bind_public_attestation(generated, attestation)
+    evidence_path=site/"data/assembler-evidence.json"
+    evidence=json.loads(evidence_path.read_text())
+    prior_evidence=json.dumps(evidence,sort_keys=True)
+    _check_legacy_remap(generated, evidence)
+    generated,_=merge_evidence(generated,evidence)
+    if remap_registry is not None:
+        if remap_root is None:
+            raise ValueError("remap receipt root is required with its registry")
+        from .remap_cohort_publication import prepare_remap_report
+        generated, proof = prepare_remap_report(
+            report=generated, root=remap_root, registry=remap_registry,
+            public_evidence=evidence)
+        print("REMAP_PUBLICATION_PROOF " + json.dumps(proof, sort_keys=True),
+              flush=True)
+        del proof
+    if include_workload:
+        generated["workload"]=worker_snapshot(synth,physical,images,
+            order=cohort_order,
+            storage_conf=os.environ.get("PX_STORAGE_CONF"),
+            cohort_roots={"synthetic":synthetic_data,"real":data},
+            px_images=px_images)
+    if uncovered is not None:
+        generated = uncovered.migrate(generated, evidence=evidence)
+    if archive_read_metrics is not None:
+        archive_read_metrics.apply(generated)
+    if exact_likelihood_cache is not None:
+        from .exact_likelihood import apply
+        apply(generated,exact_likelihood_cache)
+    if kmer_support_cache is not None:
+        from .kmer_support import apply
+        apply(generated,kmer_support_cache)
+    if abundance_likelihood_cache is not None:
+        from .abundance_likelihood import apply as apply_abundance
+        apply_abundance(generated,abundance_likelihood_cache)
+    if continuity_support_cache is not None:
+        from .continuity_support import apply as apply_continuity
+        apply_continuity(generated,continuity_support_cache)
+    if paired_consistency_cache is not None:
+        from .paired_consistency import apply as apply_paired
+        apply_paired(generated,paired_consistency_cache)
+    same = _check_predecessor(site, generated, migrate=migrate)
     # An additive catalogue can be published without any new sample
     # measurements. Do not leave the site's metric selector on the old schema.
     from .current_mapping import catalog
@@ -367,6 +383,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             and snapshot.get("metric_catalog") == catalog()):
         print("CURRENT_RUNS_UNCHANGED",flush=True)
         return False
+    del prior_evidence, snapshot
     generated["published_at"]=datetime.now(timezone.utc).isoformat()
     with tempfile.TemporaryDirectory(prefix="active-bench-") as scratch:
         stage=Path(scratch)/"bench"
@@ -374,6 +391,9 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         write(stage,generated,neutral_attestation)
         (stage/"data/assembler-evidence.json").write_text(
             json.dumps(evidence,sort_keys=True,separators=(",",":"))+"\n")
+        # Validation reads the staged bytes independently. The source
+        # objects are no longer needed and can be released before that read.
+        del generated, evidence, neutral_attestation
         validate_public_site(stage)
         for name in (run_storage.path(stage).name,"assembler-evidence.json","mapping-diagnostics.json",
                      "live-fork-attestation.json"):

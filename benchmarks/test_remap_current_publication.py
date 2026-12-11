@@ -3,6 +3,7 @@ import copy
 import json
 import tempfile
 import unittest
+import weakref
 from pathlib import Path
 from unittest.mock import patch
 
@@ -63,3 +64,108 @@ class CurrentPublicationTests(unittest.TestCase):
             self.assertEqual(run_storage.read(root), previous)
             self.assertEqual(snapshot.read_bytes(), original)
             self.assertEqual(run_storage.path(root), snapshot)
+
+    def test_predecessor_comparison_releases_report_and_preserves_json_identity(self):
+        class TrackedReport(dict):
+            pass
+
+        generated = {"runs": [{"cohort": "real", "progress_schema": pub.PROGRESS_SCHEMA}],
+                     "metric": 1.0}
+        refs = []
+
+        def predecessor(site):
+            old = TrackedReport(copy.deepcopy(generated), published_at="old")
+            old["metric"] = 1
+            refs.append(weakref.ref(old))
+            return old
+
+        with (patch.object(run_storage, "read", new=predecessor),
+              patch.object(pub, "monotone") as check):
+            self.assertFalse(pub._check_predecessor(None, generated, migrate=False))
+            self.assertEqual(check.call_count, 1)
+            # A Mock records its arguments, so release that test-only reference.
+            check.reset_mock()
+            self.assertIsNone(refs[-1]())
+            generated["metric"] = 1
+            self.assertTrue(pub._check_predecessor(None, generated, migrate=False))
+            check.reset_mock()
+            self.assertIsNone(refs[-1]())
+
+    def test_changed_report_releases_objects_and_validates_before_replacing(self):
+        for reject in (True, False):
+            with self.subTest(reject=reject):
+                self.check_changed_report(reject)
+
+    def check_changed_report(self, reject):
+        class Tracked(dict):
+            pass
+
+        run = {"id": "real", "cohort": "real", "progress_schema": pub.PROGRESS_SCHEMA,
+               "sample_count": 1, "expected_sample_count": 1, "tools": [],
+               "images": {}, "roster": [], "samples": [{"alias": "R002"}],
+               "tool_progress": {}}
+        previous = {"runs": [run], "title": "before"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root / "data"
+            data.mkdir()
+            (data / "runs.json").write_text(json.dumps(previous))
+            (data / "assembler-evidence.json").write_text(
+                json.dumps({"assemblers": [{"id": pub.TOOL_ID, "cases": [{"canonical_alias": "R002"}]}]}))
+            (data / "mapping-diagnostics.json").write_text('{}')
+            (root / "run_manifest.json").write_text('{}')
+            attestation = root / "attestation.json"
+            attestation.write_text('{}')
+            original = {p.name:p.read_bytes() for p in data.iterdir()}
+            refs = []
+
+            def tracked_report(title):
+                row = Tracked(alias="R002")
+                tracked_run = Tracked(copy.deepcopy(run), samples=[row])
+                result = Tracked(runs=[tracked_run], title=title)
+                refs.extend(weakref.ref(obj) for obj in (result, tracked_run, row))
+                return result
+
+            def make_report(*args, **kwargs):
+                return tracked_report("after")
+
+            def merge(report, evidence):
+                # Use an independent tree, as the real scrub/merge does.
+                for item in evidence["assemblers"]:
+                    refs.append(weakref.ref(item))
+                    refs.extend(weakref.ref(case) for case in item["cases"])
+                return tracked_report(report["title"]), []
+
+            loads = json.loads
+
+            def tracked_loads(data, **kwargs):
+                return loads(data, object_hook=Tracked, **kwargs)
+
+            def stage_writer(site, public, neutral):
+                run_storage.write_bytes(site, json.dumps(public).encode())
+                (site / "data/live-fork-attestation.json").write_text('{}')
+
+            def validate(stage):
+                self.assertTrue(refs)
+                self.assertTrue(all(ref() is None for ref in refs))
+                self.assertEqual(run_storage.read(stage)["title"], "after")
+                self.assertEqual({p.name:p.read_bytes() for p in data.iterdir()}, original)
+                if reject:
+                    raise ValueError("staged validation rejected")
+
+            with (patch.object(pub, "current", new=make_report),
+                  patch("assembler_bench.current_validation_v2.check_current", new=lambda report: None),
+                  patch.object(pub.json, "loads", new=tracked_loads),
+                  patch.object(pub, "merge_evidence", new=merge),
+                  patch.object(pub, "write", new=stage_writer),
+                  patch.object(pub, "validate_public_site", new=validate)):
+                if reject:
+                    with self.assertRaisesRegex(ValueError, "staged validation rejected"):
+                        pub.update(root, root, root, root, root, attestation, {}, root, root)
+                else:
+                    self.assertTrue(pub.update(root, root, root, root, root, attestation, {}, root, root))
+            if reject:
+                self.assertEqual({p.name:p.read_bytes() for p in data.iterdir()}, original)
+            else:
+                self.assertEqual(run_storage.read(root)["title"], "after")
+                self.assertTrue((data / "live-fork-attestation.json").is_file())

@@ -5,6 +5,12 @@
 # publication path. No benchmark execution, Podman, MiCall source or frozen
 # evidence is touched: this only republishes already verified measurements.
 set -eu
+# Keep the literal format until every production reader supports v2.
+SNAPSHOT_TRANSPORT_STAGE=${IVANKA_SNAPSHOT_TRANSPORT_STAGE:-0}
+case "$SNAPSHOT_TRANSPORT_STAGE" in
+    0|1) ;;
+    *) echo "Unsupported benchmark snapshot transport stage" >&2; exit 3 ;;
+esac
 export PATH=/var/guix/profiles/per-user/puser/guix-profile/bin:/run/current-system/profile/bin:/home/lubko/.local/bin:/command:/usr/bin:/bin
 export LD_LIBRARY_PATH=/gnu/store/fsgq601xi8k99r0dfgfvspx1qx60j5x2-profile/lib
 
@@ -335,7 +341,7 @@ while :; do
 
     # Full public evidence and vocabulary validation precede the signed data-branch push.
     PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m benchmarks.assembler_bench.branch_data publish \
-      --site "$PUBLISH_SITE" --prior "$PRIOR"
+      --site "$PUBLISH_SITE" --prior "$PRIOR" --transport-stage "$SNAPSHOT_TRANSPORT_STAGE"
     echo "NEUTRAL_DATA_BRANCH_VERIFIED $(date -u +%FT%TZ)"
     if [ -n "$AUTOMATIC_READ_METRICS_CACHE" ]; then
       PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m benchmarks.assembler_bench.read_metrics_worker schedule \

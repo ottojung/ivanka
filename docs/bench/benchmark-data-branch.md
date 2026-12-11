@@ -34,7 +34,14 @@ stored copies. A reader expands a reference to exactly the source row with
 the cohort-prefixed alias and the defaulted family, then verifies the logical
 byte length and SHA-256. A document that cannot be expanded exactly stays
 literal, and the publisher defaults to stage 0; only an explicit
-`--transport-stage 1` selects v2.
+`--transport-stage 1` selects v2. The neutral publisher service forwards the
+explicit setting `IVANKA_SNAPSHOT_TRANSPORT_STAGE=1` to that option; unset
+or `0` keeps v1, and any unsupported value is refused before a cycle begins.
+Change the deployed service setting only at a normal cycle boundary after
+all live consumers and the deployed browser can read both formats. Revert
+to `0` to publish a literal frame on the next changed logical snapshot;
+readers must keep accepting both generations during rollout and rollback.
+A transport-only change does not force a new signed data commit.
 
 Readers must distinguish version skew from corruption. An unknown schema,
 stage or encoding raises `UnsupportedSnapshot` (a `ValueError`): a

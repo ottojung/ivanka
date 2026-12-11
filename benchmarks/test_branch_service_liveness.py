@@ -1,5 +1,6 @@
 """Unattended publisher wake-up does not bypass verification or retry backoff."""
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -68,3 +69,31 @@ class BranchServiceLivenessTests(unittest.TestCase):
             target.write_text("{}")
             index.symlink_to(target)
             self.assertIsNone(service.receipt_revision(index))
+
+
+class BranchServiceTransportTests(unittest.TestCase):
+    def test_service_default_and_explicit_transport_configuration(self):
+        script = Path(service.__file__).with_name("neutral_bench_publish_service.sh")
+        for setting, expected in ((None, "0"), ("0", "0"), ("1", "1")):
+            with self.subTest(setting=setting):
+                env = {} if setting is None else {"IVANKA_SNAPSHOT_TRANSPORT_STAGE": setting}
+                # The absent owned staging root stops the shell before any
+                # filesystem access or publisher invocation; xtrace observes
+                # the actual service's parsed setting.
+                result = subprocess.run(["sh", "-x", str(script)], env=env,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("SNAPSHOT_TRANSPORT_STAGE=" + expected, result.stderr)
+                self.assertIn("missing owned per-cycle staging directory", result.stderr)
+                self.assertNotIn("Unsupported benchmark snapshot transport stage", result.stderr)
+
+    def test_service_refuses_unsupported_transport_before_staging(self):
+        script = Path(service.__file__).with_name("neutral_bench_publish_service.sh")
+        for setting in ("2", "-1", "01", "v2", "1 0"):
+            with self.subTest(setting=setting):
+                result = subprocess.run(["sh", str(script)],
+                    env={"IVANKA_SNAPSHOT_TRANSPORT_STAGE": setting},
+                    capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 3)
+                self.assertIn("Unsupported benchmark snapshot transport stage", result.stderr)
+                self.assertNotIn("missing owned per-cycle staging directory", result.stderr)

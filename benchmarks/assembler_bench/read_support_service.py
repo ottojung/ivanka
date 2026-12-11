@@ -30,8 +30,14 @@ FAMILIES = {
 }
 
 
-def token_for(name):
+def token_for(name, revision="v2"):
     module, _ = FAMILIES[name]
+    if name == "paired":
+        # The revision must match the cache: a version 3 job is addressed by
+        # its version 3 policy binding, never by the retained version 2 one.
+        module.require_revision(revision)
+        return lambda job, stage: module.digest(
+            module.revision_binding(revision, job["base"], stage))
     return lambda job, stage: module.digest(module.stage_binding(job["base"], stage))
 
 
@@ -65,21 +71,25 @@ def refresh_groups(stores, previous, *, cohort=None, aliases=(), tools=()):
     return tip, groups, None
 
 
-def choose(groups, stores, states, cursor, now):
+def choose(groups, stores, states, cursor, now, *, paired_revision="v2"):
     names = tuple(FAMILIES)
     for offset in range(len(names)):
         index = (cursor + offset) % len(names)
         name = names[index]
         batch = scheduler.choose(groups.get(name, []), stores[name], states[name], now, 1,
-                                 token_for=token_for(name))
+                                 token_for=token_for(name, paired_revision))
         if batch:
             return name, batch[0], (index + 1) % len(names)
     return None
 
 
-def initialize(options, px_root, sibling, pin, versions, root):
+def initialize(options, px_root, sibling, pin, versions, root, paired_revision="v2"):
     for name, (_, worker) in FAMILIES.items():
-        worker.initialize(options, px_root, sibling, pin, versions, root / name)
+        if name == "paired":
+            worker.initialize(options, px_root, sibling, pin, versions, root / name,
+                              paired_revision)
+        else:
+            worker.initialize(options, px_root, sibling, pin, versions, root / name)
 
 
 def process(name, group):
@@ -87,9 +97,11 @@ def process(name, group):
 
 
 def run(options, px_root, sibling, pin, versions, root, *, limit=None,
-        cohort=None, aliases=(), tools=(), once=False, stopping=lambda: False):
+        cohort=None, aliases=(), tools=(), once=False, paired_revision="v2",
+        stopping=lambda: False):
     exact.require(limit is None or type(limit) is int and limit >= 1,
                   "invalid support service group limit")
+    paired.require_revision(paired_revision)
     root = Path(root).absolute()
     for p in (*options.values(), px_root, sibling, versions):
         if isinstance(p, Path) and p.is_dir():
@@ -104,8 +116,13 @@ def run(options, px_root, sibling, pin, versions, root, *, limit=None,
         stores = {}
         states = {}
         for name, (module, _) in FAMILIES.items():
-            module.verify_implementation()
-            stores[name] = module.Cache(root / name)
+            if name == "paired":
+                module.revision_verify(paired_revision)
+                stores[name] = module.Cache(root / name,
+                                            revision=paired_revision)
+            else:
+                module.verify_implementation()
+                stores[name] = module.Cache(root / name)
             states[name] = scheduler.Scheduler(root / name / "scheduler")
         rotation = scheduler.Scheduler(root / "scheduler")
         completed = 0
@@ -113,7 +130,9 @@ def run(options, px_root, sibling, pin, versions, root, *, limit=None,
         idle = False
         groups = {}
         with ProcessPoolExecutor(max_workers=1, **diagnostic_pool.kwargs(
-                controller, initialize, (options, px_root, sibling, pin, versions, root))) as pool:
+                controller, initialize,
+                (options, px_root, sibling, pin, versions, root,
+                 paired_revision))) as pool:
             while not stopping():
                 if time.monotonic() >= refresh_at:
                     tip, groups, skew = refresh_groups(
@@ -129,7 +148,8 @@ def run(options, px_root, sibling, pin, versions, root, *, limit=None,
                 turn = rotation.read(now)
                 exact.require(not turn["cooldown"] and turn["cursor"] < len(FAMILIES),
                               "invalid support family rotation")
-                selected = choose(groups, stores, docs, turn["cursor"], now)
+                selected = choose(groups, stores, docs, turn["cursor"], now,
+                                  paired_revision=paired_revision)
                 if not selected:
                     if not idle:
                         print("READ_SUPPORT_BACKFILL_IDLE", flush=True)
@@ -146,7 +166,7 @@ def run(options, px_root, sibling, pin, versions, root, *, limit=None,
                     print(json.dumps({"family": name, **row}, sort_keys=True, allow_nan=False),
                           flush=True)
                 scheduler.record_completion(group, stores[name], docs[name], time.time(),
-                                            token_for=token_for(name))
+                                            token_for=token_for(name, paired_revision))
                 states[name].write(docs[name])
                 turn["cursor"] = next_cursor
                 rotation.write(turn)
@@ -168,10 +188,12 @@ def main():
     parser.add_argument("--alias", action="append", default=[])
     parser.add_argument("--tool", action="append", default=[])
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--paired-revision", choices=paired.REVISIONS,
+                        default="v2")
     a = vars(parser.parse_args())
     keys = ("px_root", "sibling_registry", "sibling_sha256", "registry_versions", "cache",
-            "limit", "cohort", "alias", "tool", "once")
-    root, sibling, pin, versions, dest, limit, cohort, aliases, tools, once = (
+            "limit", "cohort", "alias", "tool", "once", "paired_revision")
+    root, sibling, pin, versions, dest, limit, cohort, aliases, tools, once, revision = (
         a.pop(k) for k in keys)
     stopping = False
 
@@ -182,7 +204,8 @@ def main():
     old = signal.signal(signal.SIGTERM, stop)
     try:
         run(a, root, sibling, pin, versions, dest, limit=limit, cohort=cohort,
-            aliases=aliases, tools=tools, once=once, stopping=lambda: stopping)
+            aliases=aliases, tools=tools, once=once, paired_revision=revision,
+            stopping=lambda: stopping)
     finally:
         signal.signal(signal.SIGTERM, old)
 

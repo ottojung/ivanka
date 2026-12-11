@@ -188,8 +188,12 @@ What changes and what does not:
   variant) pins the version 3 evaluator, and
   `benchmarks/read_metrics_paired_index_v3.py` computes the version 3
   physical-placement arithmetic under the same explicit index budgets. The
-  publication worker and its cache still measure and store version 2 by
-  default; no version 3 production path is enabled.
+  publication worker and its cache accept an explicit version 3 revision
+  (`--revision v3`, `Cache(..., revision="v3")`): the scalar evaluator, the
+  indexed fallback, the proof schema and the cache validation are then all
+  version 3. Version 2 remains the default and the only revision the
+  publication projection (`apply`) accepts, so no published version 2
+  diagnostic is rewritten.
 
 ## Stage-policy snapshot and native readback
 
@@ -308,9 +312,13 @@ and is selected explicitly; the version 2 index and fallback are unchanged.
 * Multiplicity above 8 is bucketed, not counted exactly.
 * The version 3 revision is a separate explicit evaluator with its own
   additive proof family and indexed arithmetic. The publication worker and
-  its cache still select version 2 by default, so the existing worker neither
-  produces nor publishes version 3 proofs; the stage-policy readback exposes
-  version 3 only when explicitly handed version 3 evidence.
+  its cache select version 2 by default and accept version 3 only when the
+  revision is requested explicitly; the two revisions share a cache root
+  safely because the address is the policy binding digest, and neither
+  returns or relabels the other's proof. The publication projection remains
+  version 2, so version 3 proofs are read back through
+  `paired_consistency.v3_stages` into the stage-policy `v3_` slot instead of
+  overwriting published version 2 diagnostics.
 * Version 2 keeps its exact frozen behaviour, including the over-count of a
   fragment whose two strand representations both match; only version 3
   applies the physical-placement identity.
@@ -346,7 +354,14 @@ on fixed and generated cases, bucket saturation, hybrid/relabelled report
 rejection and an exact frozen version 2 report. The version 3 index is
 checked differentially against the version 3 scalar evaluator on those fixed
 cases, adversarial inputs and seeded random assemblies and reads, including
-bucket saturation and explicit budget refusal without truncation.
+bucket saturation and explicit budget refusal without truncation. The
+proof-family consumers are covered by
+`benchmarks/test_paired_consistency_v3_worker.py`: cache revision isolation
+and append-only immutability, version 3 worker measurement and caching,
+version 3-only indexed fallback and refusal, the unchanged version 2 default,
+version 2/version 3 equivalence and divergence, and the cached-proof to
+snapshot readback where a missing stage stays distinct from a no-read stage
+and from a measured zero.
 
 ## Publication integration
 
@@ -379,4 +394,23 @@ them). The evaluator file itself is unchanged: it is pinned by the proof
 family's implementation digest, so retained proofs keep validating
 byte-for-byte, and this stricter binding applies only to evidence entering
 the snapshot surface.
+
+The version 3 cache and worker are selected explicitly:
+`paired_consistency.Cache(root, revision="v3")`,
+`paired_consistency_worker ... --revision v3`, and
+`read_support_service ... --paired-revision v3`. In that mode the scalar
+evaluator, the occurrence-budget indexed fallback, the proof schema
+(`...-v3-proof.v1` or `...-v3-indexed-proof.v1`) and the cache validator are
+all version 3; a version 3 scalar refusal never falls back to the version 2
+index and a version 3 index refusal leaves the stage missing. The cache
+address is the policy binding digest, so version 2 and version 3 proofs can
+share one owner-only append-only root without either revision returning the
+other's evidence, and a proof of the wrong revision is refused rather than
+relabelled. `paired_consistency.v3_stages(base, store)` reads the cached
+version 3 proofs for one source as the per-stage evidence expected by
+`snapshot_values(..., include_v3_paired_consistency=True)`; a stage without a
+cached proof is absent from the mapping and therefore `None` in the snapshot,
+never a zero. The version 2 `apply` projection is unchanged and does not
+accept version 3 proofs.
+
 Missing evidence is `None`, never zero.

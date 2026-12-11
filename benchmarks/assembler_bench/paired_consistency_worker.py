@@ -11,7 +11,10 @@ import json
 from pathlib import Path
 
 from benchmarks import read_metrics_paired_consistency as evaluator
+from benchmarks import read_metrics_paired_consistency_v3 as evaluator_v3
 from benchmarks import read_metrics_oracle as oracle
+from benchmarks import read_metrics_paired_index as indexed
+from benchmarks import read_metrics_paired_index_v3 as indexed_v3
 from . import branch_data
 from . import paired_consistency as paired
 from . import read_metrics_archive_publication as archive_pub
@@ -20,6 +23,19 @@ from . import read_metrics_publication as px_pub
 from .exact_likelihood_worker import Sources
 
 CFG = oracle.Config()
+
+
+def calculation_modules(revision):
+    """Scalar evaluator and exact index of one explicit revision.
+
+    The indexed consumer must be the index of the same revision as the
+    scalar evaluator; the proof is built by the same revision's proof family,
+    so a version 3 calculation never records a version 2 implementation.
+    """
+    paired.require_revision(revision)
+    if revision == "v3":
+        return evaluator_v3, indexed_v3
+    return evaluator, indexed
 
 
 def jobs(report, store, *, cohort=None, aliases=(), tools=()):
@@ -64,9 +80,10 @@ def jobs(report, store, *, cohort=None, aliases=(), tools=()):
         groups, key=lambda k: hashlib.sha256(":".join(k).encode()).digest())]
 
 
-def measure_once(source_reader, group):
+def measure_once(source_reader, group, revision="v2"):
     """One complete reread, with bounded reuse for byte-identical stage inputs."""
-    paired.verify_implementation()
+    calc, fast_index = calculation_modules(revision)
+    paired.revision_verify(revision)
     bound = [source_reader.bind(job) for job in group]
     first = group[0]["base"]
     paths = bound[0][0]
@@ -92,13 +109,13 @@ def measure_once(source_reader, group):
             key = tuple(sorted(seqs))
             if key not in memo:
                 try:
-                    memo[key] = (evaluator.evaluate(key, pairs, CFG), False)
+                    memo[key] = (calc.evaluate(key, pairs, CFG), False)
                 except ValueError as exc:
                     if str(exc) != "paired consistency occurrence budget exceeded":
                         raise
                     try:
-                        memo[key] = (paired.indexed.evaluate(key, pairs, CFG), True)
-                    except paired.indexed.BudgetExceeded as limit:
+                        memo[key] = (fast_index.evaluate(key, pairs, CFG), True)
+                    except fast_index.BudgetExceeded as limit:
                         # A missing stage stays missing, never a zero or a
                         # partially calculated value. Sibling stages may finish.
                         memo[key] = (str(limit), None)
@@ -106,21 +123,23 @@ def measure_once(source_reader, group):
             if used_index is None:
                 result[stage] = {"unavailable": calculation}
             else:
-                result[stage] = paired.make_proof(job["base"], stage, calculation,
-                                                  indexed_calculation=used_index)
+                result[stage] = paired.revision_make_proof(
+                    revision, job["base"], stage, calculation,
+                    indexed_calculation=used_index)
         proofs.append(result)
     paired.require(pins == {m: core.sha(path)
                                 for m, path in zip(("R1", "R2"), paths, strict=True)}
                        and all(source_reader.bind(job) == b
                                for job, b in zip(group, bound, strict=True)),
                        "paired sources changed during measurement")
-    paired.verify_implementation()
+    paired.revision_verify(revision)
     return proofs
 
 
 def measure_group(source_reader, store, group):
-    first = measure_once(source_reader, group)
-    second = measure_once(source_reader, group)
+    revision = store.revision
+    first = measure_once(source_reader, group, revision)
+    second = measure_once(source_reader, group, revision)
     paired.require(first == second,
                        "independent paired recomputation differs")
     for job, proofs in zip(group, second, strict=True):
@@ -133,10 +152,11 @@ def measure_group(source_reader, store, group):
 STATE = None
 
 
-def initialize(options, px_root, sibling_path, sibling_pin, versions_dir, cache_root):
+def initialize(options, px_root, sibling_path, sibling_pin, versions_dir, cache_root,
+               revision="v2"):
     global STATE
     STATE = (Sources(options, px_root, sibling_path, sibling_pin, versions_dir),
-             paired.Cache(cache_root))
+             paired.Cache(cache_root, revision=revision))
 
 
 def outcome(job, proof):
@@ -198,11 +218,11 @@ def select_groups(groups, *, limit, shard_count=1, shard_index=0):
 
 def run(options, px_root, sibling_path, sibling_pin, versions_dir, cache_root, report,
         *, workers=1, limit=1, cohort=None, aliases=(), tools=(),
-        shard_count=1, shard_index=0):
+        shard_count=1, shard_index=0, revision="v2"):
     paired.require(type(workers) is int and 1 <= workers <= 2
                        and type(limit) is int and limit >= 1,
                        "bounded paired backfill required")
-    store = paired.Cache(cache_root)
+    store = paired.Cache(cache_root, revision=revision)
     for p in (*options.values(), px_root):
         if isinstance(p, Path) and p.is_dir():
             paired.require(not store.root.is_relative_to(p.resolve()),
@@ -212,7 +232,7 @@ def run(options, px_root, sibling_path, sibling_pin, versions_dir, cache_root, r
     print("PAIRED_SUPPORT_GROUPS", len(groups), flush=True)
     with ProcessPoolExecutor(max_workers=workers, initializer=initialize,
                              initargs=(options, px_root, sibling_path, sibling_pin,
-                                       versions_dir, store.root)) as pool:
+                                       versions_dir, store.root, store.revision)) as pool:
         futures = [pool.submit(process, g) for g in groups]
         for future in as_completed(futures):
             for row in future.result():
@@ -236,17 +256,18 @@ def main():
     parser.add_argument("--cohort", choices=("real", "synthetic"))
     parser.add_argument("--alias", action="append", default=[])
     parser.add_argument("--tool", action="append", default=[])
+    parser.add_argument("--revision", choices=paired.REVISIONS, default="v2")
     a = vars(parser.parse_args())
     names = ("px_root", "sibling_registry", "sibling_sha256", "registry_versions",
              "cache", "snapshot_repository", "snapshot", "workers", "limit",
-             "cohort", "alias", "tool", "shard_count", "shard_index")
+             "cohort", "alias", "tool", "shard_count", "shard_index", "revision")
     (root, sibling, pin, versions, cache, repo, commit, workers, limit, cohort,
-     aliases, tools, shard_count, shard_index) = (a.pop(k) for k in names)
+     aliases, tools, shard_count, shard_index, revision) = (a.pop(k) for k in names)
     frame = branch_data.read_local_commit(repo, commit)
     report = json.loads(branch_data.unpack(frame)["runs.json"])
     run(a, root, sibling, pin, versions, cache, report, workers=workers, limit=limit,
         cohort=cohort, aliases=aliases, tools=tools,
-        shard_count=shard_count, shard_index=shard_index)
+        shard_count=shard_count, shard_index=shard_index, revision=revision)
 
 
 if __name__ == "__main__":

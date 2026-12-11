@@ -88,6 +88,23 @@ class ServiceTests(unittest.TestCase):
     def test_choose_is_idle_without_a_refreshed_snapshot(self):
         self.assertIsNone(service.choose({}, self.stores, self.docs, 0, 10))
 
+    def test_paired_revision_selects_matching_token(self):
+        from benchmarks.assembler_bench import paired_consistency as paired
+        from benchmarks.test_paired_consistency_publication import base
+        job = {"base": base()}
+        old = service.token_for("paired")(job, "covered")
+        new = service.token_for("paired", "v3")(job, "covered")
+        self.assertEqual(old, paired.digest(paired.stage_binding(job["base"], "covered")))
+        self.assertEqual(new, paired.digest(paired.v3_stage_binding(job["base"], "covered")))
+        self.assertNotEqual(old, new)
+        with self.assertRaises(ValueError):
+            service.token_for("paired", "v4")
+
+    def test_unknown_paired_revision_is_refused(self):
+        with self.assertRaises(ValueError):
+            service.run({}, None, None, None, None, self.root / "next",
+                        paired_revision="v4")
+
     def test_refuses_overlapping_source_or_likelihood_root(self):
         with self.assertRaisesRegex(ValueError, "overlaps source"):
             service.run({"data": self.root}, self.root, None, None, None,

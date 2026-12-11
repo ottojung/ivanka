@@ -50,9 +50,18 @@ V3_INDEX_SCIENCE = {**V3_SCIENCE,
                     "7716241f0f497b28cdfcd97a896cab285ea7f3fce05179559bbde6ebe02f82b8"}
 
 
+REVISIONS = ("v2", "v3")
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def require_revision(revision):
+    """Return one explicit paired-consistency revision name."""
+    require(revision in REVISIONS, "unknown paired support revision")
+    return revision
 
 
 def digest(obj):
@@ -200,6 +209,36 @@ def make_v3_proof(base, stage, result, *, indexed_calculation=False):
     return proof
 
 
+def revision_binding(revision, base, stage):
+    """Policy binding for one explicit revision; version 2 stays the default."""
+    require_revision(revision)
+    return (v3_stage_binding(base, stage) if revision == "v3"
+            else stage_binding(base, stage))
+
+
+def revision_validate(revision, proof, base, stage):
+    """Validate one proof under its explicit revision, never relabelled."""
+    require_revision(revision)
+    return (validate_v3(proof, base, stage) if revision == "v3"
+            else validate(proof, base, stage))
+
+
+def revision_make_proof(revision, base, stage, result, *, indexed_calculation=False):
+    """Build a proof of one explicit revision from its own arithmetic."""
+    require_revision(revision)
+    if revision == "v3":
+        return make_v3_proof(base, stage, result,
+                             indexed_calculation=indexed_calculation)
+    return make_proof(base, stage, result, indexed_calculation=indexed_calculation)
+
+
+def revision_verify(revision):
+    """Require the implementation digests of one explicit revision."""
+    require_revision(revision)
+    return (verify_v3_implementation() if revision == "v3"
+            else verify_implementation())
+
+
 def base_proof(row, tool):
     archived = row.get(archive.KEY, {}).get(tool)
     indexed = row.get("measurement_evidence", {}).get(tool, {}).get(px.KEY)
@@ -214,9 +253,16 @@ def row_identity(run, row, tool, base):
 
 
 class Cache:
-    """Append-only stage-addressed private proofs; no mutable latest pointer."""
-    def __init__(self, root, *, readonly=False):
+    """Append-only stage-addressed private proofs; no mutable latest pointer.
+
+    ``revision`` selects the proof family explicitly and defaults to the
+    retained version 2. The cache address is the policy binding digest, so
+    both revisions can share one root without either returning the other's
+    proof; a proof of the other revision is refused rather than relabelled.
+    """
+    def __init__(self, root, *, readonly=False, revision="v2"):
         self.readonly = readonly
+        self.revision = require_revision(revision)
         self.root = cache.private_directory(root, create=not readonly)
 
     def path(self, binding):
@@ -225,7 +271,7 @@ class Cache:
         return self.root / (binding + ".json")
 
     def get(self, base, stage):
-        binding = digest(stage_binding(base, stage))
+        binding = digest(revision_binding(self.revision, base, stage))
         path = self.path(binding)
         if not path.exists() and not path.is_symlink():
             return None
@@ -239,14 +285,14 @@ class Cache:
         require(set(doc) == {"proof", "proof_sha256"}
                 and digest(doc["proof"]) == doc["proof_sha256"],
                 "paired support cache digest differs")
-        validate(doc["proof"], base, stage)
+        revision_validate(self.revision, doc["proof"], base, stage)
         return doc["proof"]
 
     def put(self, base, stage, proof):
         require(not self.readonly, "read-only support cache")
         import os
         import tempfile
-        validate(proof, base, stage)
+        revision_validate(self.revision, proof, base, stage)
         target = self.path(proof["binding_sha256"])
         fd, name = tempfile.mkstemp(prefix=".paired-", dir=self.root)
         pending = Path(name)
@@ -270,6 +316,26 @@ class Cache:
             return True
         finally:
             pending.unlink(missing_ok=True)
+
+
+def v3_stages(base, store):
+    """Cached version 3 proofs for one source as a stage-policy record slot.
+
+    Returns ``{stage: proof}`` for measured stages with a cached version 3
+    proof. A stage without one is absent, so the snapshot maps it to None and
+    never to a zero. The store must be an explicit version 3 cache: version 2
+    proofs never enter a version 3 slot.
+    """
+    require(isinstance(store, Cache) and store.revision == "v3",
+            "version 3 proof readback needs a version 3 cache")
+    record = {}
+    for stage in STAGES:
+        if base["stages"][stage]["status"] != "measured":
+            continue
+        proof = store.get(base, stage)
+        if proof is not None:
+            record[stage] = proof
+    return record
 
 
 def validate_report(report):

@@ -191,7 +191,11 @@ refinement cross-check. An additive version 3 proof family
 variant) pins the version 3 evaluator, and
 `benchmarks/read_metrics_paired_index_v3.py` computes the version 3
 physical-placement arithmetic under the frozen index budgets; the version 2
-schemas, science maps and index are unchanged. The publication worker and
-its cache still select version 2 by default, so no version 3 production path
-is enabled. No gate, threshold, composite, MiCall, stage, lease, grant or
+schemas, science maps and index are unchanged. The worker and its cache now
+accept an explicit version 3 revision: the evaluator, indexed fallback, proof
+schema and cache validation are all version 3 together, while version 2
+stays the default and the publication projection remains version 2. Cached
+version 3 proofs read back through `paired_consistency.v3_stages` into the
+existing `v3_` snapshot slot, with missing distinct from a no-read and from a
+measured zero. No gate, threshold, composite, MiCall, stage, lease, grant or
 cohort changed; synthetic fixtures only, no cohort rerun.

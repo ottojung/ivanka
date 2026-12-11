@@ -604,6 +604,94 @@ def describe_v2_paired_consistency_policy():
     }
 
 
+def describe_v3_paired_consistency_policy():
+    """Human-readable v3 paired-consistency extension; a diagnostic, never a gate.
+
+    Describes the explicit v3 physical-placement readback from the
+    experimental ``read-metrics-paired-consistency-v3`` evaluator. It is
+    additive to the frozen v1 policy, the v2 k-mer extension and the v2
+    paired-consistency policy above; none is combined into a composite and
+    none is a qualification input. Read-only placement does not establish
+    phase, a unique molecule or a haplotype.
+    """
+    shared = {
+        "model": (
+            "exact physical joint inward placement count per distinct "
+            "original molecule: one physical placement is identified by its "
+            "canonical assembly sequence and fragment interval on the "
+            "canonical strand, so opposite-strand representations of one "
+            "locus count once; left mate forward and reverse-complemented "
+            "right mate on the same canonical strand, fragment length "
+            "inside the configured insert bounds and at least the longer "
+            "mate; overlap allowed; every physical placement enumerated, "
+            "never a single best mapping; exact matching is a conservative "
+            "lower bound, not a fitted heuristic"
+        ),
+        "evaluator": "benchmarks/read_metrics_paired_consistency_v3.py",
+        "min_pairs_note": (
+            "denominator is distinct original molecules (exact duplicate "
+            "trimmed pairs collapse to one molecule; both mates and "
+            "qualities included); no minimum read support beyond the shared "
+            "sample is introduced"
+        ),
+        "limitation": (
+            "read-only placement does not establish phase, a unique "
+            "molecule or a haplotype; exact matching can miss a correct "
+            "molecule when sequencing errors remove the exact relation; "
+            "the tolerant v1 seeded diagnostic remains the error-tolerant "
+            "view; an assembly sequence equal to its own reverse complement "
+            "cannot distinguish one locus from a tandem repeat, so the "
+            "conservative choice keeps such a pair ambiguous"
+        ),
+    }
+    return {
+        "schema": paired_consistency_v3.SCHEMA,
+        "policy": paired_consistency_v3.POLICY,
+        "config": asdict(Config()),
+        "metrics": {
+            "joint_placement_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no support",
+                **shared,
+            },
+            "unique_placement_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no unique placement",
+                **shared,
+            },
+            "ambiguous_placement_fraction": {
+                "unit": "fraction",
+                "direction": "lower",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no ambiguous placement",
+                **shared,
+            },
+            "mate_concordant_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": "distinct sampled original molecules",
+                "missing": "unavailable with no sampled pairs; zero means no concordant mates",
+                **shared,
+            },
+            "placement_representations": {
+                "unit": "count",
+                "direction": "unspecified",
+                "denominator": "counted strand representations",
+                "missing": (
+                    "a measured zero means no pair was represented, "
+                    "including a no-read sample; unavailable only when the "
+                    "measurement is absent"
+                ),
+                **shared,
+            },
+        },
+    }
+
+
 def _v2_paired_consistency_report(evidence):
     """Validate v2 paired-consistency evidence and return its canonical report.
 

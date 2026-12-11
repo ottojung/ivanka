@@ -199,3 +199,24 @@ version 3 proofs read back through `paired_consistency.v3_stages` into the
 existing `v3_` snapshot slot, with missing distinct from a no-read and from a
 measured zero. No gate, threshold, composite, MiCall, stage, lease, grant or
 cohort changed; synthetic fixtures only, no cohort rerun.
+
+## Follow-up: paired-consistency v3 publication projection and catalogue (2026-12-11)
+
+The publication projection now follows the cache's explicit revision. A
+version 2 cache keeps projecting version 2 proofs under
+`paired_consistency_evidence` byte-identically; a version 3 cache projects
+version 3 proofs under the separate `paired_consistency_v3_evidence` slot
+with `{stage}_v3_<key>` diagnostics, including the informational
+`v3_placement_representations` count. The two slots may coexist on one row,
+and a stage present in both must satisfy the refinement relation (equal
+denominators, placed/mate classes and joint/mate fractions; version 3 unique
+no smaller, ambiguous no larger). The publisher accepts the version 3 cache
+explicitly and protects previously verified version 3 evidence from change
+or disappearance. The public catalogue and website carry the ten version 3
+keys with self-contained descriptions, units and directions; snapshots
+signed before them validate as the pre-v3 vintage, and the strict all-real-r
+gate, every threshold, ranking and qualification policy are unchanged. The
+recorded Founder-policy items (minimum support, QMET-vs-diagnostic,
+reliable-fraction ranking, duplicate-molecule identity, native-stage
+publication binding, abundance penalty, sampling uncertainty) remain open
+and untouched; synthetic fixtures only, no cohort rerun.

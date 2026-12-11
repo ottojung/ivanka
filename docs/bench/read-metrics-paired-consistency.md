@@ -191,9 +191,10 @@ What changes and what does not:
   publication worker and its cache accept an explicit version 3 revision
   (`--revision v3`, `Cache(..., revision="v3")`): the scalar evaluator, the
   indexed fallback, the proof schema and the cache validation are then all
-  version 3. Version 2 remains the default and the only revision the
-  publication projection (`apply`) accepts, so no published version 2
-  diagnostic is rewritten.
+  version 3. Version 2 remains the default revision of the publication
+  projection (`apply`); a version 3 cache selects the version 3 projection
+  into its own evidence slot, so no published version 2 diagnostic is
+  rewritten.
 
 ## Stage-policy snapshot and native readback
 
@@ -315,10 +316,12 @@ and is selected explicitly; the version 2 index and fallback are unchanged.
   its cache select version 2 by default and accept version 3 only when the
   revision is requested explicitly; the two revisions share a cache root
   safely because the address is the policy binding digest, and neither
-  returns or relabels the other's proof. The publication projection remains
-  version 2, so version 3 proofs are read back through
-  `paired_consistency.v3_stages` into the stage-policy `v3_` slot instead of
-  overwriting published version 2 diagnostics.
+  returns or relabels the other's proof. The publication projection
+  selects its revision from the cache: version 2 (the default) writes the
+  version 2 slot, and an explicit version 3 cache writes the version 3 slot
+  with `v3_`-namespaced diagnostics instead of overwriting published
+  version 2 diagnostics. Version 3 proofs also read back through
+  `paired_consistency.v3_stages` into the stage-policy `v3_` slot.
 * Version 2 keeps its exact frozen behaviour, including the over-count of a
   fragment whose two strand representations both match; only version 3
   applies the physical-placement identity.
@@ -410,7 +413,21 @@ relabelled. `paired_consistency.v3_stages(base, store)` reads the cached
 version 3 proofs for one source as the per-stage evidence expected by
 `snapshot_values(..., include_v3_paired_consistency=True)`; a stage without a
 cached proof is absent from the mapping and therefore `None` in the snapshot,
-never a zero. The version 2 `apply` projection is unchanged and does not
-accept version 3 proofs.
+never a zero.
+
+The publication projection follows the same explicit revision. A version 2
+cache projects version 2 proofs under `paired_consistency_evidence` exactly
+as before. A version 3 cache projects version 3 proofs under the separate
+`paired_consistency_v3_evidence` slot with `{stage}_v3_<key>` diagnostics
+(the four fractions plus `v3_placement_representations`); both slots may
+coexist on one row, and a stage present in both must satisfy the same
+refinement relation the stage-policy readback checks. The publisher accepts
+the version 3 cache explicitly (`--paired-consistency-v3-cache`) and refuses
+to change or drop previously verified version 3 evidence, exactly as for
+version 2. The website catalogue carries the ten version 3 keys
+(`metric_catalog_paired_v3`, units fraction/count, directions higher/higher/
+lower/higher/unspecified) with self-contained descriptions; signed snapshots
+predating them keep validating as the pre-v3 vintage. No gate, threshold,
+default, composite or qualification policy changed.
 
 Missing evidence is `None`, never zero.

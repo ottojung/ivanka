@@ -1,10 +1,11 @@
 """Diagnostic break/support-count catalogue, separate from the signed snapshot.
 
-These integer counts are already computed by the v2 evaluators but were not
-published as snapshot values: continuity unsupported joins, repeat breaks
-and segment totals; paired-read reason classes and the distinct-molecule
-denominator; k-mer absent / low-depth / reliable strata plus
-ambiguous-window and short-contig visibility counts. They are
+These integer counts are already computed by the evaluators but were not
+published as snapshot values: continuity unsupported joins, repeat breaks,
+segment totals and the v3 junction numerator/denominator counts;
+paired-read reason classes and the distinct-molecule denominator; k-mer
+absent / low-depth / reliable strata plus ambiguous-window and
+short-contig visibility counts. They are
 diagnostic-only: never merged into the signed publication catalogue, never
 ranked, and never a qualification input. Missing stays distinct from zero.
 """
@@ -34,6 +35,21 @@ METRICS = (
      "Number of maximal duplicate-free supported runs before credit. "
      "Informational total.",
      "Counted runs; unavailable with no sampled pairs or no usable read k-mer."),
+    ("observed_junctions", "observed junctions", "count", "informational",
+     "Distinct canonical spanning (k+1)-mers between two consecutive "
+     "reliable assembly k-mers: the denominator of "
+     "junction_supported_fraction. Informational total.",
+     "Counted junctions; unavailable for an absent artifact, an "
+     "unavailable stage, or retained v2 continuity evidence without "
+     "junction counts."),
+    ("supported_junctions", "supported junctions", "count", "informational",
+     "Observed junctions whose spanning (k+1)-mer is itself a reliable "
+     "read link: the numerator of junction_supported_fraction. "
+     "Informational total; zero is measured when a junction is observed "
+     "and none is supported.",
+     "Counted junctions; unavailable for an absent artifact, an "
+     "unavailable stage, or retained v2 continuity evidence without "
+     "junction counts."),
     ("one_mate_pairs", "one-mate pairs", "count", "lower",
      "Distinct molecules with exactly one mate present. Fewer means less "
      "missing reconstruction.",

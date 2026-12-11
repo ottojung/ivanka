@@ -220,3 +220,21 @@ recorded Founder-policy items (minimum support, QMET-vs-diagnostic,
 reliable-fraction ranking, duplicate-molecule identity, native-stage
 publication binding, abundance penalty, sampling uncertainty) remain open
 and untouched; synthetic fixtures only, no cohort rerun.
+
+## Follow-up: continuity junction counts on the support-count surface (2026-12-11)
+
+The continuity v3 junction counts (`observed_junctions` and
+`supported_junctions`, the denominator and numerator of
+`junction_supported_fraction`) were computed and proof-bound but not
+published on the break/support-count diagnostic surface, which predated
+the v3 junction fraction. They are now additive informational integer
+counts there (`CONTINUITY_BREAK_COUNT_KEYS`), on both the final-stage and
+native mappings, in the standalone support-count catalogue and on the
+website. Present v3 evidence keeps its measured integers, including a
+measured zero supported count when a junction is observed and none is
+supported; an absent artifact, an unavailable stage, or retained v2
+continuity evidence maps both counts to unavailable, never zero. The
+evaluator, its proof family and every published value are unchanged; no
+gate, threshold, default, ranking or qualification policy changed, and
+the recorded Founder-policy items remain open and untouched. Synthetic
+fixtures only, no cohort rerun.

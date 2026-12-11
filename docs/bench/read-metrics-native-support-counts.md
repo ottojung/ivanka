@@ -45,7 +45,14 @@ paired reason classes and the distinct-molecule denominator, and k-mer
 absent/low-depth/reliable strata including ambiguous-window and
 short-contig counts are computed by the v2 evaluators but were not
 published as snapshot values. Widening the public value surface is additive
-here and diagnostic-only.
+here and diagnostic-only. The continuity v3 junction counts
+(`observed_junctions`/`supported_junctions`, the denominator and numerator
+of `junction_supported_fraction`) are published the same way: unit
+`count`, direction informational, missing (`None`) for an absent artifact,
+an unavailable stage, or retained v2 continuity evidence that predates
+them, and measured integers (including a measured zero supported count
+when a junction is observed and none is supported) for present v3
+evidence, on both the final-stage and native surfaces.
 
 - `SUPPORT_COUNT_DIAGNOSTIC_SCHEMA = "read-metrics-support-counts-v1"`.
 - `describe_support_count_policy()` documents every published count with

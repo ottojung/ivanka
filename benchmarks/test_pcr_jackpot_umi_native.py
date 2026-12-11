@@ -45,6 +45,20 @@ class DecideTests(unittest.TestCase):
         self.assertIn("pooled-non-independent-mean-delta-below-minus-10", reasons)
 
 
+class PartialCaseTests(unittest.TestCase):
+    def test_partial_case_is_regenerated_and_reused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            case = root / native.case_id("independent", 999)
+            (case / "reads").mkdir(parents=True)
+            (case / "reads" / "junk").write_text("partial\n")
+            made = native.ensure_case(root, "independent", 999)
+            self.assertTrue((made / "manifest.json").is_file())
+            self.assertFalse((made / "reads" / "junk").exists())
+            # A complete case is verified and reused, never regenerated.
+            self.assertEqual(native.ensure_case(root, "independent", 999), made)
+
+
 class ScoreOutputTests(unittest.TestCase):
     def test_single_truth_score_and_union_recovery(self):
         with tempfile.TemporaryDirectory() as temp:

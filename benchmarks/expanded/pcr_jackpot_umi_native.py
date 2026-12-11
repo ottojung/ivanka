@@ -9,6 +9,7 @@ default-off experiment feature, not an integrated MiCall panel.
 import argparse
 import hashlib
 import json
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -29,6 +30,18 @@ def sha256_bytes(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def clear_partial(case):
+    """Remove a manifest-less case directory left by interrupted generation.
+
+    Generation is deterministic and the data root holds only regenerable
+    cases for this experiment, so a partial directory is never resumed;
+    a complete case always carries its manifest.
+    """
+    case = Path(case)
+    if case.is_dir() and not (case / "manifest.json").is_file():
+        shutil.rmtree(case)
+
+
 def ensure_case(data_root, pool, seed):
     """Generate one UMI case, or verify a pre-existing one's read digests."""
     case = Path(data_root) / case_id(pool, seed)
@@ -41,6 +54,7 @@ def ensure_case(data_root, pool, seed):
                 or manifest.get("pairs") != PAIRS[pool]):
             raise ValueError(f"existing case is not the declared pool: {case}")
     else:
+        clear_partial(case)
         manifest = generate_case(data_root, "pcr_jackpot", seed, PAIRS[pool],
                                  umi_mode=PCR_JACKPOT_UMI_MODE, umi_pool=pool)
     for relative in ("reads/R1.fastq.gz", "reads/R2.fastq.gz"):
@@ -59,6 +73,7 @@ def ensure_noumi_case(data_root, seed, pairs=2000):
                 or manifest.get("pairs") != pairs:
             raise ValueError(f"existing case is not the declared no-UMI case: {case}")
     else:
+        clear_partial(case)
         manifest = generate_case(data_root, "pcr_jackpot", seed, pairs)
     for relative in ("reads/R1.fastq.gz", "reads/R2.fastq.gz"):
         if fingerprint(case / relative) != manifest["sha256"][relative]:

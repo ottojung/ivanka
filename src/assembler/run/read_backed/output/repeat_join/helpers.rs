@@ -44,5 +44,9 @@ pub(crate) fn repeat_pair() -> (Vec<u8>, Vec<u8>, usize) {
     let ancestor = rand_seq(11, repeat);
     genome[..repeat].copy_from_slice(&mutate(&ancestor, 21, 5));
     genome[9000 - repeat..].copy_from_slice(&mutate(&ancestor, 31, 5));
-    (rc(&genome[4600..]), rc(&genome[..4000]), repeat)
+    (
+        rc(&genome[4600..]),
+        mutate(&rc(&genome[..4000]), 41, 3),
+        repeat,
+    )
 }

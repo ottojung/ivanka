@@ -288,17 +288,5 @@ def apply(report, store):
                                          for metric, value in proof["values"].items()
                                          if value is not None}}
                     plans.append((row, tool, found, updated))
-    # Validate the entire proposed projection before mutating caller-owned rows.
-    from copy import deepcopy
-    candidate = deepcopy(report)
-    by_id = {id(row): copied for run, clone in zip(report["runs"], candidate["runs"], strict=True)
-             for row, copied in zip(run["samples"], clone["samples"], strict=True)}
-    for row, tool, found, updated in plans:
-        target = by_id[id(row)]
-        target.setdefault(KEY, {})[tool] = found
-        target.setdefault("diagnostics", {})[tool] = updated
-    validate_report(candidate)
-    for row, tool, found, updated in plans:
-        row.setdefault(KEY, {})[tool] = found
-        row.setdefault("diagnostics", {})[tool] = updated
-    return len(plans)
+    from .publication_projection import apply_plans
+    return apply_plans(report, KEY, plans, validate_report)

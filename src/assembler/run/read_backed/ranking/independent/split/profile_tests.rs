@@ -1,6 +1,6 @@
 use super::detect::junction;
 use super::fixtures::{pair, reads, sequence};
-use super::profile::spans;
+use super::profile::{read_width, spans};
 
 #[test]
 fn read_spans_distinguish_fusion_from_one_genome() {
@@ -16,6 +16,7 @@ fn read_spans_distinguish_fusion_from_one_genome() {
         split_pairs.extend(more);
     }
     let split = reads(split_pairs);
+    assert_eq!(read_width(&split), split.seqs[0].len());
     assert!(junction(&spans(&fusion, &split), fusion.len()).is_some());
     let mut whole_pairs = (0..2100)
         .step_by(20)

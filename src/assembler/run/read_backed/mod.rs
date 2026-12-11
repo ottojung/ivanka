@@ -35,7 +35,9 @@ pub(super) fn write(
     output::report(contigs.len(), chosen, &statistics);
     drop(statistics);
     drop(hits);
+    let alternatives = pool.clone();
     ranking::recover(&mut selected, pool, reads, max);
+    ranking::append_alternatives(&mut selected, &alternatives, reads, max);
     #[cfg(feature = "residual-fragment-emission")]
     super::native_fragments::residual(&mut selected, reads, max);
     #[cfg(feature = "independent-fusion-split")]

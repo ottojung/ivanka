@@ -5,6 +5,15 @@ use super::{encode, index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K
 pub(super) use independent::append as append_independent;
 pub(super) use rescue::recover;
 
+pub(super) fn append_alternatives(
+    output: &mut Vec<Entry>,
+    pool: &[Vec<u8>],
+    reads: &Reads,
+    max: usize,
+) {
+    rescue::append_alternatives(output, pool, reads, max);
+}
+
 #[cfg(feature = "independent-fusion-split")]
 pub(super) fn split_fusion(output: &mut Vec<Entry>, reads: &Reads) {
     if output.len() == 1 {

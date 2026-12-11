@@ -367,6 +367,41 @@ def describe_v2_continuity_policy():
     }
 
 
+def _require_support_count_contract(report, family):
+    """Re-check documented count identities omitted by pinned evaluators.
+
+    The k-mer and continuity evaluator files are pinned by their proof
+    families' SCIENCE digests, so their public validators cannot be tightened
+    for retained proofs without a versioned science revision.  These
+    identities follow from how each evaluator builds its counts, and a
+    genuine report always satisfies them; the snapshot boundary re-checks
+    them exactly as it already re-checks sampling and configuration
+    canonicality.  Rejecting an impossible report changes no value, schema,
+    proof or policy.
+    """
+    counts = report["counts"]
+    pairs = counts["pairs"]
+    if counts["adapter_trimmed_mates"] > 2 * pairs:
+        raise ValueError(f"{family} adapter trim count exceeds sampled mates")
+    if pairs == 0 and counts.get("read_rejected_windows", 0):
+        raise ValueError(f"{family} no-read sample rejects read windows")
+    if family == "k-mer":
+        contigs = counts.get("assembly_contigs")
+        short = counts.get("assembly_short_contigs")
+        if (contigs is not None and short is not None and contigs > short
+                and not (counts["assembly_kmers"]
+                         or counts["assembly_ambiguous_windows"])):
+            raise ValueError("k-mer non-short assembly contig has no window")
+    elif family == "continuity":
+        supported = counts["supported_assembly_kmers"]
+        if (counts["covered_reliable_read_kmers"] != supported
+                or counts["credited_novel_kmers"] != supported):
+            raise ValueError(
+                "continuity supported assembly k-mers differ from credit")
+    else:
+        raise ValueError("unknown support count family")
+
+
 def _v2_report(evidence):
     """Validate v2/v3 k-mer support evidence and return its canonical report.
 
@@ -433,6 +468,7 @@ def _v2_report(evidence):
         original = report["sampling"]["original_pair_count"]
         if counts["pairs"] != min(report["config"]["max_pairs"], original):
             raise ValueError("v2 k-mer support sampling record differs from sample")
+    _require_support_count_contract(report, "k-mer")
     return report
 
 
@@ -695,6 +731,7 @@ def _v2_continuity_report(evidence):
     if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
         raise ValueError("v2 continuity support proof denominator differs")
     continuity_support.validate(report)
+    _require_support_count_contract(report, "continuity")
     return report
 
 

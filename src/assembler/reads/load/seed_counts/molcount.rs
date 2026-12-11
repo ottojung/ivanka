@@ -31,9 +31,22 @@ pub(in super::super) fn collect(
             by_molecule.entry(k).or_default().insert(molecules[pair]);
         }
     }
+    // The strand experiment keeps support only when two molecules were
+    // observed at distinct strand-invariant fragment coordinates, each at
+    // most COPY_CAP copies, so one amplified molecule or a coordinate
+    // collision cannot pose as independent fragment support.
+    #[cfg(feature = "umi-multimolecule-strand-experiment")]
+    let coordinates = super::strand::collect(seqs, molecules);
     for (key, count) in &mut counts {
         let distinct = by_molecule.get(key).map_or(0, HashSet::len) as u32;
         *count = (*count).max(SOLID * distinct);
+        #[cfg(feature = "umi-multimolecule-strand-experiment")]
+        if !coordinates
+            .get(key)
+            .is_some_and(|support| super::strand::admissible(support))
+        {
+            *count = 0;
+        }
     }
     if !audit {
         counts.retain(|_, n| *n >= SOLID);
@@ -41,5 +54,9 @@ pub(in super::super) fn collect(
     counts
 }
 
-#[cfg(all(test, feature = "umi-molecule-experiment"))]
+#[cfg(all(
+    test,
+    feature = "umi-molecule-experiment",
+    not(feature = "umi-multimolecule-strand-experiment")
+))]
 mod tests;

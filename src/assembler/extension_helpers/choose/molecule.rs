@@ -2,6 +2,9 @@ use super::fork::detect;
 use super::Fork;
 use std::collections::HashSet;
 
+mod admissible;
+use admissible::admissible;
+
 /// Molecule-aware consensus. The read majority still chooses every base and
 /// fork exactly as the ordinary path; only admissibility changes: a base is
 /// accepted when its read count or its distinct-molecule count, in solid
@@ -16,8 +19,7 @@ pub(crate) fn choose_extension_molecules(
 ) -> (Vec<u8>, Option<Fork>) {
     const SOLID: usize = 15;
     let bases = [b'A', b'C', b'G', b'T'];
-    let mut out = Vec::new();
-    let mut fork = None;
+    let (mut out, mut fork) = (Vec::new(), None);
     let mut remaining: Vec<(&[u8], u32)> = overhangs
         .iter()
         .zip(molecules)
@@ -26,6 +28,7 @@ pub(crate) fn choose_extension_molecules(
     for i in 0..max_extension {
         let mut counts = [0usize; 4];
         let mut mols: [HashSet<u32>; 4] = Default::default();
+        let mut placements: [Vec<(u32, u64)>; 4] = Default::default();
         for &(suffix, molecule) in &remaining {
             if let Some(j) = suffix
                 .get(i)
@@ -33,6 +36,7 @@ pub(crate) fn choose_extension_molecules(
             {
                 counts[j] += 1;
                 mols[j].insert(molecule);
+                placements[j].push((molecule, suffix.len() as u64));
             }
         }
         let mut sorted = counts;
@@ -40,15 +44,13 @@ pub(crate) fn choose_extension_molecules(
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
         if sorted[0].max(SOLID * mols[rank].len()) < min_cov
             || sorted[0] < min_ratio.saturating_mul(sorted[1])
+            || !admissible(&mut placements[rank])
         {
             break;
         }
-        let base = bases[rank];
-        if fork.is_none() {
-            fork = detect(counts, rank, i, min_cov);
-        }
-        out.push(base);
-        remaining.retain(|(suffix, _)| suffix.get(i) == Some(&base));
+        fork = fork.or_else(|| detect(counts, rank, i, min_cov));
+        out.push(bases[rank]);
+        remaining.retain(|(suffix, _)| suffix.get(i) == Some(&bases[rank]));
     }
     (out, fork)
 }

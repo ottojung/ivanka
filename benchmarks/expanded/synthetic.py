@@ -222,7 +222,7 @@ def _umi_molecules(reusable, umis, pool, genome_length):
 
 def generate_case(root, family, seed, pairs=900, *,
                   truth_model=None, historical_random=False,
-                  umi_mode=None, umi_pool="jackpot"):
+                  umi_mode=None, umi_pool="jackpot", umi_molecules=13):
     if family not in ACTIVE_FAMILIES or not isinstance(seed, int) or seed < 0:
         raise ValueError("invalid synthetic case")
     if umi_mode is not None:
@@ -234,11 +234,16 @@ def generate_case(root, family, seed, pairs=900, *,
             raise ValueError("UMI mode requires the active HXB2 generator")
         if umi_pool not in UMI_POOLS:
             raise ValueError("unknown UMI pool")
+        if umi_molecules < 1:
+            raise ValueError("at least one UMI molecule required")
+    molecule_count = umi_molecules
     minimum_pairs = (13 if umi_mode is not None and umi_pool == "independent"
                      else 20)
     if pairs < minimum_pairs:
         raise ValueError(f"at least {minimum_pairs} pairs required")
     case_name = (f"{family}-{umi_pool}-s{seed:03d}"
+                 if umi_mode is not None and molecule_count == 13
+                 else f"{family}-{umi_pool}-m{molecule_count}-s{seed:03d}"
                  if umi_mode is not None else f"{family}-s{seed:03d}")
     case = Path(root) / case_name
     if case.exists():
@@ -265,14 +270,15 @@ def generate_case(root, family, seed, pairs=900, *,
         ancestry = None
     else:
         genomes, fractions, decoy, ancestry = truth_model(family, seed)
+    fragment_count = molecule_count if umi_mode is not None else 13
     reusable = [(rng.randrange(len(genomes[0])-FRAGMENT+1), FRAGMENT)
-                for _ in range(13)] if family == "pcr_jackpot" else []
+                for _ in range(fragment_count)] if family == "pcr_jackpot" else []
     umi_molecules = None
     umi_rng = None
     mutated_umi = None
     if umi_mode is not None:
         umi_rng = _umi_rng(seed)
-        umis = _distinct_umis(umi_rng, 13)
+        umis = _distinct_umis(umi_rng, molecule_count)
         umi_molecules = _umi_molecules(
             reusable, umis, umi_pool, len(genomes[0]))
         if umi_pool == "umi-error":

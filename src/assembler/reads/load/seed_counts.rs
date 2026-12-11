@@ -3,31 +3,11 @@ use super::{HashMap, K};
 pub(super) mod molcount;
 mod sketch;
 mod solid;
+#[cfg(feature = "umi-multimolecule-strand-experiment")]
+pub(super) mod strand;
+mod walk;
 use sketch::Sketch;
-
-fn visit(read: &[u8], mut emit: impl FnMut(u64)) {
-    let (mut f, mut r, mut valid) = (0u64, 0u64, 0usize);
-    for (i, &b) in read.iter().enumerate() {
-        let d = match b {
-            b'A' => 0,
-            b'C' => 1,
-            b'G' => 2,
-            b'T' => 3,
-            _ => {
-                f = 0;
-                r = 0;
-                valid = 0;
-                continue;
-            }
-        };
-        f = ((f << 2) & ((1u64 << 62) - 1)) | d;
-        r = (r >> 2) | ((3 - d) << 60);
-        valid += 1;
-        if valid >= K && (i + 1 - K).is_multiple_of(3) {
-            emit(f.min(r));
-        }
-    }
-}
+use walk::visit;
 
 pub(crate) fn count_sampled_seed_kmers(read: &[u8], counts: &mut HashMap<u64, u32>) {
     visit(read, |k| *counts.entry(k).or_insert(0) += 1);
@@ -44,9 +24,7 @@ pub(super) fn collect(seqs: &[Vec<u8>], audit: bool) -> HashMap<u64, u32> {
         return solid::count(seqs);
     }
     let mut counts = HashMap::new();
-    for read in sampled(seqs) {
-        count_sampled_seed_kmers(read, &mut counts);
-    }
+    sampled(seqs).for_each(|read| count_sampled_seed_kmers(read, &mut counts));
     counts
 }
 

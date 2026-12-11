@@ -512,8 +512,31 @@ explicit batch list permits partial signed publication without waiting
 for unrelated arms. Each batch must bind to a unique canonical successful
 arm of the same exact integrated image in the signed snapshot. Existing
 reports are revalidated against the same batch and mode before reuse.
-The reports can be passed to the candidate inspection command above;
-neither diagnostic command changes the shared evidence.
+The reports can be passed to the candidate inspection command above or
+combined with the current same-candidate evidence using the additive proposal
+command below. Diagnostic generation itself never changes shared evidence.
+
+### Prepare a candidate diagnostic append proposal
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_diagnostic_bundle \
+  --snapshot-repository /path/to/local/signed-data --snapshot SIGNED_COMMIT \
+  --candidate-identity IMAGE --existing-root /workspace/ivanka-work-evidence \
+  --aligner-sha PIN --aligner-version VERSION \
+  --report /path/to/fast/H*.json /path/to/likelihood/H*.json \
+  --out /path/to/new/proposal
+```
+
+Each report is validated by the same signed-case diagnostic binder. Relative
+command-line filenames are resolved to absolute report paths before they
+become evidence references. The existing bundle must already identify the
+same snapshot and candidate; refresh it separately if publication advanced.
+All previous records are preserved in order, equal duplicates retain their
+earlier evidence, and conflicting values or resolutions are refused. The
+normal bundle reader validates the proposed file and the readback records
+exact before/after counts and digests. A coordinator checks the current
+snapshot and original bundle digest, then adopts the proposal atomically.
+The command does not modify shared files or select a campaign.
 
 ### Sealed native versus final stage diagnostics
 

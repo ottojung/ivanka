@@ -253,12 +253,28 @@ def main():
     (out_dir / "case-manifests.json").parent.mkdir(parents=True, exist_ok=True)
     (out_dir / "case-manifests.json").write_text(
         json.dumps(manifests, indent=2, sort_keys=True) + "\n")
+    out_dir.mkdir(parents=True, exist_ok=True)
     records = {}
+    records_path = out_dir / "runs.jsonl"
+    if records_path.is_file():
+        for line in records_path.read_text().splitlines():
+            row = json.loads(line)
+            output = out_dir / row["arm"] / f"{row['name']}.fasta"
+            record = row["record"]
+            if (output.is_file() and record["sha256"]
+                    and fingerprint(output) == record["sha256"]):
+                records[(row["arm"], row["name"])] = record
 
     def run(arm, name, case):
+        if (arm, name) in records:
+            return
         output = out_dir / arm / f"{name}.fasta"
         log = out_dir / "logs" / arm / f"{name}.log"
-        records[(arm, name)] = run_arm(binaries[arm], case, output, log)
+        record = run_arm(binaries[arm], case, output, log)
+        records[(arm, name)] = record
+        with records_path.open("a") as handle:
+            handle.write(json.dumps({"arm": arm, "name": name,
+                                     "record": record}, sort_keys=True) + "\n")
 
     for (pool, seed), case in sorted(cases.items()):
         name = case_name(pool, seed)

@@ -291,6 +291,35 @@ def _check_predecessor(site, generated, *, migrate):
         sort_keys=True,separators=(",",":"))
 
 
+def _bind_public_attestation(generated, attestation):
+    # The source attestation is private evidence: scrub acceptance framing at
+    # the publication boundary and bind the published digest to those bytes.
+    neutral_attestation=sanitize_document(json.loads(Path(attestation).read_text()))
+    attestation_bytes=(json.dumps(neutral_attestation,sort_keys=True,indent=2)+
+                       "\n").encode()
+    attestation_digest=hashlib.sha256(attestation_bytes).hexdigest()
+    for run in generated["runs"]:
+        proof=run.get("micall_fork_provenance",{})
+        if proof.get("status")=="verified":
+            proof["attestation_sha256"]=attestation_digest
+    return neutral_attestation
+
+
+def _check_legacy_remap(generated, evidence):
+    # Fail closed: the historical Ivanka-image R001 remap observation must
+    # never be published as verified upstream base-image remap data.
+    from .remap_legacy_archive import legacy_case, legacy_measurement
+    for item in evidence.get("assemblers", []):
+        if item.get("id") == TOOL_ID:
+            for case in item.get("cases", []):
+                if legacy_case(case):
+                    raise ValueError("legacy remap R001 observation is not publishable")
+    for run in generated.get("runs", []):
+        for sample in run.get("samples", []):
+            if legacy_measurement(sample, run.get("cohort")):
+                raise ValueError("legacy remap R001 observation is not publishable")
+
+
 def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None):
     site=Path(site)
     if uncovered is not None:
@@ -304,31 +333,11 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     # project acceptance into /bench/.
     from .current_validation_v2 import check_current as check_canonical_seven
     check_canonical_seven(generated)
-    # The source attestation is private evidence: scrub acceptance framing at
-    # the publication boundary and bind the published digest to those bytes.
-    neutral_attestation=sanitize_document(json.loads(Path(attestation).read_text()))
-    attestation_bytes=(json.dumps(neutral_attestation,sort_keys=True,indent=2)+
-                       "\n").encode()
-    attestation_digest=hashlib.sha256(attestation_bytes).hexdigest()
-    for run in generated["runs"]:
-        proof=run.get("micall_fork_provenance",{})
-        if proof.get("status")=="verified":
-            proof["attestation_sha256"]=attestation_digest
+    neutral_attestation = _bind_public_attestation(generated, attestation)
     evidence_path=site/"data/assembler-evidence.json"
     evidence=json.loads(evidence_path.read_text())
     prior_evidence=json.dumps(evidence,sort_keys=True)
-    # Fail closed: the historical Ivanka-image R001 remap observation must
-    # never be published as verified upstream base-image remap data.
-    from .remap_legacy_archive import legacy_case, legacy_measurement
-    for item in evidence.get("assemblers", []):
-        if item.get("id") == TOOL_ID:
-            for case in item.get("cases", []):
-                if legacy_case(case):
-                    raise ValueError("legacy remap R001 observation is not publishable")
-    for run in generated.get("runs", []):
-        for sample in run.get("samples", []):
-            if legacy_measurement(sample, run.get("cohort")):
-                raise ValueError("legacy remap R001 observation is not publishable")
+    _check_legacy_remap(generated, evidence)
     generated,_=merge_evidence(generated,evidence)
     if remap_registry is not None:
         if remap_root is None:
@@ -339,6 +348,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             public_evidence=evidence)
         print("REMAP_PUBLICATION_PROOF " + json.dumps(proof, sort_keys=True),
               flush=True)
+        del proof
     if include_workload:
         generated["workload"]=worker_snapshot(synth,physical,images,
             order=cohort_order,
@@ -373,7 +383,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             and snapshot.get("metric_catalog") == catalog()):
         print("CURRENT_RUNS_UNCHANGED",flush=True)
         return False
-    del prior_evidence
+    del prior_evidence, snapshot
     generated["published_at"]=datetime.now(timezone.utc).isoformat()
     with tempfile.TemporaryDirectory(prefix="active-bench-") as scratch:
         stage=Path(scratch)/"bench"
@@ -383,7 +393,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             json.dumps(evidence,sort_keys=True,separators=(",",":"))+"\n")
         # Validation reads the staged bytes independently. The source
         # objects are no longer needed and can be released before that read.
-        del generated, evidence
+        del generated, evidence, neutral_attestation
         validate_public_site(stage)
         for name in (run_storage.path(stage).name,"assembler-evidence.json","mapping-diagnostics.json",
                      "live-fork-attestation.json"):

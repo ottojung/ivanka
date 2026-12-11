@@ -226,7 +226,7 @@ def monotone(prior,current, *, migrate_alignment=False):
                         or any(newer.get("diagnostics",{}).get(tool,{}).get(k)!=v
                                for k,v in row.get("diagnostics",{}).get(tool,{}).items() if k in PAIRED_KEYS)):
                     raise ValueError("previously verified paired consistency changed or disappeared")
-                from .paired_consistency import KEY as PAIRED_V3_KEY, METRICS_V3 as PAIRED_V3_KEYS
+                from .paired_consistency import V3_KEY as PAIRED_V3_KEY, METRICS_V3 as PAIRED_V3_KEYS
                 prior_paired_v3 = row.get(PAIRED_V3_KEY,{}).get(tool,{})
                 new_paired_v3 = newer.get(PAIRED_V3_KEY,{}).get(tool,{})
                 if (any(new_paired_v3.get(stage)!=proof for stage,proof in prior_paired_v3.items())

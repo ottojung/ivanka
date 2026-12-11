@@ -891,6 +891,21 @@ class P1ReservationRecoveryTests(unittest.TestCase):
         self.assertFalse(
             (self.root/"state"/"parallel-pre-spawn-stop-retirement").exists())
 
+    def test_unbound_stop_retirement_failure_keeps_claim_for_retry(self):
+        self.arm()
+        raw = self.names["stop"].read_bytes()
+        with patch.object(self.reservation, "retire_unbound_stop",
+                          side_effect=OSError("fixture archive failure")):
+            self.assertFalse(self.exit_slot())
+        # The claim is the only durable handle a later exact sweep can use to
+        # retry the sentinel; it must not be dropped before the sentinel moves.
+        self.assertTrue(self.claim.exists())
+        self.assertEqual(self.names["stop"].read_bytes(), raw)
+        archive = self.recover()
+        self.assertFalse(self.claim.exists())
+        self.assertFalse(self.names["stop"].exists())
+        self.assertEqual((archive/self.names["stop"].name).read_bytes(), raw)
+
     def test_active_lease_keeps_claim_and_stop(self):
         self.arm()
         self.acquire()

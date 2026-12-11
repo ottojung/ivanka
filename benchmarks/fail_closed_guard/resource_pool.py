@@ -349,22 +349,23 @@ class Slot:
                 # permits retirement of its own resource claim.
                 if self.spawn_permit:
                     require_claim_inode(self.target, self.claim_fd)
-                self.target.unlink()
-                _sync(self.target.parent)
                 if self.p1_stop_token is not None and event is None:
                     # A never-acquired claim has no lease identity, so the
                     # ordinary stale-stop sweep could never retire its
                     # sentinel. The exact arm lock is still held here and
-                    # spawn authority was just proven absent.
+                    # spawn authority was just proven absent. Archive the
+                    # sentinel BEFORE dropping the claim: if that fails, the
+                    # kept claim lets a later exact sweep retry instead of
+                    # orphaning the sentinel.
                     from . import parallel_p1_reservation
-                    try:
-                        parallel_p1_reservation.retire_unbound_stop(
-                            self.root, self.record)
-                    except (GuardExceeded, OSError, ValueError, KeyError,
-                            TypeError) as exc:
+                    if not parallel_p1_reservation.retire_unbound_stop_or_keep(
+                            self.root, self.record):
                         logging.warning(
-                            "parallel pre-spawn STOP retirement deferred: %s",
-                            exc)
+                            "parallel pre-spawn STOP retirement deferred; "
+                            "claim kept for exact retry")
+                        return False
+                self.target.unlink()
+                _sync(self.target.parent)
         finally:
             if self.claim_guard is not None:
                 self.claim_guard.__exit__(None, None, None)

@@ -462,8 +462,19 @@ def missing_reports(version, bundle, snapshot, *, likelihood_only):
             "existing bundle does not identify the exact snapshot and candidate")
     observed = defaultdict(set)
     for row in bundle["records"]:
-        if row.get("kind") == "metric" and row.get("tool") == "ivanka":
+        kind = row.get("kind")
+        if kind == "metric" and row.get("tool") == "ivanka":
             observed[row["sample"]].add(row["metric"])
+        elif row.get("reason") in ("historical_unrecoverable", "not_applicable"):
+            # These are the metric-resolution reasons accepted by the work
+            # graph. Respect them for selection only; never synthesize a value
+            # or change the validated bundle when recovering a measurement.
+            if kind == "resolution" and row.get("tool") == "ivanka":
+                observed[row["sample"]].add(row["metric"])
+            elif kind == "resolution_batch":
+                for member in row["members"]:
+                    if member["tool"] == "ivanka":
+                        observed[member["sample"]].add(row["metric"])
     metrics = {"likelihood"} if likelihood_only else FAST_METRICS
     return {row["canonical_alias"]: row["evidence_sha256"] for row in version["cases"]
             if row["outcome"] == "success" and not row.get("input_variant")

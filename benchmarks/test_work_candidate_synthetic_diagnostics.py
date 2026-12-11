@@ -473,6 +473,38 @@ class CandidateDiagnostics(unittest.TestCase):
                             Path(temp)/"out", aliases=aliases, **kw)
                 find.assert_called_once()
 
+    def test_discovery_respects_adopted_individual_and_batch_metric_resolutions(self):
+        aliases = ("R001", "R002", "R003", "R004", "R005")
+        version = {"identity": "a"*64, "source_commit": "b"*40, "cases": [
+            {"canonical_alias": alias, "outcome": "success",
+             "evidence_sha256": str(i)*64}
+            for i, alias in enumerate(aliases, 1)]}
+        snapshot = "c"*40
+        records = [{"kind": "metric", "sample": alias, "tool": "ivanka", "metric": metric}
+                   for alias in aliases
+                   for metric in c.FAST_METRICS - {"retired_instructions"}]
+        records.extend([
+            {"kind": "resolution", "sample": "R001", "tool": "ivanka",
+             "metric": "retired_instructions", "reason": "historical_unrecoverable"},
+            {"kind": "resolution_batch", "metric": "retired_instructions",
+             "reason": "not_applicable",
+             "members": [{"sample": "R002", "tool": "ivanka"},
+                         {"sample": "R003", "tool": "iva"}]},
+            {"kind": "resolution", "sample": "R004", "tool": "ivanka",
+             "metric": "retired_instructions", "reason": "irreducible_assembler_failure"},
+            {"kind": "resolution", "sample": "R005", "tool": "ivanka",
+             "metric": "likelihood", "reason": "not_applicable"},
+        ])
+        bundle = {"schema": c.BUNDLE_SCHEMA, "snapshot": snapshot,
+                  "source": version["source_commit"], "identity": version["identity"],
+                  "records": records}
+        before = copy.deepcopy(bundle)
+        self.assertEqual(set(c.missing_reports(version, bundle, snapshot,
+                                              likelihood_only=False)), {"R003", "R004", "R005"})
+        self.assertEqual(set(c.missing_reports(version, bundle, snapshot,
+                                              likelihood_only=True)), set(aliases)-{"R005"})
+        self.assertEqual(bundle, before)
+
     def test_registry_discovery_reuses_archived_manifest_without_writing(self):
         with TemporaryDirectory() as temp, \
              patch.object(c.vp, "canonical", return_value={"case-1": ("H001",)}):

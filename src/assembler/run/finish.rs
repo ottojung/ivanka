@@ -5,6 +5,7 @@ use super::{
 use std::error::Error;
 mod audit;
 mod reservoir;
+mod sequence;
 
 // Selection uses only read-supported contigs. The ordinary FASTA is
 // independent of the optional evidence-only SNV audit, which cannot infer
@@ -21,35 +22,25 @@ pub(super) fn write(
     let super::prepare::Prepared {
         reads,
         contigs,
-        support: supporting_counts,
-        protected: protected_seed_count,
+        support,
+        protected,
         rescue,
+        phase_variants,
         mas,
     } = prepared;
-    let pool = reservoir::prepare(standard, &contigs, &supporting_counts);
-    let (mut contigs, audit) = audit::select(
-        contigs,
-        supporting_counts,
-        max,
-        protected_seed_count,
-        &reads,
-    );
-    super::super::run_seed::residual::append(&mut contigs, residual, max, protected_seed_count);
-    if let Some(rescue) = rescue {
-        // Never exceed the user-requested max-contigs cap. Replace only a
-        // non-protected path whose canonical 31-mers remain represented;
-        // otherwise withhold the rescue to avoid losing distinct evidence.
-        append_preserving_diversity(&mut contigs, rescue, max, protected_seed_count);
-    }
+    let pool = reservoir::prepare(standard, &contigs, &support);
+    let extra = (residual, rescue);
+    let (mut contigs, audit) = sequence::select(contigs, support, max, protected, &reads, extra);
     let count = reservoir::finish(
         out,
         &mut contigs,
         &reads,
         max,
-        protected_seed_count,
+        protected,
         standard,
         skip_matching_seeds,
         pool,
+        phase_variants,
         mas,
     )?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;

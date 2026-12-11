@@ -1,4 +1,6 @@
 use super::{circle, island, tiling, Entry, Reads, K};
+mod phase_variants;
+pub(super) use phase_variants::append;
 mod primary;
 pub(super) use primary::select;
 mod secondary;

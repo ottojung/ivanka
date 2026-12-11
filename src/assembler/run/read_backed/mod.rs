@@ -21,6 +21,7 @@ pub(super) fn write(
     reads: &Reads,
     max: usize,
     pool: Vec<Vec<u8>>,
+    phase_variants: Vec<Vec<u8>>,
 ) -> io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
@@ -36,6 +37,7 @@ pub(super) fn write(
     ranking::recover(&mut selected, pool, reads, max);
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
+    output::append(&mut selected, phase_variants, max);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

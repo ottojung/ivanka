@@ -133,14 +133,19 @@ fragment that is physically unique.
 
 Version 3 identifies one physical placement by
 
-    (canonical assembly sequence, fragment interval modulo reverse complement)
+    (canonical assembly sequence, fragment interval on the canonical strand)
 
 The interval `[start, stop)` on a sequence and `[len - stop, len - start)` on
-its reverse complement are the same physical fragment, so the smaller
-interval under that involution is retained. Two placements share a key
-exactly when they are one locus seen from opposite strands; distinct loci,
-including the copies of a genuine repeat, keep distinct keys. Multiplicity
-is the size of that set, saturated at the documented bucket cap.
+its reverse complement are the same physical fragment. The interval is
+therefore expressed in coordinates of the canonical strand: it is kept when
+the observed sequence is already the canonical representative and mirrored
+otherwise. Taking the smaller interval under the involution regardless of
+the observed strand would be wrong: two genuinely distinct loci can be
+mirror images of each other, and would collapse into one key. Two placements
+share a key exactly when they are one locus seen from opposite strands;
+distinct loci, including the copies of a genuine repeat, keep distinct keys.
+Multiplicity is the size of that set, saturated at the documented bucket
+cap.
 
 The revision is selected explicitly by schema and policy
 `read-metrics-paired-consistency-v3`, implemented in
@@ -252,7 +257,8 @@ limitation), a single molecule with no minimum-support threshold, unmapped
 reads, ambiguous bases, an empty assembly versus no reads versus an absent
 artifact, bucket saturation and report tampering. Version 3 adds the
 palindromic double-representation reproduction, a genuine repeat that stays
-ambiguous, two variants, reverse-complement assemblies, insert and
+ambiguous, a mirror-symmetric repeat whose two distinct loci stay distinct,
+two variants, reverse-complement assemblies, insert and
 same-strand cases, the unchanged joint/concordant fractions against version 2
 on fixed and generated cases, bucket saturation, hybrid/relabelled report
 rejection and an exact frozen version 2 report.

@@ -112,6 +112,25 @@ class PhysicalPlacementTests(unittest.TestCase):
         self.assertEqual(new["counts"]["unique_pairs"], 0)
         self.assertEqual(new["counts"]["placement_representations"], 2)
 
+    def test_mirror_symmetric_repeat_keeps_distinct_loci(self):
+        # The two loci are mirror images of each other on one strand view.
+        # Choosing the smaller interval blindly would merge them into one
+        # placement; canonicalizing onto the canonical strand keeps two.
+        repeat = "AAATTTTGGACGTACAAATTTTGG"
+        cfg = replace(Config(), insert_min=9, insert_max=9, adapter_trim_min=0)
+        read = pair("AAA", "CC")
+        old = evaluate_v2([repeat], [read], cfg)
+        new = evaluate_v3([repeat], [read], cfg)
+        self.assertEqual(old["counts"]["placements_2"], 1)
+        self.assertEqual(old["counts"]["ambiguous_pairs"], 1)
+        self.assertEqual(new["counts"]["placements_2"], 1)
+        self.assertEqual(new["counts"]["ambiguous_pairs"], 1)
+        self.assertEqual(new["counts"]["unique_pairs"], 0)
+        self.assertEqual(new["counts"]["placement_representations"], 2)
+        # The reverse-complement assembly view reports the same multiplicity.
+        self.assertEqual(evaluate_v3([rc(repeat)], [read], cfg)["counts"],
+                         new["counts"])
+
     def test_two_variants_are_each_unique(self):
         variant = list(TRUTH)
         variant[10] = "A" if TRUTH[10] != "A" else "C"

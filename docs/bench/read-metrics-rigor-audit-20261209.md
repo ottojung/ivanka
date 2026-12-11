@@ -172,9 +172,11 @@ left-forward placements over both strand representations and therefore can
 count one physical fragment twice when both representations match (for
 example `ACGT`/`ACGT` on `TTACGTGG` with a 4 nt insert reports two placements
 for one locus). Version 3 identifies a physical placement by the canonical
-assembly sequence and the fragment interval modulo reverse complement, so a
-mirrored representation counts once while a genuine repeat at two loci stays
-ambiguous. The joint-placement and mate-concordant fractions, the pair
+assembly sequence and the fragment interval expressed on the canonical strand
+(kept on the canonical view, mirrored on the reverse view), so a mirrored
+representation counts once while a genuine repeat at two loci stays
+ambiguous, including when the two loci are mirror images of each other. The
+joint-placement and mate-concordant fractions, the pair
 denominator and every reason class are unchanged; only the unique/ambiguous
 fractions and multiplicity buckets of affected pairs move, always from
 ambiguous toward unique. Version 3 adds the `placement_representations`

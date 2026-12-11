@@ -7,7 +7,7 @@ when both strand representations match: a fragment can be enumerated on a
 sequence and again on its reverse complement even though it is one physical
 placement.  Version 3 identifies a physical placement by
 
-    (canonical assembly sequence, fragment interval modulo reverse complement)
+    (canonical assembly sequence, fragment interval on the canonical strand)
 
 and counts it once.  Legitimate ambiguity stays ambiguous: the same pair
 matching two distinct loci still has two placements, and the joint-placement
@@ -55,12 +55,17 @@ def _placement_key(seq, start, stop):
     ``seq`` and its reverse complement describe the same physical molecule.
     The fragment interval ``[start, stop)`` on ``seq`` is the same physical
     placement as ``[len(seq) - stop, len(seq) - start)`` on the reverse
-    complement, so the smaller interval under that involution is retained.
-    Two placements share a key exactly when they are the same locus seen from
-    opposite strands; distinct loci keep distinct keys.
+    complement.  The interval is therefore expressed in coordinates of the
+    canonical strand: kept when ``seq`` already is the canonical
+    representative and mirrored otherwise.  Choosing the smaller interval
+    blindly would merge two distinct loci that happen to be mirror images of
+    each other.  Two placements share a key exactly when they are the same
+    locus seen from opposite strands; distinct loci keep distinct keys.
     """
-    mirror = (len(seq) - stop, len(seq) - start)
-    return canonical(seq), min((start, stop), mirror)
+    representative = canonical(seq)
+    if seq != representative:
+        start, stop = len(seq) - stop, len(seq) - start
+    return representative, (start, stop)
 
 
 def _pair_stats(oriented, left, right, cfg, budget):

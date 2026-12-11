@@ -180,12 +180,16 @@ What changes and what does not:
   policy, through the pinned version 2 validator. A version 2 report cannot
   be relabelled as version 3 (it lacks `placement_representations`), and a
   version 3 report cannot be relabelled as version 2.
-* The version 2 evaluator file is untouched, so the proof family's recorded
-  implementation digest still matches. The stage-policy snapshot and the
-  native diagnostic readback now expose version 3 behind an explicit
-  opt-in flag (see the next section); the proof family and the indexed
-  fallback remain version 2. The indexed implementation therefore still
-  computes the version 2 arithmetic.
+* The version 2 evaluator file is untouched, so the version 2 proof family's
+  recorded implementation digest still matches. The stage-policy snapshot
+  and the native diagnostic readback expose version 3 behind an explicit
+  opt-in flag (see the next section). An additive version 3 proof family
+  (`ivanka.final-consensus-paired-consistency-v3-proof.v1` and its indexed
+  variant) pins the version 3 evaluator, and
+  `benchmarks/read_metrics_paired_index_v3.py` computes the version 3
+  physical-placement arithmetic under the same explicit index budgets. The
+  publication worker and its cache still measure and store version 2 by
+  default; no version 3 production path is enabled.
 
 ## Stage-policy snapshot and native readback
 
@@ -218,8 +222,10 @@ Missing and empty remain distinct:
 Provenance, versioning and configuration are the version 3 report's own:
 schema and policy `read-metrics-paired-consistency-v3`, the frozen
 configuration, the sampling record (bottom-k method and original pair
-count), and `qualification_claim: false`. No signed provenance is claimed
-for this diagnostic readback; the proof family remains version 2.
+count), and `qualification_claim: false`. A version 3 proof-family payload
+is read back by its counts and values; the owning proof family validates its
+schema, binding and implementation pins, exactly as the snapshot boundary
+does not re-validate version 2 proof provenance.
 
 No minimum read support is introduced: as in version 2 a single distinct
 molecule can define a fraction, and a no-read sample yields unavailable
@@ -254,6 +260,16 @@ with the original scientific implementation map plus the indexed evaluator
 digest. The stage binding, sample, policy, counts and values are unchanged;
 existing scalar proofs retain their original bytes and implementation identity.
 
+The version 3 family is additive and namespaced:
+`ivanka.final-consensus-paired-consistency-v3-proof.v1` and
+`ivanka.final-consensus-paired-consistency-v3-indexed-proof.v1`. It binds the
+version 3 policy on the same source, stage and sample, pins the version 3
+evaluator (and, for the indexed variant, both the frozen version 2 index and
+the version 3 index), and validates its counts and values through the
+version 3 evaluator. The version 2 schemas and science maps are unchanged, so
+a version 2 proof can never be relabelled as version 3, or the reverse, and a
+scalar proof can never claim the indexed implementation.
+
 ## Bounded resources
 
 The evaluator scans the shared pair sample once, keeps at most 1,000 pairs'
@@ -271,7 +287,9 @@ separately charged against explicit bounds (100,000,000 work units and
 1,000,000 retained positions). Repetitive inputs or many distinct prefix
 widths can still refuse explicitly. The scalar evaluator remains the
 default; fallback is permitted only on its occurrence-budget refusal,
-not on invalid input or source errors.
+not on invalid input or source errors. The version 3 index computes the
+version 3 physical-placement identity under the same budgets and saturation,
+and is selected explicitly; the version 2 index and fallback are unchanged.
 
 ## Limitations
 
@@ -288,9 +306,11 @@ not on invalid input or source errors.
   seen from opposite strands cannot be distinguished from a tandem repeat;
   the conservative choice keeps the pair ambiguous.
 * Multiplicity above 8 is bucketed, not counted exactly.
-* The version 3 revision is a separate explicit evaluator; the proof family,
-  stage-policy snapshot and indexed fallback still use version 2 until they
-  are revised together. The indexed calculation has no version 3 arithmetic.
+* The version 3 revision is a separate explicit evaluator with its own
+  additive proof family and indexed arithmetic. The publication worker and
+  its cache still select version 2 by default, so the existing worker neither
+  produces nor publishes version 3 proofs; the stage-policy readback exposes
+  version 3 only when explicitly handed version 3 evidence.
 * Version 2 keeps its exact frozen behaviour, including the over-count of a
   fragment whose two strand representations both match; only version 3
   applies the physical-placement identity.
@@ -323,7 +343,10 @@ a self-reverse-complement assembly that conservatively stays ambiguous,
 two variants, reverse-complement assemblies, insert and
 same-strand cases, the unchanged joint/concordant fractions against version 2
 on fixed and generated cases, bucket saturation, hybrid/relabelled report
-rejection and an exact frozen version 2 report.
+rejection and an exact frozen version 2 report. The version 3 index is
+checked differentially against the version 3 scalar evaluator on those fixed
+cases, adversarial inputs and seeded random assemblies and reads, including
+bucket saturation and explicit budget refusal without truncation.
 
 ## Publication integration
 

@@ -1,18 +1,9 @@
 use super::{assemble_candidates, balanced_seed_candidates, rescue_short, seeds, Config, Reads};
 use std::error::Error;
+mod prepared;
 mod release;
+pub(super) use prepared::Prepared;
 use release::release_completed_extension;
-
-/// The selected candidates still carry their original per-read extension
-/// support; the protected prefix is kept separate from discovered contigs.
-pub(super) struct Prepared {
-    pub(super) reads: Reads,
-    pub(super) contigs: Vec<Vec<u8>>,
-    pub(super) support: Vec<usize>,
-    pub(super) protected: usize,
-    pub(super) rescue: Option<Vec<u8>>,
-    pub(super) mas: bool,
-}
 
 pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
     let mut reads = release::load(config)?;
@@ -27,7 +18,14 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         &mut supporting_counts,
     )?;
     let protected_seed_count = contigs.len();
-    assemble_candidates(candidates, &reads, &mut contigs, &mut supporting_counts)?;
+    let mut phase_variants = Vec::new();
+    assemble_candidates(
+        candidates,
+        &reads,
+        &mut contigs,
+        &mut supporting_counts,
+        &mut phase_variants,
+    )?;
     release_completed_extension(&mut reads, config.audit.is_some());
     let rescue = rescue_short(
         &config.reads1,
@@ -47,6 +45,7 @@ pub(super) fn assemble(config: &Config) -> Result<Prepared, Box<dyn Error>> {
         support: supporting_counts,
         protected: protected_seed_count,
         rescue,
+        phase_variants,
         mas: config.mas_anchor,
     })
 }

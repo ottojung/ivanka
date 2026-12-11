@@ -7,6 +7,7 @@ pub(super) fn assemble_primary(
     contigs: &mut Vec<Vec<u8>>,
     supporting_counts: &mut Vec<usize>,
     primary_limit: usize,
+    phase_variants: &mut Vec<Vec<u8>>,
 ) -> HashSet<u64> {
     let mut attempted = 0usize;
     let mut attempted_seeds = HashSet::new();
@@ -45,6 +46,7 @@ pub(super) fn assemble_primary(
     }
     // One phase-preserving alternative represents a minority haplotype;
     // more would crowd the bounded downstream ranking panel.
+    super::variants::collect(&alternates, contigs, phase_variants);
     let primary = contigs.iter().max_by_key(|c| c.len());
     if let Some((seq, support)) = primary.and_then(|p| alternative(&alternates, p)) {
         contigs.push(seq);

@@ -72,5 +72,5 @@ fn assemble_residual(
     support: &mut Vec<usize>,
 ) -> Result<(), String> {
     let candidates = balanced_seed_candidates(&reads.seed_counts);
-    assemble_candidates(candidates, reads, contigs, support)
+    assemble_candidates(candidates, reads, contigs, support, &mut Vec::new())
 }

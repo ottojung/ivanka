@@ -71,6 +71,28 @@ class PublisherEntrypointTests(unittest.TestCase):
             self.assertEqual(record["memory_before"]["events"]["oom_kill"], 4)
             self.assertEqual(record["memory_after"]["events"]["oom_kill"], 5)
 
+    def test_unreadable_cgroup_stays_unavailable_without_losing_the_signal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "stage").mkdir()
+            (root / "observed state").mkdir()
+            log = root / "observed state" / "publisher.log"
+            (root / "cycle.sh").write_text(
+                "# IVANKA_DATA_BRANCH_STAGE_PROTOCOL=v1\n"
+                "printf '%s\\n' 'BRANCH_DATA_PUBLISH killed' >> " + shlex.quote(str(log)) + "\n"
+                "exit 137\n")
+            result = subprocess.run(
+                [str(ENTRYPOINT), "--once"],
+                env=self._environment(
+                    root, IVANKA_PUBLISHER_MEMORY_CGROUP=str(root / "absent")),
+                capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 137, result.stderr)
+            record = json.loads(
+                (root / "observed state" / "status.json").read_text())["cycles"][-1]
+            self.assertEqual(record["signal_name"], "SIGKILL")
+            self.assertIsNone(record["oom_kill_delta"])
+            self.assertEqual(record["last_log_marker"], "BRANCH_DATA_PUBLISH killed")
+
     def test_missing_observation_setting_fails_before_a_cycle_runs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -46,10 +46,16 @@ def pack(files):
         entries[name] = {"bytes": len(value), "sha256": digest(value)}
     header = json.dumps({"schema": SCHEMA, "assets": entries},
                         separators=(",", ":")).encode() + b"\n"
-    payload = header + b"".join(files[name] for name in ASSETS)
-    if len(payload) > MAX_DECODED:
+    if len(header) + sum(entries[name]["bytes"] for name in ASSETS) > MAX_DECODED:
         raise ValueError("benchmark snapshot exceeds decoded limit")
-    frame = gzip.compress(payload, compresslevel=4, mtime=0)
+    # Compress the already validated assets in order without allocating a
+    # second copy of the entire logical snapshot.
+    output = io.BytesIO()
+    with gzip.GzipFile(fileobj=output, mode="wb", compresslevel=4, mtime=0) as stream:
+        stream.write(header)
+        for name in ASSETS:
+            stream.write(files[name])
+    frame = output.getvalue()
     if len(frame) > MAX_COMPRESSED:
         raise ValueError("snapshot exceeds GitHub raw file size budget")
     return frame

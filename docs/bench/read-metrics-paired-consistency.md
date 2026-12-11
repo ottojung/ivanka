@@ -1,4 +1,4 @@
-# Rigorous joint paired-read consistency diagnostics (experimental v2)
+# Rigorous joint paired-read consistency diagnostics (experimental v2; explicit v3 revision)
 
 Status: experimental. This is not a qualification gate, composite score, or
 replacement for the frozen v1 public paired-read consistency metric. It
@@ -119,9 +119,67 @@ Missing is never zero:
   bounded exact indexed implementation. If that also exhausts its budget,
   the affected stage remains unavailable. Nothing is truncated or guessed.
 
+## Version 3 revision: one physical placement counted once
+
+Version 2 counts left-forward joint placements over **both strand
+representations** of every distinct assembly sequence. Its text claims that
+this counts every physical fragment once because "every physical inward
+fragment has exactly one representation with the left mate forward". That
+claim fails when both representations match: for example `TTACGTGG` and its
+reverse complement `CCACGTAA` both carry `ACGT` at position 2, so the pair
+`ACGT`/`ACGT` with a 4 nt insert is enumerated twice even though it is one
+locus. Version 2 then reports `placements_2` and `ambiguous_pairs` for a
+fragment that is physically unique.
+
+Version 3 identifies one physical placement by
+
+    (canonical assembly sequence, fragment interval on the canonical strand)
+
+The interval `[start, stop)` on a sequence and `[len - stop, len - start)` on
+its reverse complement are the same physical fragment. The interval is
+therefore expressed in coordinates of the canonical strand: it is kept when
+the observed sequence is already the canonical representative and mirrored
+otherwise. Taking the smaller interval under the involution regardless of
+the observed strand would be wrong: two genuinely distinct loci can be
+mirror images of each other, and would collapse into one key. Two placements
+share a key exactly when they are one locus seen from opposite strands;
+distinct loci, including the copies of a genuine repeat, keep distinct keys.
+Multiplicity is the size of that set, saturated at the documented bucket
+cap.
+
+The revision is selected explicitly by schema and policy
+`read-metrics-paired-consistency-v3`, implemented in
+`benchmarks/read_metrics_paired_consistency_v3.py` with fixtures in
+`benchmarks/test_read_metrics_paired_consistency_v3.py`. It adds the
+`placement_representations` count: the number of strand representations
+enumerated, which is at least the sum of the placement buckets. The
+difference is the number of mirrored duplicates collapsed; it is exact when
+the bucket cap is not reached and a lower bound when it is.
+
+What changes and what does not:
+
+* `joint_placement_fraction` and `mate_concordant_fraction` are unchanged:
+  a pair is placed or concordant whether or not its locus was represented
+  twice.
+* `unique_placement_fraction`, `ambiguous_placement_fraction` and the
+  multiplicity buckets change only for pairs whose representations collapse.
+  A pair can only move from ambiguous to unique, never the reverse.
+* The denominator, reason classes, duplicate-molecule identity, sampling,
+  adapter policy, insert bounds, configuration and the four value names,
+  units and directions are unchanged.
+* Version 2 reports still validate byte-for-byte under their own schema and
+  policy, through the pinned version 2 validator. A version 2 report cannot
+  be relabelled as version 3 (it lacks `placement_representations`), and a
+  version 3 report cannot be relabelled as version 2.
+* The version 2 evaluator file is untouched, so the proof family's recorded
+  implementation digest still matches. Version 3 is not yet wired into the
+  proof family, the stage-policy snapshot or the indexed fallback; those
+  remain version 2 and are the next separate increment. The indexed
+  implementation therefore still computes the version 2 arithmetic.
+
 ## Provenance, versioning and configuration
 
-The report schema and policy are both
+The published report schema and policy remain
 `read-metrics-paired-consistency-v2`. Each report contains the full frozen
 configuration, every count above and `qualification_claim: false`. It
 contains no read names, sequences, qualities, paths or individual
@@ -169,6 +227,12 @@ not on invalid input or source errors.
 * Read-only placement does not establish phase, a unique molecule or a
   haplotype; repeats can make a correct pair look ambiguous.
 * Multiplicity above 8 is bucketed, not counted exactly.
+* The version 3 revision is a separate explicit evaluator; the proof family,
+  stage-policy snapshot and indexed fallback still use version 2 until they
+  are revised together. The indexed calculation has no version 3 arithmetic.
+* Version 2 keeps its exact frozen behaviour, including the over-count of a
+  fragment whose two strand representations both match; only version 3
+  applies the physical-placement identity.
 * The bottom-k sample is deterministic but finite; differences between arms
   inherit sampling variance.
 * The scalar occurrence-scan budget bounds assembly length times sampled
@@ -191,7 +255,13 @@ reverse-complement contigs, two variants (and a dropped variant), a false
 join that places a spanning pair uniquely (placement-only phasing
 limitation), a single molecule with no minimum-support threshold, unmapped
 reads, ambiguous bases, an empty assembly versus no reads versus an absent
-artifact, bucket saturation and report tampering.
+artifact, bucket saturation and report tampering. Version 3 adds the
+palindromic double-representation reproduction, a genuine repeat that stays
+ambiguous, a mirror-symmetric repeat whose two distinct loci stay distinct,
+two variants, reverse-complement assemblies, insert and
+same-strand cases, the unchanged joint/concordant fractions against version 2
+on fixed and generated cases, bucket saturation, hybrid/relabelled report
+rejection and an exact frozen version 2 report.
 
 ## Publication integration
 

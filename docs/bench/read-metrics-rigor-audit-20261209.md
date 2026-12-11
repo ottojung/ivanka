@@ -162,3 +162,29 @@ measured zero (no viable component). No penalty was chosen, no ranking key
 was demoted, and no threshold changed. The ranking/penalty decision remains
 a Founder policy choice; see
 [the complexity diagnostic contract](read-metrics-abundance-complexity.md).
+
+## Follow-up: paired-consistency physical-placement revision (2026-12-11)
+
+The paired-consistency multiplicity now has an explicit version 3 revision
+(`read-metrics-paired-consistency-v3`) in
+`benchmarks/read_metrics_paired_consistency_v3.py`. Version 2 counts
+left-forward placements over both strand representations and therefore can
+count one physical fragment twice when both representations match (for
+example `ACGT`/`ACGT` on `TTACGTGG` with a 4 nt insert reports two placements
+for one locus). Version 3 identifies a physical placement by the canonical
+assembly sequence and the fragment interval expressed on the canonical strand
+(kept on the canonical view, mirrored on the reverse view), so a mirrored
+representation counts once while a genuine repeat at two loci stays
+ambiguous, including when the two loci are mirror images of each other. The
+joint-placement and mate-concordant fractions, the pair
+denominator and every reason class are unchanged; only the unique/ambiguous
+fractions and multiplicity buckets of affected pairs move, always from
+ambiguous toward unique. Version 3 adds the `placement_representations`
+count so a relabelled version 2 report fails closed.
+
+The version 2 evaluator file is untouched and its recorded implementation
+digest still matches, so retained version 2 reports and proofs stay
+byte-identical. The proof family, stage-policy snapshot and indexed
+arithmetic remain version 2; wiring version 3 is the next separate
+increment. No gate, threshold, composite, MiCall, stage, lease, grant or
+cohort changed; synthetic fixtures only, no cohort rerun.

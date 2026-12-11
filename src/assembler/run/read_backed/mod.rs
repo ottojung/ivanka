@@ -21,6 +21,7 @@ pub(super) fn write(
     reads: &Reads,
     max: usize,
     pool: Vec<Vec<u8>>,
+    phase_variants: Vec<Vec<u8>>,
 ) -> io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
@@ -34,6 +35,7 @@ pub(super) fn write(
     drop(statistics);
     drop(hits);
     ranking::recover(&mut selected, pool, reads, max);
+    output::append(&mut selected, phase_variants, max);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

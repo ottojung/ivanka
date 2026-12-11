@@ -10,6 +10,7 @@ flate2 = "1.1"
 [features]
 u-shadow-experiment = []
 guard-u-experiment = []
+pair-distinctness-experiment = ["guard-u-experiment"]
 
 [[test]]
 name = "source_lints"

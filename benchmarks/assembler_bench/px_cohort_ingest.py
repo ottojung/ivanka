@@ -6,6 +6,7 @@ evidence; original seven measurements are never rewritten. Launcher wall time
 is never presented as the in-container runtime metric.
 """
 import argparse
+import copy
 import hashlib
 import json
 import logging
@@ -645,6 +646,11 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
     its image/pilot receipt digests, adapter pin and image identity match the
     active registry entry and its source-bound receipts. Scored cases without
     case-level pins inherit the assembler's published binding.
+
+    Returns the adopted tools and the report to keep publishing. The report is
+    returned unchanged unless a measured image transition has to retire rows;
+    only then is it copied, so ordinary publication never serializes or
+    duplicates the whole snapshot.
     """
     from . import exploratory_policy
     from .adapter_branch_refs import adapter_provenance
@@ -655,6 +661,7 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
     candidates = {item["id"]: item for item in registry["candidates"]}
     assemblers = {item["id"]: item for item in evidence["assemblers"]}
     adopted = []
+    copied = False
     for path in sorted(Path(handoff_dir).glob("*.json")):
         handoff = _load(path)
         if handoff.get("schema") != "ivanka.px.supervisor.handoff.v1":
@@ -733,6 +740,12 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
             if transitioned or target.get("cases"):
                 if version_root is None or report is None:
                     raise ValueError("replacement of measured cases needs version archive")
+                if not copied:
+                    # Archiving retires rows in place. Isolate that rare
+                    # transition instead of round-tripping the whole snapshot
+                    # on every ordinary publication.
+                    report = copy.deepcopy(report)
+                    copied = True
                 from .px_public_versions import archive_failed_cases
                 archive_failed_cases(version_root, report, target, handoff["image_sha256"])
         for case in target.get("cases", []):
@@ -762,7 +775,7 @@ def refresh_registry_provenance(evidence, registry_path, handoff_dir, *,
         target.clear()
         target.update(profile)
         adopted.append(tool)
-    return adopted
+    return adopted, report
 
 
 def _corrected_pilot_collision(report, item, case):
@@ -810,7 +823,9 @@ def ingest(report, evidence, root, real_data, registry_path=None,
         raise ValueError("unsupported assembler evidence schema")
     root = Path(root)
     receipts, blocked = _publication_receipts(root)
-    result = scrub(json.loads(json.dumps(evidence)))
+    # scrub() already returns an independent tree; a JSON round-trip here only
+    # materialized a second full serialization of the evidence snapshot.
+    result = scrub(evidence)
     added = []
     assemblers = {item["id"]: item for item in result["assemblers"]}
     if registry_path and handoff_dir:
@@ -846,10 +861,11 @@ def ingest(report, evidence, root, real_data, registry_path=None,
         assert_no_stale_scores(report, evidence)
         # Validate and archive a measured predecessor BEFORE testing new
         # scores against the active comparison. Never compare two images
-        # as if they were the same observation of an alias.
-        report = json.loads(json.dumps(report))
-        for tool in refresh_registry_provenance(
-                result, registry_path, handoff_dir, version_root=root, report=report):
+        # as if they were the same observation of an alias. The refreshed
+        # report is the caller's document unless an archive actually ran.
+        adopted, report = refresh_registry_provenance(
+                result, registry_path, handoff_dir, version_root=root, report=report)
+        for tool in adopted:
             added.append(("registry", tool, "activation"))
         assert_no_stale_scores(report, result, incoming)
     # Re-scope older evidence rows whose launcher-group reading was published
@@ -986,9 +1002,11 @@ def stage_identity_asset(staged, *, registry_path, preflight_path, receipts_dir,
 
 def _replace_changed_json(source, destination):
     """Do not dirty the publisher checkout merely to reformat verified data."""
-    # Compare canonical serialized JSON, not Python equality (True == 1).
+    from . import run_storage
+    # Compare canonical serialized JSON, not Python equality (True == 1), and
+    # stream each digest instead of materializing both serializations.
     def canonical(path):
-        return json.dumps(_load(path), sort_keys=True, separators=(",", ":"))
+        return run_storage.canonical_sha256(_load(path))
 
     if destination.is_file() and canonical(source) == canonical(destination):
         return False
@@ -1010,11 +1028,16 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
     # The canonical digest fixes the install decision to the snapshot as it
     # was read; ingest never mutates this document, it returns a merged copy.
     report_digest = run_storage.canonical_sha256(report)
+    evidence_digest = run_storage.canonical_sha256(evidence)
     updated, merged, added, joined = ingest(
         report, evidence, root, real_data, registry_path, handoff_dir,
         read_metrics_manifest, read_metrics_cache, read_metrics_sibling)
     validate_publication(merged, updated)
-    if merged != report or updated != evidence:
+    # Stream both comparisons instead of materializing a serialized copy of
+    # each full snapshot; canonical content, not Python equality (True == 1),
+    # is the identity the install already uses.
+    if (run_storage.canonical_sha256(merged) != report_digest
+            or run_storage.canonical_sha256(updated) != evidence_digest):
         merged["published_at"] = datetime.now(timezone.utc).isoformat()
     with tempfile.TemporaryDirectory(prefix="px-ingest-") as scratch:
         staged = Path(scratch) / "bench"

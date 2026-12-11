@@ -84,6 +84,65 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertEqual(run_storage.read(site), second)
             self.assertFalse((site / "data/runs.json").exists())
 
+    def test_ingest_asset_install_does_not_serialize_snapshots(self):
+        from assembler_bench import px_cohort_ingest as ingest
+        with tempfile.TemporaryDirectory() as tmp:
+            source, dest = Path(tmp) / "stage.json", Path(tmp) / "runs.json"
+            dest.write_text('{\n  "runs": [{"score": 1}]\n}\n')
+            source.write_text('{"runs":[{"score":1}]}')
+            with patch.object(ingest.json, "dumps",
+                              side_effect=AssertionError("snapshot serialized")):
+                self.assertFalse(ingest._replace_changed_json(source, dest))
+            source.write_text('{"runs":[{"score":2}]}')
+            with patch.object(ingest.json, "dumps",
+                              side_effect=AssertionError("snapshot serialized")):
+                self.assertTrue(ingest._replace_changed_json(source, dest))
+            self.assertEqual(dest.read_text(), '{"runs":[{"score":2}]}')
+
+    def test_ingest_does_not_json_roundtrip_full_snapshots(self):
+        from assembler_bench import px_cohort_ingest as ingest
+        from assembler_bench.public_view import EVIDENCE_SCHEMA
+        evidence = {"schema": EVIDENCE_SCHEMA,
+                    "cohorts": {"real": {"assemblers": ["ivanka"]}},
+                    "assemblers": [
+                        {"id": "ivanka", "name": "Ivanka", "cases": []}]}
+        report = {"runs": [{"cohort": "real", "tools": [],
+                            "expected_sample_count": 1, "samples": [
+                                {"alias": "R001",
+                                 "score": {"ivanka": None}}]}],
+                  "published_at": "old"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            (root / "receipts").mkdir(parents=True)
+            registry = Path(tmp) / "registry.json"
+            registry.write_text(json.dumps({
+                "schema": "ivanka.exploratory.assemblers.v1",
+                "candidates": [], "adapter_branch_commits": {}}))
+            handoff = Path(tmp) / "handoff"
+            handoff.mkdir()
+            real_dumps = json.dumps
+            serialized = []
+
+            def guarded(value, *args, **kwargs):
+                if value is evidence:
+                    serialized.append("evidence")
+                if value is report:
+                    serialized.append("report")
+                return real_dumps(value, *args, **kwargs)
+
+            with patch.object(ingest, "_publication_receipts",
+                              return_value=({}, {})), \
+                 patch.object(ingest.json, "dumps", side_effect=guarded):
+                result, merged, added, joined = ingest.ingest(
+                    report, evidence, root, Path(tmp) / "real",
+                    registry_path=registry, handoff_dir=handoff)
+        self.assertEqual(serialized, [])
+        self.assertEqual(evidence["assemblers"][0]["cases"], [])
+        self.assertEqual(report["published_at"], "old")
+        self.assertEqual(added, [])
+        self.assertIn("runs", merged)
+        self.assertEqual(result["assemblers"][0]["id"], "ivanka")
+
     def test_aggregate_catchup_serves_laggard_first(self):
         plan = {"tools": ["minia", "skesa"],
                 "expected_counts": {"physical": 2, "synthetic": 2}}

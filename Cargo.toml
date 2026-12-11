@@ -16,7 +16,9 @@ umi-multimolecule-strand-experiment = ["umi-molecule-experiment"]
 # Cap-sensitivity variants of the strand experiment. They are mutually
 # exclusive sweep settings; the primary predeclared value is the default 64
 # when none is enabled. Each enables the experiment it varies.
+umi-copy-cap-16 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-32 = ["umi-multimolecule-strand-experiment"]
+umi-copy-cap-96 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-128 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-256 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-512 = ["umi-multimolecule-strand-experiment"]

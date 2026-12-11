@@ -6,8 +6,12 @@ use super::HashMap;
 /// this is amplification-dominated, while a molecule seen once or a few times
 /// is not. The primary value is 64; the `umi-copy-cap-*` features are the
 /// mutually exclusive predeclared sensitivity sweep around it.
-pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-32") {
+pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
+    16
+} else if cfg!(feature = "umi-copy-cap-32") {
     32
+} else if cfg!(feature = "umi-copy-cap-96") {
+    96
 } else if cfg!(feature = "umi-copy-cap-128") {
     128
 } else if cfg!(feature = "umi-copy-cap-256") {

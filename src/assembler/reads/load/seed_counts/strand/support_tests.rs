@@ -35,7 +35,9 @@ fn amplification_dominated_placement_cannot_vouch() {
 fn primary_cap_is_64_without_a_sweep_feature() {
     use super::support::COPY_CAP;
     #[cfg(not(any(
+        feature = "umi-copy-cap-16",
         feature = "umi-copy-cap-32",
+        feature = "umi-copy-cap-96",
         feature = "umi-copy-cap-128",
         feature = "umi-copy-cap-256",
         feature = "umi-copy-cap-512",

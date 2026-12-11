@@ -11,6 +11,28 @@ fn one_copy_past_the_cap_cannot_vouch() {
     assert!(!admissible(&mut placements));
 }
 
+#[cfg(feature = "umi-copy-cap-16")]
+#[test]
+fn cap_16_sweep_admits_16_copies_and_rejects_17() {
+    let mut placements = copies(3, 10, 16);
+    placements.push((4, 11));
+    assert!(admissible(&mut placements));
+    let mut over = copies(3, 10, 17);
+    over.push((4, 11));
+    assert!(!admissible(&mut over));
+}
+
+#[cfg(feature = "umi-copy-cap-96")]
+#[test]
+fn cap_96_sweep_admits_96_copies_and_rejects_97() {
+    let mut placements = copies(3, 10, 96);
+    placements.push((4, 11));
+    assert!(admissible(&mut placements));
+    let mut over = copies(3, 10, 97);
+    over.push((4, 11));
+    assert!(!admissible(&mut over));
+}
+
 #[cfg(feature = "umi-copy-cap-128")]
 #[test]
 fn cap_128_sweep_admits_100_copies() {

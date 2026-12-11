@@ -10,6 +10,7 @@ import math
 import re
 
 from . import run_storage
+from .public_vocabulary import SECRET as SECRET, contains_private_identifier
 from .adapter_branch_refs import adapter_provenance
 from . import px_timing_semantics as timing
 from .public_psi import public_matrix
@@ -23,9 +24,7 @@ HISTORY_SCHEMA = "ivanka.assembler-bench.execution-history.v1"
 ALIAS = re.compile(r"^[SHR][0-9]{3}$")
 RUN_ID = re.compile(r"^[a-zA-Z0-9_-]+$")
 SHA64 = re.compile(r"^[0-9a-f]{64}$")
-SECRET = re.compile(r"/workspace/|/home/|_R[12]_[0-9]{3}|"
-                    r"\.fastq(?:\.gz)?|private[-_]sample|patient[-_](?:id|name)",
-                    re.IGNORECASE)
+
 
 
 def check_evidence(evidence):
@@ -308,7 +307,7 @@ def check_history(history, current_ids):
                         or not math.isfinite(seconds)
                         or not 0 < seconds <= 1800):
                     raise ValueError("archived runtime changed")
-    if SECRET.search(json.dumps(history)):
+    if contains_private_identifier(history):
         raise ValueError("private data in archived public results")
     return len(history["runs"])
 
@@ -419,6 +418,6 @@ def _check_report(site, report):
         joined[run["cohort"]] = check_joined_measurements(run, evidence)
         check_matrix(run)
     archived = check_history(history, {run["id"] for run in report["runs"]})
-    if SECRET.search(json.dumps(report)):
+    if contains_private_identifier(report):
         raise ValueError("private sample identifier in public results")
     return len(report["runs"]) + archived

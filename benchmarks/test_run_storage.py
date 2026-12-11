@@ -176,6 +176,49 @@ class RunStorageTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             public_vocabulary.find_object_tokens({"gate": 1, "later": object()})
 
+    def test_private_identifier_scan_matches_whole_report_json(self):
+        import json
+        import random
+        from assembler_bench import public_validation, site_build
+        from assembler_bench.public_vocabulary import contains_private_identifier
+        from unittest.mock import patch
+        strings = ("/workspace/", "/HOME/", "_R1_001", ".FASTQ.GZ",
+                   "private-sample", "patient_name", "PATIENT-ID", "patient",
+                   "_id", "private", "-sample", "/work", "space/", "clean",
+                   "fastq", "patİent-id", "a\\/home/b", "α/private_sample")
+        rng = random.Random(117)
+
+        def tree(depth):
+            if depth and rng.randrange(3):
+                if rng.randrange(2):
+                    return {rng.choice(strings): tree(depth - 1) for _ in range(3)}
+                return [tree(depth - 1) for _ in range(4)]
+            return rng.choice((*strings, None, True, 1, 0.5))
+
+        docs = [tree(6) for _ in range(150)] + [
+            {"runs": [{"samples": [{"name": "patient"}, {"name": "_id"}]}]},
+            {"runs": [{"samples": [{"/workspace/": "clean"}]}]},
+            {"runs": [{"samples": [{"note": "/home/private.fastq"}]}]},
+            {"runs": [{"samples": [{"note": "clean"}]}]},
+            {1: "clean", "2": "clean"},
+        ]
+        for doc in docs:
+            expected = bool(public_validation.SECRET.search(json.dumps(doc)))
+            self.assertEqual(bool(site_build.SECRET.search(json.dumps(doc))), expected)
+            self.assertEqual(contains_private_identifier(doc), expected)
+        report = {"runs": [{"samples": [{"note": "clean"} for _ in range(100)]}]}
+        dumps = json.dumps
+
+        def prohibit_full_report(value, *args, **kw):
+            if value is report:
+                raise AssertionError("full report serialization")
+            return dumps(value, *args, **kw)
+
+        with patch.object(json, "dumps", side_effect=prohibit_full_report):
+            self.assertFalse(contains_private_identifier(report))
+            report["runs"][0]["samples"][-1]["note"] = "patient-id"
+            self.assertTrue(contains_private_identifier(report))
+
     def test_public_vocabulary_reads_compressed_text(self):
         from unittest.mock import patch
         with patch.object(public_vocabulary, "find_tokens", return_value=["marker"]) as scan:

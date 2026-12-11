@@ -1,11 +1,11 @@
 """Fail-closed, privacy-checked, static GitHub Pages publisher for /bench/."""
 import argparse
-import json
 import re
 import shutil
 from pathlib import Path
 
 from . import run_storage
+from .public_vocabulary import SECRET as SECRET, contains_private_identifier
 from .container_image_identity import validate as check_container_image_ids
 from .public_fork_provenance import check as check_fork_provenance
 from .public_validation import check_public_site
@@ -18,9 +18,7 @@ ALIAS = re.compile(r"^R[0-9]{3}$")
 HXB2_ALIAS = re.compile(r"^H[0-9]{3}$")
 HXB2_COHORT_SHA = "964fff8226beef4787226a5542dc2667fff0102bea0b4f4694686b11af1f7f5a"
 RUN = re.compile(r"^[a-zA-Z0-9_-]+$")
-SECRET = re.compile(r"/workspace/|/home/|_R[12]_[0-9]{3}|"
-                    r"\.fastq(?:\.gz)?|private[-_]sample|patient[-_](?:id|name)",
-                    re.IGNORECASE)
+
 
 
 def validate_frontend(site=SITE):
@@ -201,7 +199,7 @@ def _check_site_report(source, report):
             raise ValueError("invalid public run identifier")
         check_fork_provenance(source, run)
     check_mapping_snapshot(source, report)
-    if SECRET.search(json.dumps(report)):
+    if contains_private_identifier(report):
         raise ValueError("private sample path or identifier in public report")
 
 

@@ -526,9 +526,19 @@ def registry_candidates(version, registry, wanted):
 
 
 def discover_pending(version, registry, bundle, snapshot, out, *,
-                     aligner_sha, aligner_version, likelihood_only=False):
+                     aligner_sha, aligner_version, likelihood_only=False, aliases=None):
     """Find replayable sources for missing diagnostics without rerunning assemblies."""
     wanted = missing_reports(version, bundle, snapshot, likelihood_only=likelihood_only)
+    scope = {}
+    if aliases is not None:
+        known = {row["canonical_alias"] for row in version["cases"]
+                 if not row.get("input_variant")}
+        requested = set(aliases)
+        require(bool(requested) and len(requested) == len(aliases) and requested <= known,
+                "invalid diagnostic alias selection")
+        scope = {"requested_aliases": sorted(requested),
+                 "not_pending": sorted(requested - wanted.keys())}
+        wanted = {alias: digest for alias, digest in wanted.items() if alias in requested}
     candidates, errors = registry_candidates(version, registry, wanted)
     selected, unavailable, existing = [], {}, []
     mode = "likelihood" if likelihood_only else "fast"
@@ -560,7 +570,7 @@ def discover_pending(version, registry, bundle, snapshot, out, *,
                 {"error": "no matching ordinary registered source"}]
     return selected, {"mode": mode, "selected": [alias for alias, _ in selected],
                       "existing_reports": existing, "unavailable": unavailable,
-                      "registry_errors": errors}
+                      "registry_errors": errors, **scope}
 
 
 def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
@@ -599,6 +609,7 @@ def parse_args(argv=None):
     source.add_argument("--batch", type=Path, nargs="+")
     source.add_argument("--registry", type=Path, help="discover missing signed ordinary arms")
     p.add_argument("--existing-root", type=Path, help="current adopted bundle for discovery")
+    p.add_argument("--aliases", nargs="+", help="scope registry discovery to signed case aliases")
     source.add_argument("--retain-report", type=Path, nargs="+",
                         help="copy existing verified reports with compact replay inputs")
     p.add_argument("--aligner", type=Path)
@@ -607,6 +618,8 @@ def parse_args(argv=None):
     p.add_argument("--aligner-version")
     p.add_argument("--likelihood-only", action="store_true")
     a = p.parse_args(argv)
+    if a.aliases is not None and a.registry is None:
+        p.error("--aliases requires registry discovery")
     if (a.registry is None) != (a.existing_root is None):
         p.error("registry discovery requires --registry and --existing-root together")
     if a.retain_report and a.likelihood_only:
@@ -639,7 +652,7 @@ def main():
         selected, discovery = discover_pending(
             version, a.registry, bundle, a.snapshot, a.out,
             aligner_sha=a.aligner_sha, aligner_version=a.aligner_version,
-            likelihood_only=a.likelihood_only)
+            likelihood_only=a.likelihood_only, aliases=a.aliases)
         print("REGISTRY_DISCOVERY", json.dumps(discovery, sort_keys=True), flush=True)
     else:
         selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)

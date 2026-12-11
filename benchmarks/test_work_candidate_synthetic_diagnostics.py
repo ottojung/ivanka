@@ -444,6 +444,35 @@ class CandidateDiagnostics(unittest.TestCase):
                     c.discover_pending(version, registry, bundle, snapshot, out,
                                        aligner_sha="f"*64, aligner_version="test")
 
+    def test_scoped_discovery_selects_only_requested_pending_aliases(self):
+        version = {"identity":"a"*64, "source_commit":"b"*40, "cases":[
+            {"canonical_alias":name, "outcome":"success", "evidence_sha256":str(i)*64}
+            for i,name in enumerate(("R001","R002","H001","H002"),1)]}
+        snapshot = "c"*40
+        bundle = {"schema":c.BUNDLE_SCHEMA, "snapshot":snapshot, "source":"b"*40,
+                  "identity":"a"*64, "records":[
+                      {"kind":"metric","tool":"ivanka","sample":"R002","metric":m}
+                      for m in c.FAST_METRICS]}
+        with TemporaryDirectory() as temp:
+            batch = Path(temp)/"batch"
+            kw = dict(aligner_sha="d"*64, aligner_version="test")
+            with (patch.object(c,"registry_candidates", return_value=({"R001":{batch}},[])) as find,
+                  patch.object(c,"bind", return_value=(
+                    {"sample":"R001","evidence_sha256":"1"*64},(),b"",{})) as bind):
+                selected, report = c.discover_pending(version, Path(temp), bundle,
+                    snapshot, Path(temp)/"out", aliases=["R001","R002"], **kw)
+                self.assertEqual(selected,[("R001",batch)])
+                self.assertEqual(report["requested_aliases"],["R001","R002"])
+                self.assertEqual(report["not_pending"],["R002"])
+                self.assertEqual(report["unavailable"],{})
+                self.assertEqual(find.call_args.args[2],{"R001":"1"*64})
+                bind.assert_called_once_with(batch,version)
+                for aliases in (["R001","R001"], ["H999"], ["r001"]):
+                    with self.assertRaisesRegex(ValueError,"invalid diagnostic alias selection"):
+                        c.discover_pending(version, Path(temp), bundle, snapshot,
+                            Path(temp)/"out", aliases=aliases, **kw)
+                find.assert_called_once()
+
     def test_registry_discovery_reuses_archived_manifest_without_writing(self):
         with TemporaryDirectory() as temp, \
              patch.object(c.vp, "canonical", return_value={"case-1": ("H001",)}):
@@ -520,6 +549,11 @@ class CandidateDiagnostics(unittest.TestCase):
         discovered = c.parse_args(registry + ["--existing-root", "/evidence"])
         self.assertEqual(discovered.registry, Path("/registry"))
         self.assertEqual(discovered.existing_root, Path("/evidence"))
+        scoped = c.parse_args(registry + ["--existing-root", "/evidence",
+                                         "--aliases", "R001", "R002"])
+        self.assertEqual(scoped.aliases, ["R001", "R002"])
+        with self.assertRaises(SystemExit):
+            c.parse_args(args + ["--likelihood-only", "--aliases", "R001"])
         with self.assertRaises(SystemExit):
             c.parse_args(args + ["--existing-root", "/evidence", "--likelihood-only"])
 

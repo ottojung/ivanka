@@ -475,6 +475,11 @@ PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_synthetic_diagnostic
   --scratch /path/to/owned/scratch --out /path/to/new/reports
 ```
 
+Use `--aliases R037 R038` to restrict discovery to assigned ordinary aliases
+in the signed version. Duplicate or unknown aliases are refused. The discovery
+report lists the requested scope and any requested aliases not pending in
+that mode (already measured or lacking a successful signed arm). This is
+only a work-selection filter, not a new evidence or qualification rule.
 Use `--likelihood-only` and a separate output directory for likelihood
 reports. Discovery only selects successful original cases missing a
 metric of the requested mode from the matching bundle. It locates

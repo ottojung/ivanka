@@ -51,6 +51,16 @@ DISPOSABLE_SUFFIXES = frozenset({".fastq", ".fq", ".sam", ".bam", ".bai",
 COMPRESSED_SUFFIXES = {".zst", ".gz", ".bz2", ".xz"}
 CONTENT_HASHER = None  # optional callable(path) -> sha256 of logical content
 RECEIPT_SCHEMA = "ivanka.retention.terminal.v1"
+# The canonical seal is immutable. A later attempt in the same arm directory
+# is bound by an exact attempt-qualified sibling instead of overwriting it.
+ATTEMPT_SEAL = re.compile(r"terminal_evidence\.attempt-([0-9]{3})\.json\Z")
+
+
+def attempt_seal_name(attempt):
+    """Exact sibling name for one bounded PX attempt seal."""
+    if type(attempt) is not int or not 1 <= attempt <= 999:
+        raise ValueError("attempt number is out of range")
+    return f"terminal_evidence.attempt-{attempt:03d}.json"
 
 
 class RetentionGateError(RuntimeError):
@@ -480,7 +490,12 @@ def seal_terminal_evidence(arm, evidence, source_hashes,
     return target, sidecar
 
 
-def _load_sealed_evidence(evidence_path, source_hashes):
+def sealed_document(evidence_path):
+    """Read one sealed receipt after verifying its sidecar and basic shape.
+
+    Source-hash matching is deliberately separate: seal *selection* must be
+    able to inspect an existing seal without treating it as current evidence.
+    """
     path = Path(evidence_path)
     sidecar = Path(str(path) + ".sha256")
     if not path.is_file() or not sidecar.is_file() or path.is_symlink() or sidecar.is_symlink():
@@ -499,6 +514,12 @@ def _load_sealed_evidence(evidence_path, source_hashes):
             or not any(re.fullmatch(r"[0-9a-f]{64}", value)
                        for value in sealed_hashes.values())):
         raise RetentionGateError("terminal evidence has no valid source hashes")
+    return evidence
+
+
+def _load_sealed_evidence(evidence_path, source_hashes):
+    evidence = sealed_document(evidence_path)
+    sealed_hashes = evidence.get("source_hashes")
     if source_hashes is None or sealed_hashes != dict(source_hashes):
         raise RetentionGateError("source hashes differ from the sealed receipt")
     return evidence

@@ -414,6 +414,29 @@ def version_collection_observation(path, now):
             **{key: doc[key] for key in fields}}
 
 
+def carried_section(previous, name):
+    """Last validated section across a transient collection error.
+
+    A torn read must not erase the stall clock: carrying the prior section
+    (marked unavailable, never presented as current) keeps its age and
+    progress-gap history reconstructible when collection succeeds again.
+    A section without a usable integer clock carries nothing.
+    """
+    section = prior_section(previous, name)
+    if type(section.get("last_change_epoch")) is not int:
+        return None
+    carried = deepcopy(section)
+    gaps = carried.get("progress_gaps")
+    if isinstance(gaps, list):
+        # A gap row without an integer duration would break the next
+        # successful cycle's last_gap_seconds derivation; drop it here.
+        carried["progress_gaps"] = [row for row in gaps
+                                    if isinstance(row, dict)
+                                    and type(row.get("seconds")) is int]
+    carried["unavailable"] = True
+    return carried
+
+
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
             storage_path=None, storage_probe=None, version_collection_path=None,
@@ -441,6 +464,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         }
     except (OSError, ValueError, KeyError) as exc:
         errors.append(f"receipt_index: {type(exc).__name__}")
+        carried = carried_section(previous, "px")
+        if carried is not None:
+            observations["px"] = carried
     try:
         current = publication_observation(tail(publisher))
         prior = prior_section(previous, "publication")
@@ -493,6 +519,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         observations["publication"] = current
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"publisher_log: {type(exc).__name__}")
+        carried = carried_section(previous, "publication")
+        if carried is not None:
+            observations["publication"] = carried
     try:
         report = latest(tail(worker), "READ_METRICS_QUEUE_PROGRESS ")
         if report is None:
@@ -519,6 +548,9 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         }
     except (OSError, ValueError, TypeError) as exc:
         errors.append(f"worker_log: {type(exc).__name__}")
+        carried = carried_section(previous, "metrics")
+        if carried is not None:
+            observations["metrics"] = carried
     warnings = []
     for kind, limit in (("px", PX_STALE), ("publication", PUBLICATION_STALE),
                         ("metrics", METRICS_STALE)):
@@ -527,14 +559,15 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             continue
         age = max(0, now - observation["last_change_epoch"])
         observation["unchanged_seconds"] = age
-        if kind == "metrics" and observation["pending_compute"] == 0:
+        if kind == "metrics" and observation.get("pending_compute") == 0:
             continue
         if age >= limit:
             warnings.append(kind + "_no_observed_progress")
     publication = observations.get("publication", {})
     metrics = observations.get("metrics", {})
     if "metric_coverage_last_change_epoch" in publication:
-        age = max(0, now - publication["metric_coverage_last_change_epoch"])
+        age = max(0, now - prior_epoch(publication, now,
+                                       "metric_coverage_last_change_epoch"))
         publication["metric_coverage_unchanged_seconds"] = age
         if publication.get("metric_coverage_unavailable"):
             warnings.append("metric_coverage_unavailable")
@@ -544,7 +577,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         warnings.append("likelihood_coverage_invalid")
     if publication.get("likelihood_coverage_unavailable"):
         warnings.append("likelihood_coverage_unavailable")
-    for family, state in publication.get("likelihood_progress", {}).items():
+    for family, state in prior_mapping(publication.get("likelihood_progress")).items():
         if not isinstance(state, dict):
             continue
         age = max(0, now - prior_epoch(state, now))
@@ -558,7 +591,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         warnings.append("support_coverage_invalid")
     if publication.get("support_coverage_unavailable"):
         warnings.append("support_coverage_unavailable")
-    for family, state in publication.get("support_progress", {}).items():
+    for family, state in prior_mapping(publication.get("support_progress")).items():
         if not isinstance(state, dict):
             continue
         age = max(0, now - prior_epoch(state, now))

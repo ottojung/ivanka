@@ -8,7 +8,7 @@ is no baseline/additional class. Only null placeholders and receipt-bound
 measurements are added, and PX scores are joined to canonical cases only when
 the case hashes and score units are independently validated.
 """
-import copy
+from functools import lru_cache
 import json
 import re
 
@@ -53,13 +53,24 @@ PHYSICAL_SCORE = "micall_final_max_reference_panel_v1"
 SYNTHETIC_SCORE = "micall_final_max_abundant_truths_balanced_v2"
 
 
+@lru_cache(maxsize=4096)
+def _short_has_tokens(text):
+    return bool(find_tokens(text))
+
+
+def _has_tokens(text):
+    # Report keys and short labels recur across thousands of case rows.
+    # Avoid retaining large unique payload strings in the cache.
+    return _short_has_tokens(text) if len(text) <= 256 else bool(find_tokens(text))
+
+
 def scrub(value):
-    """Recursively remove acceptance metadata while preserving evidence."""
+    """Build an independent JSON tree without external acceptance metadata."""
     if isinstance(value, dict):
         result = {}
         for key, item in value.items():
             name = str(key)
-            if name.lower() in DROP_KEYS or find_tokens(name):
+            if name.lower() in DROP_KEYS or _has_tokens(name):
                 continue
             if name.lower() in ("method", "mode", "kind") and item == "reference-based":
                 continue
@@ -76,8 +87,7 @@ def scrub(value):
             return "MiCall remap"
         if value == "Not applicable to reference-based remap":
             return "not applicable"
-        tokens = find_tokens(value)
-        if not tokens:
+        if not _has_tokens(value):
             return value
         if value in REPLACE:
             return REPLACE[value]
@@ -379,7 +389,7 @@ def merge_evidence(report, evidence):
     """Return a neutral report with cohort-owned rosters and validated joins."""
     if evidence.get("schema") != EVIDENCE_SCHEMA:
         raise ValueError("unsupported assembler evidence schema")
-    result = scrub(copy.deepcopy(report))
+    result = scrub(report)
     assemblers = scrub(evidence.get("assemblers", []))
     by_id = {item["id"]: item for item in assemblers}
     if len(by_id) != len(assemblers) or not assemblers:
@@ -501,7 +511,7 @@ def merge_evidence(report, evidence):
 
 def sanitize_report(report):
     """Scrub a runs.json-style document without changing measurements."""
-    result = scrub(copy.deepcopy(report))
+    result = scrub(report)
     assert_clean_object(result)
     return result
 

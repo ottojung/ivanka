@@ -8,6 +8,7 @@ The scanner intentionally matches word-bounded "gate" so the legitimate word
 "aggregate" (used in mapping-diagnostic labels) is not a false positive.
 """
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -55,6 +56,46 @@ def find_tokens(text):
               if len(text) > SCAN_CHUNK and text.isascii() else TOKENS)
     return [token.pattern for token in tokens if token.search(text)]
 
+
+
+def _json_fragments(value, depth):
+    # Keep C-accelerated JSON encoding, but avoid encoding an entire report
+    # at once. The split depth covers run/sample lists and their rows.
+    if depth and isinstance(value, dict):
+        # Sorting also preserves json.dumps(sort_keys=True)'s rejection of
+        # incomparable keys; encoding these keys preserves JSON escaping.
+        yield json.dumps(dict.fromkeys(sorted(value)), sort_keys=True)
+        for item in value.values():
+            yield from _json_fragments(item, depth - 1)
+    elif depth and isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _json_fragments(item, depth - 1)
+    else:
+        yield json.dumps(value, sort_keys=True)
+
+
+def find_object_tokens(value):
+    """Scan the same JSON vocabulary without a whole-report serialization.
+
+    Tokens cannot span JSON structural punctuation: each string is quoted,
+    and none of the expressions crosses a quote, colon, comma or bracket.
+    Keep the exact default JSON escaping and scan comma-separated fragments
+    in batches. Only one fragment plus one bounded batch is needed at once.
+    A large individual subtree can still exceed the batch target.
+    """
+    found = set()
+    parts = []
+    size = 0
+    for fragment in _json_fragments(value, 4):
+        if parts and size + len(fragment) + 1 > 4 * SCAN_CHUNK:
+            found.update(find_tokens(",".join(parts)))
+            parts.clear()
+            size = 0
+        parts.append(fragment)
+        size += len(fragment) + 1
+    if parts:
+        found.update(find_tokens(",".join(parts)))
+    return [token.pattern for token in TOKENS if token.pattern in found]
 
 def scan_tree(site=SITE, *, include_browser=True):
     """Return {relative_path: [token, ...]} for every non-clean public file.

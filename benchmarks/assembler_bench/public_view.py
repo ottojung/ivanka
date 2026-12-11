@@ -9,7 +9,6 @@ measurements are added, and PX scores are joined to canonical cases only when
 the case hashes and score units are independently validated.
 """
 from functools import lru_cache
-import json
 import re
 
 from .current_inputs import PANEL, PHYSICAL_MANIFEST
@@ -17,7 +16,7 @@ from .current_validation_v2 import V6_COHORT_SHA
 from .public_psi import public_matrix
 from . import px_cohort_scheduler as sched
 from . import px_timing_semantics as timing
-from .public_vocabulary import find_tokens
+from .public_vocabulary import find_object_tokens, find_tokens
 from .px_ram_semantics import (COMPARABLE_KEY, LAUNCHER_DIAGNOSTIC, METHOD_KEY,
                                RAW_BYTES_KEY, SCOPE_KEY, UNAVAILABLE_KEY,
                                VERSION_KEY)
@@ -97,7 +96,7 @@ def scrub(value):
 
 def assert_clean_object(obj):
     """Fail if any serialized field of a public document is not neutral."""
-    tokens = find_tokens(json.dumps(obj, sort_keys=True))
+    tokens = find_object_tokens(obj)
     if tokens:
         raise ValueError("external acceptance token in public document: " +
                          ",".join(tokens))

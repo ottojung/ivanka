@@ -1,4 +1,6 @@
 use super::{HashMap, K};
+#[cfg(feature = "umi-seed-experiment")]
+pub(super) mod molcount;
 mod sketch;
 mod solid;
 use sketch::Sketch;

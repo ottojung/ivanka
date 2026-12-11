@@ -11,6 +11,7 @@ pub(super) fn parse_pairs(
     let mut r2 = FastqSeqReader::new(read_open(fq2)?);
     let mut seqs = Vec::new();
     let mut pairs = 0usize;
+    let (mut umis, mut umi_valid) = (Vec::new(), true);
     loop {
         if max_pairs.is_some_and(|m| pairs >= m) {
             break;
@@ -32,6 +33,7 @@ pub(super) fn parse_pairs(
                 "FASTQ read-pair IDs or mate designators disagree",
             ));
         }
+        super::umi::note(&mut umis, &mut umi_valid, &r1.header, &r2.header);
         for read in [a, b] {
             super::validate::indexed_length(&read)?;
             let reverse = rc(&read);
@@ -43,5 +45,5 @@ pub(super) fn parse_pairs(
             eprintln!("loaded {} read pairs", pairs);
         }
     }
-    Ok((seqs, pairs))
+    Ok((seqs, pairs, super::umi::finish(umis, umi_valid)))
 }

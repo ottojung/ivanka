@@ -283,9 +283,14 @@ lengths, `None` for the assembly and junction fractions (empty denominators)
 and `0.0` for read-word coverage when reliable words exist, preserving
 missing-vs-zero. Retained version 2 evidence has no junction value and maps
 that key to `None`, never zero. Units are nt (higher) for the two lengths
-and fraction (higher) for the three coverage values. The junction counts stay
-in the report and signed proof payload, like the existing fraction
-denominators; the separate break-count extension is unchanged.
+and fraction (higher) for the three coverage values. The junction counts
+also ride the separate break-count diagnostic surface
+(`observed_junctions`/`supported_junctions` as informational integer
+counts on `support_count_snapshot_values` and its native counterpart);
+present v3 evidence keeps its measured integers there (a measured zero
+supported count when a junction is observed and none is supported), while
+an absent artifact, an unavailable stage, or retained version 2 evidence
+maps them to `None`, never zero.
 `describe_v2_continuity_policy` records the schema, policy, production
 configuration, missingness and the read-only phasing limitation. This is a
 diagnostic extension, not a gate or composite, and `proof_snapshot_values`

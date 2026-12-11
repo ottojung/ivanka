@@ -312,5 +312,152 @@ class NativeSupportCountTests(unittest.TestCase):
                 rec, include_v2=True, reference_pairs=True)
 
 
+    def test_junction_counts_are_published_for_final_and_native(self):
+        # The v3 junction fraction's numerator and denominator are already
+        # computed and proof-bound; the support-count surface publishes them
+        # as informational integer counts alongside the other break counts.
+        rec = self.record([self.genome])
+        cont = rec["v2_continuity"]
+        counts = stage.support_count_snapshot_values(
+            {"covered": rec, "uncovered": rec}, include_v2_continuity=True)
+        for prefix in ("covered", "uncovered"):
+            self.assertEqual(counts[f"{prefix}_observed_junctions"],
+                             cont["counts"]["observed_junctions"])
+            self.assertEqual(counts[f"{prefix}_supported_junctions"],
+                             cont["counts"]["supported_junctions"])
+        self.assertGreater(counts["covered_observed_junctions"], 0)
+        self.assertEqual(counts["covered_supported_junctions"],
+                         counts["covered_observed_junctions"])
+        # The published counts are exactly the junction fraction's terms.
+        self.assertAlmostEqual(
+            cont["values"]["junction_supported_fraction"],
+            counts["covered_supported_junctions"]
+            / counts["covered_observed_junctions"])
+        native_counts = stage.native_support_count_values(
+            rec, include_v2_continuity=True)
+        self.assertEqual(native_counts["native_observed_junctions"],
+                         counts["covered_observed_junctions"])
+        self.assertEqual(native_counts["native_supported_junctions"],
+                         counts["covered_supported_junctions"])
+
+    def test_junction_counts_false_join_is_measured_zero_not_missing(self):
+        # One observed junction with no reliable link: supported is a
+        # measured zero, distinct from a missing (None) count.
+        from dataclasses import replace
+        cfg = replace(self.cfg, k=3, min_pairs=3, insert_min=16, insert_max=16)
+        def molecule(seq, quality="I"):
+            return ((seq, quality * len(seq)), (rc(seq), quality * len(seq)))
+        def molecules(seq, count):
+            return [molecule(seq, q) for q in ("I", "J", "K", "L", "M")[:count]]
+        reads = molecules("AACG", 3) + molecules("TACC", 3)
+        contigs = ["AACC"]
+        rec = {
+            "status": "measured",
+            "report": evaluate(contigs, reads, cfg),
+            "v2": kmer.evaluate(contigs, reads, cfg),
+            "v2_continuity": continuity.evaluate(contigs, reads, cfg),
+            "v2_paired_consistency": paired.evaluate(contigs, reads, cfg),
+        }
+        counts = stage.support_count_snapshot_values(
+            {"covered": rec, "uncovered": rec}, include_v2_continuity=True)
+        self.assertEqual(counts["covered_observed_junctions"], 1)
+        self.assertEqual(counts["covered_supported_junctions"], 0)
+        native_counts = stage.native_support_count_values(
+            rec, include_v2_continuity=True)
+        self.assertEqual(native_counts["native_observed_junctions"], 1)
+        self.assertEqual(native_counts["native_supported_junctions"], 0)
+
+    def test_junction_counts_retained_v2_absent_and_no_reads(self):
+        # Retained v2 continuity evidence predates the junction counts and
+        # maps them to None (missing), never zero; an unavailable stage is
+        # likewise None; a present no-read report keeps measured zero counts.
+        from copy import deepcopy
+        rec = self.record([self.genome])
+        retained = deepcopy(rec["v2_continuity"])
+        for key in ("observed_junctions", "supported_junctions"):
+            del retained["counts"][key]
+        del retained["values"]["junction_supported_fraction"]
+        retained["schema"] = continuity.V2_SCHEMA
+        retained["policy"] = continuity.V2_POLICY
+        continuity.validate(retained)
+        rec_v2 = dict(rec)
+        rec_v2["v2_continuity"] = retained
+        counts = stage.support_count_snapshot_values(
+            {"covered": rec_v2, "uncovered": rec_v2},
+            include_v2_continuity=True)
+        self.assertIsNone(counts["covered_observed_junctions"])
+        self.assertIsNone(counts["covered_supported_junctions"])
+        self.assertIsInstance(counts["covered_unsupported_joins"], int)
+        absent = {"status": "unavailable", "report": None,
+                  "v2": None, "v2_continuity": None,
+                  "v2_paired_consistency": None}
+        c_absent = stage.support_count_snapshot_values(
+            {"covered": absent, "uncovered": absent},
+            include_v2_continuity=True)
+        self.assertIsNone(c_absent["covered_observed_junctions"])
+        self.assertIsNone(c_absent["covered_supported_junctions"])
+        no_reads = continuity.evaluate([self.genome], [], self.cfg)
+        continuity.validate(no_reads)
+        rec_none = {
+            "status": "measured",
+            "report": evaluate([self.genome], [], self.cfg),
+            "v2": kmer.evaluate([self.genome], [], self.cfg),
+            "v2_continuity": no_reads,
+            "v2_paired_consistency": paired.evaluate(
+                [self.genome], [], self.cfg),
+        }
+        c_none = stage.support_count_snapshot_values(
+            {"covered": rec_none, "uncovered": rec_none},
+            include_v2_continuity=True)
+        self.assertEqual(c_none["covered_observed_junctions"], 0)
+        self.assertEqual(c_none["covered_supported_junctions"], 0)
+
+    def test_junction_counts_fail_closed_on_tampered_reports(self):
+        from copy import deepcopy
+        rec = self.record([self.genome])
+        tampered = deepcopy(rec["v2_continuity"])
+        tampered["counts"]["supported_junctions"] = (
+            tampered["counts"]["observed_junctions"] + 1)
+        rec_bad = dict(rec)
+        rec_bad["v2_continuity"] = tampered
+        with self.assertRaises(ValueError):
+            stage.support_count_snapshot_values(
+                {"covered": rec_bad, "uncovered": rec_bad},
+                include_v2_continuity=True)
+        stripped = deepcopy(rec["v2_continuity"])
+        for key in ("observed_junctions", "supported_junctions"):
+            del stripped["counts"][key]
+        rec_stripped = dict(rec)
+        rec_stripped["v2_continuity"] = stripped
+        with self.assertRaises(ValueError):
+            stage.support_count_snapshot_values(
+                {"covered": rec_stripped, "uncovered": rec_stripped},
+                include_v2_continuity=True)
+
+    def test_junction_count_catalogue_policy_and_website_agreement(self):
+        counts_policy = stage.describe_support_count_policy()
+        for key in ("observed_junctions", "supported_junctions"):
+            self.assertEqual(counts_policy["counts"][key]["unit"], "count")
+            self.assertEqual(counts_policy["counts"][key]["direction"],
+                             "informational")
+        from benchmarks.assembler_bench import public_metrics
+        signed = set(public_metrics.CATALOG)
+        catalog = counts_catalog.catalog()
+        self.assertIn("covered_observed_junctions", catalog)
+        self.assertIn("covered_supported_junctions", catalog)
+        self.assertIn("uncovered_observed_junctions", catalog)
+        self.assertIn("uncovered_supported_junctions", catalog)
+        self.assertNotIn("covered_observed_junctions", signed)
+        self.assertNotIn("covered_supported_junctions", signed)
+        from pathlib import Path
+        site_text = (Path(__file__).resolve().parents[1] / "site" / "bench"
+                     / "metric_descriptions.js").read_text()
+        for key in ("covered_observed_junctions", "uncovered_observed_junctions",
+                    "covered_supported_junctions",
+                    "uncovered_supported_junctions",
+                    "native_observed_junctions", "native_supported_junctions"):
+            self.assertIn(key, site_text)
+
+
 if __name__ == "__main__":
     unittest.main()

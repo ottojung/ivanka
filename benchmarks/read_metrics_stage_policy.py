@@ -2106,6 +2106,8 @@ CONTINUITY_BREAK_COUNT_KEYS = (
     "variant_segments",
     "credited_segments",
     "distinct_segments",
+    "observed_junctions",
+    "supported_junctions",
 )
 
 PAIRED_REASON_COUNT_KEYS = (
@@ -2369,7 +2371,10 @@ def describe_support_count_policy():
 
     Documents the additive integer counts already computed by the v2
     evaluators: continuity unsupported joins, repeat breaks and variant /
-    credited / distinct segment totals; paired-read reason classes and the
+    credited / distinct segment totals, plus the v3 junction counts (the
+    observed and read-link-supported junction totals behind
+    ``junction_supported_fraction``; retained v2 reports map them to
+    unavailable, never zero); paired-read reason classes and the
     distinct-molecule denominator; k-mer absent / low-depth / reliable
     strata plus ambiguous-window and short-contig visibility counts.
     Every count uses unit count; per-count direction notes whether fewer
@@ -2404,6 +2409,30 @@ def describe_support_count_policy():
                 "unit": "count", "direction": "informational",
                 "denominator": "maximal duplicate-free supported runs before credit",
                 "missing": "unavailable with no sampled pairs or no usable read k-mer",
+            },
+            "observed_junctions": {
+                "unit": "count", "direction": "informational",
+                "denominator": (
+                    "distinct canonical spanning (k+1)-mers between two "
+                    "consecutive reliable assembly k-mers; the denominator "
+                    "of junction_supported_fraction"),
+                "missing": (
+                    "unavailable for an absent artifact, an unavailable "
+                    "stage, or retained v2 continuity evidence without "
+                    "junction counts; zero is a measured count when v3 "
+                    "evidence is present but no such junction is observed"),
+            },
+            "supported_junctions": {
+                "unit": "count", "direction": "informational",
+                "denominator": (
+                    "observed junctions whose spanning (k+1)-mer is itself "
+                    "a reliable read link; the numerator of "
+                    "junction_supported_fraction"),
+                "missing": (
+                    "unavailable for an absent artifact, an unavailable "
+                    "stage, or retained v2 continuity evidence without "
+                    "junction counts; zero is measured when at least one "
+                    "junction is observed and none is supported"),
             },
             "one_mate_pairs": {
                 "unit": "count", "direction": "lower",
@@ -2536,7 +2565,13 @@ def _support_counts_from_continuity(report):
     counts = report["counts"]
     out = {}
     for key in CONTINUITY_BREAK_COUNT_KEYS:
-        value = counts.get(key)
+        # Retained v2 continuity reports predate the junction counts; the
+        # validated report's exact count set makes an absent key missing
+        # (None), never a measured zero, exactly as the k-mer strata do.
+        if key not in counts:
+            out[key] = None
+            continue
+        value = counts[key]
         if type(value) is not int or value < 0:
             raise ValueError("invalid continuity break count for publication")
         out[key] = value

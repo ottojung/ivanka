@@ -28,6 +28,9 @@ ALIAS = re.compile(r"(?:R[0-9]{3}|H[0-9]{3})(?:-[0-9a-f]{16})?\Z")
 DESCRIBE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,119}\Z")
 SCHEMA = "ivanka.assembler-bench.image-version.v1"
 REQUEST = "ivanka.assembler-bench.version-source.v1"
+COLLECTION_STATUS = "ivanka.assembler-bench.version-collection-status.v1"
+# Keep the durable failure view small even when many stale requests persist.
+MAX_COLLECTION_ERRORS = 200
 CALIBRATION = "ivanka.assembler-bench.frozen-calibration-source.v1"
 CORE_CAMPAIGN = "ivanka.assembler-bench.core-campaign-source.v1"
 
@@ -900,6 +903,19 @@ def _merge(before,after,*,validated_before=False):
     return result
 
 
+def _collection_status(registry,outcomes):
+    """Persist the newest cycle so permanent request failures stay visible."""
+    status={"schema":COLLECTION_STATUS,"requests":outcomes["requests"],
+            "verified":outcomes["verified"],"error_total":outcomes["error_total"],
+            "blocked":outcomes["blocked"],"errors":outcomes["errors"]}
+    try:
+        run_storage.atomic_write(registry/"collection-status.json",encode(status))
+    except (OSError,ValueError) as exc:
+        print("VERSION_COLLECTION_STATUS_ERROR",type(exc).__name__,str(exc)[:200],flush=True)
+        return
+    print("VERSION_COLLECTION_STATUS",outcomes["verified"],outcomes["error_total"],flush=True)
+
+
 def _collect(registry, *, request=None):
     registry=Path(registry);ready=registry/"ready";ready.mkdir(exist_ok=True)
     paths=sorted((registry/"requests").glob("*.json"))
@@ -918,8 +934,10 @@ def _collect(registry, *, request=None):
             large=True
         return (age!=-1,large,age,path.name)
     paths.sort(key=order)
+    outcomes={"requests":0,"verified":0,"error_total":0,"blocked":0,"errors":{}}
     for path in paths:
         if request is not None and path.stem!=request:continue
+        outcomes["requests"]+=1
         try:
             req=pinned(path,path.stem)
             require(req["schema"]==REQUEST,"unknown version request")
@@ -934,9 +952,19 @@ def _collect(registry, *, request=None):
             prior=json.loads(target.read_bytes()) if target.exists() else []
             result=merge(prior,values)
             run_storage.atomic_write(target,encode(result))
+            outcomes["verified"]+=1
             print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
         except Exception as exc:
+            published=(ready/path.name).is_file()
+            outcomes["error_total"]+=1
+            outcomes["blocked"]+=not published
+            if len(outcomes["errors"])<MAX_COLLECTION_ERRORS:
+                outcomes["errors"][path.stem]={"type":type(exc).__name__,
+                                               "reason":str(exc)[:500],
+                                               "ready":published}
             print("VERSION_SOURCE_ERROR",path.stem,type(exc).__name__,str(exc)[:500],flush=True)
+    if request is None:
+        _collection_status(registry,outcomes)
 
 
 def collect(registry, *, request=None):

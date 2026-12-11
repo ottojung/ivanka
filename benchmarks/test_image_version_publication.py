@@ -237,3 +237,47 @@ class VersionPublicationTests(unittest.TestCase):
             with patch.object(v,"selected_versions",side_effect=read):
                 v.collect(root)
             self.assertEqual(calls,[1,0])
+
+    def test_collection_status_records_failures_beside_ready_output(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            good=root/"good.json"
+            good.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1","i":0}))
+            good_id=v.register("selected",good,v.digest(good.read_bytes()),registry=root)
+            bad_ids=[]
+            for i in (1,2):
+                bad=root/f"bad{i}.json"
+                bad.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1","i":i}))
+                pin=v.digest(bad.read_bytes())
+                bad_ids.append(v.register("selected",bad,pin,registry=root))
+                bad.unlink()
+                (root/"source-specs"/(pin+".json")).unlink()
+            (root/"ready").mkdir()
+            (root/"ready"/(bad_ids[1]+".json")).write_text("[]")
+            with patch.object(v,"selected_versions",return_value=[]):
+                v.collect(root)
+            self.assertTrue((root/"ready"/(good_id+".json")).is_file())
+            status=json.loads((root/"collection-status.json").read_bytes())
+            self.assertEqual(status["schema"],v.COLLECTION_STATUS)
+            self.assertEqual((status["requests"],status["verified"],status["error_total"],
+                              status["blocked"]),(3,1,2,1))
+            self.assertEqual(status["errors"][bad_ids[0]]["type"],"ValueError")
+            self.assertFalse(status["errors"][bad_ids[0]]["ready"])
+            self.assertTrue(status["errors"][bad_ids[1]]["ready"])
+            self.assertNotIn(good_id,status["errors"])
+
+    def test_collection_status_error_map_is_bounded(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            for i in range(3):
+                p=root/f"spec{i}.json"
+                p.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1","i":i}))
+                pin=v.digest(p.read_bytes())
+                v.register("selected",p,pin,registry=root)
+                p.unlink()
+                (root/"source-specs"/(pin+".json")).unlink()
+            with patch.object(v,"MAX_COLLECTION_ERRORS",2):
+                v.collect(root)
+            status=json.loads((root/"collection-status.json").read_bytes())
+            self.assertEqual((status["error_total"],status["blocked"]),(3,3))
+            self.assertEqual(len(status["errors"]),2)

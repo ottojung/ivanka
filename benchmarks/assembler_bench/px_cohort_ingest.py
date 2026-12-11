@@ -576,14 +576,21 @@ def reconcile_case(cases, case, root, receipt, *, assembler=None):
             continue
         if not _authorized_supersession(root, receipt, existing, case):
             from . import px_failed_accounting as failed
+            from . import px_failed_history as history
             from . import px_distinct_pilot_failure as distinct
             if distinct.verify_existing(root, assembler, existing, case, receipt):
                 return False
-            if case.get("outcome") == "failure" and failed.KEY in case:
-                migrated = distinct.preserve(root, assembler, existing, case, receipt)
-                if migrated is not None:
-                    cases[index] = migrated
-                    return True
+            if case.get("outcome") == "failure":
+                if failed.KEY in case:
+                    migrated = distinct.preserve(root, assembler, existing, case, receipt)
+                    if migrated is not None:
+                        cases[index] = migrated
+                        return True
+                updated = history.extend(root, existing, case, receipt)
+                if updated is not None:
+                    changed = updated != existing
+                    cases[index] = updated
+                    return changed
             return failed.extend(existing, case)
         superseding = dict(case)
         superseding["superseded"] = [json.loads(json.dumps(existing))]
@@ -903,6 +910,12 @@ def ingest(report, evidence, root, real_data, registry_path=None,
             # Historical pilot RAM must not be re-attested by a different
             # execution of the same alias. Keep that snapshot verbatim.
             if distinct.is_pilot(case):
+                continue
+            from . import px_failed_history as failed_history
+            # A history-bearing row publishes an earlier attempt at top level.
+            # Re-scoping it with the canonical later receipt would graft one
+            # execution's attestation onto another's raw observation.
+            if failed_history.KEY in case:
                 continue
             normalize_case(case, bound_receipts.get(key))
             timing.normalize_case(case, bound_receipts.get(key))

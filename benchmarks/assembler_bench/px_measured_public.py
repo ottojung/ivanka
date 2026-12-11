@@ -21,6 +21,9 @@ def check_case(old, expected, *, pilot=None, tool=None, pilot_sha=None):
     if distinct.archive_binding(old, {k:v for k,v in expected.items() if k != distinct.KEY},
                                 pilot, pilot_sha, tool):
         return old
+    from . import px_failed_history as failed_history
+    if failed_history.preserves(old, expected):
+        return old
     if old == expected:
         return old
     from .px_failed_accounting import KEY
@@ -56,9 +59,14 @@ def measured_cases(archive, marker, item, report):
         if arm is None:
             raise ValueError("historical snapshot lacks indexed receipt")
         receipt = sched.verify_receipt(archive, arm)
+        from . import px_failed_history as failed_history
+        failed_history.validate(case)
+        # The canonical receipt is the newest attempt; an older published
+        # row stays at top level with the newer attempts kept in history.
+        observed = failed_history.latest(case)
         for key in ("outcome", "image_sha256", "source_commit", "adapter_commit",
                     "input_sha256", "output_sha256", "failure_reason"):
-            if receipt.get(key) != case.get(key):
+            if receipt.get(key) != observed.get(key):
                 raise ValueError("historical snapshot differs from receipt: " + key)
     indexed = {case_key(c): c for c in rows}
     if len(indexed) != len(rows) or len(rows) != len(entries):

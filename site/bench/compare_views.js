@@ -76,18 +76,28 @@ const BenchViews = (() => {
   function failedAttemptNotes(run,snapshot,alias,a,b) {
     const sample=(run.samples||[]).find(s=>s.alias===alias);
     return [a,b].filter(Boolean).map(tool=>{
-      const record=sample?.measurement_evidence?.[tool]?.failed_attempt_kernel;
-      if(!sample?.failures?.includes(tool)||
-         record?.schema!=="ivanka.px.failed-attempt-kernel.v1")return "";
-      const rows=Object.entries(record.values||{}).filter(([k,v])=>
-        k.startsWith("kernel_")&&Number.isFinite(v)).map(([key,v])=>{
-        const info=ranks.definition(key,snapshot?.metric_catalog,run);
-        return info?'<tr><th scope="row">'+safe(info.label)+'</th><td class="number">'+
-          value(v)+' '+safe(info.unit)+'</td></tr>':"";
+      const evidence=sample?.measurement_evidence?.[tool];
+      if(!sample?.failures?.includes(tool))return "";
+      const attempts=[{attempt:evidence?.attempt,
+        record:evidence?.failed_attempt_kernel}];
+      for(const item of Array.isArray(evidence?.failed_attempt_history)
+        ?evidence.failed_attempt_history:[]) {
+        attempts.push({attempt:item?.case?.attempt,
+          record:item?.case?.failed_attempt_kernel});
+      }
+      return attempts.map(({attempt,record})=>{
+        if(record?.schema!=="ivanka.px.failed-attempt-kernel.v1")return "";
+        const rows=Object.entries(record.values||{}).filter(([k,v])=>
+          k.startsWith("kernel_")&&Number.isFinite(v)).map(([key,v])=>{
+          const info=ranks.definition(key,snapshot?.metric_catalog,run);
+          return info?'<tr><th scope="row">'+safe(info.label)+'</th><td class="number">'+
+            value(v)+' '+safe(info.unit)+'</td></tr>':"";
+        }).join("");
+        return rows?'<section class="sample-metric-group"><h3>'+safe(label(run,tool))+
+          ': resources consumed by failed attempt'+(attempt?' '+attempt:'')+
+          '</h3><p class="subtle">These kernel measurements describe incomplete work and are excluded from comparisons and rankings.</p>'+
+          '<table class="sample-metric-table"><tbody>'+rows+'</tbody></table></section>':"";
       }).join("");
-      return rows?'<section class="sample-metric-group"><h3>'+safe(label(run,tool))+
-        ': resources consumed by failed attempt</h3><p class="subtle">These kernel measurements describe incomplete work and are excluded from comparisons and rankings.</p>'+
-        '<table class="sample-metric-table"><tbody>'+rows+'</tbody></table></section>':"";
     }).join("");
   }
   function sampleTable(run,snapshot,alias,a,b) {

@@ -34,6 +34,8 @@ def check_version(version):
         validate(case, version)
         from . import px_distinct_pilot_failure as distinct
         distinct.validate(case, version.get("previous_pilot_sha256"))
+        from . import px_failed_history as failed_history
+        failed_history.validate(case)
         if "failed_attempt_kernel" in case:
             from .px_failed_accounting import validate
             validate(case["failed_attempt_kernel"], case["outcome"])

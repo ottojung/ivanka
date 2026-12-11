@@ -93,6 +93,8 @@ def check_evidence(evidence):
             validate_read_metrics(case, item["id"])
             from . import px_distinct_pilot_failure as distinct
             distinct.validate(case, item.get("pilot", {}).get("pilot_receipt_sha256"))
+            from . import px_failed_history as failed_history
+            failed_history.validate(case)
             if "failed_attempt_kernel" in case:
                 from .px_failed_accounting import validate
                 validate(case["failed_attempt_kernel"], case.get("outcome"))

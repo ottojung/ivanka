@@ -14,16 +14,22 @@ def _archived_failure(root, tool, case, old_image, entries):
     if identifier not in entries or sched.sha256_file(path) != entries[identifier]:
         raise ValueError("historical public case lacks its archived receipt")
     receipt = json.loads(path.read_bytes())
+    from . import px_failed_history as failed_history
+    failed_history.validate(case)
+    # A history-bearing row publishes an earlier attempt at top level, while
+    # the archived canonical receipt is the newest attempt.
+    observed = failed_history.latest(case)
     if (case.get("outcome") != "failure" or case.get("score") is not None
             or case.get("image_sha256") != old_image
             or receipt.get("tool_id") != tool or receipt.get("cohort") != cohort
             or receipt.get("alias") != "PX-" + case["canonical_alias"]
             or receipt.get("image_sha256") != old_image
             or receipt.get("outcome") != "failure" or receipt.get("terminal") is not True
-            or receipt.get("failure_reason") != case.get("failure_reason")
-            or receipt.get("input_sha256") != case.get("input_sha256")
-            or receipt.get("adapter_commit") != case.get("adapter_commit")
-            or receipt.get("source_commit") != case.get("source_commit")):
+            or receipt.get("attempt", 1) != observed.get("attempt", 1)
+            or receipt.get("failure_reason") != observed.get("failure_reason")
+            or receipt.get("input_sha256") != observed.get("input_sha256")
+            or receipt.get("adapter_commit") != observed.get("adapter_commit")
+            or receipt.get("source_commit") != observed.get("source_commit")):
         raise ValueError("historical public case disagrees with archived failure")
 
 

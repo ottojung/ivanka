@@ -21,7 +21,7 @@ from benchmarks.expanded import p1_development_overlay as d  # noqa: E402
 from benchmarks.expanded import p1_development_readback as readback  # noqa: E402
 from benchmarks.expanded import p1_development_retention as retention  # noqa: E402
 from benchmarks.fail_closed_guard import resource_pool  # noqa: E402
-from scripts.core_parallel_campaign import capacity_hint, run_many  # noqa: E402
+from scripts.core_parallel_campaign import capacity_hint, retained_watchdog_refusal, run_many  # noqa: E402
 
 SCHEMA = "ivanka.p1.development-campaign.v1"
 RECEIPT = "ivanka.p1.development-campaign-readback.v1"
@@ -89,7 +89,8 @@ def issue(entry):
 def run_entry(entry, evidence, *, wait_seconds, spawn=subprocess.run,
               admission=wait_ready, grant=issue, verify=readback.verify,
               hybrid_verify=readback.verify_hybrid,
-              retire=retention.retire, drain=lambda:False):
+              retire=retention.retire, drain=lambda:False,
+              watchdog_check=retained_watchdog_refusal):
     plan = entry["plan"]
     case = plan["owner"]
     folder = evidence/case
@@ -100,6 +101,13 @@ def run_entry(entry, evidence, *, wait_seconds, spawn=subprocess.run,
     try:
         if not admission(root, time.monotonic()+wait_seconds, drain=drain):
             return {**result, "status":"controller_unsealed", "reason":"admission_wait_expired_or_drained",
+                    "returncode":2}
+        # Diagnose the existing shared authority before consuming a plan
+        # or issuing a grant. The armed guard still decides admission.
+        reason = watchdog_check(root)
+        if reason is not None:
+            return {**result, "status":"controller_unsealed",
+                    "reason":"watchdog_preflight_refused", "error":reason,
                     "returncode":2}
         slot = grant(entry)
         cmd = [sys.executable, "-m", "benchmarks.expanded.p1_development_overlay",
@@ -162,6 +170,10 @@ def main(argv=None):
               "manifest_sha256":args.manifest_sha256,"armed":args.armed,
               "budget_sha256":budget_sha,"slots":args.slots,
               "plans":[{"owner":p["plan"]["owner"],"plan_sha256":p["sha256"]} for p in plans]}
+    reason = retained_watchdog_refusal(root)
+    if reason is not None:
+        print(json.dumps({**record, "global_preflight_reason":reason},sort_keys=True))
+        return 2
     if not args.armed:
         print(json.dumps(record,sort_keys=True))
         return 0

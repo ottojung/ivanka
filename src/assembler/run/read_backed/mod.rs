@@ -39,6 +39,7 @@ pub(super) fn write(
     ranking::split_fusion(&mut selected, reads);
     output::append(&mut selected, phase_variants, max);
     output::trim_repeat(&mut selected);
+    output::augment(&mut selected, max);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

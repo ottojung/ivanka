@@ -1,4 +1,6 @@
 use super::{circle, island, rc, tiling, Entry, Reads, K};
+mod pair_join;
+pub(super) use pair_join::augment;
 mod phase_variants;
 pub(super) use phase_variants::append;
 mod primary;

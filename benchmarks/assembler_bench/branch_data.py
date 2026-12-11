@@ -3,6 +3,14 @@
 Only this module writes that branch. Source commits and benchmark worktrees
 remain independent. Each update is a signed root commit with a single gzip
 bundle; an exact-ref lease protects competing writers.
+
+Transport staging: the v1 frame stores every asset literally. The v2 frame
+keeps the same logical assets but may store the combined run's sample list as
+references to the physical/synthetic source rows, which remain the sole
+stored copies. A combined row is exactly its source row with the cohort
+prefix (R-/S-) on the alias and the family defaulted to physical. Readers
+expand references back to the canonical bytes and verify the logical digest;
+old readers reject the unknown schema and a newer stage fails closed.
 """
 import argparse
 import gzip
@@ -20,6 +28,9 @@ REF = "refs/heads/benchmark-data"
 REMOTE = "git@github.com:ottojung/ivanka.git"
 FILENAME = "snapshot.gz"
 SCHEMA = "ivanka.assembler-bench.branch-snapshot.v1"
+SCHEMA_V2 = "ivanka.assembler-bench.branch-snapshot.v2"
+TRANSPORT_STAGE = 1
+COMBINED_ENCODING = "combined-samples-reference-v1"
 SIGNER = "08AF2726387BD4A4C87DF1821BEDDF96D7B1BA2B"
 MAX_COMPRESSED = 90 * 1024 * 1024
 MAX_DECODED = 512 * 1024 * 1024
@@ -34,7 +45,114 @@ def digest(payload):
     return hashlib.sha256(payload).hexdigest()
 
 
-def pack(files):
+def canonical(document):
+    """The exact compact encoding of the public run report."""
+    return (json.dumps(document, sort_keys=True, separators=(",", ":"))
+            + "\n").encode()
+
+
+def source_rows(runs, *, fail):
+    """Map prefixed aliases to the one literal physical/synthetic source row."""
+    source = {}
+    for run in runs:
+        if not isinstance(run, dict):
+            raise fail("invalid transported run")
+        cohort = run.get("cohort")
+        if cohort not in ("real", "synthetic"):
+            continue
+        prefix = "R-" if cohort == "real" else "S-"
+        samples = run.get("samples")
+        if not isinstance(samples, list):
+            raise fail("invalid transported source samples")
+        for sample in samples:
+            if not isinstance(sample, dict) or not isinstance(sample.get("alias"), str):
+                raise fail("invalid transported source sample")
+            alias = prefix + sample["alias"]
+            if alias in source:
+                raise fail("duplicate transported source alias")
+            source[alias] = sample
+    return source
+
+
+def expand_runs(document):
+    """Rebuild combined sample rows from their source rows in place."""
+    def fail(message):
+        return ValueError(message)
+
+    if not isinstance(document, dict) or not isinstance(document.get("runs"), list):
+        raise fail("invalid transported runs")
+    runs = document["runs"]
+    source = source_rows(runs, fail=fail)
+    for run in runs:
+        if not isinstance(run, dict) or run.get("cohort") != "combined":
+            continue
+        samples = run.get("samples")
+        if not isinstance(samples, list):
+            raise fail("invalid transported combined samples")
+        expanded = []
+        for item in samples:
+            if isinstance(item, str):
+                origin = source.get(item)
+                if origin is None:
+                    raise fail("unknown combined sample reference")
+                expanded.append({**origin, "alias": item,
+                                 "family": origin.get("family", "physical")})
+            elif isinstance(item, dict):
+                # A literal row is retained when it is not exactly derivable.
+                expanded.append(item)
+            else:
+                raise fail("invalid combined sample entry")
+        run["samples"] = expanded
+    return document
+
+
+def encode_runs(value, document):
+    """Return a deduplicated runs payload with byte-identical expansion.
+
+    None means the frame must stay literal (v1): the original bytes are not
+    canonical, a combined row is not exactly derivable, or the order is not
+    the documented lexicographic one.
+    """
+    if not isinstance(document, dict) or not isinstance(document.get("runs"), list):
+        return None
+    runs = document["runs"]
+    try:
+        source = source_rows(runs, fail=ValueError)
+    except ValueError:
+        return None
+    changed = False
+    for run in runs:
+        if run.get("cohort") != "combined":
+            continue
+        samples = run.get("samples")
+        if not isinstance(samples, list):
+            return None
+        aliases = [sample.get("alias") if isinstance(sample, dict) else None
+                   for sample in samples]
+        if (any(not isinstance(alias, str) for alias in aliases)
+                or aliases != sorted(aliases) or len(set(aliases)) != len(aliases)):
+            continue
+        refs = []
+        for sample, alias in zip(samples, aliases):
+            origin = source.get(alias)
+            if origin is None or {**origin, "alias": alias,
+                                  "family": origin.get("family", "physical")} != sample:
+                break
+            refs.append(alias)
+        else:
+            run["samples"] = refs
+            changed = True
+    if not changed:
+        return None
+    transport = canonical(document)
+    # Expanding the same document in place proves the exact inverse: the
+    # final canonical bytes must equal the original payload.
+    if canonical(expand_runs(document)) != value:
+        return None
+    return transport
+
+
+def _validate_assets(files):
     if set(files) != set(ASSETS):
         raise ValueError("incomplete public assets")
     entries = {}
@@ -44,9 +162,35 @@ def pack(files):
             raise ValueError("invalid asset bytes: " + name)
         json.loads(value.decode("utf-8"))
         entries[name] = {"bytes": len(value), "sha256": digest(value)}
-    header = json.dumps({"schema": SCHEMA, "assets": entries},
-                        separators=(",", ":")).encode() + b"\n"
-    if len(header) + sum(entries[name]["bytes"] for name in ASSETS) > MAX_DECODED:
+    return entries
+
+
+def pack(files, *, stage=0):
+    """Build one deterministic gzip frame.
+
+    stage 0 is the literal v1 transport. stage 1 stores combined samples as
+    references when exact expansion is proven; otherwise it safely falls back
+    to the literal v1 form.
+    """
+    if stage not in (0, TRANSPORT_STAGE):
+        raise ValueError("unsupported transport stage")
+    entries = _validate_assets(files)
+    payloads, transport = files, None
+    if stage == TRANSPORT_STAGE:
+        document = json.loads(files["runs.json"].decode("utf-8"))
+        transport = encode_runs(files["runs.json"], document)
+        if transport is not None:
+            entries["runs.json"].update(
+                {"transport_bytes": len(transport),
+                 "transport_sha256": digest(transport),
+                 "encoding": COMBINED_ENCODING})
+            payloads = {name: transport if name == "runs.json" else files[name]
+                        for name in ASSETS}
+    header_document = ({"schema": SCHEMA, "assets": entries} if transport is None else
+                       {"schema": SCHEMA_V2, "stage": TRANSPORT_STAGE,
+                        "assets": entries})
+    header = json.dumps(header_document, separators=(",", ":")).encode() + b"\n"
+    if len(header) + sum(len(payloads[name]) for name in ASSETS) > MAX_DECODED:
         raise ValueError("benchmark snapshot exceeds decoded limit")
     # Compress the already validated assets in order without allocating a
     # second copy of the entire logical snapshot.
@@ -54,11 +198,89 @@ def pack(files):
     with gzip.GzipFile(fileobj=output, mode="wb", compresslevel=4, mtime=0) as stream:
         stream.write(header)
         for name in ASSETS:
-            stream.write(files[name])
+            stream.write(payloads[name])
     frame = output.getvalue()
     if len(frame) > MAX_COMPRESSED:
         raise ValueError("snapshot exceeds GitHub raw file size budget")
     return frame
+
+
+def _read(stream, count, remaining, name):
+    if type(count) is not int or count <= 0:
+        raise ValueError("invalid asset length: " + name)
+    if count > remaining:
+        raise ValueError("invalid decoded snapshot size")
+    value = stream.read(count)
+    if len(value) != count:
+        raise ValueError("invalid asset length: " + name)
+    return value
+
+
+def _finish(stream, remaining):
+    if stream.read(1):
+        if not remaining:
+            raise ValueError("invalid decoded snapshot size")
+        raise ValueError("unexpected trailing snapshot bytes")
+
+
+def _unpack_v1(stream, document, header_bytes):
+    entries = document["assets"]
+    if document.get("schema") != SCHEMA or set(entries) != set(ASSETS):
+        raise ValueError("invalid snapshot schema or assets")
+    result = {}
+    remaining = MAX_DECODED - header_bytes
+    for name in ASSETS:
+        entry = entries[name]
+        count = entry["bytes"]
+        value = _read(stream, count, remaining, name)
+        if digest(value) != entry["sha256"]:
+            raise ValueError("asset digest mismatch: " + name)
+        json.loads(value.decode("utf-8"))
+        result[name] = value
+        remaining -= count
+    _finish(stream, remaining)
+    return result
+
+
+def _unpack_v2(stream, document, header_bytes):
+    stage = document.get("stage")
+    if type(stage) is not int or stage != TRANSPORT_STAGE:
+        raise ValueError("unsupported snapshot transport stage")
+    entries = document.get("assets")
+    if not isinstance(entries, dict) or set(entries) != set(ASSETS):
+        raise ValueError("invalid snapshot schema or assets")
+    # The decoded budget bounds the transported bytes, exactly as it bounds
+    # the literal v1 frame. The reconstructed logical asset is bounded
+    # separately by its own length and digest below.
+    result = {}
+    remaining = MAX_DECODED - header_bytes
+    for name in ASSETS:
+        entry = entries[name]
+        if not isinstance(entry, dict):
+            raise ValueError("invalid asset entry: " + name)
+        logical = entry.get("bytes")
+        if type(logical) is not int or logical <= 0 or logical > MAX_DECODED:
+            raise ValueError("invalid asset length: " + name)
+        if name == "runs.json":
+            if entry.get("encoding") != COMBINED_ENCODING:
+                raise ValueError("unsupported snapshot transport encoding")
+            stored = entry.get("transport_bytes")
+            value = _read(stream, stored, remaining, name)
+            if digest(value) != entry.get("transport_sha256"):
+                raise ValueError("asset digest mismatch: " + name)
+            value = canonical(expand_runs(json.loads(value.decode("utf-8"))))
+            if len(value) != logical or digest(value) != entry.get("sha256"):
+                raise ValueError("asset digest mismatch: " + name)
+            remaining -= stored
+        else:
+            value = _read(stream, logical, remaining, name)
+            if digest(value) != entry.get("sha256"):
+                raise ValueError("asset digest mismatch: " + name)
+            json.loads(value.decode("utf-8"))
+            remaining -= logical
+        result[name] = value
+    _finish(stream, remaining)
+    return result
 
 
 def unpack(frame):
@@ -72,35 +294,17 @@ def unpack(frame):
             raise ValueError("invalid decoded snapshot size")
         if not line.endswith(b"\n"):
             raise ValueError("invalid snapshot header")
-        doc = json.loads(line[:-1])
-        entries = doc["assets"]
-        if doc["schema"] != SCHEMA or set(entries) != set(ASSETS):
-            raise ValueError("invalid snapshot schema or assets")
-        result = {}
-        remaining = MAX_DECODED - len(line)
-        for name in ASSETS:
-            entry = entries[name]
-            count = entry["bytes"]
-            if type(count) is not int or count <= 0:
-                raise ValueError("invalid asset length: " + name)
-            if count > remaining:
-                raise ValueError("invalid decoded snapshot size")
-            value = stream.read(count)
-            if len(value) != count:
-                raise ValueError("invalid asset length: " + name)
-            if digest(value) != entry["sha256"]:
-                raise ValueError("asset digest mismatch: " + name)
-            json.loads(value.decode("utf-8"))
-            result[name] = value
-            remaining -= count
-        if stream.read(1):
-            if not remaining:
-                raise ValueError("invalid decoded snapshot size")
-            raise ValueError("unexpected trailing snapshot bytes")
-    return result
+        document = json.loads(line[:-1])
+        if not isinstance(document, dict):
+            raise ValueError("invalid snapshot header")
+        if document.get("schema") == SCHEMA:
+            return _unpack_v1(stream, document, len(line))
+        if document.get("schema") == SCHEMA_V2:
+            return _unpack_v2(stream, document, len(line))
+        raise ValueError("invalid snapshot schema or assets")
 
 
-def prepare(site):
+def prepare(site, *, stage=0):
     from .site_build import validate_public_site
     from .public_vocabulary import scan_tree
     site = Path(site)
@@ -113,7 +317,7 @@ def prepare(site):
         if path.is_symlink() or not path.is_file():
             raise ValueError("unsafe public asset path")
         files[name] = path.read_bytes()
-    return pack(files)
+    return pack(files, stage=stage)
 
 
 def restore(frame, site):
@@ -262,6 +466,8 @@ def main():
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--prior", type=Path, required=True)
+    parser.add_argument("--transport-stage", type=int, choices=(0, TRANSPORT_STAGE),
+                        default=0, help="0 keeps the literal v1 transport")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ivanka-benchmark-data-") as directory:
         branch = Branch(directory)
@@ -282,7 +488,7 @@ def main():
                 apply_mixtures(args.site, DEFAULT, DEFAULT/"mixture-base.json",canonical=False)
             from .raw_publication import apply as apply_raw
             apply_raw(args.site, DEFAULT, DEFAULT/"raw-base.json")
-            publish_with_coverage(branch,prepare(args.site),expected)
+            publish_with_coverage(branch,prepare(args.site,stage=args.transport_stage),expected)
 
 
 if __name__ == "__main__":

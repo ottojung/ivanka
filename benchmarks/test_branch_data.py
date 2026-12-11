@@ -259,6 +259,74 @@ class BranchDataTests(unittest.TestCase):
             branch_data.restore(gzip.compress(bytes(frame)), site)
         self.assertFalse((site / "data").exists())
 
+    def test_restore_install_failure_leaves_no_partial_data_and_can_retry(self):
+        replace = branch_data.os.replace
+        for stage in (0, 1):
+            with self.subTest(stage=stage):
+                files = (self.runs_files(self.public_document()) if stage
+                         else self.files)
+                frame = branch_data.pack(files, stage=stage)
+                site = self.root / ("interrupted-install-%d" % stage)
+                site.mkdir()
+                data = site / "data"
+                moves = []
+
+                def interrupt(source, dest, *, data=data, moves=moves):
+                    dest = Path(dest)
+                    if dest == data or dest.parent == data:
+                        moves.append(dest)
+                        if dest == data or len(moves) == 2:
+                            raise OSError("injected install interruption")
+                    return replace(source, dest)
+
+                with patch.object(branch_data.os, "replace", side_effect=interrupt):
+                    with self.assertRaisesRegex(OSError, "install interruption"):
+                        branch_data.restore(frame, site)
+                self.assertFalse(data.exists())
+                self.assertEqual(list(site.iterdir()), [])
+                # The caller can retry without retiring a partial public tree.
+                branch_data.restore(frame, site)
+                self.assertEqual({path.name for path in data.iterdir()},
+                                 {"runs.json.gz" if n == "runs.json" else n for n in files})
+                for name, value in files.items():
+                    path = data / name
+                    actual = (gzip.decompress(path.with_suffix(".json.gz").read_bytes())
+                              if name == "runs.json" else path.read_bytes())
+                    self.assertEqual(actual, value)
+
+    def test_restore_preserves_existing_destination(self):
+        frame = branch_data.pack(self.files)
+        site = self.root / "existing-site"
+        site.mkdir()
+        data = site / "data"
+        data.mkdir()
+        marker = data / "marker"
+        marker.write_bytes(b"previous data")
+        with self.assertRaises(FileExistsError):
+            branch_data.restore(frame, site)
+        self.assertEqual(marker.read_bytes(), b"previous data")
+        marker.unlink()
+        data.rmdir()
+        data.symlink_to(site / "missing")
+        with self.assertRaises(FileExistsError):
+            branch_data.restore(frame, site)
+        self.assertTrue(data.is_symlink())
+        self.assertFalse(data.exists())
+
+    def test_restore_rejects_boolean_transport_stage(self):
+        files = self.runs_files(self.public_document())
+        raw = gzip.decompress(branch_data.pack(files, stage=1))
+        header, assets = raw.split(b"\n", 1)
+        document = json.loads(header)
+        self.assertEqual(document["schema"], branch_data.SCHEMA_V2)
+        document["stage"] = True
+        frame = gzip.compress(json.dumps(document).encode() + b"\n" + assets)
+        site = self.root / "bad-stage"
+        site.mkdir()
+        with self.assertRaisesRegex(ValueError, "invalid snapshot transport stage"):
+            branch_data.restore(frame, site)
+        self.assertFalse((site / "data").exists())
+
     def test_stream_scanner_survives_tiny_chunk_boundaries(self):
         import io
         from assembler_bench import branch_stream

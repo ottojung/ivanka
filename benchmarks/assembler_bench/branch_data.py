@@ -605,7 +605,7 @@ def _validate_written(target, name):
 def _restore_literal(stream, target, count, sha, name):
     if name == "runs.json":
         with open(target, "wb") as raw:
-            with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=4,
+            with gzip.GzipFile(filename="", fileobj=raw, mode="wb", compresslevel=4,
                               mtime=0) as out:
                 actual = _copy_exact(stream, count, out.write, name)
     else:
@@ -619,7 +619,7 @@ def _restore_literal(stream, target, count, sha, name):
 def _expand_transport(transport, target, entry):
     """Stream ``canonical(expand_runs(document))`` into the runs gzip file."""
     with open(target, "wb") as raw:
-        with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=4,
+        with gzip.GzipFile(filename="", fileobj=raw, mode="wb", compresslevel=4,
                           mtime=0) as out:
             sink = _DigestSink(out)
             spool = _SampleSpool(target.parent / "samples")
@@ -665,14 +665,14 @@ def _restore_transport(stream, target, entry, remaining, directory):
 
 
 def restore(frame, site):
-    """Restore a validated frame with memory bounded by one asset row.
+    """Restore a validated frame with bounded streaming memory.
 
-    Logical asset bytes and the runs gzip bytes are exactly what the
-    materializing path produced; each asset is verified against the signed
-    header digest before it is kept.
+    Each logical asset is verified against the signed header digest before
+    installation. Gzip framing is not part of the logical asset identity.
+    Noncanonical v2 transport may fall back to materialized expansion.
     """
     data = Path(site) / "data"
-    if data.exists():
+    if data.exists() or data.is_symlink():
         raise FileExistsError("snapshot data directory already exists")
     if not 0 < len(frame) <= MAX_COMPRESSED:
         raise ValueError("invalid compressed snapshot size")
@@ -706,9 +706,9 @@ def restore(frame, site):
                     _restore_literal(stream, target, count, entry["sha256"], name)
                     remaining -= count
             elif schema == SCHEMA_V2:
-                if document.get("stage") != TRANSPORT_STAGE:
-                    if type(document.get("stage")) is not int:
-                        raise ValueError("invalid snapshot transport stage")
+                if type(document.get("stage")) is not int:
+                    raise ValueError("invalid snapshot transport stage")
+                if document["stage"] != TRANSPORT_STAGE:
                     raise UnsupportedSnapshot("unsupported snapshot transport stage")
                 entries = document.get("assets")
                 if not isinstance(entries, dict) or set(entries) != set(ASSETS):
@@ -747,10 +747,12 @@ def restore(frame, site):
                 if not remaining:
                     raise ValueError("invalid decoded snapshot size")
                 raise ValueError("unexpected trailing snapshot bytes")
-        data.mkdir(exist_ok=False)
-        for name in ASSETS:
-            filename = "runs.json.gz" if name == "runs.json" else name
-            os.replace(work / filename, data / filename)
+        # The transport and sample spool live beside work, not in it. Install
+        # the validated asset tree with one same-filesystem directory rename,
+        # so interruption cannot expose an incomplete data directory.
+        if data.exists() or data.is_symlink():
+            raise FileExistsError("snapshot data directory already exists")
+        os.replace(work, data)
 
 
 def verify_commit(directory, sha, git):

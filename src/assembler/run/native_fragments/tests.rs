@@ -21,6 +21,7 @@ pub(super) fn reads() -> Reads {
         max_read_len: 60,
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
+        molecules: Vec::new(),
     }
 }
 

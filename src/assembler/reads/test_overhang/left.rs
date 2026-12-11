@@ -14,6 +14,7 @@ fn stable_suffix_overhangs_ignore_left_prepend() {
         seed_counts: HashMap::new(),
         max_read_len,
         overhang_cache: Default::default(),
+        molecules: Vec::new(),
         overlength_rejections: Default::default(),
     };
     assert!(contig.len() >= reads.max_read_len);

@@ -17,6 +17,7 @@ fn long_read_extends_across_ambiguous_suffix_without_losing_its_anchor() {
         max_read_len: read.len(),
         seed_counts: HashMap::new(),
         overhang_cache: Default::default(),
+        molecules: Vec::new(),
         overlength_rejections: Default::default(),
     };
     assert!(contig[contig.len() - 250..]

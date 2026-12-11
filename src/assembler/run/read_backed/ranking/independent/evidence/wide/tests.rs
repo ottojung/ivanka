@@ -39,6 +39,7 @@ fn high_candidate_bits_and_mate_deduplication() {
         max_read_len: 60,
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
+        molecules: Vec::new(),
     };
     let seqs: Vec<_> = contigs.iter().map(Vec::as_slice).collect();
     let mut masks = wide_masks(&seqs, &reads, &[true; 20]);

@@ -1,7 +1,7 @@
 #[test]
 fn rolling_seed_counts_match_naive() {
     use super::dna::{encode, rc, K};
-    use super::load::count_sampled_seed_kmers;
+    use super::load::seed_counts::count_sampled_seed_kmers;
     use std::collections::HashMap;
     let seq = b"ACGT".repeat(63);
     let mut expected = HashMap::new();
@@ -17,7 +17,7 @@ fn rolling_seed_counts_match_naive() {
 #[test]
 fn rolling_seed_counts_handle_ambiguous_bases_and_offset() {
     use super::dna::{encode, rc, K};
-    use super::load::count_sampled_seed_kmers;
+    use super::load::seed_counts::count_sampled_seed_kmers;
     use std::collections::HashMap;
     let mut read = b"ACGT".repeat(75);
     for p in [0, 29, 44, 100, 181] {

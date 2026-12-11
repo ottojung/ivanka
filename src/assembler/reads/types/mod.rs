@@ -1,3 +1,4 @@
+mod support;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -24,4 +25,8 @@ pub(crate) struct Reads {
     pub(crate) max_read_len: usize,
     pub(crate) overlength_rejections: Cell<usize>,
     pub(crate) overhang_cache: OverhangCache,
+    // Dense original-molecule id per loaded pair; empty when any pair lacked
+    // one agreeing UB:Z token on both mates.
+    #[cfg_attr(not(feature = "umi-molecule-experiment"), allow(dead_code))]
+    pub(crate) molecules: Vec<u32>,
 }

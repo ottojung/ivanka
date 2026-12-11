@@ -1,8 +1,10 @@
-use super::{circle, island, tiling, Entry, Reads, K};
+use super::{circle, island, mapped_pairs, tiling, Entry, Reads, K};
 mod primary;
 pub(super) use primary::select;
 mod secondary;
 pub(super) use secondary::repair_secondary;
+mod spike;
+pub(super) use spike::split_phase;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 

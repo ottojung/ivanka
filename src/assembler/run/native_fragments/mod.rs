@@ -11,6 +11,7 @@ mod support;
 mod tests;
 
 pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, Reads};
+pub(crate) use extension::phase::mapped_pairs;
 pub(crate) use select::retain;
 
 /// Split phase-discordant grown contigs, duplicating parent support counts

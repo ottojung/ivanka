@@ -6,12 +6,12 @@ pub(super) const MAX_GAP: i64 = 2000;
 
 /// Both mates of one original pair placed on one sequence, in order:
 /// `(left mate, left start, right mate, right start)`.
-pub(super) type Pair<'a> = (&'a [u8], usize, &'a [u8], usize);
+pub(crate) type Pair<'a> = (&'a [u8], usize, &'a [u8], usize);
 
 /// Map every original pair once. A pair is kept only when both mates place
 /// in opposite orientations -- a true spanning pair for junctions between
 /// their mapped starts. This is the sole read scan per sequence judged.
-pub(super) fn mapped<'a>(seq: &[u8], reads: &'a Reads) -> Vec<Pair<'a>> {
+pub(crate) fn mapped<'a>(seq: &[u8], reads: &'a Reads) -> Vec<Pair<'a>> {
     let index = Index::new(seq);
     let mut out = Vec::new();
     for chunk in reads.seqs.chunks_exact(4) {

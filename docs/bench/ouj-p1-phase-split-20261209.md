@@ -100,6 +100,22 @@ candidate unseeded output):
   grant must decide it. Seeded configurations (protected seeds) are
   byte-identical in both cases.
 
+## Related-strain switch at the final selection
+
+The junction statistic above needs one-sided-dirty spanning pairs, which
+related haplotypes may not produce: their divergence can stay below the
+dirty floor, so a composite survives with a flat discordance profile.
+After the read-backed output selection (which keeps one dominant path), a
+selected contig is tested for a second, read-only shape: a sharp mismatch
+spike beside a coverage step. Reads from one haplotype cover one side
+only, so the two populations separate at the join even when their
+sequences are too similar for the dirty floor. The contig is replaced by
+its two exact substrings; no base is invented or dropped and both phase
+paths survive. The test is bounded: at least 500 bases from either end,
+at least 4% mismatch in a 200-base window, at least 25 times the contig
+median, and at least a 3:2 coverage step between the flanks. Pure
+haplotypes keep a flat rate and are unchanged.
+
 ## Remaining prerequisite
 
 No benchmark arm was run. Promotion requires the preregistered sealed

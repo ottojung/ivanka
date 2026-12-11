@@ -10,7 +10,7 @@ mod tests;
 mod tiling;
 mod trimming;
 
-use super::{encode, rc, rolling_canonical_kmers, Reads, K};
+use super::{encode, mapped_pairs, rc, rolling_canonical_kmers, Reads, K};
 use std::io;
 
 type Entry = (String, Vec<u8>);
@@ -34,6 +34,10 @@ pub(super) fn write(
     drop(statistics);
     drop(hits);
     ranking::recover(&mut selected, pool, reads, max);
+    // A selected contig may still join two read populations; splitting it
+    // here keeps both phase paths instead of letting the dominant-path
+    // selection discard the second one.
+    output::split_phase(&mut selected, reads, max);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

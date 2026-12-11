@@ -425,11 +425,12 @@ class _ProofRaw(io.RawIOBase):
                         self._check_proof()
                         break
                 take = min(len(view) - filled, len(self._buffer))
-                view[filled:filled + take] = self._buffer[:take]
+                chunk = self._buffer[:take]
+                view[filled:filled + take] = chunk
                 self._buffer = self._buffer[take:]
-                filled += take
-                self._digest.update(view[:take].tobytes())
+                self._digest.update(chunk)
                 self._size += take
+                filled += take
         except Exception:
             self._had_error = True
             raise

@@ -418,6 +418,13 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(report["px"]["last_change_epoch"], 0)
             self.assertEqual(report["publication"]["last_change_epoch"], 0)
             self.assertEqual(report["metrics"]["last_change_epoch"], 0)
+            # A matching prior count must not smuggle a non-integer clock.
+            prior = {"metrics": {"queued": 0, "pending_compute": 0,
+                                 "cached_awaiting_publication": 0,
+                                 "last_change_epoch": []}}
+            report = observer.collect(index, publisher, worker, prior, 0)
+            self.assertEqual(report["errors"], [])
+            self.assertEqual(report["metrics"]["last_change_epoch"], 0)
             # The prior document itself is durable input.
             self.assertEqual(observer.collect(index, publisher, worker, [], 0)["errors"], [])
 

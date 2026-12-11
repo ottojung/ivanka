@@ -453,7 +453,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         unchanged = all(prior.get(name) == value for name, value in zip(names, key))
         observations["metrics"] = {
             **{name: counts[name] for name in names},
-            "last_change_epoch": prior.get("last_change_epoch", now) if unchanged else now,
+            "last_change_epoch": prior_epoch(prior, now) if unchanged else now,
         }
     except (OSError, ValueError, TypeError) as exc:
         errors.append(f"worker_log: {type(exc).__name__}")

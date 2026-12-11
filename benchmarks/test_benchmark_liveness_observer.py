@@ -544,6 +544,32 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(resumed["metrics"]["last_change_epoch"], 0)
             self.assertIn("metrics_no_observed_progress", resumed["warnings"])
 
+    def test_carried_section_survives_corrupt_secondary_prior_fields(self):
+        # A prior section with a usable clock but corrupt secondary fields
+        # must not crash the carried path; observation outlives torn reads.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text("[]")
+            publisher.write_text("")
+            worker.write_text("READ_METRICS_QUEUE_PROGRESS {not json}\n")
+            prior = {
+                "px": {"last_change_epoch": 0, "progress_gaps": [{"foo": 1}]},
+                "publication": {"last_change_epoch": 0,
+                                "metric_coverage_last_change_epoch": [],
+                                "likelihood_progress": [],
+                                "support_progress": "x"},
+                "metrics": {"last_change_epoch": 0},
+            }
+            carried = observer.collect(index, publisher, worker, prior, 3601)
+            self.assertEqual(len(carried["errors"]), 3)
+            for section in ("px", "publication", "metrics"):
+                self.assertTrue(carried[section]["unavailable"], section)
+                self.assertEqual(carried[section]["last_change_epoch"], 0, section)
+            self.assertEqual(carried["px"]["progress_gaps"], [])
+            self.assertIn("px_no_observed_progress", carried["warnings"])
+            self.assertIn("publication_no_observed_progress", carried["warnings"])
+
     def test_capacity_observation_distinguishes_available_free_and_allocated(self):
         from types import SimpleNamespace
         from unittest.mock import patch

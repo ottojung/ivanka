@@ -13,6 +13,24 @@ from assembler_bench.public_validation import check_joined_measurements
 
 
 class PublicEvidenceTests(unittest.TestCase):
+    def test_neutral_scrub_builds_independent_json_tree(self):
+        shared = {"nested": [1, {"score": 2}], "qualification": "remove"}
+        source = {"left": shared, "right": shared, "diagnostic_methods": ["method"],
+                  "mode": "reference-based", "status": "ineligible"}
+        before = copy.deepcopy(source)
+        result = public_view.sanitize_report(source)
+        self.assertEqual(result, {"left": {"nested": [1, {"score": 2}]},
+                                  "right": {"nested": [1, {"score": 2}]},
+                                  "measurement_deliveries": ["method"], "status": "archived"})
+        result["left"]["nested"][1]["score"] = 7
+        self.assertEqual(source, before)
+        self.assertEqual(result["right"]["nested"][1]["score"], 2)
+        with self.assertRaisesRegex(ValueError, "unmapped external acceptance text"):
+            public_view.scrub({"description": "an unknown QUALIFICATION label"})
+        from assembler_bench.public_vocabulary import find_tokens
+        for value in ("aggregate", "gate", "PX\tCANDIDATE", "QUALİF", "x" * 257 + " gates"):
+            self.assertEqual(public_view._has_tokens(value), bool(find_tokens(value)))
+
     def test_shared_receipt_populates_component_and_combined_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

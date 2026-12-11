@@ -131,6 +131,29 @@ class PhysicalPlacementTests(unittest.TestCase):
         self.assertEqual(evaluate_v3([rc(repeat)], [read], cfg)["counts"],
                          new["counts"])
 
+    def test_self_reverse_complement_assembly_keeps_ambiguity(self):
+        # An assembly equal to its own reverse complement cannot
+        # distinguish one locus seen from opposite strands ([0, 4) mirrored
+        # is [4, 8)) from a tandem repeat of two loci. Collapsing mirror
+        # intervals here would also merge the distinct loci in the
+        # mirror-symmetric fixture above, so version 3 conservatively
+        # keeps the ambiguity: placements_2, not placements_1.
+        contig = "ACGTACGT"
+        self.assertEqual(rc(contig), contig)
+        cfg = replace(Config(), insert_min=4, insert_max=4, adapter_trim_min=0)
+        read = pair("ACGT", "ACGT")
+        old = evaluate_v2([contig], [read], cfg)
+        new = evaluate_v3([contig], [read], cfg)
+        self.assertEqual(old["counts"]["placements_2"], 1)
+        self.assertEqual(new["counts"]["placements_2"], 1)
+        self.assertEqual(new["counts"]["ambiguous_pairs"], 1)
+        self.assertEqual(new["counts"]["unique_pairs"], 0)
+        self.assertEqual(new["counts"]["placement_representations"], 2)
+        self.assertEqual(new["values"]["joint_placement_fraction"], 1)
+        self.assertEqual(new["values"]["mate_concordant_fraction"], 1)
+        self.assertEqual(new["values"]["unique_placement_fraction"], 0)
+        self.assertEqual(new["values"]["ambiguous_placement_fraction"], 1)
+
     def test_two_variants_are_each_unique(self):
         variant = list(TRUTH)
         variant[10] = "A" if TRUTH[10] != "A" else "C"

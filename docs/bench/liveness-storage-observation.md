@@ -42,3 +42,14 @@ invalidated. Warnings distinguish unavailable status, a status older than
 15 minutes, and blocked requests. Per-request reasons stay in the collector
 status file. These observations never change worker admission, publication
 or qualification.
+
+## Optional cgroup memory observation
+
+Pass `--memory-cgroup /sys/fs/cgroup` (or the intended cgroup v2 directory)
+to record the current memory charge, configured limit (null for unlimited),
+and hierarchical memory.events counters. Deltas are computed only across
+advancing observations of the same directory identity with nondecreasing
+counters. A reset, unavailable observation, or change in identity breaks
+the comparison. A positive oom_kill delta adds cgroup_oom_kills_observed;
+it does not attribute a kill to any particular benchmark or process.
+This telemetry neither changes admission nor terminates workloads.

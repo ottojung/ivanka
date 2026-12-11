@@ -34,6 +34,8 @@ pub(super) fn write(
     drop(statistics);
     drop(hits);
     ranking::recover(&mut selected, pool, reads, max);
+    #[cfg(feature = "independent-fusion-split")]
+    ranking::split_fusion(&mut selected, reads);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

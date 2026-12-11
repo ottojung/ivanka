@@ -404,6 +404,22 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(report["errors"], ["receipt_index: ValueError"])
             self.assertEqual(report["metrics"]["queued"], 0)
             self.assertEqual(report["publication"]["reported_verified_sha"], "a" * 40)
+            # Object sections with corrupt fields are readable, not trusted.
+            prior = {"px": {"index_sha256": None, "last_change_epoch": "bad"},
+                     "publication": {"last_change_epoch": "bad",
+                                     "metric_coverage_last_change_epoch": [],
+                                     "reported_metric_coverage": [],
+                                     "likelihood_progress": {"fixed": []},
+                                     "support_progress": "x"},
+                     "metrics": {"last_change_epoch": []}}
+            index.write_text('{"entries": {}}')
+            report = observer.collect(index, publisher, worker, prior, 0)
+            self.assertEqual(report["errors"], [])
+            self.assertEqual(report["px"]["last_change_epoch"], 0)
+            self.assertEqual(report["publication"]["last_change_epoch"], 0)
+            self.assertEqual(report["metrics"]["last_change_epoch"], 0)
+            # The prior document itself is durable input.
+            self.assertEqual(observer.collect(index, publisher, worker, [], 0)["errors"], [])
 
     def test_completed_progress_gaps_are_recorded_once_and_bounded(self):
         with tempfile.TemporaryDirectory() as directory:

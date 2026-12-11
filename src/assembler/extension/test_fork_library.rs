@@ -18,7 +18,7 @@ fn fastq(dir: &std::path::Path, name: &str, reads: &[Vec<u8>]) -> String {
 /// lower copy number, as original pairs with matching mate identities.
 pub(super) fn mixed_reads(h0: &[u8], h1: &[u8]) -> Reads {
     let (mut fwd, mut rev) = (Vec::new(), Vec::new());
-    for start in (0..140).step_by(5) {
+    for start in (0..h0.len() - 60).step_by(5) {
         for (haplotype, copies) in [(h0, 10), (h1, 4)] {
             let window = haplotype[start..start + 60].to_vec();
             for _ in 0..copies {
@@ -27,7 +27,11 @@ pub(super) fn mixed_reads(h0: &[u8], h1: &[u8]) -> Reads {
             }
         }
     }
-    let dir = std::env::temp_dir().join(format!("ivanka-fork-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "ivanka-fork-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let reads = Reads::load(
         &fastq(&dir, "R1.fastq", &fwd),

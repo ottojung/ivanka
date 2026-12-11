@@ -26,6 +26,7 @@ pub(super) fn write(
         protected,
         rescue,
         phase_variants,
+        late_phase_variants,
         mas,
     } = prepared;
     let pool = reservoir::prepare(standard, &contigs, &support);
@@ -41,6 +42,7 @@ pub(super) fn write(
         skip_matching_seeds,
         pool,
         phase_variants,
+        late_phase_variants,
         mas,
     )?;
     audit::write(audit_path, &audit, &contigs, &reads.seed_counts)?;

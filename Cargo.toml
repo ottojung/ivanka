@@ -6,6 +6,9 @@ license = "AGPL-3.0-only"
 
 [features]
 rescue-pair-replacement = []
+u-shadow-experiment = []
+guard-u-experiment = []
+pair-distinctness-experiment = ["guard-u-experiment"]
 
 [dependencies]
 flate2 = "1.1"

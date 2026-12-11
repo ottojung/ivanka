@@ -10,6 +10,7 @@ import re
 import shutil
 import tempfile
 
+from . import run_storage
 from .current_inputs import PANEL, PHYSICAL_MANIFEST, PROGRESS_SCHEMA
 from .current_validation_v2 import V6_COHORT_SHA
 from .remap_diagnostic import TOOL_ID
@@ -252,6 +253,44 @@ def monotone(prior,current, *, migrate_alignment=False):
                         raise ValueError("unverified old arm failure disappeared")
 
 
+def _check_predecessor(site, generated, *, migrate):
+    """Check monotonicity and exact no-op equality in a bounded lifetime."""
+    old=run_storage.read(site)
+    before=all(run.get("progress_schema")==PROGRESS_SCHEMA
+               for run in old["runs"])
+    old_synth = next((r for r in old["runs"]
+                      if r.get("cohort") == "synthetic"), {})
+    new_synth = next((r for r in generated["runs"]
+                      if r.get("cohort") == "synthetic"), {})
+    rollover = (migrate and old_synth.get("expected_sample_count") == 400
+                and new_synth.get("expected_sample_count") == 464
+                and new_synth.get("score_origin") ==
+                    "micall_final_max_abundant_truths_balanced_v2"
+                and new_synth.get("cohort_manifest_sha256") ==
+                    "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4")
+    if rollover:
+        # A source change invalidates synthetic scores, but does not erase
+        # completed physical measurements or allow their replacement.
+        physical_before = next(r for r in old["runs"]
+                               if r.get("cohort") == "real")
+        physical_new = next(r for r in generated["runs"]
+                            if r.get("cohort") == "real")
+        monotone({"runs":[physical_before]},
+                 {"runs":[physical_new]})
+    elif before:
+        monotone(old,generated,migrate_alignment=migrate)
+    elif not migrate:
+        raise ValueError("old misleading current cohorts require explicit migration")
+    elif any(r.get("progress_schema")==PROGRESS_SCHEMA for r in old["runs"]):
+        raise ValueError("partially migrated current runs are unsafe")
+    # Keep the exact serialized comparison, including numeric types.
+    # Returning from this function releases the entire predecessor and
+    # its serialized form before the caller stages and validates the new site.
+    return before and json.dumps(generated,sort_keys=True,separators=(",",":"))==json.dumps(
+        {k:v for k,v in old.items() if k!="published_at"},
+        sort_keys=True,separators=(",",":"))
+
+
 def update(site,synth,physical,data,runner,attestation,images,physical_witness,physical_attestation,*,migrate=False,include_workload=False,cohort_order=("real","synthetic"),resources=None,real_retries=None,synthetic_data=None,synthetic_runner=None,px_images=None,remap_root=None,remap_registry=None,coverage=None,uncovered=None,archive_read_metrics=None,exact_likelihood_cache=None,kmer_support_cache=None,abundance_likelihood_cache=None,continuity_support_cache=None,paired_consistency_cache=None):
     site=Path(site)
     if uncovered is not None:
@@ -325,40 +364,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
     if paired_consistency_cache is not None:
         from .paired_consistency import apply as apply_paired
         apply_paired(generated,paired_consistency_cache)
-    from . import run_storage
-    old=run_storage.read(site)
-    before=all(run.get("progress_schema")==PROGRESS_SCHEMA
-               for run in old["runs"])
-    old_synth = next((r for r in old["runs"]
-                      if r.get("cohort") == "synthetic"), {})
-    new_synth = next((r for r in generated["runs"]
-                      if r.get("cohort") == "synthetic"), {})
-    rollover = (migrate and old_synth.get("expected_sample_count") == 400
-                and new_synth.get("expected_sample_count") == 464
-                and new_synth.get("score_origin") ==
-                    "micall_final_max_abundant_truths_balanced_v2"
-                and new_synth.get("cohort_manifest_sha256") ==
-                    "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4")
-    if rollover:
-        # A source change invalidates synthetic scores, but does not erase
-        # completed physical measurements or allow their replacement.
-        physical_before = next(r for r in old["runs"]
-                               if r.get("cohort") == "real")
-        physical_new = next(r for r in generated["runs"]
-                            if r.get("cohort") == "real")
-        monotone({"runs":[physical_before]},
-                 {"runs":[physical_new]})
-    elif before:
-        monotone(old,generated,migrate_alignment=migrate)
-    elif not migrate:
-        raise ValueError("old misleading current cohorts require explicit migration")
-    elif any(r.get("progress_schema")==PROGRESS_SCHEMA for r in old["runs"]):
-        raise ValueError("partially migrated current runs are unsafe")
-    # Validation uses an entire identical site snapshot before touching Git.
-    payload=json.dumps(generated,sort_keys=True,separators=(",",":"))
-    same=(before and payload==json.dumps(
-        {k:v for k,v in old.items() if k!="published_at"},
-        sort_keys=True,separators=(",",":")))
+    same = _check_predecessor(site, generated, migrate=migrate)
     # An additive catalogue can be published without any new sample
     # measurements. Do not leave the site's metric selector on the old schema.
     from .current_mapping import catalog
@@ -367,6 +373,7 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
             and snapshot.get("metric_catalog") == catalog()):
         print("CURRENT_RUNS_UNCHANGED",flush=True)
         return False
+    del prior_evidence
     generated["published_at"]=datetime.now(timezone.utc).isoformat()
     with tempfile.TemporaryDirectory(prefix="active-bench-") as scratch:
         stage=Path(scratch)/"bench"
@@ -374,6 +381,9 @@ def update(site,synth,physical,data,runner,attestation,images,physical_witness,p
         write(stage,generated,neutral_attestation)
         (stage/"data/assembler-evidence.json").write_text(
             json.dumps(evidence,sort_keys=True,separators=(",",":"))+"\n")
+        # Validation reads the staged bytes independently. The source
+        # objects are no longer needed and can be released before that read.
+        del generated, evidence
         validate_public_site(stage)
         for name in (run_storage.path(stage).name,"assembler-evidence.json","mapping-diagnostics.json",
                      "live-fork-attestation.json"):

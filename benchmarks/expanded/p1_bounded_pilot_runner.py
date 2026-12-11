@@ -468,8 +468,8 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/resource_pool.py': '2d4d44ae3da5e32b8b826a7e89594b89c92469e04cf040ac6fa64a96184bd7e7',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
     'fail_closed_guard/parallel_spawn_permit.py': '57305d7061a94464be8ca7bb1f8bc4c5d5713510a6234711cda7063cacc66874',
-    'fail_closed_guard/parallel_p1_reservation.py': 'e46e153bb314db183f8ba9c34651635e8432e8be72aa552ac23b22823a47eb93',
-    'fail_closed_guard/parallel_recovery.py': '50f006beda2fabf010a76dd6bad76537605c1af11be213d71c345bfdaaf7394e',
+    'fail_closed_guard/parallel_p1_reservation.py': 'bcb34a0ad232be0a7b439f891bfa37508be18909036159b6383f41681716bcec',
+    'fail_closed_guard/parallel_recovery.py': '8e2140cea2a90063be3ac0803e2ac049b19525f385b7b23aad0249725054ecb1',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',
     'kernel_accounting/attempt.py': '281c7e2534763601f35b9e2fe34ca21ffb827cc699fc97c30c57ad139b30bfb3',
 }

@@ -265,6 +265,25 @@ def quarantine_unreadable_stop(root, claim):
     return True
 
 
+def observe_recovery(root, claim, active=None):
+    """Observe reservations for exact crash recovery under the claim lock.
+
+    The caller has already proven spawn authority absent, so an unreadable
+    regular sentinel cannot still guard a live arm: quarantine it with its
+    exact identity first, exactly as clean claim retirement does, instead of
+    letting the dead claim block admission forever. A readable sentinel is
+    never moved here (an owner mismatch still refuses), and a symlink or
+    special file stays foreign so observation still refuses it.
+    """
+    names = paths(root, claim)
+    if names is not None:
+        try:
+            read_exact(names["stop"])
+        except GuardExceeded:
+            quarantine_unreadable_stop(root, claim)
+    return observe(root, claim, active)
+
+
 def retire_unbound_stop_or_keep(root, claim):
     """Retire the owned pre-spawn sentinel; False keeps the claim for retry.
 

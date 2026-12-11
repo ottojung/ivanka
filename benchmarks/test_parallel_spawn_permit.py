@@ -931,6 +931,35 @@ class P1ReservationRecoveryTests(unittest.TestCase):
         os.chmod(moved, 0o600)
         self.assertEqual(moved.read_bytes(), raw)
 
+    def test_crashed_controller_unreadable_stop_quarantined_on_recovery(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can read a mode-000 sentinel")
+        self.arm()
+        raw = self.names["stop"].read_bytes()
+        info = self.names["stop"].lstat()
+        os.chmod(self.names["stop"], 0)
+        # A crashed controller never runs the clean-exit quarantine above.
+        # Exact claim recovery holds the claim lock with spawn authority
+        # absent, so it must quarantine the unreadable sentinel instead of
+        # refusing forever and leaving the dead claim blocking admission.
+        archive = self.recover()
+        self.assertFalse(self.claim.exists())
+        self.assertFalse(self.names["stop"].exists())
+        self.assertIsNone(self.report(archive)["p1_reservations"]["stop"])
+        self.assertNotIn(self.ident, lease.latest(lease.events(self.root)))
+        base = self.root/"state"/"parallel-pre-spawn-stop-retirement"
+        [quarantine] = list(base.iterdir())
+        record = json.loads((quarantine/"retirement.json").read_bytes())
+        self.assertEqual(record["schema"],
+                         self.reservation.UNREADABLE_STOP_SCHEMA)
+        self.assertTrue(record["lease_absent"])
+        self.assertEqual(record["stop"]["content"], "unreadable")
+        self.assertEqual((record["stop"]["device"], record["stop"]["inode"]),
+                         (info.st_dev, info.st_ino))
+        moved = quarantine/self.names["stop"].name
+        os.chmod(moved, 0o600)
+        self.assertEqual(moved.read_bytes(), raw)
+
     def test_unreadable_stop_quarantine_failure_keeps_claim(self):
         self.arm()
         raw = self.names["stop"].read_bytes()

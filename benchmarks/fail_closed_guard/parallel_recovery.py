@@ -104,7 +104,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
                     "parallel_recovery_lease_mismatch")
         else:
             require(len(history) == 1, "parallel_recovery_lease_mismatch")
-    reservations = parallel_p1_reservation.observe(root, row, active)
+    reservations = parallel_p1_reservation.observe_recovery(root, row, active)
     beat = permit.unbound_heartbeat(root, row, required=active is not None)
     if beat is not None:
         at = json.loads(heartbeat.path(root, ident).read_bytes()).get("at_utc")
@@ -117,7 +117,7 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
         again, events = permit.check(root, row)
         require(again == marker and permit.absent(again) and events == history
                 and permit.unbound_heartbeat(root, row, required=active is not None) == beat
-                and parallel_p1_reservation.observe(root, row, active) == reservations
+                and parallel_p1_reservation.observe_recovery(root, row, active) == reservations
                 and digest(path) == claim_sha and digest(conf) == storage_sha
                 and namespace(pinned, graphroot) == str(graphroot)
                 and permit.require_capability(root, storage_sha, graphroot, snapshot=snapshot,

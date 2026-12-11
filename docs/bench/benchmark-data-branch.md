@@ -64,6 +64,11 @@ The stable service entrypoint runs
 `neutral_bench_publish_branch_service.py --script <stable-shell-script> --stage-parent <existing-directory>`.
 The shell script is source-controlled, but deployed outside its resettable
 checkout. The existing Git identity and authorized signing key are used.
+The source-controlled launcher `scripts/neutral_bench_publish_entrypoint.sh`
+runs that supervisor with the cycle-attribution options below. The deployment
+supplies `IVANKA_PUBLISHER_STAGE`, `IVANKA_PUBLISHER_SCRIPT` and the three
+observation paths; the launcher refuses to start when one is missing, and
+forwards explicit supervisor arguments unchanged.
 Bootstrap is an explicit validated publish with a prior file containing
 `absent`; the ongoing publisher refuses to bootstrap from an absent data ref.
 

@@ -5,6 +5,10 @@ use super::{ranking, reads::K};
 
 mod alternatives;
 mod cap;
+#[cfg(feature = "union-consolidation-experiment")]
+mod consolidate;
+#[cfg(feature = "union-consolidation-experiment")]
+mod consolidate_protection;
 mod coverage;
 mod end_snv;
 mod end_snv_negatives;

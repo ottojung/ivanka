@@ -10,7 +10,7 @@ from benchmarks.test_work_evidence import VERSION, SCHEMA, SNAPSHOT
 from benchmarks.test_workplan import good_panel
 
 
-def metric(sample, tool, name, value, evidence="retained"):
+def metric(sample, tool, name, value, evidence="/fixture/retained.json"):
     return {"kind": "metric", "sample": sample, "tool": tool, "metric": name,
             "value": value, "evidence": evidence}
 

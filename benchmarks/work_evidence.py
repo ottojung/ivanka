@@ -519,6 +519,10 @@ def load_bundle(root, refs, version, panel):
         require(isinstance(artifact, dict) and isinstance(artifact.get("evidence"), str)
                 and artifact["evidence"].strip(), "missing evidence reference")
         kind = artifact.get("kind")
+        # Replayed reports must remain locatable from any agent's checkout.
+        if kind in ("metric", "resolution", "resolution_batch"):
+            require(Path(artifact["evidence"]).is_absolute(),
+                    "replayable evidence report path must be absolute")
         if kind == "fact":
             name = artifact.get("name")
             require(name in FACTS and name not in facts and artifact.get("verified") is True,

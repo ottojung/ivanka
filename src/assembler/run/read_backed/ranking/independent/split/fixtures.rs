@@ -38,5 +38,6 @@ pub(super) fn reads(pairs: Vec<[Vec<u8>; 4]>) -> Reads {
         max_read_len: 100,
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
+        molecules: Vec::new(),
     }
 }

@@ -12,6 +12,7 @@ impl Reads {
             seed_counts,
             max_read_len,
             overhang_cache: Default::default(),
+            molecules: Vec::new(),
             overlength_rejections: Default::default(),
         }
     }

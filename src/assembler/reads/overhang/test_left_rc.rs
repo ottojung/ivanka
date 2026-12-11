@@ -32,6 +32,7 @@ fn bounded_left_reverse_complement_matches_full_contig() {
             max_read_len,
             seed_counts: Default::default(),
             overhang_cache: Default::default(),
+            molecules: Vec::new(),
             overlength_rejections: Default::default(),
         };
         let short = rc(&contig[..contig.len().min(reads.max_read_len)]);

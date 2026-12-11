@@ -3,7 +3,7 @@ mod cycle;
 mod cycle_state;
 mod support;
 mod trace;
-pub(crate) use choose::{choose_extension_forked, Fork};
+pub(crate) use choose::{choose_with_molecules, Fork};
 pub(crate) use cycle_state::{cycle_cut_keeps_prior_path, CycleTracker};
 pub(crate) use support::record_extension_support;
 pub(crate) use trace::summarize;

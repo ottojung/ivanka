@@ -313,6 +313,12 @@ async function request(url,opts) {
             with self.assertRaises(branch_data.UnsupportedSnapshot):
                 branch_data.unpack(frame)
         self.assertTrue(issubclass(branch_data.UnsupportedSnapshot, ValueError))
+        # A malformed schema is corruption, not a future generation.
+        for header in (lambda document: document.pop("schema"),
+                       lambda document: document.update(schema=7)):
+            with self.assertRaises(ValueError) as caught:
+                branch_data.unpack(self.reframe(v2, header=header))
+            self.assertNotIsInstance(caught.exception, branch_data.UnsupportedSnapshot)
         # Integrity failures stay corruption, not a version mismatch.
         broken = bytearray(gzip.decompress(v2))
         broken[-2] ^= 1

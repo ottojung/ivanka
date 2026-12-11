@@ -55,6 +55,39 @@ class VersionPublicationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"alternate overlay source"):
                 v.validate([bad])
 
+    def test_apply_skips_only_unchanged_validated_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"ready").mkdir()
+            (root/"data").mkdir()
+            base=self.version(cases=[self.case()])
+            incoming=self.version(cases=[self.case(evidence="4"*64)])
+            bad={**incoming,"cases":[{**incoming["cases"][0],"runtime_seconds":1}]}
+            pins=[]
+            for i in range(5):
+                spec=root/(f"source-{i}.json")
+                spec.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1","index":i}))
+                pins.append(v.register("selected",spec,v.digest(spec.read_bytes()),registry=root))
+            values=[[base],[base],[incoming],[bad],[incoming]]
+            expected=[base]
+            for rows in values:
+                try:
+                    expected=v.merge(expected,rows)
+                except ValueError:
+                    pass
+            for pin,rows in zip(sorted(pins),values):
+                (root/"ready"/(pin+".json")).write_bytes(v.encode(rows))
+            path=root/"data"/"assembler-evidence.json"
+            path.write_bytes(v.encode({"image_versions":[base]}))
+            with patch.object(v,"validate",wraps=v.validate) as validate, \
+                 contextlib.redirect_stdout(io.StringIO()) as log:
+                v.apply(root,root)
+            self.assertEqual(path.read_bytes(),v.encode({"image_versions":expected}))
+            self.assertIn("immutable receipt measurement changed",log.getvalue())
+            # All five ready documents, first/changed merged inventories,
+            # and final write; the two exact no-op merges need no recheck.
+            self.assertEqual(validate.call_count,8)
+
     def test_changed_inputs_separate_and_no_fabrication(self):
         a=self.version(cases=[self.case()])
         b=self.version(image="5"*64,cases=[self.case("6"*64,"7"*64,True)])

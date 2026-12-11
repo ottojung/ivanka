@@ -69,6 +69,18 @@ class CandidateInspectionTests(unittest.TestCase):
         self.assertFalse(result["qualification_claim"])
         self.assertEqual(before, [(r / "current.json").read_bytes() for r in (rr, cr)])
 
+    def test_preserve_candidate_counter_absence_only_on_exact_identity(self):
+        own = {"kind": "resolution_batch", "metric": "retired_instructions",
+               "members": [{"tool": "ivanka", "sample": "p"}]}
+        mixed = {**own, "members": own["members"] + [{"tool": "iva", "sample": "p"}]}
+        rival = {**own, "members": [{"tool": "iva", "sample": "p"}]}
+        root = self.bundle("candidate-absence", [own, mixed, rival])
+        doc = inspection.read_bundle(root)
+        self.assertEqual(inspection.candidate_records(doc, VERSION), [own])
+        self.assertEqual(inspection.rival_records(doc), [rival])
+        with self.assertRaisesRegex(ValueError, "another image or source"):
+            inspection.candidate_records(doc, {**VERSION, "identity": "9"*64})
+
     def test_wrong_identity_and_conflicting_measurements_refused(self):
         prior = metric("p", "ivanka", "likelihood", "10")
         rr = self.bundle("rivals", [])

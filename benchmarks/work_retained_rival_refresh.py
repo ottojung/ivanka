@@ -24,7 +24,9 @@ from benchmarks.work_evidence import (
     read_json,
     require,
 )
-from benchmarks.work_candidate_synthetic_diagnostics import records as candidate_records
+from benchmarks.work_candidate_synthetic_diagnostics import (
+    bind_historical, records as candidate_records,
+)
 from benchmarks.work_rival_coverage_bundle import proposals as coverage_proposals
 from benchmarks.work_rival_softclip_bundle import proposals as clipping_proposals
 
@@ -63,6 +65,45 @@ def historical_counter_records(public, report, reference):
             "historical counter resolution roster differs")
     return proposed
 
+
+
+def historical_candidate_counter_records(version, report, reference):
+    """Resolve lost original accounting receipts, never project a numeric counter."""
+    require(report.get("schema") == "ivanka.historical-candidate-counter-absence.v1"
+            and report.get("qualification_claim") is False
+            and report["source"] == version["source_commit"]
+            and report["identity"] == version["identity"],
+            "historical candidate counter audit differs")
+    census = json.loads(Path(report["census"]).read_bytes())
+    require(census["schema"] == "ivanka.historical-counter-receipt-census.v1"
+            and census["qualification_claim"] is False
+            and census["stats"]["dirs"] > 0,
+            "historical receipt census unavailable")
+    expected = {b["sample"]: b for b in census["cases"].values()}
+    require(len(expected) == len(census["cases"]) and expected
+            and set(report["historical_reports"]) == set(expected)
+            and census["matches"] == {sample: [] for sample in expected},
+            "historical receipt search found an exact source or differs")
+    for sample, path in report["historical_reports"].items():
+        old = json.loads(Path(path).read_bytes())
+        binding, _, case, prior = bind_historical(version, old)
+        require(old["mode"] == "fast" and binding == expected[sample],
+                "historical counter report binding differs")
+        folder = Path(binding["batch"]) / binding["case_id"]
+        require(not any(p.exists() or p.is_symlink() for p in
+                        (folder / "case.json", folder / "terminal_evidence.json",
+                         Path(binding["batch"]) / "results.jsonl")),
+                "original accounting source reappeared; reconcile")
+        count = old["instructions"]
+        observed = [r for r in prior if r["metric"] == "retired_instructions"]
+        require(type(count) is int and count > 0
+                and count == case["diagnostics"].get("kernel_instructions_user")
+                and len(observed) == 1 and observed[0]["value"] == str(count),
+                "previously adopted counter differs from signed projection")
+    return [{"kind": "resolution_batch", "metric": "retired_instructions",
+             "reason": "historical_unrecoverable", "evidence": reference,
+             "members": [{"sample": sample, "tool": "ivanka"}
+                         for sample in sorted(expected)]}]
 
 
 def historical_ram_records(public, report, reference):
@@ -111,6 +152,30 @@ def historical_ram_records(public, report, reference):
              "members": [{"sample": sample, "tool": tool} for sample, tool in sorted(seen)]}]
 
 
+def physical_no_covered_output(receipt, obs):
+    """An empty covered output can disambiguate a successful pipeline exit."""
+    import csv
+    import io
+
+    arm = receipt["arm"]
+    metrics = arm["metrics"]
+    pin = metrics["outputs"]["conseq.csv"]
+    require(obs["exit_code"] == 0
+            and receipt["error"] == "ValueError: Missing contigs or reference panel"
+            and metrics["num_final_max_conseqs"] == 0
+            and metrics["final_max_conseq_lengths"] == []
+            and pin["exists"] is True and pin["rows"] == 0
+            and pin["sha256"] == obs["covered_output_sha256"],
+            "physical no-covered-output receipt differs")
+    path = Path(arm["artifact_dir"]) / "conseq.csv"
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == pin["sha256"],
+            "physical covered output changed")
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True)
+    require(reader.fieldnames and {"consensus-percent-cutoff", "sequence"} <= set(reader.fieldnames)
+            and next(reader, None) is None, "physical covered output not empty")
+
+
 def terminal_failure_records(public, report, reference):
     """Rebind reviewed, frozen original-rival terminal failures, not scores."""
     require(report.get("schema") == "ivanka.original-rival-terminal-failure-audit.v1"
@@ -153,9 +218,13 @@ def terminal_failure_records(public, report, reference):
                     and receipt["input_sha256"] == hashlib.sha256(
                         (reads["R1"] + reads["R2"]).encode()).hexdigest()
                     and receipt["measurement"] is None
-                    and receipt["arm"]["exit_code"] == obs["exit_code"]
-                    and obs["class"] == "tool_error"
-                    and obs["exit_code"] == 1, "physical failure differs")
+                    and receipt["arm"]["exit_code"] == obs["exit_code"],
+                    "physical failure differs")
+            if obs["class"] == "no_covered_MAX":
+                physical_no_covered_output(receipt, obs)
+            else:
+                require(obs["class"] == "tool_error" and obs["exit_code"] == 1,
+                        "physical failure differs")
         else:
             require(receipt["status"] == "failed" and receipt["score"] == 0.0
                     and receipt["sha256"] == obs["image_sha256"]
@@ -199,8 +268,13 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     for (kind, metric, reference), old in grouped.items():
         report = reader(reference)
         if kind == "resolution_batch":
-            fresh = (historical_counter_records if metric == "retired_instructions"
-                     else historical_ram_records)(public, report, reference)
+            if metric == "retired_instructions" and all(
+                    m["tool"] == "ivanka" for m in old[0]["members"]):
+                require(version is not None, "candidate requires exact version reconciliation")
+                fresh = historical_candidate_counter_records(version, report, reference)
+            else:
+                fresh = (historical_counter_records if metric == "retired_instructions"
+                         else historical_ram_records)(public, report, reference)
             require(old == fresh, "historical counter resolution changed")
             counts[metric] += len(old[0]["members"])
             continue
@@ -230,8 +304,35 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
     return dict(counts)
 
 
+def partition_missing_candidate_sources(records):
+    """Omit only absent candidate artifacts, not malformed or conflicting evidence."""
+    checked = {}
+    retained, omitted = [], []
+    for record in records:
+        if record.get("tool") != "ivanka" or record["kind"] != "metric":
+            retained.append(record)
+            continue
+        reference = record["evidence"]
+        if reference not in checked:
+            path = Path(reference)
+            if path.exists() or path.is_symlink():
+                report = json.loads(path.read_bytes())
+                # Replayable reports do not require the original batch.
+                # Leave malformed retained sources to strict validation.
+                if "retained_source" not in report and "historical_source" not in report:
+                    path = Path(report["binding"]["batch"]) / "prepared_manifest.json"
+            checked[reference] = (
+                None if path.exists() or path.is_symlink() else str(path))
+        missing = checked[reference]
+        if missing is None:
+            retained.append(record)
+        else:
+            omitted.append({"record": record, "missing": missing})
+    return retained, omitted
+
+
 def prepare(report, evidence, public, *, snapshot, existing_root, out,
-            aligner_sha, aligner_version):
+            aligner_sha, aligner_version, omit_missing_candidate_sources=False):
     path = Path(existing_root)/"current.json"
     raw = path.read_bytes()
     old = json.loads(raw)
@@ -240,11 +341,13 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
                if v["identity"] == old["identity"] and v["source_commit"] == old["source"]]
     require(len(version) == 1, "candidate identity no longer integrated")
     version = version[0]
-    counts = revalidate_records(public, old["records"], aligner_sha=aligner_sha,
+    records, omitted = (partition_missing_candidate_sources(old["records"])
+                        if omit_missing_candidate_sources else (old["records"], []))
+    counts = revalidate_records(public, records, aligner_sha=aligner_sha,
                                aligner_version=aligner_version, version=version)
     panel = panel_from_snapshot(report, evidence, version)
     before = resolve(panel, {}, defer_candidate_execution=True)["pending_count"]
-    new = {**old, "snapshot": snapshot}
+    new = {**old, "snapshot": snapshot, "records": records}
     out.mkdir()
     with (out/"current.json").open("x") as f:
         json.dump(new, f, sort_keys=True, indent=2, allow_nan=False)
@@ -256,7 +359,8 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
     result = {"old_snapshot": old["snapshot"], "snapshot": snapshot,
               "old_sha256": hashlib.sha256(raw).hexdigest(),
               "proposed_sha256": hashlib.sha256((out/"current.json").read_bytes()).hexdigest(),
-              "revalidated": counts, "record_count": len(old["records"]),
+              "revalidated": counts, "record_count": len(records),
+              "omitted_candidate_records": omitted,
               "pending_without_bundle": before, "pending_after": after,
               "qualification_claim": False}
     with (out/"readback.json").open("x") as f:
@@ -271,12 +375,15 @@ def main():
         p.add_argument("--"+name, required=True, type=Path)
     for name in ("snapshot", "aligner-sha", "aligner-version"):
         p.add_argument("--"+name, required=True)
+    p.add_argument("--omit-missing-candidate-sources", action="store_true",
+                   help="propose only revalidated records; list absent candidate sources in readback")
     a = p.parse_args()
     assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
     result = prepare(read_json(assets["runs.json"]), read_json(assets["assembler-evidence.json"]),
                      json.loads(assets["runs.json"]), snapshot=a.snapshot,
                      existing_root=a.existing_root, out=a.out,
-                     aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
+                     aligner_sha=a.aligner_sha, aligner_version=a.aligner_version,
+                     omit_missing_candidate_sources=a.omit_missing_candidate_sources)
     print(json.dumps(result, sort_keys=True), flush=True)
 
 

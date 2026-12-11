@@ -21,7 +21,9 @@ physical samples.
 
 ## Retained CSV sources
 
-The retained native FASTA takes precedence. The historical pre-stitch CSV
+The retained native FASTA takes precedence. Multiple retained FASTA copies
+must agree as sequence multisets modulo reverse complement, preserving
+record multiplicity; file-specific digest checks remain exact. The historical pre-stitch CSV
 is a separately labeled proxy. When an exact audited adapter image and
 its native contig count are known, the first N CSV rows recover the native
 sequences modulo reverse complement: the original MiCall `run_denovo`

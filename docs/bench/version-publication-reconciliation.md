@@ -10,12 +10,21 @@ Receipt identity uses the tool, executable identity, and evidence hash;
 the complete receipt must match, including metrics and input identity.
 An additional attempt can match a signed primary receipt and vice versa.
 The normal publisher's merge validator checks compatibility; missing
-receipts and version/preferred metadata are counted separately. Ready
+receipts and version/preferred metadata are counted separately. The audit
+validates the signed inventory once and every ready document independently.
+An exact contained set with unchanged version metadata needs no repeated
+full-inventory merge; any new or changed observation or metadata uses the
+ordinary merge validator. This is only an audit optimization. Ready
 records also merge into a read-only projection in publisher order, so
 conflicts between unpublished ready files are distinguished from conflicts
 with already signed receipts. Request
 counts can overlap because the same receipt can be registered more than
-once. An empty ready file is not a failed assembly or proof of no launch.
+once. The top-level `projected_publication_backlog` instead counts unique
+new receipt identities and outcomes, new version identities, and new
+preferred flags in the final compatible projection relative to the signed
+snapshot. Conflicting, malformed, and orphaned ready files are not included
+in that projection. The counts are observational, not independent terminal
+verification or permission to publish. An empty ready file is not a failed assembly or proof of no launch.
 
 Check the pinned original source and private content-addressed source
 archive without creating or changing either. Missing historical source

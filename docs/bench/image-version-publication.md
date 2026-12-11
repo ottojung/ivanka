@@ -100,6 +100,14 @@ from serialization of new grant writes. Older running launchers do not
 participate in the new issuance check; coordinate on the board and use
 the updated launcher for new preregistered campaigns.
 
+An ordinary registered candidate campaign also observes existing shared
+STOP and P1 boundary markers before issuing its grant. If a marker is
+present, it reports `pregrant_capacity_deferred` with the observed marker
+name and leaves the suffix unlaunched. It neither waits nor retries
+automatically, removes a marker, or changes the actual guard decision.
+A race after this observation still uses the unchanged armed-runner
+admission and evidence rules.
+
 For registered calibration only, `--pregrant-wait-seconds N` optionally
 waits at most N seconds before the first grant (default zero: one check).
 The existing advisory capacity hint checks the shared STOP and P1 boundary

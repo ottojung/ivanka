@@ -24,9 +24,10 @@ surface:
   validates one native record shaped like one entry of `snapshot_values`
   (`status` measured/unavailable, `report` plus optional `v2`,
   `v2_continuity`, `v2_paired_consistency`, `v2_likelihood`,
-  `v2_abundance_likelihood` slots) and returns `{native_<key>:
-  value-or-None}`. An unavailable record yields None for every requested
-  key. When `reference_pairs` is given, present evidence must share that
+  `v2_abundance_likelihood`, `abundance_complexity` slots) and returns
+  `{native_<key>: value-or-None}`. An unavailable record yields None for
+  every requested key. When `reference_pairs` is given, present evidence
+  must share that
   pair denominator, otherwise the comparison is refused instead of silently
   comparing different samples. Any non-production stage name still raises
   in `snapshot_values`/`proof_snapshot_values`; native values never leak
@@ -102,14 +103,15 @@ Units, direction, denominator, and missingness:
   exact matching is a conservative lower bound and sequencing errors can
   hide a correct molecule; the tolerant v1 metric remains the
   error-tolerant view. Documented, not solved, here.
-- Continuity fractions remain reliable-k-mer intersections, not
-  junction-continuity redefinitions; nonredundant totals still merge only
-  within each distinct sequence. Redefinitions would change metric identity
-  and the qualification binding and are not made here.
-- Fitted abundance ranking, minimum-support thresholds, exact-likelihood
-  catalogue wording alignment, and the QMET-vs-diagnostic tension remain
-  policy questions recorded in `read-metrics-rigor-audit-20261209.md` and
-  are not changed here.
+- Continuity fractions remain reliable-k-mer intersections for the
+  assembly and read-word coverage values; a separate additive
+  `junction_supported_fraction` now measures link-supported junctions
+  without redefining them, so the qualification-bound metric identity is
+  unchanged. Nonredundant totals still merge only within each distinct
+  sequence. Fitted abundance ranking, minimum-support thresholds, the
+  QMET-vs-diagnostic tension, reliable-fraction ranking, duplicate-molecule
+  identity and native-stage publication remain policy questions recorded in
+  `read-metrics-rigor-audit-20261209.md` and are not changed here.
 
 ## Fixtures
 

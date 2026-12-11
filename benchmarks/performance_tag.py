@@ -6,7 +6,8 @@ No Git mutation or evidence authentication is performed here.
 from dataclasses import dataclass
 from fractions import Fraction
 
-from benchmarks.qualification_dsl import CANDIDATE, EvidenceSummary, Panel, Physical, RIVALS, rational
+from benchmarks.qualification_dsl import (CANDIDATE, EvidenceSummary, Panel, Physical, RIVALS,
+                                          exact_fraction_from_text, exact_fraction_text, rational)
 from benchmarks.qualifications import CATALOGUE
 
 AXES = (
@@ -51,8 +52,8 @@ RESOURCE_RELATIVE = {"ram": Fraction(1, 100), "instructions": Fraction(1, 1000)}
 
 def _axis_report(differences, tolerance, *, calibration):
     mean = _mean(differences)
-    return {"pairs": len(differences), "mean_advantage_exact": str(mean) if mean is not None else None,
-            "tolerance_exact": str(tolerance), "calibration": calibration,
+    return {"pairs": len(differences), "mean_advantage_exact": exact_fraction_text(mean) if mean is not None else None,
+            "tolerance_exact": exact_fraction_text(tolerance), "calibration": calibration,
             "sign": (mean > tolerance) - (mean < -tolerance) if mean is not None else None}
 
 
@@ -77,7 +78,7 @@ def _resource_tolerance(axis, baselines, repeat_noise):
                    else "provisional_not_empirically_calibrated")
     return _mean(list(tolerances.values())), calibration, tolerances
 
-def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
+def check_performance_tag(panel, source, baseline, *, repeat_noise=None, identity=None):
     """A meaningful Pareto improvement over the latest verified performance tag.
 
     Compare both versions with the same manifest and immutable rival values.
@@ -88,6 +89,13 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
     if not source or baseline is None or not baseline.tag or not baseline.source:
         return _report(False, "verified_current_source_and_tag_baseline_required")
     if source == baseline.source:
+        # A live tag binds an exact measured image, not only a Git commit.
+        # Source-only prevalidated panels retain their provisional behavior.
+        if identity is not None or baseline.identity is not None:
+            if identity is None or baseline.identity is None or identity != baseline.identity:
+                return _report(False, "same_source_image_binding_unresolved",
+                               baseline=baseline.tag, identity=identity,
+                               baseline_identity=baseline.identity)
         return _report(True, "source_already_tagged", baseline=baseline.tag)
 
     current = {r.id: r for r in panel.rows}
@@ -158,8 +166,8 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
                 cap = max(Fraction(1, 20) * baselines[name], 5 * per_sample[name])
                 if -delta > cap:
                     spikes.append({"axis": axis, "sample": name,
-                                   "regression_exact": str(-delta),
-                                   "limit_exact": str(cap)})
+                                   "regression_exact": exact_fraction_text(-delta),
+                                   "limit_exact": exact_fraction_text(cap)})
         else:
             tolerance, calibration = PRACTICAL[axis], "practical_threshold"
         axes[axis] = _axis_report(differences, tolerance, calibration=calibration)
@@ -172,8 +180,8 @@ def check_performance_tag(panel, source, baseline, *, repeat_noise=None):
     if (objective["pair_mask"] == previous_objective["pair_mask"]
             and objective["value_exact"] is not None
             and previous_objective["value_exact"] is not None):
-        diag = [Fraction(objective["value_exact"]) -
-                Fraction(previous_objective["value_exact"])]
+        diag = [exact_fraction_from_text(objective["value_exact"]) -
+                exact_fraction_from_text(previous_objective["value_exact"])]
     axes["diagnostics"] = _axis_report(diag, PRACTICAL["diagnostics"],
                                        calibration="practical_threshold")
 

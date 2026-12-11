@@ -17,6 +17,8 @@ const BenchMetricCategories = (() => {
   "uncovered_longest_supported_segment_nt": "Reconstruction quality",
   "uncovered_assembly_supported_fraction": "Reconstruction quality",
   "uncovered_read_word_covered_fraction": "Reconstruction quality",
+  "covered_junction_supported_fraction": "Reconstruction quality",
+  "uncovered_junction_supported_fraction": "Reconstruction quality",
   "covered_joint_placement_fraction": "Read agreement",
   "covered_unique_placement_fraction": "Read agreement",
   "covered_ambiguous_placement_fraction": "Read agreement",

@@ -34,7 +34,7 @@ def fingerprint(reads):
     return hashlib.sha256((reads["R1"]+reads["R2"]).encode()).hexdigest()
 
 
-def base_job(row, run, tool, case, pair, core, extended, panel):
+def base_job(row, run, tool, case, pair, core, extended, panel, *, site=None):
     alias = row["alias"]
     reads = dict(zip(("R1","R2"), (p["sha256"] for p in pair), strict=True))
     fp = fingerprint(reads)
@@ -68,10 +68,15 @@ def base_job(row, run, tool, case, pair, core, extended, panel):
         source = reg["source"]
         require(source["image_sha256"]==image and source["covered_sha256"]==covered
                 and source["reads"]==reads,"physical PX registry source differs")
-        receipt = PX/"receipts"/(tool+"-physical-PX-"+alias+".json")
-        pinned(receipt,source["receipt_file_sha256"])
-        folder = PX/"outputs"/(tool+"-PX-"+alias)
-        pins = {"receipt_sha256":source["receipt_file_sha256"]}
+        if "legacy_pilot" in source:
+            require(site is not None,"legacy raw pilot requires signed evidence")
+            folder=old.legacy_raw_folder(site,source)
+            pins={}
+        else:
+            receipt = PX/"receipts"/(tool+"-physical-PX-"+alias+".json")
+            pinned(receipt,source["receipt_file_sha256"])
+            folder = PX/"outputs"/(tool+"-PX-"+alias)
+            pins = {"receipt_sha256":source["receipt_file_sha256"], "indexed_source":source}
     require(reg["rescore"]["covered"]["score"]==covered_score
             and reg["rescore"]["covered"]["output_sha256"]==covered
             and reg["rescore"]["uncovered"]["score"]==row["score"][tool],
@@ -144,7 +149,7 @@ def jobs(site, core, extended):
             if row.get("diagnostics",{}).get(tool,{}).get("covered_alignment_score") is None:
                 continue
             try:
-                yield base_job(row,run,tool,case,pairs[case],core,extended,panel)
+                yield base_job(row,run,tool,case,pairs[case],core,extended,panel,site=site)
             except (OSError,ValueError,TypeError,KeyError,TableError) as exc:
                 print("RAW_PHYSICAL_SOURCE_UNAVAILABLE",alias,tool,str(exc)[:120],flush=True)
     yield from archive_jobs(site,reads_by_alias,panel)

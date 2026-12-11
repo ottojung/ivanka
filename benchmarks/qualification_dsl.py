@@ -35,6 +35,24 @@ def rational(value):
     return Fraction(str(value))
 
 
+def exact_fraction_text(value):
+    """Render an exact aggregate without Python's integer string digit limit."""
+    # Decimal construction from an integer is exact and independent of the
+    # decimal context precision. Keep the existing Fraction text format.
+    numerator = str(Decimal(value.numerator))
+    return (numerator if value.denominator == 1
+            else numerator + "/" + str(Decimal(value.denominator)))
+
+
+def exact_fraction_from_text(value):
+    """Read the canonical text emitted by exact_fraction_text, losslessly."""
+    numerator, sep, denominator = value.partition("/")
+    result = Fraction(Decimal(numerator))
+    if sep:
+        result /= Fraction(Decimal(denominator))
+    return result
+
+
 @dataclass(frozen=True)
 class Row:
     id: str
@@ -373,7 +391,7 @@ def Maximize(delta: Delta, *, over=All) -> Objective:
         report = _report("objective" if measured else "unmeasured", rows, measured,
                        metric=delta.name, scope=over.value,
                        measured_samples=list(measured), pair_mask=pair_mask,
-                       value_exact=str(value) if value is not None else None,
+                       value_exact=exact_fraction_text(value) if value is not None else None,
                        value=float(value) if value is not None else None)
         report["complete"] = report["complete"] and all(
             len(v) == len(RIVALS) for v in pair_mask.values())

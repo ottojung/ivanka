@@ -143,7 +143,12 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
             try:
                 cid, proof = retention._bound_report(
                     root, prior, retention._reports(root), retention._leases(root),
-                    allow_watchdog_failed=True)
+                    allow_watchdog_failed=True,
+                    # Retry-only: the caller holds this arm's lock and rechecks
+                    # absence after the marker, so a launcher cleanup lost to a
+                    # storage failure or a reconciled lease can still be bound
+                    # by a fresh exact-CID probe. Retention never gets this.
+                    retry_absence=lambda value: _observed_dead(root, value))
             except ValueError:
                 # A never-bound legacy attempt has no CID or released lease
                 # for the bound path to name. Its archived retirement plus
@@ -165,7 +170,11 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         and (not path.is_dir() or _active_fds(path,os.getpid()) is not None)):
                     return False
             if not (output.is_dir() or archive.is_dir()):
-                return False
+                # Nothing to preserve: the closed attempt wrote neither its
+                # canonical output nor an archive. Exact-CID closure above is
+                # the safety proof, and _preserve_attempt is then a no-op.
+                if output.exists() or archive.exists():
+                    return False
             if not container_absent() or not unchanged():
                 return False
             receipt = sched.receipt_path(root,arm)

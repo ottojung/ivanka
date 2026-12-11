@@ -170,7 +170,8 @@ def raw_source(folder,*,pins=None,prefix_image=None):
     """Prefer pure assembler FASTA; use approved historical CSV if absent.
 
     If several known copies survive, their sequence multisets must agree
-    (headers and order may differ); never select by the resulting score.
+    modulo reverse complement (headers and order may differ); never select
+    by the resulting score. Each file still has its own exact digest check.
     """
     folder=Path(folder)
     if folder.is_symlink() or folder.resolve()!=folder:
@@ -203,9 +204,16 @@ def raw_source(folder,*,pins=None,prefix_image=None):
         if hashlib.sha256(p.read_bytes()).hexdigest()!=sha:
             raise ValueError("raw FASTA changed during read")
         copies.append(sorted(seq));evidence[key]={"sha256":sha,"provenance":"pinned" if pin else "retained_sibling_snapshot"}
-    if any(s!=copies[0] for s in copies[1:]):
+    # Preserve multiplicity: distinct() would hide missing duplicate records.
+    # The raw score already treats strand orientation as immaterial.
+    canonical = [sorted(min(s, reverse_complement(s)) for s in seqs)
+                 for seqs in copies]
+    if any(s != canonical[0] for s in canonical[1:]):
         raise ValueError("conflicting raw assembly copies")
-    return copies[0],evidence
+    # Stage inspection should use the pinned orientation when available.
+    first_pinned = next((i for i, src in enumerate(evidence.values())
+                         if src["provenance"] == "pinned"), 0)
+    return copies[first_pinned],evidence
 
 
 def evaluate(folder,manifest,truth_path,*,pins=None,diagnostic=False,prefix_image=None):
@@ -253,7 +261,8 @@ def evaluate_physical(folder,panel,*,pins=None,prefix_image=None):
             "raw_sources":sources,"qualification_claim":False}
 
 
-def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None, receipt_sha256=None):
+def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None,
+                  receipt_sha256=None, indexed_source=None):
     """Bind native and copied FASTA digests to an already verified arm."""
     folder=Path(folder)
     path=folder/"terminal_evidence.json"
@@ -278,6 +287,15 @@ def terminal_pins(folder, *, covered, source_hashes=None, diagnostic_sha256=None
     else:
         raise ValueError("missing raw source binding")
     if not matches:
+        # Only current indexed PX jobs can use the shared retry verifier.
+        # No old failure pin describes the raw output of the successful retry.
+        if (indexed_source is not None and source_hashes is None
+                and diagnostic_sha256 is None and receipt_sha256 is not None
+                and indexed_source["receipt_file_sha256"] == receipt_sha256
+                and indexed_source["covered_sha256"] == covered):
+            from benchmarks.assembler_bench.uncovered_extended import verify_prior_failure_seal
+            verify_prior_failure_seal(folder, indexed_source, seal)
+            return {}
         raise ValueError("raw terminal source differs")
     outputs=seal["metrics"]["outputs"]
     if outputs["conseq.csv"]["sha256"]!=covered:

@@ -14,7 +14,12 @@ No samples are combined across candidate images.
 
 The query reports every integrated candidate's scoped qualifications,
 measurement coverage, additional first attempts, comparable failures and
-all matched pairwise descriptions. If cohorts do not overlap, it proposes
+all matched pairwise descriptions. Each scope reports `alignment_dominance`
+(QA+ for that scope) with its status, empirical coverage and completeness.
+The synthetic scope separately reports `alignment_floor` (QA0), including
+the existing per-sample violations. The legacy `alignment_empirical_pass`
+field describes dominance only, not the joint qualification.
+If cohorts do not overlap, it proposes
 a bounded development bridge of up to 36 new attempts. CandidateSelection
 is a launch prerequisite for P0/P1; a provisional anchor retains its
 local measured pass, but its unfinished campaign cannot launch. Candidate
@@ -71,7 +76,10 @@ merely to reconstruct a tag identity. A tag without matching evidence
 is explicit TagBaseline work. Do not silently fall back to an older
 tag. An explicit tag argument is for inspection; a conflicting private
 tag record is reported, not adopted. Existing tags are
-immutable. The query never creates a tag.
+immutable. The query never creates a tag. A live candidate is already
+tagged only if both its measured source and integrated image agree with
+the verified tag binding. The same source with a different or missing
+image is a reconciliation task, not an automatic tag request.
 When the current panel includes valid private original-rival metric
 records, apply those same observations to the tag comparison panel.
 Both panels retain their own exact candidate measurements; existing
@@ -121,7 +129,13 @@ Example evidence record (illustrative only):
 Resolution reasons are irreducible_assembler_failure for a genuine
 failed execution, or historical_unrecoverable / not_applicable for an
 unavailable metric. An unattempted execution cannot be resolved as a
-failure. A failed candidate against a successful rival remains work.
+failure. A failed candidate against a successful rival remains work. A frozen physical
+pipeline can also finish with exit zero but no covered consensus. To
+resolve such an original-rival execution, bind the terminal receipt to
+its canonical inputs and image, and verify its zero covered MAX count,
+empty covered table and exact output digest. The ambiguous alignment
+error alone is insufficient. The uncovered output may still be present;
+neither a numeric zero nor an uncovered score is substituted.
 
 A batch records the exact missing metric obligations covered by one
 actual investigation. For example, inventory retained pre-counter
@@ -148,7 +162,13 @@ with successful rivals missing weight evidence, and no successful rival.
 Family counts are descriptive, not new acceptance criteria. The graph still
 requires all original weights measured for its automatic audit fact; it
 does not adopt replacement cases, discard low weights, or replace unknown
-weights with zero.
+weights with zero. The live audit additionally reports every original
+rival attaining the published minimum, with its exact raw-unmapped and
+additional low-depth loss fractions derived from the signed sufficient
+statistics. Tied witnesses remain separate. Missing or inconsistent
+component evidence is reported as unavailable without replacing the
+published weight. These fractions explain the existing value; they do
+not introduce a second threshold or change the arithmetic gate.
 
 On the signed 2026-12-08 snapshot `c038b1d5ad169de4eb796106fcb38a86c390216b`,
 375/464 original synthetic samples exceeded 0.9, 73 had W <= 0.9, and the
@@ -296,10 +316,77 @@ noncapture batches against the exact terminal receipt and archive
 identity. It retains the same records in their original order, never
 adopts other measurements from those reports, and never changes a
 candidate identity. Other artifact kinds require separate reconciliation.
+By default a missing cited artifact refuses the refresh. If an already
+adopted candidate's report no longer exists, or a report without retained
+source has lost its singleton prepared manifest,
+`--omit-missing-candidate-sources` prepares a partial proposal: all omitted
+records and missing paths appear in readback.json. The old bundle is
+unchanged; omissions are unresolved evidence, not historical-unrecoverable
+resolutions or numerical observations. Malformed, conflicting and other
+unsupported evidence still refuses the refresh. Keep source batches and
+diagnostic reports outside disposable agent directories.
+
 The ordinary bundle reader validates the result on the signed snapshot.
 The command emits a proposal and before/after digests; a coordinator
 checks that the publication and original bundle have not advanced
 before atomically adopting it.
+
+### Retain candidate diagnostic sources
+
+New candidate diagnostic reports keep the exact small original
+`case.json`, `terminal_evidence.json` and `conseq_all.csv` bytes in the
+report itself. Their existing binding remains unchanged. For refresh,
+replay the case result against the current signed version's evidence
+digest, verify the original canonical read pair and uncovered table
+digest, and apply the same metric validators. This avoids depending on
+an entire disposable execution directory for future diagnostic refresh.
+It is not a full execution archive or a new publication proof; native
+and other stage artifacts are not reconstructed. Missing original reads
+or an unavailable exact signed case still prevents replay.
+
+Copy already validated reports to a new directory without recomputing
+measurements:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_synthetic_diagnostics \
+  --snapshot-repository /path/to/local/signed/snapshot.git \
+  --snapshot EXACT_CURRENT_BENCHMARK_DATA_COMMIT \
+  --identity EXACT_CANDIDATE_IDENTITY \
+  --retain-report /path/to/fast/H001.json /path/to/likelihood/H001.json \
+  --aligner-sha EXACT_ALIGNER_SHA256 --aligner-version EXACT_VERSION \
+  --out /path/to/new/retained-reports
+```
+
+The command verifies the existing report against its original singleton
+batch, then verifies the copy produces precisely the same metric records.
+It does not edit the original report or shared bundle. The coordinator may
+use the new report paths after validating the same source and metric values.
+An absent original receipt cannot be manufactured from a same-alias or
+even content-identical table from another execution. If an ordinary report
+was previously validated and adopted before its batch disappeared, a
+historical recovery may instead preserve that exact report and prior
+bundle, recover its byte-identical uncovered table, and reproduce the
+deterministic diagnostic values on the original canonical reads. Explicit
+`historical_source` report metadata names the preserved prior report and
+bundle with their exact digests and embeds the recovered uncovered bytes.
+The readback verifies the current signed case, source/image, read pins,
+table digest, old diagnostic proofs and exact previously adopted values.
+This is historical measurement recovery, not reconstruction of a terminal
+seal or a new execution. Retired instructions remain unresolved without
+the original comparable accounting receipt, even when the prior count
+agrees with the signed numerical projection. Do not use this path for
+a never-adopted report. The ordinary and retained-seal validation paths
+remain unchanged.
+
+If an independently reviewed search establishes that the original candidate
+accounting receipt has been lost, record an exact candidate-specific
+`resolution_batch` with reason `historical_unrecoverable`, citing the
+receipt census and previously adopted historical fast reports. The refresh
+reader rebinds the signed image, cases and prior numeric projections,
+checks that the original receipt has not reappeared and emits no numeric
+counter. Candidate inspection carries this resolution only for the exact
+same image; a later recovered receipt requires explicit reconciliation.
+This resolves P5 missingness, not QT0, QT+ or a complete numerical row.
 
 ### Inspect one measured candidate using retained diagnostics
 
@@ -366,6 +453,38 @@ container's peak is substituted. If a missing arm later gains a comparable
 measurement, reconcile the old noncapture batch against the new snapshot
 rather than silently keeping it.
 
+### Discover missing ordinary candidate diagnostics
+
+The same backfill command can discover ordinary singleton batches from the
+publication registry instead of manually listing campaign directories. Use
+the adopted bundle for selection and the exact matching signed snapshot for
+validation:
+
+```sh
+PYTHONPATH=.:benchmarks python -m benchmarks.work_candidate_synthetic_diagnostics \
+  --snapshot-repository /path/to/local/signed-data --snapshot SIGNED_COMMIT \
+  --identity IMAGE --registry /workspace/ivanka-version-publication-registry \
+  --existing-root /workspace/ivanka-work-evidence \
+  --aligner /path/to/minimap2 --aligner-sha SHA256 --aligner-version VERSION \
+  --scratch /path/to/owned/scratch --out /path/to/new/reports
+```
+
+Use `--likelihood-only` and a separate output directory for likelihood
+reports. Discovery only selects successful original cases missing a
+metric of the requested mode from the matching bundle. It locates
+ordinary registered core campaign sources by the exact signed case
+digest, not by an alias alone; the ordinary binder rechecks the
+selected batch. Valid existing reports in the output directory can be
+replayed without a surviving batch. The command reports missing sources
+and registry read errors explicitly, and processes the available cases.
+A missing source or a diagnostic refusal remains unresolved. The
+read-only lookup can use an exact archived registration manifest when
+the original is absent; that does not recover its referenced campaign
+or outputs. Registry errors name the failed lookup stage and matching
+sample aliases, so an unavailable case is not confused with one that
+was never registered. Discovery
+does not launch assemblies, adopt records, or mark obligations resolved.
+
 ### Backfill ordinary candidate diagnostics from signed singleton batches
 
 Use the existing retained diagnostic reader for a completed campaign or an
@@ -415,3 +534,23 @@ final diagnostic, including eligible additional rows, not an exclusive
 haplotype assignment. The existing `same_sequence_multiset` field still
 compares native and final only. These are inspection-only stage comparisons, not
 publication proofs, new qualification metrics or candidate work records.
+
+### Known-truth calibration readback for the six diagnostic variants
+
+Use `benchmarks.work_diagnostic_validation` with an exact signed snapshot,
+a current compatible work-evidence bundle and the already pinned clipping
+aligner. It revalidates the published likelihood, continuity and k-mer
+proofs and the cited private diagnostic reports, then compares each exact
+uncovered-stage diagnostic with uncovered final truth alignment on the
+canonical single-scoring-truth synthetic inputs. The original six rivals
+and one exact selected candidate image are used; historical base Ivanka,
+replacement inputs, PX tools and raw multi-truth alignment are excluded.
+
+The output separates individual metric coverage from the common-six-metric
+arm panel, reports exact concordance, discordance and both kinds of ties,
+and measures best/worst tie-selection regret against the best truth score
+among those same measured arms. It also reports family and per-tool
+coverage. A tie is not a strict correct ordering, and no missing metric or
+alignment is imputed. The audit is descriptive; the canonical cohort is
+not an independent holdout, and it does not set a completion fact, modify
+QMET, or establish a new biological acceptance threshold.

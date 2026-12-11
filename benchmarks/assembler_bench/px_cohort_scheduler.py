@@ -1222,8 +1222,19 @@ def build_plan(registry, source, root, *, provenance_root=None):
                     if receipt is not None:
                         recovered.append({"receipt_id": exc.receipt_id,
                                           "receipt_sha256": exc.actual_sha256})
-                if (_receipt_accepted(receipt)
-                        and not _authorized_retry_available(root, arm, receipt)):
+                accepted = _receipt_accepted(receipt)
+                try:
+                    authorized = accepted and _authorized_retry_available(
+                        root, arm, receipt)
+                except ValueError as exc:
+                    # A torn or unverifiable grant is authority for nothing.
+                    # Block only its arm so the rest of the queue keeps
+                    # draining, and keep the evidence for an operator.
+                    blocked.append({"arm": _arm_identity(arm),
+                                    "reason": "retry_authorization_invalid",
+                                    "detail": str(exc)})
+                    continue
+                if accepted and not authorized:
                     accepted_ids.append(receipt_id(arm))
                 else:
                     pending.append(arm)
@@ -1301,8 +1312,13 @@ def resume(plan, root):
     pending = remap_pending(root, plan.get("remap_arms", []))
     for arm in plan["pending"]:
         receipt = verify_receipt(root, arm)
-        if (not _receipt_accepted(receipt)
-                or _authorized_retry_available(root, arm, receipt)):
+        try:
+            authorized = _authorized_retry_available(root, arm, receipt)
+        except ValueError:
+            # build_plan reports an unreadable grant as blocked. Never
+            # dispatch an arm whose authorization cannot be verified.
+            continue
+        if not _receipt_accepted(receipt) or authorized:
             pending.append(arm)
     return pending
 

@@ -23,7 +23,7 @@ def store(path,value):
 
 
 def derive(folder,data,manifest,*,covered,source_hashes=None,diagnostic_sha256=None,receipt_sha256=None,
-           panel=None,checkpoint_pins=None,diagnostic=False,prefix_image=None):
+           panel=None,checkpoint_pins=None,diagnostic=False,prefix_image=None,indexed_source=None):
     from benchmarks.uncovered_consensus import _table
     require(_table(folder,"conseq.csv")[1]==covered,"raw arm final binding differs")
     if source_hashes is None and diagnostic_sha256 is None and receipt_sha256 is None:
@@ -32,7 +32,8 @@ def derive(folder,data,manifest,*,covered,source_hashes=None,diagnostic_sha256=N
         pins={}
     else:
         pins=raw.terminal_pins(folder,covered=covered,source_hashes=source_hashes,
-                               diagnostic_sha256=diagnostic_sha256,receipt_sha256=receipt_sha256)
+                               diagnostic_sha256=diagnostic_sha256,receipt_sha256=receipt_sha256,
+                               indexed_source=indexed_source)
     for key,value in (checkpoint_pins or {}).items():
         require(pins.get(key,value)==value,"raw checkpoint/terminal pin differs")
         pins[key]=value

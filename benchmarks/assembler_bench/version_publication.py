@@ -808,6 +808,10 @@ def validate(versions):
 
 def merge(before, after):
     """Append exact versions and measurements, never silently replace an arm."""
+    return _merge(before,after)
+
+
+def _merge(before,after,*,validated_before=False):
     entries={(v["tool"],v["identity"]):v for v in before}
     for v in after:
         key=v["tool"],v["identity"]
@@ -847,7 +851,8 @@ def merge(before, after):
                                       if same_source else old.get("source_epoch",0)),
                       "cases":list(cases.values()),"other_attempts":list(attempts.values())}
     result=list(entries.values())
-    validate(result)
+    if not validated_before or result!=before:
+        validate(result)
     return result
 
 
@@ -901,13 +906,18 @@ def apply(site, registry):
     path=Path(site)/"data/assembler-evidence.json"
     evidence=json.loads(path.read_bytes())
     versions=evidence.get("image_versions",[])
+    validated=False
     for ready in sorted((Path(registry)/"ready").glob("*.json")):
         try:
             request=pinned(Path(registry)/"requests"/ready.name,ready.stem)
             require(request["schema"]==REQUEST,"unknown ready request")
             require(ready.is_file() and not ready.is_symlink(),"unsafe ready file")
             values=json.loads(ready.read_bytes());validate(values)
-            versions=merge(versions,values)
+            # Every ready document is validated above. After a successful
+            # merge the prior inventory is validated, so an exact unchanged
+            # result does not need another whole-inventory validation.
+            versions=_merge(versions,values,validated_before=validated)
+            validated=True
         except (ValueError,KeyError,TypeError,OSError) as exc:
             print("VERSION_PUBLICATION_CONFLICT",ready.stem,str(exc)[:400],flush=True)
     evidence["image_versions"]=versions

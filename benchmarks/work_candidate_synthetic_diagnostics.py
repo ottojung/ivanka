@@ -5,6 +5,7 @@ sealed uncovered MAX table. No assembly, new metric policy or shared-state
 mutation. Each report is an ordinary reproducible work-evidence source.
 """
 import argparse
+from collections import defaultdict
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -20,13 +21,14 @@ from benchmarks.assembler_bench import (
     version_publication as vp,
 )
 from benchmarks.assembler_bench.px_exact_source import calculator
+from benchmarks.assembler_bench.version_publication_reconciliation import source_document
 from benchmarks.expanded import p0_physical_evidence as physical
 from benchmarks.expanded import p0_release_readback as p0rb
 from benchmarks.expanded import p1_full464_controller as ctl
 from benchmarks.expanded import p1_synthetic_readback as rb
 from benchmarks.kernel_accounting.public import values as kernel_values
 from benchmarks.read_metrics_oracle import Config, original_pair_sample
-from benchmarks.work_evidence import SHA64, integrated_versions, require
+from benchmarks.work_evidence import SCHEMA as BUNDLE_SCHEMA, SHA64, integrated_versions, require
 from benchmarks.qualification_dsl import rational
 from benchmarks.work_exact_coverage import longest_uncovered
 from benchmarks.work_rival_coverage_bundle import validate_calculated_tracks, validate_counts
@@ -94,6 +96,16 @@ def bind_physical(batch, version):
 
 
 def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins, *, cohort):
+    folder = batch / row["case_id"]
+    return bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pins,
+                          cohort=cohort, case_bytes=(folder / "case.json").read_bytes(),
+                          seal_bytes=(folder / "terminal_evidence.json").read_bytes(),
+                          raw=(folder / "conseq_all.csv").read_bytes())
+
+
+def bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pins, *,
+                   cohort, case_bytes, seal_bytes, raw):
+    """Rebind the exact signed execution and diagnostic inputs, including retained copies."""
     source, image = version["source_commit"], version["identity"]
     name = row["case_id"]
     case = published_case(version, alias, cohort=cohort)
@@ -101,11 +113,8 @@ def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins,
             and vp.digest(vp.encode(arm)) == case["evidence_sha256"]
             and fingerprint == row["input_sha256"] == case["input_sha256"],
             "sealed arm differs from signed observation")
-    folder = batch / name
-    seal = json.loads((folder / "terminal_evidence.json").read_bytes())
-    stage = folder / "conseq_all.csv"
+    seal = json.loads(seal_bytes)
     pin = seal["metrics"]["outputs"]["conseq_all.csv"]["sha256"]
-    raw = stage.read_bytes()
     require(vp.digest(raw) == pin
             and arm["uncovered_alignment"]["uncovered"]["output_sha256"] == pin,
             "uncovered stage differs from terminal seal")
@@ -116,10 +125,130 @@ def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins,
     binding = {"sample": alias, "source_commit": source, "identity": image,
                "batch": str(batch), "case_id": name,
                "input_sha256": fingerprint, "evidence_sha256": case["evidence_sha256"],
-               "case_sha256": ctl.sha256(folder / "case.json"),
-               "seal_sha256": ctl.sha256(folder / "terminal_evidence.json"),
+               "case_sha256": vp.digest(case_bytes),
+               "seal_sha256": vp.digest(seal_bytes),
                "uncovered_sha256": pin, "reads": read_pins}
     return binding, reads, raw, arm
+
+
+def capture_retained(binding, raw):
+    """Keep only the exact small files needed to replay a published diagnostic."""
+    folder = Path(binding["batch"]) / binding["case_id"]
+    case = (folder / "case.json").read_bytes()
+    seal = (folder / "terminal_evidence.json").read_bytes()
+    require(vp.digest(case) == binding["case_sha256"]
+            and vp.digest(seal) == binding["seal_sha256"]
+            and vp.digest(raw) == binding["uncovered_sha256"],
+            "diagnostic source changed during retention")
+    return {"case": case.decode("utf-8"), "seal": seal.decode("utf-8"),
+            "uncovered": raw.decode("utf-8")}
+
+
+def canonical_source(name):
+    """Obtain original read paths and pins from the existing frozen cohort."""
+    if name.startswith("physical-canary-"):
+        alias = name.removeprefix("physical-canary-")
+        original, pairs, _ = p0rb.canonical_inputs()
+        require(alias in original, "canonical physical case required")
+        spec, _ = p0rb.load_pinned_json(p0rb.SPEC, p0rb.SPEC_PIN, label="physical input spec")
+        item = spec["cases"][name]
+        reads = tuple(Path(item["reads_dir"]) / item[key] for key in ("r1", "r2"))
+        return alias, original[alias]["input_sha256"], pairs[alias], reads, "real"
+    data = Path(ctl.DEFAULT_DATA)
+    known = {r["id"]: r["sha256"] for r in vp.pinned(
+        data / "cohort.json", ctl.PINS["cohort.json"])["cases"]}
+    require(name in known, "canonical synthetic case required")
+    alias, fingerprint, _ = vp.canonical()[name]
+    reads = tuple(data / name / ("reads/R" + str(n) + ".fastq.gz") for n in (1, 2))
+    return alias, fingerprint, known[name], reads, "synthetic"
+
+
+def bind_retained(version, binding, retained):
+    """Replay an already-published arm without its disposable execution directory.
+
+    The current signed case digest authenticates the complete arm in case.json.
+    The same arm pins the uncovered table, original reads and accounting.
+    The copied terminal seal and original case bytes preserve the original
+    diagnostic binding, rather than substituting a same-alias execution.
+    """
+    image, source = version["identity"], version["source_commit"]
+    require(version["kind"] == "image" and version["container_image_id"] == image
+            and version["tool"] == "ivanka", "not an integrated candidate image")
+    require(set(retained) == {"case", "seal", "uncovered"}
+            and all(isinstance(v, str) for v in retained.values()),
+            "invalid retained diagnostic source")
+    case_bytes, seal_bytes, raw = (retained[k].encode("utf-8")
+                                   for k in ("case", "seal", "uncovered"))
+    row, seal = json.loads(case_bytes), json.loads(seal_bytes)
+    arm, name = row["result"], row["case_id"]
+    alias, fingerprint, hashes, reads, cohort = canonical_source(name)
+    read_pins = {k: hashes[k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
+    require(row["candidate_image"] == image and row["candidate_source_commit"] == source
+            and row["case_hashes"] == hashes
+            and fingerprint == ctl.input_fingerprint(hashes)
+            and arm["sha256"] == image and arm["truth_used_at_assembly_time"] is False
+            and arm["source_hashes"]["image_id"] == image
+            and all(arm["source_hashes"].get(k) == v for k, v in hashes.items()),
+            "retained candidate source or original inputs differ")
+    require(seal["sealed"] is True and seal["candidate"] == arm
+            and seal["guard"] == row["guard"]
+            and seal["source_hashes"] == arm["source_hashes"]
+            and ("case_sha256" not in seal or seal["case_sha256"] == vp.digest(case_bytes)),
+            "retained terminal seal differs")
+    return bind_artifacts(Path(binding["batch"]), version, row, alias, fingerprint, arm,
+                          reads, read_pins, cohort=cohort, case_bytes=case_bytes,
+                          seal_bytes=seal_bytes, raw=raw)
+
+
+def bind_historical(version, report):
+    """Recover a formerly adopted report, not a new execution observation.
+
+    The original ordinary bundle is evidence of earlier validation. The exact
+    current signed case must still match, and the original read and output
+    bytes must be available. No missing case or seal is reconstructed.
+    """
+    historical = report["historical_source"]
+    require("retained_source" not in report
+            and set(historical) == {"prior_bundle", "prior_bundle_sha256",
+                                    "prior_report", "prior_report_sha256", "uncovered"},
+            "unexpected historical diagnostic source")
+    original_bytes = Path(historical["prior_report"]).read_bytes()
+    bundle_bytes = Path(historical["prior_bundle"]).read_bytes()
+    require(vp.digest(original_bytes) == historical["prior_report_sha256"]
+            and vp.digest(bundle_bytes) == historical["prior_bundle_sha256"],
+            "historical report or bundle changed")
+    original = json.loads(original_bytes)
+    require(original == {k: v for k, v in report.items() if k != "historical_source"}
+            and "retained_source" not in original and "historical_source" not in original,
+            "historical report differs from previously adopted report")
+    bundle = json.loads(bundle_bytes)
+    binding = report["binding"]
+    image, source = version["identity"], version["source_commit"]
+    require(version["kind"] == "image" and version["container_image_id"] == image
+            and version["tool"] == "ivanka" and bundle["schema"] == BUNDLE_SCHEMA
+            and bundle["identity"] == binding["identity"] == image
+            and bundle["source"] == binding["source_commit"] == source,
+            "historical candidate identity differs")
+    alias, fingerprint, hashes, reads, cohort = canonical_source(binding["case_id"])
+    case = published_case(version, alias, cohort=cohort)
+    pins = {k: hashes[k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
+    require(alias == binding["sample"]
+            and fingerprint == binding["input_sha256"] == case["input_sha256"]
+            and binding["evidence_sha256"] == case["evidence_sha256"]
+            and binding["reads"] == pins,
+            "historical signed observation differs")
+    require(all(not path.is_symlink() and path.is_file()
+                and ctl.sha256(path) == pins[key]
+                for path, key in zip(reads, pins, strict=True)),
+            "historical canonical read pair differs")
+    raw = historical["uncovered"].encode("utf-8")
+    require(vp.digest(raw) == binding["uncovered_sha256"],
+            "historical uncovered stage differs")
+    prior = [r for r in bundle["records"] if r["evidence"] == historical["prior_report"]]
+    require(prior and all(r["kind"] == "metric" and r["tool"] == "ivanka"
+                          and r["sample"] == alias for r in prior),
+            "historical report not previously adopted")
+    return binding, raw, case, prior
 
 
 def report_schema(binding):
@@ -173,6 +302,7 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
                 reference + json.dumps(binding["reads"], sort_keys=True).encode())
         report["instructions"] = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
     require(bind(batch, version)[0] == binding, "source changed during calculation")
+    report["retained_source"] = capture_retained(binding, raw)
     return report
 
 
@@ -181,7 +311,13 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
     require(report["schema"] in (SCHEMA, PHYSICAL_SCHEMA)
             and report["qualification_claim"] is False,
             "unexpected candidate diagnostic report")
-    binding, _, raw, arm = bind(report["binding"]["batch"], version)
+    historical = "historical_source" in report
+    if historical:
+        binding, raw, signed_case, prior = bind_historical(version, report)
+    elif "retained_source" in report:
+        binding, _, raw, arm = bind_retained(version, report["binding"], report["retained_source"])
+    else:
+        binding, _, raw, arm = bind(report["binding"]["batch"], version)
     require(report["schema"] == report_schema(binding) and report["binding"] == binding,
             "candidate diagnostic source differs")
     base = report["base"]
@@ -237,13 +373,41 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
                 fasta(seqs) + json.dumps(binding["reads"], sort_keys=True).encode()),
                 "clipping calculation binding differs")
             metrics["soft_clip_count"] = value
-        user = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
-        require(report["instructions"] == user, "retired instructions differ from sealed accounting")
-        if type(user) is int and user > 0:
-            metrics["retired_instructions"] = user
+        if historical:
+            # A public numeric projection corroborates the prior count but
+            # cannot reconstruct the original PMU comparability receipt.
+            require(report["instructions"] == signed_case["diagnostics"].get("kernel_instructions_user"),
+                    "historical instruction count differs from signed projection")
+        else:
+            user = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
+            require(report["instructions"] == user, "retired instructions differ from sealed accounting")
+            if type(user) is int and user > 0:
+                metrics["retired_instructions"] = user
+    if historical:
+        expected = [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
+                     "metric": name, "value": str(value),
+                     "evidence": report["historical_source"]["prior_report"]}
+                    for name, value in sorted(metrics.items())]
+        require(expected == sorted((r for r in prior if r["metric"] != "retired_instructions"),
+                                   key=lambda r: r["metric"]),
+                "historical diagnostic differs from previously adopted value")
     return [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
              "metric": name, "value": str(value), "evidence": reference}
             for name, value in sorted(metrics.items())]
+
+
+def retain_report(version, report, *, aligner_sha, aligner_version):
+    """Copy a previously validated report with its exact replay inputs; no recalculation."""
+    kwargs = {"aligner_sha": aligner_sha, "aligner_version": aligner_version}
+    old = records(version, report, "retention", **kwargs)
+    if "retained_source" in report or "historical_source" in report:
+        return report
+    binding, _, raw, _ = bind(report["binding"]["batch"], version)
+    require(binding == report["binding"], "candidate diagnostic source differs")
+    retained = {**report, "retained_source": capture_retained(binding, raw)}
+    require(records(version, retained, "retention", **kwargs) == old,
+            "retained diagnostic measurements differ")
+    return retained
 
 
 def case_alias(name):
@@ -284,6 +448,121 @@ def batch_inputs(version, *, campaign=None, batches=None):
     return selected
 
 
+FAST_METRICS = frozenset(("continuity", "exact_coverage", "kmer_precision",
+                          "kmer_recall", "retired_instructions", "soft_clip_count"))
+
+
+def missing_reports(version, bundle, snapshot, *, likelihood_only):
+    """The adopted bundle determines work selection, not new metric evidence."""
+    require(bundle.get("schema") == BUNDLE_SCHEMA
+            and bundle["snapshot"] == snapshot
+            and bundle["source"] == version["source_commit"]
+            and bundle["identity"] == version["identity"]
+            and isinstance(bundle["records"], list),
+            "existing bundle does not identify the exact snapshot and candidate")
+    observed = defaultdict(set)
+    for row in bundle["records"]:
+        if row.get("kind") == "metric" and row.get("tool") == "ivanka":
+            observed[row["sample"]].add(row["metric"])
+    metrics = {"likelihood"} if likelihood_only else FAST_METRICS
+    return {row["canonical_alias"]: row["evidence_sha256"] for row in version["cases"]
+            if row["outcome"] == "success" and not row.get("input_variant")
+            and not metrics <= observed[row["canonical_alias"]]}
+
+
+def registry_candidates(version, registry, wanted):
+    """Locate signed ordinary arms; the registry is a locator, not the binder."""
+    registry = Path(registry).resolve()
+    require((registry / "ready").is_dir() and (registry / "requests").is_dir(),
+            "version publication registry is unavailable")
+    candidates = defaultdict(set)
+    errors = []
+    names = {name: row[0] for name, row in vp.canonical().items()}
+    names.update(("physical-canary-" + alias, alias) for alias in physical.ROSTER)
+    for path in sorted((registry / "ready").glob("*.json")):
+        matches = set()
+        origin = None
+        stage = "ready"
+        try:
+            values = json.loads(path.read_bytes())
+            matches = {row["canonical_alias"] for v in values
+                       if v.get("identity") == version["identity"]
+                       and v.get("source_commit") == version["source_commit"]
+                       for row in v["cases"] + v.get("other_attempts", [])
+                       if not row.get("input_variant") and row["outcome"] == "success"
+                       and row["canonical_alias"] in wanted
+                       and wanted[row["canonical_alias"]] == row["evidence_sha256"]}
+            if not matches:
+                continue
+            stage = "request"
+            req = vp.pinned(registry / "requests" / path.name, path.stem)
+            require(req["schema"] == vp.REQUEST, "unknown publication request")
+            if req["kind"] != "core-campaign":
+                continue
+            stage = "source_manifest"
+            spec, origin = source_document(registry, req)
+            stage = "campaign_manifest"
+            campaign_path = Path(spec["campaign_path"])
+            # Metadata retention does not retain the underlying campaign.
+            # A missing campaign must remain unavailable even if its request
+            # manifest survives in the archive.
+            try:
+                campaign_path.lstat()
+            except FileNotFoundError as exc:
+                raise ValueError("registered campaign manifest unavailable") from exc
+            campaign = vp.pinned(campaign_path, spec["campaign_sha256"])
+            require(campaign["candidate_image"] == version["identity"]
+                    and campaign["candidate_source_commit"] == version["source_commit"],
+                    "registered campaign identity differs")
+            for name in campaign["explicit_case_list"]:
+                alias = names.get(name)
+                if alias in matches:
+                    candidates[alias].add(campaign_path.parent / name / "result")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            errors.append({"request": path.stem, "stage": stage,
+                           "samples": sorted(matches), "source_origin": origin,
+                           "error": str(exc)})
+    return candidates, errors
+
+
+def discover_pending(version, registry, bundle, snapshot, out, *,
+                     aligner_sha, aligner_version, likelihood_only=False):
+    """Find replayable sources for missing diagnostics without rerunning assemblies."""
+    wanted = missing_reports(version, bundle, snapshot, likelihood_only=likelihood_only)
+    candidates, errors = registry_candidates(version, registry, wanted)
+    selected, unavailable, existing = [], {}, []
+    mode = "likelihood" if likelihood_only else "fast"
+    for alias in sorted(wanted):
+        dest = Path(out) / (alias + ".json")
+        if dest.exists():
+            report = json.loads(dest.read_bytes())
+            require(report["binding"]["sample"] == alias and report["mode"] == mode,
+                    "existing report sample or mode differs")
+            records(version, report, str(dest), aligner_sha=aligner_sha,
+                    aligner_version=aligner_version)
+            existing.append(alias)
+            continue
+        refused = []
+        for batch in sorted(candidates.get(alias, ())):
+            try:
+                binding, _, _, _ = bind(batch, version)
+                require(binding["sample"] == alias
+                        and binding["evidence_sha256"] == wanted[alias],
+                        "discovered batch differs from signed observation")
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                refused.append({"batch": str(batch), "error": str(exc)})
+                continue
+            selected.append((alias, batch))
+            break
+        else:
+            locator_errors = [e for e in errors if alias in e["samples"]]
+            unavailable[alias] = refused + locator_errors or [
+                {"error": "no matching ordinary registered source"}]
+    return selected, {"mode": mode, "selected": [alias for alias, _ in selected],
+                      "existing_reports": existing, "unavailable": unavailable,
+                      "registry_errors": errors}
+
+
 def backfill(version, selected, out, *, aligner, aligner_sha, aligner_version,
              scratch, likelihood_only=False):
     out = Path(out)
@@ -318,13 +597,21 @@ def parse_args(argv=None):
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--campaign", type=Path)
     source.add_argument("--batch", type=Path, nargs="+")
+    source.add_argument("--registry", type=Path, help="discover missing signed ordinary arms")
+    p.add_argument("--existing-root", type=Path, help="current adopted bundle for discovery")
+    source.add_argument("--retain-report", type=Path, nargs="+",
+                        help="copy existing verified reports with compact replay inputs")
     p.add_argument("--aligner", type=Path)
     p.add_argument("--scratch", type=Path)
     p.add_argument("--aligner-sha")
     p.add_argument("--aligner-version")
     p.add_argument("--likelihood-only", action="store_true")
     a = p.parse_args(argv)
-    if not a.likelihood_only and any(x is None for x in (
+    if (a.registry is None) != (a.existing_root is None):
+        p.error("registry discovery requires --registry and --existing-root together")
+    if a.retain_report and a.likelihood_only:
+        p.error("retention preserves each existing report's mode")
+    if not a.retain_report and not a.likelihood_only and any(x is None for x in (
             a.aligner, a.scratch, a.aligner_sha, a.aligner_version)):
         p.error("fast diagnostics require aligner, scratch, aligner-sha and aligner-version")
     return a
@@ -335,7 +622,27 @@ def main():
     assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
     version, = [v for v in integrated_versions(json.loads(assets["assembler-evidence.json"]))
                 if v["identity"] == a.identity]
-    selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)
+    if a.retain_report:
+        a.out.mkdir()
+        for path in a.retain_report:
+            report = retain_report(version, json.loads(path.read_bytes()),
+                                   aligner_sha=a.aligner_sha, aligner_version=a.aligner_version)
+            dest = a.out / report["mode"] / (report["binding"]["sample"] + ".json")
+            dest.parent.mkdir(exist_ok=True)
+            with dest.open("x") as stream:
+                json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
+                stream.write("\n")
+            print(dest, flush=True)
+        return
+    if a.registry is not None:
+        bundle = json.loads((a.existing_root / "current.json").read_bytes())
+        selected, discovery = discover_pending(
+            version, a.registry, bundle, a.snapshot, a.out,
+            aligner_sha=a.aligner_sha, aligner_version=a.aligner_version,
+            likelihood_only=a.likelihood_only)
+        print("REGISTRY_DISCOVERY", json.dumps(discovery, sort_keys=True), flush=True)
+    else:
+        selected = batch_inputs(version, campaign=a.campaign, batches=a.batch)
     backfill(version, selected, a.out, aligner=a.aligner, aligner_sha=a.aligner_sha,
              aligner_version=a.aligner_version, scratch=a.scratch,
              likelihood_only=a.likelihood_only)

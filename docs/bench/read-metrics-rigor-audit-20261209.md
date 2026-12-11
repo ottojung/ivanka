@@ -31,7 +31,9 @@ metric definition. Synthetic fixtures only; no cohort run.
 2. **Continuity fractions are intersections, not junction measures.**
    Redefining them (e.g. requiring link-supported interior words or a
    minimum segment length) changes metric identity and the
-   qualification binding in `docs/benchmark-specification.md`.
+   qualification binding in `docs/benchmark-specification.md`. Addressed
+   additively on 2026-12-10 by a version 3 junction-supported fraction
+   (see the follow-up section); the published identity is unchanged.
 3. **Nonredundant nt double-counts homologous flanks across distinct
    contigs.** A reference-blind homology-aware total is a new metric
    definition, not a wording fix.
@@ -118,3 +120,45 @@ re-derived from the functions under test, closing the second follow-up.
 `site_validation` admits only the actually published combinations of key
 vintage and wording revision; mixing one family's current text with
 another's retained text is rejected.
+
+## Follow-up: junction-supported continuity fraction (2026-12-10)
+
+The continuity evaluator is now version 3
+(`read-metrics-continuity-support-v3`). It adds one value,
+`junction_supported_fraction`, and two counts, `observed_junctions` and
+`supported_junctions`: distinct canonical spanning `(k+1)`-mers that lie
+between two consecutive reliable assembly k-mers, and how many of those are
+themselves reliable read links. A junction is one canonical identity, so a
+repeat or duplicated contig cannot inflate it; ambiguous windows create no
+junction; a false join between two reliable blocks is observed and
+unsupported unless the identical junction also occurs as a genuine link
+elsewhere, which the intersection fractions cannot express. The value is
+unavailable when no junction is observed; a measured `0` requires an
+observed junction and none supported. Retained version 2 reports and proofs
+validate under their own schema and policy, and the snapshot maps the new
+key to `None` for them, never zero.
+
+The two intersection fractions keep their exact version 2 meaning, and the
+qualification binding (`longest_supported_segment_nt` in
+`docs/benchmark-specification.md`) is unchanged, so this is an additive
+diagnostic rather than a redefinition of a published metric. No gate,
+threshold, composite, MiCall, stage, lease, grant or cohort changed;
+synthetic fixtures only, no cohort rerun.
+
+## Follow-up: abundance fit-complexity readback (2026-12-10)
+
+The first recorded policy item, fitted abundance ranking/penalty, now has a
+non-policy evidence increment. `abundance_fitted_support_size` (components
+with weight above the evaluator's `1e-8` cutoff) and
+`abundance_fitted_effective_components` (`exp(weight entropy)`) are read
+from one validated abundance evaluator report and mapped through
+`read_metrics_stage_policy.abundance_complexity_values`; the opt-in
+`snapshot_values(..., include_abundance_complexity=True)` display path
+consumes that mapping and cross-checks its pair denominator against the v1
+final stages. They carry no
+signed provenance because the abundance proof family does not bind them;
+missing (no pairs, uncertified fit, absent artifact) stays distinct from a
+measured zero (no viable component). No penalty was chosen, no ranking key
+was demoted, and no threshold changed. The ranking/penalty decision remains
+a Founder policy choice; see
+[the complexity diagnostic contract](read-metrics-abundance-complexity.md).

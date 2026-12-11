@@ -23,9 +23,13 @@ STAGES = ("covered", "uncovered")
 METRICS = frozenset(stage + "_" + metric for stage in STAGES for metric in evaluator.VALUES)
 SCHEMA = "ivanka.final-consensus-continuity-support-proof.v1"
 POLICY = evaluator.POLICY
+HISTORICAL_POLICY = evaluator.V2_POLICY
 SCIENCE = {**old_policy.SCIENCE,
            "benchmarks.read_metrics_continuity":
-           "c4d3ba335db9d83767f3c8b53214227a0a4176bd16504fa8e452320951e89ce6"}
+           "78223f783b924252444d00ad12aff2ca7ccdd63cd25e23c237f817087ee63928"}
+HISTORICAL_SCIENCE = {**old_policy.SCIENCE,
+                      "benchmarks.read_metrics_continuity":
+                      "c4d3ba335db9d83767f3c8b53214227a0a4176bd16504fa8e452320951e89ce6"}
 
 
 def require(condition, message):
@@ -70,18 +74,34 @@ def validate(proof, base, stage):
     binding = stage_binding(base, stage)
     require(set(proof) == {"schema", "policy", "binding_sha256", "implementation",
                            "pairs", "status", "counts", "values"}
-            and proof["schema"] == SCHEMA and proof["policy"] == POLICY
-            and proof["binding_sha256"] == digest(binding)
-            and proof["implementation"] == SCIENCE
+            and proof["schema"] == SCHEMA
+            and proof["policy"] in (POLICY, HISTORICAL_POLICY)
             and type(proof["pairs"]) is int
             and proof["pairs"] == binding["sampling"]["sampled_pairs"],
             "continuity support proof differs from source or policy")
     counts, values = proof["counts"], proof["values"]
     require(isinstance(counts, dict) and isinstance(values, dict),
             "invalid continuity support proof payload")
+    current = ("observed_junctions" in counts
+               or "junction_supported_fraction" in values)
+    if current:
+        require(proof["policy"] == POLICY and proof["implementation"] == SCIENCE,
+                "continuity support v3 proof needs current policy and science")
+        expected_binding = binding
+    else:
+        require(proof["policy"] == HISTORICAL_POLICY
+                and proof["implementation"] == HISTORICAL_SCIENCE,
+                "continuity support v2 proof needs retained policy and science")
+        expected_binding = {**binding, "policy": HISTORICAL_POLICY}
+    require(proof["binding_sha256"] == digest(expected_binding),
+            "continuity support proof differs from source or policy")
     # The evaluator owns every count identity, value formula and missingness
     # rule; validating a proof through it cannot drift from the calculation.
-    evaluator.validate({"schema": evaluator.SCHEMA, "policy": evaluator.POLICY,
+    # A retained proof keeps its own schema and policy, never a relabelled one.
+    evaluator.validate({"schema": evaluator.SCHEMA if current
+                        else evaluator.V2_SCHEMA,
+                        "policy": evaluator.POLICY if current
+                        else evaluator.V2_POLICY,
                         "qualification_claim": False, "config": binding["config"],
                         "status": proof["status"], "counts": counts,
                         "values": values})
@@ -129,7 +149,16 @@ class Cache:
         return self.root / (binding + ".json")
 
     def get(self, base, stage):
-        binding = digest(stage_binding(base, stage))
+        binding = stage_binding(base, stage)
+        # Existing v2 observations remain authoritative for their exact
+        # source stage. A v3 calculation must not replace published v2
+        # evidence merely because its policy has a new cache address.
+        prior = self._read(base, stage,
+                           digest({**binding, "policy": HISTORICAL_POLICY}))
+        return (prior if prior is not None
+                else self._read(base, stage, digest(binding)))
+
+    def _read(self, base, stage, binding):
         path = self.path(binding)
         if not path.exists() and not path.is_symlink():
             return None
@@ -143,6 +172,8 @@ class Cache:
         require(set(doc) == {"proof", "proof_sha256"}
                 and digest(doc["proof"]) == doc["proof_sha256"],
                 "continuity support cache digest differs")
+        require(doc["proof"]["binding_sha256"] == binding,
+                "continuity support cache address differs")
         validate(doc["proof"], base, stage)
         return doc["proof"]
 
@@ -151,6 +182,15 @@ class Cache:
         import os
         import tempfile
         validate(proof, base, stage)
+        if proof["policy"] == POLICY:
+            binding = stage_binding(base, stage)
+            if self._read(base, stage,
+                          digest({**binding,
+                                  "policy": HISTORICAL_POLICY})) is not None:
+                # The retained observation is authoritative for this stage.
+                # Do not accumulate an unreachable current proof beside it;
+                # the append-only cache would never be able to drop it.
+                return False
         target = self.path(proof["binding_sha256"])
         fd, name = tempfile.mkstemp(prefix=".continuity-", dir=self.root)
         pending = Path(name)
@@ -163,7 +203,9 @@ class Cache:
             try:
                 os.link(pending, target)
             except FileExistsError:
-                require(self.get(base, stage) == proof,
+                # Immutability is per cache address: re-putting the identical
+                # proof is an idempotent False, a different one fails.
+                require(self._read(base, stage, proof["binding_sha256"]) == proof,
                         "immutable continuity support proof differs")
                 return False
             dfd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)

@@ -252,12 +252,13 @@ def describe_v2_snapshot_policy():
 def describe_v2_continuity_policy():
     """Human-readable v2 continuity extension; a diagnostic, never a gate.
 
-    Describes the promoted v2 values from the experimental
-    ``read-metrics-continuity-support-v2`` evaluator. It is additive to the
-    frozen v1 policy and to the v2 k-mer extension above; the three are
-    never combined into a composite and none is a qualification input.
-    Read-only links do not establish long-range phase across repeats or
-    variants; that limitation is documented, not solved, here.
+    Describes the promoted continuity values from the experimental
+    ``read-metrics-continuity-support-v3`` evaluator (retained v2 reports
+    keep their own schema). It is additive to the frozen v1 policy and to
+    the v2 k-mer extension above; the three are never combined into a
+    composite and none is a qualification input. Read-only links do not
+    establish long-range phase across repeats or variants; that limitation
+    is documented, not solved, here.
     """
     shared = {
         "model": (
@@ -277,7 +278,7 @@ def describe_v2_continuity_policy():
             "repeats or variants; overlapping but distinct contigs each "
             "contribute their novel k-mer spans, so a fragmented correct "
             "assembly can exceed its contiguous span: read the total with "
-            "the longest segment and the two fractions, never alone"
+            "the longest segment and the fractions, never alone"
         ),
     }
     return {
@@ -311,7 +312,7 @@ def describe_v2_continuity_policy():
                 "missing": (
                     "unavailable with no usable read k-mer; zero means "
                     "unsupported; never report alone, always with the "
-                    "total and the two coverage fractions"
+                    "total and the three coverage values"
                 ),
                 **shared,
             },
@@ -344,8 +345,61 @@ def describe_v2_continuity_policy():
                 ),
                 **shared,
             },
+            "junction_supported_fraction": {
+                "unit": "fraction",
+                "direction": "higher",
+                "denominator": (
+                    "distinct reliable-link junctions / distinct junctions "
+                    "between two reliable assembly k-mers, each junction "
+                    "identified by its canonical spanning (k+1)-mer"
+                ),
+                "missing": (
+                    "unavailable when no junction between two reliable "
+                    "assembly k-mers is observed (empty assembly, no "
+                    "reliable k-mer, or no adjacency); a measured zero "
+                    "means at least one junction was observed and none was "
+                    "read-link supported; retained v2 evidence has no "
+                    "junction value and maps to unavailable, never zero"
+                ),
+                **shared,
+            },
         },
     }
+
+
+def _require_support_count_contract(report, family):
+    """Re-check documented count identities omitted by pinned evaluators.
+
+    The k-mer and continuity evaluator files are pinned by their proof
+    families' SCIENCE digests, so their public validators cannot be tightened
+    for retained proofs without a versioned science revision.  These
+    identities follow from how each evaluator builds its counts, and a
+    genuine report always satisfies them; the snapshot boundary re-checks
+    them exactly as it already re-checks sampling and configuration
+    canonicality.  Rejecting an impossible report changes no value, schema,
+    proof or policy.
+    """
+    counts = report["counts"]
+    pairs = counts["pairs"]
+    if counts["adapter_trimmed_mates"] > 2 * pairs:
+        raise ValueError(f"{family} adapter trim count exceeds sampled mates")
+    if pairs == 0 and counts.get("read_rejected_windows", 0):
+        raise ValueError(f"{family} no-read sample rejects read windows")
+    if family == "k-mer":
+        contigs = counts.get("assembly_contigs")
+        short = counts.get("assembly_short_contigs")
+        if (contigs is not None and short is not None and contigs > short
+                and not (counts["assembly_kmers"]
+                         or counts["assembly_ambiguous_windows"])):
+            raise ValueError("k-mer non-short assembly contig has no window")
+    elif family == "continuity":
+        supported = counts["supported_assembly_kmers"]
+        if (counts["covered_reliable_read_kmers"] != supported
+                or counts["credited_novel_kmers"] != supported):
+            raise ValueError(
+                "continuity supported assembly k-mers differ from credit")
+    else:
+        raise ValueError("unknown support count family")
 
 
 def _v2_report(evidence):
@@ -414,6 +468,7 @@ def _v2_report(evidence):
         original = report["sampling"]["original_pair_count"]
         if counts["pairs"] != min(report["config"]["max_pairs"], original):
             raise ValueError("v2 k-mer support sampling record differs from sample")
+    _require_support_count_contract(report, "k-mer")
     return report
 
 
@@ -626,15 +681,17 @@ def v2_paired_consistency_snapshot_values(stages):
 
 
 def _v2_continuity_report(evidence):
-    """Validate v2 continuity support evidence and return its canonical report.
+    """Validate v2/v3 continuity support evidence and return its canonical report.
 
     Accepts either a raw evaluator report or a stage proof payload
     (``status``, ``counts``, ``values`` plus optional config, sampling and
-    provenance keys). Provenance fields owned by the v2 proof family
-    (schema name, binding digest, implementation pins) are ignored exactly
-    as the existing snapshot ignores collector provenance; the payload is
-    revalidated by the v2 evaluator so count identities, fractions and
-    missingness cannot drift. A claimed qualification is rejected.
+    provenance keys). Retained v2 evidence validates under the v2 schema
+    without a junction value; current v3 evidence carries the junction
+    fraction. Provenance fields owned by the proof family (schema name,
+    binding digest, implementation pins) are ignored exactly as the existing
+    snapshot ignores collector provenance; the payload is revalidated by the
+    evaluator so count identities, fractions and missingness cannot drift.
+    A claimed qualification is rejected.
     """
     if not isinstance(evidence, dict):
         raise ValueError("invalid v2 continuity support evidence")
@@ -643,9 +700,26 @@ def _v2_continuity_report(evidence):
     counts, values = evidence.get("counts"), evidence.get("values")
     if not isinstance(counts, dict) or not isinstance(values, dict):
         raise ValueError("v2 continuity support evidence lacks counts or values")
+    if evidence.get("policy") is not None:
+        policy = evidence["policy"]
+    elif "observed_junctions" in counts or "junction_supported_fraction" in values:
+        policy = continuity_support.POLICY
+    else:
+        policy = continuity_support.HISTORICAL_POLICY
+    if policy == continuity_support.POLICY:
+        schema = continuity_support.SCHEMA
+    elif policy == continuity_support.V2_POLICY:
+        schema = continuity_support.V2_SCHEMA
+    else:
+        raise ValueError("v2 continuity support policy differs from the evaluator")
+    is_proof_payload = any(key in evidence for key in
+                           ("binding_sha256", "implementation", "pairs"))
+    if (not is_proof_payload and evidence.get("schema") is not None
+            and evidence["schema"] != schema):
+        raise ValueError("v2 continuity support schema differs from its policy")
     report = {
-        "schema": continuity_support.SCHEMA,
-        "policy": continuity_support.POLICY,
+        "schema": schema,
+        "policy": policy,
         "qualification_claim": False,
         "config": evidence.get("config", asdict(Config())),
         "status": evidence.get("status"),
@@ -654,11 +728,10 @@ def _v2_continuity_report(evidence):
     }
     if "sampling" in evidence:
         report["sampling"] = evidence["sampling"]
-    if "policy" in evidence and evidence["policy"] != continuity_support.POLICY:
-        raise ValueError("v2 continuity support policy differs from the evaluator")
     if "pairs" in evidence and evidence["pairs"] != counts.get("pairs"):
         raise ValueError("v2 continuity support proof denominator differs")
     continuity_support.validate(report)
+    _require_support_count_contract(report, "continuity")
     return report
 
 
@@ -687,7 +760,9 @@ def _v2_continuity_stage_values(stages):
         report = _v2_continuity_report(evidence)
         denominators.add(report["counts"]["pairs"])
         for key in V2_CONTINUITY_SNAPSHOT_KEYS:
-            values[f"{name}_{key}"] = report["values"][key]
+            # Retained v2 evidence predates the junction value; it is
+            # unavailable (None), never a measured zero.
+            values[f"{name}_{key}"] = report["values"].get(key)
     if len(denominators) > 1:
         raise ValueError("v2 continuity stage denominators differ; use one shared pair sample")
     return values, denominators
@@ -1506,7 +1581,7 @@ def evaluate_stages(stages, pairs, cfg=None):
 def snapshot_values(
     stages, include_v2=False, include_v2_continuity=False,
     include_v2_paired_consistency=False, include_v2_likelihood=False,
-    include_v2_abundance_likelihood=False,
+    include_v2_abundance_likelihood=False, include_abundance_complexity=False,
 ):
     """Flatten receipt-bound stage records into snapshot display values.
 
@@ -1570,6 +1645,16 @@ def snapshot_values(
     to False so every existing mapping stays byte-identical unless
     explicitly requested. Present abundance evidence
     must share the v1 pair denominator and one denominator across stages.
+
+    With ``include_abundance_complexity=True`` the additive fit-complexity
+    diagnostic is flattened independently: a record may carry
+    ``"abundance_complexity"`` evidence (one abundance evaluator report) and
+    the ABUNDANCE_COMPLEXITY_KEYS appear as ``{stage}_{key}``. An absent
+    artifact defaults to None, never zero; a measured zero stays zero while
+    an uncertified fit or no sampled pairs is None. All flags default to
+    False so every existing mapping stays byte-identical unless explicitly
+    requested. Present complexity reports must share the v1 pair
+    denominator and one denominator across stages.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -1597,6 +1682,8 @@ def snapshot_values(
                 raise ValueError(f"unavailable stage {name!r} carries v2 likelihood evidence")
             if include_v2_abundance_likelihood and record.get("v2_abundance_likelihood") is not None:
                 raise ValueError(f"unavailable stage {name!r} carries v2 abundance likelihood evidence")
+            if include_abundance_complexity and record.get("abundance_complexity") is not None:
+                raise ValueError(f"unavailable stage {name!r} carries abundance complexity evidence")
             for key in SNAPSHOT_KEYS:
                 values[f"{name}_{key}"] = None
         elif status == "measured":
@@ -1651,6 +1738,15 @@ def snapshot_values(
         if abundance_denominators and not abundance_denominators <= denominators:
             raise ValueError("v2 abundance likelihood stage denominator differs from the v1 shared sample")
         values.update(extra)
+    if include_abundance_complexity:
+        # The complexity report is unauthenticated diagnostic evidence, so
+        # it is cross-checked against the same final-stage pair sample as
+        # every signed v2 extension instead of trusting its own denominator.
+        values.update(abundance_complexity_values(
+            {name: record.get("abundance_complexity")
+             for name, record in stages.items()},
+            reference_pairs=next(iter(denominators)) if denominators else None,
+        ))
     return values
 
 
@@ -1791,8 +1887,10 @@ def describe_native_stage_policy():
         ),
         "values": (
             "the same v1 and opted-in v2 value keys as the final stages, "
-            "returned with a native_ prefix; None means missing or "
-            "undefined evidence and stays distinct from a measured zero"
+            "returned with a native_ prefix; the opt-in abundance "
+            "fit-complexity diagnostic is included on the same terms; None "
+            "means missing or undefined evidence and stays distinct from a "
+            "measured zero"
         ),
         "missing": (
             "unavailable with no sampled pairs, no usable read evidence, "
@@ -1833,20 +1931,27 @@ def native_diagnostic_values(
     include_v2_paired_consistency=False,
     include_v2_likelihood=False,
     include_v2_abundance_likelihood=False,
+    include_abundance_complexity=False,
 ):
     """Report one native diagnostic record separately from final stages.
 
     ``native_record`` uses the same shape as one entry of
     ``snapshot_values`` stages: ``{"status": "measured" | "unavailable",
     "report": v1-report-or-None}`` with optional ``"v2"``,
-    ``"v2_continuity"``, ``"v2_paired_consistency"``, ``"v2_likelihood"``
-    and ``"v2_abundance_likelihood"`` evidence slots. Returns
-    ``{native_<key>: value-or-None}`` for the requested value families.
-    An unavailable record yields None for every requested key. When
-    ``reference_pairs`` (an int) is given, present evidence must share
-    that pair denominator, otherwise the comparison is refused instead
-    of silently comparing different samples. Fail-closed on shape or
-    denominator mismatch. Reference-blind and bounded.
+    ``"v2_continuity"``, ``"v2_paired_consistency"``, ``"v2_likelihood"``,
+    ``"v2_abundance_likelihood"`` and ``"abundance_complexity"`` evidence
+    slots. Returns ``{native_<key>: value-or-None}`` for the requested
+    value families. An unavailable record yields None for every requested
+    key. When ``reference_pairs`` (an int) is given, present evidence must
+    share that pair denominator, otherwise the comparison is refused
+    instead of silently comparing different samples. Fail-closed on shape
+    or denominator mismatch. Reference-blind and bounded.
+
+    ``include_abundance_complexity`` mirrors the opt-in final-stage flag:
+    the record's ``abundance_complexity`` slot is one abundance evaluator
+    report (or absent), its pair denominator is cross-checked against the
+    shared sample, and an absent report maps to None, never zero. It is
+    default-off so every existing native mapping stays byte-identical.
     """
     if not isinstance(native_record, dict):
         raise ValueError("invalid native stage record")
@@ -1866,7 +1971,9 @@ def native_diagnostic_values(
         if include_v2_abundance_likelihood
         else []
     )
-    wanted = v1_keys + v2_keys + continuity_keys + paired_keys + likelihood_keys + abundance_keys
+    complexity_keys = list(ABUNDANCE_COMPLEXITY_KEYS) if include_abundance_complexity else []
+    wanted = (v1_keys + v2_keys + continuity_keys + paired_keys + likelihood_keys
+              + abundance_keys + complexity_keys)
     if status == "unavailable":
         for key in ("v2", "v2_continuity", "v2_paired_consistency",
                     "v2_likelihood", "v2_abundance_likelihood"):
@@ -1878,6 +1985,10 @@ def native_diagnostic_values(
                 or (key == "v2_abundance_likelihood" and include_v2_abundance_likelihood)
             ):
                 raise ValueError("unavailable native stage carries v2 evidence")
+        if (include_abundance_complexity
+                and native_record.get("abundance_complexity") is not None):
+            raise ValueError(
+                "unavailable native stage carries abundance complexity evidence")
         if native_record.get("report") is not None:
             raise ValueError("unavailable native stage carries a report")
         for key in wanted:
@@ -1899,7 +2010,8 @@ def native_diagnostic_values(
         rep = _v2_continuity_report(native_record.get("v2_continuity"))
         denominators.add(rep["counts"]["pairs"])
         for key in V2_CONTINUITY_SNAPSHOT_KEYS:
-            out[f"native_{key}"] = rep["values"][key]
+            # Retained v2 evidence predates the junction value.
+            out[f"native_{key}"] = rep["values"].get(key)
     if include_v2_paired_consistency:
         rep = _v2_paired_consistency_report(native_record.get("v2_paired_consistency"))
         denominators.add(rep["counts"]["pairs"])
@@ -1915,6 +2027,20 @@ def native_diagnostic_values(
         denominators.add(rep["counts"]["pairs"])
         for key in V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS:
             out[f"native_{key}"] = rep["values"][key]
+    if include_abundance_complexity:
+        # Mirror the final-stage snapshot: the complexity report is
+        # unauthenticated diagnostic evidence, so its own denominator is
+        # cross-checked against the shared sample instead of trusted.
+        from benchmarks import read_metrics_abundance_complexity as complexity
+        complexity_report = native_record.get("abundance_complexity")
+        if complexity_report is None:
+            for key in ABUNDANCE_COMPLEXITY_KEYS:
+                out[f"native_{key}"] = None
+        else:
+            measured = complexity.validate_report(complexity_report)
+            denominators.add(complexity_report["pairs"])
+            for key in ABUNDANCE_COMPLEXITY_KEYS:
+                out[f"native_{key}"] = measured[key]
     if len(denominators) > 1:
         raise ValueError("native stage denominators differ; use one shared pair sample")
     if reference_pairs is not None:
@@ -2287,3 +2413,95 @@ def native_support_count_values(
                 "native support-count denominator differs from the reference sample"
             )
     return out
+
+
+# Additive abundance fit-complexity diagnostics: descriptive properties of
+# the in-sample fitted point, not a penalty or a ranking key. They are read
+# from one abundance evaluator report and never from a signed proof, because
+# the proof family does not bind them, so they carry no publication
+# provenance. Missing stays distinct from zero and no threshold changes.
+ABUNDANCE_COMPLEXITY_DIAGNOSTIC_SCHEMA = "read-metrics-abundance-complexity-v1"
+ABUNDANCE_COMPLEXITY_KEYS = (
+    "abundance_fitted_support_size",
+    "abundance_fitted_effective_components",
+)
+
+
+def describe_abundance_complexity_policy():
+    """Human-readable fit-complexity diagnostic policy; never a gate.
+
+    Documents the two descriptive values read from one abundance evaluator
+    report: how many fitted components exceed the evaluator's positive-weight
+    cutoff, and the effective number of contributing components. Neither is
+    a penalty, a ranking key, a gate or a composite input, and neither
+    resolves the Founder decision about demoting or penalising the fitted
+    likelihood.
+    """
+    from benchmarks import read_metrics_abundance_complexity as complexity
+    return {
+        **complexity.describe(),
+        "stages": list(PRODUCTION_STAGES),
+        "stage_mapping": (
+            "abundance_complexity_values maps {stage: evaluator-report-or-"
+            "None} to {stage_<key>: value-or-None}; None is missing, never "
+            "zero, and every present report must share one pair denominator"
+        ),
+        "snapshot": (
+            "snapshot_values(..., include_abundance_complexity=True) consumes "
+            "each record's optional abundance_complexity slot and cross-checks "
+            "it against the v1 final-stage pair denominator; the flag is "
+            "default-off so every existing snapshot mapping is unchanged"
+        ),
+        "publication": (
+            "diagnostic only; never merged into the signed publication "
+            "catalogue, never ranked, never a qualification input"
+        ),
+    }
+
+
+def abundance_complexity_values(stages, reference_pairs=None):
+    """Map abundance evaluator fit-complexity onto stage display keys.
+
+    ``stages`` maps a production stage name to one abundance evaluator
+    report or None when that stage's artifact is absent. Returns
+    ``{stage_<key>: value-or-None}`` for ``ABUNDANCE_COMPLEXITY_KEYS``.
+    These values are descriptive readback, not a signed publication proof:
+    the abundance proof family does not bind them. None means no sampled
+    pairs, an uncertified fit or an absent artifact, and stays distinct from
+    a measured zero (an assembly with no component). All present
+    reports must share one pair denominator because every stage scores the
+    identical original-pair sample; when ``reference_pairs`` (an int) is
+    given, present reports must also share that final-stage denominator
+    instead of being silently compared across different samples.
+    """
+    from benchmarks import read_metrics_abundance_complexity as complexity
+    if not isinstance(stages, dict) or not stages:
+        raise ValueError("stages must be a non-empty mapping")
+    for name in PRODUCTION_STAGES:
+        if name not in stages:
+            raise ValueError(f"snapshot stage {name!r} is absent")
+    values = {}
+    denominators = set()
+    for name, report in stages.items():
+        if name not in PRODUCTION_STAGES:
+            raise ValueError(f"stage {name!r} is not a snapshot production stage")
+        if report is None:
+            for key in ABUNDANCE_COMPLEXITY_KEYS:
+                values[f"{name}_{key}"] = None
+            continue
+        measured = complexity.validate_report(report)
+        denominators.add(report["pairs"])
+        for key in ABUNDANCE_COMPLEXITY_KEYS:
+            values[f"{name}_{key}"] = measured[key]
+    if len(denominators) > 1:
+        raise ValueError(
+            "abundance complexity stage denominators differ; use one shared pair sample"
+        )
+    if reference_pairs is not None:
+        if type(reference_pairs) is not int or reference_pairs < 0:
+            raise ValueError("invalid abundance complexity reference denominator")
+        if denominators and denominators != {reference_pairs}:
+            raise ValueError(
+                "abundance complexity denominator differs from the final sample"
+            )
+    return values

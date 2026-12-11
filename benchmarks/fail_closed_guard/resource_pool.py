@@ -11,6 +11,7 @@ from dataclasses import asdict
 import fcntl
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -348,6 +349,21 @@ class Slot:
                 # permits retirement of its own resource claim.
                 if self.spawn_permit:
                     require_claim_inode(self.target, self.claim_fd)
+                if self.p1_stop_token is not None and event is None:
+                    # A never-acquired claim has no lease identity, so the
+                    # ordinary stale-stop sweep could never retire its
+                    # sentinel. The exact arm lock is still held here and
+                    # spawn authority was just proven absent. Archive the
+                    # sentinel BEFORE dropping the claim: if that fails, the
+                    # kept claim lets a later exact sweep retry instead of
+                    # orphaning the sentinel.
+                    from . import parallel_p1_reservation
+                    if not parallel_p1_reservation.retire_unbound_stop_or_keep(
+                            self.root, self.record):
+                        logging.warning(
+                            "parallel pre-spawn STOP retirement deferred; "
+                            "claim kept for exact retry")
+                        return False
                 self.target.unlink()
                 _sync(self.target.parent)
         finally:

@@ -176,6 +176,27 @@ class ArchivedReadMetricTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.contained_file(self.root,"../foreign.csv")
 
+    def test_implementation_key_roster_reused_without_caching_hashes(self):
+        pub.implementation_keys.cache_clear()
+        self.addCleanup(pub.implementation_keys.cache_clear)
+        expected=core.code_identity()
+        with patch.object(core,"code_identity",wraps=core.code_identity) as identify:
+            self.assertEqual(pub.implementation_keys(),set(expected))
+            first=pub.values(self.proof)
+            self.assertEqual(pub.values(deepcopy(self.proof)),first)
+            for change in (
+                lambda p:p["implementation"].pop("core_archive"),
+                lambda p:p["implementation"].update(extra="a"*64),
+                lambda p:p["implementation"].update(core_archive="bad"),
+                lambda p:p["implementation"].update(
+                    {"benchmarks.read_metrics_oracle":"0"*64}),
+            ):
+                bad=deepcopy(self.proof)
+                change(bad)
+                with self.assertRaises(ValueError):
+                    pub.values(bad)
+            self.assertEqual(identify.call_count,1)
+
     def test_counts_and_provenance_tamper_rejected(self):
         for mutation in (
             lambda p:p["stages"]["covered"]["counts"].update(shared_kmers=99999),

@@ -10,7 +10,9 @@ from unittest.mock import patch
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
 from benchmarks.work_retained_rival_refresh import (
     historical_counter_records,
+    historical_candidate_counter_records,
     historical_ram_records,
+    partition_missing_candidate_sources,
     revalidate_records,
     terminal_failure_records,
 )
@@ -53,6 +55,53 @@ class RetainedRivalRefresh(unittest.TestCase):
             run["samples"][0]["failures"] = ["iva"]
             with self.assertRaises(ValueError):
                 historical_counter_records({}, report, "counter")
+
+    def test_candidate_counter_absence_is_not_a_measurement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binding = {"sample": "H009", "batch": str(root / "gone"),
+                       "case_id": "adapter_tails-s008"}
+            version = {"source_commit": "a"*40, "identity": "b"*64}
+            census = root / "census.json"
+            doc = {"schema": "ivanka.historical-counter-receipt-census.v1",
+                   "qualification_claim": False, "stats": {"dirs": 100},
+                   "cases": {"adapter_tails-s008": binding}, "matches": {"H009": []}}
+            census.write_text(json.dumps(doc))
+            old = root / "old.json"
+            old.write_text(json.dumps({"mode": "fast", "instructions": 123}))
+            report = {"schema": "ivanka.historical-candidate-counter-absence.v1",
+                      "qualification_claim": False, "source": version["source_commit"],
+                      "identity": version["identity"], "census": str(census),
+                      "historical_reports": {"H009": str(old)}}
+            case = {"diagnostics": {"kernel_instructions_user": 123}}
+            prior = [{"metric": "retired_instructions", "value": "123"}]
+            expected = {"kind": "resolution_batch", "metric": "retired_instructions",
+                        "reason": "historical_unrecoverable", "evidence": "counter",
+                        "members": [{"sample": "H009", "tool": "ivanka"}]}
+            with patch("benchmarks.work_retained_rival_refresh.bind_historical",
+                       return_value=(binding, b"", case, prior)):
+                self.assertEqual(historical_candidate_counter_records(version, report, "counter"),
+                                 [expected])
+                self.assertEqual(revalidate_records({}, [expected], aligner_sha="a"*64,
+                                 aligner_version="test", version=version,
+                                 reader=lambda _: report), {"retired_instructions": 1})
+                with self.assertRaisesRegex(ValueError, "exact version"):
+                    revalidate_records({}, [expected], aligner_sha="a"*64,
+                                       aligner_version="test", reader=lambda _: report)
+                case["diagnostics"]["kernel_instructions_user"] = 124
+                with self.assertRaisesRegex(ValueError, "signed projection"):
+                    historical_candidate_counter_records(version, report, "counter")
+                case["diagnostics"]["kernel_instructions_user"] = 123
+                doc["matches"]["H009"] = [{"file": "found"}]
+                census.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(ValueError, "search found"):
+                    historical_candidate_counter_records(version, report, "counter")
+                doc["matches"]["H009"] = []
+                census.write_text(json.dumps(doc))
+                Path(binding["batch"]).mkdir()
+                (Path(binding["batch"]) / "results.jsonl").write_text("{}")
+                with self.assertRaisesRegex(ValueError, "reappeared"):
+                    historical_candidate_counter_records(version, report, "counter")
 
     def test_ram_absence_revalidated_without_imputing_value(self):
         source = {"receipt_file_sha256": "a"*64, "image_sha256": "b"*64}
@@ -135,6 +184,95 @@ class RetainedRivalRefresh(unittest.TestCase):
                 receipt.write_bytes(raw+b" ")
                 with self.assertRaisesRegex(ValueError, "receipt changed"):
                     terminal_failure_records({}, report, "failure")
+
+    def test_physical_no_covered_output_is_receipt_bound_not_a_zero_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "conseq.csv"
+            raw = b"consensus-percent-cutoff,sequence\n"
+            output.write_bytes(raw)
+            digest = hashlib.sha256(raw).hexdigest()
+            receipt = root / "execution.json"
+            reads = {"R1": "c"*64, "R2": "d"*64}
+            doc = {"status": "finished", "failed": True, "tool": "abyss",
+                   "image_id": "b"*64, "input_sha256": hashlib.sha256(
+                       (reads["R1"] + reads["R2"]).encode()).hexdigest(),
+                   "measurement": None, "error": "ValueError: Missing contigs or reference panel",
+                   "arm": {"exit_code": 0, "artifact_dir": str(root), "metrics": {
+                       "num_final_max_conseqs": 0, "final_max_conseq_lengths": [],
+                       "outputs": {"conseq.csv": {"exists": True, "rows": 0, "sha256": digest}}}}}
+            receipt.write_text(json.dumps(doc))
+            row = {"alias": "R108", "score": {"abyss": None}, "failures": ["abyss"]}
+            run = {"cohort": "real", "source_manifest_sha256": "a"*64,
+                   "images": {"abyss": "b"*64}, "samples": [row]}
+            obs = {"sample": "R108", "tool": "abyss", "cohort": "real",
+                   "source_manifest_sha256": "a"*64, "image_sha256": "b"*64,
+                   "input_sha256": reads, "receipt_path": str(receipt),
+                   "receipt_sha256": hashlib.sha256(receipt.read_bytes()).hexdigest(),
+                   "terminal_status": "failed", "exit_code": 0, "class": "no_covered_MAX",
+                   "covered_output_sha256": digest, "resource_limited": False,
+                   "original_inputs": True, "retry_selected": False, "log_sha256": {}}
+            report = {"schema": "ivanka.original-rival-terminal-failure-audit.v1",
+                      "scope": "genuine_frozen_original_rival_failed_execution",
+                      "qualification_claim": False, "errors": [], "observations": [obs]}
+            expected = {"kind": "resolution", "sample": "R108", "tool": "abyss",
+                        "metric": "execution", "reason": "irreducible_assembler_failure",
+                        "evidence": "failure"}
+            with patch("benchmarks.work_retained_rival_refresh.manifest", return_value={"real": run}):
+                self.assertEqual(terminal_failure_records({}, report, "failure"), [expected])
+                self.assertEqual(revalidate_records({}, [expected], aligner_sha="a"*64,
+                                 aligner_version="test", reader=lambda _: report), {"execution": 1})
+                for key, value in (("exit_code", 1), ("covered_output_sha256", "f"*64),
+                                   ("resource_limited", True)):
+                    bad = copy.deepcopy(report)
+                    bad["observations"][0][key] = value
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        terminal_failure_records({}, bad, "failure")
+                output.write_bytes(raw + b"MAX,ACGT\n")
+                with self.assertRaisesRegex(ValueError, "covered output changed"):
+                    terminal_failure_records({}, report, "failure")
+                # Even a receipt with an updated digest cannot call nonempty output empty.
+                doc["arm"]["metrics"]["outputs"]["conseq.csv"]["sha256"] = hashlib.sha256(
+                    output.read_bytes()).hexdigest()
+                receipt.write_text(json.dumps(doc))
+                obs["receipt_sha256"] = hashlib.sha256(receipt.read_bytes()).hexdigest()
+                obs["covered_output_sha256"] = doc["arm"]["metrics"]["outputs"]["conseq.csv"]["sha256"]
+                with self.assertRaisesRegex(ValueError, "covered output not empty"):
+                    terminal_failure_records({}, report, "failure")
+
+    def test_omit_only_missing_candidate_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            complete = root / "complete"
+            complete.mkdir()
+            (complete / "prepared_manifest.json").write_text("{}")
+            report = root / "report.json"
+            report.write_text(json.dumps({"binding": {"batch": str(complete)}}))
+            missing_batch = root / "missing-batch.json"
+            missing_batch.write_text(json.dumps({"binding": {"batch": str(root / "gone")}}))
+            base = {"kind": "metric", "tool": "ivanka", "sample": "R001",
+                    "metric": "exact_coverage", "value": "1"}
+            retained = {**base, "evidence": str(report)}
+            absent = {**base, "evidence": str(missing_batch)}
+            absent2 = {**absent, "metric": "soft_clip_count", "value": "0"}
+            absent_report = {**base, "evidence": str(root / "gone.json")}
+            rival = {**absent_report, "tool": "iva"}
+            compact_report = root / "compact.json"
+            compact_report.write_text(json.dumps({
+                "binding": {"batch": str(root / "gone")}, "retained_source": {}}))
+            compact = {**base, "evidence": str(compact_report)}
+            rows = [retained, absent, rival, absent2, absent_report, compact]
+            kept, omitted = partition_missing_candidate_sources(rows)
+            # Even an invalid compact source is kept for strict replay validation.
+            self.assertEqual(kept, [retained, rival, compact])
+            self.assertEqual(omitted, [
+                {"record": absent, "missing": str(root / "gone/prepared_manifest.json")},
+                {"record": absent2, "missing": str(root / "gone/prepared_manifest.json")},
+                {"record": absent_report, "missing": str(root / "gone.json")}])
+            self.assertEqual(len(rows), 6)
+            report.write_text("not JSON")
+            with self.assertRaises(ValueError):
+                partition_missing_candidate_sources([retained])
 
     def test_refresh_only_adopted_records(self):
         c = {"kind": "metric", "sample": "R001", "tool": "iva",

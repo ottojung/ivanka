@@ -17,6 +17,6 @@ pub(in super::super) fn finish(
     // pool was prepared from already-split pieces, so it stays clean.
     native_fragments::phase_split(contigs, reads, protected, max);
     Ok(write_results::write(
-        out, contigs, reads, standard, seeds, pool,
+        out, contigs, reads, max, standard, seeds, pool,
     )?)
 }

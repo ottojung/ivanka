@@ -46,7 +46,9 @@ def candidate_records(doc, version):
             and doc["source"] == version["source_commit"],
             "prior candidate bundle identifies another image or source")
     return [r for r in doc["records"]
-            if r["kind"] == "metric" and r.get("tool") == CANDIDATE]
+            if (r["kind"] == "metric" and r.get("tool") == CANDIDATE)
+            or (r["kind"] == "resolution_batch" and r["members"]
+                and all(m["tool"] == CANDIDATE for m in r["members"]))]
 
 
 def prepare(report, evidence, public, *, snapshot, identity, rival_root,
@@ -79,13 +81,16 @@ def prepare(report, evidence, public, *, snapshot, identity, rival_root,
         out, {branch_data.REF: snapshot}, version, panel)
     require(not facts and not noise and tag is None, "inspection carried unrelated facts")
     candidate = [r for r in merged if r.get("tool") == CANDIDATE]
+    prior_metrics = sum(r["kind"] == "metric" for r in prior)
+    candidate_resolutions = [r for r in prior if r["kind"] == "resolution_batch"]
     result = {
         "snapshot": snapshot, "source": version["source_commit"], "identity": identity,
         "rival_source_snapshot": rival["snapshot"],
         "rival_record_count": len(common),
         "ignored_rival_bundle_records": len(rival["records"]) - len(common),
-        "prior_candidate_records": len(prior),
-        "new_candidate_records": len(candidate) - len(prior),
+        "prior_candidate_records": prior_metrics,
+        "new_candidate_records": len(candidate) - prior_metrics,
+        "candidate_resolved_metrics": sum(len(r["members"]) for r in candidate_resolutions),
         "candidate_record_count": len(candidate),
         "candidate_metrics": dict(sorted(Counter(r["metric"] for r in candidate).items())),
         "pending": resolve(observed, resolutions, defer_candidate_execution=True)["pending_count"],

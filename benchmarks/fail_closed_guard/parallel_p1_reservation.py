@@ -11,12 +11,14 @@ import math
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import time
 
 from .errors import GuardExceeded
 
 SCHEMA = "ivanka.parallel.p1-reservation.v1"
+UNBOUND_STOP_SCHEMA = "ivanka.parallel.pre-spawn-stop-retirement.v1"
 STOP_TOKEN = re.compile(r"[0-9a-f]{24}\Z")
 CLAIM_TOKEN = re.compile(r"[0-9a-f]{32}\Z")
 
@@ -145,3 +147,80 @@ def archive_stop(root, claim, active, observed, archive):
     from . import resource_pool
     resource_pool._sync(Path(root))
     resource_pool._sync(archive)
+
+
+def retire_unbound_stop(root, claim):
+    """Archive this arm's sentinel after its never-acquired claim retires.
+
+    The caller holds the exact claim lock and has already proven that no
+    spawn authority exists, so the sentinel cannot still guard a live arm.
+    The lease journal must contain no event at all for the claim identity;
+    a closed lease keeps its own identity-based stale-stop path. Only exact
+    owner bytes at the claim-derived path move, and the bytes are re-read
+    immediately before the rename. Anything foreign, replaced or unreadable
+    stays in place.
+    """
+    from . import lease, resource_pool
+    root = Path(root)
+    names = paths(root, claim)
+    if names is None:
+        return None
+    ident = claim["lease_id"]
+    require(not any(event.get("lease") == ident
+                    for event in lease.events(root)))
+    observed = read_exact(names["stop"])
+    if observed is None:
+        return None
+    raw, device, inode = observed
+    require(raw == (claim["lease_owner"] + "\n").encode())
+    base = root/"state"/"parallel-pre-spawn-stop-retirement"
+    require(not (root/"state").is_symlink() and not base.is_symlink()
+            and (not base.exists() or base.is_dir()))
+    base.mkdir(mode=0o700, exist_ok=True)
+    sha = hashlib.sha256(raw).hexdigest()
+    archive = base/(sha+"-"+secrets.token_hex(8))
+    archive.mkdir(mode=0o700)
+    record = {
+        "schema": UNBOUND_STOP_SCHEMA, "at_utc": time.time(),
+        "claim": claim, "lease_absent": True,
+        "stop": {"path": str(names["stop"]), "sha256": sha,
+                 "size": len(raw), "device": device, "inode": inode,
+                 "bytes_base64": base64.b64encode(raw).decode("ascii"),
+                 "disposition": "archive_unbound_stop"}}
+    resource_pool._create(archive/"retirement.json", record)
+    current = read_exact(names["stop"])
+    require(current is not None and current[0] == raw
+            and current[2] == inode)
+    os.rename(names["stop"], archive/names["stop"].name)
+    resource_pool._sync(archive)
+    resource_pool._sync(root)
+    resource_pool._sync(base)
+    return archive
+
+
+def retire_unbound_stop_or_keep(root, claim):
+    """Retire the owned pre-spawn sentinel; False keeps the claim for retry.
+
+    A failed archive after the claim was unlinked would leave a sentinel with
+    no lease identity and no claim for any later exact sweep, which is the
+    unrecoverable orphan this path exists to prevent. Foreign or unreadable
+    sentinels are not ours: they stay untouched and the claim may retire.
+    """
+    names = paths(root, claim)
+    if names is None:
+        return True
+    try:
+        observed = read_exact(names["stop"])
+    except GuardExceeded:
+        return True
+    if observed is None or observed[0] != (claim["lease_owner"] + "\n").encode():
+        return True
+    try:
+        retire_unbound_stop(root, claim)
+    except (GuardExceeded, OSError, ValueError, KeyError, TypeError):
+        try:
+            after = read_exact(names["stop"])
+        except GuardExceeded:
+            after = observed
+        return after is None or after[0] != observed[0]
+    return True

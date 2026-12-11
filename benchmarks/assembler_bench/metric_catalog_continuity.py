@@ -42,6 +42,22 @@ METRICS = (
      "31-mers; unavailable if no reliable read word. With usable reads but "
      "none reliable, the assembly fraction is a measured 0 while this "
      "fraction is unavailable."),
+    ("junction_supported_fraction", "junction supported fraction", "fraction",
+     "higher",
+     "Fraction of distinct assembly junctions between two reliable 31-mers "
+     "whose spanning 32-mer is itself a reliable read link. A junction is "
+     "identified by its canonical spanning 32-mer, so a repeated or "
+     "duplicated junction counts once; ambiguous windows create no junction. "
+     "Unlike the assembly k-mer intersection fraction, a false join between "
+     "two reliable k-mers lowers this value unless the identical junction is "
+     "also a genuine reliable link elsewhere. Local read links do not "
+     "establish long-range phase across repeats or variants. "
+     "Exact-duplicate read pairs count as one sequenced molecule.",
+     "Distinct canonical 32-mers spanning two consecutive reliable assembly "
+     "31-mers that are reliable read links / all distinct canonical 32-mers "
+     "spanning two consecutive reliable assembly 31-mers; unavailable when "
+     "none is observed, so a measured 0 requires at least one observed "
+     "junction and none supported."),
 )
 
 # Wording published before the rigor-audit revision, retained verbatim so

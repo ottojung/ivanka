@@ -38,6 +38,8 @@ class CandidateStageDiagnostics(unittest.TestCase):
                 c.native_source(binding)
             native.write_bytes(copy.read_bytes())
             copy.write_text(">c\n" + rc(seq) + "\n")
+            self.assertEqual(c.native_source(binding)[0], [seq])
+            copy.write_text(">c\n" + seq[:-1] + "G\n")
             with self.assertRaisesRegex(ValueError, "conflicting raw assembly copies"):
                 c.native_source(binding)
             copy.unlink()

@@ -50,6 +50,37 @@ class BranchDataTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"decoded"):
                 branch_data.unpack(frame)
 
+    def test_streaming_decoded_budget_and_declared_lengths(self):
+        raw = gzip.decompress(branch_data.pack(self.files))
+        with patch.object(branch_data, "MAX_DECODED", len(raw)):
+            self.assertEqual(branch_data.unpack(gzip.compress(raw)), self.files)
+            with self.assertRaisesRegex(ValueError, "decoded snapshot size"):
+                branch_data.unpack(gzip.compress(raw + b"x"))
+        with patch.object(branch_data, "MAX_DECODED", len(raw)-1):
+            with self.assertRaisesRegex(ValueError, "decoded snapshot size"):
+                branch_data.unpack(gzip.compress(raw))
+        with self.assertRaisesRegex(ValueError, "asset length"):
+            branch_data.unpack(gzip.compress(raw[:-1]))
+        with self.assertRaisesRegex(ValueError, "snapshot header"):
+            branch_data.unpack(gzip.compress(b" " * 16385 + b"\n"))
+
+    def test_streaming_pack_preserves_logical_bytes_and_limits(self):
+        frame = branch_data.pack(self.files)
+        raw = gzip.decompress(frame)
+        with patch.object(branch_data, "MAX_DECODED", len(raw)):
+            self.assertEqual(branch_data.pack(self.files), frame)
+        with patch.object(branch_data, "MAX_DECODED", len(raw)-1):
+            with self.assertRaisesRegex(ValueError, "decoded limit"):
+                branch_data.pack(self.files)
+        with patch.object(branch_data, "MAX_COMPRESSED", len(frame)-1):
+            with self.assertRaisesRegex(ValueError, "raw file size budget"):
+                branch_data.pack(self.files)
+        # An older publisher may use gzip.compress rather than GzipFile.
+        # Logical identity, not compressor-specific framing, defines a no-op.
+        legacy = gzip.compress(raw, compresslevel=4, mtime=0)
+        self.assertEqual(branch_data.unpack(legacy), self.files)
+        self.assertEqual(branch_data.unpack(frame), self.files)
+
     def test_stage_restores_remote_without_git_data(self):
         src = self.root/"source"
         shutil.copytree(SITE,src,ignore=shutil.ignore_patterns("data"))

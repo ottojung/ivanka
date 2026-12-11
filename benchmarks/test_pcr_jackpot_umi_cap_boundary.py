@@ -111,6 +111,15 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(boundary.expected_total(
             boundary.POOLS["independent-width"]), 1040)
 
+    def test_sweep_pools_cover_every_sweep_seed(self):
+        expected = {pool for pool, spec in boundary.POOLS.items()
+                    if spec["seeds"] == boundary.CORE_SEEDS}
+        self.assertEqual(set(boundary.SWEEP_POOLS), expected)
+        self.assertEqual(len(boundary.SWEEP_POOLS), 8)
+        for pool in boundary.SWEEP_POOLS:
+            self.assertTrue(set(boundary.SWEEP_SEEDS)
+                            <= set(boundary.POOLS[pool]["seeds"]))
+
     def test_caps_cover_both_boundaries(self):
         self.assertLessEqual({16, 64, 96, 128}, set(boundary.CAPS))
         self.assertEqual(boundary.PRIMARY_CAP, 64)

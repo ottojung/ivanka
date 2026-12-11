@@ -66,6 +66,10 @@ DENSE_PANELS = {
     "depth": ("jackpot-depth", "independent-depth"),
     "width": ("jackpot-width", "independent-width"),
 }
+# The predeclared 8-pool sweep runs on the pools generated from CORE_SEEDS;
+# depth and width pools have disjoint seeds and are swept by DENSE_CAPS only.
+SWEEP_POOLS = tuple(pool for pool, spec in POOLS.items()
+                    if spec["seeds"] == CORE_SEEDS)
 
 
 def case_name(pool, seed):
@@ -280,7 +284,7 @@ def main():
         name = case_name(pool, seed)
         run("off", name, case)
         run(f"on{PRIMARY_CAP}", name, case)
-    for pool in POOLS:
+    for pool in SWEEP_POOLS:
         for seed in SWEEP_SEEDS:
             name = case_name(pool, seed)
             for cap in CORE_SWEEP_CAPS:

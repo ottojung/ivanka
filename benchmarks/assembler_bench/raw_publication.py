@@ -115,10 +115,10 @@ def version_score(registry,v,case,folder,data,*,covered,source_hashes=None,diagn
 
 def validate(doc):
     from .public_view import assert_clean_object
-    from .public_validation import SECRET
+    from .public_vocabulary import contains_private_identifier
     require(doc["schema"]==SCHEMA and doc["revision"]==REVISION,"invalid raw registry")
     assert_clean_object(doc)
-    require(not SECRET.search(json.dumps(doc)),"private raw registry content")
+    require(not contains_private_identifier(doc),"private raw registry content")
     for k,x in doc["base"].items():
         require(k==old.base_key(x["alias"],x["tool"],x["image_sha256"],x["covered_sha256"])
                 and HEX.fullmatch(x["image_sha256"]),"raw base identity differs")

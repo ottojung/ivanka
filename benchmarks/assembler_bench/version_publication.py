@@ -18,7 +18,7 @@ from . import run_storage
 from .public_metrics import CATALOG
 from .public_case_metrics import synthetic
 from .public_view import assert_clean_object
-from .site_build import SECRET
+from .public_vocabulary import contains_private_identifier
 
 DEFAULT = Path("/workspace/ivanka-version-publication-registry")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
@@ -850,7 +850,7 @@ def validate(versions):
             else:require(metric(c["covered_score"]) and ds.get("covered_alignment_score")==c["covered_score"],
                          "missing covered measurement")
     assert_clean_object(versions)
-    require(not SECRET.search(json.dumps(versions)),"private data in image versions")
+    require(not contains_private_identifier(versions),"private data in image versions")
 
 
 def merge(before, after):

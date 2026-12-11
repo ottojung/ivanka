@@ -25,6 +25,9 @@ TOKENS = (
     re.compile(r"\bgates?\b", re.IGNORECASE),
     re.compile(r"px\s+candidate", re.IGNORECASE),
 )
+SECRET = re.compile(r"/workspace/|/home/|_R[12]_[0-9]{3}|"
+                    r"\.fastq(?:\.gz)?|private[-_]sample|patient[-_](?:id|name)",
+                    re.IGNORECASE)
 TEXT_SUFFIXES = frozenset((".html", ".js", ".css", ".json", ".md"))
 
 
@@ -58,20 +61,33 @@ def find_tokens(text):
 
 
 
-def _json_fragments(value, depth):
+def _json_fragments(value, depth, *, sort_keys=True):
     # Keep C-accelerated JSON encoding, but avoid encoding an entire report
     # at once. The split depth covers run/sample lists and their rows.
     if depth and isinstance(value, dict):
         # Sorting also preserves json.dumps(sort_keys=True)'s rejection of
         # incomparable keys; encoding these keys preserves JSON escaping.
-        yield json.dumps(dict.fromkeys(sorted(value)), sort_keys=True)
+        keys = sorted(value) if sort_keys else value
+        yield json.dumps(dict.fromkeys(keys), sort_keys=sort_keys)
         for item in value.values():
-            yield from _json_fragments(item, depth - 1)
+            yield from _json_fragments(item, depth - 1, sort_keys=sort_keys)
     elif depth and isinstance(value, (list, tuple)):
         for item in value:
-            yield from _json_fragments(item, depth - 1)
+            yield from _json_fragments(item, depth - 1, sort_keys=sort_keys)
     else:
-        yield json.dumps(value, sort_keys=True)
+        yield json.dumps(value, sort_keys=sort_keys)
+
+
+def contains_private_identifier(value):
+    """Match the existing private-identifier regex on serialized JSON.
+
+    Every alternative is confined to a string token: none can cross a
+    quote, colon, comma, or bracket. Default JSON escaping is unchanged.
+    Serialize bounded-depth fragments rather than a whole live report.
+    A single unusually large subtree can still be a large fragment.
+    """
+    return any(SECRET.search(fragment)
+               for fragment in _json_fragments(value, 4, sort_keys=False))
 
 
 def find_object_tokens(value):

@@ -346,9 +346,9 @@ def apply(site, registry, base_path, *, canonical=True):
 def validate(doc):
     require(doc["schema"]==SCHEMA and doc["revision"]==m.REVISION,"unknown mixture schema")
     from .public_view import assert_clean_object
-    from .site_build import SECRET
+    from .public_vocabulary import contains_private_identifier
     assert_clean_object(doc)
-    require(not SECRET.search(json.dumps(doc)),"private data in mixture registry")
+    require(not contains_private_identifier(doc),"private data in mixture registry")
     from .version_publication import HEX, ALIAS, TOOL
     for k,value in doc["base"].items():
         require(ALIAS.fullmatch(value["alias"]) and TOOL.fullmatch(value["tool"])

@@ -68,6 +68,45 @@ def canonical(document):
             + "\n").encode()
 
 
+def _canonical_chunks(document, depth=4):
+    """Exact compact JSON fragments, splitting the usual run/sample structure.
+
+    Only a parsed JSON object is passed by the transport encoder. Retain the
+    original encoder for subtrees and unusual dictionary keys; this is not a
+    different canonicalization or a bound on an individual subtree.
+    """
+    if depth and isinstance(document, dict) and all(isinstance(k, str) for k in document):
+        yield b"{"
+        for i, key in enumerate(sorted(document)):
+            if i:
+                yield b","
+            yield json.dumps(key, ensure_ascii=True).encode()
+            yield b":"
+            yield from _canonical_chunks(document[key], depth-1)
+        yield b"}"
+    elif depth and isinstance(document, (list, tuple)):
+        yield b"["
+        for i, item in enumerate(document):
+            if i:
+                yield b","
+            yield from _canonical_chunks(item, depth-1)
+        yield b"]"
+    else:
+        yield json.dumps(document, sort_keys=True, separators=(",", ":")).encode()
+
+
+def _canonical_matches(value, document):
+    """Prove byte-for-byte inverse equality without a second full report."""
+    offset = 0
+    original = memoryview(value)
+    for chunk in _canonical_chunks(document):
+        end = offset + len(chunk)
+        if original[offset:end] != chunk:
+            return False
+        offset = end
+    return offset + 1 == len(value) and original[offset:] == b"\n"
+
+
 def source_rows(runs, *, fail):
     """Map prefixed aliases to the one literal physical/synthetic source row."""
     source = {}
@@ -164,7 +203,7 @@ def encode_runs(value, document):
     transport = canonical(document)
     # Expanding the same document in place proves the exact inverse: the
     # final canonical bytes must equal the original payload.
-    if canonical(expand_runs(document)) != value:
+    if not _canonical_matches(value, expand_runs(document)):
         return None
     return transport
 

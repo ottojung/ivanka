@@ -530,6 +530,42 @@ async function request(url,opts) {
             if run["cohort"] != "combined":
                 self.assertTrue(all(isinstance(item, dict) for item in run["samples"]))
 
+    def test_v2_inverse_check_does_not_materialize_expanded_bytes(self):
+        files = self.runs_files(self.public_document())
+        expected = branch_data.pack(files, stage=1)
+        canonical = branch_data.canonical
+
+        def prohibit_expanded(document):
+            for run in document.get("runs", []):
+                if (run.get("cohort") == "combined"
+                        and any(isinstance(row, dict) for row in run["samples"])):
+                    raise AssertionError("materialized full expanded report")
+            return canonical(document)
+
+        with patch.object(branch_data, "canonical", side_effect=prohibit_expanded):
+            frame = branch_data.pack(files, stage=1)
+        self.assertEqual(frame, expected)
+        self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_canonical_inverse_matching_is_exact(self):
+        documents = [
+            self.public_document(),
+            {"runs": [{"samples": [{"name": "é\\n", "values": [1, True, None, -0.0]}]}]},
+            {"z": {"b": 1, "a": []}, "a": [1.5e-6, False, "α"]},
+            {"empty": {}, "empty_list": []},
+        ]
+        for document in documents:
+            raw = branch_data.canonical(document)
+            self.assertTrue(branch_data._canonical_matches(raw, document))
+            self.assertFalse(branch_data._canonical_matches(raw[:-1], document))
+            self.assertFalse(branch_data._canonical_matches(raw+b" ", document))
+            changed = raw.replace(b":", b": ", 1)
+            self.assertNotEqual(changed, raw)
+            self.assertFalse(branch_data._canonical_matches(changed, document))
+            altered = bytearray(raw)
+            altered[-2] ^= 1
+            self.assertFalse(branch_data._canonical_matches(bytes(altered), document))
+
     def test_v2_empty_and_single_roster(self):
         roster = [{"id": "ivanka", "cases": ["a"]}]
         files = self.runs_files(self.public_document(roster=roster,

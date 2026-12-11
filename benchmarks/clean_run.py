@@ -47,22 +47,40 @@ class SharedStore:
         self.reports = None
         self.lease_rows = {}
 
+    def _fresh_listing(self):
+        """One uncached exact container inventory of the pinned store."""
+        if self.root != pilot.ROOT:
+            raise ValueError("unknown shared container store")
+        env = {k:v for k,v in os.environ.items() if not k.startswith("CONTAINERS_")}
+        env["CONTAINERS_STORAGE_CONF"] = str(self.root/"storage.conf")
+        if pilot.command(["podman","info","--format","{{.Store.GraphRoot}}"],env) != pilot.STORE:
+            raise ValueError("shared graph root differs")
+        ids = pilot.command(["podman","ps","-a","--no-trunc","--format","{{.ID}}"],env).splitlines()
+        if any(not CID.fullmatch(x) for x in ids):
+            raise ValueError("invalid container inventory")
+        return set(ids)
+
     def dead(self, cid):
         if not isinstance(cid, str) or not CID.fullmatch(cid):
             return False
         if time.monotonic() - self.checked > 30 or not self.checked:
-            if self.root != pilot.ROOT:
-                raise ValueError("unknown shared container store")
-            env = {k:v for k,v in os.environ.items() if not k.startswith("CONTAINERS_")}
-            env["CONTAINERS_STORAGE_CONF"] = str(self.root/"storage.conf")
-            if pilot.command(["podman","info","--format","{{.Store.GraphRoot}}"],env) != pilot.STORE:
-                raise ValueError("shared graph root differs")
-            ids = pilot.command(["podman","ps","-a","--no-trunc","--format","{{.ID}}"],env).splitlines()
-            if any(not CID.fullmatch(x) for x in ids):
-                raise ValueError("invalid container inventory")
-            self.ids = set(ids)
+            self.ids = self._fresh_listing()
             self.checked = time.monotonic()
         return cid not in self.ids
+
+    def fresh_absent(self, cid):
+        """Two independent uncached listings both lack the exact CID.
+
+        Used only by the explicit fresh-absence retention path, never as a
+        substitute for ordinary terminal evidence. Any probe error is a
+        refusal, not absence.
+        """
+        if not isinstance(cid, str) or not CID.fullmatch(cid):
+            return False
+        try:
+            return cid not in self._fresh_listing() and cid not in self._fresh_listing()
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            return False
 
     def lease_active(self,cid):
         path=self.root/".worker-lease.jsonl"
@@ -75,13 +93,15 @@ class SharedStore:
         return any(x.get("cid")==cid and x.get("state") not in ("released","reconciled")
                    for x in self.latest.values())
 
-    def launcher_proof(self,receipt,*,allow_watchdog_terminal=False):
+    def launcher_proof(self,receipt,*,allow_watchdog_terminal=False,
+                       fresh_absence=None):
         self.lease_active("")
         if self.reports is None:
             self.reports=attempts._reports(self.root)
         return attempts._bound_report(self.root,receipt,self.reports,self.lease_rows,
                                       allow_rss_stop=True,allow_success=True,
-                                      allow_watchdog_terminal=allow_watchdog_terminal)
+                                      allow_watchdog_terminal=allow_watchdog_terminal,
+                                      retry_absence=fresh_absence)
 
 
 @contextmanager
@@ -257,13 +277,36 @@ def _retry_preserved(root,arm,receipt):
             or marker.exists() or marker.is_symlink())
 
 
-def unsealed_px_identity(folder,store,*,watchdog_only=False):
+def fresh_absence_admission(receipt,retry_preserved):
+    """Fail-closed shape check for the explicit fresh-absence retention path.
+
+    The historical teardown proof is still preferred. This path exists only
+    for a failed arm whose launcher cleanup proof is missing, whose exact CID
+    is independently absent twice from the pinned store, whose worker lease
+    is closed for that CID, and which is not preserved for a retry.
+    """
+    if receipt.get("terminal") is not True:
+        raise ValueError("fresh absence requires a terminal receipt")
+    if receipt.get("outcome")!="failure":
+        raise ValueError("fresh absence is limited to failed PX arms")
+    attempt=receipt.get("attempt")
+    if type(attempt) is not int or not 1<=attempt<=sched.MAX_INFRA_ATTEMPTS:
+        raise ValueError("fresh absence requires a bounded attempt")
+    if retry_preserved:
+        raise ValueError("prior attempt is preserved for retry")
+
+
+def unsealed_px_identity(folder,store,*,watchdog_only=False,
+                         allow_fresh_absence=False):
     """Exact indexed receipt and terminal ownership proof for one PX arm.
 
     Read-only.  A caller that uses this proof to authorize deletion must hold
     the arm lock; the audit path may use it without mutation.  With
     ``watchdog_only`` the function returns None unless the canonical receipt
-    is the retryable watchdog-evidence failure.
+    is the retryable watchdog-evidence failure.  ``allow_fresh_absence`` is an
+    explicit opt-in for a failed arm whose launcher cleanup failed: the exact
+    bound CID must be absent in two fresh store listings, its lease must be
+    closed, and no retry may be preserved.
     """
     root=store.root
     ident=px_arm_identity(folder)
@@ -279,7 +322,21 @@ def unsealed_px_identity(folder,store,*,watchdog_only=False):
         return None
     if watchdog and _retry_preserved(root,arm,receipt):
         raise ValueError("prior attempt is preserved for retry")
-    cid,proof=store.launcher_proof(receipt,allow_watchdog_terminal=watchdog)
+    if allow_fresh_absence and not watchdog:
+        fresh_absence_admission(receipt,_retry_preserved(root,arm,receipt))
+    # A watchdog arm keeps its own exact report/CID/teardown rule; fresh
+    # absence never rescues it.
+    fresh=(store.fresh_absent if allow_fresh_absence and not watchdog else None)
+    proof_args={"allow_watchdog_terminal":watchdog}
+    if fresh is not None:
+        proof_args["fresh_absence"]=fresh
+    cid,proof=store.launcher_proof(receipt,**proof_args)
+    # The flag is exactly for a missing launcher cleanup proof.  If the
+    # historical proof was present, the ordinary path already applies and no
+    # substituted absence may be recorded in the seal.
+    if fresh is not None and proof.get("retry_absence_check") is not True:
+        raise ValueError("launcher cleanup proof is present; "
+                         "fresh absence is not applicable")
     if store.lease_active(cid) or not store.dead(cid) or _active_fds(folder,os.getpid()) is not None:
         raise ValueError("PX terminal ownership unresolved")
     if receipt["outcome"]=="success":
@@ -295,19 +352,25 @@ def unsealed_px_identity(folder,store,*,watchdog_only=False):
     return ident,arm,receipt,cid,proof,watchdog
 
 
-def clean_unsealed_px(folder,store,apply=False,*,reviewed=None):
+def clean_unsealed_px(folder,store,apply=False,*,reviewed=None,
+                      allow_fresh_absence=False):
     root=store.root
     with arm_lock(root,"px:"+px_arm_identity(folder)):
-        _,arm,receipt,cid,_,_=unsealed_px_identity(folder,store)
+        _,arm,receipt,cid,proof,_=unsealed_px_identity(
+            folder,store,allow_fresh_absence=allow_fresh_absence)
         files,_=r.deletion_plan(folder)
         plan={"path":str(folder),"policy":POLICY,"planned_files":len(files),
               "planned_bytes":sum(p.lstat().st_blocks*512 for p in files if p.lstat().st_nlink==1)}
         check_arm(plan,reviewed)
         if not apply:
             return {**plan,"status":"planned"}
+        # Last uncached probe under the exact arm lock, immediately before
+        # the retention call; retire_finished_arm rechecks absence again.
+        if allow_fresh_absence and not store.fresh_absent(cid):
+            raise ValueError("exact-CID absence changed before retirement")
         result=px.retire_finished_arm(root,arm,receipt,
                     {"retention_container_id":cid,"runner_receipt_sha256":receipt["runner_receipt_sha256"]},
-                    parallel=True)
+                    parallel=True,launcher_binding=proof)
         if result is None or not result.get("policy_verified"):
             raise ValueError("unsealed PX retirement refused")
         return {**plan,**result,"status":"cleaned"}
@@ -380,7 +443,7 @@ def clean_unsealed_guarded(folder, store, apply):
         return {**plan,**report,"status":"cleaned"}
 
 
-def clean_one(folder,store,apply,*,reviewed=None):
+def clean_one(folder,store,apply,*,reviewed=None,allow_fresh_absence=False):
     if folder.resolve()!=folder or not folder.is_dir():
         raise ValueError("unsafe run path")
     if "unicycler" in str(folder) and "H192" in str(folder):
@@ -395,7 +458,8 @@ def clean_one(folder,store,apply,*,reviewed=None):
         # anything, but is NOT being certified as terminal.
         return {"path":str(folder),"status":"conformant_unverified","planned_files":0}
     if folder.parent==store.root/"outputs":
-        return clean_unsealed_px(folder,store,apply,reviewed=reviewed)
+        return clean_unsealed_px(folder,store,apply,reviewed=reviewed,
+                                 allow_fresh_absence=allow_fresh_absence)
     if reviewed is not None:
         raise ValueError("reviewed target has no supported terminal binding")
     if (folder/"case.json").is_file() and (folder.parent/"prepared_manifest.json").is_file():
@@ -617,14 +681,21 @@ def main(argv=None):
     parser.add_argument("--shared-root",type=Path,default=pilot.ROOT)
     parser.add_argument("--reviewed-plan",type=Path,help="exact prior PX dry-run log")
     parser.add_argument("--plan-sha256",help="SHA-256 of complete reviewed plan")
+    parser.add_argument("--fresh-absence",action="store_true",
+        help="for one failed PX arm: allow two fresh exact-CID absence probes "
+             "to stand in for a launcher cleanup error, with a closed lease")
     args=parser.parse_args(argv)
     if bool(args.reviewed_plan) != bool(args.plan_sha256):
         parser.error("--reviewed-plan and --plan-sha256 are required together")
+    if args.fresh_absence and args.reviewed_plan:
+        parser.error("--fresh-absence cannot be combined with a reviewed plan")
     root=args.run
     if not root.is_absolute():root=Path.cwd()/root
     if root.resolve()!=root or not root.is_dir():
         parser.error("run path must be a canonical directory")
     store=SharedStore(args.shared_root.resolve())
+    if (args.fresh_absence and root.parent != store.root/"outputs"):
+        parser.error("--fresh-absence is limited to one PX output arm")
     totals=Counter()
     def rows():
         if args.reviewed_plan:
@@ -641,7 +712,8 @@ def main(argv=None):
             return
         for folder in discover(root,store.root):
             try:
-                yield clean_one(folder,store,args.apply)
+                yield clean_one(folder,store,args.apply,
+                                allow_fresh_absence=args.fresh_absence)
             except Exception as exc:
                 yield {"path":str(folder),"status":"refused","reason":str(exc)}
     for row in rows():

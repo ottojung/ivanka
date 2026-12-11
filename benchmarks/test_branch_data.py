@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from assembler_bench import branch_data, site_build
+from assembler_bench import branch_data, public_validation, run_storage, site_build
 
 SITE = Path(__file__).resolve().parents[1] / "site" / "bench"
 
@@ -189,6 +189,41 @@ class BranchDataTests(unittest.TestCase):
         with patch.object(branch_data, "MAX_DECODED", transported):
             with self.assertRaisesRegex(ValueError, "logical asset limit"):
                 branch_data.pack(files, stage=1)
+
+    def test_site_validation_reuses_the_decoded_report_and_checks_staged_text(self):
+        site = self.root / "site"
+        shutil.copytree(SITE, site, ignore=shutil.ignore_patterns("data"))
+        report = {"schema": site_build.SCHEMA, "runs": [{"id": "real", "samples": []}]}
+        files = dict(self.files, **{"runs.json": branch_data.canonical(report)})
+        branch_data.restore(branch_data.pack(files), site)
+        with (patch.object(public_validation, "_check_report", return_value=1) as neutral,
+              patch.object(run_storage, "read", wraps=run_storage.read) as read,
+              patch.object(site_build, "check_container_image_ids") as images,
+              patch.object(site_build, "check_fork_provenance") as fork,
+              patch.object(site_build, "check_mapping_snapshot") as mapping):
+            self.assertEqual(site_build.validate_public_site(site), 1)
+            read.assert_called_once_with(site)
+            decoded = neutral.call_args.args[1]
+            self.assertIs(mapping.call_args.args[1], decoded)
+            self.assertIs(fork.call_args.args[1], decoded["runs"][0])
+            images.assert_called_once_with(site)
+            neutral.side_effect = ValueError("neutral rejection")
+            images.reset_mock()
+            with self.assertRaisesRegex(ValueError, "neutral rejection"):
+                site_build.validate_public_site(site)
+            images.assert_not_called()
+            neutral.side_effect = None
+            report["runs"][0]["id"] = "bad/id"
+            run_storage.write_bytes(site, branch_data.canonical(report))
+            with self.assertRaisesRegex(ValueError, "invalid public run identifier"):
+                site_build.validate_public_site(site)
+            report["runs"][0]["id"] = "real"
+            report["runs"][0]["description"] = "reference-based"
+            run_storage.write_bytes(site, branch_data.canonical(report))
+            neutral.reset_mock()
+            with self.assertRaisesRegex(ValueError, "classification in public run snapshot"):
+                site_build.validate_public_site(site)
+            neutral.assert_not_called()
 
     def test_source_only_pages_build(self):
         src=self.root/"source"

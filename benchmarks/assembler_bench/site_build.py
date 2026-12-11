@@ -179,13 +179,16 @@ def validate_public_site(site=SITE):
             raise ValueError("missing or unsafe public asset: " + name)
         if classification.search(path.read_text()):
             raise ValueError("assembler method classification in public asset: " + name)
-    logical_runs = run_storage.read_bytes(source).decode("utf-8")
-    if classification.search(logical_runs):
+    if classification.search(run_storage.read_bytes(source).decode("utf-8")):
         raise ValueError("assembler method classification in public run snapshot")
-    report = json.loads(logical_runs)
+    # The neutral validator reads the staged report exactly once. Perform
+    # the additional site checks on that same object, after neutral checks.
+    return check_public_site(source, inspect_report=lambda report: _check_site_report(source, report))
+
+
+def _check_site_report(source, report):
     if report.get("schema") != SCHEMA or not isinstance(report.get("runs"), list):
         raise ValueError("unsupported public result schema")
-    checked = check_public_site(source)
     check_container_image_ids(source)
     for run in report["runs"]:
         for sample in run.get("samples", []):
@@ -200,7 +203,6 @@ def validate_public_site(site=SITE):
     check_mapping_snapshot(source, report)
     if SECRET.search(json.dumps(report)):
         raise ValueError("private sample path or identifier in public report")
-    return checked
 
 
 def build(output, site=SITE):

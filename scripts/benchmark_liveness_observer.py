@@ -336,11 +336,12 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
     errors = []
     try:
         raw = index.read_bytes()
-        entries = json.loads(raw)["entries"]
-        if not isinstance(entries, dict):
+        document = json.loads(raw)
+        if not isinstance(document, dict) or not isinstance(document.get("entries"), dict):
             raise ValueError("invalid receipt index entries")
+        entries = document["entries"]
         digest = hashlib.sha256(raw).hexdigest()
-        prior = previous.get("px", {})
+        prior = prior_section(previous, "px")
         changed = prior.get("index_sha256") != digest
         gaps = progress_gaps(prior, now, changed, len(entries))
         observations["px"] = {
@@ -354,7 +355,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         errors.append(f"receipt_index: {type(exc).__name__}")
     try:
         current = publication_observation(tail(publisher))
-        prior = previous.get("publication", {})
+        prior = prior_section(previous, "publication")
         current["last_change_epoch"] = (
             prior.get("last_change_epoch", now)
             if prior.get("reported_verified_sha") == current["reported_verified_sha"] else now
@@ -406,6 +407,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         if report is None:
             raise ValueError("worker progress marker unavailable")
         counts = json.loads(report)
+        if not isinstance(counts, dict):
+            raise ValueError("invalid queue counts")
         names = ("queued", "pending_compute", "cached_awaiting_publication")
         if any(type(counts.get(name)) is not int or counts[name] < 0 for name in names):
             raise ValueError("invalid queue counts")
@@ -416,7 +419,7 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError("invalid queue state digest")
             names += ("queue_state_sha256",)
-        prior = previous.get("metrics", {})
+        prior = prior_section(previous, "metrics")
         key = tuple(counts[name] for name in names)
         unchanged = all(prior.get(name) == value for name, value in zip(names, key))
         observations["metrics"] = {
@@ -494,6 +497,16 @@ def read_previous(path):
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def prior_section(previous, name):
+    """A prior observation is usable only when it is a JSON object.
+
+    The status file is durable input, not trusted code: an older schema,
+    partial edit or corrupted section must not terminate observation.
+    """
+    value = previous.get(name)
+    return value if isinstance(value, dict) else {}
 
 
 def write_status(path, data):

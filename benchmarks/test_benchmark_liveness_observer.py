@@ -375,6 +375,36 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(len(result["errors"]), 3)
             self.assertNotIn("px", result)
 
+    def test_malformed_source_documents_are_reported_not_fatal(self):
+        """Unattended observation outlives corrupt durable inputs."""
+        malformed = ("[]", "null", "5", "true", '"x"', "{}")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            for shape in malformed:
+                with self.subTest(shape=shape):
+                    index.write_text(shape)
+                    worker.write_text("READ_METRICS_QUEUE_PROGRESS " + shape + "\n")
+                    report = observer.collect(index, publisher, worker, {}, 0)
+                    self.assertEqual(report["errors"], [
+                        "receipt_index: ValueError", "worker_log: ValueError"])
+                    self.assertNotIn("px", report)
+                    self.assertNotIn("metrics", report)
+            # A non-mapping entries field is a document error, not progress.
+            index.write_text('{"entries": []}')
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            self.assertEqual(observer.collect(index, publisher, worker, {}, 0)["errors"],
+                             ["receipt_index: ValueError"])
+            # Corrupted prior sections are ignored, never indexed as mappings.
+            prior = {"px": [], "publication": 5, "metrics": "x"}
+            report = observer.collect(index, publisher, worker, prior, 0)
+            self.assertEqual(report["errors"], ["receipt_index: ValueError"])
+            self.assertEqual(report["metrics"]["queued"], 0)
+            self.assertEqual(report["publication"]["reported_verified_sha"], "a" * 40)
+
     def test_completed_progress_gaps_are_recorded_once_and_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

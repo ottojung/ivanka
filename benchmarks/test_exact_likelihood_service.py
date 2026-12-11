@@ -1,5 +1,7 @@
 """Durable scheduler state is not scientific evidence."""
 from copy import deepcopy
+import gzip
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -112,6 +114,38 @@ class SchedulerTests(unittest.TestCase):
                 _, kept, _ = s.refresh_groups(self.store, prior, fit_abundance=fitted)
             self.assertIs(kept, prior)
             self.assertIn(marker, output.getvalue())
+
+    def test_signed_groups_reads_v2_and_classifies_future_transport(self):
+        runs = {"runs": [
+            {"cohort": "real", "tools": [], "samples": [{"alias": "R001"}]},
+            {"cohort": "combined", "tools": [],
+             "samples": [{"alias": "R-R001", "family": "physical"}]},
+        ]}
+        files = {"runs.json": json.dumps(runs, sort_keys=True,
+                                         separators=(",", ":")).encode() + b"\n",
+                 **{name: b"{}\n" for name in s.branch_data.ASSETS[1:]}}
+        frame = s.branch_data.pack(files, stage=1)
+        self.assertEqual(
+            json.loads(gzip.decompress(frame).split(b"\n", 1)[0])["schema"],
+            s.branch_data.SCHEMA_V2)
+
+        def future_stage(header):
+            header["stage"] = 2
+
+        def reframe(change):
+            line, body = gzip.decompress(frame).split(b"\n", 1)
+            document = json.loads(line)
+            change(document)
+            return gzip.compress(
+                json.dumps(document, separators=(",", ":")).encode() + b"\n" + body, mtime=0)
+
+        with patch.object(s.branch_data, "Branch") as branch:
+            branch.return_value.tip.return_value = "a" * 40
+            branch.return_value.read.return_value = frame
+            self.assertEqual(s.signed_groups(self.store), ("a" * 40, []))
+            branch.return_value.read.return_value = reframe(future_stage)
+            with self.assertRaises(s.branch_data.UnsupportedSnapshot):
+                s.signed_groups(self.store)
 
     def test_signed_groups_rejects_invalid_snapshot_before_scheduling(self):
         with patch.object(s.branch_data,"Branch") as branch, \

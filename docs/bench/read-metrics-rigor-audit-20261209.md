@@ -184,7 +184,8 @@ count so a relabelled version 2 report fails closed.
 
 The version 2 evaluator file is untouched and its recorded implementation
 digest still matches, so retained version 2 reports and proofs stay
-byte-identical. The proof family, stage-policy snapshot and indexed
-arithmetic remain version 2; wiring version 3 is the next separate
-increment. No gate, threshold, composite, MiCall, stage, lease, grant or
+byte-identical. The proof family and the indexed arithmetic remain version
+2; the stage-policy snapshot and native diagnostic readback now expose
+version 3 behind an explicit, default-off flag with a v2/v3 refinement
+cross-check. No gate, threshold, composite, MiCall, stage, lease, grant or
 cohort changed; synthetic fixtures only, no cohort rerun.

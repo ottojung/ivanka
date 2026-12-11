@@ -65,6 +65,32 @@ class CurrentPublicationTests(unittest.TestCase):
             self.assertEqual(snapshot.read_bytes(), original)
             self.assertEqual(run_storage.path(root), snapshot)
 
+    def test_bounded_json_comparison_matches_canonical_encoding(self):
+        values = [None, True, 1, 1.0, 0.0, -0.0, float("nan"),
+                  "é", "\u00e9", [1, 2], (1, 2), {"x":1,"y":[0]},
+                  {"y":[0],"x":1}, {1:"one"}, {"1":"one"}]
+        for left in values:
+            for right in values:
+                def wrap(value):
+                    return {"runs": [{"samples": [{"metric": value}]}]}
+                a, b = wrap(left), wrap(right)
+                expected = json.dumps(a,sort_keys=True,separators=(",",":")) == json.dumps(
+                    b,sort_keys=True,separators=(",",":"))
+                self.assertEqual(pub._same_json(a,b), expected)
+                self.assertEqual(pub._same_json(left,right),
+                    json.dumps(left,sort_keys=True,separators=(",",":")) ==
+                    json.dumps(right,sort_keys=True,separators=(",",":")))
+        report = {"runs": [{"samples": [{"score": n} for n in range(50)]}]}
+        original = json.dumps
+        def bounded(value, **kwargs):
+            self.assertNotIn("runs", value if isinstance(value, dict) else {})
+            return original(value, **kwargs)
+        with patch.object(pub.json, "dumps", new=bounded):
+            self.assertTrue(pub._same_json(report, copy.deepcopy(report)))
+            changed = copy.deepcopy(report)
+            changed["runs"][0]["samples"][-1]["score"] = -1
+            self.assertFalse(pub._same_json(report, changed))
+
     def test_predecessor_comparison_releases_report_and_preserves_json_identity(self):
         class TrackedReport(dict):
             pass

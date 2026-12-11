@@ -253,6 +253,25 @@ def monotone(prior,current, *, migrate_alignment=False):
                         raise ValueError("unverified old arm failure disappeared")
 
 
+def _same_json(left, right, depth=4):
+    """Compare exact sorted compact JSON while bounding serialization size.
+
+    Split JSON objects with string keys and lists at structural boundaries.
+    Four levels reach each individual sample of the runs report. Keep the
+    ordinary JSON encoder for leaves, including numeric types and escaping;
+    do not replace serialized equality with Python's 1 == 1.0 semantics.
+    """
+    if depth and isinstance(left, dict) and isinstance(right, dict) and all(
+            type(k) is str for k in left) and all(type(k) is str for k in right):
+        return left.keys() == right.keys() and all(
+            _same_json(left[k], right[k], depth-1) for k in left)
+    if depth and isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _same_json(a, b, depth-1) for a, b in zip(left, right))
+    return json.dumps(left, sort_keys=True, separators=(",", ":")) == json.dumps(
+        right, sort_keys=True, separators=(",", ":"))
+
+
 def _check_predecessor(site, generated, *, migrate):
     """Check monotonicity and exact no-op equality in a bounded lifetime."""
     old=run_storage.read(site)
@@ -283,12 +302,10 @@ def _check_predecessor(site, generated, *, migrate):
         raise ValueError("old misleading current cohorts require explicit migration")
     elif any(r.get("progress_schema")==PROGRESS_SCHEMA for r in old["runs"]):
         raise ValueError("partially migrated current runs are unsafe")
-    # Keep the exact serialized comparison, including numeric types.
-    # Returning from this function releases the entire predecessor and
-    # its serialized form before the caller stages and validates the new site.
-    return before and json.dumps(generated,sort_keys=True,separators=(",",":"))==json.dumps(
-        {k:v for k,v in old.items() if k!="published_at"},
-        sort_keys=True,separators=(",",":"))
+    # Exact JSON no-op comparison, without retaining complete serializations.
+    # Returning from this function releases the entire predecessor before
+    # the caller stages and validates the new site.
+    return before and _same_json(generated, {k:v for k,v in old.items() if k!="published_at"})
 
 
 def _bind_public_attestation(generated, attestation):

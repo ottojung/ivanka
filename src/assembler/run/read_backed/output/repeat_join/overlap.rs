@@ -3,6 +3,10 @@ pub(super) const MIN_OVERLAP: usize = 256;
 pub(super) const MAX_OVERLAP: usize = 1500;
 /// Minimum matches minus mismatches over the overlap window.
 pub(super) const MIN_NET: i64 = 60;
+/// Maximum net score still treated as a repeat artifact. A stronger
+/// terminal overlap indicates the two contigs genuinely share sequence,
+/// so truncating one would discard alignable bases.
+pub(super) const MAX_NET: i64 = 150;
 /// Minimum exact-base identity over the overlap window (percent).
 /// Diverged repeat copies can sit near 55%; unrelated terminal
 /// sequence sits near 25% at these lengths.

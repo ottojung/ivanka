@@ -5,14 +5,15 @@
 //! (for example the two HIV LTR copies). Downstream referenceless
 //! stitching can then join them through the repeat into a circular
 //! order whose longest linear segment is one side. When exactly two
-//! contigs are selected and their facing ends share a long,
-//! high-identity terminal overlap with no other substantial shared
+//! contigs are selected and their facing ends share a long, weakly
+//! matching terminal overlap with no other substantial shared
 //! sequence, drop the repeated prefix from the second contig so the
 //! circular join is no longer available; both pieces remain separately
-//! alignable downstream. The decision uses only the selected
-//! sequences; no reference or score enters it. Distinct strains share
-//! sequence throughout and fail the shared-kmer guard, so they are
-//! never trimmed.
+//! alignable downstream. A strong overlap is not a repeat artifact and
+//! is left intact. The decision uses only the selected sequences; no
+//! reference or score enters it. Distinct strains share sequence
+//! throughout and fail the shared-kmer guard, so they are never
+//! trimmed.
 pub(super) use super::rc;
 use super::Entry;
 
@@ -39,6 +40,9 @@ pub(in super::super) fn trim_repeat(entries: &mut Vec<Entry>) {
     let Some((net, x, y, len, matches)) = search::best_pair(seqs) else {
         return;
     };
+    if net > overlap::MAX_NET {
+        return;
+    }
     let trim = len.min(MAX_TRIM);
     let trimmed = y[trim..].to_vec();
     eprintln!(

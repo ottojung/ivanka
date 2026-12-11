@@ -454,7 +454,7 @@ REVIEWED_GUARD_DIGESTS = {
     "p1_helper": ("fail_closed_guard/p1_helper.py",
                   "46e953741d484454f3e8c37406e499bf04d7a76e792bb9105b67c777ec59942b"),
     "p1_harness": ("fail_closed_guard/p1_harness.py",
-                   "d491b4e7091e79dab99f602ee0b1a811ff9cfe396bef78a99ca647d9fee8cf36"),
+                   "b42b8882966196639cdaaa3a11afdcca37953e4f5f0bee531e0de403a4bc3e87"),
 }
 
 
@@ -463,7 +463,7 @@ REVIEWED_GUARD_DIGESTS = {
 PARALLEL_GUARD_HEAD = GUARD_PARALLEL_SPAWN_AMENDMENT
 PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
-    'fail_closed_guard/p1_harness.py': 'd491b4e7091e79dab99f602ee0b1a811ff9cfe396bef78a99ca647d9fee8cf36',
+    'fail_closed_guard/p1_harness.py': 'b42b8882966196639cdaaa3a11afdcca37953e4f5f0bee531e0de403a4bc3e87',
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '2d4d44ae3da5e32b8b826a7e89594b89c92469e04cf040ac6fa64a96184bd7e7',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',

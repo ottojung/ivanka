@@ -68,6 +68,26 @@ class ServiceTests(unittest.TestCase):
                 for _, worker in mocks.values():
                     worker.jobs.assert_not_called()
 
+    def test_refresh_retains_all_family_groups_across_snapshot_skew(self):
+        import contextlib
+        import io
+        output = io.StringIO()
+        skew = service.branch_data.UnsupportedSnapshot("unsupported snapshot schema")
+        with patch.object(service, "signed_groups", side_effect=skew), \
+                contextlib.redirect_stdout(output):
+            tip, groups, error = service.refresh_groups(self.stores, self.groups)
+        self.assertIsNone(tip)
+        self.assertIs(groups, self.groups)
+        self.assertEqual(set(groups), set(service.FAMILIES))
+        self.assertIsInstance(error, service.branch_data.UnsupportedSnapshot)
+        self.assertIn("READ_SUPPORT_BACKFILL_SNAPSHOT_UNSUPPORTED", output.getvalue())
+        with patch.object(service, "signed_groups", side_effect=ValueError("asset digest mismatch")):
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                service.refresh_groups(self.stores, self.groups)
+
+    def test_choose_is_idle_without_a_refreshed_snapshot(self):
+        self.assertIsNone(service.choose({}, self.stores, self.docs, 0, 10))
+
     def test_refuses_overlapping_source_or_likelihood_root(self):
         with self.assertRaisesRegex(ValueError, "overlaps source"):
             service.run({"data": self.root}, self.root, None, None, None,

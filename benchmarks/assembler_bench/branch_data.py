@@ -11,6 +11,9 @@ stored copies. A combined row is exactly its source row with the cohort
 prefix (R-/S-) on the alias and the family defaulted to physical. Readers
 expand references back to the canonical bytes and verify the logical digest;
 old readers reject the unknown schema and a newer stage fails closed.
+An unknown schema, stage or encoding raises UnsupportedSnapshot (a
+ValueError) so a long-running consumer can distinguish retryable version
+skew from corruption without weakening the fail-closed default.
 """
 import argparse
 import gzip
@@ -39,6 +42,15 @@ ASSETS = (
     "assembler-evidence.json", "container-image-ids.json",
     "live-fork-attestation.json", "resource-policy.json",
 )
+
+
+class UnsupportedSnapshot(ValueError):
+    """A valid frame that needs a newer transport reader than this checkout.
+
+    Long-running consumers treat this as retryable version skew, not as
+    corruption: the publisher may legitimately be ahead of them. It remains
+    a ``ValueError`` so old callers still fail closed.
+    """
 
 
 def digest(payload):
@@ -255,8 +267,10 @@ def _unpack_v1(stream, document, header_bytes, inspect_runs, retain_assets):
 
 def _unpack_v2(stream, document, header_bytes, inspect_runs, retain_assets):
     stage = document.get("stage")
-    if type(stage) is not int or stage != TRANSPORT_STAGE:
-        raise ValueError("unsupported snapshot transport stage")
+    if type(stage) is not int:
+        raise ValueError("invalid snapshot transport stage")
+    if stage != TRANSPORT_STAGE:
+        raise UnsupportedSnapshot("unsupported snapshot transport stage")
     entries = document.get("assets")
     if not isinstance(entries, dict) or set(entries) != set(ASSETS):
         raise ValueError("invalid snapshot schema or assets")
@@ -273,8 +287,11 @@ def _unpack_v2(stream, document, header_bytes, inspect_runs, retain_assets):
         if type(logical) is not int or logical <= 0 or logical > MAX_DECODED:
             raise ValueError("invalid asset length: " + name)
         if name == "runs.json":
-            if entry.get("encoding") != COMBINED_ENCODING:
-                raise ValueError("unsupported snapshot transport encoding")
+            encoding = entry.get("encoding")
+            if not isinstance(encoding, str):
+                raise ValueError("invalid snapshot transport encoding")
+            if encoding != COMBINED_ENCODING:
+                raise UnsupportedSnapshot("unsupported snapshot transport encoding")
             stored = entry.get("transport_bytes")
             value = _read(stream, stored, remaining, name)
             if digest(value) != entry.get("transport_sha256"):
@@ -314,11 +331,14 @@ def _unpack(frame, *, inspect_runs, retain_assets):
         document = json.loads(line[:-1])
         if not isinstance(document, dict):
             raise ValueError("invalid snapshot header")
-        if document.get("schema") == SCHEMA:
+        schema = document.get("schema")
+        if schema == SCHEMA:
             return _unpack_v1(stream, document, len(line), inspect_runs, retain_assets)
-        if document.get("schema") == SCHEMA_V2:
+        if schema == SCHEMA_V2:
             return _unpack_v2(stream, document, len(line), inspect_runs, retain_assets)
-        raise ValueError("invalid snapshot schema or assets")
+        if not isinstance(schema, str):
+            raise ValueError("invalid snapshot schema")
+        raise UnsupportedSnapshot("unsupported snapshot schema")
 
 
 def unpack(frame, *, inspect_runs=None):

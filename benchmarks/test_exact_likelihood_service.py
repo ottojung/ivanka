@@ -91,6 +91,28 @@ class SchedulerTests(unittest.TestCase):
             self.state.read(10)
 
 
+    def test_refresh_retains_groups_across_snapshot_skew(self):
+        import contextlib
+        import io
+        prior = [[job("R001")]]
+        skew = s.branch_data.UnsupportedSnapshot("unsupported snapshot transport stage")
+        with patch.object(s, "signed_groups", side_effect=skew):
+            tip, groups, error = s.refresh_groups(self.store, prior)
+        self.assertIsNone(tip)
+        self.assertIs(groups, prior)
+        self.assertIsInstance(error, s.branch_data.UnsupportedSnapshot)
+        with patch.object(s, "signed_groups", side_effect=ValueError("asset digest mismatch: runs.json")):
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                s.refresh_groups(self.store, prior)
+        for fitted, marker in ((False, "EXACT_BACKFILL_SNAPSHOT_UNSUPPORTED"),
+                               (True, "ABUNDANCE_BACKFILL_SNAPSHOT_UNSUPPORTED")):
+            output = io.StringIO()
+            with patch.object(s, "signed_groups", side_effect=skew), \
+                    contextlib.redirect_stdout(output):
+                _, kept, _ = s.refresh_groups(self.store, prior, fit_abundance=fitted)
+            self.assertIs(kept, prior)
+            self.assertIn(marker, output.getvalue())
+
     def test_signed_groups_rejects_invalid_snapshot_before_scheduling(self):
         with patch.object(s.branch_data,"Branch") as branch, \
                 patch.object(s.branch_data,"unpack_report",return_value={}), \

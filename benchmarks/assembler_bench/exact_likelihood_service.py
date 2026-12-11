@@ -164,6 +164,26 @@ def signed_groups(store,*,cohort=None,aliases=(),tools=(),retry_budget=False,fit
         return tip,groups
 
 
+def refresh_groups(store, previous, *, cohort=None, aliases=(), tools=(),
+                   retry_budget=False, fit_abundance=False, retry_import_lock=None):
+    """Refresh signed groups, retaining the prior list across version skew.
+
+    A newer transport generation is retryable version skew: the publisher
+    may be ahead of this checkout. Corruption and identity errors still
+    propagate, and a skewed frame is never treated as progress.
+    """
+    marker = ("ABUNDANCE_BACKFILL_SNAPSHOT_UNSUPPORTED" if fit_abundance
+              else "EXACT_BACKFILL_SNAPSHOT_UNSUPPORTED")
+    try:
+        tip, groups = signed_groups(store, cohort=cohort, aliases=aliases, tools=tools,
+                                    retry_budget=retry_budget, fit_abundance=fit_abundance,
+                                    retry_import_lock=retry_import_lock)
+    except branch_data.UnsupportedSnapshot as error:
+        print(marker, str(error), flush=True)
+        return None, previous, error
+    return tip, groups, None
+
+
 def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
         cohort=None,aliases=(),tools=(),retry_budget=False,fit_abundance=False,
         once=False,stopping=lambda:False,accept_retry_imports=False):
@@ -202,12 +222,14 @@ def run(options,px_root,sibling,pin,versions,cache_root,*,workers=1,limit=None,
         idle_announced=False
         while not stopping():
             if time.monotonic()>=refresh_at:
-                tip,groups=signed_groups(store,cohort=cohort,aliases=aliases,tools=tools,
-                                         retry_budget=retry_budget,fit_abundance=fit_abundance,
-                                         retry_import_lock=controller if accept_retry_imports else None)
+                tip,groups,skew=refresh_groups(
+                    store,groups,cohort=cohort,aliases=aliases,tools=tools,
+                    retry_budget=retry_budget,fit_abundance=fit_abundance,
+                    retry_import_lock=controller if accept_retry_imports else None)
                 refresh_at=time.monotonic()+REFRESH_SECONDS
-                print("ABUNDANCE_BACKFILL_SNAPSHOT" if fit_abundance else "EXACT_BACKFILL_SNAPSHOT",
-                      tip,"groups",len(groups),flush=True)
+                if skew is None:
+                    print("ABUNDANCE_BACKFILL_SNAPSHOT" if fit_abundance else "EXACT_BACKFILL_SNAPSHOT",
+                          tip,"groups",len(groups),flush=True)
                 idle_announced=False
             now=time.time()
             doc=scheduler.read(now)

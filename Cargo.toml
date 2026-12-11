@@ -12,6 +12,7 @@ pair-distinctness-experiment = ["guard-u-experiment"]
 independent-fusion-split = []
 phase-variant-append-experiment = []
 umi-molecule-experiment = []
+umi-multimolecule-coordinate-experiment = ["umi-molecule-experiment"]
 
 [dependencies]
 flate2 = "1.1"

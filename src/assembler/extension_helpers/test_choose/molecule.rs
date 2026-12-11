@@ -1,7 +1,10 @@
 #[cfg(feature = "umi-molecule-experiment")]
 use super::choose_extension_molecules;
 
-#[cfg(feature = "umi-molecule-experiment")]
+#[cfg(all(
+    feature = "umi-molecule-experiment",
+    not(feature = "umi-multimolecule-coordinate-experiment")
+))]
 #[test]
 fn one_molecule_vouches_for_its_own_fragment() {
     let overhangs = [b"ACGT".to_vec()];
@@ -10,7 +13,10 @@ fn one_molecule_vouches_for_its_own_fragment() {
     assert!(fork.is_none());
 }
 
-#[cfg(feature = "umi-molecule-experiment")]
+#[cfg(all(
+    feature = "umi-molecule-experiment",
+    not(feature = "umi-multimolecule-coordinate-experiment")
+))]
 #[test]
 fn copies_of_one_molecule_count_once_but_agreeing_molecules_add_up() {
     let overhangs = [b"ACGT".to_vec(), b"ACGT".to_vec(), b"ACGT".to_vec()];

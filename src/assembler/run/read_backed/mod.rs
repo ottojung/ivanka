@@ -21,6 +21,7 @@ pub(super) fn write(
     reads: &Reads,
     max: usize,
     pool: Vec<Vec<u8>>,
+    lineage: &[usize],
 ) -> io::Result<usize> {
     if contigs.is_empty() {
         return output::write(path, &[]).map(|()| 0);
@@ -34,6 +35,10 @@ pub(super) fn write(
     drop(statistics);
     drop(hits);
     ranking::recover(&mut selected, pool, reads, max);
+    // The dominant-path selection can keep one piece of an armed split and
+    // discard its exact complement. Retain the complementary lineage of the
+    // chosen contig, deduplicated and bounded by `max`.
+    output::retain_siblings(&mut selected, contigs, lineage, chosen, max);
     // A selected contig may still join two read populations; splitting it
     // here keeps both phase paths instead of letting the dominant-path
     // selection discard the second one.

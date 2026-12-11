@@ -26,8 +26,8 @@ pub(super) fn phase_split(
     counts: &mut Vec<usize>,
     reads: &Reads,
     protected: usize,
-) {
-    super::native_fragments::phase_split_counted(contigs, counts, reads, protected);
+) -> Vec<usize> {
+    super::native_fragments::phase_split_counted(contigs, counts, reads, protected)
 }
 pub(super) type Selection = (Vec<Vec<u8>>, Vec<(Vec<u8>, usize)>);
 pub(super) fn select(
@@ -36,15 +36,19 @@ pub(super) fn select(
     max: usize,
     protected_seed_count: usize,
     reads: &Reads,
-) -> Selection {
+    parents: Vec<usize>,
+) -> (Selection, Vec<usize>) {
     // Always pass the read-sampled map: with an empty map a suppressed
     // Hamming-1 neighbour has no audit channel and a true haplotype would be
     // lost. The ordinary FASTA stays separate from that unphased evidence.
-    select_supported_contigs_with_kmers(
+    let originals = contigs.clone();
+    let selection = select_supported_contigs_with_kmers(
         contigs,
         supporting_counts,
         max,
         protected_seed_count,
         &reads.seed_counts,
-    )
+    );
+    let lineage = super::lineage::remap(&originals, &selection.0, &parents);
+    (selection, lineage)
 }

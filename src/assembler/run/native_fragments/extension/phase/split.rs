@@ -31,3 +31,28 @@ pub(super) fn pieces(seq: &[u8], reads: &Reads) -> Vec<Vec<u8>> {
     }
     out
 }
+
+/// Drop candidates whose junction to a contained contig is discordant.
+/// Candidates containing no old contig have no junction to judge and pass.
+pub(crate) fn retain(
+    contigs: &[Vec<u8>],
+    candidates: &[(Vec<u8>, usize)],
+    reads: &Reads,
+) -> Vec<(Vec<u8>, usize)> {
+    candidates
+        .iter()
+        .filter(|(seq, _)| ok(contigs, seq, reads))
+        .cloned()
+        .collect()
+}
+
+fn ok(contigs: &[Vec<u8>], seq: &[u8], reads: &Reads) -> bool {
+    let Some((oriented, spans)) = pairs::view(contigs, seq) else {
+        return true;
+    };
+    let junctions = score::junctions(&spans, oriented.len());
+    let mapped = pairs::mapped(&oriented, reads);
+    junctions
+        .iter()
+        .all(|&j| !score::discordant(&score::profile(&oriented, j, &mapped)))
+}

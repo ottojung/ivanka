@@ -116,6 +116,28 @@ at least 4% mismatch in a 200-base window, at least 25 times the contig
 median, and at least a 3:2 coverage step between the flanks. Pure
 haplotypes keep a flat rate and are unchanged.
 
+## Sibling lineage retention across the final selection
+
+The finish-stage split is not the last filter: the read-backed
+dominant-path selection can keep one piece of an armed split and
+discard its exact complement, leaving one generating truth without a
+contig. For equal_strains-s001 the 16353 nt composite splits into 6761 +
+9592 nt, but the final selection kept 9592 + 9625 nt only. The finish
+stage now carries one lineage group id per contig through the support
+selection, the residual/rescue appends and the bounded final split.
+After the read-backed selection, the complementary pieces of the chosen
+contig's group are appended when still present, deduplicated by exact
+sequence and bounded by `--max-contigs`. A group is joined only by exact
+pieces of one armed split; no truth or reference participates.
+
+Native `raw_multitruth_exclusive_alignment_v1`, same reads and tip:
+equal_strains-s001 4336.55 -> 7825.03 (truth_0 0.0000 -> 0.6977,
+truth_1 0.8673 unchanged). The other eight two-truth cases and the four
+clonal/discordant controls are byte-identical, including
+complex_mixture-s000 and minority_30pct-s010 (no contig inflation).
+Covered MiCall-final scores for this tip need a new portable image plan
+and a guarded campaign admission; none are claimed here.
+
 ## Remaining prerequisite
 
 No benchmark arm was run. Promotion requires the preregistered sealed

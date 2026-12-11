@@ -38,9 +38,11 @@ fn protected_prefix_and_limit_are_respected() {
     split_list(&mut kept, None, &data, 1, 10);
     assert_eq!(kept, vec![contig.clone()], "protected contig untouched");
     let mut split = vec![contig.clone()];
-    split_list(&mut split, None, &data, 0, 10);
+    let parents = split_list(&mut split, None, &data, 0, 10);
     assert_eq!(split.len(), 2, "unprotected composite splits");
+    assert_eq!(parents, vec![0, 0], "both pieces share one lineage");
     let mut full = vec![a.clone(), contig.clone()];
-    split_list(&mut full, None, &data, 0, 2);
+    let parents = split_list(&mut full, None, &data, 0, 2);
     assert_eq!(full, vec![a, contig], "no split past the cap");
+    assert_eq!(parents, vec![0, 1], "held pieces keep their own lineage");
 }

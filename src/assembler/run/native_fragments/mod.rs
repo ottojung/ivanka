@@ -22,18 +22,19 @@ pub(super) fn phase_split_counted(
     counts: &mut Vec<usize>,
     reads: &Reads,
     protected: usize,
-) {
-    extension::phase::split_list(contigs, Some(counts), reads, protected, usize::MAX);
+) -> Vec<usize> {
+    extension::phase::split_list(contigs, Some(counts), reads, protected, usize::MAX)
 }
 
 /// Bounded final-list variant: never exceeds the caller's contig limit.
+/// Returns one parent index per piece for sibling retention downstream.
 pub(super) fn phase_split(
     contigs: &mut Vec<Vec<u8>>,
     reads: &Reads,
     protected: usize,
     limit: usize,
-) {
-    extension::phase::split_list(contigs, None, reads, protected, limit);
+) -> Vec<usize> {
+    extension::phase::split_list(contigs, None, reads, protected, limit)
 }
 
 /// Preserve the existing seeded-only activation of native fragment recovery.

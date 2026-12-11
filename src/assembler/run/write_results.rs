@@ -4,6 +4,7 @@ use std::io::{self, BufWriter, Write};
 
 /// The unconfigured MiCall invocation uses the entire read-backed pipeline.
 /// Optional research CLI inputs retain the native multi-contig FASTA path.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn write(
     out: &str,
     contigs: &[Vec<u8>],
@@ -12,9 +13,10 @@ pub(super) fn write(
     standard: bool,
     skip_matching_seeds: Option<&str>,
     pool: Vec<Vec<u8>>,
+    lineage: &[usize],
 ) -> io::Result<usize> {
     if standard {
-        read_backed::write(out, contigs, reads, max, pool)
+        read_backed::write(out, contigs, reads, max, pool, lineage)
     } else if let Some(path) = skip_matching_seeds.filter(|_| !reads.seqs.is_empty()) {
         let keep = super::seed_duplicates::keep_indices(contigs, path)?;
         let mut output = BufWriter::new(File::create(out)?);

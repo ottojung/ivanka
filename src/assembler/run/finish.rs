@@ -4,6 +4,9 @@ use super::{
 };
 use std::error::Error;
 mod audit;
+mod lineage;
+#[cfg(test)]
+mod lineage_tests;
 mod reservoir;
 
 // Selection uses only read-supported contigs. The ordinary FASTA is
@@ -29,9 +32,10 @@ pub(super) fn write(
     // Reachable split runs before every downstream consumer (reservoir
     // pool, selection, residual/rescue appends and native fragments), so
     // no pool entry or selected contig can carry a composite this reaches.
-    audit::phase_split(&mut contigs, &mut counts, &reads, protected);
+    let lineage = audit::phase_split(&mut contigs, &mut counts, &reads, protected);
     let pool = reservoir::prepare(standard, &contigs, &counts);
-    let (mut contigs, audit) = audit::select(contigs, counts, max, protected, &reads);
+    let ((mut contigs, audit), lineage) =
+        audit::select(contigs, counts, max, protected, &reads, lineage);
     super::super::run_seed::residual::append(&mut contigs, residual, max, protected);
     if let Some(rescue) = rescue {
         // Never exceed the user-requested max-contigs cap. Replace only a
@@ -49,6 +53,7 @@ pub(super) fn write(
         skip_matching_seeds,
         pool,
         mas,
+        lineage,
     )?;
     audit::write(path, &audit, &contigs, &reads.seed_counts)?;
     Ok(count)

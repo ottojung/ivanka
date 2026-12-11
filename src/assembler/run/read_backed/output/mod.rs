@@ -1,4 +1,6 @@
 use super::{circle, island, mapped_pairs, tiling, Entry, Reads, K};
+mod lineage;
+pub(super) use lineage::retain as retain_siblings;
 mod primary;
 pub(super) use primary::select;
 mod secondary;

@@ -42,5 +42,7 @@ pub(super) fn evaluate(
         redundancy::is_supported_alternative(seq, support, retained, retained_support, sampled);
     let unauditable =
         keep_unauditable_haplotype(seq, support, snv, retained, retained_support, sampled);
+    #[cfg(feature = "phase-routed-variants-experiment")]
+    let unauditable = unauditable && super::phase::read_supported(seq, retained, sampled);
     (valid, shared, short_shadow, snv, unauditable, union_shadow)
 }

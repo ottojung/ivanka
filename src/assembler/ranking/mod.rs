@@ -4,6 +4,8 @@ use std::collections::{HashMap, HashSet};
 mod evaluation;
 mod kmer;
 mod pair_shadow;
+#[cfg(feature = "phase-routed-variants-experiment")]
+mod phase;
 mod redundancy;
 mod report;
 mod selection;

@@ -43,6 +43,16 @@ def _path(root, key):
     return _directory(root) / (hashlib.sha256(key.encode()).hexdigest() + ".json")
 
 
+def boundary_present(path):
+    """A sentinel exists in every representation, including broken links.
+
+    Coordination markers are presence signals, not regular files: a dangling,
+    cyclic or replaced symlink must stay fail-closed exactly like a live file.
+    """
+    path = Path(path)
+    return path.exists() or path.is_symlink()
+
+
 @contextmanager
 def locked(path, shared=False, blocking=True):
     path = Path(path)
@@ -252,7 +262,8 @@ class Slot:
         self.barrier.__enter__()
         try:
             with locked(self.root / ".resource-pool.lock"):
-                if (self.root / "STOP").exists() or (self.root / "P1_BOUNDARY_CLAIM").exists():
+                if (boundary_present(self.root / "STOP")
+                        or boundary_present(self.root / "P1_BOUNDARY_CLAIM")):
                     raise GuardExceeded("global_stop")
                 # Exact independent-watchdog readiness supplied by the
                 # production guard, not a heuristic process-count check.

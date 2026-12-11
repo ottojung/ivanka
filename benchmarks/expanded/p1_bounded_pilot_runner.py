@@ -465,7 +465,7 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/stop.py': 'e39966b2d5b6d4b90d9cd899949550b9f796c4b2c1a4df80989324341506c652',
     'fail_closed_guard/p1_harness.py': 'd491b4e7091e79dab99f602ee0b1a811ff9cfe396bef78a99ca647d9fee8cf36',
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
-    'fail_closed_guard/resource_pool.py': 'de98d4e3ee0b662b674e2494f4619c5efb0a11e697671687b469b8103480aee5',
+    'fail_closed_guard/resource_pool.py': '2d4d44ae3da5e32b8b826a7e89594b89c92469e04cf040ac6fa64a96184bd7e7',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
     'fail_closed_guard/parallel_spawn_permit.py': '57305d7061a94464be8ca7bb1f8bc4c5d5713510a6234711cda7063cacc66874',
     'fail_closed_guard/parallel_p1_reservation.py': 'e46e153bb314db183f8ba9c34651635e8432e8be72aa552ac23b22823a47eb93',

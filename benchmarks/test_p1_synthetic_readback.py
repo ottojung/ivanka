@@ -206,6 +206,18 @@ class ReadbackTests(unittest.TestCase):
             write(folder / "case.json", row)
             with self.assertRaises(ValueError):
                 r.prelaunch_refusal(root, row, SOURCE, IMAGE, data, hashes)
+            # A watchdog unavailability withdrawal with the same exact CID
+            # teardown proof is likewise a started-container terminal failure;
+            # without the matching CID it stays an ambiguous refusal.
+            result.update(error="watchdog_unavailable", guard_error="watchdog_unavailable")
+            result["guard_result"]["cid"] = "e"*64
+            write(folder / "case.json", row)
+            self.assertIsNone(r.prelaunch_refusal(root, row, SOURCE, IMAGE, data, hashes))
+            self.assertEqual(r.verify_row(root, row, SOURCE, IMAGE, data, hashes)["status"], "failed")
+            result["guard_result"]["cid"] = "f"*64
+            write(folder / "case.json", row)
+            with self.assertRaises(ValueError):
+                r.prelaunch_refusal(root, row, SOURCE, IMAGE, data, hashes)
 
 
     def test_prelaunch_refusal_is_not_a_terminal_measurement(self):

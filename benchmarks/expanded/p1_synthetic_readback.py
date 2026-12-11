@@ -89,6 +89,11 @@ def verify_identity(root, row, source, image, data, hashes):
     return folder, case_dir, manifest, result, source_hashes
 
 
+# A watchdog can withdraw after the launcher started a real container. Such a
+# row is a failed terminal execution, not an admission refusal, but only exact
+# CID teardown proof in both records may route it to the terminal verifier.
+WATCHDOG_WITHDRAWAL_REASONS = frozenset({"watchdog_failed", "watchdog_unavailable"})
+
 PRELAUNCH_REFUSAL_REASONS = frozenset({
     "watchdog_failed", "stop_owner_unauthorized", "lock_unavailable",
     "global_stop", "parallel_capacity_unavailable",
@@ -127,8 +132,8 @@ def pre_spawn_abort(result):
 def prelaunch_refusal_reason(row):
     """Return a recognized pre-spawn refusal reason, or None.
 
-    watchdog_failed is only a refusal when there is no exact CID teardown
-    proof showing a real container was started. spawn_failed is only a
+    A watchdog withdrawal reason is only a refusal when there is no exact CID
+    teardown proof showing a real container was started. spawn_failed is only a
     refusal when the startup abort and empty command identify a pre-command failure.
     """
     result = row.get("result") or {}
@@ -141,7 +146,7 @@ def prelaunch_refusal_reason(row):
     if reason == "spawn_failed":
         return reason if pre_spawn_abort(result) is not None else None
     started = result.get("guard_result") or {}
-    if (reason == "watchdog_failed" and result.get("argv")
+    if (reason in WATCHDOG_WITHDRAWAL_REASONS and result.get("argv")
             and guard.get("teardown") and started.get("teardown") == guard["teardown"]
             and started.get("cid") == guard["teardown"].get("cid")):
         terminal_cid(row)

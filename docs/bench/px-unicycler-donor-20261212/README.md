@@ -17,7 +17,18 @@ into `build_plans.json`.
 The SPAdes archive-to-commit check is reproducible with
 `git clone --filter=blob:none https://github.com/ablab/spades`, fetching
 `896694ce`, and comparing each archive member's Git blob hash to
-`git ls-tree -r 896694ce`.
+`git ls-tree -r 896694ce`; `verify_spades_archive.py ARCHIVE REPO COMMIT`
+does this and reports 8490 entries with no mismatch.
+
+## Preflight
+
+[`PREFLIGHT.md`](PREFLIGHT.md) records the read-only checks against the
+base image and the pinned inputs. They found one recipe defect: the venv's
+Python 3.12 is first in `PATH`, excludes system site-packages and has no
+`setuptools`, while both SPAdes' `support.py` and Unicycler's `setup.py`
+import `distutils` (removed in 3.12). The recipe now installs
+`setuptools==75.6.0` into the venv; Debian's `python3-setuptools` could not
+be seen by that interpreter and is no longer installed.
 
 ## What the window must produce
 

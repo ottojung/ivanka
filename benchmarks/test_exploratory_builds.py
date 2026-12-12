@@ -130,6 +130,26 @@ class TestFrozenBuildLineages(unittest.TestCase):
     def test_committed_plan_is_byte_identical_to_regeneration(self):
         self.assertEqual(plan.dumps(plan.generate()), plan.PLANS.read_text())
 
+    def test_plan_tags_are_unique_and_never_reuse_a_measured_pilot(self):
+        # The Unicycler pilot occupies the bare adapter-prefix tag, so the
+        # upstream-donor rebuild must not move that tag to a different image.
+        tags = [row["image_tag"] for row in self.document["builds"]]
+        self.assertEqual(len(tags), len(set(tags)))
+        self.assertEqual(set(plan.TAG_SUFFIXES), {"unicycler"})
+        lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
+        self.assertEqual(plan.TAG_SUFFIXES["unicycler"],
+                         "-spades" + lineage["spades_source_commit"][:8])
+        self.assertEqual(
+            self.rows["unicycler"]["image_tag"],
+            "localhost/ivanka-exploratory-unicycler:"
+            "5ad7874fe193-spades896694ce")
+        for tool in EXPECTED:
+            if tool != "unicycler":
+                self.assertEqual(
+                    self.rows[tool]["image_tag"],
+                    "localhost/ivanka-exploratory-%s:%s"
+                    % (tool, self.rows[tool]["adapter_commit"][:12]))
+
     def test_frozen_tool_set_matches_verified_lineages(self):
         self.assertEqual(plan.FROZEN_TOOLS, set(EXPECTED))
         self.assertEqual(set(plan.RECIPES), set(EXPECTED))

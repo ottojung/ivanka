@@ -210,6 +210,20 @@ class AttemptSealBindingTests(unittest.TestCase):
         self.assertEqual(evidence["metrics"]["outputs"][sched.MAX_ARTIFACT]
                          ["sha256"], fixture.current["output_sha256"])
 
+    def _collided_third_copy(self, table="nuc.csv", content="third intermediate"):
+        """Force promotion to refuse so only the collated path can proceed."""
+        path = (self.fixture.output
+                / ("scratch_" + hashlib.sha256(content.encode()).hexdigest()[:16]
+                   + "_" + table))
+        path.write_text("unrelated occupant")
+        return path
+
+    def _clean_sealed(self):
+        with mock.patch.object(self.store, "dead", return_value=True), \
+             mock.patch.object(self.store, "lease_active", return_value=False), \
+             mock.patch.object(clean_run, "_active_fds", return_value=None):
+            return clean_run.clean_sealed(self.fixture.output, self.store, True)
+
     def test_already_collated_success_can_retire_conflicting_third_copy(self):
         fixture = self.fixture
         fixture.write_attempt_seal()
@@ -217,15 +231,38 @@ class AttemptSealBindingTests(unittest.TestCase):
         scratch.mkdir()
         (fixture.output/"nuc.csv").write_text("collated")
         (fixture.output/"scratch_nuc.csv").write_text("retained variant")
-        (scratch/"nuc.csv").write_text("third intermediate")
+        third = "third intermediate"
+        (scratch/"nuc.csv").write_text(third)
+        # The content-qualified promotion name is occupied by different bytes,
+        # so _promotion_plan refuses and the verified-collation path is used.
+        collided = self._collided_third_copy(content=third)
         before=fixture.final.read_bytes()
-        with mock.patch.object(self.store,"dead",return_value=True), \
-             mock.patch.object(self.store,"lease_active",return_value=False), \
-             mock.patch.object(clean_run,"_active_fds",return_value=None):
-            row=clean_run.clean_sealed(fixture.output,self.store,True)
+        row=self._clean_sealed()
         self.assertEqual(row["status"],"cleaned")
+        self.assertTrue(row["policy_verified"])
         self.assertFalse(scratch.exists())
         self.assertEqual(fixture.final.read_bytes(),before)
+        self.assertEqual((fixture.output/"nuc.csv").read_text(),"collated")
+        self.assertEqual((fixture.output/"scratch_nuc.csv").read_text(),"retained variant")
+        self.assertEqual(collided.read_text(),"unrelated occupant")
+
+    def test_collated_path_refuses_a_scratch_output_with_no_final_copy(self):
+        fixture = self.fixture
+        fixture.write_attempt_seal()
+        scratch=fixture.output/"scratch"
+        scratch.mkdir()
+        (fixture.output/"nuc.csv").write_text("collated")
+        (fixture.output/"scratch_nuc.csv").write_text("retained variant")
+        third = "third intermediate"
+        (scratch/"nuc.csv").write_text(third)
+        collided = self._collided_third_copy(content=third)
+        unique = "unique intermediate"
+        (scratch/"amino.csv").write_text(unique)
+        with self.assertRaisesRegex(ValueError,"scientific scratch output not collated"):
+            self._clean_sealed()
+        self.assertEqual((scratch/"nuc.csv").read_text(),third)
+        self.assertEqual((scratch/"amino.csv").read_text(),unique)
+        self.assertEqual(collided.read_text(),"unrelated occupant")
         self.assertEqual((fixture.output/"scratch_nuc.csv").read_text(),"retained variant")
 
     def test_stale_canonical_seal_alone_is_never_accepted(self):

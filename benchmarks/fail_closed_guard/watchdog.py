@@ -109,18 +109,15 @@ def _recover_torn_teardown(root, line):
 
 
 def read_evidence(root):
-    """Read validated observations; quarantine only a proven torn interleave."""
+    """Read validated observations; quarantine only a proven torn interleave.
+
+    The snapshot comes from ``watchdog_frontier.raw_journal``: a reader that
+    opened a superseded inode must never report its stale bytes after the
+    quarantine replacement, or a later fail-closed teardown would be missed.
+    """
     from . import watchdog_frontier
-    path = evidence_path(root)
-    if not path.exists() and not path.is_symlink():
-        return []
-    if path.is_symlink() or not path.is_file():
-        raise GuardExceeded("journal_unavailable")
+    lines = watchdog_frontier.raw_journal(root).decode("utf-8").splitlines()
     table = []
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(fd, "r") as stream:
-        fcntl.flock(stream, fcntl.LOCK_SH)
-        lines = stream.read().splitlines()
     events = None
     for line in lines:
         if not line.strip():

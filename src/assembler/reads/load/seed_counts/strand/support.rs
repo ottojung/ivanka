@@ -43,9 +43,8 @@ impl Coordinates {
     /// different coordinates, each at most [`COPY_CAP`] copies. One amplified
     /// molecule cannot vouch for independent fragment evidence, and two
     /// molecules at one coordinate are one placement observed twice.
-    /// Without molecule identity the same test applies to coordinates alone;
-    /// copies at one coordinate stay merged even across molecules, which can
-    /// only remove evidence, never manufacture it.
+    /// With read-only signatures the test keeps the same copy cap but uses
+    /// signature identity instead of molecule identity.
     pub(crate) fn admissible(&self, key: u64) -> bool {
         #[cfg(feature = "fragment-signature-experiment")]
         return super::fragment::admissible(self, key);

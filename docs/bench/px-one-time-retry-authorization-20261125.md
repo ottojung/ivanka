@@ -97,6 +97,12 @@ marker binds the exact authorization and attempt; a receipt written without a
 prior claim is rejected. A duplicated or altered marker fails closed, as does a
 live output directory beside an existing attempt archive.
 
+The parallel dispatcher uses the same claim immediately before spawn: it
+already holds the exact per-arm lock and the shared worker barrier, so no
+separate exclusive idle boundary is required. Arm admission runs first and a
+refusal leaves the grant untouched; a missing or already consumed grant defers
+the arm without spawning or marking it complete.
+
 ## Narrow publication supersession
 
 `px_cohort_ingest.reconcile_case()` admits a success over an existing case only

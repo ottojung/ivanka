@@ -22,6 +22,9 @@ Existing detailed measurement contracts are incorporated by reference.
   thresholds, source-attested; see [Intent 021](intents/021-alignment-ram-qualification.md)
   for the unchanged witness algorithm and [admission](bench/p1-unweighted-admission-20261203.md).
   No averaging of witnesses, no score proxy for admission.
+  Under [Intent 024](intents/024-reconstructable-synthetic-cohort.md) the
+  witness is an assembler other than the Ivanka candidate, and a case with
+  no witness is replaced by a versioned case that has one.
 
 ## Alignment and reliability
 

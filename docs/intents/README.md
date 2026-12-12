@@ -36,6 +36,8 @@
 
 | [023 — cooperative benchmark development](023-cooperative-benchmark-development.md) | Assume honest agents and benchmark optimizers; simple shared coordination and scientific provenance, no adversarial internal security machinery | **Binding immediately** |
 
+| [024 — reconstructable synthetic cohort](024-reconstructable-synthetic-cohort.md) | Every synthetic case must have an admission witness among the assemblers other than Ivanka; cases without one are replaced by versioned cases that have one | **Binding immediately** |
+
 ## Rules for changes and claims
 
 - **Score the right output.** The biological reconstruction target is

@@ -1,0 +1,37 @@
+{
+  "journal": "/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact/evidence/stage0-exact-544/status.jsonl",
+  "samples": 123751,
+  "last_t": 2555.7183,
+  "peak_tree_rss": 6215901184,
+  "peak_tree_vsz": 22684151808,
+  "profile": {
+    "hard_limit": 8000000000,
+    "soft_limit": 7200000000,
+    "address_space": 27220982170,
+    "wall_seconds": 3711
+  },
+  "runner_wall_seconds": 3711,
+  "watchdog_effective_wall_seconds": 2400,
+  "first_rss_over_soft_limit_at": null,
+  "first_vsz_over_address_space_at": null,
+  "first_t_over_runner_wall_at": null,
+  "first_t_over_watchdog_wall_at": 2400.0031,
+  "would_trip_soft_limit": false,
+  "would_trip_address_space": false,
+  "would_trip_runner_wall": false,
+  "would_trip_watchdog_wall": true,
+  "rss_margin_to_soft_limit": 984098816,
+  "vsz_margin_to_address_space": 4536830362,
+  "output": {
+    "path": "/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact/evidence/stage0-exact-544/stitched.fasta",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "expected_sha256": null,
+    "sha256_matches": null,
+    "contigs": 0,
+    "bases": 0,
+    "fasta_problems": [
+      "no FASTA records (legitimate zero-contig output is valid)"
+    ]
+  },
+  "note": "Replay of a retained journal, not a new execution: a fresh bounded run needs the exact input bytes, which are no longer retained."
+}

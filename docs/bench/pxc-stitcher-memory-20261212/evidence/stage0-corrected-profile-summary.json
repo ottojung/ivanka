@@ -1,0 +1,62 @@
+{
+  "source": "Stage-0 exact-input attempt 3 (544 contigs 088a26ed, reads 48aef198/5a7f0cd1)",
+  "measured": {
+    "peak_rss": 6451040256,
+    "peak_vsz": 22914629632,
+    "elapsed_seconds": 2685.2
+  },
+  "corrected_profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3854
+  },
+  "watchdog": {
+    "requested_wall_seconds": 3854,
+    "watchdog_clamp_seconds": 2400,
+    "effective_wall_seconds": 2400,
+    "clamped": true,
+    "measured_stitcher_seconds": 2685.2,
+    "downstream_reserve_seconds": 900,
+    "required_wall_seconds": 3585,
+    "deficit_seconds": 1185,
+    "stitcher_deficit_seconds": 285,
+    "measured_over_effective_wall": 1.119
+  },
+  "replay": {
+    "would_trip_soft_limit": false,
+    "would_trip_address_space": false,
+    "would_trip_runner_wall": false,
+    "would_trip_watchdog_wall": true,
+    "first_t_over_watchdog_wall_at": 2400.0021,
+    "rss_margin_to_soft_limit": 806380032,
+    "vsz_margin_to_address_space": 4582925927
+  },
+  "output": {
+    "sha256": "d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe",
+    "sha256_matches": true,
+    "contigs": 76,
+    "bases": 560631,
+    "fasta_problems": []
+  },
+  "fresh_exact_input_run": {
+    "possible": false,
+    "reason": "exact input 088a26ed no longer retained on this host; exact-size+sha256 search over /workspace, /tmp, /home/lubko found no copy"
+  },
+  "reconciliation_verdict": {
+    "holds": [
+      "corrected_H_never_below_8GB_default",
+      "corrected_H_at_least_2x_known_container_need",
+      "exact_input_corrected_W_covers_observed_host_peak",
+      "exact_input_corrected_A_covers_observed_vsz",
+      "curve_T_covers_full_point"
+    ],
+    "fails": [
+      "orig_H_at_least_2x_known_container_need",
+      "corrected_T_realizable_under_watchdog_clamp",
+      "watchdog_clamp_covers_measured_stitcher",
+      "watchdog_clamp_covers_stitcher_plus_reserve",
+      "corrected_H_covers_assumed_container_inflation"
+    ]
+  }
+}

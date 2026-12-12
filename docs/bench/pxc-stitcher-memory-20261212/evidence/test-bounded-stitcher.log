@@ -1,0 +1,28 @@
+test_address_space_uses_measured_vsz (test_bounded_stitcher.DeriveProfileTests.test_address_space_uses_measured_vsz) ... ok
+test_corrected_rule_extends_wall_from_stage0 (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_extends_wall_from_stage0) ... ok
+test_corrected_rule_never_below_conservative_default (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_never_below_conservative_default) ... ok
+test_corrected_rule_requires_stage0_time (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_requires_stage0_time) ... ok
+test_original_rule_is_floor_dominated (test_bounded_stitcher.DeriveProfileTests.test_original_rule_is_floor_dominated) ... ok
+test_original_rule_tracks_peak_above_floor (test_bounded_stitcher.DeriveProfileTests.test_original_rule_tracks_peak_above_floor) ... ok
+test_peak_above_eight_gb_requests_no_pilot (test_bounded_stitcher.DeriveProfileTests.test_peak_above_eight_gb_requests_no_pilot) ... ok
+test_profile_allows_unlimited_address_space (test_bounded_stitcher.DeriveProfileTests.test_profile_allows_unlimited_address_space) ... ok
+test_profile_rejects_soft_above_hard (test_bounded_stitcher.DeriveProfileTests.test_profile_rejects_soft_above_hard) ... ok
+test_address_space_rlimit (test_bounded_stitcher.RunBoundedTests.test_address_space_rlimit) ... ok
+test_idle_gate_refuses_without_starting (test_bounded_stitcher.RunBoundedTests.test_idle_gate_refuses_without_starting) ... ok
+test_soft_limit_kills_tree (test_bounded_stitcher.RunBoundedTests.test_soft_limit_kills_tree) ... ok
+test_soft_limit_tears_down_grandchild (test_bounded_stitcher.RunBoundedTests.test_soft_limit_tears_down_grandchild) ... ok
+test_status_journal_is_json_lines (test_bounded_stitcher.RunBoundedTests.test_status_journal_is_json_lines) ... ok
+test_success_records_peak (test_bounded_stitcher.RunBoundedTests.test_success_records_peak) ... ok
+test_tree_rss_includes_grandchild (test_bounded_stitcher.RunBoundedTests.test_tree_rss_includes_grandchild) ... ok
+test_wall_limit (test_bounded_stitcher.RunBoundedTests.test_wall_limit) ... ok
+test_exact_input_profile_reproduced (test_bounded_stitcher.WatchdogWallTests.test_exact_input_profile_reproduced) ... ok
+test_explicit_clamp_is_honoured (test_bounded_stitcher.WatchdogWallTests.test_explicit_clamp_is_honoured) ... ok
+test_nonpositive_clamp_is_rejected (test_bounded_stitcher.WatchdogWallTests.test_nonpositive_clamp_is_rejected) ... ok
+test_requested_wall_above_clamp_is_not_realizable (test_bounded_stitcher.WatchdogWallTests.test_requested_wall_above_clamp_is_not_realizable) ... ok
+test_requested_wall_at_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTests.test_requested_wall_at_clamp_is_unchanged) ... ok
+test_requested_wall_below_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTests.test_requested_wall_below_clamp_is_unchanged) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 17.925s
+
+OK

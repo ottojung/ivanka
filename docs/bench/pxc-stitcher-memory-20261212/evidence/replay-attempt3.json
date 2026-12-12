@@ -1,0 +1,35 @@
+{
+  "journal": "/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact/evidence/stage0-exact-544-attempt3/status.jsonl",
+  "samples": 130165,
+  "last_t": 2685.1998,
+  "peak_tree_rss": 6451040256,
+  "peak_tree_vsz": 22914629632,
+  "profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3854
+  },
+  "runner_wall_seconds": 3854,
+  "watchdog_effective_wall_seconds": 2400,
+  "first_rss_over_soft_limit_at": null,
+  "first_vsz_over_address_space_at": null,
+  "first_t_over_runner_wall_at": null,
+  "first_t_over_watchdog_wall_at": 2400.0021,
+  "would_trip_soft_limit": false,
+  "would_trip_address_space": false,
+  "would_trip_runner_wall": false,
+  "would_trip_watchdog_wall": true,
+  "rss_margin_to_soft_limit": 806380032,
+  "vsz_margin_to_address_space": 4582925927,
+  "output": {
+    "path": "/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact/evidence/stage0-exact-544-attempt3/stitched.fasta",
+    "sha256": "d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe",
+    "expected_sha256": "d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe",
+    "sha256_matches": true,
+    "contigs": 76,
+    "bases": 560631,
+    "fasta_problems": []
+  },
+  "note": "Replay of a retained journal, not a new execution: a fresh bounded run needs the exact input bytes, which are no longer retained."
+}

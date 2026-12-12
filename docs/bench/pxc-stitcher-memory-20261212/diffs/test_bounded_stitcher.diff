@@ -1,0 +1,42 @@
+--- /workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact/test_bounded_stitcher.py	2026-12-11 15:58:19.521827355 +0000
++++ /workspace/IcmMhlbRnmem7GM2q4GSIY-sharp-pxc-20261212/continuation-20261212/test_bounded_stitcher.py	2026-12-12 03:40:34.708680516 +0000
+@@ -73,6 +73,39 @@
+             bs.derive_profile(8_000_000_001, rule="orig")
+ 
+ 
++class WatchdogWallTests(unittest.TestCase):
++    def test_requested_wall_above_clamp_is_not_realizable(self):
++        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 3854)
++        self.assertEqual(profile.realizable_wall_seconds(), 2400)
++
++    def test_requested_wall_below_clamp_is_unchanged(self):
++        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 2000)
++        self.assertEqual(profile.realizable_wall_seconds(), 2000)
++
++    def test_requested_wall_at_clamp_is_unchanged(self):
++        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 2400)
++        self.assertEqual(profile.realizable_wall_seconds(), 2400)
++
++    def test_explicit_clamp_is_honoured(self):
++        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 5000)
++        self.assertEqual(profile.realizable_wall_seconds(6000), 5000)
++
++    def test_nonpositive_clamp_is_rejected(self):
++        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 1000)
++        with self.assertRaises(ValueError):
++            profile.realizable_wall_seconds(0)
++
++    def test_exact_input_profile_reproduced(self):
++        profile = bs.derive_profile(
++            6_451_040_256, 22_914_629_632, 2685.2, rule="corrected"
++        )
++        self.assertEqual(profile.hard_limit, 8_063_800_320)
++        self.assertEqual(profile.soft_limit, 7_257_420_288)
++        self.assertEqual(profile.address_space, 27_497_555_559)
++        self.assertEqual(profile.wall_seconds, 3854)
++        self.assertEqual(profile.realizable_wall_seconds(), 2400)
++
++
+ class RunBoundedTests(unittest.TestCase):
+     def setUp(self):
+         self.tmp = tempfile.TemporaryDirectory()

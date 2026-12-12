@@ -1,0 +1,265 @@
+{
+  "curve_source": "/workspace/dKeXsXMyyyCkZCw47fmAMW-travelers-pxc-20261211/artifact/evidence/stitcher-scaling.json",
+  "curve_sha256": "09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3",
+  "recorded_failure": {
+    "cgroup_peak": 4000051200,
+    "sampled_rss": 3971538944,
+    "exit": 247
+  },
+  "measured_vsz_100": 10282639360,
+  "exact_input": {
+    "name": "stage0-exact-544-attempt3",
+    "contigs": 544,
+    "input_sha256": "088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61",
+    "sampled_peak_rss": 6451040256,
+    "sampled_peak_vsz": 22914629632,
+    "elapsed_seconds": 2685.2,
+    "exit_code": 0,
+    "stitched_sha256": "d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe",
+    "stitched_contigs": 76,
+    "orig": {
+      "hard_limit": 8063800320,
+      "soft_limit": 7257420288,
+      "address_space": 27497555559,
+      "wall_seconds": 3600
+    },
+    "corrected": {
+      "hard_limit": 8063800320,
+      "soft_limit": 7257420288,
+      "address_space": 27497555559,
+      "wall_seconds": 3854
+    },
+    "corrected_effective_watchdog_wall": 2400,
+    "corrected_wall_clamped": true,
+    "orig_H_over_known_need": 2.016,
+    "corrected_H_over_known_need": 2.016,
+    "corrected_W_over_known_need": 1.814,
+    "corrected_H_over_host_peak": 1.25,
+    "corrected_W_over_host_peak": 1.125,
+    "corrected_A_over_measured_vsz": 1.2
+  },
+  "watchdog": {
+    "requested_wall_seconds": 3854,
+    "watchdog_clamp_seconds": 2400,
+    "effective_wall_seconds": 2400,
+    "clamped": true,
+    "measured_stitcher_seconds": 2685.2,
+    "downstream_reserve_seconds": 900,
+    "required_wall_seconds": 3585,
+    "deficit_seconds": 1185,
+    "stitcher_deficit_seconds": 285,
+    "measured_over_effective_wall": 1.119
+  },
+  "container_inflation": {
+    "observed_container_over_host": 1.53,
+    "assumption": "container need scales like the failed arm's cgroup peak over the full-curve host peak; different inputs, so this is an assumption, not a measurement",
+    "implied_container_need_bytes": 9873097272,
+    "corrected_H_covers_implied": false,
+    "corrected_W_covers_implied": false
+  },
+  "curve_rows": [
+    {
+      "name": "stitcher-20",
+      "contigs": 20,
+      "sampled_peak_rss": 793300992,
+      "sampled_peak_vsz": null,
+      "elapsed_seconds": 65.582,
+      "orig": {
+        "hard_limit": 6000000000,
+        "soft_limit": 5400000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected": {
+        "hard_limit": 8000000000,
+        "soft_limit": 7200000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected_effective_watchdog_wall": 2400,
+      "corrected_wall_clamped": true,
+      "orig_H_over_known_need": 1.5,
+      "corrected_H_over_known_need": 2.0,
+      "corrected_W_over_known_need": 1.8,
+      "corrected_H_over_host_peak": 10.084,
+      "corrected_W_over_host_peak": 9.076,
+      "corrected_A_over_measured_vsz": null
+    },
+    {
+      "name": "stitcher-50",
+      "contigs": 50,
+      "sampled_peak_rss": 1661792256,
+      "sampled_peak_vsz": null,
+      "elapsed_seconds": 297.716,
+      "orig": {
+        "hard_limit": 6000000000,
+        "soft_limit": 5400000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected": {
+        "hard_limit": 8000000000,
+        "soft_limit": 7200000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected_effective_watchdog_wall": 2400,
+      "corrected_wall_clamped": true,
+      "orig_H_over_known_need": 1.5,
+      "corrected_H_over_known_need": 2.0,
+      "corrected_W_over_known_need": 1.8,
+      "corrected_H_over_host_peak": 4.814,
+      "corrected_W_over_host_peak": 4.333,
+      "corrected_A_over_measured_vsz": null
+    },
+    {
+      "name": "stitcher-100-abort9g",
+      "contigs": 100,
+      "sampled_peak_rss": 2725310464,
+      "sampled_peak_vsz": null,
+      "elapsed_seconds": 517.866,
+      "orig": {
+        "hard_limit": 6000000000,
+        "soft_limit": 5400000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected": {
+        "hard_limit": 8000000000,
+        "soft_limit": 7200000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected_effective_watchdog_wall": 2400,
+      "corrected_wall_clamped": true,
+      "orig_H_over_known_need": 1.5,
+      "corrected_H_over_known_need": 2.0,
+      "corrected_W_over_known_need": 1.8,
+      "corrected_H_over_host_peak": 2.935,
+      "corrected_W_over_host_peak": 2.642,
+      "corrected_A_over_measured_vsz": null
+    },
+    {
+      "name": "stitcher-100",
+      "contigs": 100,
+      "sampled_peak_rss": 2901581824,
+      "sampled_peak_vsz": 10282639360,
+      "elapsed_seconds": 667.128,
+      "orig": {
+        "hard_limit": 6000000000,
+        "soft_limit": 5400000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected": {
+        "hard_limit": 8000000000,
+        "soft_limit": 7200000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected_effective_watchdog_wall": 2400,
+      "corrected_wall_clamped": true,
+      "orig_H_over_known_need": 1.5,
+      "corrected_H_over_known_need": 2.0,
+      "corrected_W_over_known_need": 1.8,
+      "corrected_H_over_host_peak": 2.757,
+      "corrected_W_over_host_peak": 2.481,
+      "corrected_A_over_measured_vsz": 1.253
+    },
+    {
+      "name": "stitcher-full",
+      "contigs": 526,
+      "sampled_peak_rss": 2613616640,
+      "sampled_peak_vsz": null,
+      "elapsed_seconds": 1960.79,
+      "orig": {
+        "hard_limit": 6000000000,
+        "soft_limit": 5400000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected": {
+        "hard_limit": 8000000000,
+        "soft_limit": 7200000000,
+        "address_space": 12884901888,
+        "wall_seconds": 3600
+      },
+      "corrected_effective_watchdog_wall": 2400,
+      "corrected_wall_clamped": true,
+      "orig_H_over_known_need": 1.5,
+      "corrected_H_over_known_need": 2.0,
+      "corrected_W_over_known_need": 1.8,
+      "corrected_H_over_host_peak": 3.061,
+      "corrected_W_over_host_peak": 2.755,
+      "corrected_A_over_measured_vsz": null
+    }
+  ],
+  "checks": [
+    {
+      "check": "corrected_H_never_below_8GB_default",
+      "holds": true,
+      "detail": "corrected H at every curve point: [8000000000]"
+    },
+    {
+      "check": "corrected_H_at_least_2x_known_container_need",
+      "holds": true,
+      "detail": "corrected H/known need = [2.0, 2.0, 2.0, 2.0, 2.0] (known need > 4000051200 B)"
+    },
+    {
+      "check": "orig_H_at_least_2x_known_container_need",
+      "holds": false,
+      "detail": "orig H/known need = [1.5, 1.5, 1.5, 1.5, 1.5]"
+    },
+    {
+      "check": "exact_input_corrected_W_covers_observed_host_peak",
+      "holds": true,
+      "detail": "W=7257420288 vs host peak 6451040256 (margin 806380032 B)"
+    },
+    {
+      "check": "exact_input_corrected_A_covers_observed_vsz",
+      "holds": true,
+      "detail": "A=27497555559 vs host VSZ 22914629632 (margin 4582925927 B)"
+    },
+    {
+      "check": "corrected_T_realizable_under_watchdog_clamp",
+      "holds": false,
+      "detail": "requested T=3854 s but the watchdog clamps wall to 2400 s (ivanka main b1cd48b0); effective 2400 s"
+    },
+    {
+      "check": "watchdog_clamp_covers_measured_stitcher",
+      "holds": false,
+      "detail": "effective wall 2400 s vs measured stitcher 2685.2 s (deficit 285 s)"
+    },
+    {
+      "check": "watchdog_clamp_covers_stitcher_plus_reserve",
+      "holds": false,
+      "detail": "effective wall 2400 s vs required 3585 s (deficit 1185 s)"
+    },
+    {
+      "check": "corrected_H_covers_assumed_container_inflation",
+      "holds": false,
+      "detail": "implied container need 9873097272 B at 1.53x host peak vs H=8063800320 B (assumption, not a measurement)"
+    },
+    {
+      "check": "curve_T_covers_full_point",
+      "holds": true,
+      "detail": "effective (clamped) T vs measured wall at every curve point: [('stitcher-20', 65.582, 2400), ('stitcher-50', 297.716, 2400), ('stitcher-100-abort9g', 517.866, 2400), ('stitcher-100', 667.128, 2400), ('stitcher-full', 1960.79, 2400)]"
+    }
+  ],
+  "verdict": {
+    "holds": [
+      "corrected_H_never_below_8GB_default",
+      "corrected_H_at_least_2x_known_container_need",
+      "exact_input_corrected_W_covers_observed_host_peak",
+      "exact_input_corrected_A_covers_observed_vsz",
+      "curve_T_covers_full_point"
+    ],
+    "fails": [
+      "orig_H_at_least_2x_known_container_need",
+      "corrected_T_realizable_under_watchdog_clamp",
+      "watchdog_clamp_covers_measured_stitcher",
+      "watchdog_clamp_covers_stitcher_plus_reserve",
+      "corrected_H_covers_assumed_container_inflation"
+    ]
+  }
+}

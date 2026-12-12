@@ -274,3 +274,66 @@ sample, not an independent assembly corpus, a hold-out benchmark, a gate or a
 composite. No cohort was rerun and no MiCall artifact, threshold, ranking,
 P0/P1 or qualification policy changed. The aggregate evidence is retained at
 `/workspace/jB3n-fwOG-posture-20261212/evidence/`.
+
+## Follow-up: five-metric acceptance lock (2026-12-12)
+
+No metric of the five reference-independent metrics lacks its current
+versioned revision. The k-mer support evaluator is at schema and policy
+`read-metrics-kmer-support-v3` (`benchmarks/read_metrics_kmer_support.py`,
+proof wrapper `benchmarks/assembler_bench/kmer_support.py`); continuity is at
+`read-metrics-continuity-support-v3` (`benchmarks/read_metrics_continuity.py`,
+proof wrapper `benchmarks/assembler_bench/continuity_support.py`); paired
+consistency has an explicit `v2`/`v3` revision dispatch with the version 3
+evaluator, exact index, proof family, worker, publication projection and
+catalogue (`benchmarks/read_metrics_paired_consistency.py`,
+`benchmarks/read_metrics_paired_consistency_v3.py`,
+`benchmarks/read_metrics_paired_index_v3.py`,
+`benchmarks/assembler_bench/paired_consistency.py`,
+`benchmarks/assembler_bench/paired_consistency_worker.py`,
+`benchmarks/assembler_bench/metric_catalog_paired_v3.py`); and the
+likelihood family publishes the exact fixed-prior pair marginal plus the
+abundance-fitted, cross-fitted and same-model uniform values
+(`benchmarks/read_metrics_exact_factorized.py`,
+`benchmarks/read_metrics_abundance_mle.py`,
+`benchmarks/assembler_bench/exact_likelihood.py`,
+`benchmarks/assembler_bench/abundance_likelihood.py`). All six variants are
+consumed by the stage-policy snapshot and native readback
+(`benchmarks/read_metrics_stage_policy.py`) and have catalogue and website
+entries. The recorded Founder-policy items remain (minimum support
+thresholds, QMET-versus-diagnostic tension, reliable-fraction ranking,
+duplicate-molecule identity, native-stage publication binding, abundance
+fitted ranking/penalty and sampling uncertainty); other recorded audit notes
+are non-policy follow-ups rather than missing revisions, for example the
+k-mer proof-strata count-layer visibility in note 7 (which would need a
+versioned evaluator revision to fix) and the snapshot-layer provenance
+hardening in note 9.
+
+`benchmarks/test_read_metrics_five_metric_contract.py` locks the cross-family
+contract on one deterministic synthetic case instead of checking each family
+only in isolation:
+
+- one original-pair sample reaches every family (the raw sampled pair count
+  is shared);
+- an assembly and its reverse complement are invariant in every family, and
+  appending the exact reverse-complement duplicate changes neither the
+  support counts nor the abundance component count;
+- repeated read pairs stay in the raw pair count and count once as distinct
+  molecules for the support fractions, while the fitted and uniform
+  likelihood means are unchanged because each duplicate contributes the
+  identical score (the cross-fitted mean is excluded because its fold
+  assignment depends on pair order);
+- no sampled pairs is missing at the support evaluator and at the exact and
+  abundance publication adapters (all values `None` there), never a measured
+  zero;
+- foreign or unmapped reads stay in the denominator and yield measured zero
+  support, with the unobserved junction fraction staying `None`;
+- an empty assembly with reads stays measured where documented: k-mer recall
+  zero with observed fraction and precision `None`, continuity supported and
+  longest lengths zero with assembly fraction `None`, paired fractions zero,
+  exact pure-noise value, and an abundance fit with zero components whose
+  raw uniform value is undefined but whose publication adapter maps the
+  uniform value to the same pure-noise value.
+
+The lock is test-only evidence. It adds no gate, threshold, ranking, default,
+composite, MiCall artifact or qualification-policy change, and it is not a
+cohort run.

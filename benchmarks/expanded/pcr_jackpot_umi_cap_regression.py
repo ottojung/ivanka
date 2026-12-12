@@ -23,7 +23,8 @@ from statistics import median
 
 from .pcr_jackpot_umi_cap import score_output
 from .pcr_jackpot_umi_cap_boundary import copy_scale, ensure_noumi_case
-from .pcr_jackpot_umi_molecule import clear_partial, run_arm, seal_outputs
+from .pcr_jackpot_umi_molecule import (canonical_kmers, clear_partial,
+                                       run_arm, seal_outputs)
 from .synthetic import PCR_JACKPOT_UMI_MODE, fingerprint, generate_case
 
 PRIMARY_SEEDS = (1082,) + tuple(range(1104, 1116))
@@ -138,7 +139,6 @@ def _read_fastq_pairs(path):
         raise ValueError(f"fastq line count is not a multiple of four: {path}")
     return [lines[i:i + 4] for i in range(0, len(lines), 4)]
 
-
 def _write_gzip(path, records):
     with path.open("xb") as handle:
         with gzip.GzipFile(fileobj=handle, filename="", mode="wb", mtime=0) as gz:
@@ -165,9 +165,9 @@ def ensure_order_control(data_root, seed):
     (case / "reads").mkdir(parents=True)
     (case / "hidden-truth").mkdir()
     _write_gzip(case / "reads" / "R1.fastq.gz",
-                [line for index in order for line in first[index]])
+                [line + "\n" for index in order for line in first[index]])
     _write_gzip(case / "reads" / "R2.fastq.gz",
-                [line for index in order for line in second[index]])
+                [line + "\n" for index in order for line in second[index]])
     source_manifest = json.loads((source / "manifest.json").read_text())
     truth = source / source_manifest["hidden_truth_file"]
     target_truth = case / source_manifest["hidden_truth_file"]
@@ -432,14 +432,30 @@ def main():
     # Phase D: open truth post hoc and score.
     cached = {}
 
+    def truth31_union(case, output):
+        """Union of canonical truth 31-mers recovered by the arm's contigs."""
+        manifest = json.loads((Path(case) / "manifest.json").read_text())
+        truth_text = (Path(case) / manifest["hidden_truth_file"]).read_text()
+        truth = "".join(line.strip() for line in truth_text.splitlines()
+                        if not line.startswith(">"))
+        contigs = read_fasta(output) if Path(output).is_file() else []
+        covered = set()
+        for contig in contigs:
+            covered |= canonical_kmers(contig)
+        expected = canonical_kmers(truth)
+        return len(expected & covered) / len(expected) if expected else 0.0
+
     def scored(key, arm, name):
         if (arm, name) not in cached:
             case = cases[key]
-            cached[(arm, name)] = score_output(
-                case, out_dir / arm / f"{name}.fasta") \
-                if records[(arm, name)]["rc"] == 0 else {
-                    "score": 0.0, "fraction": 0.0, "contig_count": 0,
-                    "max_contig_len": 0, "truth31_union_recovery": 0.0}
+            output = out_dir / arm / f"{name}.fasta"
+            if records[(arm, name)]["rc"] == 0:
+                result = score_output(case, output)
+                result["truth31_union_recovery"] = truth31_union(case, output)
+            else:
+                result = {"score": 0.0, "fraction": 0.0, "contig_count": 0,
+                          "max_contig_len": 0, "truth31_union_recovery": 0.0}
+            cached[(arm, name)] = result
         return cached[(arm, name)]
 
     rows = []

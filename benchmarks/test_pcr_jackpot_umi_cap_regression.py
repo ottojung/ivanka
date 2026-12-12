@@ -47,6 +47,18 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(sorted(first), list(range(20)))
         self.assertNotEqual(first, list(range(20)))
 
+    def test_order_control_fastq_round_trips_line_endings(self):
+        import tempfile
+        from pathlib import Path
+        records = [["@r1/1", "ACGT", "+", "IIII"],
+                   ["@r1/2", "TGCA", "+", "IIII"]]
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(directory))
+        path = directory / "R1.fastq.gz"
+        regression._write_gzip(
+            path, [line + "\n" for record in records for line in record])
+        self.assertEqual(regression._read_fastq_pairs(path), records)
+
 
 class RearrangementTests(unittest.TestCase):
     def test_rotation_is_two_blocks_with_full_content(self):

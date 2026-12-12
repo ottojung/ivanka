@@ -303,6 +303,62 @@ substitution, deletion, false join, fragments, repeats, exact duplicates,
 two variants with single- and both-haplotype reads, sparse low depth,
 reverse complement, foreign/unmapped reads, ambiguous and unusable inputs,
 absent artifacts versus empty assemblies versus no reads, proof payloads
-and report tampering). A bounded pilot on retained outputs remains future
-work; these fixtures do not establish cohort behavior. No PX arm was
-measured, no full cohort was rerun, and no qualification rule changed.
+and report tampering). A bounded pilot on retained outputs is recorded in
+the next section; these fixtures alone do not establish cohort behavior. No
+PX arm was measured, no full cohort was rerun, and no qualification rule
+changed.
+
+## Bounded pilot (2026-12-12)
+
+No benchmark arm was executed or rerun. The pilot reused retained covered and
+uncovered stage outputs and the common original paired reads already bound by
+the existing v1 stage proofs, with the frozen 1,000-pair bottom-k sample and
+the production configuration (`k=31`, Q15, at least 3 distinct molecules),
+through the ordinary `read_support_service` backfill path. Every group is
+recomputed twice and the two independent readings must agree before a proof
+is written.
+
+* Physical R001, Ivanka, covered and uncovered: two version 3 stage proofs,
+  each from 1,000 sampled original pairs (1,000 distinct molecules, no exact
+  duplicate pairs). Covered: `nonredundant_supported_nt` 1141,
+  `longest_supported_segment_nt` 1141, `assembly_supported_fraction`
+  0.9297071129707113, `read_word_covered_fraction` 0.24300087489063868,
+  `junction_supported_fraction` 1.0 with 1,110 observed junctions, all
+  supported. Uncovered differs only in the assembly denominator (1,196
+  assembly k-mers): `assembly_supported_fraction` 0.9289297658862876, the
+  other values identical. Both stages have one run, one credited segment,
+  zero unsupported joins, zero repeat breaks and zero variant segments.
+* Synthetic H001, Ivanka, covered and uncovered: two version 3 stage proofs,
+  again 1,000 pairs and 1,000 distinct molecules. Covered:
+  `nonredundant_supported_nt` 8994, `longest_supported_segment_nt` 8876,
+  `assembly_supported_fraction` 0.9994422132976349,
+  `read_word_covered_fraction` 0.9355680868838764,
+  `junction_supported_fraction` 1.0 with 8,957 observed junctions, all
+  supported. Uncovered: 8,965 assembly k-mers,
+  `assembly_supported_fraction` 0.9993307306190742, the other values
+  identical; three distinct runs but two credited segments (one segment
+  contributed no novel k-mer).
+* Physical R001, skesa, covered and uncovered: the measured-zero boundary.
+  Covered has an empty assembly (zero assembly k-mers), so
+  `assembly_supported_fraction` and `junction_supported_fraction` are
+  unavailable (`null`) while `nonredundant_supported_nt` and
+  `longest_supported_segment_nt` are measured `0` and
+  `read_word_covered_fraction` is a measured `0.0` (reliable read words
+  exist, none covered). Uncovered has 31,242 distinct assembly k-mers, none
+  in a supported run: `assembly_supported_fraction` is a measured `0.0`,
+  the two lengths are `0`, and the junction fraction is unavailable because
+  no junction between two consecutive reliable assembly k-mers is observed.
+  Missing is never reported as zero.
+* Exact equality with retained signed evidence: for all three arms and both
+  stages (12 arm/family/stage comparisons), every version 2 value in each
+  freshly recomputed k-mer and continuity proof equals the retained signed
+  version 2 proof, with no differing key. The version 3 continuity proof
+  adds `junction_supported_fraction` and the two junction counts; the
+  version 3 k-mer proof adds the two contig counts. The retained version 2
+  proofs stay valid under their own schema and are never relabelled.
+
+These are three retained arms, not cohort behavior. The junction fraction is
+1.0 on the two Ivanka arms and unavailable on the empty/fragmented skesa
+assembly, so this pilot does not exercise an unsupported real junction; the
+deterministic fixtures do. No PX arm was measured, no full cohort was rerun,
+and no qualification rule changed.

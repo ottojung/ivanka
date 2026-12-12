@@ -238,3 +238,39 @@ evaluator, its proof family and every published value are unchanged; no
 gate, threshold, default, ranking or qualification policy changed, and
 the recorded Founder-policy items remain open and untouched. Synthetic
 fixtures only, no cohort rerun.
+
+## Follow-up: bounded synthetic ground-truth calibration of the support metrics (2026-12-12)
+
+`benchmarks/read_metrics_support_calibration.py` scores the k-mer, continuity
+and paired-consistency (version 2 and version 3) diagnostics on generating
+truth and on deterministic damages of it, so the support metrics are checked
+against known truth rather than only hand-written fixtures. Controls are the
+truth, its reverse complement, an exact reverse-complement duplicate, two
+overlapping fragments, a 10% internal deletion, 1% substitutions and (for
+multi-variant truth) the first variant alone. Only aggregate values and counts
+are emitted; truth sequences, paths and read identifiers never enter the
+output.
+
+On five retained synthetic cases at 200 of 10,000-30,000 original pairs
+(ultradeep-s003 also at 20 pairs) every recorded invariant held: exact
+reverse-complement and exact-duplicate invariance in all four families,
+unchanged k-mer values for overlapping fragments, and no improvement over
+truth in the longest supported segment, paired joint-placement fraction,
+deleted or substituted k-mer recall/precision, or single-variant recall. The
+documented version 3 paired refinement held for every control (equal pair
+denominator, placed and mate-concordant classes, unchanged joint and
+mate-concordant fractions, unique no lower, ambiguous no higher).
+
+One measured exception to naive monotonicity is the already documented
+continuity limitation: the fragmented total exceeded the truth total because
+overlapping fragments are distinct sequences and homologous flanks are
+credited twice (ultradeep 8422 vs 8392, systematic_errors 8461 vs 8437,
+hcv_hiv 9041 vs 9012, adapter_tails 7615 vs 7598; equal 2776 in
+pcr_jackpot). The longest supported segment did not increase, and the
+calibration records the total without asserting the invalid ordering.
+
+This is bounded evidence on homologous controls from a finite deterministic
+sample, not an independent assembly corpus, a hold-out benchmark, a gate or a
+composite. No cohort was rerun and no MiCall artifact, threshold, ranking,
+P0/P1 or qualification policy changed. The aggregate evidence is retained at
+`/workspace/jB3n-fwOG-posture-20261212/evidence/`.

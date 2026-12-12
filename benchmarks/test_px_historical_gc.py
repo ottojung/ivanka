@@ -56,6 +56,60 @@ class HistoricalCleanupTests(unittest.TestCase):
         self.assertTrue((self.output/"timing.json").exists())
         self.assertEqual(sched.verify_receipt(self.root,self.arm),self.receipt)
 
+    def test_missing_retry_history_does_not_pin_known_intermediates(self):
+        from benchmarks.assembler_bench import px_unbound_archive_gc as missing
+        sched.record_outcome(self.root,self.arm,None,"failure",
+            failure_reason="watchdog_evidence_unreadable",runner_receipt_sha256="f"*64)
+        prior=sched.attempt_path(self.root,self.arm,1)
+        prior.unlink()
+        folder=self.root/"outputs/attempts/skesa-PX-R001.attempt-001"
+        scratch=folder/"scratch";scratch.mkdir(parents=True)
+        (scratch/"g2p_aligned.csv").write_text("generated table")
+        (scratch/"conseq.csv").write_text("unknown final")
+        with patch.object(missing,"_absent",return_value=True):
+            with self.assertRaisesRegex(ValueError,"more than known intermediate"):
+                clean_run.clean_one(folder,self.store,True)
+            (scratch/"conseq.csv").unlink()
+            self.assertEqual(clean_run.clean_one(folder,self.store,True)["status"],"cleaned")
+        self.assertFalse(scratch.exists())
+        with self.assertRaises(sched.MissingRetryHistory):
+            sched.verify_receipt(self.root,self.arm)
+        self.assertFalse(prior.exists())
+
+    def test_quarantine_manifest_and_idle_ownership_required(self):
+        from benchmarks.assembler_bench import px_quarantine_gc as gc
+        archive=self.root/"outputs/attempts/skesa-PX-R001.attempt-001"
+        archive.mkdir(parents=True)
+        entries=[{"kind":"dir","path":"scratch"},
+                 {"kind":"file","path":"scratch/working.sam",
+                  "size":7,"sha256":hashlib.sha256(b"garbage").hexdigest()}]
+        pin=hashlib.sha256(json.dumps(entries,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        folder=self.root/"outputs/quarantine"/(archive.name+".recreated-"+pin[:16]+"-0")
+        scratch=folder/"scratch";scratch.mkdir(parents=True)
+        p=scratch/"working.sam";p.write_bytes(b"garbage")
+        doc={"schema":gc.SCHEMA,"reason":gc.REASON,"tool_id":"skesa",
+             "cohort":"physical","alias":"PX-R001","attempt":1,
+             "archive":str(archive.relative_to(self.root)),
+             "recreated_output":str(self.output.relative_to(self.root)),
+             "quarantine":str(folder.relative_to(self.root)),
+             "manifest_sha256":pin,"entries":entries}
+        manifest=folder.with_name(folder.name+".json")
+        manifest.write_text(json.dumps(doc))
+        self.assertEqual(list(clean_run.discover(folder,self.root)),[folder])
+        with patch.object(gc,"_absent",return_value=False):
+            with self.assertRaisesRegex(ValueError,"owned"):
+                clean_run.clean_one(folder,self.store,True)
+        with patch.object(gc,"_absent",return_value=True):
+            p.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"manifest"):
+                clean_run.clean_one(folder,self.store,True)
+            p.write_bytes(b"garbage")
+            self.assertEqual(clean_run.clean_one(folder,self.store,True)["status"],"cleaned")
+        self.assertFalse(folder.exists())
+        self.assertTrue(manifest.exists())
+        self.assertTrue(archive.exists())
+        self.assertEqual(sched.verify_receipt(self.root,self.arm),self.receipt)
+
     def test_unscored_tables_preserve_source_pins(self):
         path=sched.receipt_path(self.root,self.arm)
         source={"receipt":sched.sha256_file(path)}

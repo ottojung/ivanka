@@ -446,6 +446,22 @@ def clean_sealed(folder,store,apply=False,*,reviewed=None):
                         if not any(q.is_file() and not q.is_symlink() for q in
                                    (folder/item.name,folder/("scratch_"+item.name))):
                             raise ValueError("scientific scratch output not collated")
+                # The ordinary path promotes native assembly outputs out of
+                # scratch; here scratch is only pruned. Never discard a unique
+                # native file: require the identical root copy first.
+                for directory in sorted((folder/"scratch").glob("assembly_*")):
+                    if (directory.is_symlink() or not directory.is_dir()
+                            or not re.fullmatch(r"assembly_[A-Za-z0-9_.-]+",
+                                                directory.name)):
+                        continue
+                    for name in sorted(r.NATIVE_FILES):
+                        item = directory/name
+                        if not item.is_file() or item.is_symlink():
+                            continue
+                        root = folder/directory.name/name
+                        if not (root.is_file() and not root.is_symlink()
+                                and r._hash(root) == r._hash(item)):
+                            raise ValueError("native scratch output not collated")
                 collated=True
         if collated:
             result=r.prune_unlisted(folder,container_dead=lambda:store.dead(cid))

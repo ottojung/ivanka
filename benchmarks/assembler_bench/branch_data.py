@@ -341,8 +341,25 @@ def _unpack_v2(stream, document, header_bytes, inspect_runs, retain_assets):
             if digest(value) != entry.get("transport_sha256"):
                 raise ValueError("asset digest mismatch: " + name)
             parsed = expand_runs(json.loads(value.decode("utf-8")))
-            value = canonical(parsed)
-            if len(value) != logical or digest(value) != entry.get("sha256"):
+            if retain_assets:
+                value = canonical(parsed)
+                logical_size, logical_digest = len(value), digest(value)
+            else:
+                # Identity and report-only readers need no second full
+                # expanded byte string beside the parsed snapshot.
+                del value
+                hasher = hashlib.sha256()
+                logical_size = 0
+                for chunk in _canonical_chunks(parsed):
+                    logical_size += len(chunk)
+                    if logical_size >= logical:
+                        raise ValueError("asset digest mismatch: " + name)
+                    hasher.update(chunk)
+                hasher.update(b"\n")
+                logical_size += 1
+                logical_digest = hasher.hexdigest()
+                value = None
+            if logical_size != logical or logical_digest != entry.get("sha256"):
                 raise ValueError("asset digest mismatch: " + name)
             if inspect_runs is not None:
                 inspect_runs(parsed)
@@ -896,6 +913,7 @@ def stage(branch, source, destination, prior):
         raise ValueError("data branch absent; explicit validated bootstrap required")
     shutil.copytree(source, destination, ignore=shutil.ignore_patterns("data"))
     restore(frame, destination)
+    del frame
     validate_public_site(destination)
     # The restored signed view is valid for the prior snapshot only. A
     # disposable staging transaction regenerates it after all joins.

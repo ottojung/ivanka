@@ -154,6 +154,17 @@ class BranchDataTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "trailing"):
                 branch_data.verified_asset_identity(gzip.compress(gzip.decompress(frame) + b"x"))
 
+    def test_v2_identity_and_report_do_not_materialize_expanded_bytes(self):
+        files = self.runs_files(self.public_document())
+        frame = branch_data.pack(files, stage=1)
+        expected = branch_data.verified_asset_identity(frame)
+        report = branch_data.unpack_report(frame)
+        self.assertEqual(json.loads(gzip.decompress(frame).split(b"\n",1)[0])["schema"],
+                         branch_data.SCHEMA_V2)
+        with patch.object(branch_data, "canonical", side_effect=AssertionError("full report")):
+            self.assertEqual(branch_data.verified_asset_identity(frame), expected)
+            self.assertEqual(branch_data.unpack_report(frame), report)
+
     def test_readonly_report_decodes_once_and_checks_all_assets(self):
         files = self.runs_files(self.public_document())
         for stage in (0, 1):

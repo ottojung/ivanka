@@ -1,4 +1,6 @@
 use super::{circle, island, rc, tiling, Entry, Reads, K};
+#[cfg(feature = "final-containment-experiment")]
+mod containment;
 mod phase_variants;
 pub(super) use phase_variants::{append, append_late};
 mod primary;
@@ -12,6 +14,8 @@ use std::io::{self, BufWriter, Write};
 
 /// One complete FASTA replacement; no partially ranked output is exposed.
 pub(super) fn write(path: &str, entries: &[Entry]) -> io::Result<()> {
+    #[cfg(feature = "final-containment-experiment")]
+    let entries = &containment::prune(entries);
     let mut output = BufWriter::new(File::create(path)?);
     for (header, sequence) in entries {
         output.write_all(header.as_bytes())?;

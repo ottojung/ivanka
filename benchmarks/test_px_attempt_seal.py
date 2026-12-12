@@ -210,6 +210,24 @@ class AttemptSealBindingTests(unittest.TestCase):
         self.assertEqual(evidence["metrics"]["outputs"][sched.MAX_ARTIFACT]
                          ["sha256"], fixture.current["output_sha256"])
 
+    def test_already_collated_success_can_retire_conflicting_third_copy(self):
+        fixture = self.fixture
+        fixture.write_attempt_seal()
+        scratch=fixture.output/"scratch"
+        scratch.mkdir()
+        (fixture.output/"nuc.csv").write_text("collated")
+        (fixture.output/"scratch_nuc.csv").write_text("retained variant")
+        (scratch/"nuc.csv").write_text("third intermediate")
+        before=fixture.final.read_bytes()
+        with mock.patch.object(self.store,"dead",return_value=True), \
+             mock.patch.object(self.store,"lease_active",return_value=False), \
+             mock.patch.object(clean_run,"_active_fds",return_value=None):
+            row=clean_run.clean_sealed(fixture.output,self.store,True)
+        self.assertEqual(row["status"],"cleaned")
+        self.assertFalse(scratch.exists())
+        self.assertEqual(fixture.final.read_bytes(),before)
+        self.assertEqual((fixture.output/"scratch_nuc.csv").read_text(),"retained variant")
+
     def test_stale_canonical_seal_alone_is_never_accepted(self):
         with self.assertRaisesRegex(ValueError,
                                     "PX terminal seal differs"):

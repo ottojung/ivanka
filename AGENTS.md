@@ -177,6 +177,17 @@ preferred failure; the exact pins live in `COUNTED_ATTEMPTS` in
 general "best attempt" rule: every other sample keeps first-attempt semantics,
 and no rival is rerun.
 
+## Near-empty rivals set no RAM floor
+
+Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of
+what the best rival built on a sample (hybrid alignment on synthetic samples,
+covered alignment on physical ones) does not set that sample's RAM floor.
+Such a rival is cheap because it assembled almost nothing, so it is no fair
+bar for memory. Evidence at the decision: 17 of 297 rows with every rival
+measured had a near-empty cheapest rival; on cycle_bursts-s006 IVA set a
+367 MB floor with alignment 11 while MegaHIT and SPAdes used 444-446 MB. This
+changes only QR0; QR+, QT0, QT+ and every other floor keep all rivals.
+
 ## Main is the current best established assembler
 
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka

@@ -223,6 +223,17 @@ def Efficiency(metric: Metric) -> Metric:
     return Metric(f"Efficiency[{metric.name}]", 1, value, metric.full_row)
 
 
+def ByScope(*, physical: Metric, synthetic: Metric) -> Metric:
+    """One metric per cohort, for a quantity each cohort measures differently."""
+    if physical.direction != synthetic.direction:
+        raise ValueError("ByScope needs metrics with one direction")
+
+    def value(row, tool):
+        chosen = synthetic if row.scope is Synthetic else physical
+        return chosen.get(row, tool)
+    return Metric(f"ByScope[{physical.name},{synthetic.name}]", physical.direction, value)
+
+
 def ScaleByBest(metric: Metric, *, minimum) -> Metric:
     """Legacy common physical alignment scale M, NOT min-max normalization."""
     minimum = rational(minimum)
@@ -298,10 +309,27 @@ class Objective:
     evaluate: Callable[[Panel], dict]
 
 
-def Floor(best, worst, metric: Metric, *, over=All) -> Predicate:
+def _setters(row, built, share):
+    """Rivals that may set a floor: with `built`, a rival whose output is under
+    `share` of the best rival's output on that sample sets nothing."""
+    if built is None:
+        return RIVALS
+    outputs = {a: built.get(row, a) for a in RIVALS}
+    known = [x for x in outputs.values() if x is not None]
+    top = max(known, default=None)
+    if top is None or top <= 0:
+        return RIVALS
+    return tuple(a for a, x in outputs.items() if x is None or x >= share * top)
+
+
+def Floor(best, worst, metric: Metric, *, over=All, built: Metric | None = None,
+          built_share="1/2") -> Predicate:
     best, worst = rational(best), rational(worst)
+    share = rational(Fraction(built_share))
     if metric.direction != 1 or not 0 <= best <= 1 or not 0 <= worst <= 1:
         raise ValueError("Floor needs a nonnegative higher-is-better metric")
+    if built is not None and (built.direction != 1 or not 0 < share <= 1):
+        raise ValueError("Floor needs a higher-is-better output measure")
 
     def evaluate(panel):
         rows = panel.select(over)
@@ -311,11 +339,13 @@ def Floor(best, worst, metric: Metric, *, over=All) -> Predicate:
             rivals = [metric.get(row, a) for a in RIVALS]
             if i is None or (metric.full_row and None in rivals):
                 continue
-            observed = [x for x in rivals if x is not None]
+            setters = _setters(row, built, share)
+            observed = [metric.get(row, a) for a in setters]
+            observed = [x for x in observed if x is not None]
             if not observed:
                 continue
             measured.add(row.id)
-            if len(observed) != len(RIVALS):
+            if None in rivals:
                 incomplete.append(row.id)
             floor = max(best * max(observed), worst * min(observed))
             if i < floor:

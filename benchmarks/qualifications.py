@@ -1,6 +1,6 @@
 """Canonical executable catalogue; ordinary Python syntax, no eval or parser tricks."""
 from benchmarks.qualification_dsl import (
-    Advantage, Dominate, Efficiency, Floor, Input, Maximize, Normalize,
+    Advantage, ByScope, Dominate, Efficiency, Floor, Input, Maximize, Normalize,
     Physical, PSI, Q, ScaleByBest, Synthetic, Weighted,
 )
 
@@ -32,7 +32,10 @@ QA0 = Q(Floor("0.90", "0.95", Alignment, over=Synthetic))
 QA_PHYSICAL = Dominate(Advantage(PhysicalAlign), over=Physical)
 QA_SYNTHETIC = Dominate(Advantage(Alignment), over=Synthetic)
 QA_PLUS = Q(QA_PHYSICAL, QA_SYNTHETIC)
-QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM)))
+# Founder decision 2026-12-12: a rival that built under half of what the best
+# rival built on a sample does not set that sample's RAM floor.
+Built = ByScope(physical=CoveredAlignment, synthetic=Alignment)
+QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM), built=Built, built_share="1/2"))
 QR_PLUS = Q(Dominate(Advantage(RAM)))
 QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))
 QT_PLUS = Q(Dominate(Advantage(Time)))

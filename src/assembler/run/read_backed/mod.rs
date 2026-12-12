@@ -36,6 +36,7 @@ pub(super) fn write(
     drop(statistics);
     drop(hits);
     ranking::recover(&mut selected, pool, reads, max);
+    ranking::split_collapsed(&mut selected, reads);
     #[cfg(feature = "residual-fragment-emission")]
     super::native_fragments::residual(&mut selected, reads, max);
     #[cfg(feature = "independent-fusion-split")]

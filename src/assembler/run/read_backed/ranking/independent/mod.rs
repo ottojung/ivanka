@@ -6,7 +6,6 @@ mod identity_tests;
 mod placement;
 mod primary;
 mod single;
-#[cfg(any(feature = "independent-fusion-split", test))]
 pub(super) mod split;
 pub(in super::super) use {evidence::*, primary::prefer};
 mod report;

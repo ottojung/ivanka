@@ -72,6 +72,21 @@ class BranchServiceLivenessTests(unittest.TestCase):
 
 
 class BranchServiceTransportTests(unittest.TestCase):
+    def test_killed_child_leaves_no_temporary_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / "stage"
+            parent.mkdir()
+            script = root / "child.sh"
+            script.write_text(
+                '# IVANKA_DATA_BRANCH_STAGE_PROTOCOL=v1\n'
+                'test "$TMPDIR" = "$IVANKA_BRANCH_STAGE_ROOT/tmp" || exit 3\n'
+                'mkdir "$TMPDIR/abandoned" || exit 4\n'
+                'echo generated > "$TMPDIR/abandoned/data"\n'
+                'exit 137\n')
+            self.assertEqual(service.cycle(script, parent), 137)
+            self.assertEqual(list(parent.iterdir()), [])
+
     def test_service_default_and_explicit_transport_configuration(self):
         script = Path(service.__file__).with_name("neutral_bench_publish_service.sh")
         for setting, expected in ((None, "0"), ("0", "0"), ("1", "1")):

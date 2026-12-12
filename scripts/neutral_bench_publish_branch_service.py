@@ -22,7 +22,12 @@ def cycle(script, parent):
     if "IVANKA_DATA_BRANCH_STAGE_PROTOCOL=v1" not in script.read_text():
         raise ValueError("publisher script lacks the data branch staging protocol")
     with tempfile.TemporaryDirectory(prefix="ivanka-data-branch-stage-", dir=parent) as staging:
-        env = dict(os.environ, IVANKA_BRANCH_STAGE_ROOT=staging)
+        # All descendant TemporaryDirectory allocations belong to this cycle.
+        # A killed Python child cannot run its own finalizers, but the surviving
+        # supervisor removes its entire staging tree on ordinary cycle return.
+        scratch = Path(staging) / "tmp"
+        scratch.mkdir(mode=0o700)
+        env = dict(os.environ, IVANKA_BRANCH_STAGE_ROOT=staging, TMPDIR=str(scratch))
         return subprocess.run(["sh", str(script)], env=env, check=False).returncode
 
 

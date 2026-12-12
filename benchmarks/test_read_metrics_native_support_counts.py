@@ -6,18 +6,24 @@ provenance, and already-computed break/support counts are published as
 integer diagnostics. No signed snapshot, qualification, MiCall or resource
 change. Synthetic fixtures only.
 """
+import json
 import random
+import shutil
+import subprocess
 import unittest
+from pathlib import Path
 
 from benchmarks import read_metrics_continuity as continuity
 from benchmarks import read_metrics_kmer_support as kmer
 from benchmarks import read_metrics_paired_consistency as paired
+from benchmarks import read_metrics_paired_consistency_v3 as paired_v3
 from benchmarks import read_metrics_stage_policy as stage
 from benchmarks.assembler_bench import metric_catalog_native as native_catalog
 from benchmarks.assembler_bench import metric_catalog_support_counts as counts_catalog
 from benchmarks.read_metrics_oracle import Config, evaluate, rc
 
 QUAL = "I"
+SITE = Path(__file__).resolve().parents[1] / "site" / "bench"
 
 
 def make_case(seed=20261209, length=80):
@@ -230,6 +236,7 @@ class NativeSupportCountTests(unittest.TestCase):
         native_policy = stage.describe_native_stage_policy()
         self.assertEqual(native_policy["stage"], "native")
         self.assertIn("unauthenticated", native_policy["provenance"])
+        self.assertIn("native_v3_", native_policy["values"])
         self.assertFalse("qualification_claim" in native_policy or False)
         counts_policy = stage.describe_support_count_policy()
         self.assertIn("unsupported_joins", counts_policy["counts"])
@@ -255,6 +262,104 @@ class NativeSupportCountTests(unittest.TestCase):
         self.assertIn("native_molecule_kmer_recall", site_text)
         self.assertIn("native_unsupported_joins", site_text)
 
+    def test_every_native_value_key_is_catalogued_and_documented(self):
+        value_keys = (list(stage.SNAPSHOT_KEYS)
+                      + list(stage.V2_SNAPSHOT_KEYS)
+                      + list(stage.V2_CONTINUITY_SNAPSHOT_KEYS)
+                      + list(stage.V2_PAIRED_CONSISTENCY_SNAPSHOT_KEYS)
+                      + list(stage.V2_LIKELIHOOD_SNAPSHOT_KEYS)
+                      + list(stage.V2_ABUNDANCE_LIKELIHOOD_SNAPSHOT_KEYS)
+                      + list(stage.ABUNDANCE_COMPLEXITY_KEYS)
+                      + list(stage.V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS))
+        catalog = native_catalog.catalog()
+        self.assertEqual(set(catalog), {"native_" + key for key in value_keys})
+        self.assertEqual(set(native_catalog.explanations()), set(catalog))
+        # The v3 entries keep the final-stage v3 unit and direction exactly.
+        from benchmarks.assembler_bench import metric_catalog_paired_v3
+        final_v3 = {key: (unit, direction)
+                    for key, _, unit, direction, *_ in
+                    metric_catalog_paired_v3.METRICS}
+        native = {key: (unit, direction)
+                  for key, _, unit, direction in native_catalog.METRICS}
+        for key, expected in final_v3.items():
+            self.assertEqual(native["v3_" + key], expected)
+        # Every native value and count key has both a reader explanation and a
+        # technical entry; the module's get() throws when either is missing.
+        count_keys = (set(stage.KMER_STRATA_COUNT_KEYS)
+                      | set(stage.CONTINUITY_BREAK_COUNT_KEYS)
+                      | set(stage.PAIRED_REASON_COUNT_KEYS))
+        keys = sorted(set(catalog)
+                      | {"native_" + key for key in count_keys})
+        if shutil.which("node"):
+            script = """
+const copy = require(process.argv[1]);
+for (const key of JSON.parse(process.argv[2])) {
+  const pair = copy.get(key);
+  if (!pair || !pair[0] || !pair[1] || !pair[2]) throw new Error("missing " + key);
+}
+"""
+            result = subprocess.run(
+                ["node", "-e", script, str(SITE / "metric_descriptions.js"),
+                 json.dumps(keys)],
+                capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_native_v3_readback_keeps_missing_distinct_from_zero(self):
+        report = paired_v3.evaluate([self.genome], self.pairs, self.cfg)
+        paired_v3.validate(report)
+        rec = self.record([self.genome])
+        rec["v3_paired_consistency"] = report
+        native = stage.native_diagnostic_values(
+            rec, include_v2_paired_consistency=True,
+            include_v3_paired_consistency=True)
+        for key, value in report["values"].items():
+            self.assertEqual(native["native_v3_" + key], value)
+        self.assertEqual(native["native_v3_placement_representations"],
+                         report["counts"]["placement_representations"])
+        self.assertEqual(
+            {key for key in native if key.startswith("native_v3_")},
+            {"native_" + key
+             for key in stage.V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS})
+        # No reads: fractions are missing, the representation count is a
+        # measured zero rather than missing.
+        no_reads = paired_v3.evaluate([self.genome], [], self.cfg)
+        rec_none = {
+            "status": "measured",
+            "report": evaluate([self.genome], [], self.cfg),
+            "v2_paired_consistency": paired.evaluate([self.genome], [],
+                                                     self.cfg),
+            "v3_paired_consistency": no_reads,
+        }
+        native_none = stage.native_diagnostic_values(
+            rec_none, include_v2_paired_consistency=True,
+            include_v3_paired_consistency=True)
+        for key in ("joint_placement_fraction", "unique_placement_fraction",
+                    "ambiguous_placement_fraction",
+                    "mate_concordant_fraction"):
+            self.assertIsNone(native_none["native_v3_" + key])
+        self.assertEqual(native_none["native_v3_placement_representations"], 0)
+        # An absent native artifact maps every v3 key to missing, never zero,
+        # and an unavailable record must not smuggle v3 evidence.
+        absent = {"status": "unavailable", "report": None,
+                  "v3_paired_consistency": None}
+        native_absent = stage.native_diagnostic_values(
+            absent, include_v3_paired_consistency=True)
+        for key in stage.V3_PAIRED_CONSISTENCY_SNAPSHOT_KEYS:
+            self.assertIsNone(native_absent["native_" + key])
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                {"status": "unavailable", "report": None,
+                 "v3_paired_consistency": report},
+                include_v3_paired_consistency=True)
+        # A v3 report that does not refine the v2 slot is refused.
+        with self.assertRaises(ValueError):
+            stage.native_diagnostic_values(
+                {"status": "measured", "report": rec["report"],
+                 "v2_paired_consistency": paired.evaluate(
+                     [self.genome[:40]], self.pairs, self.cfg),
+                 "v3_paired_consistency": report},
+                include_v2_paired_consistency=True,
+                include_v3_paired_consistency=True)
 
     def test_native_support_counts_fail_closed_on_mixed_denominators(self):
         rec = self.record([self.genome])

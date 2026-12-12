@@ -2166,9 +2166,12 @@ def describe_native_stage_policy():
         "values": (
             "the same v1 and opted-in v2 value keys as the final stages, "
             "returned with a native_ prefix; the opt-in abundance "
-            "fit-complexity diagnostic is included on the same terms; None "
-            "means missing or undefined evidence and stays distinct from a "
-            "measured zero"
+            "fit-complexity diagnostic is included on the same terms; the "
+            "opt-in version 3 paired-consistency readback appears as "
+            "native_v3_<key> and never overwrites the version 2 identity. "
+            "The separate support-count mapping reports native_<count> "
+            "values. None means missing or undefined evidence and stays "
+            "distinct from a measured zero"
         ),
         "missing": (
             "unavailable with no sampled pairs, no usable read evidence, "

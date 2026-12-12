@@ -31,12 +31,30 @@ def canonical(row):
     return (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
 
+def state_directory(root):
+    """The state directory, refusing any link or foreign representation.
+
+    Every archive, retirement and spawn-permit transaction already requires
+    ``root/state`` to be the checked project-owned directory. Admission is
+    authoritative for capacity, so it must use the same identity instead of
+    reading a foreign budget or publishing claims through a symlink. A
+    missing directory is returned for callers that create or classify it.
+    """
+    state = Path(root) / "state"
+    if state.is_symlink():
+        raise GuardExceeded("invalid_config")
+    if state.exists() and (not state.is_dir()
+                           or state.resolve() != state.absolute()):
+        raise GuardExceeded("invalid_config")
+    return state
+
+
 def budget_path(root):
-    return Path(root) / "state" / "parallel-budget.json"
+    return state_directory(root) / "parallel-budget.json"
 
 
 def _directory(root):
-    return Path(root) / "state" / "parallel-claims"
+    return state_directory(root) / "parallel-claims"
 
 
 def _path(root, key):
@@ -144,8 +162,14 @@ def initialize(root, budget):
         if any(r.get("state") not in lease.CLOSED
                for r in lease.latest(lease.events(root)).values()):
             raise GuardExceeded("lease_unavailable")
+        state = root / "state"
+        if state.is_symlink() or (state.exists() and not state.is_dir()):
+            raise GuardExceeded("invalid_config")
+        state.mkdir(parents=True, exist_ok=True)
+        if (state.is_symlink() or not state.is_dir()
+                or state.resolve() != state.absolute()):
+            raise GuardExceeded("invalid_config")
         path = budget_path(root)
-        path.parent.mkdir(parents=True, exist_ok=True)
         claims = _directory(root)
         if claims.is_symlink():
             raise GuardExceeded("invalid_config")

@@ -41,6 +41,12 @@ the venv cannot see. The recipe now installs `setuptools==75.6.0` into the
 venv with `uv` before the Unicycler install, and no longer installs the
 unused Debian package.
 
+`setuptools` 75.6.0 is on PyPI with `requires_python >=3.9`; its wheel is
+`sha256:ce74b49e8f7110f9bf04883b730f4765b774ef3ef28f722cce7c273d253aaf7d`
+and contains `distutils-precedence.pth`, `_distutils_hack`, and
+`setuptools/_distutils/{version,dir_util,core}.py`, which are the modules
+the two imports need.
+
 ## Remaining risk
 
 The SPAdes C++ compile with g++ 12.2 has never run; a compiler error would

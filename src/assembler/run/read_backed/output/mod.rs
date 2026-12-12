@@ -3,6 +3,10 @@ mod phase_variants;
 pub(super) use phase_variants::{append, append_late};
 mod primary;
 pub(super) use primary::select;
+#[cfg(feature = "terminal-polish-experiment")]
+mod polish;
+#[cfg(feature = "terminal-polish-experiment")]
+pub(super) use polish::polish;
 mod repeat_join;
 pub(super) use repeat_join::trim_repeat;
 mod secondary;

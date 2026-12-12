@@ -47,6 +47,8 @@ pub(super) fn write(
         max,
     );
     output::trim_repeat(&mut selected);
+    #[cfg(feature = "terminal-polish-experiment")]
+    output::polish(&mut selected, reads);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

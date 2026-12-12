@@ -35,9 +35,9 @@ EXPECTED = {
         },
     },
     "idba-ud": {
-        "branch": "bench/assembler-idba-ud-frozen-8458f9e5",
-        "commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
-        "parent": CLINICAL_MASTER,
+        "branch": "bench/assembler-idba-ud-failclosed-Ko9Dluh1TsVNXWSNw5VuZp-20261206",
+        "commit": "0849c22f82b18a27a8279040645068165dc34930",
+        "parent": "b2e24e7f04df9b0707e15b32c94768aecb21dcdd",
         "hash_args": {
             "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
             "MICALL_DENOVO_SHA256": "denovo.py",

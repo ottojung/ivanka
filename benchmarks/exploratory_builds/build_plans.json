@@ -77,9 +77,9 @@
       "tool_source_repo": "https://github.com/lh3/fermi-lite"
     },
     {
-      "adapter_branch": "bench/assembler-idba-ud-frozen-8458f9e5",
-      "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
-      "attestation_provenance": "receipts/image-idba-ud-kmax512-ea51b503-20261123.json (sha256 90cd9eb2) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/idba-context/idba_ud; the live pilot registry points at the later overlay 25787095 (native edf3d1fb) and no donor image id selects between the preserved binaries",
+      "adapter_branch": "bench/assembler-idba-ud-failclosed-Ko9Dluh1TsVNXWSNw5VuZp-20261206",
+      "adapter_commit": "0849c22f82b18a27a8279040645068165dc34930",
+      "attestation_provenance": "receipts/image-idba-ud-kmax512-ea51b503-20261123.json (sha256 90cd9eb2) native_binary_sha256 and px_frozen_ten_attestation.json agree for the frozen pin ea51b503; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/idba-context/idba_ud; the live pilot registry (57091afd) points at the later overlay 25787095 (native edf3d1fb, adapter ea51b503) and no donor image id selects between the preserved binaries; this record pins the nonqualifying repair head 0849c22f (adapter e12f36c7) whose image and donor are unattested, so the binary digest is historical frozen-pin evidence only",
       "attested_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
       "base_image_digest": null,
       "blockers": [
@@ -107,23 +107,23 @@
         "--file",
         "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
+        "localhost/ivanka-exploratory-idba-ud:0849c22f82b1",
         "--build-arg",
         "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
         "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_SOURCE_COMMIT=ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+        "MICALL_SOURCE_COMMIT=0849c22f82b18a27a8279040645068165dc34930",
         "--build-arg",
         "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "MICALL_ADAPTER_SHA256=fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+        "MICALL_ADAPTER_SHA256=e12f36c768891a251b6699067d85380044a2b56d02fd2d67126d4056bfa6ce63",
         "--build-arg",
         "MICALL_DENOVO_SHA256=7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
         "--build-arg",
         "CONTAINERFILE_SHA256=413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
         "--build-arg",
-        "DEPENDENCY_DONORS_SHA256=4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
+        "DEPENDENCY_DONORS_SHA256=7e73bdd054b38bd5e17925cbe76473052221bc12d28999ca11761ebde044ff88",
         "--build-arg",
         "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
         "{ADAPTER_CHECKOUT}"
@@ -133,15 +133,15 @@
         "TOOL_BINARY_SHA256"
       ],
       "id": "idba-ud",
-      "image_tag": "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
+      "image_tag": "localhost/ivanka-exploratory-idba-ud:0849c22f82b1",
       "name": "IDBA-UD",
       "nonqualifying": true,
       "qualifying": false,
       "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
         "CONTAINERFILE_SHA256": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
-        "DEPENDENCY_DONORS_SHA256": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
-        "MICALL_ADAPTER_SHA256": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+        "DEPENDENCY_DONORS_SHA256": "7e73bdd054b38bd5e17925cbe76473052221bc12d28999ca11761ebde044ff88",
+        "MICALL_ADAPTER_SHA256": "e12f36c768891a251b6699067d85380044a2b56d02fd2d67126d4056bfa6ce63",
         "MICALL_DENOVO_SHA256": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694"
       },
       "reference_blind": true,
@@ -772,5 +772,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "b9c6cb359b91375fe39d0296d3d957166751244e44eb6327aec5ff9ef913c4ac"
+  "source_registry_sha256": "b808c6ccbee80805a8aeb54f05105d972e01af95f15f02d17ecd8f2854f9ecc1"
 }

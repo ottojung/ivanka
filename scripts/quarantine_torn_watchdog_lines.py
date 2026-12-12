@@ -31,46 +31,25 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BASE), str(BASE / "benchmarks")]
-from benchmarks.fail_closed_guard import watchdog  # noqa: E402
+from benchmarks.fail_closed_guard import evidence_quarantine, watchdog  # noqa: E402
+from benchmarks.fail_closed_guard.errors import GuardExceeded  # noqa: E402
 
 
 def split_torn_line(line, schema):
     """Split one glued line into (prefix_text, suffix_text, suffix_obj).
 
-    Returns None when the line parses cleanly (no tear). Raises ValueError
-    when the line is unparseable but not exactly one truncated prefix plus
-    one canonical suffix; the caller must leave the journal untouched then.
+    The exact rewrite rule lives with the guard reader
+    (``evidence_quarantine.split_torn_line``) so the offline tool and the
+    acquisition-frontier validator cannot drift. Returns None when the line
+    parses cleanly (no tear). Raises ValueError when the line is unparseable
+    but not exactly one truncated prefix plus one canonical suffix; the
+    caller must leave the journal untouched then.
     """
     try:
-        json.loads(line)
-        return None
-    except ValueError:
-        pass
-    starts = []
-    probe = 0
-    while True:
-        found = line.find('{"action"', probe)
-        if found < 0:
-            break
-        starts.append(found)
-        probe = found + 1
-    if len(starts) != 2 or starts[0] != 0:
-        raise ValueError("torn line is not one prefix plus one record")
-    prefix, suffix = line[:starts[1]], line[starts[1]:]
-    try:
-        json.loads(prefix)
-    except ValueError:
-        pass
-    else:
-        raise ValueError("torn prefix parses; not a truncation")
-    try:
-        obj = json.loads(suffix)
-    except ValueError as exc:
-        raise ValueError("torn suffix does not parse") from exc
-    if (not isinstance(obj, dict) or obj.get("schema") != schema
-            or json.dumps(obj, sort_keys=True, default=str) != suffix):
-        raise ValueError("torn suffix is not canonical schema JSON")
-    return prefix, suffix, obj
+        return evidence_quarantine.split_torn_line(line, schema)
+    except GuardExceeded as exc:
+        raise ValueError(
+            f"torn line is not one prefix plus one record: {exc.reason}") from exc
 
 
 def _locked_identity(fd):

@@ -80,6 +80,76 @@ def split_interleaved(line):
     return prefix, prefix_at, following
 
 
+def split_torn_line(line, schema=SCHEMA):
+    """Split one glued line exactly as the offline quarantine tool may.
+
+    Returns ``(prefix, suffix, obj)`` when the line is one truncated prefix
+    followed by one canonical schema record, or None when the line already
+    parses. Any other unparseable shape raises: it is never rewritten.
+    """
+    try:
+        json.loads(line)
+        return None
+    except ValueError:
+        pass
+    starts = []
+    probe = 0
+    while True:
+        found = line.find('{"action"', probe)
+        if found < 0:
+            break
+        starts.append(found)
+        probe = found + 1
+    if len(starts) != 2 or starts[0] != 0:
+        raise GuardExceeded("journal_unreadable")
+    prefix, suffix = line[:starts[1]], line[starts[1]:]
+    try:
+        json.loads(prefix)
+    except ValueError:
+        pass
+    else:
+        raise GuardExceeded("journal_unreadable")
+    try:
+        obj = json.loads(suffix)
+    except ValueError as exc:
+        raise GuardExceeded("journal_unreadable") from exc
+    if (not isinstance(obj, dict) or obj.get("schema") != schema
+            or json.dumps(obj, sort_keys=True, default=str) != suffix):
+        raise GuardExceeded("journal_unreadable")
+    return prefix, suffix, obj
+
+
+def normalized(raw):
+    """Return the journal exactly as the offline quarantine tool would keep it.
+
+    Only the recognized torn-prefix shape is dropped; the complete suffix and
+    every other line stay byte-identical. The transformation is idempotent,
+    so a quarantine replacement is invisible to an acquisition frontier
+    recorded over this logical form.
+    """
+    kept = []
+    for line in raw.splitlines(keepends=True):
+        body, ending = ((line[:-1], b"\n") if line.endswith(b"\n")
+                        else (line, b""))
+        # Cheap prefilter: a glueable line has exactly two record starts.
+        if body.count(b'{"action"') != 2:
+            kept.append(line)
+            continue
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            kept.append(line)
+            continue
+        try:
+            split = split_torn_line(text, SCHEMA)
+        except GuardExceeded:
+            kept.append(line)
+            continue
+        kept.append(line if split is None
+                    else split[1].encode("utf-8") + ending)
+    return b"".join(kept)
+
+
 def quarantine_marker(prefix, prefix_at, raw):
     """Build the explicit fail-closed marker for one quarantined prefix.
 

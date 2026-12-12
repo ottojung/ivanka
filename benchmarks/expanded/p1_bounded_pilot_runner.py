@@ -427,12 +427,12 @@ GUARD_COPY_EXIT_AMENDMENT = "76a84510466ab497827e217ecf45600a1a5c69d9"
 GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
-    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "5ff58f401a642c9c7bf11bc4dcf9bcb3084bc833e81be2dc6c50717e5b171d37"),
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "80c17ebde6a14f2ee1466fab1ed2af89bb4768188251eb71cf0db91f1b356587"),
     "lease": ("fail_closed_guard/lease.py", "63651ccdc2b868c3282ad444339cbffd7ea287e26ec88fdaa71614ac66d4a28b"),
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "1b505de9544349a05f95ac442c1e2689a2d7a3571a6cf09dacb93aaf9a2c6c3f"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
-                            "cff3742d2728403a95baca004a62c931e7c7619cfe0dd577469d0612699f72c1"),
+                            "4918f241b8571676f65ec4be43241e1295f1c4c317181a761f076c7e02a33c77"),
     "build": ("fail_closed_guard/build.py",
                      "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "errors": ("fail_closed_guard/errors.py",
@@ -467,7 +467,7 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '2d4d44ae3da5e32b8b826a7e89594b89c92469e04cf040ac6fa64a96184bd7e7',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
-    'fail_closed_guard/parallel_spawn_permit.py': '57305d7061a94464be8ca7bb1f8bc4c5d5713510a6234711cda7063cacc66874',
+    'fail_closed_guard/parallel_spawn_permit.py': '53c42af9407af737098dc66247d470b3fba4debe16ba89b79e90f2096ed8aa86',
     'fail_closed_guard/parallel_p1_reservation.py': 'bcb34a0ad232be0a7b439f891bfa37508be18909036159b6383f41681716bcec',
     'fail_closed_guard/parallel_recovery.py': '8e2140cea2a90063be3ac0803e2ac049b19525f385b7b23aad0249725054ecb1',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',

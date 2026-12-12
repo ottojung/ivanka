@@ -23,6 +23,15 @@ PCR_JACKPOT_UMI_MODE = "pcr_jackpot_umi_v1"
 UMI_LENGTH = 12
 UMI_POOLS = ("jackpot", "clonal", "independent", "coordinate-collision",
              "umi-collision", "umi-error")
+# Benchmark-only amplification ladder for the width-headroom experiment. Each
+# stratum is this many original molecules, each carrying the stated number of
+# read pairs, so its per-placement copy count is exactly the stratum value.
+# Independent molecules contribute one pair each; the pool is a mixture of
+# amplification bias and independent fragment evidence.
+UMI_MIXTURE_POOL = "mixture"
+UMI_MIXTURE_STRATUM_MOLECULES = 13
+UMI_MIXTURE_LADDER = (800, 80, 40)
+UMI_EXPERIMENT_POOLS = UMI_POOLS + (UMI_MIXTURE_POOL,)
 # Historical HXB2 families remain unchanged; four new mixed-virus cases
 # make the active benchmark 29 families x 16 seeds = 464 samples.
 FAMILIES = (
@@ -200,7 +209,7 @@ def _mutate_umi(umi, rng):
 
 def _umi_molecules(reusable, umis, pool, genome_length):
     """Return (start, insert, umi) per original molecule for one pool."""
-    if pool in ("jackpot", "independent"):
+    if pool in ("jackpot", "independent", UMI_MIXTURE_POOL):
         return [(start, insert, umi)
                 for (start, insert), umi in zip(reusable, umis)]
     if pool == "clonal":
@@ -220,6 +229,35 @@ def _umi_molecules(reusable, umis, pool, genome_length):
     raise ValueError("unknown UMI pool")
 
 
+def _mixture_schedule(seed, molecule_count, total):
+    """Assign each mixture pair to a molecule: independent once, then ladder.
+
+    The amplified molecules are the first
+    ``UMI_MIXTURE_STRATUM_MOLECULES * len(UMI_MIXTURE_LADDER)`` molecules,
+    grouped by stratum; the remaining molecules are independent and get
+    exactly one pair each. The schedule is shuffled deterministically so the
+    amplified reads are not clustered at the end of the file.
+    """
+    amplified = UMI_MIXTURE_STRATUM_MOLECULES * len(UMI_MIXTURE_LADDER)
+    independent = molecule_count - amplified
+    if independent < 0:
+        raise ValueError("mixture needs room for every amplified stratum")
+    expected = independent + UMI_MIXTURE_STRATUM_MOLECULES * sum(UMI_MIXTURE_LADDER)
+    if total != expected:
+        raise ValueError(f"mixture pairs {total} != declared {expected}")
+    schedule = list(range(amplified, molecule_count))
+    for stratum, copies in enumerate(UMI_MIXTURE_LADDER):
+        start = stratum * UMI_MIXTURE_STRATUM_MOLECULES
+        schedule.extend(molecule
+                        for molecule in range(start, start + UMI_MIXTURE_STRATUM_MOLECULES)
+                        for _ in range(copies))
+    rng = random.Random(int.from_bytes(
+        hashlib.sha256(f"umi-mixture-schedule:{seed}".encode()).digest()[:8],
+        "big"))
+    rng.shuffle(schedule)
+    return schedule
+
+
 def generate_case(root, family, seed, pairs=900, *,
                   truth_model=None, historical_random=False,
                   umi_mode=None, umi_pool="jackpot", umi_molecules=13,
@@ -233,7 +271,7 @@ def generate_case(root, family, seed, pairs=900, *,
             raise ValueError("UMI mode requires pcr_jackpot")
         if historical_random or truth_model is not None:
             raise ValueError("UMI mode requires the active HXB2 generator")
-        if umi_pool not in UMI_POOLS:
+        if umi_pool not in UMI_EXPERIMENT_POOLS:
             raise ValueError("unknown UMI pool")
         if umi_molecules < 1:
             raise ValueError("at least one UMI molecule required")
@@ -310,6 +348,9 @@ def generate_case(root, family, seed, pairs=900, *,
     else:
         total = max(20, pairs//4) if family == "low_depth" else (
             3*pairs if family == "ultradeep" else pairs)
+    mixture_schedule = None
+    if umi_molecules is not None and umi_pool == UMI_MIXTURE_POOL:
+        mixture_schedule = _mixture_schedule(seed, len(umi_molecules), total)
     first, second = [], []
     labels = []
     counts = [0] * len(genomes)
@@ -329,6 +370,8 @@ def generate_case(root, family, seed, pairs=900, *,
                 molecule = i
             elif umi_pool == "clonal":
                 molecule = 0
+            elif umi_pool == UMI_MIXTURE_POOL:
+                molecule = mixture_schedule[i]
             else:
                 molecule = rng.randrange(len(umi_molecules))
             start, insert, umi = umi_molecules[molecule]
@@ -414,6 +457,11 @@ def generate_case(root, family, seed, pairs=900, *,
             "umi_molecule_count": len(umi_molecules),
             "molecule_labels_file": "hidden-truth/molecule-labels.json",
             "umi_error_rate": 0.10 if umi_pool == "umi-error" else 0.0,
+            **({"umi_mixture_ladder": list(UMI_MIXTURE_LADDER),
+                "umi_mixture_stratum_molecules": UMI_MIXTURE_STRATUM_MOLECULES,
+                "umi_independent_molecules": len(umi_molecules)
+                - UMI_MIXTURE_STRATUM_MOLECULES * len(UMI_MIXTURE_LADDER)}
+               if umi_pool == UMI_MIXTURE_POOL else {}),
             **({"umi_insert_range": list(umi_insert_range)}
                if umi_insert_range is not None else {})}
            if umi_molecules is not None else {}),

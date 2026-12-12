@@ -112,6 +112,47 @@ class UmiModeTests(unittest.TestCase):
                               umi_pool="independent")
 
 
+class MixturePoolTests(unittest.TestCase):
+    def test_schedule_is_the_declared_ladder(self):
+        from collections import Counter
+        from benchmarks.expanded.synthetic import _mixture_schedule
+        from benchmarks.expanded.synthetic import (
+            UMI_MIXTURE_LADDER, UMI_MIXTURE_STRATUM_MOLECULES)
+        amplified = UMI_MIXTURE_STRATUM_MOLECULES * len(UMI_MIXTURE_LADDER)
+        independent = 5
+        total = independent + UMI_MIXTURE_STRATUM_MOLECULES * sum(UMI_MIXTURE_LADDER)
+        schedule = _mixture_schedule(7, amplified + independent, total)
+        counts = Counter(schedule)
+        self.assertEqual(len(schedule), total)
+        for stratum, copies in enumerate(UMI_MIXTURE_LADDER):
+            for molecule in range(stratum * UMI_MIXTURE_STRATUM_MOLECULES,
+                                  (stratum + 1) * UMI_MIXTURE_STRATUM_MOLECULES):
+                self.assertEqual(counts[molecule], copies)
+        for molecule in range(amplified, amplified + independent):
+            self.assertEqual(counts[molecule], 1)
+
+    def test_mixture_manifest_and_labels(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp, \
+                patch("benchmarks.expanded.synthetic.UMI_MIXTURE_LADDER", (2,)), \
+                patch("benchmarks.expanded.synthetic.UMI_MIXTURE_STRATUM_MOLECULES", 2):
+            manifest = generate_case(
+                temp, "pcr_jackpot", 0, 20,
+                umi_mode=PCR_JACKPOT_UMI_MODE, umi_pool="mixture",
+                umi_molecules=2 + 16)
+            self.assertEqual(manifest["umi_pool"], "mixture")
+            self.assertEqual(manifest["pairs"], 20)
+            self.assertEqual(manifest["umi_mixture_ladder"], [2])
+            self.assertEqual(manifest["umi_mixture_stratum_molecules"], 2)
+            self.assertEqual(manifest["umi_independent_molecules"], 16)
+            case = Path(temp) / "pcr_jackpot-mixture-m18-s000"
+            labels = json.loads((case / "hidden-truth/molecule-labels.json").read_text())
+            counts = {}
+            for pair in labels["pairs"]:
+                counts[pair["molecule"]] = counts.get(pair["molecule"], 0) + 1
+            self.assertEqual(sorted(counts.values()), [1] * 16 + [2, 2])
+
+
 class MatrixTests(unittest.TestCase):
     def test_small_matrix_is_go(self):
         with tempfile.TemporaryDirectory() as temp:

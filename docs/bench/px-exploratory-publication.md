@@ -54,8 +54,25 @@ The registry must already show the corresponding promoted stage and receipts;
 the publisher never promotes a tool on its own. A changed results file fails
 the receipt digest check.
 
+## Cohort finalization
+
+Once one explorer has all 662 arms terminal and accepted (no pending retry,
+no unconsumed retry authorization, no blocked arm), the finalization tool
+re-verifies every arm and writes the two publisher-shaped cohort files, the
+`ivanka.exploratory.benchmark.receipt.v1` and a staged registry row:
+
+    PYTHONPATH=benchmarks python3 -m benchmarks.assembler_bench.px_cohort_finalization \
+      --root /workspace/ivanka-exploratory-ten-20261121 \
+      --registry /workspace/ivanka-exploratory-ten-20261121/private-frozen-ten-pilot-registry-20gib-20261124.json \
+      --tool skesa
+
+It never touches the active registry or the live worker. The staged registry
+is activated only by `px_registry_migration` under a granted STOP boundary.
+An incomplete tool refuses before any file is written; a success row that
+omitted its runtime takes the receipt-attested seconds instead.
+
 ## Tests
 
+    PYTHONPATH=.:benchmarks python3 -m unittest benchmarks.test_px_cohort_finalization
     PYTHONPATH=benchmarks python3 -m pytest -q benchmarks/test_exploratory_publication.py
     PYTHONPATH=benchmarks python3 -m benchmarks.assembler_bench.site_build --output /tmp/px-pages-preview
-    node --check site/bench/exploratory.js

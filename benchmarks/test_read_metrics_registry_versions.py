@@ -39,7 +39,7 @@ class RegistryVersionsTests(unittest.TestCase):
             original.global_pins={"extended_registry":a,"images":"a"*64}
             original._global_pins.return_value={"extended_registry":b,"images":"a"*64}
             version=versions.archive(original,b)
-            self.assertEqual(version.extended_path,bp)
+            self.assertEqual(version.extended_path.read_bytes(),bp.read_bytes())
             self.assertEqual(version.global_pins["extended_registry"],b)
             self.assertEqual(original.global_pins["extended_registry"],a)
             ap.write_bytes(b"corrupted")
@@ -70,7 +70,10 @@ class RegistryVersionsTests(unittest.TestCase):
             (root/"latest").write_text(c+" "+str(cp)+"\n")
             self.assertEqual(len(list(compact(root,keep=[b],now=100000))),1)
             self.assertTrue(ap.exists())
+            hot_reader=Versions(root).sibling(a)
             rows=list(compact(root,keep=[b],now=100000,apply=True))
+            hot_reader.check()
+            self.assertEqual(hot_reader.path.read_bytes(),raw)
             self.assertEqual(len(rows),1)
             self.assertFalse(ap.exists())
             self.assertEqual(gzip.decompress(ap.with_suffix(".json.gz").read_bytes()),raw)

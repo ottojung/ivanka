@@ -225,6 +225,7 @@ while :; do
           esac
         fi
         pending_registry="$EXTENDED_UNCOVERED_REFRESH_DIR/pending-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
+        trap 'rm -f -- "$pending_registry" "$pending_registry.jsonl"' EXIT
         PYTHONPATH="$REPO:$REPO/benchmarks" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
           nice -n 15 "$PY" -m benchmarks.assembler_bench.uncovered_extended \
           --root "$PX_ROOT" --site "$PUBLISH_SITE" --real-data "$REAL_DATA" \
@@ -350,6 +351,21 @@ while :; do
     if [ -n "${new_registry:-}" ]; then
       printf '%s %s\n' "$VERIFIED_EXTENDED_UNCOVERED_SHA256" "$new_registry" > "$pointer.pending"
       mv "$pointer.pending" "$pointer"
+      # The coordinator installs this explicit keep list only after all
+      # historical registry readers support cold storage. This runs inside
+      # the publisher lock, after the successful pointer advance.
+      keep_file="$EXTENDED_UNCOVERED_REFRESH_DIR/cold-storage-keep"
+      if [ -f "$keep_file" ]; then
+        set -- --keep-file "$keep_file" --apply
+        if [ -n "$READ_METRICS_SIBLING_SHA256" ]; then
+          set -- "$@" --keep "$READ_METRICS_SIBLING_SHA256"
+        fi
+        if ! PYTHONPATH="$REPO:$REPO/benchmarks" "$PY" -m \
+          benchmarks.assembler_bench.compact_registry_history \
+          "$EXTENDED_UNCOVERED_REFRESH_DIR" "$@"; then
+          echo "EXTENDED_REGISTRY_COMPACTION_DEFERRED $(date -u +%FT%TZ)"
+        fi
+      fi
     fi
   ) 9>"$R/comparator-services/neutral-publisher.lock" >>"$LOG" 2>&1
   rc=$?

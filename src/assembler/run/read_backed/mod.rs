@@ -10,7 +10,7 @@ mod tests;
 mod tiling;
 mod trimming;
 
-use super::{encode, rc, rolling_canonical_kmers, Reads, K};
+use super::{encode, extend, rc, rolling_canonical_kmers, Reads, K};
 use std::io;
 
 type Entry = (String, Vec<u8>);
@@ -41,13 +41,9 @@ pub(super) fn write(
     super::native_fragments::residual(&mut selected, reads, max);
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
-    output::append(&mut selected, phase_variants, max);
-    output::append_late(
-        &mut selected,
-        late_phase_variants.into_iter().map(|(s, _)| s).collect(),
-        max,
-    );
+    output::append_all(&mut selected, phase_variants, late_phase_variants, max);
     output::trim_repeat(&mut selected);
+    output::complete(&mut selected, reads, max, extend);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

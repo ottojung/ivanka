@@ -32,3 +32,14 @@ pub(crate) fn append_late(
         contigs.push((format!(">ivanka_late_append len={}", seq.len()), seq));
     }
 }
+
+/// Append both phase families in their ordinary order and caps.
+pub(crate) fn append_all(
+    contigs: &mut Vec<(String, Vec<u8>)>,
+    variants: Vec<Vec<u8>>,
+    late: Vec<(Vec<u8>, usize)>,
+    cap: usize,
+) {
+    append(contigs, variants, cap);
+    append_late(contigs, late.into_iter().map(|(seq, _)| seq).collect(), cap);
+}

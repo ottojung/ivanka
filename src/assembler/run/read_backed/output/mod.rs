@@ -1,6 +1,8 @@
 use super::{circle, island, rc, tiling, Entry, Reads, K};
+mod complete;
+pub(super) use complete::entries as complete;
 mod phase_variants;
-pub(super) use phase_variants::{append, append_late};
+pub(super) use phase_variants::append_all;
 mod primary;
 pub(super) use primary::select;
 mod repeat_join;

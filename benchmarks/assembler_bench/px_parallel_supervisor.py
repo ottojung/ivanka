@@ -309,6 +309,14 @@ def retire_superseded_after_completion(supervisor, arm):
                     logging.info("PX closed failed scratch retirement %s", result)
                 except (GuardExceeded, OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
                     logging.warning("PX closed failed scratch retirement deferred %s: %s", folder, exc)
+        from .px_quarantine_gc import retire as retire_quarantine
+        for folder in (supervisor.root/"outputs/quarantine").glob(
+                f"{arm['tool_id']}-{arm['alias']}.attempt-*.recreated-*"):
+            if folder.is_dir():
+                try:
+                    logging.info("PX quarantine retirement %s",retire_quarantine(folder,store,apply=True))
+                except (GuardExceeded,OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:
+                    logging.warning("PX quarantine retirement deferred %s: %s",folder,exc)
         marker = supervisor.root/"state"/"closed-failure-retirements"/(name+".json")
         if receipt.get("attempt") != 2 or not archive.is_dir() or marker.exists():
             return

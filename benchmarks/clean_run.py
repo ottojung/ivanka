@@ -691,6 +691,11 @@ def clean_one(folder,store,apply,*,reviewed=None,allow_fresh_absence=False):
         raise ValueError("unsafe run path")
     if "unicycler" in str(folder) and "H192" in str(folder):
         raise ValueError("legacy H192 input-correction witness")
+    if folder.parent == store.root/"outputs/quarantine":
+        if reviewed is not None:
+            raise ValueError("quarantine requires its own retirement plan")
+        from benchmarks.assembler_bench.px_quarantine_gc import retire
+        return retire(folder,store,apply=apply)
     # An archived attempt without a seal is still discoverable and may be
     # retired using its own indexed failure and exact closed ownership.
     if (folder.parent == store.root/"outputs/attempts"
@@ -982,6 +987,7 @@ def discover(root,shared_root=pilot.ROOT):
         if (path.parent == shared_root/"outputs" and "-PX-" in path.name
                 or (path.parent == shared_root/"outputs/attempts"
                     and ATTEMPT_ARCHIVE.fullmatch(path.name))
+                or path.parent == shared_root/"outputs/quarantine"
                 or path.parent == shared_root/"remap/attempts"):
             dirs[:]=[]
             yield path

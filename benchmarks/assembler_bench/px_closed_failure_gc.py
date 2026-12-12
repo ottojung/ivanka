@@ -37,6 +37,9 @@ def retire_failure(folder, store, *, apply=False):
     except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
         try:
             return retire(folder, store, apply=apply)
+        except sched.MissingRetryHistory:
+            from .px_unbound_archive_gc import retire as retire_unbound
+            return retire_unbound(folder, store, apply=apply)
         except (ValueError, OSError, RuntimeError, KeyError, TypeError) as other:
             raise ValueError(f"{exc}; current ownership reconciliation: {other}") from other
     return closed_failure(folder, store, apply=True) if apply and result["status"] == "planned" else result

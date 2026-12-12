@@ -1,10 +1,13 @@
 """A quarantine replacement around the lease append must not strand a lease.
 
-The acquisition cursor and the lease append are separate locked operations.
-The offline quarantine tool may replace the watchdog journal between them (or
-later, while the lease is still being read back). A frontier recorded over the
-pre-quarantine bytes then no longer matches the journal at the path, and every
-later readback fails closed forever even though the journal is healthy.
+The offline quarantine tool may replace the watchdog journal around the
+binding append (or later, while the lease is still being read back). The
+binding append holds the journal's shared flock, so quarantine waits for the
+lease to be durable; a replacement that happens afterwards still rewrites the
+journal into its logical form. A frontier recorded over the pre-quarantine
+bytes then no longer matches the raw journal at the path, and readback must
+validate the logical prefix instead of failing closed forever while the
+journal is healthy.
 
 These tests drive the real quarantine transformation (real flock, real
 ``os.replace``) at both interleaves and require the recorded frontier to keep
@@ -14,6 +17,7 @@ the quarantine transformation, not arbitrary journal drift.
 """
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -59,15 +63,31 @@ class QuarantineAppendInterleaveTests(unittest.TestCase):
         self.assertEqual(len(report["torn"]), 1)
         return report
 
-    def test_quarantine_between_cursor_and_append_keeps_readback(self):
+    def test_quarantine_around_the_binding_append_keeps_readback(self):
         real_append = lease.append
+        workers, failures = [], []
 
-        def append_after_repair(root, row):
-            self.repair()
+        def repair():
+            try:
+                self.repair()
+            except BaseException as exc:  # noqa: BLE001
+                failures.append(exc)
+
+        def append_during_repair(root, row):
+            # Quarantine runs concurrently with the binding append. It needs
+            # the journal's exclusive flock, so it waits until the frontier
+            # is durable and then replaces the journal.
+            worker = threading.Thread(target=repair)
+            worker.start()
+            workers.append(worker)
             return real_append(root, row)
 
-        with patch.object(lease, "append", append_after_repair):
+        with patch.object(lease, "append", append_during_repair):
             lease.acquire(self.root, "new", "pilot", cid="a" * 64)
+        for worker in workers:
+            worker.join(30)
+            self.assertFalse(worker.is_alive())
+        self.assertEqual(failures, [])
         rows = watchdog.read_evidence_for_lease(self.root, "new")
         self.assertEqual(rows, [self.suffix])
 

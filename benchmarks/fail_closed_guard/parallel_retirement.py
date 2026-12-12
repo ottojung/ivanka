@@ -6,7 +6,8 @@ blocking admission forever. This transaction acts only on the complete,
 owner-authorized release record plus fresh independent absence: dead
 controller identity, absent cidfile, no process reference to the claim
 identity, no live arm for its owner, an unchanged pinned store namespace and
-an empty container inventory. It archives the claim bytes and every
+no container in the shared pinned store attributable to the lease (see
+``foreign_inventory``). It archives the claim bytes and every
 observation; it appends no lease event and touches no container. The only
 STOP it moves is the dead arm's own ``STOP.<token>`` sentinel, archived with
 the claim after the same proof (see ``stop_scan``).
@@ -156,10 +157,17 @@ def recorded_absence(proof):
                 and proof.get("active_cid") is None
                 and proof.get("active_pid") is None)
     if proof.get("method") == DEAD_METHOD:
+        listed = proof.get("container_inventory")
+        foreign = proof.get("foreign_containers")
         return (proof.get("controller_absent") is True
                 and proof.get("cidfile_absent") is True
                 and proof.get("process_references") == []
-                and proof.get("container_inventory") == []
+                and (listed == []
+                     or (isinstance(listed, list)
+                         and proof.get("attributable_containers") == []
+                         and isinstance(foreign, list)
+                         and sorted(row.get("id") for row in foreign
+                                    if isinstance(row, dict)) == sorted(listed)))
                 and proof.get("cid") is None)
     return False
 
@@ -248,6 +256,69 @@ def inventory(env):
     return [line for line in out.splitlines() if line.strip()]
 
 
+INSPECT = ("{{json .ID}}\t{{json .HostConfig.ContainerIDFile}}\t"
+           "{{json .Name}}\t{{json .Config.CreateCommand}}")
+
+
+def describe_containers(env, ids):
+    """Exact spawn identity of each listed container, or an error.
+
+    The guarded P1 harness journals a unique cidfile before any spawn and
+    passes it as ``--cidfile``; Podman keeps it as ``ContainerIDFile``.
+    """
+    rows = []
+    for cid in ids:
+        out = binding.command(["podman", "inspect", "--type", "container",
+                               "--format", INSPECT, cid], env)
+        fields = out.split("\t")
+        require(len(fields) == 4, "parallel_retirement_inventory_unavailable")
+        try:
+            full, cidfile, name, argv = (json.loads(field) for field in fields)
+        except ValueError as exc:
+            raise GuardExceeded(
+                "parallel_retirement_inventory_unavailable") from exc
+        require(full == cid and isinstance(cidfile, str)
+                and isinstance(name, str) and isinstance(argv, list)
+                and all(isinstance(arg, str) for arg in argv),
+                "parallel_retirement_inventory_unavailable")
+        rows.append({"id": full, "cidfile": cidfile, "name": name,
+                     "argv": argv})
+    return rows
+
+
+def foreign_inventory(pinned, needles, recorded_cidfiles, list_containers,
+                      describe):
+    """Prove no container in the pinned store can belong to this lease.
+
+    The pinned store is shared: other projects' workers, and unleased operator
+    runs, keep containers in it for tens of minutes at a time. Requiring it to
+    be empty let one dead arm's stale heartbeat withdraw the watchdog for
+    every worker indefinitely (Dec 12 2026). A container is attributable when
+    its cidfile is one this lease journaled, or its name or create command
+    names the lease, owner, token, claim or a recorded cidfile. Any
+    attributable container, or any container that cannot be fully inspected,
+    refuses. Returns (ids, foreign rows) for the record.
+    """
+    ids = _observed(lambda: list_containers(pinned),
+                    "parallel_retirement_inventory_unavailable")
+    require(isinstance(ids, list), "parallel_retirement_inventory_unavailable")
+    if not ids:
+        return [], []
+    rows = _observed(lambda: describe(pinned, ids),
+                     "parallel_retirement_inventory_unavailable")
+    require(isinstance(rows, list)
+            and sorted(row.get("id") for row in rows) == sorted(ids),
+            "parallel_retirement_inventory_unavailable")
+    recorded = {str(path) for path in recorded_cidfiles}
+    for row in rows:
+        text = "\0".join([row["cidfile"], row["name"], *row["argv"]])
+        require(row["cidfile"] not in recorded
+                and not any(value in text for value in needles),
+                "parallel_retirement_container_present")
+    return list(ids), [{"id": row["id"], "cidfile": row["cidfile"],
+                        "name": row["name"]} for row in rows]
+
+
 def _observed(call, reason):
     try:
         return call()
@@ -260,6 +331,7 @@ def _observed(call, reason):
 def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                     env=None, snapshot=proc.snapshot, probe=pid_absent,
                     namespace=store.verify_namespace, list_containers=inventory,
+                    describe=describe_containers,
                     references=process_references, wall=time.time):
     """Archive one released, never-bound claim after independent absence proof.
 
@@ -348,12 +420,11 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                     and beat.get("cid") is None
                     and math.isfinite(age) and age >= 30,
                     "parallel_retirement_heartbeat_mismatch")
-        require(_observed(lambda: list_containers(pinned),
-                          "parallel_retirement_inventory_unavailable") == [],
-                "parallel_retirement_container_present")
         needles = sorted({str(ident), str(row["lease_owner"]),
                           str(row["token"]), path.name,
                           *[str(cidfile) for cidfile in recorded_cidfiles]})
+        listed, foreign = foreign_inventory(pinned, needles, recorded_cidfiles,
+                                            list_containers, describe)
         require(_observed(lambda: references(needles),
                           "parallel_retirement_scan_unavailable") == [],
                 "parallel_retirement_process_reference")
@@ -382,7 +453,9 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                   "release_proof": release.get("proof"),
                   "heartbeat": beat, "heartbeat_sha256": beat_sha,
                   "controller_absent": True, "cidfile_absent": True,
-                  "process_references": [], "container_inventory": [],
+                  "process_references": [], "container_inventory": listed,
+                  "attributable_containers": [],
+                  "foreign_containers": foreign,
                   "storage_sha256": storage_sha,
                   "graphroot": str(graphroot),
                   "residual_risk": "historical_spawn_not_provable_from_journal",
@@ -405,6 +478,7 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
 def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
                        env=None, snapshot=proc.snapshot, probe=pid_absent,
                        namespace=store.verify_namespace, list_containers=inventory,
+                    describe=describe_containers,
                        references=process_references, wall=time.time):
     """Close one active, never-bound pilot lease whose controller is dead.
 
@@ -415,9 +489,10 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
     the dead claim. This transaction closes only that exact lease, after the
     same fresh absence proof as retirement: dead controller identity, stale
     unbound heartbeat, every recorded cidfile absent, no process naming the
-    claim, no armed STOP for its owner, an unchanged pinned namespace and an
-    empty container inventory. It appends one reconciled close and touches no
-    container, signal or scientific result. Retirement then runs separately.
+    claim, no armed STOP for its owner, an unchanged pinned namespace and no
+    container attributable to the lease. It appends one reconciled close and
+    touches no container, signal or scientific result. Retirement then runs
+    separately.
     """
     root = Path(root)
     require(root.is_absolute() and root.resolve() == root and root.is_dir()
@@ -502,9 +577,8 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
 
         def prove():
             dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
-            require(_observed(lambda: list_containers(pinned),
-                              "parallel_retirement_inventory_unavailable") == [],
-                    "parallel_retirement_container_present")
+            listed, foreign = foreign_inventory(
+                pinned, needles, recorded_cidfiles, list_containers, describe)
             require(_observed(lambda: references(needles),
                               "parallel_retirement_scan_unavailable") == [],
                     "parallel_retirement_process_reference")
@@ -516,14 +590,16 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
                     and digest(beat_path) == beat_sha and stop_unchanged(own)
                     and lease.latest(lease.events(root)).get(str(ident)) == current,
                     "parallel_retirement_identity_drift")
+            return listed, foreign
 
         prove()
-        prove()
+        listed, foreign = prove()
         now = wall()
         proof = {"method": DEAD_METHOD, "claim_sha256": claim_sha,
                  "controller_absent": True, "cidfile_absent": True,
                  "cidfiles": [str(cidfile) for cidfile in recorded_cidfiles],
-                 "process_references": [], "container_inventory": [],
+                 "process_references": [], "container_inventory": listed,
+                 "attributable_containers": [], "foreign_containers": foreign,
                  "heartbeat_sha256": beat_sha, "heartbeat_at_utc": observed,
                  "storage_sha256": storage_sha, "graphroot": str(graphroot),
                  "cid": None, "kernel_enforcement": False,

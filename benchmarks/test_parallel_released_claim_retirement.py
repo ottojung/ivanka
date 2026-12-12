@@ -40,7 +40,19 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
             probe=lambda pid: pid not in self.table,
             namespace=lambda env, graphroot: graphroot,
             list_containers=lambda env: [], references=lambda needles: [],
+            describe=self.attributable,
             wall=lambda: 2000, env={"CONTAINERS_CONF": "/foreign"})
+
+    def attributable(self, env, ids):
+        """Default fixture: every listed container carries this lease's cidfile."""
+        return [dict(id=cid, cidfile=str(self.root/("pilot-"+LEASE+".cid")),
+                     name="arm", argv=["podman", "run"]) for cid in ids]
+
+    @staticmethod
+    def foreign(env, ids):
+        return [dict(id=cid, cidfile="", name="px-unicycler-64d8f873",
+                     argv=["podman", "run", "--rm", "--name",
+                           "px-unicycler-64d8f873", "image"]) for cid in ids]
 
     def make_claim(self, ident, controller):
         request = Request("px:"+ident+"-synthetic-PX-H289", 3,
@@ -228,6 +240,73 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         with self.assertRaises(GuardExceeded):
             retirement.retire_unbound(self.root, **self.kw)
         self.assertEqual(lease.latest(lease.events(self.root))[LEASE]["state"], "active")
+
+    def test_foreign_container_in_shared_store_does_not_block_close(self):
+        # Regression (Dec 12 2026): an unleased operator container kept the
+        # shared store non-empty, so a dead arm's lease could never close and
+        # its stale heartbeat withdrew the watchdog for every worker.
+        cid = "d"*64
+        archive = retirement.retire_unbound(
+            self.root, **(self.kw | dict(list_containers=lambda env: [cid],
+                                         describe=self.foreign)))
+        self.assertFalse(self.claim.exists())
+        closed = lease.latest(lease.events(self.root))[LEASE]
+        self.assertEqual(closed["state"], "reconciled")
+        self.assertEqual(closed["proof"]["container_inventory"], [cid])
+        self.assertEqual(closed["proof"]["attributable_containers"], [])
+        self.assertEqual([row["id"] for row in closed["proof"]["foreign_containers"]],
+                         [cid])
+        self.assertTrue(retirement.recorded_absence(closed["proof"]))
+        record = json.loads((archive/"retirement.json").read_bytes())
+        self.assertEqual(record["container_inventory"], [cid])
+        self.assertEqual(record["attributable_containers"], [])
+
+    def test_attributable_container_still_refuses(self):
+        cid = "d"*64
+        owner_argv = lambda env, ids: [dict(
+            id=i, cidfile="", name="x",
+            argv=["podman", "run", "--label", "owner="+LEASE]) for i in ids]
+        named = lambda env, ids: [dict(id=i, cidfile="", name="p1-"+TOKEN,
+                                       argv=[]) for i in ids]
+        missing = lambda env, ids: []
+        def broken(env, ids):
+            raise RuntimeError("inspect failed")
+        for describe in (self.attributable, owner_argv, named, missing, broken):
+            with self.subTest(describe=getattr(describe, "__name__", "lambda")):
+                before = lease.events(self.root)
+                with self.assertRaises(GuardExceeded):
+                    retirement.retire_unbound(self.root, **(self.kw | dict(
+                        list_containers=lambda env: [cid], describe=describe)))
+                self.assertEqual(lease.events(self.root), before)
+                self.assertTrue(self.claim.exists())
+
+    def test_foreign_inventory_shape_must_match_listing(self):
+        good = {"method": retirement.DEAD_METHOD, "controller_absent": True,
+                "cidfile_absent": True, "process_references": [], "cid": None}
+        self.assertTrue(retirement.recorded_absence(good | {"container_inventory": []}))
+        self.assertTrue(retirement.recorded_absence(good | {
+            "container_inventory": ["a"], "attributable_containers": [],
+            "foreign_containers": [{"id": "a"}]}))
+        for bad in ({"container_inventory": ["a"]},
+                    {"container_inventory": ["a"], "attributable_containers": ["a"],
+                     "foreign_containers": []},
+                    {"container_inventory": ["a", "b"], "attributable_containers": [],
+                     "foreign_containers": [{"id": "a"}]}):
+            self.assertFalse(retirement.recorded_absence(good | bad))
+
+    def test_describe_containers_parses_exact_inspect(self):
+        cid = "e"*64
+        line = "\t".join(json.dumps(v) for v in
+                         (cid, "", "px-tadpole", ["podman", "run"]))
+        with patch.object(retirement.binding, "command", return_value=line) as run:
+            rows = retirement.describe_containers({"E": "1"}, [cid])
+        self.assertEqual(rows, [dict(id=cid, cidfile="", name="px-tadpole",
+                                     argv=["podman", "run"])])
+        self.assertIn(cid, run.call_args[0][0])
+        for bad in ("x", "\t".join(json.dumps(v) for v in ("f"*64, "", "n", []))):
+            with patch.object(retirement.binding, "command", return_value=bad):
+                with self.assertRaises(GuardExceeded):
+                    retirement.describe_containers({}, [cid])
 
     def test_dead_unbound_close_refuses_bound_lease(self):
         lease.bind_cid(self.root, LEASE, "d"*64, pid=102, fingerprint=[201, 301])

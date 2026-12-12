@@ -8,7 +8,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from .p1_admission import AdmissionRegistry, METHOD, ROSTER, SHA, digest, meets
+from .p1_admission import AdmissionRegistry, METHOD, WITNESS_ROSTER, SHA, digest, meets
 from .p1_full464_controller import input_fingerprint
 from .calibration_execution import TRUTH, MATES, PARENT, parent_rows
 from .calibration_readback import SCHEMA as READBACK_SCHEMA
@@ -38,7 +38,7 @@ def replacement(record, original, parent_hashes):
     a = record["admission"]
     hashes = record["candidate_sha256"]
     tool = record["tool"]
-    if (a["method"] != METHOD or tool not in ROSTER
+    if (a["method"] != METHOD or tool not in WITNESS_ROSTER
             or a["truth_panel"] != original["truth_panel"]
             or a["truth_file_sha256"] != original["truth_file_sha256"]
             or a["output_sha256"] != record["covered_output_sha256"]
@@ -100,8 +100,8 @@ def select(parent, original_path, original_sha, readbacks):
     audited = {}
     for path, expected in readbacks:
         report = read_pinned(path,expected)
-        if report["schema"] != READBACK_SCHEMA or report["tool"] not in ROSTER:
-            raise ValueError("unknown calibrated readback")
+        if report["schema"] != READBACK_SCHEMA or report["tool"] not in WITNESS_ROSTER:
+            raise ValueError("unknown calibrated readback (the candidate never witnesses)")
         audited[str(Path(path).resolve())] = expected
         for record in report["records"]:
             name = record["parent"]
@@ -122,7 +122,8 @@ def select(parent, original_path, original_sha, readbacks):
         if (input_fingerprint(hashes) != original["input_sha256"]
                 or hashes[TRUTH] != original["truth_file_sha256"]):
             raise ValueError("original witness does not bind parent")
-        if original["witnesses"]:
+        witnesses = sorted(t for t in original["witnesses"] if t in WITNESS_ROSTER)
+        if witnesses:
             status, chosen = "original_witness",None
         elif candidates[name]:
             # Preserve the original case wherever possible; otherwise use the
@@ -132,7 +133,7 @@ def select(parent, original_path, original_sha, readbacks):
         else:
             status, chosen = "outstanding",None
         rows.append({"parent":name,"parent_sha256":hashes,"status":status,
-                     "original_witnesses":sorted(original["witnesses"]),
+                     "original_witnesses":witnesses,
                      "replacement":chosen})
     counts = dict(Counter(r["status"] for r in rows))
     return {"schema":SCHEMA,"method":METHOD,"parent_cohort_sha256":PARENT,

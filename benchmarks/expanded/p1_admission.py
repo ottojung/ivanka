@@ -18,6 +18,11 @@ ROSTER = frozenset((
     "skesa", "idba-ud", "minia", "ray", "unicycler", "tadpole",
     "soapdenovo2", "fermi-lite", "penguin", "savage-denovo",
 ))
+# Intent 024: a case is reconstructable only when an assembler other than the
+# Ivanka candidate witnesses it. Ivanka rows stay in signed registries as
+# history but never establish admission. Remap never witnesses.
+CANDIDATE = "ivanka"
+WITNESS_ROSTER = ROSTER - {CANDIDATE}
 SHA = re.compile(r"[0-9a-f]{64}")
 BASES = frozenset("ACGT")
 MIN_LENGTH_NUMERATOR = 9
@@ -180,4 +185,4 @@ class AdmissionRegistry:
                         any(truth[k] != entry["truth_panel"][index][k]
                             for k in ("length", "truth_sha256"))):
                     raise ValueError("admission and scored truth panels differ")
-        return sorted(entry["witnesses"])
+        return sorted(t for t in entry["witnesses"] if t in WITNESS_ROSTER)

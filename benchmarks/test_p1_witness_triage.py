@@ -192,8 +192,8 @@ class TriageTests(unittest.TestCase):
         self.assertEqual(Counter(row["first_review_option"] for row in report["rows"]), {"iva": 1})
         self.assertIn("does not establish never-issued", report["limitations"][0])
         self.assertEqual(set(report["ranking_scope"]["eligible_tools_outside_comparator_scope"]),
-                         {"ivanka", "savage-denovo"})
-        self.assertEqual(len(report["ranking_scope"]["admission_eligible_tools"]), 17)
+                         {"savage-denovo"})
+        self.assertEqual(len(report["ranking_scope"]["admission_eligible_tools"]), 16)
         self.assertIn("does not exhaust", report["limitations"][-1])
 
 

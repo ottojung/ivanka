@@ -118,7 +118,7 @@ class Observations:
                              origin, v["identity"])
 
     def ingest_readback(self, report, origin):
-        require(report["schema"] == readback.SCHEMA and report["tool"] in admission.ROSTER,
+        require(report["schema"] == readback.SCHEMA and report["tool"] in admission.WITNESS_ROSTER,
                 "unknown calibration readback")
         tool = report["tool"]
         for row in report["records"]:
@@ -284,9 +284,9 @@ def build(*, selection_path, selection_pin, inventory_path, inventory_pin,
         "ready_sha256_by_request": ready_pins,
         "retained_readback_sha256": selection_doc["calibration_readback_sha256"],
         "live_image_verification": images, "live_image_verification_errors": errors,
-        "ranking_scope": {"admission_eligible_tools": sorted(admission.ROSTER),
+        "ranking_scope": {"admission_eligible_tools": sorted(admission.WITNESS_ROSTER),
             "comparator_tools_considered": sorted(rivals.RIVALS),
-            "eligible_tools_outside_comparator_scope": sorted(set(admission.ROSTER) - set(rivals.RIVALS))},
+            "eligible_tools_outside_comparator_scope": sorted(set(admission.WITNESS_ROSTER) - set(rivals.RIVALS))},
         "ranking_method": "per_case_family_retained_pass_then_family_observed_execution_success_v2",
         "retained_same_family_pass_counts": passes, "known_execution_outcomes": stats,
         "rows": rows, "launch_authorized": False, "qualification_claim": False,

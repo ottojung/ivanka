@@ -49,7 +49,7 @@ class TestCalibration(unittest.TestCase):
         new_hashes = dict(hashes)
         new_hashes.update({c.MATES[0]: "6"*64, c.MATES[1]: "7"*64})
         rows[1].update(status="replacement_witness",
-                       replacement={"sha256": new_hashes, "tool": "ivanka", "depth": 180,
+                       replacement={"sha256": new_hashes, "tool": "haploflow", "depth": 180,
                                     "case": cases[1]["id"]+"-bg180",
                                     "input_sha256": input_fingerprint(new_hashes),
                                     "truths": [dict(panel[0], called=95, matches=50, columns=100)]})
@@ -73,6 +73,10 @@ class TestCalibration(unittest.TestCase):
                              ["witnessed", "replacement_witnessed", "calibrate"])
             self.assertEqual(sum(r["status"] == "calibrate" for r in result["rows"]), 462)
             self.assertEqual(result["selection_sha256"], "f"*64)
+            rows[1]["replacement"]["tool"] = "ivanka"
+            with self.assertRaisesRegex(ValueError, "invalid selection replacement"):
+                audit()
+            rows[1]["replacement"]["tool"] = "haploflow"
             rows[1]["replacement"]["truths"][0]["called"] = 89
             with self.assertRaisesRegex(ValueError, "invalid selection replacement"):
                 audit()

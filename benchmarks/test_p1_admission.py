@@ -71,6 +71,13 @@ class AdmissionTests(unittest.TestCase):
                 "truth_0":{"length":1,"truth_sha256":"0"*64}}}}
             self.assertEqual(load().witness(row),["skesa"])
             row.pop("results")
+            # Intent 024: a signed Ivanka row is kept as history but never
+            # makes the case reconstructable on its own.
+            entry["witnesses"]={"ivanka":entry["witnesses"]["skesa"]}
+            self.assertEqual(load().witness(row),[])
+            entry["witnesses"]["skesa"]=entry["witnesses"]["ivanka"]
+            self.assertEqual(load().witness(row),["skesa"])
+            entry["witnesses"]={"skesa":entry["witnesses"]["skesa"]}
             with self.assertRaises(ValueError):load().witness(dict(row,input_sha256="0"*64))
             with self.assertRaises(ValueError):a.AdmissionRegistry(p,"0"*64)
             entry["witnesses"]={"micall-remap":entry["witnesses"]["skesa"]}

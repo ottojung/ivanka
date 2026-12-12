@@ -68,11 +68,11 @@ def audit(parent, registry, registry_sha, *, selection=None, selection_sha=None)
                     entry["original_witnesses"] != witnesses):
                 raise ValueError("selection original witness differs")
             if entry["status"] == "replacement_witness":
-                from .p1_admission import meets, ROSTER, SHA
+                from .p1_admission import meets, WITNESS_ROSTER, SHA
                 candidate = entry["replacement"]
                 panel = admission.cases[name]["truth_panel"]
                 truth = candidate["truths"]
-                if (witnesses or candidate["tool"] not in ROSTER
+                if (witnesses or candidate["tool"] not in WITNESS_ROSTER
                         or candidate["depth"] not in DEPTHS
                         or candidate["case"] != f'{name}-bg{candidate["depth"]}'
                         or set(candidate["sha256"]) != set(hashes)

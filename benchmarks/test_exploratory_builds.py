@@ -25,6 +25,8 @@ _BENCH_ARGS = {
 _REPO = Path(__file__).resolve().parent.parent
 DONOR_RECIPE = (_REPO / "docs" / "bench" / "px-unicycler-donor-20261212"
                 / "Containerfile.donor-spades-896694ce")
+TADPOLE_DONOR_RECIPE = (_REPO / "docs" / "bench" / "px-tadpole-donor-20261212"
+                        / "Containerfile.donor-bbtools")
 FROZEN_TEN_ATTESTATION = (_REPO / "benchmarks" / "assembler_bench"
                          / "px_frozen_ten_attestation.json")
 DONOR_ARG = re.compile(r"^ARG ([A-Z0-9_]+)=(.*)$", re.MULTILINE)
@@ -234,6 +236,34 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # recipe must not pre-claim one while the lineage has no attestation.
         self.assertEqual(args["SPADES_CORE_SHA256"], "")
         self.assertIsNone(lineage["spades_core_sha256"])
+
+    def test_tadpole_donor_recipe_binds_the_frozen_lineage(self):
+        # The donor recipe is the reviewed description of the missing
+        # Tadpole image. Bind its pins to the lineage and frozen-parent
+        # records so an edit cannot silently package a different tool.
+        lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
+        attestation = json.loads(FROZEN_TEN_ATTESTATION.read_text())
+        text = TADPOLE_DONOR_RECIPE.read_text()
+        args = dict(DONOR_ARG.findall(text))
+        self.assertEqual(args["MICALL_PARENT_IMAGE"],
+                         attestation["frozen_parent_image_sha256"])
+        self.assertEqual(args["BBTOOLS_SOURCE_COMMIT"],
+                         lineage["tool_source_commit"])
+        self.assertEqual(args["BBTOOLS_ARCHIVE_SHA256"],
+                         lineage["tool_archive_sha256"])
+        self.assertEqual(args["TADPOLE_SCRIPT_SHA256"],
+                         lineage["tool_script_sha256"])
+        self.assertRegex(args["BBTOOLS_CLASS_MANIFEST_SHA256"],
+                         r"\A[a-f0-9]{64}\Z")
+        # The committed archive classes are the measured distribution, and
+        # both runtime data trees must survive extraction.
+        self.assertIn("find current -name '*.class' | sort", text)
+        self.assertIn("test -d /opt/BBTools/resources", text)
+        self.assertIn("test -d /opt/BBTools/networks", text)
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        # A preparation artifact must not quietly become a build plan.
+        self.assertNotIn("px-tadpole-donor", plan.PLANS.read_text())
 
     def test_frozen_lineage_records_preserve_existing_image_evidence(self):
         for tool in EXPECTED:

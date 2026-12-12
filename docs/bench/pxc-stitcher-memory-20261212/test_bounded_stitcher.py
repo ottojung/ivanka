@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Focused tests for bounded_stitcher (no third-party dependencies)."""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import bounded_stitcher as bs
+
+GB = 1_000_000_000
+GIB = 1024 ** 3
+
+
+class DeriveProfileTests(unittest.TestCase):
+    def test_profile_allows_unlimited_address_space(self):
+        self.assertEqual(bs.Profile(GB, GB - 1, 0, 60).address_space, 0)
+        with self.assertRaises(ValueError):
+            bs.Profile(GB, GB - 1, -1, 60)
+
+    def test_profile_rejects_soft_above_hard(self):
+        with self.assertRaises(ValueError):
+            bs.Profile(GB, GB, GIB, 60)
+        with self.assertRaises(ValueError):
+            bs.Profile(GB, GB + 1, GIB, 60)
+
+    def test_original_rule_is_floor_dominated(self):
+        p = bs.derive_profile(2_900_000_000, rule="orig")
+        self.assertEqual(p.hard_limit, 6 * GB)
+        self.assertEqual(p.soft_limit, 5_400_000_000)
+        self.assertEqual(p.address_space, 12 * GIB)
+        self.assertEqual(p.wall_seconds, 3600)
+
+    def test_original_rule_tracks_peak_above_floor(self):
+        p = bs.derive_profile(5_000_000_000, rule="orig")
+        self.assertEqual(p.hard_limit, 6_250_000_000)
+
+    def test_corrected_rule_never_below_conservative_default(self):
+        p = bs.derive_profile(2_613_616_640, stage0_seconds=1960.8, rule="corrected")
+        self.assertEqual(p.hard_limit, 8 * GB)
+        self.assertEqual(p.soft_limit, 7_200_000_000)
+        self.assertEqual(p.wall_seconds, 3600)
+
+    def test_corrected_rule_extends_wall_from_stage0(self):
+        p = bs.derive_profile(2_613_616_640, stage0_seconds=4000, rule="corrected")
+        self.assertEqual(p.wall_seconds, 5300)
+
+    def test_corrected_rule_requires_stage0_time(self):
+        with self.assertRaises(ValueError):
+            bs.derive_profile(2_613_616_640, rule="corrected")
+
+    def test_address_space_uses_measured_vsz(self):
+        v = 10_282_639_360  # measured 100-contig VSZ
+        p = bs.derive_profile(2_901_581_824, v, rule="orig")
+        # ceil(1.2 V) = 12,339,167,232 < 12 GiB, so the 12 GiB floor wins.
+        self.assertEqual(p.address_space, 12 * GIB)
+        v2 = 11 * GIB
+        p2 = bs.derive_profile(2_901_581_824, v2, rule="orig")
+        self.assertEqual(p2.address_space, 14_173_392_077)  # ceil(1.2 * 11 GiB)
+        p3 = bs.derive_profile(2_901_581_824, 5 * GIB, rule="orig")
+        self.assertEqual(p3.address_space, 12 * GIB)
+
+    def test_peak_above_eight_gb_requests_no_pilot(self):
+        with self.assertRaises(ValueError):
+            bs.derive_profile(8_000_000_001, rule="orig")
+
+
+class WatchdogWallTests(unittest.TestCase):
+    def test_requested_wall_above_clamp_is_not_realizable(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 3854)
+        self.assertEqual(profile.realizable_wall_seconds(), 2400)
+
+    def test_requested_wall_below_clamp_is_unchanged(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 2000)
+        self.assertEqual(profile.realizable_wall_seconds(), 2000)
+
+    def test_requested_wall_at_clamp_is_unchanged(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 2400)
+        self.assertEqual(profile.realizable_wall_seconds(), 2400)
+
+    def test_explicit_clamp_is_honoured(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 5000)
+        self.assertEqual(profile.realizable_wall_seconds(6000), 5000)
+
+    def test_nonpositive_clamp_is_rejected(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 1000)
+        with self.assertRaises(ValueError):
+            profile.realizable_wall_seconds(0)
+
+    def test_exact_input_profile_reproduced(self):
+        profile = bs.derive_profile(
+            6_451_040_256, 22_914_629_632, 2685.2, rule="corrected"
+        )
+        self.assertEqual(profile.hard_limit, 8_063_800_320)
+        self.assertEqual(profile.soft_limit, 7_257_420_288)
+        self.assertEqual(profile.address_space, 27_497_555_559)
+        self.assertEqual(profile.wall_seconds, 3854)
+        self.assertEqual(profile.realizable_wall_seconds(), 2400)
+
+
+class RunBoundedTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.idle = lambda: (True, "test idle")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def profile(self, *, soft=1 * GIB, address=1 * GIB, wall=20):
+        return bs.Profile(soft + 1, soft, address, wall)
+
+    def test_success_records_peak(self):
+        code = ("x=bytearray(50*1024*1024)\n"
+                "import time; time.sleep(0.3)\n"
+                "print(len(x))\n")
+        record = bs.run_bounded([sys.executable, "-c", code],
+                                self.profile(), self.dir / "ok",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["classification"], "success")
+        self.assertEqual(record["exit_code"], 0)
+        self.assertGreaterEqual(record["sampled_tree_peak_rss_bytes"], 50 * 1024 * 1024)
+        self.assertTrue((self.dir / "ok" / "measure.json").is_file())
+        self.assertTrue((self.dir / "ok" / "status.jsonl").is_file())
+
+    def test_soft_limit_kills_tree(self):
+        code = ("x=bytearray(300*1024*1024)\n"
+                "import time; time.sleep(5)\n")
+        start = time.monotonic()
+        record = bs.run_bounded([sys.executable, "-c", code],
+                                self.profile(soft=100 * 1024 * 1024),
+                                self.dir / "soft",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["classification"], "soft_limit")
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertNotEqual(record["exit_code"], 0)
+
+    def test_wall_limit(self):
+        record = bs.run_bounded([sys.executable, "-c", "import time; time.sleep(30)"],
+                                self.profile(wall=1), self.dir / "wall",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["classification"], "wall_limit")
+        self.assertLess(record["elapsed_seconds"], 10)
+
+    def test_address_space_rlimit(self):
+        code = "x=bytearray(1024*1024*1024)\nprint(len(x))\n"
+        record = bs.run_bounded([sys.executable, "-c", code],
+                                self.profile(address=256 * 1024 * 1024),
+                                self.dir / "as",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertNotEqual(record["exit_code"], 0)
+        self.assertIn(record["classification"], ("child_error", "address_space_abort"))
+        self.assertLess(record["sampled_tree_peak_vsz_bytes"], 512 * 1024 * 1024)
+
+    def test_soft_limit_tears_down_grandchild(self):
+        pidfile = self.dir / "grandchild.pid"
+        code = (
+            "import subprocess, sys, time\n"
+            "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+            f"open({str(pidfile)!r}, 'w').write(str(g.pid))\n"
+            "x = bytearray(300*1024*1024)\n"
+            "time.sleep(5)\n"
+        )
+        record = bs.run_bounded([sys.executable, "-c", code],
+                                self.profile(soft=100 * 1024 * 1024),
+                                self.dir / "tree",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["classification"], "soft_limit")
+        grandchild = int(pidfile.read_text())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                os.kill(grandchild, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            self.fail(f"grandchild {grandchild} survived process-group teardown")
+
+    def test_tree_rss_includes_grandchild(self):
+        # 60 MB in the child + 60 MB in the grandchild exceeds a 100 MB soft
+        # cap only if the sampler aggregates the whole tree.
+        code = (
+            "import subprocess, sys, time\n"
+            "g = subprocess.Popen([sys.executable, '-c', "
+            "'import time; x=bytearray(60*1024*1024); time.sleep(10)'])\n"
+            "x = bytearray(60*1024*1024)\n"
+            "time.sleep(10)\n"
+        )
+        record = bs.run_bounded([sys.executable, "-c", code],
+                                self.profile(soft=100 * 1024 * 1024),
+                                self.dir / "aggregate",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["classification"], "soft_limit")
+        self.assertGreaterEqual(record["max_tree_processes"], 2)
+
+    def test_idle_gate_refuses_without_starting(self):
+        with self.assertRaises(RuntimeError):
+            bs.run_bounded([sys.executable, "-c", "print(1)"],
+                           self.profile(), self.dir / "busy",
+                           idle_check=lambda: (False, "PX arm active"))
+        self.assertFalse((self.dir / "busy" / "status.jsonl").exists())
+
+    def test_status_journal_is_json_lines(self):
+        bs.run_bounded([sys.executable, "-c", "import time; time.sleep(0.2)"],
+                       self.profile(), self.dir / "journal",
+                       sampler_interval=0.01, idle_check=self.idle)
+        lines = (self.dir / "journal" / "status.jsonl").read_text().splitlines()
+        self.assertGreater(len(lines), 3)
+        for line in lines:
+            row = json.loads(line)
+            self.assertEqual(set(row), {"t", "tree_rss", "tree_vsz", "tree_processes"})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,0 +1,211 @@
+# Continuation: corrected stitcher profile, reconciliation and bounded evidence
+
+Owner: agent-IcmMhlbRnmem7GM2q4GSIY-sharp
+Issue: lOL3vqAAfepDN53KggHDNO-guest (kept OPEN)
+Host: marceline-dev
+Repository: https://github.com/ottojung/ivanka
+Policy base: origin/main `b1cd48b047af1924d41ed8c92eb4652eaeb5022e` (fetched this run)
+AGENTS.md sha256 `35bd054a...`; Intent 021 sha256 `9205af50...` (unchanged)
+Frozen MiCall baseline: `8458f9e5d34c39a6694b1fb6a40e055d7ce89553`;
+`micall/utils/referenceless_contig_stitcher.py` sha256 `4ad49cba...` (independent clone)
+Date: 2026-12-12
+
+This continues the sealed 2026-12-11 artifact
+`/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact`
+(REPORT.md `3b2df095...`, SHA256SUMS `44fdd1bf...`, 37/37 verified again at the
+start of this run). That artifact is left untouched; this directory is the new
+increment.
+
+## Result in one line
+
+The corrected **memory** rule (H = 8.064 GB, W = 7.257 GB, A = 27.498 GB) is
+safe on the exact retained input's completed execution trace (806 MB RSS and
+4.58 GB address-space margin), but the corrected **wall** rule (T = 3,854 s) is
+not realizable: the benchmark watchdog clamps every wall to 2,400 s, which is
+285 s *below* the measured stitcher alone and 1,185 s below stitcher + reserve.
+A fresh exact-input run is also blocked: the 544-contig input `088a26ed...` is
+no longer retained on this host.
+
+## What was reused, not rerun
+
+- The 20/50/100/full stitcher curve
+  (`stitcher-scaling.json`, sha256 `09706d46...`; the source artifact's
+  SHA256SUMS verifies that file). All five points were re-derived here.
+- The completed exact-input Stage-0 attempt 3 (544 contigs, peak RSS
+  6,451,040,256 B, peak VSZ 22,914,629,632 B, 2,685.2 s, 76 contigs,
+  stitched sha256 `d73e3956...`). Its 20 ms journal (130,165 samples) was
+  replayed, not rerun.
+- The recorded PX-H292 4 GB container failure (cgroup peak 4,000,051,200 B,
+  OOM-killed): `>4 GB` is a censored lower bound.
+
+## Reconcile 1: the measured curve against both rules
+
+`reconcile_profile.py` imports the implemented `bounded_stitcher.derive_profile`
+so the table cannot drift from the code.
+
+| point | contigs | S0 (s) | host P (GB) | orig H | corrected H | corrected W | corrected A | corrected T | effective watchdog T | H / 4 GB need | H / host P |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| stitcher-20 | 20 | 65.6 | 0.793 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 10.08 |
+| stitcher-50 | 50 | 297.7 | 1.662 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 4.81 |
+| stitcher-100-abort9g | 100 | 517.9 | 2.725 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 2.94 |
+| stitcher-100 | 100 | 667.1 | 2.902 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 2.76 |
+| stitcher-full | 526 | 1,960.8 | 2.614 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 3.06 |
+| **exact 544** | **544** | **2,685.2** | **6.451** | **8.064** | **8.064** | **7.257** | **27.498 GB** | **3,854** | **2,400** | **2.02** | **1.250** |
+
+Findings:
+
+- The original rule's H is 6 GB at every curve point, only **1.50x** the
+  proven-insufficient 4 GB cap. The corrected rule is **2.00x** there and
+  **2.02x** on the exact input.
+- At every curve point the corrected rule is floor-dominated (H = 8 GB); the
+  exact input is the only point where `1.25 P` activates. The exact input's
+  host peak (6.451 GB) is 2.47x the full-curve host peak (2.614 GB), so the
+  curve alone would have under-set H.
+- A is the 12 GiB floor for every curve point (the 100-contig VSZ is
+  10.283 GB, so `1.2 V` = 12.339 GB still loses); on the exact input
+  `1.2 V` = 27.498 GB wins and gives exactly 1.200x headroom.
+
+## Reconcile 2: T against the watchdog's hard 2,400 s clamp
+
+At policy base `b1cd48b0`: `watchdog.py:32 DEFAULT_WALL_SECONDS = 2400`,
+`watchdog.py:904 wall_seconds = min(wall_seconds, DEFAULT_WALL_SECONDS)`,
+`watchdog_contract.py:118` and `copy_overlay.py:440` clamp identically.
+
+| quantity | value |
+|---|---|
+| requested corrected T | 3,854 s |
+| watchdog clamp | 2,400 s |
+| effective wall | **2,400 s** |
+| measured stitcher S0 | 2,685.2 s |
+| downstream reserve | 900 s |
+| required wall (S0 + reserve) | 3,585 s |
+| deficit vs stitcher alone | **285 s** |
+| deficit vs stitcher + reserve | **1,185 s** |
+| S0 / effective wall | 1.119x |
+
+So a grant of T = 3,854 s is policy intent only: the pilot would be torn down
+at 2,400 s, before the stitcher finished. The 900 s reserve is itself an
+assumption from ordinary PenguiN successes (p90 698 s), not a bound on
+downstream MiCall.
+
+Smallest reviewed change (not applied here): add the wall ceiling to the
+grant-bound change surface instead of the implicit default, i.e. one policy
+constant used by the three clamp sites, with the ordinary 2,400 s default
+unchanged and the grant value capped by an explicit reviewed ceiling. This is
+an owner decision; no project source was changed.
+
+## Reconcile 3: what the corrected profile does and does not prove
+
+Replaying the exact input's completed journal against the corrected profile
+(`evidence/replay-attempt3.json`):
+
+- soft RSS guard: never crossed; peak 6,451,040,256 B, margin **806,380,032 B**
+  (W / P = 1.125);
+- address space: never crossed; peak 22,914,629,632 B, margin
+  **4,582,925,927 B** (A / V = 1.200);
+- runner wall: never crossed (2,685.2 s < 3,854 s);
+- **watchdog wall: crossed at t = 2,400.002 s** - the only guard that would
+  have fired;
+- output: 76 contigs, 560,631 bases, well-formed FASTA, sha256
+  `d73e3956...` matches the retained record.
+
+The attempt-2 journal (externally SIGKILLed, incomplete) also fits the
+corrected memory guards (984 MB RSS / 4.54 GB VSZ margin) - its kill was not a
+guard trip.
+
+## Margins and assumptions that remain
+
+1. **Container overhead is not bounded.** On the failed arm, sampled RSS
+   (3.972 GB) was 1.007x its cgroup peak (4.000 GB), so sampling is a good
+   proxy for that process. But the often-quoted 1.53x compares the container
+   peak with the *different* full-curve host input. Applying 1.53x to the exact
+   host peak gives 9.873 GB, above both H = 8.064 GB and W = 7.257 GB
+   (`corrected_H_covers_assumed_container_inflation` fails). This is an
+   assumption, not a measurement; the honest statement is that H/W are only
+   1.25x/1.125x the host peak and the container could need more.
+2. **A is a guard, not a safety property.** RLIMIT_AS aborts long before RSS
+   (the preserved 9 GiB attempt died at 2.73 GB RSS). A = 1.2x host VSZ assumes
+   the container's address space resembles the host's.
+3. **Input identity is still unbound (D4).** The pilot re-assembles; nothing
+   yet requires `sha256(pilot combined contigs) == 088a26ed...`.
+4. **Wall reserve** is empirical (900 s), and the watchdog clamp must be
+   changed before any T above 2,400 s exists.
+5. **Durability gap:** the exact 544-contig input was not copied into the
+   previous artifact, and is now gone (see below). Future measurements should
+   retain exact inputs, not only their hashes.
+
+## Missing bounded case: exact input no longer retained
+
+A fresh bounded run on the exact input needs its bytes. An exhaustive
+exact-size (1,596,580 B) + sha256 search over `/workspace` (all 2,183 top-level
+entries, xdev), `/tmp` and `/home/lubko` found **no file with sha256
+`088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61`**. The
+recorded path
+`/workspace/ivanka-exploratory-ten-20261121/outputs/penguin-PX-H292/unstitched_contigs.fasta`
+no longer exists; that run's retention policy kept only logs and timing. The
+raw reads (`48aef198...`/`5a7f0cd1...`) are still present.
+
+Therefore no new exact-input bounded case could be run. Instead this increment
+provides (a) the journal replay above and (b) real bounded runs of the frozen
+stitcher on the retained 5-contig smoke input under the exact corrected
+profile, which exercise the paths the Stage-0 run did not:
+
+- positive: RLIMIT_AS = 27,497,555,559 B, W = 7,257,420,288 B, T = 3,854 s ->
+  `success`, exit 0, 0.70 s, peak RSS 69.3 MB, peak VSZ 1.514 GB, output
+  sha256 `5687bc2c...` identical to the prior smoke run (deterministic there);
+- negative control: same profile but RLIMIT_AS = 1 GiB -> `child_error`,
+  exit 1 in 0.13 s (`OpenBLAS error: Memory allocation still failed`),
+  proving the address-space guard is actually enforced rather than ignored.
+
+A fresh exact-input run remains blocked until the input is restored or the
+pilot's assembly output is re-measured with the input-hash precondition.
+
+## Changes in this increment
+
+`bounded_stitcher.py` (diff in `diffs/bounded_stitcher.diff`):
+
+- add `WATCHDOG_WALL_CLAMP_SECONDS = 2400`;
+- add `Profile.realizable_wall_seconds()`, the wall the watchdog would enforce;
+- include the clamp, effective wall and `wall_clamped_by_watchdog` in the
+  `derive` output.
+
+`analyze_design.py` (diff in `diffs/analyze_design.diff`): its `corrected_rule`
+used a 120 s reserve and a 16 GiB A default while the implemented rule uses
+900 s and a 12 GiB floor; both are now aligned with `bounded_stitcher`. The
+published exact-input table was already derived from `bounded_stitcher`, so no
+prior conclusion changes, but the script no longer disagrees with the code.
+
+`test_bounded_stitcher.py`: 17 -> **23** focused tests (clamp above/at/below,
+explicit clamp, invalid clamp, exact-input profile reproduction). Full log:
+`evidence/test-bounded-stitcher.log`.
+
+## Validation
+
+- prior artifact SHA256SUMS 37/37 PASS (twice: start and after restoring the copy);
+- `python3 -m unittest -v test_bounded_stitcher`: 23/23 OK;
+- `reconcile_profile.py`: exit 0, `evidence/profile-reconciliation.json`
+  (5 checks pass, 5 fail: orig H < 2x known need, T not realizable, clamp below
+  stitcher, clamp below stitcher + reserve, assumed container inflation);
+- `replay_journal.py`: exit 0 on attempt 3 and attempt 2;
+- 5-contig bounded positive and negative controls as above;
+- frozen stitcher and MiCall clones verified at their pinned hashes; no MiCall
+  or ivanka source change; no PX-ADMIT/STOP/claim/lease/token, registry,
+  receipt or image write; no PX arm launched or touched; no global worker lock
+  acquired.
+
+## Owner decisions still required
+
+1. **Watchdog wall clamp:** approve adding the wall ceiling to the reviewed
+   grant-bound change surface (or reject, in which case no pilot above
+   2,400 s exists).
+2. **Pilot memory profile:** approve/reject H = 8,063,800,320 B,
+   W = 7,257,420,288 B, A = 27,497,555,559 B, T = 3,854 s. Given the 806 MB W
+   margin and the container-inflation assumption, an explicit H = 10 GB
+   (W = 9 GB) override is the larger alternative and a separate decision.
+3. **Input identity:** bind `sha256(pilot combined contigs) == 088a26ed...` as
+   a grant precondition, or re-measure after assembly - and restore the exact
+   input if a fresh Stage-0 run is wanted.
+4. **PEHaplo license:** unchanged from the 2026-12-11 saddle packet
+   (keep-blocked is the default).
+
+All ten PX assemblers remain NONQUALIFYING; the issue stays open.

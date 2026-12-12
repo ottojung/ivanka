@@ -1,0 +1,17 @@
+--- /workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact/analyze_design.py	2026-12-11 15:44:10.962508413 +0000
++++ /workspace/IcmMhlbRnmem7GM2q4GSIY-sharp-pxc-20261212/continuation-20261212/analyze_design.py	2026-12-12 03:40:44.933843753 +0000
+@@ -86,10 +86,11 @@
+     stop = peak_rss > 8 * GB
+     h = min(10 * GB, max(8 * GB, -(-5 * peak_rss // 4)))
+     w = h * 9 // 10
+-    a = max(12 * GIB, -(-6 * peak_vsz // 5)) if peak_vsz else 16 * GIB
+-    t = max(3600, -(-11 * int(stage0_seconds) // 10) + 120)  # 1.1x + 120 s
++    a = max(12 * GIB, -(-6 * peak_vsz // 5)) if peak_vsz else 12 * GIB
++    # Must match bounded_stitcher.DOWNSTREAM_RESERVE_SECONDS (900 s).
++    t = max(3600, -(-11 * int(stage0_seconds) // 10) + 900)  # 1.1x + 900 s
+     return {
+-        "rule": "H=max(8GB,ceil(1.25P)); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+120)",
++        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)",
+         "stop_requested": stop,
+         "H": h,
+         "W": w,

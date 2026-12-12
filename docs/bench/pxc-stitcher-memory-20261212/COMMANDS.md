@@ -1,0 +1,145 @@
+# Commands (continuation, 2026-12-12)
+
+Host: marceline-dev (x86_64 Linux). Working root:
+`/workspace/IcmMhlbRnmem7GM2q4GSIY-sharp-pxc-20261212`.
+The prior sealed artifact
+`/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact` was read
+only.
+
+## 1. Board and host
+
+```
+hostname    # marceline-dev
+antonina board show --id lOL3vqAAfepDN53KggHDNO-guest --page 1 --json
+antonina board show --id lOL3vqAAfepDN53KggHDNO-guest --page 2 --json
+```
+
+Read all 100 messages, including the 2026-12-11T13:35Z saddle awaiting-human
+packet and the 17:44Z PX-C handoff.
+
+## 2. Prior artifact (reuse, verify instead of trusting)
+
+```
+cd /workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact
+sha256sum -c SHA256SUMS        # 37/37 OK
+```
+
+## 3. Policy identity at the current main
+
+```
+D=/workspace/IcmMhlbRnmem7GM2q4GSIY-sharp-pxc-20261212
+mkdir -p $D && cd $D
+git clone --filter=blob:none --no-checkout https://github.com/ottojung/ivanka.git ivanka
+cd ivanka
+git sparse-checkout init --cone
+git sparse-checkout set AGENTS.md docs benchmarks scripts
+git checkout main
+git rev-parse HEAD             # b1cd48b047af1924d41ed8c92eb4652eaeb5022e
+sha256sum AGENTS.md docs/intents/021-alignment-ram-qualification.md
+```
+
+Frozen MiCall clone (read only):
+
+```
+cd $D
+git clone --filter=blob:none --no-checkout https://github.com/ottojung/MiCall.git micall
+cd micall
+git sparse-checkout init --cone && git sparse-checkout set micall
+git checkout 8458f9e5d34c39a6694b1fb6a40e055d7ce89553
+sha256sum micall/utils/referenceless_contig_stitcher.py   # 4ad49cba...
+```
+
+Watchdog clamp at the policy base:
+
+```
+cd $D/ivanka
+grep -n DEFAULT_WALL_SECONDS benchmarks/fail_closed_guard/watchdog.py \
+  benchmarks/fail_closed_guard/watchdog_contract.py \
+  benchmarks/fail_closed_guard/copy_overlay.py
+```
+
+## 4. Exact input retention check
+
+The recorded Stage-0 input no longer exists at its path, so it was searched
+for by exact size and hash:
+
+```
+find /workspace -xdev -type f -size 1596580c | while read f; do
+  [ "$(sha256sum "$f" | cut -d' ' -f1)" = \
+    088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61 ] && echo "MATCH $f"
+done
+# same over /tmp and /home/lubko; no match anywhere
+ls -la /workspace/ivanka-exploratory-ten-20261121/outputs/penguin-PX-H292/
+```
+
+## 5. Reconciliation
+
+```
+cd $D/continuation-20261212
+CURVE=/workspace/dKeXsXMyyyCkZCw47fmAMW-travelers-pxc-20261211/artifact/evidence/stitcher-scaling.json
+sha256sum $CURVE      # 09706d46...
+python3 reconcile_profile.py --curve $CURVE \
+  --json-out evidence/profile-reconciliation.json > evidence/profile-reconciliation.txt
+```
+
+## 6. Journal replay against the corrected profile
+
+```
+cd $D/continuation-20261212
+O=/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact
+python3 replay_journal.py --evidence $O/evidence/stage0-exact-544-attempt3 \
+  --peak-rss 6451040256 --peak-vsz 22914629632 --stage0-seconds 2685.2 \
+  --expected-stitched-sha256 d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe \
+  --json-out evidence/replay-attempt3.json
+python3 replay_journal.py --evidence $O/evidence/stage0-exact-544 \
+  --peak-rss 6215901184 --peak-vsz 22684151808 --stage0-seconds 2555.951 \
+  --json-out evidence/replay-attempt2.json
+```
+
+## 7. Bounded runs on the retained 5-contig smoke input
+
+Inputs are copied into `inputs/` so the evidence is self-contained
+(`first5.fasta`, `R1.fastq.gz`, `R2.fastq.gz`).
+
+```
+cd $D/continuation-20261212
+S=/workspace/qai-repo/repos/MiCall/.venv/lib/python3.12/site-packages
+# positive: exact corrected profile, including RLIMIT_AS
+PYTHONPATH=$D/micall:$S python3 bounded_stitcher.py run \
+  --out evidence/smoke-corrected-profile \
+  --soft-limit 7257420288 --hard-limit 8063800320 \
+  --address-space 27497555559 --wall-seconds 3854 --no-idle-gate -- \
+  /home/lubko/.local/bin/python3.12 -m micall.core.contig_stitcher without-references \
+  inputs/first5.fasta evidence/smoke-corrected-profile/stitched.fasta \
+  --fastq1 inputs/R1.fastq.gz --fastq2 inputs/R2.fastq.gz \
+  --minimum-read-depth 1 --read-length 150
+# negative control: 1 GiB address space must abort
+PYTHONPATH=$D/micall:$S python3 bounded_stitcher.py run \
+  --out evidence/smoke-as-guard-negative \
+  --soft-limit 7257420288 --hard-limit 8063800320 \
+  --address-space 1073741824 --wall-seconds 3854 --no-idle-gate -- \
+  /home/lubko/.local/bin/python3.12 -m micall.core.contig_stitcher without-references \
+  inputs/first5.fasta evidence/smoke-as-guard-negative/stitched.fasta \
+  --fastq1 inputs/R1.fastq.gz --fastq2 inputs/R2.fastq.gz \
+  --minimum-read-depth 1 --read-length 150
+```
+
+## 8. Focused tests
+
+```
+cd $D/continuation-20261212
+python3 -m unittest -v test_bounded_stitcher > evidence/test-bounded-stitcher.log 2>&1
+# 23 tests, OK
+```
+
+## 9. Diffs and seal
+
+```
+P=/workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact
+for f in bounded_stitcher.py test_bounded_stitcher.py analyze_design.py; do
+  diff -u $P/$f $D/continuation-20261212/$f > $D/continuation-20261212/diffs/${f%.py}.diff || true
+done
+cd $D/continuation-20261212
+find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS
+```

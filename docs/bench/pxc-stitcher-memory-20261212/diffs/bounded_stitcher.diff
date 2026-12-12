@@ -1,0 +1,53 @@
+--- /workspace/OxCZ1l4nQsSByay6yxjLRi-kisses-pxc-20261211/artifact/bounded_stitcher.py	2026-12-11 22:06:17.829127442 +0000
++++ /workspace/IcmMhlbRnmem7GM2q4GSIY-sharp-pxc-20261212/continuation-20261212/bounded_stitcher.py	2026-12-12 03:40:18.068414850 +0000
+@@ -49,6 +49,12 @@
+ # assembly and downstream MiCall. Reserve 900 s (ordinary successful
+ # PenguiN arms: median 128 s, p90 698 s) on top of 1.1x the measured time.
+ DOWNSTREAM_RESERVE_SECONDS = 900
++# The benchmark watchdog silently clamps every requested wall to this value
++# (benchmarks/fail_closed_guard/watchdog.py:32,904 at ivanka main).  A grant
++# above it is not realizable until that clamp is added to the reviewed
++# change surface, so a profile must report its effective wall, not only the
++# requested one.
++WATCHDOG_WALL_CLAMP_SECONDS = 2400
+ 
+ PX_GLOBAL_LOCK = Path("/workspace/ivanka-exploratory-ten-20261121/.global-worker.lock")
+ 
+@@ -80,6 +86,20 @@
+             "wall_seconds": self.wall_seconds,
+         }
+ 
++    def realizable_wall_seconds(
++        self, watchdog_clamp: int = WATCHDOG_WALL_CLAMP_SECONDS
++    ) -> int:
++        """Wall the benchmark watchdog would actually enforce.
++
++        The watchdog clamps to its own default, so a larger grant is policy
++        intent, not an enforceable deadline.  This runner is not the
++        watchdog; the method exists so derived profiles never overstate the
++        wall that a pilot would really get.
++        """
++        if watchdog_clamp <= 0:
++            raise ValueError("watchdog_clamp must be positive")
++        return min(self.wall_seconds, watchdog_clamp)
++
+ 
+ def _ceil_mul(value: int, numerator: int, denominator: int) -> int:
+     return -(-value * numerator // denominator)
+@@ -394,7 +414,15 @@
+     if args.command == "derive":
+         profile = derive_profile(args.peak_rss, args.peak_vsz, args.stage0_seconds,
+                                  rule=args.rule)
+-        print(json.dumps({"rule": args.rule, "profile": profile.as_dict()}, indent=2))
++        print(json.dumps({
++            "rule": args.rule,
++            "profile": profile.as_dict(),
++            "watchdog_wall_clamp_seconds": WATCHDOG_WALL_CLAMP_SECONDS,
++            "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(),
++            "wall_clamped_by_watchdog": (
++                profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS
++            ),
++        }, indent=2))
+         return 0
+     command = list(args.command)
+     if command and command[0] == "--":

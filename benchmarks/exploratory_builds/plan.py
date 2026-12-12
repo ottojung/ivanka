@@ -67,7 +67,7 @@ RESERVE_BYTES = 0
 # derived from the candidate id.
 ADAPTER_BRANCHES = {
     "skesa": "bench/assembler-skesa-zero-contig-20261123",
-    "idba-ud": "bench/assembler-idba-ud-frozen-8458f9e5",
+    "idba-ud": "bench/assembler-idba-ud-failclosed-Ko9Dluh1TsVNXWSNw5VuZp-20261206",
     "minia": "bench/assembler-minia-frozen-8458f9e5",
     "ray": "bench/assembler-ray-frozen-8458f9e5",
     "unicycler": "bench/minimal-8458f9e5-unicycler-20261123",

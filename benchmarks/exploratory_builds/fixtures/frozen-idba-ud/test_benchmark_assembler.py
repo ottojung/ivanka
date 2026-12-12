@@ -10,10 +10,18 @@ from micall.core.denovo import denovo
 from micall.utils.work_dir import WorkDir
 
 
-FQ2FA = "/usr/local/bin/fq2fa"
-TOOL = "/usr/local/bin/idba_ud"
 BANNED = ("--seeds", "--sra_run", "--targets", "--reference", "--ref",
           "--genome")
+
+
+@pytest.fixture(autouse=True)
+def fake_tools(tmp_path, monkeypatch):
+    """Executable stand-ins: unit tests never need the native binaries."""
+    for attribute, name in (("FQ2FA", "fq2fa"), ("ASSEMBLER", "idba_ud")):
+        path = tmp_path / name
+        path.write_text("#!/bin/sh\nexit 0\n")
+        path.chmod(0o755)
+        monkeypatch.setattr(adapter, attribute, str(path))
 
 
 def sample_reads(tmp_path):
@@ -27,7 +35,7 @@ def sample_reads(tmp_path):
 def fake_idba(calls, content=">contig\nACGT\n", write_output=True):
     def run(argv, **kwargs):
         calls.append((list(map(str, argv)), kwargs))
-        if argv[0] == TOOL and write_output:
+        if argv[0] == adapter.ASSEMBLER and write_output:
             output = Path(kwargs["cwd"]) / "idba-out" / "contig.fa"
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(content)
@@ -42,9 +50,9 @@ def test_only_fixed_idba_ud_commands_are_invoked(tmp_path, monkeypatch):
     with WorkDir.using(tmp_path):
         output = adapter.assemble(first, second, None)
     assert len(calls) == 2
-    assert calls[0][0] == [FQ2FA, "--merge", "--filter", str(first),
+    assert calls[0][0] == [adapter.FQ2FA, "--merge", "--filter", str(first),
                           str(second), str(Path(calls[0][1]["cwd"]) / "idba-reads.fa")]
-    assert calls[1][0] == [TOOL, "-r", calls[0][0][-1], "-o",
+    assert calls[1][0] == [adapter.ASSEMBLER, "-r", calls[0][0][-1], "-o",
                           str(Path(calls[1][1]["cwd"]) / "idba-out")]
     assert output == Path(calls[1][1]["cwd"]) / "idba-out" / "contig.fa"
     assert output.read_text() == ">contig\nACGT\n"
@@ -95,7 +103,7 @@ def test_failed_program_is_not_masked(tmp_path, monkeypatch):
     first, second = sample_reads(tmp_path)
 
     def run(argv, **kwargs):
-        raise subprocess.CalledProcessError(7, [TOOL])
+        raise subprocess.CalledProcessError(7, [adapter.ASSEMBLER])
 
     monkeypatch.setattr(adapter.subprocess, "run", run)
     with WorkDir.using(tmp_path), pytest.raises(subprocess.CalledProcessError):
@@ -123,7 +131,51 @@ def test_clinical_denovo_uses_the_fixed_adapter(tmp_path, monkeypatch):
     with WorkDir.using(tmp_path):
         denovo(first, second, destination)
     assert destination.read_text() == ">contig\nACGT\n"
-    assert [argv[0] for argv, _ in calls] == [FQ2FA, TOOL]
+    assert [argv[0] for argv, _ in calls] == [adapter.FQ2FA,
+                                             adapter.ASSEMBLER]
+
+
+@pytest.mark.parametrize("attribute, name", [("FQ2FA", "fq2fa"),
+                                            ("ASSEMBLER", "idba_ud")])
+def test_missing_tool_fails_closed_before_subprocess(tmp_path, monkeypatch,
+                                                    attribute, name):
+    missing = tmp_path / f"absent-{name}"
+    monkeypatch.setattr(adapter, attribute, str(missing))
+    present = getattr(adapter, "ASSEMBLER" if attribute == "FQ2FA" else "FQ2FA")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("subprocess must not run without both tools")
+
+    monkeypatch.setattr(adapter.subprocess, "run", forbidden)
+    first, second = sample_reads(tmp_path)
+    with WorkDir.using(tmp_path), pytest.raises(RuntimeError) as caught:
+        adapter.assemble(first, second, None)
+    message = str(caught.value)
+    assert str(missing) in message
+    assert present not in message
+    assert adapter.DEDICATED_IMAGE in message
+
+
+def test_non_executable_tool_fails_closed(tmp_path, monkeypatch):
+    not_executable = tmp_path / "fq2fa"
+    not_executable.write_text("#!/bin/sh\n")
+    not_executable.chmod(0o644)
+    monkeypatch.setattr(adapter, "FQ2FA", str(not_executable))
+    first, second = sample_reads(tmp_path)
+    with WorkDir.using(tmp_path), pytest.raises(RuntimeError,
+                                               match="not executable"):
+        adapter.assemble(first, second, None)
+
+
+def test_all_missing_tools_are_reported_together(tmp_path, monkeypatch):
+    for attribute, name in (("FQ2FA", "no-fq2fa"), ("ASSEMBLER", "no-idba_ud")):
+        monkeypatch.setattr(adapter, attribute, str(tmp_path / name))
+    first, second = sample_reads(tmp_path)
+    with WorkDir.using(tmp_path), pytest.raises(RuntimeError) as caught:
+        adapter.assemble(first, second, None)
+    message = str(caught.value)
+    assert "no-fq2fa" in message
+    assert "no-idba_ud" in message
 
 
 def test_source_has_no_runtime_assembler_selector():

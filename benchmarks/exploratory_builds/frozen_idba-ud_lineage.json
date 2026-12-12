@@ -3,9 +3,9 @@
   "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
   "adapter_repo": "https://github.com/ottojung/MiCall.git",
   "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-  "adapter_branch": "bench/assembler-idba-ud-frozen-8458f9e5",
-  "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
-  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_branch": "bench/assembler-idba-ud-failclosed-Ko9Dluh1TsVNXWSNw5VuZp-20261206",
+  "adapter_commit": "0849c22f82b18a27a8279040645068165dc34930",
+  "adapter_parent": "b2e24e7f04df9b0707e15b32c94768aecb21dcdd",
   "recipe": "Containerfile.assembler-bench",
   "tool_source_repo": "https://github.com/loneknightpy/idba",
   "tool_source_commit": "a1bafe6b012912cd9a76926ec75a98aee6213af6",
@@ -24,10 +24,10 @@
   "final_image_sha256": null,
   "staged_file_sha256": {
     "Containerfile.assembler-bench": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
-    "DEPENDENCY-DONORS.md": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
-    "benchmark_assembler.py": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+    "DEPENDENCY-DONORS.md": "7e73bdd054b38bd5e17925cbe76473052221bc12d28999ca11761ebde044ff88",
+    "benchmark_assembler.py": "e12f36c768891a251b6699067d85380044a2b56d02fd2d67126d4056bfa6ce63",
     "denovo.py": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
-    "test_benchmark_assembler.py": "940acec8ebc92c046b2a17ebf889bf5790e7bbe7b112b2e36e7da1c0b3449eb3"
+    "test_benchmark_assembler.py": "be35d93199d388f282553a2d6efa5bec5c3222b78c829b65390539891bc21658"
   },
   "existing_image_evidence": {
     "image_sha256": "25787095fa9584f61542d0ce774adac37d97b2cf7202f0d06bb0e50dc0f536ee",
@@ -43,5 +43,16 @@
     "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
     "recipe": "Dockerfile.assembler-bench",
     "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  },
+  "adapter_repair_lineage": {
+    "frozen_pin": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+    "conservative_native_fix": "e54c0994",
+    "failclosed_adapter_fix": "b2e24e7f04df9b0707e15b32c94768aecb21dcdd",
+    "failclosed_head": "0849c22f82b18a27a8279040645068165dc34930",
+    "merged_bench_tip": "0929af1eeb297f30c9775d084dfc7e89abbd5598",
+    "pull_request": "https://github.com/ottojung/MiCall/pull/25",
+    "merge_base_with_clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+    "scope": "nonqualifying PX source record; PR25 was merged into its bench base be49ff8a only, never master; the frozen-ten attestation keeps ea51b503 as the original pin",
+    "promotion": "blocked: the live registry idba-ud row is pilot/image-bound to adapter ea51b503, so a pin advance without a new image receipt fails closed in exploratory_policy.checked(); registry promotion and any rebuild/pilot need a founder MiCall-freeze exception plus coordinator grant, capacity and PX STOP ownership"
   }
 }

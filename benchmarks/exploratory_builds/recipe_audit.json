@@ -15,12 +15,12 @@
       "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     },
     "idba-ud": {
-      "adapter_commands_sha256": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+      "adapter_commands_sha256": "e12f36c768891a251b6699067d85380044a2b56d02fd2d67126d4056bfa6ce63",
       "adapter_denovo_sha256": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
-      "extra_build_args": {"CONTAINERFILE_SHA256": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07", "DEPENDENCY_DONORS_SHA256": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0"},
+      "extra_build_args": {"CONTAINERFILE_SHA256": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07", "DEPENDENCY_DONORS_SHA256": "7e73bdd054b38bd5e17925cbe76473052221bc12d28999ca11761ebde044ff88"},
       "extra_placeholders": ["TOOL_BINARY_SHA256"],
       "attested_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
-      "attestation_provenance": "receipts/image-idba-ud-kmax512-ea51b503-20261123.json (sha256 90cd9eb2) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/idba-context/idba_ud; the live pilot registry points at the later overlay 25787095 (native edf3d1fb) and no donor image id selects between the preserved binaries",
+      "attestation_provenance": "receipts/image-idba-ud-kmax512-ea51b503-20261123.json (sha256 90cd9eb2) native_binary_sha256 and px_frozen_ten_attestation.json agree for the frozen pin ea51b503; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/idba-context/idba_ud; the live pilot registry (57091afd) points at the later overlay 25787095 (native edf3d1fb, adapter ea51b503) and no donor image id selects between the preserved binaries; this record pins the nonqualifying repair head 0849c22f (adapter e12f36c7) whose image and donor are unattested, so the binary digest is historical frozen-pin evidence only",
       "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     },
     "minia": {

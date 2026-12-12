@@ -22,6 +22,12 @@ _BENCH_ARGS = {
     "CONTAINERFILE_SHA256": "Containerfile.assembler-bench",
     "DEPENDENCY_DONORS_SHA256": "DEPENDENCY-DONORS.md",
 }
+_REPO = Path(__file__).resolve().parent.parent
+DONOR_RECIPE = (_REPO / "docs" / "bench" / "px-unicycler-donor-20261212"
+                / "Containerfile.donor-spades-896694ce")
+FROZEN_TEN_ATTESTATION = (_REPO / "benchmarks" / "assembler_bench"
+                         / "px_frozen_ten_attestation.json")
+DONOR_ARG = re.compile(r"^ARG ([A-Z0-9_]+)=(.*)$", re.MULTILINE)
 EXPECTED = {
     "skesa": {
         "branch": "bench/assembler-skesa-zero-contig-20261123",
@@ -186,6 +192,28 @@ class TestFrozenBuildLineages(unittest.TestCase):
                                  self.rows[tool]["tool_source_repo"])
                 self.assertEqual(lineage["tool_source_commit"],
                                  self.rows[tool]["tool_source_commit"])
+
+    def test_unicycler_donor_recipe_binds_the_frozen_lineage(self):
+        # The donor recipe is the reviewed description of the one missing
+        # Unicycler image. Bind its pins to the lineage and frozen-parent
+        # records so an edit cannot silently build a different tool pair.
+        lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
+        attestation = json.loads(FROZEN_TEN_ATTESTATION.read_text())
+        args = dict(DONOR_ARG.findall(DONOR_RECIPE.read_text()))
+        self.assertEqual(args["MICALL_PARENT_IMAGE"],
+                         attestation["frozen_parent_image_sha256"])
+        self.assertEqual(args["SPADES_ARCHIVE_SHA256"],
+                         lineage["spades_archive_sha256"])
+        self.assertEqual(args["SPADES_SOURCE_COMMIT"],
+                         lineage["spades_source_commit"])
+        self.assertEqual(args["UNICYCLER_SOURCE_COMMIT"],
+                         lineage["tool_source_commit"])
+        self.assertEqual(args["UNICYCLER_CPP_SHA256"],
+                         lineage["cpp_functions_sha256"])
+        # The core hash is an output of the pinned-source build, so the
+        # recipe must not pre-claim one while the lineage has no attestation.
+        self.assertEqual(args["SPADES_CORE_SHA256"], "")
+        self.assertIsNone(lineage["spades_core_sha256"])
 
     def test_frozen_lineage_records_preserve_existing_image_evidence(self):
         for tool in EXPECTED:

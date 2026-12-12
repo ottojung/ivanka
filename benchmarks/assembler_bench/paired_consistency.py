@@ -14,6 +14,7 @@ from benchmarks import read_metrics_paired_consistency as evaluator
 from benchmarks import read_metrics_paired_consistency_v3 as evaluator_v3
 from benchmarks import read_metrics_paired_index as indexed
 from benchmarks import read_metrics_paired_index_v3 as indexed_v3
+from benchmarks import read_metrics_paired_refinement as refinement
 from benchmarks.read_metrics_oracle import Config
 
 from . import read_metrics_archive_publication as archive
@@ -346,26 +347,18 @@ def _require_v3_refines_v2(stage, v2_proof, v3_proof):
     """Require version 3 to be the documented refinement of version 2.
 
     Version 3 only collapses mirrored representations of one physical
-    placement, so for one stage the two proofs must keep the pair and
-    distinct-molecule denominators, the placed-pair and mate-concordant
-    classes and the joint/mate fractions, with version 3 unique placements
-    no smaller and ambiguous placements no larger than version 2. Any other
-    relation means the slots do not describe the same assembly.
+    placement, so for one stage the two proofs must keep the sampled pairs,
+    molecule identity, ambiguity classification, placed-pair and
+    mate-concordant classes, every unplaced reason class and the joint/mate
+    fractions, with version 3 unique placements no smaller and ambiguous
+    placements no larger than version 2. The relation is shared verbatim
+    with the stage-policy readback. Any other relation means the slots do
+    not describe the same assembly.
     """
-    old_counts, new_counts = v2_proof["counts"], v3_proof["counts"]
-    require(old_counts["pairs"] == new_counts["pairs"]
-            and old_counts["distinct_molecules"]
-            == new_counts["distinct_molecules"]
-            and old_counts["placed_pairs"] == new_counts["placed_pairs"]
-            and old_counts["mate_concordant_pairs"]
-            == new_counts["mate_concordant_pairs"]
-            and new_counts["unique_pairs"] >= old_counts["unique_pairs"]
-            and new_counts["ambiguous_pairs"]
-            <= old_counts["ambiguous_pairs"],
-            f"paired-consistency v3 does not refine v2 for stage {stage}")
-    for key in ("joint_placement_fraction", "mate_concordant_fraction"):
-        require(v2_proof["values"][key] == v3_proof["values"][key],
-                f"paired-consistency v3 does not refine v2 for stage {stage}")
+    problems = refinement.refinement_violations(v2_proof, v3_proof)
+    require(not problems,
+            f"paired-consistency v3 does not refine v2 for stage {stage}: "
+            f"{problems[0] if problems else ''}")
 
 
 def _diag_updates(found, revision):

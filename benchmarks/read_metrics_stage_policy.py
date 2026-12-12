@@ -13,6 +13,7 @@ from benchmarks import read_metrics_continuity as continuity_support
 from benchmarks import read_metrics_kmer_support as kmer_support
 from benchmarks import read_metrics_paired_consistency as paired_consistency
 from benchmarks import read_metrics_paired_consistency_v3 as paired_consistency_v3
+from benchmarks import read_metrics_paired_refinement as paired_refinement
 from benchmarks.read_metrics_oracle import Config, evaluate
 
 PRODUCTION_POLICY_VERSION = "read-metrics-production-v1"
@@ -837,27 +838,18 @@ def _require_paired_v3_refines_v2(label, v2_report, v3_report):
     """Check that v3 is the documented refinement of v2 for one assembly.
 
     Version 3 only collapses mirrored representations of one physical
-    placement. It therefore keeps the pair denominator, the placed-pair
-    classification and mate concordance, can only move a pair from
-    ambiguous to unique, and never changes the joint or mate-concordant
-    fraction. Any other relation means the two slots do not describe the
-    same assembly, so the readback fails closed instead of combining them.
+    placement. It therefore keeps the sampled pairs, molecule identity,
+    ambiguity classification, placed-pair classification, mate concordance
+    and every unplaced reason class, can only move a pair from ambiguous to
+    unique, and never changes the joint or mate-concordant fraction. The
+    relation is shared verbatim with the publication projection. Any other
+    relation means the two slots do not describe the same assembly, so the
+    readback fails closed instead of combining them.
     """
-    v2_counts, v3_counts = v2_report["counts"], v3_report["counts"]
-    if v2_counts["distinct_molecules"] != v3_counts["distinct_molecules"]:
-        raise ValueError(f"{label} paired-consistency denominators differ")
-    if (v2_counts["placed_pairs"] != v3_counts["placed_pairs"]
-            or v2_counts["mate_concordant_pairs"]
-            != v3_counts["mate_concordant_pairs"]):
-        raise ValueError(f"{label} paired-consistency joint classes differ")
-    if v3_counts["unique_pairs"] < v2_counts["unique_pairs"]:
-        raise ValueError(f"{label} v3 paired consistency loses unique placements")
-    if v3_counts["ambiguous_pairs"] > v2_counts["ambiguous_pairs"]:
-        raise ValueError(f"{label} v3 paired consistency adds ambiguous placements")
-    for key in ("joint_placement_fraction", "mate_concordant_fraction"):
-        if v2_report["values"][key] != v3_report["values"][key]:
-            raise ValueError(
-                f"{label} paired-consistency {key} differs between versions")
+    problems = paired_refinement.refinement_violations(v2_report, v3_report)
+    if problems:
+        raise ValueError(
+            f"{label} paired-consistency v3 does not refine v2: {problems[0]}")
 
 
 def _check_paired_versions_agree(label, v2_evidence, v3_evidence):

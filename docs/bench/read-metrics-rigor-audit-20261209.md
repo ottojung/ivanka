@@ -337,3 +337,33 @@ only in isolation:
 The lock is test-only evidence. It adds no gate, threshold, ranking, default,
 composite, MiCall artifact or qualification-policy change, and it is not a
 cohort run.
+
+## Follow-up: shared v2/v3 paired-consistency refinement predicate (2026-12-12)
+
+The stage-policy readback and the publication projection both claimed to
+check the same refinement relation for a stage carrying version 2 and
+version 3 paired-consistency evidence, but the predicates had drifted. The
+snapshot check compared only the distinct-molecule denominator, the
+placed/mate classes, the unique/ambiguous direction and the joint/mate
+fractions; the publication check additionally required the sampled-pair
+count. Neither compared the ambiguity classification or the unplaced reason
+classes, so two reports from different samples that happened to agree on the
+shared denominator and joint classes could be combined. One deterministic
+case is a duplicated placed pair (version 2, two sampled pairs) against the
+same molecule once (version 3, one pair): every compared value agreed and the
+stage readback accepted it. Another is one ambiguous-base pair against one
+pair with no mate occurrences: both revisions report zero placed, mate,
+unique and ambiguous pairs, but different reason classes and ambiguity
+counts.
+
+The relation now lives once in `benchmarks/read_metrics_paired_refinement.py`
+and is called by both boundaries: every version-invariant count (sampled
+pairs, distinct molecules, duplicates, adapter trims, ambiguous pair bases,
+placed pairs, mate-concordant pairs and the five unplaced reason classes)
+and the joint/mate fractions must be equal, with unique placements only
+rising and ambiguous only falling. `benchmarks/test_paired_consistency_v3_refinement.py`
+pins both layers against the accepted mirrored-representation collapse and
+against a mutation of every shared count, both directions, and both shared
+values. This is validation plus test evidence; the evaluator files are
+untouched, so retained proofs keep their pinned science identity. No gate,
+threshold, ranking, default, composite or qualification policy changed.

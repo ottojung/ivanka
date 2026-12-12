@@ -7,15 +7,67 @@ This is not an automatic admission or watchdog recovery path.
 import argparse
 import json
 import os
+import stat
 import time
 from pathlib import Path
 
 from . import binding, heartbeat, lease, proc, resource_pool, store
+from .errors import GuardExceeded
 from .parallel_recovery import SHA, dead_task, digest, pid_absent, require
 from .parallel_retirement import cidfiles, history, inventory, process_references
 
 SCHEMA = "ivanka.parallel.interrupted-claim-retirement.v1"
 REASON = "legacy_interrupted_currently_quiescent"
+
+
+def _read_stop(path):
+    """Bounded exact bytes of one STOP sentinel, or None when it is absent.
+
+    Sentinels are coordination boundaries, not trusted data files. A
+    dangling link, directory, FIFO or device under a STOP name cannot prove
+    which owner it protects, so it is refused instead of followed or opened
+    for a blocking read while this transaction holds the exclusive worker
+    lock. The descriptor is revalidated against the path after the read.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise GuardExceeded("owner STOP unreadable") from exc
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode), "owner STOP unreadable")
+        with os.fdopen(fd, "rb") as stream:
+            fd = -1
+            raw = stream.read(4097)
+        named = path.lstat()
+    except OSError as exc:
+        raise GuardExceeded("owner STOP unreadable") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    require(len(raw) <= 4096 and len(raw) == info.st_size
+            and stat.S_ISREG(named.st_mode)
+            and (named.st_dev, named.st_ino, named.st_size)
+            == (info.st_dev, info.st_ino, info.st_size),
+            "owner STOP unreadable")
+    return raw
+
+
+def owner_stop_armed(root, ident):
+    """True when any STOP sentinel names ``ident``; unreadable refuses."""
+    for sentinel in Path(root).glob("STOP.*"):
+        raw = _read_stop(sentinel)
+        if raw is None:
+            continue
+        try:
+            armed = raw.decode().strip()
+        except UnicodeDecodeError as exc:
+            raise GuardExceeded("owner STOP unreadable") from exc
+        if armed == ident:
+            return True
+    return False
 
 
 def receipt(root, row, expected):
@@ -100,8 +152,7 @@ def retire(root, *, ident, claim_sha, storage_sha, graphroot, receipt_sha,
                     (closed and mine == active + [latest]), "unexpected lease history")
             require(not any(k != ident and v.get("state") not in lease.CLOSED
                             for k, v in current.items()), "another lease is active")
-            require(not any(s.read_text().strip() == ident for s in root.glob("STOP.*")),
-                    "owner STOP still armed")
+            require(not owner_stop_armed(root, ident), "owner STOP still armed")
             owner = row["controller"]
             files = cidfiles(mine)
             require(len(files) == 1 and files[0] == root / ("pilot-" + ident + ".cid"),

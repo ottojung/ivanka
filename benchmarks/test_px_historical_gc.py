@@ -127,6 +127,12 @@ class HistoricalCleanupTests(unittest.TestCase):
         self.assertTrue(seal.exists())
 
     def test_interrupted_remap_superseded_measured_case(self):
+        self._remap_superseded(False)
+
+    def test_failed_remap_preserves_nonempty_partial_outputs(self):
+        self._remap_superseded(True)
+
+    def _remap_superseded(self, partial):
         run="remap-real-old"; alias="R002"
         folder=self.root/"remap/attempts"/(alias+"-"+run)
         scratch=folder/"scratch"; scratch.mkdir(parents=True)
@@ -146,6 +152,19 @@ class HistoricalCleanupTests(unittest.TestCase):
              "schema":AUTHORIZATION_SCHEMA,"scope":AUTHORIZATION_SCOPE,"watchdog_graphroot":pilot.STORE})
         write(folder/"receipt.json",{"schema":"ivanka.guarded-canary.receipt.v1","status":"attempted",
              "case":alias,"attempt_id":"a","argv_sha256":digest})
+        if partial:
+            for n in ("conseq.csv","conseq_all.csv"):
+                (scratch/n).write_text("partial "+n)
+            prior={"schema":remap.RECEIPT_SCHEMA,"status":"failed","score":None,
+                   "attempt_id":"a","argv_sha256":digest,
+                   "outputs":{"conseq_csv_sha256":sched.sha256_file(scratch/"conseq.csv"),
+                              "conseq_all_csv_sha256":sched.sha256_file(scratch/"conseq_all.csv"),
+                              "final_max_path_retained":str(scratch/"conseq.csv")}}
+            prior["receipt_sha256"]=remap.digest(prior)
+            write(folder/"receipt.json",prior)
+            write(folder/"retention.json",{"receipt_sha256":sched.sha256_file(folder/"receipt.json"),
+                   "retained":True,"attempt_dir":str(folder),"missing_logs":{},
+                   "log_integrity_failure":{},"logs":{}})
         final=folder.parent/"R002-remap-real-new"/"conseq.csv"
         final.parent.mkdir(); final.write_text("ACGT")
         canonical={"schema":remap.RECEIPT_SCHEMA,"alias":alias,"cohort":"real","run_id":"remap-real-new",
@@ -154,6 +173,12 @@ class HistoricalCleanupTests(unittest.TestCase):
                    "outputs":{"conseq_csv_sha256":sched.sha256_file(final),"final_max_path_retained":str(final)}}
         canonical["receipt_sha256"]=remap.digest(canonical)
         p=sched.remap_receipt_path(self.root,alias);p.parent.mkdir(parents=True);write(p,canonical)
+        if partial:
+            (scratch/"conseq.csv").write_text("tampered")
+            with patch.object(remap_gc,"_absent",return_value=True):
+                with self.assertRaisesRegex(ValueError,"partial output differs"):
+                    remap_gc.retire(folder,self.store,apply=True)
+            (scratch/"conseq.csv").write_text("partial conseq.csv")
         with patch.object(remap_gc,"_absent",return_value=False):
             with self.assertRaisesRegex(ValueError,"owned"):
                 remap_gc.retire(folder,self.store,apply=True)
@@ -161,7 +186,14 @@ class HistoricalCleanupTests(unittest.TestCase):
             self.assertEqual(remap_gc.retire(folder,self.store,apply=True)["status"],"cleaned")
         self.assertEqual(absent.call_count,2)
         self.assertEqual(final.read_text(),"ACGT")
-        self.assertFalse(scratch.exists())
+        if partial:
+            self.assertEqual(sorted(p.name for p in scratch.iterdir()),["conseq.csv","conseq_all.csv"])
+            for n in ("conseq.csv","conseq_all.csv"):
+                self.assertEqual((scratch/n).read_text(),"partial "+n)
+            with patch.object(remap_gc,"_absent",return_value=True):
+                self.assertEqual(remap_gc.retire(folder,self.store,apply=True)["status"],"conformant")
+        else:
+            self.assertFalse(scratch.exists())
 
 if __name__=="__main__":
     unittest.main()

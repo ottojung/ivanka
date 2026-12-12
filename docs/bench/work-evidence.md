@@ -142,6 +142,14 @@ its canonical inputs and image, and verify its zero covered MAX count,
 empty covered table and exact output digest. The ambiguous alignment
 error alone is insufficient. The uncovered output may still be present;
 neither a numeric zero nor an uncovered score is substituted.
+A physical original-rival execution whose original attempt and its
+source-pinned retry both ended at the current contract caps (the
+2400 s limit, the 4,000,000,000-byte memory guard, or a kernel
+out-of-memory kill) is also a terminal failure under the contract; the
+founder decision of 2026-11-21 forbids costly reruns of original
+rivals. Bind both published checkpoint pins, their logs and, for the
+memory guard, the exact guard-log event
+(`work_retained_rival_refresh.resource_contract_failure_records`).
 
 A batch records the exact missing metric obligations covered by one
 actual investigation. For example, inventory retained pre-counter

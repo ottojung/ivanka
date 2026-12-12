@@ -247,6 +247,116 @@ def terminal_failure_records(public, report, reference):
     return records
 
 
+RESOURCE_CONTRACT_SCHEMA = "ivanka.claude.resource-contract-terminal-failures.v1"
+# The current per-arm contract (benchmark specification): 2400 s, 4 GB RSS.
+CONTRACT_WALL_SECONDS, CONTRACT_RSS_BYTES = 2400, 4_000_000_000
+# An external 2400 s cap stops the container a moment before the limit.
+CAP_SLACK_SECONDS = 5
+GUARD_FIELDS = ("action", "command_sha256", "memory_max_bytes", "observed_utc",
+                "rss_tree_bytes", "soft_trip_bytes")
+
+
+def pinned_checkpoint(artifact_dir, tool, pin):
+    """Find the published checkpoint pin beside its retained artifact directory."""
+    art = Path(artifact_dir)
+    require(art.is_absolute() and art.name == "ivanka" and art.parents[2].name == "artifacts",
+            "resource failure artifact path differs")
+    prefix = art.parents[1].name.split("-")[-2]
+    found = []
+    for path in sorted((art.parents[3] / tool / "checkpoints").glob(prefix + "*.json")):
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() == pin:
+            found.append(json.loads(raw))
+    require(len(found) == 1, "resource failure checkpoint missing or changed")
+    return found[0]
+
+
+def resource_contract_failure_records(public, report, reference):
+    """Rebind physical rival arms whose original and retry both ended at the contract caps.
+
+    Both attempts must be the published, pinned frozen-rival checkpoints. The
+    retry must be the one bound to that original. Its terminal cause must be
+    the 2400 s cap, the 4 GB memory guard (an exact guard-log event) or a
+    kernel out-of-memory kill. A missing score is never replaced by a number.
+    """
+    contract = report.get("contract", {})
+    require(report.get("schema") == RESOURCE_CONTRACT_SCHEMA
+            and report.get("problems") == []
+            and contract.get("max_wall_seconds") == CONTRACT_WALL_SECONDS
+            and contract.get("max_rss_bytes") == CONTRACT_RSS_BYTES,
+            "unexpected resource contract failure report")
+    sources = report["sources"]
+    guard_raw = Path(sources["guard_log"]).read_bytes()
+    require(hashlib.sha256(guard_raw).hexdigest() == sources["guard_log_sha256"],
+            "memory guard log changed")
+    guard_events = [json.loads(line) for line in guard_raw.splitlines() if line.strip()]
+    rows = {row["alias"]: (run, row) for run in manifest(public).values()
+            for row in run["samples"]}
+    seen = set()
+    records = []
+    for obs in report["rows"]:
+        sample, tool = obs["sample"], obs["tool"]
+        require((sample, tool) not in seen and tool in RIVALS and sample in rows,
+                "duplicate or non-rival resource failure")
+        seen.add((sample, tool))
+        run, row = rows[sample]
+        pins = row.get("recovery", {}).get(tool) or {}
+        require(run["cohort"] == "real" and tool in row.get("failures", [])
+                and row["score"][tool] is None and pins.get("status") == "failed",
+                "resource failure source or status changed")
+        docs = {}
+        for side, pin in (("original", "original_checkpoint_sha256"),
+                          ("retry", "retry_checkpoint_sha256")):
+            attempt = obs[side]
+            doc = pinned_checkpoint(attempt["artifact_dir"], tool, pins[pin])
+            arm = doc["arm"]
+            require(doc["status"] == "finished" and doc["failed"] is True
+                    and doc["tool"] == tool and doc["sample"] == obs["case"]
+                    and doc["image_id"] == run["images"][tool]
+                    and doc["measurement"] is None and doc["error"] == attempt["error"]
+                    and arm["exit_code"] == attempt["exit_code"] != 0
+                    and arm["artifact_dir"] == attempt["artifact_dir"]
+                    and arm["container_wall_seconds"] == attempt["container_wall_seconds"]
+                    and doc.get("resource_timeout_seconds") == attempt["resource_timeout_seconds"],
+                    "resource failure checkpoint differs")
+            for name, digest in attempt["file_sha256"].items():
+                path = Path(attempt["artifact_dir"]) / name
+                require(hashlib.sha256(path.read_bytes()).hexdigest() == digest,
+                        "resource failure log changed")
+            docs[side] = doc
+        require(docs["retry"]["original_checkpoint_sha256"] == pins["original_checkpoint_sha256"]
+                and docs["retry"]["input_sha256"] == docs["original"]["input_sha256"],
+                "retry is not bound to its original attempt")
+        retry = obs["retry"]
+        timing = None
+        if "micall_internal_timing.json" in retry["file_sha256"]:
+            timing = json.loads((Path(retry["artifact_dir"]) / "micall_internal_timing.json").read_bytes())
+        wall = retry["container_wall_seconds"]
+        if obs["class"] == "resource_wall_timeout":
+            require(wall >= CONTRACT_WALL_SECONDS - CAP_SLACK_SECONDS,
+                    "retry did not reach the wall-time cap")
+        elif obs["class"] == "resource_memory_guard":
+            event = obs["guard_event"]
+            matches = [g for g in guard_events if all(g.get(k) == event[k] for k in GUARD_FIELDS)]
+            require(timing is not None and timing["exit_code"] == -15
+                    and event["action"] == "SIGTERM"
+                    and event["memory_max_bytes"] == CONTRACT_RSS_BYTES
+                    and event["rss_tree_bytes"] >= event["soft_trip_bytes"]
+                    and abs(event["seconds_from_arm_end"]) <= 2 and len(matches) == 1,
+                    "memory guard event differs")
+        elif obs["class"] == "resource_oom":
+            require(timing is not None and timing["exit_code"] == -9
+                    and wall < CONTRACT_WALL_SECONDS - CAP_SLACK_SECONDS,
+                    "out-of-memory kill differs")
+        else:
+            require(False, "unknown resource failure class")
+        records.append({"kind": "resolution", "sample": sample, "tool": tool,
+                        "metric": "execution", "reason": "irreducible_assembler_failure",
+                        "evidence": reference})
+    require(records, "empty resource failure report")
+    return records
+
+
 def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None, version=None):
     """Every existing record must be justified by its own cited report."""
     def read_report(reference):
@@ -283,7 +393,9 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
             counts[metric] += len(old[0]["members"])
             continue
         if kind == "resolution":
-            fresh = terminal_failure_records(public, report, reference)
+            fresh = (resource_contract_failure_records
+                     if report.get("schema") == RESOURCE_CONTRACT_SCHEMA
+                     else terminal_failure_records)(public, report, reference)
         elif metric == "exact_coverage":
             fresh, _ = coverage_proposals(public, report, reference)
         else:

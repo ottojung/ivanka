@@ -13,6 +13,7 @@ from benchmarks.work_retained_rival_refresh import (
     historical_candidate_counter_records,
     historical_ram_records,
     partition_missing_candidate_sources,
+    resource_contract_failure_records,
     revalidate_records,
     terminal_failure_records,
 )
@@ -239,6 +240,85 @@ class RetainedRivalRefresh(unittest.TestCase):
                 obs["covered_output_sha256"] = doc["arm"]["metrics"]["outputs"]["conseq.csv"]["sha256"]
                 with self.assertRaisesRegex(ValueError, "covered output not empty"):
                     terminal_failure_records({}, report, "failure")
+
+    def resource_fixture(self, root):
+        def attempt(phase, arm_dir, exit_code, wall, timing_exit, timeout, extra):
+            art = root / phase / "artifacts" / arm_dir / "S1" / "ivanka"
+            art.mkdir(parents=True)
+            (art / "podman.stderr.log").write_bytes(b"log " + phase.encode())
+            files = {"podman.stderr.log": hashlib.sha256(
+                (art / "podman.stderr.log").read_bytes()).hexdigest()}
+            if timing_exit is not None:
+                (art / "micall_internal_timing.json").write_text(
+                    json.dumps({"exit_code": timing_exit, "seconds": wall}))
+                files["micall_internal_timing.json"] = hashlib.sha256(
+                    (art / "micall_internal_timing.json").read_bytes()).hexdigest()
+            error = "ValueError: MiCall arm nonzero exit: %d" % exit_code
+            doc = {"status": "finished", "failed": True, "tool": "velvet", "sample": "S1",
+                   "image_id": "b"*64, "measurement": None, "error": error,
+                   "input_sha256": "e"*64, "resource_timeout_seconds": timeout,
+                   "arm": {"exit_code": exit_code, "artifact_dir": str(art),
+                           "container_wall_seconds": wall}, **extra}
+            prefix = arm_dir.split("-")[-2]
+            checkpoints = root / phase / "velvet" / "checkpoints"
+            checkpoints.mkdir(parents=True)
+            raw = json.dumps(doc).encode()
+            (checkpoints / (prefix + "f"*52 + ".json")).write_bytes(raw)
+            report = {"artifact_dir": str(art), "container_wall_seconds": wall,
+                      "error": error, "exit_code": exit_code,
+                      "file_sha256": files, "resource_timeout_seconds": timeout}
+            return hashlib.sha256(raw).hexdigest(), report
+        original_pin, original = attempt("phase", "velvet-abcdef123456-11", 247, 700.0, None, None, {})
+        retry_pin, retry = attempt("retries", "retry-velvet-abcdef123456-22", 255, 2398.6, None, 3000,
+                                   {"original_checkpoint_sha256": original_pin})
+        event = {"action": "SIGTERM", "command_sha256": "c"*64, "memory_max_bytes": 4000000000,
+                 "observed_utc": 1.5, "rss_tree_bytes": 3800000000, "soft_trip_bytes": 3700000000}
+        guard = root / "guard.jsonl"
+        guard.write_text(json.dumps({**event, "pid": 7}) + "\n")
+        row = {"alias": "R001", "score": {"velvet": None}, "failures": ["velvet"],
+               "recovery": {"velvet": {"status": "failed", "original_checkpoint_sha256": original_pin,
+                                       "retry_checkpoint_sha256": retry_pin}}}
+        run = {"cohort": "real", "images": {"velvet": "b"*64}, "samples": [row]}
+        obs = {"sample": "R001", "tool": "velvet", "case": "S1", "class": "resource_wall_timeout",
+               "original": original, "retry": retry}
+        report = {"schema": "ivanka.claude.resource-contract-terminal-failures.v1", "problems": [],
+                  "contract": {"max_wall_seconds": 2400, "max_rss_bytes": 4000000000},
+                  "sources": {"guard_log": str(guard), "guard_log_sha256": hashlib.sha256(
+                      guard.read_bytes()).hexdigest()},
+                  "rows": [obs]}
+        return run, report, event
+
+    def test_contract_cap_failure_is_pinned_to_both_attempts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, report, event = self.resource_fixture(Path(tmp))
+            expected = {"kind": "resolution", "sample": "R001", "tool": "velvet",
+                        "metric": "execution", "reason": "irreducible_assembler_failure",
+                        "evidence": "caps"}
+            with patch("benchmarks.work_retained_rival_refresh.manifest", return_value={"real": run}):
+                self.assertEqual(resource_contract_failure_records({}, report, "caps"), [expected])
+                self.assertEqual(revalidate_records({}, [expected], aligner_sha="a"*64,
+                                 aligner_version="test", reader=lambda _: report), {"execution": 1})
+                obs = report["rows"][0]
+                for path, value in ((("retry", "container_wall_seconds"), 2000.0),
+                                    (("retry", "exit_code"), 1),
+                                    (("original", "error"), "other")):
+                    bad = copy.deepcopy(report)
+                    bad["rows"][0][path[0]][path[1]] = value
+                    with self.subTest(path=path), self.assertRaises(ValueError):
+                        resource_contract_failure_records({}, bad, "caps")
+                bad = copy.deepcopy(report)
+                bad["rows"][0]["class"] = "resource_memory_guard"
+                bad["rows"][0]["guard_event"] = {**event, "seconds_from_arm_end": 0.2}
+                with self.assertRaisesRegex(ValueError, "memory guard event differs"):
+                    resource_contract_failure_records({}, bad, "caps")  # no timing receipt
+                run["samples"][0]["recovery"]["velvet"]["status"] = "success"
+                with self.assertRaisesRegex(ValueError, "source or status changed"):
+                    resource_contract_failure_records({}, report, "caps")
+                run["samples"][0]["recovery"]["velvet"]["status"] = "failed"
+                log = Path(obs["retry"]["artifact_dir"]) / "podman.stderr.log"
+                log.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "log changed"):
+                    resource_contract_failure_records({}, report, "caps")
 
     def test_omit_only_missing_candidate_sources(self):
         with tempfile.TemporaryDirectory() as tmp:

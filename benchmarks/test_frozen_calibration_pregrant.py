@@ -67,6 +67,7 @@ class PregrantTests(unittest.TestCase):
                     patch.object(c,"check_manifest",return_value={}), \
                     patch.object(c,"retained_watchdog_refusal",return_value=None), \
                     patch.object(c,"wait_pregrant_capacity",return_value=None) as wait, \
+                    patch.object(c,"capacity_hint",return_value=True), \
                     patch.object(c,"issue_grant") as issue, \
                     patch.object(c.resource_pool,"_create") as request, \
                     patch.object(c,"terminal_summary_valid",return_value=True):
@@ -99,6 +100,7 @@ class PregrantTests(unittest.TestCase):
                     patch.object(c,"check_manifest",return_value={}), \
                     patch.object(c,"retained_watchdog_refusal",return_value=None), \
                     patch.object(c,"wait_pregrant_capacity",side_effect=drift), \
+                    patch.object(c,"capacity_hint",return_value=True), \
                     patch.object(c,"issue_grant") as issue:
                 with self.assertRaisesRegex(ValueError,"plan drift"):
                     c.run_one(a,"case",{})

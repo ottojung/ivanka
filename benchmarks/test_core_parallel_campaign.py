@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
+import os
 import tempfile
+import time
 import threading
 import unittest
 from types import SimpleNamespace
@@ -86,6 +88,7 @@ class CampaignTests(unittest.TestCase):
                     patch.object(campaign, "check_manifest", return_value={}), \
                     patch.object(campaign.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
                     patch.object(campaign, "retained_watchdog_refusal", return_value=None), \
+                    patch.object(campaign, "capacity_hint", return_value=True), \
                     patch.object(campaign, "issue_grant") as issue:
                 for i, marker in enumerate(("STOP", "P1_BOUNDARY_CLAIM")):
                     p = root / marker
@@ -687,3 +690,121 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(campaign.finalize_controller_summary(root,bad),1)
             self.assertEqual(json.loads((root/"controller-summary.json").read_bytes()),
                              {"controllers":bad})
+
+class PregrantHoldTests(unittest.TestCase):
+    def _hold(self, root, owner, *, pid=None, start=None, created=None):
+        d = root / campaign.HOLDS
+        d.mkdir(exist_ok=True)
+        pid = os.getpid() if pid is None else pid
+        row = {"owner": owner, "pid": pid,
+               "start": campaign._process_start(pid) if start is None else start,
+               "created": time.time() if created is None else created}
+        (d / (owner + ".json")).write_text(json.dumps(row))
+
+    def test_live_unmatched_hold_counts(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            self.assertEqual(campaign.live_holds(root, []), 0)
+            self._hold(root, "a-R001")
+            self.assertEqual(campaign.live_holds(root, []), 1)
+            # Once the child's admitted claim names the owner, it is not double counted.
+            self.assertEqual(campaign.live_holds(root, ["a-R001-lease"]), 0)
+
+    def test_dead_reused_or_expired_holder_counts_for_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            self._hold(root, "reused", start="0")
+            self._hold(root, "expired", created=time.time() - campaign.HOLD_TTL - 5)
+            self._hold(root, "dead", pid=2**22 + 12345, start="1")
+            (root / campaign.HOLDS / "junk.json").write_text("{")
+            self.assertEqual(campaign.live_holds(root, []), 0)
+
+    def test_take_hold_is_conditional_and_dropped(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            self.assertIsNone(campaign.take_hold(root, "x-R001", hint=lambda r: False))
+            self.assertEqual(list((root / campaign.HOLDS).iterdir()), [])
+            path = campaign.take_hold(root, "x-R001", hint=lambda r: True)
+            self.assertEqual(campaign.live_holds(root, []), 1)
+            campaign.drop_hold(path)
+            campaign.drop_hold(path)
+            self.assertEqual(campaign.live_holds(root, []), 0)
+
+    def _args(self, root, **extra):
+        launcher = root / "runner.py"
+        receipt = root / "receipt.json"
+        launcher.write_text("pass")
+        receipt.write_text("{}")
+        base = dict(
+            out=root, owner="test", runner=launcher,
+            runner_sha256=campaign.sha(launcher), receipt=receipt,
+            receipt_sha256=campaign.sha(receipt), python="python3",
+            image="a"*64, commit="b"*40, priority=1, lease_root=root,
+            calibration_rival=None, calibration_plan=None,
+            calibration_plan_sha256=None, retained_image=False,
+            register_core_version=True, armed=True)
+        base.update(extra)
+        return SimpleNamespace(**base)
+
+    def test_held_slot_defers_before_any_grant(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            for extra in ({}, {"register_core_version": False, "register_calibration_version": True,
+                               "pregrant_wait_seconds": 0}):
+                args = self._args(root, **extra)
+                with patch.object(campaign.runner, "parallel_slot_path", return_value=root/"grant"), \
+                        patch.object(campaign, "check_manifest", return_value={}), \
+                        patch.object(campaign.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                        patch.object(campaign, "retained_watchdog_refusal", return_value=None), \
+                        patch.object(campaign, "wait_pregrant_capacity", return_value=None), \
+                        patch.object(campaign, "take_hold", return_value=None), \
+                        patch.object(campaign, "issue_grant") as issue:
+                    case = "R%03d" % len(extra)
+                    row = campaign.run_one(args, case, {})
+                self.assertEqual(row["status"], "pregrant_capacity_deferred")
+                self.assertEqual(row["pregrant_reason"], campaign.HOLD_REASON)
+                issue.assert_not_called()
+                self.assertFalse((root/case/"request.json").exists())
+
+    def test_hold_spans_grant_and_child_then_drops(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            args = self._args(root)
+            seen = []
+            def child(argv, **kw):
+                if "--armed" in argv:
+                    seen.append(campaign.live_holds(root, []))
+                return SimpleNamespace(returncode=0)
+            with patch.object(campaign.runner, "parallel_slot_path", return_value=root/"grant"), \
+                    patch.object(campaign, "check_manifest", return_value={}), \
+                    patch.object(campaign.subprocess, "run", side_effect=child), \
+                    patch.object(campaign, "retained_watchdog_refusal", return_value=None), \
+                    patch.object(campaign, "capacity_hint", return_value=True), \
+                    patch.object(campaign, "terminal_summary_valid", return_value=True), \
+                    patch.object(campaign.resource_pool, "_create"), \
+                    patch.object(campaign, "sha", side_effect=lambda p: (
+                        args.runner_sha256 if Path(p) == args.runner else
+                        args.receipt_sha256 if Path(p) == args.receipt else "0"*64)), \
+                    patch.object(campaign, "issue_grant") as issue:
+                row = campaign.run_one(args, "R009", {})
+            issue.assert_called_once()
+            self.assertEqual(seen, [1])
+            self.assertEqual(row["status"], "controller_terminal")
+            self.assertEqual(campaign.live_holds(root, []), 0)
+
+    def test_retry_loop_waits_through_cooperative_hold(self):
+        rows = [{"case": "R1", "status": "pregrant_capacity_deferred", "returncode": 2,
+                 "pregrant_reason": campaign.HOLD_REASON},
+                {"case": "R1", "status": "controller_terminal", "returncode": 0}]
+        attempts = []
+        def worker(a, case, contract, attempt=0):
+            attempts.append(attempt)
+            return rows[len(attempts) - 1]
+        a = SimpleNamespace(admission_wait_seconds=60, armed=True, lease_root=Path("/nonexistent"))
+        row = campaign.run_calibration_with_retry(
+            a, "R1", {}, worker=worker, hint=lambda r: True, sleep=lambda s: None,
+            maintenance=lambda r: False)
+        self.assertEqual(row["status"], "controller_terminal")
+        self.assertEqual(attempts, [0, 1])

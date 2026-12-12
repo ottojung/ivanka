@@ -10,6 +10,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import errno
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -294,44 +295,68 @@ def run_one(a, case, contract, *, attempt=0):
         if reason is not None:
             return {"case": case, "status": "global_preflight_refused",
                     "returncode": 2, "global_preflight_reason": reason}
+        drain = lambda: (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink()
         if getattr(a, "register_calibration_version", False):
             # A known-full shared pool must not consume a permanent
             # single-issuance grant. This hint is not a reservation; the
             # armed runner still makes the authoritative admission decision.
-            reason = wait_pregrant_capacity(
-                a.lease_root, getattr(a, "pregrant_wait_seconds", 0),
-                drain=lambda: (a.out / "DRAIN").exists() or (a.out / "DRAIN").is_symlink())
-            if reason:
-                return {"case": case, "status": reason, "returncode": 2}
-        elif getattr(a, "retained_image", False) or getattr(a, "register_core_version", False):
-            # Ordinary registered campaigns can observe the same existing
-            # shared boundary before issuing a grant. This is not a new
-            # admission rule or a reservation; the armed runner still
-            # handles races and independently decides admission.
-            marker = shared_boundary_marker(a.lease_root)
-            if marker is not None:
+            # The cooperative hold only stops other producers running this
+            # launcher from taking the same free slot before our child's
+            # admission (a grant spent on a lost race is never reissued).
+            total = getattr(a, "pregrant_wait_seconds", 0)
+            began = time.monotonic()
+            while True:
+                left = total - (time.monotonic() - began) if total else 0
+                if total and left <= 0:
+                    return {"case": case, "status": "pregrant_capacity_deferred", "returncode": 2}
+                reason = wait_pregrant_capacity(a.lease_root, left, drain=drain)
+                if reason:
+                    return {"case": case, "status": reason, "returncode": 2}
+                hold = take_hold(a.lease_root, owner)
+                if hold is not None:
+                    break
+                if not total:
+                    return {"case": case, "status": "pregrant_capacity_deferred",
+                            "returncode": 2, "pregrant_reason": HOLD_REASON}
+                time.sleep(1)
+        else:
+            if getattr(a, "retained_image", False) or getattr(a, "register_core_version", False):
+                # Ordinary registered campaigns can observe the same existing
+                # shared boundary before issuing a grant. This is not a new
+                # admission rule or a reservation; the armed runner still
+                # handles races and independently decides admission.
+                marker = shared_boundary_marker(a.lease_root)
+                if marker is not None:
+                    return {"case": case, "status": "pregrant_capacity_deferred",
+                            "returncode": 2, "pregrant_reason": marker}
+            # Yield to a cooperating producer's hold instead of racing it.
+            hold = take_hold(a.lease_root, owner)
+            if hold is None:
                 return {"case": case, "status": "pregrant_capacity_deferred",
-                        "returncode": 2, "pregrant_reason": marker}
-        if (sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256
-                or (a.calibration_plan is not None
-                    and sha(a.calibration_plan) != a.calibration_plan_sha256)):
-            raise ValueError("pinned campaign launcher/receipt/plan drift")
+                        "returncode": 2, "pregrant_reason": HOLD_REASON}
         try:
-            issue_grant(doc, slot=slot, case=case, out=result,
-                        expires=int(time.time()) + 3600,
-                        require_novel=getattr(a, "register_calibration_version", False),
-                        sanctioned_retry=getattr(a, "sanctioned_retry", None))
-        except PriorCalibrationGrant as exc:
-            return {"case": case, "status": "prior_calibration_grant",
-                    "returncode": 2, "reason": str(exc)}
-        requested = time.time()
-        request = {"schema": "ivanka.core.parallel-request.v1", "case": case,
-                   "owner": owner, "requested_utc": requested,
-                   "prepared_manifest_sha256": sha(check / "prepared_manifest.json"),
-                   "parallel_contract": contract}
-        resource_pool._create(home / "request.json", request)
-        child = subprocess.run(base + ["--armed", "--out", str(result)],
-                               stdout=log, stderr=subprocess.STDOUT)
+            if (sha(a.runner) != a.runner_sha256 or sha(a.receipt) != a.receipt_sha256
+                    or (a.calibration_plan is not None
+                        and sha(a.calibration_plan) != a.calibration_plan_sha256)):
+                raise ValueError("pinned campaign launcher/receipt/plan drift")
+            try:
+                issue_grant(doc, slot=slot, case=case, out=result,
+                            expires=int(time.time()) + 3600,
+                            require_novel=getattr(a, "register_calibration_version", False),
+                            sanctioned_retry=getattr(a, "sanctioned_retry", None))
+            except PriorCalibrationGrant as exc:
+                return {"case": case, "status": "prior_calibration_grant",
+                        "returncode": 2, "reason": str(exc)}
+            requested = time.time()
+            request = {"schema": "ivanka.core.parallel-request.v1", "case": case,
+                       "owner": owner, "requested_utc": requested,
+                       "prepared_manifest_sha256": sha(check / "prepared_manifest.json"),
+                       "parallel_contract": contract}
+            resource_pool._create(home / "request.json", request)
+            child = subprocess.run(base + ["--armed", "--out", str(result)],
+                                   stdout=log, stderr=subprocess.STDOUT)
+        finally:
+            drop_hold(hold)
     # A child exit without a complete terminal summary is an infrastructure
     # interruption, not a scientific outcome. Do not feed more queued work
     # into an unavailable evidence writer. Existing in-flight arms finish.
@@ -405,6 +430,50 @@ def shared_boundary_marker(root):
                  if (root / name).exists() or (root / name).is_symlink()), None)
 
 
+HOLDS = ".pregrant-holds"
+HOLD_LOCK = ".pregrant-holds.lock"
+HOLD_TTL = 900
+HOLD_REASON = "cooperative_capacity_hold"
+
+
+def _process_start(pid):
+    """Kernel start time of a live process, or None (identity, not liveness alone)."""
+    try:
+        stat = Path(f"/proc/{int(pid)}/stat").read_text()
+    except (OSError, ValueError, TypeError):
+        return None
+    return stat.rsplit(")", 1)[1].split()[19]
+
+
+def live_holds(root, owners, *, now=None):
+    """Count cooperative pregrant holds not yet matched by an admitted claim.
+
+    A hold is advisory bookkeeping between a producer's capacity hint and its
+    child's real admission, so that two cooperating producers do not both
+    see the same free core slot. A dead, reused or expired holder counts for
+    nothing; the authoritative guard still decides every admission.
+    """
+    path = Path(root) / HOLDS
+    if path.is_symlink() or not path.is_dir():
+        return 0
+    now = time.time() if now is None else now
+    count = 0
+    for item in path.iterdir():
+        try:
+            row = json.loads(item.read_bytes())
+            owner, pid, start, created = row["owner"], row["pid"], row["start"], row["created"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not isinstance(owner, str) or not owner or not 0 <= now - created <= HOLD_TTL:
+            continue
+        if _process_start(pid) != start:
+            continue
+        if any(o.startswith(owner) for o in owners):
+            continue
+        count += 1
+    return count
+
+
 def capacity_hint(root):
     """Advisory only: the real guard still proves every peer and reserves capacity."""
     root = Path(root)
@@ -413,6 +482,7 @@ def capacity_hint(root):
     budget, _ = resource_pool.read_budget(root)
     claims = resource_pool._directory(root)
     count = 0
+    owners = []
     for path in claims.iterdir():
         try:
             row = json.loads(path.read_bytes())
@@ -420,7 +490,38 @@ def capacity_hint(root):
             continue
         if row["request"]["priority"] in (0, 1, 2):
             count += 1
-    return count < budget.core_slots
+            owners.append(str(row.get("lease_owner", "")))
+    return count + live_holds(root, owners) < budget.core_slots
+
+
+def take_hold(root, owner, *, hint=None):
+    """Atomically check the hint and publish this producer's pregrant hold.
+
+    Returns the hold path, or None when cooperating producers already fill
+    the core budget. The caller removes the hold once its child has exited.
+    """
+    root = Path(root)
+    holds = root / HOLDS
+    if holds.is_symlink():
+        return None
+    holds.mkdir(mode=0o700, exist_ok=True)
+    hint = capacity_hint if hint is None else hint
+    with resource_pool.locked(root / HOLD_LOCK):
+        if not hint(root):
+            return None
+        path = holds / (owner + "-" + secrets.token_hex(8) + ".json")
+        start = _process_start(os.getpid())
+        path.write_text(json.dumps({"owner": owner, "pid": os.getpid(),
+                                    "start": start, "created": time.time()}))
+        return path
+
+
+def drop_hold(path):
+    if path is not None:
+        try:
+            Path(path).unlink()
+        except FileNotFoundError:
+            pass
 
 
 def wait_pregrant_capacity(root, seconds, *, hint=capacity_hint, drain=lambda: False,
@@ -571,6 +672,12 @@ def run_calibration_with_retry(a, case, contract, *, worker=run_one, hint=capaci
         row = worker(a, case, contract, attempt=attempt)
         if row.get("returncode") == 0 or not a.armed:
             return {**row, "deferred_attempts": history}
+        if (row.get("status") == "pregrant_capacity_deferred"
+                and row.get("pregrant_reason") == HOLD_REASON):
+            # No grant was issued: a cooperating producer holds the slot.
+            attempt += 1
+            sleep(1)
+            continue
         proof = refusal(a, case, row)
         if not proof:
             return {**row, "deferred_attempts": history}

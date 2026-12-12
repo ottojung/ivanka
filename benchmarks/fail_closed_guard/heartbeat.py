@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -20,6 +21,12 @@ SCHEMA = "ivanka.watchdog-heartbeat.v1"
 ALIVE_SCHEMA = "ivanka.watchdog-alive.v1"
 WITHDRAWN_SCHEMA = "ivanka.watchdog-withdrawn.v1"
 ALIVE_MAX_AGE = 30.0
+# Readiness records are tiny. A bounded read keeps a foreign or damaged file
+# from turning admission into an unbounded allocation.
+RECORD_LIMIT = 1 << 20
+# Replacement is rare; a bounded retry fails closed instead of spinning when
+# the path never stabilizes.
+REPLACE_RETRIES = 8
 
 
 def path(root, worker):
@@ -59,6 +66,36 @@ def _write(target, event):
         except OSError:
             pass
         raise
+
+
+def read_record(path, *, limit=RECORD_LIMIT):
+    """Read one complete record from the inode currently at ``path``.
+
+    ``_write`` publishes a new inode with ``os.replace``: a failed observation
+    can withdraw a still-readable ALIVE record. A reader that opened the old
+    inode before that replacement must not report its stale bytes afterwards,
+    or admission is granted after the watchdog declared itself unable to
+    observe. Bracket the read with the path identity and retry on the current
+    inode; exhaustion fails closed.
+    """
+    path = Path(path)
+    for attempt in range(REPLACE_RETRIES + 1):
+        try:
+            before = path.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+                raise GuardExceeded("watchdog_unavailable")
+            raw = path.read_bytes()
+            after = path.lstat()
+        except OSError as exc:
+            raise GuardExceeded("watchdog_unavailable") from exc
+        if ((before.st_dev, before.st_ino) == (after.st_dev, after.st_ino)
+                and stat.S_ISREG(after.st_mode)):
+            if len(raw) > limit:
+                raise GuardExceeded("watchdog_unavailable")
+            return raw
+        if attempt == REPLACE_RETRIES:
+            raise GuardExceeded("watchdog_unavailable")
+    raise GuardExceeded("watchdog_unavailable")
 
 
 def emit(root, worker, *, pid=None, table=None, cid=None, monotonic=None,
@@ -168,12 +205,8 @@ def read_alive(root, *, wall=None, max_age=ALIVE_MAX_AGE, target=None,
     """Refuse readiness that is absent, stale, future-dated or PID-reused."""
     clock = wall if wall is not None else time.time
     source = Path(target or alive_path(root))
-    if source.is_symlink() or (source.exists() and not source.is_file()):
-        raise GuardExceeded("watchdog_unavailable")
-    if not source.exists():
-        raise GuardExceeded("watchdog_unavailable")
     try:
-        event = json.loads(source.read_text().splitlines()[-1])
+        event = json.loads(read_record(source).decode("utf-8").splitlines()[-1])
         at = float(event["at_utc"]) if isinstance(event, dict) else None
     except (OSError, ValueError, IndexError, TypeError, KeyError) as exc:
         raise GuardExceeded("watchdog_unavailable") from exc

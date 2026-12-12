@@ -349,7 +349,9 @@ class BackgroundSupervisor:
                     # and report the explicit boundary to the caller.
                     return "stopped"
                 if authz.verify(self.root, arm) is None:
-                    break
+                    # The grant disappeared after the plan was built. Defer
+                    # without marking the arm complete or spawning anything.
+                    return "deferred"
             prior = sched.verify_receipt(self.root, arm)
             dispatch_reserve, disk_decision = self._dispatch_reserve(arm, attempt)
             if dispatch_reserve is None:
@@ -403,14 +405,18 @@ class BackgroundSupervisor:
             # weaken the dispatch contract here.
             if self._stopped():
                 return "stopped"
-            if attempt > sched.MAX_INFRA_ATTEMPTS and parallel_request is not None:
-                # One-shot extra authorizations remain an exclusive maintenance
-                # operation until admission and consumption are one transaction.
-                return "deferred"
             if attempt > sched.MAX_INFRA_ATTEMPTS:
                 # Consume the one-shot durably before any child can spawn; an
-                # interrupted dispatch must not be dispatchable again.
-                authz.claim(self.root, arm)
+                # interrupted dispatch must not be dispatchable again. The
+                # parallel dispatcher already holds this arm's exact lock and
+                # the shared worker barrier, so admission above and this
+                # consumption are serialized in both dispatch modes.
+                try:
+                    authz.claim(self.root, arm)
+                except ValueError as exc:
+                    logging.warning("PX extra attempt deferred for %s: %s",
+                                    sched.receipt_id(arm), exc)
+                    return "deferred"
             if arm.get("tool_id") == sched.REMAP_TOOL_ID:
                 if self.remap_runner is None:
                     return "deferred"

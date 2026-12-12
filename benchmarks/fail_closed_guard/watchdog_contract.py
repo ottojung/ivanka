@@ -62,11 +62,13 @@ def require_watchdog_readiness(path, *, graphroot, wall=None, max_age=None,
     """
     clock = wall or time.time
     source = Path(path)
-    if source.is_symlink() or not source.is_file():
-        raise GuardExceeded("watchdog_unavailable")
     try:
-        raw = source.read_bytes()
+        # Bracket the read with the path identity: a withdrawal published
+        # while this reader waits must never be masked by the old ALIVE bytes.
+        raw = heartbeat.read_record(source)
         record = json.loads(raw.decode("utf-8"))
+    except GuardExceeded:
+        raise
     except (OSError, ValueError) as exc:
         raise GuardExceeded("watchdog_unavailable") from exc
     if isinstance(record, dict) and record.get("schema") == heartbeat.WITHDRAWN_SCHEMA:

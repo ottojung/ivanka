@@ -4,8 +4,9 @@ Receipts, final MAX outputs, results, diagnostics and their SHA-256 sidecars are
 protected and never removed. Disposable scratch and known disposable scratch
 archives may be reclaimed only after diagnostics are complete, final MAX is
 preserved outside scratch, and hashes are revalidated immediately before
-deletion. Proven-dead terminal failures retain their final files and logs; infrastructure
-stops with unproven teardown preserve scratch. Storage is accounted from real
+deletion. Proven-dead terminal failures without a measured output retain
+their receipt and launcher logs, not a failed assembly working tree.
+Infrastructure stops with unproven teardown preserve scratch until reconciled. Storage is accounted from real
 measurements, never from an invented project ceiling; measured usage is never
 a licence to discard evidence.
 Lossless table compression is inherited from the common ``terminal_retire``
@@ -20,8 +21,8 @@ import subprocess
 from pathlib import Path
 
 from benchmarks.retained_artifacts import (
-    _promotion_plan, native_artifacts, promote_finals, remove_visuals,
-    seal_terminal_evidence, terminal_retire)
+    _promotion_plan, attempt_seal_name, native_artifacts, promote_finals,
+    remove_visuals, seal_terminal_evidence, sealed_document, terminal_retire)
 
 from . import exploratory_space
 from . import px_cohort_scheduler as sched
@@ -142,8 +143,73 @@ def _observed_dead(root, cid):
         return False
 
 
-def retire_finished_arm(root, arm, receipt, report, *, parallel=False):
-    """Use common terminal retirement only with current guarded-launcher proof."""
+def superseded_seal_attempt(root, arm, attempt, document):
+    """The earlier attempt this seal exactly preserves, or None.
+
+    A seal is superseded evidence only when its source names one preserved
+    attempt receipt *and* its failure payload is that receipt byte-for-byte.
+    A hash reference with a different payload is corrupt or foreign, never a
+    reason to write a newer seal.
+    """
+    sealed = (document.get("source_hashes") or {}).get("receipt")
+    failure = document.get("failure")
+    if not isinstance(failure, dict):
+        return None
+    for number in range(1, attempt):
+        path = sched.attempt_path(root, arm, number)
+        if not path.is_file() or sealed != sched.sha256_file(path):
+            continue
+        try:
+            prior = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            return None
+        return number if failure == prior else None
+    return None
+
+
+def _selected_terminal_seal(output, root, arm, receipt, evidence, source):
+    """Choose the immutable seal for this exact attempt.
+
+    The canonical seal is never rewritten. If it belongs to a superseded
+    attempt, a later successful attempt is sealed in an exact-qualified
+    sibling. Any seal that neither binds this receipt nor provably belongs to
+    the retry history is a refusal, never something to overwrite or trust.
+    """
+    canonical = output / "terminal_evidence.json"
+    if not canonical.exists() and not canonical.is_symlink():
+        return seal_terminal_evidence(output, evidence, source)[0]
+    document = sealed_document(canonical)
+    sealed = document["source_hashes"]
+    if sealed.get("receipt") == source.get("receipt"):
+        return canonical
+    attempt = receipt.get("attempt")
+    if (receipt.get("outcome") != "success"
+            or type(attempt) is not int or attempt < 2):
+        raise ValueError(
+            "existing terminal seal is not bound to the current receipt")
+    if superseded_seal_attempt(root, arm, attempt, document) is None:
+        raise ValueError(
+            "existing terminal seal is not bound to a superseded attempt")
+    target = output / attempt_seal_name(attempt)
+    if target.exists() or target.is_symlink():
+        other = sealed_document(target)
+        if other.get("source_hashes") != source:
+            raise ValueError(
+                "attempt terminal seal differs from current receipt")
+        return target
+    return seal_terminal_evidence(output, evidence, source,
+                                  name=target.name)[0]
+
+
+def retire_finished_arm(root, arm, receipt, report, *, parallel=False,
+                        launcher_binding=None):
+    """Use common terminal retirement only with current guarded-launcher proof.
+
+    ``launcher_binding`` is the exact launcher/lease proof summary the caller
+    used. When present it is sealed alongside the failure receipt so a later
+    reader can tell a historical launcher teardown from a substituted fresh
+    exact-CID absence probe.
+    """
     root = Path(root).resolve()
     cid = report.get("retention_container_id")
     log_hash = report.get("runner_receipt_sha256")
@@ -166,7 +232,11 @@ def retire_finished_arm(root, arm, receipt, report, *, parallel=False):
             raise ValueError("terminal PX receipt changed before retirement")
         source = {"receipt": sched.sha256_file(sched.receipt_path(root, arm)),
                   "launcher_log": log_hash, "launcher_container_id": cid}
-        evidence = {"launcher_container_id": cid, "native_outputs": native_artifacts(output)}
+        evidence = {"launcher_container_id": cid}
+        if receipt["outcome"] == "success":
+            evidence["native_outputs"] = native_artifacts(output)
+        if launcher_binding is not None:
+            evidence["launcher_binding"] = dict(launcher_binding)
         if receipt["outcome"] == "success":
             if reclaimable_receipt(root, arm) != receipt:
                 raise ValueError("terminal PX results are not reclaimable")
@@ -184,11 +254,12 @@ def retire_finished_arm(root, arm, receipt, report, *, parallel=False):
                 raise ValueError("terminal PX consensus differs from receipt")
         else:
             evidence["failure"] = receipt
-        evidence_path = output / "terminal_evidence.json"
-        # Keep the initial seal immutable on retries; the common policy checks
-        # its digest and exact source binding before any further removal.
-        if not evidence_path.exists() and not evidence_path.is_symlink():
-            seal_terminal_evidence(output, evidence, source)
+            evidence["retention_profile"] = "failure-receipt-only"
+        # Keep every existing seal immutable. A success after a superseded
+        # attempt gets its own exact-qualified seal; the stale one is preserved
+        # as failure evidence but can never bind the current receipt.
+        evidence_path = _selected_terminal_seal(
+            output, root, arm, receipt, evidence, source)
         # Shared-codec compression runs inside the common policy only after
         # the dead-container probe and this sealed receipt are verified, so
         # PX and P1 completed arms get identical shrink-only post-core behaviour.

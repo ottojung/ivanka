@@ -250,14 +250,50 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
 def retire_superseded_after_completion(supervisor, arm):
     """Reclaim closed retry scratch after the worker releases its arm lock."""
     if arm["tool_id"] == sched.REMAP_TOOL_ID:
+        from .px_closed_remap_gc import retire
+        from benchmarks.clean_run import SharedStore, terminal_seals
+        store = SharedStore(supervisor.root)
+        for folder in (supervisor.root/"remap/attempts").glob(arm["alias"]+"-*"):
+            if (folder/"scratch").is_dir() and not terminal_seals(folder):
+                try:
+                    retire(folder,store,apply=True)
+                except (GuardExceeded, OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+                    logging.info("PX remap scratch retirement deferred %s: %s",folder,exc)
         return
     from . import px_attempt_retention as retention
+    from .px_closed_failure_gc import retire_failure
+    from benchmarks.clean_run import SharedStore, terminal_seals
     name = f"{arm['tool_id']}-{arm['alias']}.attempt-001"
-    if not (supervisor.root/"outputs"/"attempts"/name).is_dir():
-        return
+    archive = supervisor.root/"outputs"/"attempts"/name
     try:
         receipt = sched.verify_receipt(supervisor.root, arm)
-        if receipt is None or receipt.get("attempt") != 2:
+        if receipt is None:
+            return
+        store = SharedStore(supervisor.root)
+        # This callback runs after the worker releases the arm lock. Failed
+        # scratch does not become scientific evidence just because a retry
+        # was necessary. Sealed history remains on its original proof path.
+        for folder in [supervisor.root/"outputs"/f"{arm['tool_id']}-{arm['alias']}"] + [
+                supervisor.root/"outputs"/"attempts"/
+                f"{arm['tool_id']}-{arm['alias']}.attempt-{i:03d}"
+                for i in range(1, receipt.get("attempt", 1))]:
+            if ((folder/"scratch").is_dir() and not terminal_seals(folder)
+                    and (folder.parent.name == "attempts" or receipt["outcome"] == "failure")):
+                try:
+                    result = retire_failure(folder, store, apply=True)
+                    logging.info("PX closed failed scratch retirement %s", result)
+                except (GuardExceeded, OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+                    logging.warning("PX closed failed scratch retirement deferred %s: %s", folder, exc)
+        from .px_quarantine_gc import retire as retire_quarantine
+        for folder in (supervisor.root/"outputs/quarantine").glob(
+                f"{arm['tool_id']}-{arm['alias']}.attempt-*.recreated-*"):
+            if folder.is_dir():
+                try:
+                    logging.info("PX quarantine retirement %s",retire_quarantine(folder,store,apply=True))
+                except (GuardExceeded,OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:
+                    logging.warning("PX quarantine retirement deferred %s: %s",folder,exc)
+        marker = supervisor.root/"state"/"closed-failure-retirements"/(name+".json")
+        if receipt.get("attempt") != 2 or not archive.is_dir() or marker.exists():
             return
         report = retention.retire_parallel(supervisor.root, only=name)
         if report["skipped"] or report.get("deferred"):
@@ -367,6 +403,7 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                         deferred.add(req.key)
                         logging.info("parallel PX deferred %s: %s", req.key, value)
                     elif value == "retry":
+                        retire_superseded_after_completion(supervisor, pending[req.key])
                         deferred.add(req.key)
                         retry_deferred.add(req.key)
                         progressed = True

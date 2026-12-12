@@ -47,6 +47,7 @@ class EphemeralScratchTests(unittest.TestCase):
             scratch.mkdir(parents=True)
             (scratch/"temp.sam").write_text("disposable")
             (scratch/"conseq.csv").write_text("partial output")
+            (output/"nuc.csv").write_text("unscored root output")
             (output/"launcher.log").write_text("failure log")
             before = s.receipt_path(root,arm).read_bytes()
             report = {"retention_container_id":"1"*64,"runner_receipt_sha256":"f"*64}
@@ -57,7 +58,9 @@ class EphemeralScratchTests(unittest.TestCase):
                 self.assertTrue(r.retire_finished_arm(root,arm,receipt,report)["retired"])
             self.assertFalse(scratch.exists())
             self.assertFalse((output/"scratch.tar.gz").exists())
-            self.assertEqual((output/"conseq.csv").read_text(),"partial output")
+            self.assertFalse((output/"conseq.csv").exists())
+            self.assertFalse((output/"nuc.csv").exists())
+            self.assertEqual((output/"launcher.log").read_text(),"failure log")
             self.assertEqual(s.receipt_path(root,arm).read_bytes(),before)
 
     def test_failed_remap_requires_bound_local_receipt_and_logs(self):

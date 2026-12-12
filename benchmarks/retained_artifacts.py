@@ -51,6 +51,16 @@ DISPOSABLE_SUFFIXES = frozenset({".fastq", ".fq", ".sam", ".bam", ".bai",
 COMPRESSED_SUFFIXES = {".zst", ".gz", ".bz2", ".xz"}
 CONTENT_HASHER = None  # optional callable(path) -> sha256 of logical content
 RECEIPT_SCHEMA = "ivanka.retention.terminal.v1"
+# The canonical seal is immutable. A later attempt in the same arm directory
+# is bound by an exact attempt-qualified sibling instead of overwriting it.
+ATTEMPT_SEAL = re.compile(r"terminal_evidence\.attempt-([0-9]{3})\.json\Z")
+
+
+def attempt_seal_name(attempt):
+    """Exact sibling name for one bounded PX attempt seal."""
+    if type(attempt) is not int or not 1 <= attempt <= 999:
+        raise ValueError("attempt number is out of range")
+    return f"terminal_evidence.attempt-{attempt:03d}.json"
 
 
 class RetentionGateError(RuntimeError):
@@ -250,6 +260,11 @@ def verify_native_artifacts(arm, evidence, *, include_scratch=False):
     return len(expected)
 
 
+def promotion_variant_name(name, digest):
+    """Deterministic name for a further distinct copy promoted from scratch."""
+    return f"scratch_{digest[:16]}_{name}"
+
+
 def _promotion_plan(arm):
     arm = Path(arm)
     scratch = arm / "scratch"
@@ -268,6 +283,14 @@ def _promotion_plan(arm):
                     # Historical MiCall versions may write different root and
                     # scratch results. Preserve both rather than overwriting.
                     target = arm / ("scratch_" + item.name)
+                    if (target.exists() and not target.is_symlink()
+                            and target.is_file()
+                            and _hash(target) != _hash(item)):
+                        # A third distinct copy is still scientific evidence.
+                        # Its content-qualified name cannot overwrite either
+                        # earlier variant and is stable on replay.
+                        target = arm / promotion_variant_name(
+                            item.name, _hash(item))
             _safe_existing(target, item)
             chosen.append((item, target))
         elif item.is_dir() and re.fullmatch(r"assembly_[A-Za-z0-9_.-]+", item.name):
@@ -480,7 +503,12 @@ def seal_terminal_evidence(arm, evidence, source_hashes,
     return target, sidecar
 
 
-def _load_sealed_evidence(evidence_path, source_hashes):
+def sealed_document(evidence_path):
+    """Read one sealed receipt after verifying its sidecar and basic shape.
+
+    Source-hash matching is deliberately separate: seal *selection* must be
+    able to inspect an existing seal without treating it as current evidence.
+    """
     path = Path(evidence_path)
     sidecar = Path(str(path) + ".sha256")
     if not path.is_file() or not sidecar.is_file() or path.is_symlink() or sidecar.is_symlink():
@@ -499,6 +527,12 @@ def _load_sealed_evidence(evidence_path, source_hashes):
             or not any(re.fullmatch(r"[0-9a-f]{64}", value)
                        for value in sealed_hashes.values())):
         raise RetentionGateError("terminal evidence has no valid source hashes")
+    return evidence
+
+
+def _load_sealed_evidence(evidence_path, source_hashes):
+    evidence = sealed_document(evidence_path)
+    sealed_hashes = evidence.get("source_hashes")
     if source_hashes is None or sealed_hashes != dict(source_hashes):
         raise RetentionGateError("source hashes differ from the sealed receipt")
     return evidence
@@ -716,6 +750,39 @@ def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
     evidence = _load_sealed_evidence(evidence_path, source_hashes)
     verify_policy_evidence(evidence, evidence_path, root)
     deletion_plan(root)  # refuse overly broad roots before any promotion or mutation
+    if evidence.get("retention_profile") == "failure-receipt-only":
+        failure = evidence.get("failure", {})
+        if (failure.get("outcome") != "failure"
+                or failure.get("output_sha256") is not None
+                or "metrics" in evidence or "native_outputs" in evidence):
+            raise RetentionGateError("receipt-only profile cannot discard measured evidence")
+        from benchmarks.migrate_scratch_archives import _active_fds
+        if _active_fds(root, os.getpid()) is not None:
+            raise RetentionGateError("failed execution is still in use")
+        # The sealed failure receipt and independent launcher record suffice.
+        # In particular, never promote native outputs or scientific tables
+        # from a failed attempt into durable benchmark state.
+        from benchmarks.retention_policy import CODECS
+        extra = []
+        for item in root.iterdir():
+            if (item.name in SCIENTIFIC or any(item.name.endswith(s) and item.name[:-len(s)] in SCIENTIFIC for s in CODECS)):
+                if item.name not in evidence["source_hashes"]:
+                    _assert_inside(item, root)
+                    if not item.is_file():
+                        raise RetentionGateError("nonregular unscored output")
+                    extra.append(item)
+        if extra and any(p != Path(evidence_path) and (p.name == "terminal_evidence.json" or ATTEMPT_SEAL.fullmatch(p.name)) for p in root.iterdir()):
+            raise RetentionGateError("another attempt seal may pin unscored output")
+        if (container_dead() if callable(container_dead) else container_dead) is not True:
+            raise RetentionGateError("container has not terminated")
+        extra_bytes = sum(p.stat().st_blocks*512 for p in extra if p.stat().st_nlink == 1)
+        for item in extra:
+            item.unlink()
+        result = prune_unlisted(root, container_dead=lambda: (
+            container_dead() if callable(container_dead) else container_dead))
+        result["removed_unlisted_files"] += len(extra)
+        result["removed_unlisted_allocated_bytes"] += extra_bytes
+        return {"retired": True, "archived": False, **result}
     native_count = verify_native_artifacts(arm, evidence, include_scratch=True)
     report = {"scratch_present": (arm / "scratch").exists(),
               "retired": False, "promoted": [], "verified_outputs": 0,

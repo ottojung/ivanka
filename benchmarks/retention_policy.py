@@ -57,6 +57,22 @@ NATIVE_FILES = frozenset({"contigs.fasta", "seeds.fasta", "assembler.log"})
 LOG_NAMES = frozenset({"launcher.stdout.log", "launcher.stderr.log",
                        "container.log", "timing.json", "stdout.log", "stderr.log"})
 CODECS = (".zst", ".gz", ".bz2", ".xz", ".zst.meta.json")
+# Immutable per-attempt terminal seals. A later attempt in the same output
+# directory must never overwrite the canonical seal, so it gets an exact
+# attempt-qualified sibling (and its raw digest sidecar). This is deliberately
+# narrower than any terminal_evidence.* wildcard.
+ATTEMPT_SEAL = re.compile(
+    r"terminal_evidence\.attempt-[0-9]{3}\.json(?:\.sha256)?\Z")
+# Further distinct copies promoted out of scratch when both the plain and
+# ``scratch_`` names are already taken. The digest prefix keeps the name
+# deterministic and collision-refusing without opening the allowlist to
+# arbitrary prefixed files.
+SCRATCH_VARIANT = re.compile(r"scratch_[0-9a-f]{16}_")
+
+
+def _codec_name(name):
+    return any(name.endswith(s) and name[:-len(s)] in SCIENTIFIC
+               for s in CODECS)
 
 
 def allowed(path):
@@ -66,9 +82,13 @@ def allowed(path):
     parts = p.parts
     if len(parts) == 1:
         name = parts[0]
+        variant = SCRATCH_VARIANT.match(name)
+        if variant is not None:
+            remainder = name[variant.end():]
+            return remainder in SCIENTIFIC or _codec_name(remainder)
         return (name in RECORDS or name in SCIENTIFIC
-                or any(name.endswith(s) and name[:-len(s)] in SCIENTIFIC
-                       for s in CODECS))
+                or ATTEMPT_SEAL.fullmatch(name) is not None
+                or _codec_name(name))
     if len(parts) == 2:
         parent, name = parts
         return ((re.fullmatch(r"assembly_[A-Za-z0-9_.-]+", parent) is not None

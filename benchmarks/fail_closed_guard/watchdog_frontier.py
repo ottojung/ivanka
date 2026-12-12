@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 import time
 
 from .errors import GuardExceeded
@@ -21,6 +22,9 @@ SCHEMA = "ivanka.watchdog-acquisition-frontier.v1"
 EVENT_SCHEMA = "ivanka.watchdog-evidence.v1"
 EVIDENCE_NAME = ".watchdog-evidence.jsonl"
 CID = re.compile(r"[0-9a-f]{64}\Z")
+# Quarantine replacements are rare offline maintenance. A bounded retry fails
+# closed instead of spinning if the path never stabilizes.
+REPLACE_RETRIES = 8
 
 
 def require(ok):
@@ -28,18 +32,46 @@ def require(ok):
         raise GuardExceeded("journal_unreadable")
 
 
+def _path_identity(path):
+    try:
+        info = os.stat(path, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    return info.st_dev, info.st_ino
+
+
 def raw_journal(root):
+    """Read the journal inode currently at the path, never a superseded one.
+
+    Quarantine publishes a new inode with ``os.replace`` while holding the old
+    inode's exclusive flock. A reader that opened the old inode before waiting
+    can acquire the shared lock after that replacement; reading it would bind
+    an acquisition frontier that no later readback of the path can validate.
+    Revalidate under the lock and retry on the current inode.
+    """
     path = Path(root) / EVIDENCE_NAME
     if not path.exists() and not path.is_symlink():
         return b""
-    try:
-        require(not path.is_symlink() and path.is_file())
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(fd, "rb") as stream:
-            fcntl.flock(stream, fcntl.LOCK_SH)
-            return stream.read()
-    except OSError as exc:
-        raise GuardExceeded("journal_unavailable") from exc
+    for attempt in range(REPLACE_RETRIES + 1):
+        try:
+            # O_NONBLOCK keeps a foreign FIFO from blocking the open; the
+            # regular-file check below then refuses it like any other shape.
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                fcntl.flock(stream, fcntl.LOCK_SH)
+                info = os.fstat(stream.fileno())
+                require(stat.S_ISREG(info.st_mode))
+                if (info.st_dev, info.st_ino) != _path_identity(path):
+                    if attempt == REPLACE_RETRIES:
+                        raise GuardExceeded("journal_replaced")
+                    continue
+                return stream.read()
+        except FileNotFoundError as exc:
+            # The path was present before the lock but vanished; never report
+            # a lost journal as an empty one.
+            raise GuardExceeded("journal_unavailable") from exc
+        except OSError as exc:
+            raise GuardExceeded("journal_unavailable") from exc
 
 
 def cursor(root):

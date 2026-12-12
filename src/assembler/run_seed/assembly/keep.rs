@@ -1,3 +1,4 @@
+use super::late::collect_late;
 use super::rolling_canonical_kmers;
 use super::HashSet;
 
@@ -27,4 +28,27 @@ pub(super) fn alternative(
         })
         .max_by_key(|(seq, _)| seq.len())
         .cloned()
+}
+
+/// Append the final primary alternate after filtering the late family
+/// against it: the alternate is emitted but pushed last.
+pub(super) fn finish_primary(
+    contigs: &mut Vec<Vec<u8>>,
+    supporting_counts: &mut Vec<usize>,
+    alternates: &[(Vec<u8>, usize)],
+    phase_variants: &mut Vec<Vec<u8>>,
+    late_phase_variants: &mut Vec<(Vec<u8>, usize)>,
+) {
+    let primary = contigs.iter().max_by_key(|c| c.len());
+    let alternate = primary.and_then(|p| alternative(alternates, p));
+    collect_late(
+        contigs,
+        phase_variants,
+        alternate.as_ref(),
+        late_phase_variants,
+    );
+    if let Some((seq, support)) = alternate {
+        contigs.push(seq);
+        supporting_counts.push(support);
+    }
 }

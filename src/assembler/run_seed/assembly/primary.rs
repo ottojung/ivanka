@@ -1,4 +1,4 @@
-use super::keep::{alternative, contained};
+use super::keep::{contained, finish_primary};
 use super::{decode, extend_forked, HashSet, Reads};
 
 pub(super) fn assemble_primary(
@@ -10,8 +10,7 @@ pub(super) fn assemble_primary(
     phase_variants: &mut Vec<Vec<u8>>,
     late_phase_variants: &mut Vec<(Vec<u8>, usize)>,
 ) -> HashSet<u64> {
-    let mut attempted = 0usize;
-    let mut attempted_seeds = HashSet::new();
+    let (mut attempted, mut attempted_seeds) = (0usize, HashSet::new());
     let mut alternates = Vec::<(Vec<u8>, usize)>::new();
     for (seed, count) in candidates {
         if attempted >= primary_limit || count < 15 {
@@ -49,12 +48,13 @@ pub(super) fn assemble_primary(
     // One phase-preserving alternative represents a minority haplotype;
     // more would crowd the bounded downstream ranking panel.
     super::variants::collect(&alternates, contigs, phase_variants);
-    super::late::collect_late(contigs, phase_variants, late_phase_variants);
-    let primary = contigs.iter().max_by_key(|c| c.len());
-    if let Some((seq, support)) = primary.and_then(|p| alternative(&alternates, p)) {
-        contigs.push(seq);
-        supporting_counts.push(support);
-    }
+    finish_primary(
+        contigs,
+        supporting_counts,
+        &alternates,
+        phase_variants,
+        late_phase_variants,
+    );
     // A second bounded, high-evidence search complements balanced-depth
     // exploration. We deliberately revisit seeds represented in an earlier
     // contig: a different internal anchor can extend through a difficult

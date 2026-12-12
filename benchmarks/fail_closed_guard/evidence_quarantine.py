@@ -122,32 +122,34 @@ def split_torn_line(line, schema=SCHEMA):
 def normalized(raw):
     """Return the journal exactly as the offline quarantine tool would keep it.
 
-    Only the recognized torn-prefix shape is dropped; the complete suffix and
-    every other line stay byte-identical. The transformation is idempotent,
-    so a quarantine replacement is invisible to an acquisition frontier
-    recorded over this logical form.
+    The tool reads text lines (universal newlines), drops exactly the
+    recognized torn prefix, and writes UTF-8 with ``\\n`` separators, so a
+    CR (or a lone CR line ending) never survives its replacement. Mirror
+    that exactly; any other difference is not a quarantine product.
     """
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw
+    lines = text.splitlines()
+    # Mirror the tool's own read: torn detection is per splitlines() body,
+    # and kept bodies are rejoined with a single trailing newline. Bodies
+    # that are not the recognized torn shape stay byte-identical apart
+    # from CR/newline normalization; so does the tool output.
+    if not lines:
+        return b""
     kept = []
-    for line in raw.splitlines(keepends=True):
-        body, ending = ((line[:-1], b"\n") if line.endswith(b"\n")
-                        else (line, b""))
-        # Cheap prefilter: a glueable line has exactly two record starts.
-        if body.count(b'{"action"') != 2:
-            kept.append(line)
+    for body in lines:
+        if body.count('{"action"') != 2:
+            kept.append(body)
             continue
         try:
-            text = body.decode("utf-8")
-        except UnicodeDecodeError:
-            kept.append(line)
-            continue
-        try:
-            split = split_torn_line(text, SCHEMA)
+            split = split_torn_line(body, SCHEMA)
         except GuardExceeded:
-            kept.append(line)
+            kept.append(body)
             continue
-        kept.append(line if split is None
-                    else split[1].encode("utf-8") + ending)
-    return b"".join(kept)
+        kept.append(body if split is None else split[1])
+    return ("\n".join(kept) + "\n").encode("utf-8")
 
 
 def quarantine_marker(prefix, prefix_at, raw):

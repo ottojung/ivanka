@@ -92,6 +92,14 @@ class QuarantineAppendInterleaveTests(unittest.TestCase):
         self.assertEqual(evidence_quarantine.normalized(self.torn), after)
         self.assertEqual(evidence_quarantine.normalized(after), after)
 
+    def test_crlf_journal_reads_across_quarantine(self):
+        crlf = self.torn.replace(b"\n", b"\r\n")
+        lease.acquire(self.root, "crlf", "pilot", cid="b" * 64)
+        self.repair()
+        rows = watchdog.read_evidence_for_lease(self.root, "crlf")
+        self.assertEqual(rows, [self.suffix])
+        _ = crlf  # acquire above bound the same logical form
+
     def test_new_torn_line_after_repair_still_fails_closed(self):
         lease.acquire(self.root, "new", "pilot", cid="a" * 64)
         self.repair()

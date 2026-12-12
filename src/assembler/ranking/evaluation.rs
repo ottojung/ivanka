@@ -42,5 +42,15 @@ pub(super) fn evaluate(
         redundancy::is_supported_alternative(seq, support, retained, retained_support, sampled);
     let unauditable =
         keep_unauditable_haplotype(seq, support, snv, retained, retained_support, sampled);
+    #[cfg(feature = "reach-funnel-diagnostic")]
+    super::reach::note(
+        seq,
+        support,
+        retained,
+        retained_support,
+        sampled,
+        snv,
+        unauditable,
+    );
     (valid, shared, short_shadow, snv, unauditable, union_shadow)
 }

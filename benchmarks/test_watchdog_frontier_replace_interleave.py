@@ -86,9 +86,11 @@ class FrontierReplaceInterleaveTests(unittest.TestCase):
 
     def test_cursor_absent_journal_stays_empty(self):
         self.journal.unlink()
+        empty = hashlib.sha256(b"").hexdigest()
         self.assertEqual(watchdog_frontier.cursor(self.root),
                          {"schema": watchdog_frontier.SCHEMA, "bytes": 0,
-                          "sha256": hashlib.sha256(b"").hexdigest()})
+                          "sha256": empty, "normalized_bytes": 0,
+                          "normalized_sha256": empty})
 
     def test_cursor_fifo_journal_refuses_without_blocking(self):
         self.journal.unlink()

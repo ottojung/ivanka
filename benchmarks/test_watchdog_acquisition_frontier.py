@@ -122,3 +122,33 @@ class FrontierTests(unittest.TestCase):
         self.path.write_bytes(b'{"unfinished":')
         with self.assertRaises(GuardExceeded):
             self.acquire()
+
+    def _legacy_frontier(self):
+        import hashlib
+        raw = self.path.read_bytes()
+        frontier = {"schema": f.SCHEMA_V1, "bytes": len(raw),
+                    "sha256": hashlib.sha256(raw).hexdigest()}
+        lease.append(self.root, {"schema": lease.SCHEMA, "lease": "legacy",
+                                 "owner": "legacy", "state": "active",
+                                 "mode": "pilot", "cid": "a"*64, "pid": None,
+                                 "at_utc": 100.0,
+                                 "watchdog_acquisition_frontier": frontier})
+        return frontier
+
+    def test_v1_frontier_still_validates_the_raw_prefix(self):
+        self.assertEqual(self._legacy_frontier()["schema"], f.SCHEMA_V1)
+        rows = watchdog.read_evidence_for_lease(self.root, "legacy")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1], self.follow)
+
+    def test_v1_frontier_cannot_bind_a_replaced_journal(self):
+        self._legacy_frontier()
+        from scripts import quarantine_torn_watchdog_lines as quarantine
+        report = quarantine.quarantine(self.root,
+                                       backup_dir=self.root / "backup",
+                                       apply=True)
+        self.assertTrue(report["applied"])
+        # A v1 frontier has no logical digest: the replaced journal is
+        # unreadable for it, exactly as before the v2 amendment.
+        with self.assertRaises(GuardExceeded):
+            watchdog.read_evidence_for_lease(self.root, "legacy")

@@ -176,10 +176,16 @@ def initial_active(root, claim, events):
             and row.get("fingerprint") is None
             and isinstance(row.get("cidfile"), str))
     frontier = row["watchdog_acquisition_frontier"]
-    require(isinstance(frontier, dict) and set(frontier) == {"schema", "bytes", "sha256"}
-            and frontier["schema"] == watchdog_frontier.SCHEMA
+    require(isinstance(frontier, dict)
+            and frontier.get("schema") == watchdog_frontier.SCHEMA
+            and set(frontier) == {"schema", "bytes", "sha256",
+                                  "normalized_bytes", "normalized_sha256"}
             and type(frontier["bytes"]) is int and frontier["bytes"] >= 0
-            and isinstance(frontier["sha256"], str) and HEX.fullmatch(frontier["sha256"]))
+            and type(frontier["normalized_bytes"]) is int
+            and frontier["normalized_bytes"] >= 0
+            and isinstance(frontier["sha256"], str) and HEX.fullmatch(frontier["sha256"])
+            and isinstance(frontier["normalized_sha256"], str)
+            and HEX.fullmatch(frontier["normalized_sha256"]))
     cidfile = Path(row["cidfile"])
     require(cidfile.is_absolute() and cidfile.resolve() == cidfile
             and cidfile.is_relative_to(Path(root)) and cidfile.parent.is_dir()

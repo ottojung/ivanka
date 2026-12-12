@@ -18,7 +18,13 @@ import time
 
 from .errors import GuardExceeded
 
-SCHEMA = "ivanka.watchdog-acquisition-frontier.v1"
+SCHEMA_V1 = "ivanka.watchdog-acquisition-frontier.v1"
+# v2 adds the logical (quarantine-normalized) digest. The raw digest stays
+# authoritative; the logical one only validates a journal the offline
+# quarantine tool has already replaced with that exact logical form.
+SCHEMA_V2 = "ivanka.watchdog-acquisition-frontier.v2"
+SCHEMA = SCHEMA_V2
+SUPPORTED_SCHEMAS = (SCHEMA_V1, SCHEMA_V2)
 EVENT_SCHEMA = "ivanka.watchdog-evidence.v1"
 EVIDENCE_NAME = ".watchdog-evidence.jsonl"
 CID = re.compile(r"[0-9a-f]{64}\Z")
@@ -96,7 +102,12 @@ def cursor(root):
             for row in recover(root, line, events, watchdog._recover_torn_teardown):
                 if row.get("recovered_from_partial_write"):
                     require(_time(row.get("at_utc")) and row["at_utc"] < now)
-    return {"schema": SCHEMA, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    from . import evidence_quarantine
+    logical = evidence_quarantine.normalized(raw)
+    return {"schema": SCHEMA, "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "normalized_bytes": len(logical),
+            "normalized_sha256": hashlib.sha256(logical).hexdigest()}
 
 
 def complete(line):
@@ -260,6 +271,30 @@ def recover(root, line, events, legacy_recover):
     return evidence_quarantine.recover_interleaved(root, line, events)
 
 
+def _bound_offset(raw, bound):
+    """Return the validated raw offset of a bound acquisition frontier.
+
+    The exact raw prefix is the primary proof. The offline quarantine tool
+    replaces the journal with its normalized form while preserving every
+    complete record; when the journal at the path is exactly that logical
+    form, the recorded logical prefix must match instead. Any other
+    difference stays unreadable.
+    """
+    offset = bound["bytes"]
+    if (offset <= len(raw) and (offset == 0 or raw[offset-1:offset] == b"\n")
+            and hashlib.sha256(raw[:offset]).hexdigest() == bound["sha256"]):
+        return offset
+    if bound["schema"] == SCHEMA_V1:
+        raise GuardExceeded("journal_unreadable")
+    from . import evidence_quarantine
+    require(raw == evidence_quarantine.normalized(raw))
+    offset = bound["normalized_bytes"]
+    require(offset <= len(raw) and (offset == 0 or raw[offset-1:offset] == b"\n")
+            and hashlib.sha256(raw[:offset]).hexdigest()
+            == bound["normalized_sha256"])
+    return offset
+
+
 def read_bound(root, ident, *, events, strict_reader, legacy_recover):
     """Return all exact events, accepting old damage only before a bound cursor."""
     scoped = [e for e in events if e.get("lease") == str(ident)]
@@ -269,10 +304,15 @@ def read_bound(root, ident, *, events, strict_reader, legacy_recover):
         return strict_reader(root)
     first = initial[0]
     bound = first["watchdog_acquisition_frontier"]
-    require(isinstance(bound, dict)
-            and bound.get("schema") == SCHEMA and type(bound.get("bytes")) is int
+    require(isinstance(bound, dict) and bound.get("schema") in SUPPORTED_SCHEMAS
+            and type(bound.get("bytes")) is int
             and bound["bytes"] >= 0 and isinstance(bound.get("sha256"), str)
             and CID.fullmatch(bound["sha256"]))
+    if bound["schema"] == SCHEMA_V2:
+        require(type(bound.get("normalized_bytes")) is int
+                and bound["normalized_bytes"] >= 0
+                and isinstance(bound.get("normalized_sha256"), str)
+                and CID.fullmatch(bound["normalized_sha256"]))
     require(scoped[0] == first and _time(first.get("at_utc"))
             and all(e.get("owner", e.get("lease")) == first.get("owner", first.get("lease"))
                     for e in scoped)
@@ -280,9 +320,7 @@ def read_bound(root, ident, *, events, strict_reader, legacy_recover):
                     if e.get("state") == "active"))
     cids = {e.get("cid") for e in scoped if isinstance(e.get("cid"), str)}
     raw = raw_journal(root)
-    offset = bound["bytes"]
-    require(offset <= len(raw) and (offset == 0 or raw[offset-1:offset] == b"\n")
-            and hashlib.sha256(raw[:offset]).hexdigest() == bound["sha256"])
+    offset = _bound_offset(raw, bound)
     require(not raw or raw.endswith(b"\n"))
     rows = []
     for line in raw[:offset].splitlines():

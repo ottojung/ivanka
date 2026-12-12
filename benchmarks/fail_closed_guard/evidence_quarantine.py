@@ -80,6 +80,82 @@ def split_interleaved(line):
     return prefix, prefix_at, following
 
 
+def split_torn_line(line, schema=SCHEMA):
+    """Split one glued line exactly as the offline quarantine tool may.
+
+    Returns ``(prefix, suffix, obj)`` when the line is one truncated prefix
+    followed by one canonical schema record, or None when the line already
+    parses. Any other unparseable shape raises: it is never rewritten.
+    """
+    try:
+        json.loads(line)
+        return None
+    except ValueError:
+        pass
+    starts = []
+    probe = 0
+    while True:
+        found = line.find('{"action"', probe)
+        if found < 0:
+            break
+        starts.append(found)
+        probe = found + 1
+    if len(starts) != 2 or starts[0] != 0:
+        raise GuardExceeded("journal_unreadable")
+    prefix, suffix = line[:starts[1]], line[starts[1]:]
+    try:
+        json.loads(prefix)
+    except ValueError:
+        pass
+    else:
+        raise GuardExceeded("journal_unreadable")
+    try:
+        obj = json.loads(suffix)
+    except ValueError as exc:
+        raise GuardExceeded("journal_unreadable") from exc
+    if (not isinstance(obj, dict) or obj.get("schema") != schema
+            or json.dumps(obj, sort_keys=True, default=str) != suffix):
+        raise GuardExceeded("journal_unreadable")
+    return prefix, suffix, obj
+
+
+def normalized(raw):
+    """Return the tool's rewrite of this journal, as UTF-8 LF text.
+
+    The tool reads text lines (universal newlines), drops exactly the
+    recognized torn prefix, and writes with single ``\\n`` separators plus a
+    trailing newline. This mirrors that rewrite. It does NOT promise to
+    return the raw bytes unchanged: for a journal with no torn line the
+    tool writes nothing at all, so its CRLF form stays put and validates
+    through the exact raw frontier. Callers must apply this only as the
+    fallback proof for a journal already in this rewritten form, never as
+    a claim that the bytes are what is on disk now.
+    """
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw
+    lines = text.splitlines()
+    # Mirror the tool's own read: torn detection is per splitlines() body,
+    # and kept bodies are rejoined with a single trailing newline. Bodies
+    # that are not the recognized torn shape stay byte-identical apart
+    # from CR/newline normalization; so does the tool output.
+    if not lines:
+        return b""
+    kept = []
+    for body in lines:
+        if body.count('{"action"') != 2:
+            kept.append(body)
+            continue
+        try:
+            split = split_torn_line(body, SCHEMA)
+        except GuardExceeded:
+            kept.append(body)
+            continue
+        kept.append(body if split is None else split[1])
+    return ("\n".join(kept) + "\n").encode("utf-8")
+
+
 def quarantine_marker(prefix, prefix_at, raw):
     """Build the explicit fail-closed marker for one quarantined prefix.
 

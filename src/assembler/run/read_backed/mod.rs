@@ -10,6 +10,8 @@ mod tests;
 mod tiling;
 mod trimming;
 
+#[cfg(feature = "final-union-consolidation-experiment")]
+use super::fasta_seeds;
 use super::{encode, rc, rolling_canonical_kmers, Reads, K};
 use std::io;
 
@@ -23,9 +25,10 @@ pub(super) fn write(
     pool: Vec<Vec<u8>>,
     phase_variants: Vec<Vec<u8>>,
     late_phase_variants: Vec<(Vec<u8>, usize)>,
+    seeds: Option<&str>,
 ) -> io::Result<usize> {
     if contigs.is_empty() {
-        return output::write(path, &[]).map(|()| 0);
+        return output::write(path, &mut Vec::new(), seeds).map(|()| 0);
     }
     let hits = index::build(contigs);
     let statistics = scoring::count(contigs, reads, &hits);
@@ -42,12 +45,9 @@ pub(super) fn write(
     #[cfg(feature = "independent-fusion-split")]
     ranking::split_fusion(&mut selected, reads);
     output::append(&mut selected, phase_variants, max);
-    output::append_late(
-        &mut selected,
-        late_phase_variants.into_iter().map(|(s, _)| s).collect(),
-        max,
-    );
+    let late = late_phase_variants.into_iter().map(|(s, _)| s).collect();
+    output::append_late(&mut selected, late, max);
     output::trim_repeat(&mut selected);
-    output::write(path, &selected)?;
+    output::write(path, &mut selected, seeds)?;
     Ok(selected.len())
 }

@@ -25,6 +25,7 @@ pub(super) fn write(
             pool,
             phase_variants,
             late_phase_variants,
+            skip_matching_seeds,
         )
     } else if let Some(path) = skip_matching_seeds.filter(|_| !reads.seqs.is_empty()) {
         let keep = super::seed_duplicates::keep_indices(contigs, path)?;

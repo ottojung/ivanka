@@ -513,6 +513,27 @@ def register_core_campaign(root, *, registry=DEFAULT, portable_receipt=None):
 
 RETRY = re.compile(r"retry-[0-9]{4}\Z")
 
+# Guard teardowns of a started arm that the host's own safety system caused:
+# the watchdog withdrew readiness, a global STOP, a lost binding or container
+# identity, or the guard's own heartbeat went stale. The candidate neither
+# exited nor hit one of its limits, so this is interrupted infrastructure,
+# not a scientific assembler failure (as for watchdog_failed since a3d3ca1,
+# and the PX infrastructure reasons). Candidate limits such as wall_limit,
+# rss or oom_kill, and every exit of the assembler itself, stay failures.
+INFRASTRUCTURE_INTERRUPTIONS = frozenset({
+    "watchdog_failed", "watchdog_unavailable", "global_stop",
+    "binding_unavailable", "identity_lost", "heartbeat_stale",
+})
+
+
+def infrastructure_interruption(arm, guard):
+    """A sealed guard teardown not caused by the candidate; never published."""
+    return (arm.get("status") == "failed"
+            and arm.get("error") in INFRASTRUCTURE_INTERRUPTIONS
+            and (guard or {}).get("status") == "fail_closed"
+            and arm.get("exit_code") is None
+            and arm.get("score") is None)
+
 
 def sealed_retry(home, case_id, source, image, data, case_hashes):
     """Return the one sealed retry batch after a verified prelaunch refusal.
@@ -650,10 +671,11 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
                     "physical candidate input differs")
             p0rb.verify_seal(batch, row, pairs[alias], image)
             arm = verified[0][2]
-            if arm["status"] == "failed" and arm.get("error") == "watchdog_failed":
-                # Sealed post-spawn watchdog interruption with exact teardown
-                # proof: interrupted infrastructure, not a scientific assembler
-                # failure. Leave pending; never publish or invent a score.
+            if ((arm["status"] == "failed" and arm.get("error") == "watchdog_failed")
+                    or infrastructure_interruption(arm, row.get("guard"))):
+                # Sealed post-spawn infrastructure interruption with exact
+                # teardown proof, not a scientific assembler failure. Leave
+                # pending; never publish or invent a score.
                 continue
             rescore = None
             if arm["status"] == "success" and arm.get("uncovered_alignment") is not None:
@@ -688,6 +710,8 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
         row = rows[0]
         candidate = p1rb.verify_row(batch, row, source, image, data,
                                     known[case_id], require_sealed=True)
+        if infrastructure_interruption(row.get("result") or {}, row.get("guard")):
+            continue  # sealed infrastructure interruption: pending, not a failure
         control = original[case_id]
         matrix = assemble_row(case_id, candidate, control, frozen_hash,
                               known[case_id], control["truth_validation"],

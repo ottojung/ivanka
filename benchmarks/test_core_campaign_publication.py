@@ -607,6 +607,107 @@ class CoreCampaignTests(unittest.TestCase):
             self.assertEqual(versions[0]["cases"][0]["canonical_alias"], "R001")
             self.assertEqual(versions[0]["cases"][0]["covered_score"], 2.5)
 
+    def test_infrastructure_interruption_is_only_a_guard_teardown(self):
+        closed = {"status": "fail_closed"}
+        for reason in v.INFRASTRUCTURE_INTERRUPTIONS:
+            arm = {"status": "failed", "error": reason, "score": None, "exit_code": None}
+            self.assertTrue(v.infrastructure_interruption(arm, closed), reason)
+        base = {"status": "failed", "error": "watchdog_unavailable", "score": None,
+                "exit_code": None}
+        for arm, guard in (({**base, "error": "wall_limit"}, closed),
+                           ({**base, "error": "oom_kill"}, closed),
+                           ({**base, "error": "rss"}, closed),
+                           ({**base, "exit_code": 137}, closed),
+                           ({**base, "score": 1.0}, closed),
+                           ({**base, "status": "success"}, closed),
+                           (base, {"status": "completed"}),
+                           (base, None)):
+            self.assertFalse(v.infrastructure_interruption(arm, guard), (arm, guard))
+
+    def test_physical_identity_lost_teardown_left_pending(self):
+        # Observed 0b532fe R060 shape: the guard lost the container's identity
+        # after spawn and tore it down, fail_closed with no exit and no score.
+        from benchmarks.expanded import p0_physical_evidence as physical
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            cases = ["physical-canary-R060", "physical-canary-R001"]
+            root = write_campaign(Path(tmp) / "campaign", cases)
+            hashes0 = {"reads/R1.fastq.gz": "1" * 64, "reads/R2.fastq.gz": "2" * 64}
+            hashes1 = {"reads/R1.fastq.gz": "3" * 64, "reads/R2.fastq.gz": "4" * 64}
+            for case_id in cases:
+                batch = root / case_id / "result"
+                batch.mkdir(parents=True)
+                (batch / "summary.json").write_text("{}")
+            fingerprint1 = "c" * 64
+            lost = {"status": "failed", "error": "identity_lost", "score": None,
+                    "exit_code": None}
+            good_arm = {"status": "success", "score": 2.5}
+            bad_row = {"case_id": "physical-canary-R060", "case_hashes": hashes0,
+                       "result": lost, "guard": {"status": "fail_closed"}}
+            good_row = {"case_id": "physical-canary-R001", "case_hashes": hashes1,
+                        "result": good_arm, "guard": {"status": "completed"}}
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            with patch.object(p0rb, "canonical_inputs",
+                              return_value=({"R060": {"input_sha256": controller.input_fingerprint(hashes0)},
+                                             "R001": {"input_sha256": fingerprint1}},
+                                            {"R060": hashes0, "R001": hashes1}, None)), \
+                    patch.object(physical, "read_rows",
+                                 side_effect=[[bad_row], [good_row]]), \
+                    patch.object(physical, "batch_rows",
+                                 side_effect=[iter([("R060", controller.input_fingerprint(hashes0),
+                                                     lost)]),
+                                              iter([("R001", fingerprint1, good_arm)])]), \
+                    patch.object(p0rb, "verify_seal", return_value="e" * 64):
+                versions = v.core_campaign_versions(req, doc)
+            self.assertEqual([c["canonical_alias"] for c in versions[0]["cases"]], ["R001"])
+
+    def test_synthetic_watchdog_teardown_left_pending(self):
+        # Observed 0b532fe clonal-s002 shape: sealed, started, then torn down
+        # because the watchdog withdrew readiness. Not a candidate failure.
+        from benchmarks.expanded import p1_synthetic_readback as p1rb
+        with tempfile.TemporaryDirectory() as tmp:
+            pinned_data(self, tmp)
+            registry = Path(tmp) / "registry"
+            registry.mkdir()
+            seed_measured_image(registry)
+            root = write_campaign(Path(tmp) / "campaign",
+                                  ["clonal-s000", "clonal-s001"])
+            for case_id in ("clonal-s000", "clonal-s001"):
+                batch = root / case_id / "result"
+                batch.mkdir(parents=True)
+                (batch / "summary.json").write_text("{}")
+                (batch / "results.jsonl").write_text(
+                    json.dumps({"case_id": case_id}) + "\n")
+            stem = v.register_core_campaign(root, registry=registry)
+            req = json.loads((registry / "requests" / (stem + ".json")).read_bytes())
+            doc = json.loads((root / "version-source.json").read_bytes())
+            cohort = json.loads((Path(controller.DEFAULT_DATA) / "cohort.json").read_text())
+            hashes = {row["id"]: row["sha256"] for row in cohort["cases"]}
+            matrix = {"input_sha256": controller.input_fingerprint(hashes["clonal-s000"]),
+                      "results": {"ivanka": {"status": "success", "score": 1.0}}}
+            control = {"clonal-s000": {"truth_validation": {}, "family": "clonal"}}
+            torn = {"case_id": "clonal-s001", "guard": {"status": "fail_closed"},
+                    "result": {"status": "failed", "error": "watchdog_unavailable",
+                               "score": None, "exit_code": None}}
+            with patch.object(p1rb, "prelaunch_refusal", return_value=None), \
+                    patch.object(p1rb, "validate_batch",
+                                 side_effect=[[{"case_id": "clonal-s000"}], [torn]]), \
+                    patch.object(p1rb, "verify_row",
+                                 return_value={"status": "success", "score": 1.0}), \
+                    patch.object(controller, "load_frozen",
+                                 return_value=(control, "f" * 64)), \
+                    patch.object(controller, "assemble_row", return_value=matrix) as assemble, \
+                    patch.object(v, "synthetic_rescore", return_value=None):
+                versions = v.core_campaign_versions(req, doc)
+            assemble.assert_called_once()
+            self.assertEqual([c["canonical_alias"] for c in versions[0]["cases"]],
+                             [v.canonical()["clonal-s000"][0]])
+
     def test_physical_prelaunch_refusal_rejects_spawn_evidence(self):
         from benchmarks.expanded import p0_physical_evidence as physical
         with tempfile.TemporaryDirectory() as tmp:

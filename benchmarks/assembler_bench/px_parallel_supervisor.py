@@ -234,6 +234,12 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
             # existing exclusive boundary; never move ambiguous active output.
             prior = sched.verify_receipt(root, arm)
             if prior is not None:
+                # A retry may have published its attempt receipt and then lost
+                # the canonical write. Finish that publication before deciding
+                # to run the same retry again.
+                adopted = sched.recover_preserved_failure(root, arm, prior)
+                if adopted is not None:
+                    prior = adopted
                 if (sched._receipt_accepted(prior)
                         and not sched._authorized_retry_available(root,arm,prior)):
                     return "already"

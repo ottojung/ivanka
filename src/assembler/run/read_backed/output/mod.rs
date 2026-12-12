@@ -3,6 +3,10 @@ mod phase_variants;
 pub(super) use phase_variants::{append, append_late};
 mod primary;
 pub(super) use primary::select;
+#[cfg(feature = "terminal-polish-experiment")]
+mod polish;
+#[cfg(feature = "terminal-polish-experiment")]
+pub(super) use polish::polish;
 mod repeat_join;
 pub(super) use repeat_join::trim_repeat;
 mod secondary;
@@ -28,4 +32,12 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
         count, chosen, statistics.coverage[chosen], statistics.pairs[chosen],
         statistics.coverage[chosen] * statistics.pairs[chosen]
     );
+}
+
+/// Final bounded output shaping: repeat-collapsed joins first, then the
+/// optional read-backed terminal polish of the dominant contig.
+pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads) {
+    trim_repeat(entries);
+    #[cfg(feature = "terminal-polish-experiment")]
+    polish(entries, reads);
 }

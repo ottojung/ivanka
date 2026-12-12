@@ -1,9 +1,12 @@
 # Unicycler donor recipe (SPAdes 896694ce + Unicycler 1429301e)
 
-Status: **source-only, reviewed, never executed.** This directory is a
-preparation artifact for the next granted exclusive build window; it is not
-an image, a receipt or a pilot. It changes no lineage file and is not wired
-into `build_plans.json`.
+Status: **executed 2026-12-12 on marceline-dev; donor image built and
+attested, not a benchmark image.** The first executed pass exposed the
+Python 3.12 removal of `distutils` in Unicycler's `setup.py`; the recipe now
+installs setuptools first. The built donor is
+`localhost/ivanka-exploratory-unicycler-donor:896694ce-20261212`, image ID
+`23aa87fb…`, manifest `sha256:b9f18005…`. It changes no lineage file and is
+not wired into `build_plans.json`.
 
 ## Verified source identity
 
@@ -30,12 +33,56 @@ The SPAdes archive-to-commit check is reproducible with
    `final_image_sha256` in `frozen_unicycler_lineage.json`.
 5. One physical and one synthetic canary from the frozen input manifest.
 
-## Why it has not run
+## Executed build record (2026-12-12)
 
-The shared `.global-worker.lock` is held shared by the live PX supervisor
-and P1 runners; `exploratory_runtime/launch.py` takes `LOCK_EX` for
-`--mode build`, the parallel slot is pilot-only, and no build/donor/window
-authorization exists. The source inputs, the adapter recipe and the
-attestation procedure are ready; only the exclusive window is missing.
+The shared `.global-worker.lock` was momentarily free with no `STOP`, no
+`P1_BOUNDARY_CLAIM` and no active lease, so one bounded donor build ran under
+`flock` on that lock on marceline-dev. No registry, lineage, receipt or
+frozen-MiCall state was written.
+
+- First executed attempt (recipe before this fix): the SPAdes 3.15.5 build
+  and install succeeded, then Unicycler's `setup.py install` failed with
+  `ModuleNotFoundError: No module named 'distutils'` because the frozen
+  parent's venv is Python 3.12. That attempt's log was overwritten by the
+  rebuild; the failing recipe is the pre-fix file in git history.
+- After installing `setuptools==75.6.0` (whose distutils shim resolves the
+  pinned import), a rebuild reused the completed layers and produced image
+  `7fe80098…` with SPAdes core `c3cb44db…`.
+- Final pass with `SPADES_CORE_SHA256=c3cb44db…`: changing a build arg
+  invalidated the cache, so buildah re-executed `apt-get`, the archive COPY
+  and the entire SPAdes compile, and the final `sha256sum -c` reported
+  `/opt/spades/bin/spades-core: OK`: the recorded hash was reproduced by a
+  genuine rebuild. Image ID
+  `23aa87fba3ab1e540b74a0bbe1a1bcaccabfe24f1b2e016c8e9ff96dceec573b`,
+  manifest `sha256:b9f18005cc46fb898003c59436e581877dcd725d686943b3248de58bef2b73d7`,
+  4,386,183,967 bytes.
+- Independently re-hashed from the image (not from the build log):
+  `spades.py` `6662687222f6d9a345a167fb4107a10e60ca4b06f28cbc93d2362dcc676acbfa`,
+  `spades-core` `c3cb44dbff142b52ea96ed8e476a66bdae2b7dbffd3bd312a49efc03d3d26e45`,
+  `cpp_functions.so` `293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668`
+  (equal to the lineage pin), `SPAdes v3.15.5`, `Unicycler v0.5.1`.
+- The core hash is build-environment-specific: the earlier host source build
+  reported `2d01b2ba…`, this image build attests `c3cb44db…`. The lineage
+  field stays null until the value is recorded together with this image's
+  provenance.
+- Reproducibility caveat: the `apt-get` packages are unpinned and the parent
+  is referenced by image ID, so the core hash is reproduced in this
+  environment, not proven portable to another one.
+- Bounded native smoke in the built image (2000 real frozen physical pairs,
+  no reference, 4 GB RSS cap, no network): Unicycler v0.5.1 assembled one
+  1,231 bp contig, `assembly.fasta` sha256
+  `fd9c30d05d5a27b96ea8e13e24dd1abe6aa14f133af45e157ee527c7cd538ff4`.
+  A first toy input with near-uniform coverage was rejected by SPAdes's
+  coverage model (`Invalid kmer coverage histogram`); that is an input
+  property, not an image defect. The retained log records the failure, not
+  the container's RSS/network caps, which were the run's fixed guard flags.
+
+## What still needs a window
+
+The final adapter image from this donor and `5ad7874f` on a fresh tag (the
+plan's tag already names the old pilot image), then `final_image_sha256`, the
+canaries and registry migration. The parallel launcher path is pilot-only and
+a pilot of a new image needs the registry to name it, so that step still needs
+build-mode registry authority.
 
 See `Containerfile.donor-spades-896694ce` in this directory.

@@ -1,12 +1,14 @@
 # Unicycler donor recipe (SPAdes 896694ce + Unicycler 1429301e)
 
-Status: **executed 2026-12-12 on marceline-dev; donor image built and
-attested, not a benchmark image.** The first executed pass exposed the
-Python 3.12 removal of `distutils` in Unicycler's `setup.py`; the recipe now
-installs setuptools first. The built donor is
+Status: **a donor was executed 2026-12-12 on marceline-dev, and the current
+recipe is a later, unexecuted revision.** The executed donor is
 `localhost/ivanka-exploratory-unicycler-donor:896694ce-20261212`, image ID
-`23aa87fb…`, manifest `sha256:b9f18005…`. It changes no lineage file and is
-not wired into `build_plans.json`.
+`23aa87fb…`, manifest `sha256:b9f18005…`; it is not a benchmark image. It
+installed the native tools inside the MiCall venv, which the final adapter
+image's `uv sync --frozen` would prune (see "Adapter-stage constraint"). The
+current recipe therefore installs them on the system Python 3.11 and needs a
+new donor pass. It changes no lineage file and is not wired into
+`build_plans.json`.
 
 ## Verified source identity
 
@@ -36,6 +38,26 @@ tools are now installed on the system Python 3.11 (which still ships
 and a `/usr/local/bin/spades.py` wrapper that runs the real SPAdes script
 with `/usr/bin/python3`.
 
+## Adapter-stage constraint
+
+The executed donor cannot feed the final adapter image unchanged. Its
+Unicycler lives in the MiCall venv
+(`/opt/venv/lib/python3.12/site-packages/unicycler`, `/opt/venv/bin/unicycler`),
+and both the base and the donor set `UV_PROJECT_ENVIRONMENT=/opt/venv`. The
+adapter recipe at `5ad7874f` runs
+`uv sync --frozen --managed-python --project /opt/micall …`, and `uv sync`
+removes extraneous packages by default (`--inexact` is the documented opt-out;
+uv 0.10.12). A disposable local experiment confirmed that it uninstalls both a
+`uv`-installed `setuptools` and a console-script package installed with
+`setup.py install`. Building the adapter image from donor `23aa87fb…` would
+therefore delete `unicycler` and the venv `setuptools`, and SPAdes' Python
+entry point would fall back to the venv's Python 3.12 without `distutils`.
+The donor's native smoke does not cover this: it ran in the donor image
+directly, not after the adapter's sync.
+
+The current recipe avoids the pruning by installing both tools outside the
+venv. It has not been built, so its donor identity is not recorded.
+
 ## Window status
 
 Done 2026-12-12 (see the executed record below):
@@ -49,9 +71,12 @@ Done 2026-12-12 (see the executed record below):
 
 Still needed:
 
-4. The final adapter image from the donor and `5ad7874f` on a fresh tag,
+4. A new donor pass from the current recipe (tools outside the venv), with
+   its own two-pass core hash and donor identity. The executed donor cannot
+   be reused for the adapter image (see "Adapter-stage constraint").
+5. The final adapter image from the new donor and `5ad7874f` on a fresh tag,
    then `final_image_sha256` in `frozen_unicycler_lineage.json`.
-5. One physical and one synthetic canary from the frozen input manifest.
+6. One physical and one synthetic canary from the frozen input manifest.
 
 ## Executed build record (2026-12-12)
 
@@ -100,10 +125,11 @@ frozen-MiCall state was written.
 
 ## What still needs a window
 
-The final adapter image from this donor and `5ad7874f` on a fresh tag (the
-plan's tag already names the old pilot image), then `final_image_sha256`, the
-canaries and registry migration. The parallel launcher path is pilot-only and
-a pilot of a new image needs the registry to name it, so that step still needs
-build-mode registry authority.
+A donor rebuild from the current recipe, then the final adapter image from
+that donor and `5ad7874f` on a fresh tag (the plan's tag already names the old
+pilot image), then `final_image_sha256`, the canaries and registry migration.
+The parallel launcher path is pilot-only and a pilot of a new image needs the
+registry to name it, so the adapter step still needs build-mode registry
+authority.
 
 See `Containerfile.donor-spades-896694ce` in this directory.

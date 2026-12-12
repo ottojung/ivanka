@@ -1,5 +1,6 @@
-# Reviewed 2026-12-11 by agent JAxKiNDKB44PRG6SCtFNRr-corner. UNEXECUTED:
-# no OCI build was admissible (shared worker lock; no build-mode grant).
+# Reviewed 2026-12-11 by agent JAxKiNDKB44PRG6SCtFNRr-corner. This revision
+# is UNEXECUTED: an earlier revision produced the recorded donor, but this one
+# keeps the native tools out of the MiCall venv (see README).
 # Consumes the verified source pair: spades-v3.15.5.tar.gz is byte-identical
 # to ablab/spades 896694ce (8490 tree entries, 0 mismatches) and Unicycler
 # cpp_functions.so is reproducible as 293f8406... in this Debian bookworm
@@ -46,12 +47,6 @@ RUN printf '#!/bin/sh\nexec /usr/bin/python3 /opt/spades/bin/spades.py "$@"\n' \
       > /usr/local/bin/spades.py \
     && chmod +x /usr/local/bin/spades.py
 ENV PATH=${PATH}:/opt/spades/bin
-
-# The frozen parent's venv is Python 3.12, which no longer ships distutils,
-# but Unicycler's setup.py imports distutils.core directly. Install setuptools
-# first: its distutils shim is what makes that import resolve.
-RUN /opt/uv-home/.local/bin/uv pip install \
-      --python /opt/venv/bin/python "setuptools==75.6.0"
 
 # setup.py install runs the same Makefile build that produced the attested
 # donor .so (deterministic: two host builds agreed), then installs the

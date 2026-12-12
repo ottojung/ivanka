@@ -57,6 +57,10 @@ file is modified. `apt` provides `python3-setuptools` for 3.11.
 
 ## Remaining risk
 
-The SPAdes C++ compile with g++ 12.2 has never run; a compiler error would
-still surface in the window. The recipe's two-pass `SPADES_CORE_SHA256`
-check remains the reproducibility guard for the donor core.
+The SPAdes C++ compile already succeeded in the executed donor pass of
+2026-12-12 (SPAdes core `c3cb44db…`), but the system-Python install path in
+this revision has not run: Debian's `python3-setuptools`, Unicycler's
+`setup.py` under Python 3.11, and the `spades.py` wrapper are reasoned from
+the sources and the image contents, not executed. The recipe's two-pass
+`SPADES_CORE_SHA256` check remains the reproducibility guard for the donor
+core.

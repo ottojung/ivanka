@@ -236,6 +236,13 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # recipe must not pre-claim one while the lineage has no attestation.
         self.assertEqual(args["SPADES_CORE_SHA256"], "")
         self.assertIsNone(lineage["spades_core_sha256"])
+        # The adapter image syncs the MiCall venv, which removes packages
+        # outside its lockfile. Keep both native tools on the system Python
+        # (which still ships distutils) rather than in that venv.
+        text = DONOR_RECIPE.read_text()
+        self.assertNotIn("/opt/venv", text)
+        self.assertIn("/usr/bin/python3 setup.py install", text)
+        self.assertIn("exec /usr/bin/python3 /opt/spades/bin/spades.py", text)
 
     def test_tadpole_donor_recipe_binds_the_frozen_lineage(self):
         # The donor recipe is the reviewed description of the missing

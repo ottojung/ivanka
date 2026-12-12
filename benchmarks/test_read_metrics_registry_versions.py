@@ -1,5 +1,7 @@
 """Historical sibling registry snapshots must remain content addressed."""
+import gzip
 import hashlib
+import os
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,6 +10,7 @@ from unittest.mock import Mock
 
 from benchmarks.assembler_bench import uncovered_extended as ext
 from benchmarks.assembler_bench.read_metrics_registry_versions import Versions
+from benchmarks.assembler_bench.compact_registry_history import compact
 
 
 class RegistryVersionsTests(unittest.TestCase):
@@ -47,3 +50,55 @@ class RegistryVersionsTests(unittest.TestCase):
                 versions.latest()
             with self.assertRaises(ValueError):
                 versions.path("../outside")
+
+
+    def test_lossless_compaction_keeps_latest_and_pins_and_reads_cold_versions(self):
+        with TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            def version(i):
+                raw=json.dumps({"schema":ext.SCHEMA,"method":ext.METHOD,
+                                "low_coverage_method":ext.LOW_COVERAGE_METHOD,
+                                "entries":{str(i):"ACGT"*4000}}).encode()
+                pin=hashlib.sha256(raw).hexdigest()
+                path=root/("registry-"+pin+".json")
+                path.write_bytes(raw)
+                os.utime(path,(1,1))
+                return pin,path,raw
+            a,ap,raw=version(1)
+            b,bp,_=version(2)
+            c,cp,_=version(3)
+            (root/"latest").write_text(c+" "+str(cp)+"\n")
+            self.assertEqual(len(list(compact(root,keep=[b],now=100000))),1)
+            self.assertTrue(ap.exists())
+            rows=list(compact(root,keep=[b],now=100000,apply=True))
+            self.assertEqual(len(rows),1)
+            self.assertFalse(ap.exists())
+            self.assertEqual(gzip.decompress(ap.with_suffix(".json.gz").read_bytes()),raw)
+            self.assertTrue(bp.exists())
+            self.assertTrue(cp.exists())
+            versions=Versions(root)
+            self.assertEqual(versions.latest(),c)
+            sibling=versions.sibling(a)
+            self.assertEqual(sibling.path.read_bytes(),raw)
+            versions.sibling(b)
+            versions.sibling(c)
+            self.assertEqual(sibling.path.read_bytes(),raw)
+            del sibling
+            self.assertEqual(list(compact(root,keep=[b],now=100000,apply=True)),[])
+            ap.with_suffix(".json.gz").write_bytes(gzip.compress(b"tampered"))
+            with self.assertRaises(ValueError):
+                Versions(root).sibling(a)
+
+    def test_refuses_corrupt_original(self):
+        with TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            raw=b"current"
+            pin=hashlib.sha256(raw).hexdigest()
+            p=root/("registry-"+pin+".json")
+            p.write_bytes(raw)
+            (root/"latest").write_text(pin+" "+str(p)+"\n")
+            bad=root/("registry-"+"a"*64+".json")
+            bad.write_bytes(b"invalid")
+            with self.assertRaisesRegex(ValueError,"digest differs"):
+                list(compact(root,min_age=0,apply=True))
+            self.assertTrue(bad.is_file())

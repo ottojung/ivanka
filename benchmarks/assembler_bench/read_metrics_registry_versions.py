@@ -5,6 +5,9 @@ its latest pointer only after successful signed publication. Never change
 the pins of an existing proof merely because that pointer has advanced.
 """
 from copy import copy
+import gzip
+import hashlib
+import tempfile
 from pathlib import Path
 import re
 
@@ -24,9 +27,14 @@ class Versions:
         if not isinstance(pin, str) or not SHA.fullmatch(pin):
             raise ValueError("invalid verified registry version digest")
         path = self.directory / ("registry-" + pin + ".json")
-        if path.resolve() != path or not path.is_file():
+        if path.is_symlink():
+            raise ValueError("unsafe verified registry version")
+        if path.is_file():
+            return path
+        archived = path.with_suffix(".json.gz")
+        if archived.resolve() != archived or not archived.is_file():
             raise ValueError("verified registry version unavailable")
-        return path
+        return archived
 
     def latest(self):
         pointer = self.directory / "latest"
@@ -38,7 +46,7 @@ class Versions:
         if len(fields) != 2:
             raise ValueError("invalid verified registry pointer")
         pin, path = fields
-        if self.path(pin) != Path(path):
+        if self.path(pin) != Path(path) or not path.endswith(".json"):
             raise ValueError("verified registry pointer differs from digest")
         return pin
 
@@ -47,7 +55,26 @@ class Versions:
             # Bound memory even when old proofs span many snapshots.
             if len(self.siblings) >= 2:
                 self.siblings.pop(next(iter(self.siblings)))
-            self.siblings[pin] = SiblingRegistry(self.path(pin), pin)
+            source = self.path(pin)
+            if source.suffix == ".gz":
+                # Keep the original validation and provenance implementation
+                # unchanged. Only the byte-identical temporary readback is
+                # exposed to SiblingRegistry and CoreArchive.
+                temporary = tempfile.TemporaryDirectory(prefix="ivanka-registry-")
+                try:
+                    raw = gzip.decompress(source.read_bytes())
+                    if hashlib.sha256(raw).hexdigest() != pin:
+                        raise ValueError("compressed registry digest differs")
+                    restored = Path(temporary.name) / ("registry-" + pin + ".json")
+                    restored.write_bytes(raw)
+                    sibling = SiblingRegistry(restored, pin)
+                    sibling._temporary_registry = temporary
+                except BaseException:
+                    temporary.cleanup()
+                    raise
+            else:
+                sibling = SiblingRegistry(source, pin)
+            self.siblings[pin] = sibling
         result = self.siblings[pin]
         result.check()
         return result
@@ -58,6 +85,9 @@ class Versions:
         sibling = self.sibling(pin)
         archive = copy(original)
         archive.extended_path = sibling.path
+        # A shallow archive copy can outlive eviction from the two-version
+        # cache. Retain the owner of its temporary readback until it dies.
+        archive._registry_version_owner = sibling
         archive.extended_sha = pin
         archive.extended = sibling.entries
         pins = archive._global_pins()

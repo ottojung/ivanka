@@ -6,11 +6,14 @@ the pins of an existing proof merely because that pointer has advanced.
 """
 from copy import copy
 import gzip
+import fcntl
 import hashlib
 import os
 import tempfile
 from pathlib import Path
 import re
+import shutil
+import stat
 
 from .read_metrics_sidecar import SiblingRegistry
 
@@ -44,12 +47,86 @@ def _identity(st):
     return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
+OWNED_PREFIX = "ivanka-registry-owned-"
+
+
+def sweep_owned(parent):
+    """Remove only crashed owners' private readbacks, never legacy directories."""
+    parent = Path(parent).resolve(strict=True)
+    removed = 0
+    for directory in parent.glob(OWNED_PREFIX + "*"):
+        try:
+            st = directory.lstat()
+            if (not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid()
+                    or stat.S_IMODE(st.st_mode) != 0o700):
+                continue
+            lock = directory / "owner.lock"
+            fd = os.open(lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                locked = os.fstat(fd)
+                if (not stat.S_ISREG(locked.st_mode) or locked.st_uid != os.getuid()
+                        or locked.st_nlink != 1):
+                    continue
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    continue
+                if (not os.path.samestat(st, directory.lstat())
+                        or not os.path.samestat(locked, lock.lstat())):
+                    continue
+                # The only allowed payload is a private verified-registry
+                # readback (including an interrupted write of it).
+                entries = list(directory.iterdir())
+                if any(not stat.S_ISREG(q.lstat().st_mode)
+                       or q.lstat().st_uid != os.getuid()
+                       or q.lstat().st_nlink != 1
+                       or (q != lock and not re.fullmatch(
+                           r"registry-[0-9a-f]{64}\.json", q.name))
+                       for q in entries):
+                    continue
+                shutil.rmtree(directory)
+                removed += 1
+            finally:
+                os.close(fd)
+        except OSError:
+            # A disappearing directory is a normal concurrent finalizer.
+            continue
+    return removed
+
+
+class OwnedReadback:
+    """Lock is published only after acquisition and held for the readback life."""
+    def __init__(self, parent=None):
+        self.name = tempfile.mkdtemp(prefix=OWNED_PREFIX, dir=parent)
+        self.fd = None
+        directory = Path(self.name)
+        try:
+            pending = directory / ".owner.pending"
+            self.fd = os.open(pending, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+            pending.rename(directory / "owner.lock")
+        except BaseException:
+            self.cleanup()
+            raise
+
+    def cleanup(self):
+        if self.fd is not None:
+            try:
+                shutil.rmtree(self.name, ignore_errors=True)
+            finally:
+                os.close(self.fd)
+                self.fd = None
+
+    def __del__(self):
+        self.cleanup()
+
+
 class StableSibling(SiblingRegistry):
     """A verified private readback remains valid during raw-to-cold cutover."""
     def __init__(self, directory, pin):
         raw, self.source, self.identity = _raw_version(directory, pin)
         self.directory = directory
-        self._temporary_registry = tempfile.TemporaryDirectory(prefix="ivanka-registry-")
+        self._temporary_registry = OwnedReadback()
         try:
             restored = Path(self._temporary_registry.name) / ("registry-" + pin + ".json")
             restored.write_bytes(raw)
@@ -84,6 +161,7 @@ class Versions:
         if self.directory.resolve() != self.directory or not self.directory.is_dir():
             raise ValueError("invalid verified registry history directory")
         self.siblings = {}
+        sweep_owned(tempfile.gettempdir())
 
     def path(self, pin):
         if not isinstance(pin, str) or not SHA.fullmatch(pin):

@@ -33,6 +33,7 @@ COLLECTION_STATUS = "ivanka.assembler-bench.version-collection-status.v1"
 MAX_COLLECTION_ERRORS = 200
 CALIBRATION = "ivanka.assembler-bench.frozen-calibration-source.v1"
 CORE_CAMPAIGN = "ivanka.assembler-bench.core-campaign-source.v1"
+CORE_CALIBRATION = "ivanka.assembler-bench.core-calibration-source.v1"
 
 
 def require(ok, reason):
@@ -176,9 +177,11 @@ def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=Non
              "overlay":"ivanka.p1.development-campaign.v1",
              "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1",
              "frozen-calibration":CALIBRATION,
-             "core-campaign":CORE_CAMPAIGN}
+             "core-campaign":CORE_CAMPAIGN,
+             "core-calibration":CORE_CALIBRATION}
     require(kind in schemas and doc.get("schema")==schemas[kind],"unsupported version source")
-    require(type(preferred) is bool and (kind not in ("overlay","frozen-calibration","core-campaign") or not preferred),
+    require(type(preferred) is bool and (kind not in ("overlay","frozen-calibration","core-campaign",
+                                                      "core-calibration") or not preferred),
             "experimental source cannot be automatic default")
     req={"schema":REQUEST,"kind":kind,"path":str(path),"sha256":pin,"preferred":preferred}
     if kind=="physical-pair":
@@ -715,6 +718,123 @@ def core_campaign_versions(req, spec, *, mixture_registry=None):
     return [] if v is None or not v["cases"] else [v]
 
 
+def _core_calibration_campaign(campaign_path, pin, plan_sha):
+    campaign = pinned(campaign_path, pin)
+    require(campaign.get("schema") == "ivanka.core.parallel-campaign.v1"
+            and campaign.get("armed") is True
+            and campaign.get("calibration_rival") is None
+            and campaign.get("calibration_plan_sha256") == plan_sha
+            and HEX.fullmatch(plan_sha or ""),
+            "publication requires an armed candidate calibration campaign")
+    source, image = campaign.get("candidate_source_commit"), campaign.get("candidate_image")
+    require(COMMIT.fullmatch(source or "") and HEX.fullmatch(image or ""),
+            "invalid coherent candidate identity")
+    selected = campaign.get("explicit_case_list")
+    require(selected and len(set(selected)) == len(selected), "empty or duplicate campaign roster")
+    return campaign, source, image, selected
+
+
+def register_core_calibration(root, plan, plan_sha, *, registry=DEFAULT, portable_receipt=None):
+    """Archive an armed candidate run on calibrated (replacement) synthetic inputs.
+
+    The same image as an ordinary core campaign, but every case is a
+    pinned calibration-plan input, published as an input variant of its
+    parent alias. Nothing here authorizes a launch or invents a score.
+    """
+    from benchmarks.expanded import calibration_execution as execution
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA
+    root = Path(root).resolve()
+    require(root.is_dir() and not root.is_symlink(), "campaign root must be canonical")
+    campaign_path = root / "campaign.json"
+    require(not campaign_path.is_symlink(), "campaign manifest is symlinked")
+    pin = digest(campaign_path.read_bytes())
+    campaign, source, image, selected = _core_calibration_campaign(campaign_path, pin, plan_sha)
+    from benchmarks.expanded import calibration_readback as rb
+    rb.campaign_identity(campaign, tool="ivanka", source=source, image=image,
+                         plan_sha=plan_sha, receipt_sha=campaign.get("receipt_sha256"))
+    plan = Path(plan).absolute()
+    _pinned_bytes(plan, plan_sha)
+    execution.load_plan(plan, plan_sha, Path(DEFAULT_DATA), selected)
+    if portable_receipt is None:
+        require(image in _published_ivanka_images(registry),
+                "candidate image has no published measurement")
+    else:
+        from benchmarks.expanded.p1_bounded_pilot_runner import (
+            require_portable_image_identity_verified,
+        )
+        require_portable_image_identity_verified(
+            source, image, postbuild_receipt=portable_receipt,
+            postbuild_receipt_sha256=campaign["receipt_sha256"])
+    spec = {"schema": CORE_CALIBRATION, "campaign_path": str(campaign_path),
+            "campaign_sha256": pin, "plan_path": str(plan), "plan_sha256": plan_sha}
+    path = root / "version-source.json"
+    run_storage.atomic_write(path, encode(spec))
+    return register("core-calibration", path, digest(path.read_bytes()), registry=registry)
+
+
+def core_calibration_versions(req, spec, *, mixture_registry=None):
+    """Replay sealed candidate terminals on calibrated inputs as input variants.
+
+    Mirrors the frozen-rival calibration replay with the candidate as tool,
+    so the guarded calibration readback decides what is terminal.
+    """
+    from benchmarks.expanded import calibration_readback as rb
+    from benchmarks.expanded.p1_full464_controller import DEFAULT_DATA, input_fingerprint
+    require(set(spec) == {"schema", "campaign_path", "campaign_sha256", "plan_path", "plan_sha256"}
+            and spec["schema"] == CORE_CALIBRATION and not req["preferred"],
+            "invalid core calibration source")
+    campaign_path = Path(spec["campaign_path"])
+    require(campaign_path.name == "campaign.json", "invalid core calibration campaign path")
+    campaign, source, image, _selected = _core_calibration_campaign(
+        campaign_path, spec["campaign_sha256"], spec["plan_sha256"])
+    plan_path = Path(spec["plan_path"])
+    plan_sha = spec["plan_sha256"]
+    _pinned_bytes(plan_path, plan_sha)
+    report = rb.collect(campaign_path.parent, campaign_sha=spec["campaign_sha256"],
+                        plan_path=plan_path, plan_sha=plan_sha, parent_root=Path(DEFAULT_DATA),
+                        tool="ivanka", source=source, image=image,
+                        receipt_sha=campaign["receipt_sha256"])
+    if not report["records"]:
+        return []
+    aliases = canonical()
+    v = version("ivanka", source, image)
+    for record in report["records"]:
+        require(record["tool"] == "ivanka" and record["source_commit"] == source
+                and record["image"] == image and record["plan_sha256"] == plan_sha,
+                "calibration readback identity differs")
+        cid = record["case"]
+        plan = rb.execution.load_plan(plan_path, plan_sha, Path(DEFAULT_DATA), [cid])
+        entry = plan["cases"][cid]
+        require(entry["parent_id"] == record["parent"]
+                and entry["candidate_sha256"] == record["candidate_sha256"],
+                "calibration candidate identity differs")
+        data = Path(plan["candidate_root"])
+        folder = Path(record["evidence_root"])
+        row = pinned(folder / "case.json", record["case_sha256"])
+        pinned(folder / "terminal_evidence.json", record["terminal_sha256"])
+        arm = rb.historical.verify_row(folder.parent, row, source, image, data,
+                                       entry["candidate_sha256"])
+        require(record["status"] == ("verified" if arm["status"] == "success" else "failed"),
+                "calibration terminal outcome differs")
+        alias, original, family = aliases[record["parent"]]
+        fingerprint = input_fingerprint(entry["candidate_sha256"])
+        require(fingerprint != original, "calibration variant equals original input")
+        rescore = synthetic_rescore(arm, data / cid) if arm["status"] == "success" else None
+        item = case(alias, family, "synthetic", fingerprint, arm, digest(encode(arm)),
+                    variant=True, rescore=rescore)
+        v["cases"].append(item)
+        if mixture_registry is not None and arm["status"] == "success":
+            from .mixture_publication import version_score
+            from .raw_publication import version_score as raw_version_score
+            covered = arm["final_dominant"]["conseq_csv_sha256"]
+            pins = mixture_table_pins(folder, covered, source_hashes=arm["source_hashes"])
+            version_score(mixture_registry, v, item, folder, data / cid, rescore,
+                          covered_pin=covered, table_pins=pins)
+            raw_version_score(mixture_registry, v, item, folder, data / cid, covered=covered,
+                              source_hashes=arm["source_hashes"])
+    return [v]
+
+
 def physical_pair_versions(req, doc):
     # This is the previously independently reviewed paired report, pinned
     # by the source registration and its exact physical baseline matrix.
@@ -944,9 +1064,11 @@ def _collect(registry, *, request=None):
             doc=_request_document(registry,req)
             adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
                      "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
-                     "core-campaign":core_campaign_versions}[req["kind"]]
+                     "core-campaign":core_campaign_versions,
+                     "core-calibration":core_calibration_versions}[req["kind"]]
             values=(adapter(req,doc,mixture_registry=registry)
-                    if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign") else adapter(req,doc))
+                    if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign",
+                                       "core-calibration") else adapter(req,doc))
             validate(values)
             target=ready/path.name
             prior=json.loads(target.read_bytes()) if target.exists() else []
@@ -1012,11 +1134,21 @@ def main():
     c.add_argument("--registry", type=Path, default=DEFAULT)
     c.add_argument("--portable-receipt", type=Path,
                    help="verified postbuild receipt for a newly built image")
+    k = sub.add_parser("register-core-calibration")
+    k.add_argument("--campaign", type=Path, required=True,
+                   help="armed candidate core_parallel_campaign root on a calibration plan")
+    k.add_argument("--plan", type=Path, required=True)
+    k.add_argument("--plan-sha256", required=True)
+    k.add_argument("--registry", type=Path, default=DEFAULT)
+    k.add_argument("--portable-receipt", type=Path)
     a=sub.add_parser("apply");a.add_argument("--site",type=Path,required=True)
     args=p.parse_args()
     if args.command=="register-core-campaign":
         register_core_campaign(args.campaign,registry=args.registry,
                                portable_receipt=args.portable_receipt)
+    elif args.command=="register-core-calibration":
+        register_core_calibration(args.campaign,args.plan,args.plan_sha256,registry=args.registry,
+                                  portable_receipt=args.portable_receipt)
     elif args.command=="register":
         register(args.kind,args.path,args.sha256,registry=args.registry,preferred=args.preferred,
                  baseline=args.baseline,baseline_sha256=args.baseline_sha256)

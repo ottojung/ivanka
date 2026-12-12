@@ -671,7 +671,14 @@ def register_core_version(a):
     """
     if not a.armed or not (a.retained_image or a.register_core_version):
         return None
-    from benchmarks.assembler_bench.version_publication import register_core_campaign
+    from benchmarks.assembler_bench.version_publication import (
+        register_core_calibration, register_core_campaign,
+    )
+    if getattr(a, "calibration_plan", None) is not None:
+        # Candidate on calibrated replacement inputs (intent 024 cohort):
+        # published as input variants of the parent aliases.
+        return register_core_calibration(a.out, a.calibration_plan, a.calibration_plan_sha256,
+                                         portable_receipt=a.receipt)
     if a.retained_image:
         return register_core_campaign(a.out)
     return register_core_campaign(a.out, portable_receipt=a.receipt)
@@ -777,8 +784,8 @@ def main(argv=None):
         p.error("exact calibration plan and digest required")
     if a.retained_image and (a.calibration_plan is not None or a.calibration_rival is not None):
         p.error("retained integrated image requires original canonical candidate inputs")
-    if a.register_core_version and (a.calibration_plan is not None or a.calibration_rival is not None):
-        p.error("ordinary core publication requires original canonical candidate inputs")
+    if a.register_core_version and a.calibration_rival is not None:
+        p.error("candidate publication cannot register a frozen rival calibration")
     if a.calibration_rival is not None:
         from benchmarks.expanded.calibration_rival import RIVALS, attestation_identity
         if (a.calibration_plan is None or a.calibration_rival not in RIVALS

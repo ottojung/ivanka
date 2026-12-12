@@ -164,6 +164,19 @@ the guard, invent unavailable measurements, or interrupt active benchmark
 arms to force a progress signal. Keep the scientific P1 work active in
 parallel. See Antonina issue `6OOON8wW7uVmwUblvp5G9t-moderate`.
 
+## Counted later attempt and fresh R184 arm for P0
+
+Founder decision, 2026-12-12 UTC: to let P0 complete, two narrow exceptions to
+the no-rerun boundary apply to the current candidate image
+`66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd` only.
+R184, which has no durable attempt on that image, gets one fresh candidate arm
+under the current pins. R128's later complete success on the same image and
+input (evidence `cf1625bf…`, covered 1082) counts instead of its earlier
+preferred failure; the exact pins live in `COUNTED_ATTEMPTS` in
+`benchmarks/work_evidence.py` and any drift fails closed. This is not a
+general "best attempt" rule: every other sample keeps first-attempt semantics,
+and no rival is rerun.
+
 ## Main is the current best established assembler
 
 Founder decision, 2026-12-01 UTC: keep the best established Ivanka

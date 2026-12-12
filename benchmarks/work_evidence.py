@@ -425,6 +425,44 @@ def _put(metrics, key, value):
         metrics[key] = value
 
 
+# Founder decision, 2026-12-12 UTC (see AGENTS.md "Counted later attempt"):
+# for the listed version and sample only, a later complete success with the
+# same image and the same input replaces the preferred failed attempt.  Every
+# pin must match exactly; any drift fails closed instead of guessing.
+COUNTED_ATTEMPTS = {
+    ("66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd", "real", "R128"): {
+        "replaced_evidence_sha256": "81dc6c20b95fb73de8c80dbba04d20e8597ebf54f2e3333b002908bd5043b708",
+        "counted_evidence_sha256": "cf1625bfd8f24e24010be19f770f85483187272a12cb08d9752167cc9d0bf44f",
+        "input_sha256": "52a3f85f177c8031480812b785e58775374994ea9409fef66052f235cc2462b3",
+    },
+}
+
+
+def apply_counted_attempts(version, cases, decisions=None):
+    """Swap in founder-approved later successes, bound to exact pins."""
+    decisions = COUNTED_ATTEMPTS if decisions is None else decisions
+    out = dict(cases)
+    for (identity, cohort, alias), pins in decisions.items():
+        if version.get("identity") != identity:
+            continue
+        current = out.get((cohort, alias))
+        require(current is not None, f"counted attempt {alias}: preferred case missing")
+        require(current.get("evidence_sha256") == pins["replaced_evidence_sha256"]
+                and current.get("outcome") == "failure"
+                and current.get("input_sha256") == pins["input_sha256"],
+                f"counted attempt {alias}: preferred case changed")
+        later = [a for a in version.get("other_attempts", [])
+                 if a.get("evidence_sha256") == pins["counted_evidence_sha256"]]
+        require(len(later) == 1, f"counted attempt {alias}: later attempt missing")
+        later = later[0]
+        require(later.get("cohort") == cohort and later.get("canonical_alias") == alias
+                and later.get("outcome") == "success" and not later.get("input_variant")
+                and later.get("input_sha256") == pins["input_sha256"],
+                f"counted attempt {alias}: later attempt is not a matching success")
+        out[(cohort, alias)] = later
+    return out
+
+
 def panel_from_snapshot(report, evidence, version):
     """Project only exact selected version and original rival measurements."""
     from benchmarks.raw_multitruth_alignment import FAMILIES
@@ -440,6 +478,7 @@ def panel_from_snapshot(report, evidence, version):
         key = (c["cohort"], c["canonical_alias"])
         require(key not in cases, "duplicate version case")
         cases[key] = c
+    cases = apply_counted_attempts(version, cases)
     data = {"physical": [], "synthetic": [], "rows": []}
     for cohort, run in runs.items():
         scope = "physical" if cohort == "real" else "synthetic"

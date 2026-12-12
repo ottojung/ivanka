@@ -445,5 +445,39 @@ class WorkEvidence(unittest.TestCase):
             self.assertEqual(latest_tag(), "v0.1.0-alpha.10")
 
 
+COUNTED_PINS = {"replaced_evidence_sha256": "a" * 64, "counted_evidence_sha256": "b" * 64,
+                "input_sha256": "c" * 64}
+
+
+class CountedAttempts(unittest.TestCase):
+
+    def version(self, **later):
+        failed = {"cohort": "real", "canonical_alias": "R1", "outcome": "failure",
+                  "evidence_sha256": "a" * 64, "input_sha256": "c" * 64}
+        success = {"cohort": "real", "canonical_alias": "R1", "outcome": "success",
+                   "evidence_sha256": "b" * 64, "input_sha256": "c" * 64,
+                   "covered_score": 10.0, **later}
+        return {"identity": IMAGE, "cases": [failed], "other_attempts": [success]}, failed
+
+    def test_counts_only_the_pinned_later_success(self):
+        from benchmarks.work_evidence import COUNTED_ATTEMPTS, apply_counted_attempts
+        version, failed = self.version()
+        decisions = {(IMAGE, "real", "R1"): COUNTED_PINS}
+        out = apply_counted_attempts(version, {("real", "R1"): failed}, decisions)
+        self.assertEqual(out[("real", "R1")]["evidence_sha256"], "b" * 64)
+        other = dict(version, identity="5" * 64)
+        self.assertIs(apply_counted_attempts(other, {("real", "R1"): failed}, decisions)[("real", "R1")], failed)
+        for bad in ({"input_sha256": "d" * 64}, {"outcome": "failure"}, {"input_variant": "x"},
+                    {"canonical_alias": "R2"}):
+            version, failed = self.version(**bad)
+            with self.assertRaises(ValueError):
+                apply_counted_attempts(version, {("real", "R1"): failed}, decisions)
+        version, failed = self.version()
+        with self.assertRaises(ValueError):
+            apply_counted_attempts(version, {("real", "R1"): dict(failed, evidence_sha256="e" * 64)}, decisions)
+        self.assertEqual(set(COUNTED_ATTEMPTS), {(
+            "66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd", "real", "R128")})
+
+
 if __name__ == "__main__":
     unittest.main()

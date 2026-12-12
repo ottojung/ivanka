@@ -290,7 +290,8 @@ def main():
                and abs(e_rows[1082]["d64"] + 1798.472021) < 1e-3
                and records[("base", case_name(1082))]["sha256"]
                == e_rows[1082]["off"]["digest"]),
-        "C3": (all(record["rc"] == 0 for record in records.values())
+        "C3": (all(record["rc"] == 0 and record["sha256"]
+                   for record in records.values())
                and verify_seal(out_dir)),
         "C4": z_row["on64"]["digest"] == z_row["on1024"]["digest"],
         "C5": all(row["on64_repeat"]["digest"] == row["on64"]["digest"]

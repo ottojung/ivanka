@@ -2,9 +2,9 @@
 """Focused tests for bounded_stitcher (no third-party dependencies)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -104,6 +104,111 @@ class WatchdogWallTests(unittest.TestCase):
         self.assertEqual(profile.address_space, 27_497_555_559)
         self.assertEqual(profile.wall_seconds, 3854)
         self.assertEqual(profile.realizable_wall_seconds(), 2400)
+
+
+class DefaultProfileTests(unittest.TestCase):
+    def test_default_profile_is_exactly_the_conservative_defaults(self):
+        p = bs.DEFAULT_PROFILE
+        self.assertEqual(
+            (p.hard_limit, p.soft_limit, p.address_space, p.wall_seconds),
+            (8 * GB, 7_200_000_000, 16 * GIB, 3600),
+        )
+
+
+class DeriveOrFallbackTests(unittest.TestCase):
+    EXACT = dict(
+        peak_rss=6_451_040_256,
+        peak_vsz=22_914_629_632,
+        stage0_seconds=2685.2,
+    )
+
+    def test_incomplete_never_yields_a_partial_profile(self):
+        cases = [
+            dict(completed=False, **self.EXACT),
+            dict(peak_rss=self.EXACT["peak_rss"], stage0_seconds=2685.2),
+            dict(peak_rss=self.EXACT["peak_rss"], peak_vsz=22_914_629_632),
+            dict(peak_vsz=22_914_629_632, stage0_seconds=2685.2),
+            dict(),
+        ]
+        for kwargs in cases:
+            with self.subTest(kwargs=sorted(kwargs)):
+                self.assertEqual(bs.derive_or_fallback(**kwargs), bs.DEFAULT_PROFILE)
+
+    def test_completed_uses_the_corrected_rule(self):
+        derived = bs.derive_or_fallback(**self.EXACT)
+        self.assertEqual(
+            derived,
+            bs.derive_profile(
+                self.EXACT["peak_rss"], self.EXACT["peak_vsz"],
+                self.EXACT["stage0_seconds"], rule="corrected",
+            ),
+        )
+        self.assertNotEqual(derived, bs.DEFAULT_PROFILE)
+
+    def test_eight_gb_stop_is_preserved(self):
+        for completed in (True, False):
+            with self.subTest(completed=completed), self.assertRaises(ValueError):
+                bs.derive_or_fallback(8_000_000_001, 1, 1, completed=completed)
+
+
+class InputIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_matching_hash_returns_the_actual_digest(self):
+        path = self.dir / "input.fasta"
+        path.write_bytes(b">a\nACGT\n")
+        expected = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertEqual(bs.verify_input_identity(path, expected), expected)
+
+    def test_mismatch_raises(self):
+        path = self.dir / "input.fasta"
+        path.write_bytes(b">a\nACGT\n")
+        with self.assertRaises(ValueError):
+            bs.verify_input_identity(path, "0" * 64)
+
+    def test_missing_file_raises(self):
+        with self.assertRaises(ValueError):
+            bs.verify_input_identity(self.dir / "absent.fasta")
+
+    def test_malformed_expected_hash_raises(self):
+        path = self.dir / "input.fasta"
+        path.write_bytes(b"x")
+        for bad in ("abc", "g" * 64, "0" * 63):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                bs.verify_input_identity(path, bad)
+
+    def test_cli_refuses_before_creating_output(self):
+        path = self.dir / "input.fasta"
+        path.write_bytes(b">a\nACGT\n")
+        out = self.dir / "out"
+        with self.assertRaises(SystemExit) as raised:
+            bs.main([
+                "stage0", "--out", str(out), "--no-idle-gate",
+                "--input", str(path), "--expected-input-sha256", "0" * 64,
+                "--", sys.executable, "-c", "print(1)",
+            ])
+        self.assertNotEqual(raised.exception.code, 0)
+        self.assertFalse((out / "status.jsonl").exists())
+
+    def test_cli_records_verified_identity(self):
+        path = self.dir / "input.fasta"
+        path.write_bytes(b">a\nACGT\n")
+        expected = hashlib.sha256(path.read_bytes()).hexdigest()
+        out = self.dir / "out"
+        rc = bs.main([
+            "run", "--out", str(out), "--no-idle-gate",
+            "--input", str(path), "--expected-input-sha256", expected,
+            "--", sys.executable, "-c", "print(1)",
+        ])
+        self.assertEqual(rc, 0)
+        record = json.loads((out / "measure.json").read_text())
+        self.assertEqual(record["input_identity"]["sha256"], expected)
+        self.assertTrue(record["input_identity"]["verified"])
 
 
 class RunBoundedTests(unittest.TestCase):

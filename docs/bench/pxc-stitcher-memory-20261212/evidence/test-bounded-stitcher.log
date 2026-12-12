@@ -1,3 +1,7 @@
+test_default_profile_is_exactly_the_conservative_defaults (test_bounded_stitcher.DefaultProfileTests.test_default_profile_is_exactly_the_conservative_defaults) ... ok
+test_completed_uses_the_corrected_rule (test_bounded_stitcher.DeriveOrFallbackTests.test_completed_uses_the_corrected_rule) ... ok
+test_eight_gb_stop_is_preserved (test_bounded_stitcher.DeriveOrFallbackTests.test_eight_gb_stop_is_preserved) ... ok
+test_incomplete_never_yields_a_partial_profile (test_bounded_stitcher.DeriveOrFallbackTests.test_incomplete_never_yields_a_partial_profile) ... ok
 test_address_space_uses_measured_vsz (test_bounded_stitcher.DeriveProfileTests.test_address_space_uses_measured_vsz) ... ok
 test_corrected_rule_extends_wall_from_stage0 (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_extends_wall_from_stage0) ... ok
 test_corrected_rule_never_below_conservative_default (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_never_below_conservative_default) ... ok
@@ -7,6 +11,14 @@ test_original_rule_tracks_peak_above_floor (test_bounded_stitcher.DeriveProfileT
 test_peak_above_eight_gb_requests_no_pilot (test_bounded_stitcher.DeriveProfileTests.test_peak_above_eight_gb_requests_no_pilot) ... ok
 test_profile_allows_unlimited_address_space (test_bounded_stitcher.DeriveProfileTests.test_profile_allows_unlimited_address_space) ... ok
 test_profile_rejects_soft_above_hard (test_bounded_stitcher.DeriveProfileTests.test_profile_rejects_soft_above_hard) ... ok
+test_cli_records_verified_identity (test_bounded_stitcher.InputIdentityTests.test_cli_records_verified_identity) ... ok
+test_cli_refuses_before_creating_output (test_bounded_stitcher.InputIdentityTests.test_cli_refuses_before_creating_output) ... usage: python3 -m unittest [-h] {derive,run,stage0} ...
+python3 -m unittest: error: input identity mismatch: /tmp/tmpw64yjqu0/input.fasta is ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b, expected 0000000000000000000000000000000000000000000000000000000000000000
+ok
+test_malformed_expected_hash_raises (test_bounded_stitcher.InputIdentityTests.test_malformed_expected_hash_raises) ... ok
+test_matching_hash_returns_the_actual_digest (test_bounded_stitcher.InputIdentityTests.test_matching_hash_returns_the_actual_digest) ... ok
+test_mismatch_raises (test_bounded_stitcher.InputIdentityTests.test_mismatch_raises) ... ok
+test_missing_file_raises (test_bounded_stitcher.InputIdentityTests.test_missing_file_raises) ... ok
 test_address_space_rlimit (test_bounded_stitcher.RunBoundedTests.test_address_space_rlimit) ... ok
 test_idle_gate_refuses_without_starting (test_bounded_stitcher.RunBoundedTests.test_idle_gate_refuses_without_starting) ... ok
 test_soft_limit_kills_tree (test_bounded_stitcher.RunBoundedTests.test_soft_limit_kills_tree) ... ok
@@ -23,6 +35,30 @@ test_requested_wall_at_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTes
 test_requested_wall_below_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTests.test_requested_wall_below_clamp_is_unchanged) ... ok
 
 ----------------------------------------------------------------------
-Ran 23 tests in 17.925s
+Ran 33 tests in 17.927s
 
 OK
+{
+  "argv_sha256": "4eeb2a5d8d3cd44f2eea4fdd82b213143c76c0f33243663a411c2316cd88fe9f",
+  "profile": {
+    "hard_limit": 8000000000,
+    "soft_limit": 7200000000,
+    "address_space": 17179869184,
+    "wall_seconds": 3600
+  },
+  "classification": "success",
+  "exit_code": 0,
+  "elapsed_seconds": 0.024,
+  "samples": 2,
+  "sampler_interval_seconds": 0.02,
+  "sampled_tree_peak_rss_bytes": 868352,
+  "sampled_tree_peak_vsz_bytes": 10129408,
+  "max_tree_processes": 1,
+  "child_ru_maxrss_bytes": 13901824,
+  "input_identity": {
+    "path": "/tmp/tmp36oyt5q9/input.fasta",
+    "sha256": "ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b",
+    "expected_sha256": "ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b",
+    "verified": true
+  }
+}

@@ -17,6 +17,12 @@ Two profile rules are implemented:
   ``H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H);
   A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)``.
 
+``derive_or_fallback`` never builds a partial profile: an absent,
+incomplete or censored Stage 0 yields exactly ``DEFAULT_PROFILE``, and a
+measured peak above the 8 GB stop is always rejected.  ``verify_input_identity``
+enforces the grant's ``sha256(pilot combined contigs) == sha256(Stage-0 input)``
+precondition before anything is launched.
+
 This is a host measurement tool, not a benchmark arm: it starts no
 container, writes no PX state and never touches the registry or receipts.
 """
@@ -26,14 +32,12 @@ import argparse
 import hashlib
 import json
 import os
-import shlex
 import signal
 import subprocess
-import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 GIB = 1024 ** 3
 GB = 1_000_000_000
@@ -101,6 +105,12 @@ class Profile:
         return min(self.wall_seconds, watchdog_clamp)
 
 
+# Conservative defaults used when Stage 0 was not run, did not complete, or is
+# missing any of P/V/S0 (REVISED_PARAMETER_RULES.md section 2).  A censored
+# measurement must never produce a partial profile.
+DEFAULT_PROFILE = Profile(8 * GB, 72 * 100_000_000, 16 * GIB, 3600)
+
+
 def _ceil_mul(value: int, numerator: int, denominator: int) -> int:
     return -(-value * numerator // denominator)
 
@@ -135,6 +145,56 @@ def derive_profile(
     soft = hard * 9 // 10
     address = max(12 * GIB, _ceil_mul(peak_vsz, 6, 5) if peak_vsz else 0)
     return Profile(hard, soft, address, wall)
+
+
+def derive_or_fallback(
+    peak_rss: int | None = None,
+    peak_vsz: int | None = None,
+    stage0_seconds: float | None = None,
+    *,
+    completed: bool = True,
+    rule: str = "corrected",
+) -> Profile:
+    """Derive from one completed Stage 0, else return exactly the defaults.
+
+    A lower-bound measurement may raise the conservative defaults but never
+    lower them, and a censored (aborted, incomplete or partially recorded)
+    measurement yields no profile at all: every missing input falls back to
+    ``DEFAULT_PROFILE`` rather than mixing measured and default values.
+    """
+    if peak_rss is not None and peak_rss > 8 * GB:
+        # The stop rule is independent of completion: an over-limit peak is
+        # never turned into a profile.
+        raise ValueError("Stage-0 peak above 8 GB: no pilot may be requested")
+    if not completed or peak_rss is None or peak_vsz is None or stage0_seconds is None:
+        return DEFAULT_PROFILE
+    return derive_profile(peak_rss, peak_vsz, stage0_seconds, rule=rule)
+
+
+def verify_input_identity(path: str | Path, expected_sha256: str | None = None) -> str:
+    """Hash one input file and enforce the grant's exact-input precondition.
+
+    Returns the actual sha256.  Raises ``ValueError`` for a missing file, a
+    malformed expectation or a mismatch, so a caller can refuse to launch
+    before creating any output or touching any arm.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"input is not a regular file: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    actual = digest.hexdigest()
+    if expected_sha256 is not None:
+        expected = expected_sha256.strip().lower()
+        if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+            raise ValueError(f"expected sha256 is not 64 hex characters: {expected_sha256!r}")
+        if actual != expected:
+            raise ValueError(
+                f"input identity mismatch: {path} is {actual}, expected {expected}"
+            )
+    return actual
 
 
 # ---------------------------------------------------------------------------
@@ -204,9 +264,9 @@ def _podman_run_active() -> bool:
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue
         joined = b" ".join(argv)
-        if b"podman" in joined and b" run " in joined + b" ":
-            if b"ivanka-p1-pilot" in joined or b"px-" in joined:
-                return True
+        if (b"podman" in joined and b" run " in joined + b" "
+                and (b"ivanka-p1-pilot" in joined or b"px-" in joined)):
+            return True
     return False
 
 
@@ -280,6 +340,7 @@ def run_bounded(
     cwd: str | Path | None = None,
     env: Mapping[str, str] | None = None,
     idle_check: Callable[[], tuple[bool, str]] | None = None,
+    input_identity: Mapping[str, object] | None = None,
 ) -> dict:
     """Run one command under the profile; never retries.
 
@@ -372,6 +433,8 @@ def run_bounded(
         "max_tree_processes": peak_tree,
         "child_ru_maxrss_bytes": usage.ru_maxrss * 1024,
     }
+    if input_identity is not None:
+        record["input_identity"] = dict(input_identity)
     (out_dir / "measure.json").write_text(json.dumps(record, indent=2) + "\n")
     return record
 
@@ -408,6 +471,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                          default=STAGE0_WALL_SECONDS if stage0 else DEFAULT_WALL_SECONDS)
         run.add_argument("--sampler-interval", type=float, default=0.02)
         run.add_argument("--no-idle-gate", action="store_true")
+        run.add_argument("--input", type=Path,
+                         help="input file whose identity the grant binds")
+        run.add_argument("--expected-input-sha256",
+                         help="refuse to start unless --input has this sha256")
         run.add_argument("command", nargs=argparse.REMAINDER)
 
     args = parser.parse_args(argv)
@@ -429,12 +496,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         command = command[1:]
     if not command:
         parser.error(f"{args.command} needs a command after --")
+    identity = None
+    if args.expected_input_sha256 is not None and args.input is None:
+        parser.error("--expected-input-sha256 needs --input")
+    if args.input is not None:
+        try:
+            actual = verify_input_identity(args.input, args.expected_input_sha256)
+        except ValueError as exc:
+            parser.error(str(exc))
+        identity = {
+            "path": str(args.input),
+            "sha256": actual,
+            "expected_sha256": args.expected_input_sha256,
+            "verified": args.expected_input_sha256 is not None,
+        }
     profile = Profile(args.hard_limit, args.soft_limit,
                       args.address_space, args.wall_seconds)
     record = run_bounded(
         command, profile, args.out,
         sampler_interval=args.sampler_interval,
         idle_check=None if args.no_idle_gate else px_idle,
+        input_identity=identity,
     )
     print(json.dumps(record, indent=2))
     return 0

@@ -1,0 +1,24 @@
+{
+  "argv_sha256": "9db08439cde4089a62a92d74a56dc9352abfb7d18d01f555c18804a45c8b15d3",
+  "profile": {
+    "hard_limit": 8589934593,
+    "soft_limit": 8589934592,
+    "address_space": 0,
+    "wall_seconds": 5400
+  },
+  "classification": "success",
+  "exit_code": 0,
+  "elapsed_seconds": 70.273,
+  "samples": 3290,
+  "sampler_interval_seconds": 0.02,
+  "sampled_tree_peak_rss_bytes": 1671380992,
+  "sampled_tree_peak_vsz_bytes": 12564774912,
+  "max_tree_processes": 1,
+  "child_ru_maxrss_bytes": 1672691712,
+  "input_identity": {
+    "path": "/workspace/ivanka-exploratory-ten-20261121/outputs/penguin-PX-H320/unstitched_contigs.fasta",
+    "sha256": "695997f4d30c236ad79e245c7cfff1dd37521e645fe86e2f9f8de90edac9c6b0",
+    "expected_sha256": "695997f4d30c236ad79e245c7cfff1dd37521e645fe86e2f9f8de90edac9c6b0",
+    "verified": true
+  }
+}

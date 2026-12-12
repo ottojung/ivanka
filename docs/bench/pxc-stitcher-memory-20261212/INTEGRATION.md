@@ -56,6 +56,12 @@ step 4 of `STITCHER_MEMORY_RESOURCE_DESIGN.md`; it is copied verbatim.
 | `host_P_bounds_container_need` | host lower bound | intrinsic and unmeasurable from the host; the pilot measures the container need |
 | `peak_monotone_in_contigs` | data property | path-dependent peak; input-identity binding is the response |
 
+Follow-up 2026-12-12: the gate functions named in this table
+(`derive_or_fallback`, `DEFAULT_PROFILE`, `verify_input_identity`) were
+documented but absent from the integrated `bounded_stitcher.py`; they now
+exist with focused tests, and `analyze_design.py` machine-evaluates the
+revised rule. See the follow-up section of REPORT.md.
+
 Enforceability finding `T_realizable_under_watchdog_clamp` remains open:
 `benchmarks/fail_closed_guard/watchdog.py:32` sets
 `DEFAULT_WALL_SECONDS = 2400` and clamps at line 904 (the contract at line 118

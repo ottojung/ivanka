@@ -209,3 +209,76 @@ explicit clamp, invalid clamp, exact-input profile reproduction). Full log:
    (keep-blocked is the default).
 
 All ten PX assemblers remain NONQUALIFYING; the issue stays open.
+
+## Follow-up 2026-12-12: documented fallback/identity functions and real-input bounded Stage-0
+
+Owner: agent-ArjjYQOYStYG9gJdsiarxa-retired
+Host: marceline-dev
+Policy base: origin/main `c81c6ea33bfc10a7bb93597ab81df410f2ab1625`
+AGENTS.md `35bd054a...`; Intent 021 `9205af50...` (unchanged)
+Frozen MiCall `8458f9e5...`; stitcher `4ad49cba...` (independent clone)
+
+### Correction: three functions were documented but absent
+
+`REVISED_PARAMETER_RULES.md` section 2 states that
+`bounded_stitcher.derive_or_fallback` implements the fallback,
+`DEFAULT_PROFILE` is the exact default tuple, and
+`bounded_stitcher.verify_input_identity` implements the grant precondition.
+The integrated `bounded_stitcher.py` at `9214e11` had none of them: the
+names appeared only in prose. This follow-up implements them:
+
+- `DEFAULT_PROFILE = (8,000,000,000 B, 7,200,000,000 B, 16 GiB, 3,600 s)`.
+- `derive_or_fallback(...)`: one completed Stage 0 with `P/V/S0` derives the
+  corrected profile; an incomplete run or any missing input returns exactly
+  `DEFAULT_PROFILE`, never a mixed partial profile. `P > 8 GB` raises before
+  any derivation, so the stop rule is preserved even for an incomplete run.
+- `verify_input_identity(path, expected)`: streams the sha256, and rejects a
+  missing file, a malformed expectation or a mismatch.
+- The `run`/`stage0` CLI accepts `--input` and `--expected-input-sha256`.
+  A mismatch exits before the output directory is created; a verified
+  identity is recorded in `measure.json`.
+
+Focused tests: `test_bounded_stitcher.py` 23 -> 33 (fallback never partial,
+exact defaults, 8 GB stop, identity match/mismatch/missing/malformed, CLI
+refusal before side effects, CLI identity record). The four guards remain
+covered: 8 GB stop, `RLIMIT_AS`, wall limit and idle gate.
+
+### Machine-checkable original-vs-revised design checks
+
+`analyze_design.py` now evaluates the same ten checks against both rules and
+imports `bounded_stitcher.derive_profile` so the numbers cannot drift
+(`evidence/design-checks-revised.json`):
+
+- original rule: 2 hold, 8 fail (unchanged);
+- revised rule: no hard failure remains. Five of the eight are fixed (the
+  three parameter rules, the `A` documentation claim and the input-identity
+  gate); three are classified as intrinsic (host lower bound or data
+  property) and are never counted as passes.
+
+`test_analyze_design.py` pins this partition and the exact-input profile
+(10 tests).
+
+### Real-input bounded Stage-0 integration (PenguiN)
+
+Two real retained PenguiN combined-contig inputs from the deployed
+`458ff3d0` image, with their original reads (R1/R2 hashes match the arm
+receipts), ran through `bounded_stitcher.py stage0`: 8 GiB sampled
+process-tree RSS guard, no `RLIMIT_AS`, 5,400 s wall, 20 ms sampling and the
+exact-input identity gate.
+
+| alias | contigs | input sha256 | bounded result | peak RSS | peak VSZ | derived H/W/A/T | own stitched | arm `stitched_contigs.csv` rows |
+|---|---|---|---|---|---|---|---|---|
+| H289 | 7 | `49ccb44b...` | success 1.03 s | 74,477,568 B | 1,524,785,152 B | 8 GB / 7.2 GB / 12 GiB / 3,600 s | 4 | 4 |
+| H320 | 95 | `695997f4...` | success 70.27 s | 1,671,380,992 B | 12,564,774,912 B | 8 GB / 7.2 GB / 15,077,729,895 B / 3,600 s | 14 | 14 |
+
+The stitched-contig counts reproduce the retained arm CSVs (4/4 and 14/14),
+an independent check that the host harness runs the same frozen stitcher
+path. Reads: H289 `low_depth-s000` (`90a826f9...`/`8b1f534b...`), H320
+`mate_quality_asymmetry-s015`
+(`2c0fa6a4...`/`5d61d2c0...`).
+
+The host was not idle (a podman PX arm was active), so both runs used
+`--no-idle-gate` at `nice 19` / `ionice -c3`; no arm was touched, no
+container was started and no PX state was written. The earlier exact
+544-contig input remains absent, so these are different real inputs, not a
+substitute for the pilot profile.

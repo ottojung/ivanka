@@ -135,8 +135,9 @@ def append_run(path, record):
 def run_matrix(data_root, out_dir, binaries):
     cases = [(pool, case_name(pool, seed))
              for pool in POOLS for seed in SEEDS]
-    source, stripped = identity_case(data_root)
-    cases.append(("identity-umi", source.name))
+    _, stripped = identity_case(data_root)
+    # The generated jackpot case is already an ON arm of the matrix; identity
+    # compares that sealed output with the same reads stripped of UMI tokens.
     cases.append(("identity-stripped", stripped.name))
     runs_path = Path(out_dir) / "runs.jsonl"
     records = read_runs(runs_path)
@@ -228,11 +229,10 @@ def score(data_root, out_dir):
             per_case.append({"pool": pool, "seed": seed, "off": off["score"],
                              "on": on["score"], "delta": delta})
     identity = {}
-    for name in ("identity-umi", "identity-stripped"):
+    for name in (case_name("jackpot", SEEDS[0]), "identity-stripped"):
         path = Path(out_dir) / "on" / f"{name}.fasta"
         identity[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    identity_ok = (len(set(identity.values())) == 1
-                   and (Path(out_dir) / "on" / "identity-umi.fasta").is_file())
+    identity_ok = len(set(identity.values())) == 1
     arms_ok = all(row["rc"] == 0 for row in records.values())
     go, reasons = decide(deltas, identity_ok, arms_ok)
     summary = {

@@ -1,0 +1,58 @@
+# Reviewed 2026-12-11 by agent JAxKiNDKB44PRG6SCtFNRr-corner. UNEXECUTED:
+# no OCI build was admissible (shared worker lock; no build-mode grant).
+# Consumes the verified source pair: spades-v3.15.5.tar.gz is byte-identical
+# to ablab/spades 896694ce (8490 tree entries, 0 mismatches) and Unicycler
+# cpp_functions.so is reproducible as 293f8406... in this Debian bookworm
+# donor toolchain (g++ 12.2.0).
+#
+# Build context must contain spades-v3.15.5.tar.gz (sha256 9848b69a...).
+# First pass: leave SPADES_CORE_SHA256 empty; the build prints the derived
+# spades-core hash. Second pass: rebuild with that hash to fail closed.
+#
+# This image is the native-tool donor only. It is never a benchmark image:
+# the per-tool adapter image is built from it with Containerfile.assembler-bench.
+ARG MICALL_PARENT_IMAGE=da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad
+FROM ${MICALL_PARENT_IMAGE}
+
+ARG SPADES_ARCHIVE_SHA256=9848b69a3a6bab4621eb82b71cac6ed96b111c4109c754e283596e9fa3184b1b
+ARG SPADES_SOURCE_COMMIT=896694ce5c7a9050a6ffa9fccc950a4cd9f04363
+ARG UNICYCLER_SOURCE_COMMIT=1429301eb24df9162f3c9386e8522f942594ae42
+ARG UNICYCLER_CPP_SHA256=293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668
+ARG SPADES_CORE_SHA256=
+
+RUN test "${#SPADES_SOURCE_COMMIT}" -eq 40 && test "${#UNICYCLER_SOURCE_COMMIT}" -eq 40
+
+# The base already carries g++ 12.2, make, git and zlib headers; only the
+# SPAdes build prerequisites that are missing are installed.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      cmake libbz2-dev python3-setuptools ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY spades-v3.15.5.tar.gz /src/spades-v3.15.5.tar.gz
+RUN echo "${SPADES_ARCHIVE_SHA256}  /src/spades-v3.15.5.tar.gz" | sha256sum -c - \
+    && mkdir -p /src/spades \
+    && tar -xzf /src/spades-v3.15.5.tar.gz -C /src/spades --strip-components=1 \
+    && test "$(cat /src/spades/assembler/VERSION)" = 3.15.5 \
+    && cd /src/spades/assembler \
+    && PREFIX=/opt/spades ./spades_compile.sh -j 2
+
+ENV PATH=/opt/spades/bin:${PATH}
+
+# setup.py install runs the same Makefile build that produced the attested
+# donor .so (deterministic: two host builds agreed), then installs the
+# package. The hash is checked on the installed module, wherever setuptools
+# put it (flat or egg layout).
+RUN git clone --quiet https://github.com/rrwick/Unicycler /opt/Unicycler-src \
+    && cd /opt/Unicycler-src \
+    && git checkout --quiet "${UNICYCLER_SOURCE_COMMIT}" \
+    && test "$(git rev-parse HEAD)" = "${UNICYCLER_SOURCE_COMMIT}" \
+    && python3 setup.py install \
+    && CPP=$(python3 -c 'import pathlib, unicycler; print(pathlib.Path(unicycler.__file__).parent / "cpp_functions.so")') \
+    && echo "${UNICYCLER_CPP_SHA256}  ${CPP}" | sha256sum -c -
+
+RUN test -x /opt/spades/bin/spades.py && test -x /opt/spades/bin/spades-core \
+    && spades.py --version \
+    && unicycler --help >/dev/null \
+    && sha256sum /opt/spades/bin/spades.py /opt/spades/bin/spades-core \
+    && { test -z "${SPADES_CORE_SHA256}" \
+         || echo "${SPADES_CORE_SHA256}  /opt/spades/bin/spades-core" | sha256sum -c -; }

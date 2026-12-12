@@ -1,6 +1,6 @@
 use super::collect;
 
-fn genome(len: usize) -> Vec<u8> {
+pub(super) fn genome(len: usize) -> Vec<u8> {
     let mut state = 0x9E37_79B9_7F4A_7C15u64;
     (0..len)
         .map(|_| {
@@ -12,7 +12,7 @@ fn genome(len: usize) -> Vec<u8> {
         .collect()
 }
 
-fn rc(seq: &[u8]) -> Vec<u8> {
+pub(super) fn rc(seq: &[u8]) -> Vec<u8> {
     seq.iter()
         .rev()
         .map(|&b| match b {
@@ -25,7 +25,7 @@ fn rc(seq: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-fn pair(first: &[u8], second: &[u8]) -> Vec<Vec<u8>> {
+pub(super) fn pair(first: &[u8], second: &[u8]) -> Vec<Vec<u8>> {
     // Only the original mates at chunk positions 0 and 2 are sampled.
     [first, first, second, second]
         .iter()

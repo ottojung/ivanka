@@ -1,9 +1,14 @@
 use super::{HashMap, K};
 #[cfg(feature = "umi-molecule-experiment")]
 pub(super) mod molcount;
+#[cfg(feature = "fragment-signature-experiment")]
+pub(super) mod signature;
 mod sketch;
 mod solid;
-#[cfg(feature = "umi-multimolecule-strand-experiment")]
+#[cfg(any(
+    feature = "umi-multimolecule-strand-experiment",
+    feature = "fragment-signature-experiment"
+))]
 pub(super) mod strand;
 mod walk;
 use sketch::Sketch;

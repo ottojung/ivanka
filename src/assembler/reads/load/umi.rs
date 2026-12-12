@@ -45,6 +45,13 @@ pub(super) fn finish(umis: Vec<String>, valid: bool) -> Vec<u32> {
 /// applies only under the experiment feature with a valid token per pair;
 /// otherwise this is exactly the ordinary read-count collection.
 pub(super) fn seed_counts(seqs: &[Vec<u8>], audit: bool, molecules: &[u32]) -> HashMap<u64, u32> {
+    // Placement-cap evidence is read-only, so it runs with or without UMI
+    // tokens and deliberately ignores them.
+    #[cfg(feature = "fragment-signature-experiment")]
+    {
+        let _ = molecules;
+        return counts::signature::collect(seqs, audit);
+    }
     #[cfg(feature = "umi-molecule-experiment")]
     if !molecules.is_empty() && molecules.len() == seqs.len() / 4 {
         return counts::molcount::collect(seqs, molecules, audit);

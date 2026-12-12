@@ -38,6 +38,7 @@ fn missing_mismatched_or_duplicate_tokens_invalidate() {
     }
 }
 
+#[cfg(not(feature = "fragment-signature-experiment"))]
 #[test]
 fn empty_tokens_fall_back_to_read_counts() {
     let read: Vec<u8> = (0..150).map(|i| b"ACGT"[i % 4]).collect();

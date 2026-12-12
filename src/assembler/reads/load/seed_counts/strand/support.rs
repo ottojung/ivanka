@@ -1,11 +1,9 @@
 use super::HashMap;
 
-/// Copies of one (molecule, coordinate) placement that still count as
-/// independent evidence. A design constant fixed in the predeclaration before
-/// any case was generated, not fitted to results: a placement copied far past
-/// this is amplification-dominated, while a molecule seen once or a few times
-/// is not. The primary value is 64; the `umi-copy-cap-*` features are the
-/// mutually exclusive predeclared sensitivity sweep around it.
+/// Copies of one placement that still count as independent evidence. A design
+/// constant fixed in the predeclaration before any case was generated, not
+/// fitted to results: a placement copied far past this is amplification
+/// dominated, while a molecule seen once or a few times is not.
 pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
     16
 } else if cfg!(feature = "umi-copy-cap-32") {
@@ -39,11 +37,24 @@ impl Coordinates {
         Self { support, copies }
     }
 
-    /// True when `key` has two placements from different molecules at
-    /// different coordinates, each with at most [`COPY_CAP`] copies. One
-    /// amplified molecule cannot vouch for independent fragment evidence, and
-    /// two molecules at one coordinate are one placement observed twice.
+    /// Whether `key` is supported by two independent placements.
+    ///
+    /// With molecule identity: two placements from different molecules at
+    /// different coordinates, each at most [`COPY_CAP`] copies. One amplified
+    /// molecule cannot vouch for independent fragment evidence, and two
+    /// molecules at one coordinate are one placement observed twice.
+    /// Without molecule identity the same test applies to coordinates alone;
+    /// copies at one coordinate stay merged even across molecules, which can
+    /// only remove evidence, never manufacture it.
     pub(crate) fn admissible(&self, key: u64) -> bool {
+        #[cfg(feature = "fragment-signature-experiment")]
+        return super::fragment::admissible(self, key);
+        #[cfg(not(feature = "fragment-signature-experiment"))]
+        self.independent_by_molecule(key)
+    }
+
+    #[cfg(not(feature = "fragment-signature-experiment"))]
+    fn independent_by_molecule(&self, key: u64) -> bool {
         let Some(entries) = self.support.get(&key) else {
             return false;
         };

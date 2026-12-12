@@ -17,12 +17,11 @@
 use super::walk::visit_positioned;
 use super::{HashMap, K};
 
+mod fragment;
 mod insert;
 mod position;
 mod support;
 
-use insert::insert;
-use position::position;
 use std::collections::HashSet;
 pub(crate) use support::Coordinates;
 
@@ -33,16 +32,18 @@ pub(super) fn collect(seqs: &[Vec<u8>], molecules: &[u32]) -> Coordinates {
     let mut seen: HashMap<u64, HashSet<(u32, u64)>> = HashMap::new();
     let mut copies: HashMap<(u32, u64), u32> = HashMap::new();
     for (pair, chunk) in seqs.as_chunks::<4>().0.iter().take(50_000).enumerate() {
-        // Without a decidable mate overlap the fragment coordinate is unknown;
-        // dropping the pair is conservative, while a read-placement fallback
-        // would manufacture distinct low-copy placements from one molecule.
-        let Some(insert) = insert(&chunk[0], &chunk[2]) else {
+        // Geometry is undecidable without a mate overlap: coordinate
+        // experiments drop the pair conservatively, while the signature
+        // experiment does not need geometry at all.
+        let Some(insert) = fragment::insert(&chunk[0], &chunk[2]) else {
             continue;
         };
-        let molecule = molecules[pair];
+        let molecule = fragment::molecule(molecules, pair, &chunk[0], &chunk[2]);
         let mut emitted = Vec::new();
         for read in [&chunk[0], &chunk[2]] {
-            visit_positioned(read, |k, pos, _| emitted.push((k, position(pos, insert))));
+            visit_positioned(read, |k, pos, _| {
+                emitted.push((k, position::at(pos, insert)))
+            });
         }
         emitted.sort_unstable();
         emitted.dedup();
@@ -67,7 +68,9 @@ pub(super) fn collect(seqs: &[Vec<u8>], molecules: &[u32]) -> Coordinates {
 
 #[cfg(test)]
 mod collect_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "fragment-signature-experiment"))]
+mod signature_tests;
+#[cfg(all(test, not(feature = "fragment-signature-experiment")))]
 mod support_tests;
 #[cfg(test)]
 mod tests;

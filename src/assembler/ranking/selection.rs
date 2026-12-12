@@ -13,14 +13,14 @@ pub(crate) fn select_supported_contigs_with_kmers(
     sampled: &HashMap<u64, u32>,
     read_seqs: Option<&[Vec<u8>]>,
 ) -> super::ContigSelection {
-    let candidates = ranked_candidates(seqs, counts, n, protected);
+    let mut candidates = ranked_candidates(seqs, counts, n, protected);
+    super::seed_consolidation::apply(&mut candidates, protected, read_seqs);
     // Use read support to prioritize assemblies and k-mer novelty to avoid
     // passing hundreds of near-identical contigs into MiCall's stitcher.
     let mut retained = Vec::new();
     let mut retained_support = Vec::new();
     let mut variants = Vec::new();
-    let mut duplicates = 0usize;
-    let mut no_extension_support = 0usize;
+    let (mut duplicates, mut no_extension_support) = (0usize, 0usize);
     for (index, (seq, support)) in candidates {
         if retained.len() >= n {
             break;

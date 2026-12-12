@@ -1,0 +1,59 @@
+# Tool-only Tadpole donor: the byte-pinned BBTools distribution plus a
+# headless JRE on the frozen MiCall parent. Unexecuted until an exclusive
+# guarded build window is granted. This is never a benchmark image: the
+# per-tool adapter image is built FROM it with Containerfile.assembler-bench.
+#
+# Build context must contain BBTools.tar.gz, SHA-256:
+#   7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe
+# It is the GitHub archive of bbushnell/BBTools at the pinned commit below.
+ARG MICALL_PARENT_IMAGE=da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad
+# The same frozen parent by manifest digest:
+#   sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff
+FROM ${MICALL_PARENT_IMAGE}
+
+ARG BBTOOLS_SOURCE_COMMIT=fb1a2727b7b4994ecae0ddc362d4ed8148307b20
+ARG BBTOOLS_ARCHIVE_SHA256=7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe
+ARG TADPOLE_SCRIPT_SHA256=2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1
+# SHA-256 over the sorted "sha256  current/<path>.class" lines of the
+# archive's committed classes (7,401 files). Reproduce:
+#   cd /opt/BBTools &&
+#   LC_ALL=C find current -name '*.class' | sort | xargs sha256sum | sha256sum
+ARG BBTOOLS_CLASS_MANIFEST_SHA256=1c7117859b6a08735f0bebfcdbc8ebfaa501d85941e2dfbd7bce533b484618db
+
+RUN test "${#BBTOOLS_SOURCE_COMMIT}" -eq 40 \
+    && test "${#BBTOOLS_ARCHIVE_SHA256}" -eq 64 \
+    && test "${#TADPOLE_SCRIPT_SHA256}" -eq 64 \
+    && test "${#BBTOOLS_CLASS_MANIFEST_SHA256}" -eq 64
+
+# The JRE package is resolved from the parent's Debian sources; its exact
+# versions are recorded in the image for the post-build attestation.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+         default-jre-headless ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && dpkg-query -W -f='${Package}=${Version}\n' 'default-jre*' 'openjdk-*' \
+         2>/dev/null | sort > /opt/jre-packages.txt \
+    && java -version 2> /opt/java-version.txt
+
+COPY BBTools.tar.gz /opt/BBTools.tar.gz
+RUN echo "${BBTOOLS_ARCHIVE_SHA256}  /opt/BBTools.tar.gz" | sha256sum -c - \
+    && mkdir -p /opt/BBTools \
+    && tar -xzf /opt/BBTools.tar.gz -C /opt/BBTools --strip-components=1 \
+    && rm /opt/BBTools.tar.gz \
+    && test -x /opt/BBTools/tadpole.sh \
+    && echo "${TADPOLE_SCRIPT_SHA256}  /opt/BBTools/tadpole.sh" | sha256sum -c - \
+    && test -d /opt/BBTools/resources \
+    && test -d /opt/BBTools/networks \
+    && cd /opt/BBTools \
+    && test "$(LC_ALL=C find current -name '*.class' | sort \
+                 | xargs sha256sum | sha256sum | cut -d' ' -f1)" \
+            = "${BBTOOLS_CLASS_MANIFEST_SHA256}" \
+    && ln -s /opt/BBTools/tadpole.sh /usr/local/bin/tadpole.sh
+
+LABEL org.ottojung.exploratory.tool="tadpole-donor"
+LABEL org.ottojung.exploratory.tool-source-repo="https://github.com/bbushnell/BBTools"
+LABEL org.ottojung.exploratory.tool-source-commit="${BBTOOLS_SOURCE_COMMIT}"
+LABEL org.ottojung.exploratory.tool-archive-sha256="${BBTOOLS_ARCHIVE_SHA256}"
+LABEL org.ottojung.exploratory.tool-script-sha256="${TADPOLE_SCRIPT_SHA256}"
+LABEL org.ottojung.exploratory.class-manifest-sha256="${BBTOOLS_CLASS_MANIFEST_SHA256}"
+LABEL org.ottojung.exploratory.nonqualifying="true"

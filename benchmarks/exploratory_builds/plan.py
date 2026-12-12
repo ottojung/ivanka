@@ -111,6 +111,17 @@ def _audit():
     return document["recipes"]
 
 
+# A plan tag must not point at an already-measured image. The Unicycler pilot
+# occupies the bare adapter-prefix tag, so its upstream-donor rebuild is
+# tagged distinctly; every other tool keeps its established tag.
+TAG_SUFFIXES = {"unicycler": "-spades896694ce"}
+
+
+def _image_tag(tool, adapter_commit):
+    return "localhost/ivanka-exploratory-%s:%s%s" % (
+        tool, adapter_commit[:12], TAG_SUFFIXES.get(tool, ""))
+
+
 def _command(tool, adapter_commit, baseline, repo, source_commit, image_tag,
              recipe_name, audit):
     """Exact launcher argv; unresolved fields require an admitted build."""
@@ -175,7 +186,7 @@ def generate(registry_path=REGISTRY):
         recipe = recipes[tool]
         recipe_name = RECIPES.get(tool, RECIPE)
         baseline = BASELINES.get(tool, data["adapter_baseline_commit"])
-        image_tag = "localhost/ivanka-exploratory-%s:%s" % (tool, adapter[:12])
+        image_tag = _image_tag(tool, adapter)
         placeholders = ["ADAPTER_CHECKOUT", "REGISTRY_PATH"]
         placeholders.extend(("ASSEMBLER_TOOL_IMAGE", "TOOL_IMAGE_ID")
                             if tool in FROZEN_TOOLS else
@@ -278,7 +289,7 @@ def validate(plan, registry_path=REGISTRY):
 def _validate_build(row, candidate, data, recipe):
     tool = row["id"]
     adapter = data["adapter_branch_commits"][tool]
-    expected_tag = "localhost/ivanka-exploratory-%s:%s" % (tool, adapter[:12])
+    expected_tag = _image_tag(tool, adapter)
     if (row.get("name") != candidate["name"]
             or row.get("image_tag") != expected_tag
             or row.get("adapter_branch") != ADAPTER_BRANCHES[tool]

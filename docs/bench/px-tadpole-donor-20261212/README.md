@@ -1,0 +1,89 @@
+# Tadpole donor recipe (BBTools fb1a2727 + headless JRE)
+
+Status: **source-only, unexecuted.** This directory is a preparation
+artifact for the next granted exclusive build window; it is not an image,
+a receipt or a pilot. It changes no lineage file and is not wired into
+`build_plans.json`.
+
+## Verified source identity
+
+| Input | Pin | Verification |
+| --- | --- | --- |
+| BBTools source | `bbushnell/BBTools` `fb1a2727b7b4994ecae0ddc362d4ed8148307b20` | archive below extracts to the pinned tree; the 2026-12-11 audit did a full `diff -r` against a checkout of this commit |
+| BBTools archive | `sha256:7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe` (132,214,896 B, 13,158 tar entries, 12,983 regular files) | cached at `/workspace/ivanka-exploratory-ten-20261121/native/tadpole-image/BBTools.tar.gz`; equals `frozen_tadpole_lineage.json` `tool_archive_sha256` |
+| `tadpole.sh` | `sha256:2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1` | equals the lineage `tool_script_sha256` |
+| Committed classes | 7,401 `current/**/*.class`; manifest `sha256:1c7117859b6a08735f0bebfcdbc8ebfaa501d85941e2dfbd7bce533b484618db` | `LC_ALL=C find current -name '*.class' \| sort \| xargs sha256sum \| sha256sum` over the extracted archive |
+| Frozen parent | image ID `da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad`, manifest `sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff` | `benchmarks/assembler_bench/px_frozen_ten_attestation.json`; read back from the local store in this run |
+
+The archive contains `resources/` (93 MiB) and `networks/` (2.1 MiB);
+without `networks/` Tadpole aborts with
+`IllegalArgumentException: Unreadable assembly network: ?tadpole_contig_rescue.bbnet`.
+The extracted tree is 238 MiB.
+
+## Why the archive's classes, not a source compile
+
+The measured Tadpole pilot image (`c736c0c3…` / manifest `dd2a544a…`) was
+built by extracting exactly this archive. Recompiling `current/**/*.java`
+produces a different class set (the committed classes are stale against
+source: 5 tracked classes are no longer produced and 4 new anonymous
+classes are produced), so a source-built donor would be a *different tool*
+from the one behind every existing Tadpole receipt. The donor keeps the
+measured distribution bytes and attests them by manifest; a source-built
+variant would need its own measurement campaign first.
+
+## What the window must produce
+
+1. Donor build from the pinned context (below), recording the exact JRE
+   package versions from `/opt/jre-packages.txt` and `/opt/java-version.txt`.
+2. `donor_image_id` (image ID) **and** its manifest digest from
+   `podman image inspect`.
+3. The final adapter image from that donor and adapter `3fd7f695`, using
+   `Containerfile.assembler-bench`; record `final_image_sha256` in
+   `frozen_tadpole_lineage.json`. The Tadpole plan tag
+   `localhost/ivanka-exploratory-tadpole:3fd7f695c378` is currently free
+   (the pilot is tagged `:frozen-8458f9e5`), unlike the Unicycler plan tag.
+4. One physical and one synthetic canary from the frozen input manifest,
+   then the registry migration recording both image ID and manifest digest.
+
+## Exact build commands (window only)
+
+```sh
+CTX=/tmp/opencode/<agent>-tadpole-donor-ctx
+mkdir -p "$CTX"
+cp /workspace/ivanka-exploratory-ten-20261121/native/tadpole-image/BBTools.tar.gz "$CTX/"
+cp docs/bench/px-tadpole-donor-20261212/Containerfile.donor-bbtools "$CTX/Containerfile"
+export CONTAINERS_STORAGE_CONF=/workspace/ivanka-exploratory-ten-20261121/storage.conf
+P="podman --root /workspace/ivanka-exploratory-podman-20261121/store --runroot /workspace/ivanka-exploratory-podman-20261121/run"
+
+$P build --pull=never --file "$CTX/Containerfile" \
+  --tag localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de "$CTX" \
+  2>&1 | tee tadpole-donor-build.log
+
+$P image inspect --format '{{.Id}} {{.Digest}}' \
+  localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de
+$P run --rm --network=none \
+  localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de \
+  sh -c 'cat /opt/java-version.txt /opt/jre-packages.txt;
+         sha256sum /opt/BBTools/tadpole.sh; test -d /opt/BBTools/networks'
+```
+
+Then render the committed adapter plan with
+`ASSEMBLER_TOOL_IMAGE=<donor manifest digest>` and
+`TOOL_IMAGE_ID=<donor image ID>` (see
+`benchmarks/exploratory_builds/plan.py`), build it, and capture
+`podman image inspect` for the final tag.
+
+## Why it has not run
+
+The shared `.global-worker.lock` is held by the live PX supervisor, P1
+runners and, at the time of writing, an Unicycler donor build; the
+standalone launcher takes `LOCK_EX` for `--mode build`, the parallel slot is
+pilot-only, and this agent holds no build/donor/window authorization. The
+source inputs and the recipe are ready; the exclusive window is the
+blocker.
+
+## Non-claims
+
+No image, container, canary, arm, registry, receipt, lineage, lock, STOP,
+lease or frozen-MiCall state was created or changed by preparing this
+recipe. No donor exists yet. All PX arms remain NONQUALIFYING.

@@ -336,8 +336,8 @@ is written.
   `junction_supported_fraction` 1.0 with 8,957 observed junctions, all
   supported. Uncovered: 8,965 assembly k-mers,
   `assembly_supported_fraction` 0.9993307306190742, the other values
-  identical; three distinct runs but two credited segments, because a
-  contained segment adds no novel k-mer.
+  identical; three distinct runs but two credited segments (one segment
+  contributed no novel k-mer).
 * Physical R001, skesa, covered and uncovered: the measured-zero boundary.
   Covered has an empty assembly (zero assembly k-mers), so
   `assembly_supported_fraction` and `junction_supported_fraction` are
@@ -350,12 +350,12 @@ is written.
   no junction between two consecutive reliable assembly k-mers is observed.
   Missing is never reported as zero.
 * Exact equality with retained signed evidence: for all three arms and both
-  stages, every version 2 value in each freshly recomputed k-mer and
-  continuity proof equals the retained signed version 2 proof, with no
-  differing key. The version 3 continuity proof adds only
-  `junction_supported_fraction`; the version 3 k-mer proof adds the two
-  contig counts. The retained version 2 proofs stay valid under their own
-  schema and are never relabelled.
+  stages (12 arm/family/stage comparisons), every version 2 value in each
+  freshly recomputed k-mer and continuity proof equals the retained signed
+  version 2 proof, with no differing key. The version 3 continuity proof
+  adds `junction_supported_fraction` and the two junction counts; the
+  version 3 k-mer proof adds the two contig counts. The retained version 2
+  proofs stay valid under their own schema and are never relabelled.
 
 These are three retained arms, not cohort behavior. The junction fraction is
 1.0 on the two Ivanka arms and unavailable on the empty/fragmented skesa

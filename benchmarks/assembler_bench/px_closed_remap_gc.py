@@ -88,6 +88,7 @@ def retire(folder, store, *, apply=False):
                 or prior.get("argv_sha256")!=plan["argv_sha256"]):
             raise ValueError("remap attempt receipt differs")
         keep = set()
+        keep_pins = {}
         if prior.get("schema")==remap.RECEIPT_SCHEMA:
             payload=dict(prior)
             pin=payload.pop("receipt_sha256",None)
@@ -98,16 +99,17 @@ def retire(folder, store, *, apply=False):
             for k,v in outputs.items():
                 if not k.endswith("_sha256") or v is None:
                     continue
-                # An old failed receipt can pin a zero-byte partial final.
+                # An old failed receipt can pin a partial final, empty or not.
                 # Preserve those exact bytes at their original paths.
                 names={"conseq_csv_sha256":"conseq.csv",
                        "conseq_all_csv_sha256":"conseq_all.csv"}
-                if k not in names or v!=hashlib.sha256(b"").hexdigest():
-                    raise ValueError("failed remap pins nonempty output")
+                if k not in names or not isinstance(v,str) or not sched.SHA256.fullmatch(v):
+                    raise ValueError("failed remap pins unknown output")
                 q=scratch/names[k]
                 if sched.sha256_file(attempts_regular(q))!=v:
-                    raise ValueError("failed remap empty output differs")
+                    raise ValueError("failed remap partial output differs")
                 keep.add(q)
+                keep_pins[q]=v
             if keep and outputs.get("final_max_path_retained")!=str(scratch/"conseq.csv"):
                 raise ValueError("failed remap final path differs")
             retained=c.load(folder/"retention.json")
@@ -169,6 +171,8 @@ def retire(folder, store, *, apply=False):
         if not apply:return result
         if any(sched.sha256_file(p)!=h for p,h in pins.items()) or _active_fds(folder,os.getpid()) or not _absent(folder,name,store):
             raise ValueError("remap ownership or evidence changed")
+        if any(sched.sha256_file(attempts_regular(p))!=h for p,h in keep_pins.items()):
+            raise ValueError("failed remap partial output changed")
         directory=root/"state"/"closed-remap-retirements"
         directory.mkdir(exist_ok=True)
         if directory.resolve()!=directory:raise ValueError("unsafe retirement ledger")

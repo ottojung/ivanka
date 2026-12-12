@@ -2,6 +2,8 @@
 import gzip
 import hashlib
 import os
+import subprocess
+import sys
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +11,7 @@ import unittest
 from unittest.mock import Mock
 
 from benchmarks.assembler_bench import uncovered_extended as ext
-from benchmarks.assembler_bench.read_metrics_registry_versions import Versions
+from benchmarks.assembler_bench.read_metrics_registry_versions import Versions, OwnedReadback, sweep_owned
 from benchmarks.assembler_bench.compact_registry_history import compact, retire_pending
 
 
@@ -129,3 +131,29 @@ class RegistryVersionsTests(unittest.TestCase):
             self.assertFalse(journal.exists())
             for p in (recent,other,linked):
                 self.assertTrue(p.exists())
+
+
+    def test_owned_readback_survives_live_sweep_and_retires_crashed_owner(self):
+        with TemporaryDirectory() as d:
+            parent=Path(d)
+            live=OwnedReadback(parent)
+            file=Path(live.name)/("registry-"+"a"*64+".json")
+            file.write_bytes(b"live")
+            legacy=parent/"ivanka-registry-legacy"
+            legacy.mkdir()
+            (legacy/"registry.json").write_bytes(b"legacy")
+            try:
+                child=subprocess.run([sys.executable,"-c",
+                    "import os,sys; from pathlib import Path; "
+                    "from benchmarks.assembler_bench.read_metrics_registry_versions import OwnedReadback; "
+                    "x=OwnedReadback(sys.argv[1]); "
+                    "(Path(x.name)/('registry-'+'b'*64+'.json')).write_bytes(b'crashed'); "
+                    "os._exit(137)",str(parent)],check=False)
+                self.assertEqual(child.returncode,137)
+                self.assertEqual(sweep_owned(parent),1)
+                self.assertEqual(file.read_bytes(),b"live")
+                self.assertTrue(legacy.is_dir())
+                self.assertEqual(sweep_owned(parent),0)
+            finally:
+                live.cleanup()
+            self.assertFalse(file.exists())

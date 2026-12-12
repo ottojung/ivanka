@@ -73,6 +73,11 @@ class ControlsTests(unittest.TestCase):
         controls = calibration.controls(["ACGTACGTAC"])
         self.assertTrue(all(controls["fragmented"]))
 
+    def test_empty_sequence_controls_do_not_crash(self):
+        controls = calibration.controls([""])
+        self.assertEqual(controls["substitution_1pct"], [""])
+        self.assertEqual(controls["fragmented"], [""])
+
 
 class MeasureTests(unittest.TestCase):
     def test_measure_reports_aggregate_families_only(self):
@@ -134,6 +139,17 @@ class InvariantTests(unittest.TestCase):
         checks = calibration._invariants(rows)
         self.assertIs(checks["truth_paired_refinement"]["placed_equal"], False)
 
+    def test_corrupted_status_and_counts_are_flagged(self):
+        rows = self.rows()
+        rows["reverse_complement"]["kmer"]["status"] = "no_reads"
+        self.assertIs(calibration._invariants(rows)["reverse_complement_exact"],
+                      False)
+        rows = self.rows()
+        counts = rows["duplicate_rc"]["continuity"]["counts"]
+        rows["duplicate_rc"]["continuity"]["counts"] = {
+            **counts, "runs": counts["runs"] + 1}
+        self.assertIs(calibration._invariants(rows)["duplicate_rc_exact"], False)
+
     def test_no_reads_leaves_unavailable_values_not_zero(self):
         rows = calibration.measure([TRUTH], [], CFG)
         self.assertIsNone(rows["kmer"]["values"]["molecule_kmer_recall"])
@@ -142,6 +158,14 @@ class InvariantTests(unittest.TestCase):
         checks = calibration._invariants(
             {name: rows for name in calibration.controls([TRUTH])})
         self.assertIsNone(checks["deletion_recall_not_higher"])
+        self.assertIsNone(checks["fragmented_paired_not_higher"])
+        self.assertIsNone(checks["deletion_paired_not_higher"])
+        self.assertIsNone(checks["substitution_paired_not_higher"])
+        self.assertIsNone(checks["reverse_complement_exact"])
+        self.assertIsNone(checks["duplicate_rc_exact"])
+        self.assertIsNone(checks["fragmented_kmer_exact"])
+        self.assertIsNone(checks["truth_paired_refinement"]["joint_equal"])
+        self.assertIsNone(checks["truth_paired_refinement"]["unique_not_lower"])
 
 
 class EndToEndTests(unittest.TestCase):

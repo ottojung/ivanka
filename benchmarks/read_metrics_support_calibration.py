@@ -63,6 +63,8 @@ COUNT_KEYS = {
 
 
 def _substituted(rng, seq):
+    if not seq:
+        return seq
     chars = list(seq)
     for pos in rng.sample(range(len(seq)), max(1, len(seq) // 100)):
         chars[pos] = rng.choice(sorted(set("ACGT") - {chars[pos]}))
@@ -115,7 +117,23 @@ def measure(seqs, reads, cfg):
 
 
 def _equal(left, right):
+    """True/False only when both sides are present; None marks unavailable."""
+    if left is None or right is None:
+        return None
     return left == right
+
+
+def _all(results):
+    """False dominates, then unavailable, then True."""
+    if any(result is False for result in results):
+        return False
+    if any(result is None for result in results):
+        return None
+    return True
+
+
+def _same_mapping(left, right):
+    return _all([_equal(left[key], right[key]) for key in left])
 
 
 def _at_most(left, right):
@@ -123,6 +141,10 @@ def _at_most(left, right):
     if left is None or right is None:
         return None
     return left <= right
+
+
+def _all_at_most(results):
+    return _all(results)
 
 
 def _paired_refinement(old, new):
@@ -135,8 +157,10 @@ def _paired_refinement(old, new):
         "molecules_equal": a["distinct_molecules"] == b["distinct_molecules"],
         "placed_equal": a["placed_pairs"] == b["placed_pairs"],
         "concordant_equal": a["mate_concordant_pairs"] == b["mate_concordant_pairs"],
-        "joint_equal": va["joint_placement_fraction"] == vb["joint_placement_fraction"],
-        "mate_equal": va["mate_concordant_fraction"] == vb["mate_concordant_fraction"],
+        "joint_equal": _equal(va["joint_placement_fraction"],
+                              vb["joint_placement_fraction"]),
+        "mate_equal": _equal(va["mate_concordant_fraction"],
+                             vb["mate_concordant_fraction"]),
         "unique_not_lower": _at_most(va["unique_placement_fraction"],
                                      vb["unique_placement_fraction"]),
         "ambiguous_not_higher": _at_most(vb["ambiguous_placement_fraction"],
@@ -151,30 +175,39 @@ def _invariants(rows):
     checks = {}
 
     def same_family(control, family):
-        return _equal(truth[family]["values"], rows[control][family]["values"])
+        return _same_mapping(truth[family]["values"],
+                             rows[control][family]["values"])
 
-    checks["reverse_complement_exact"] = all(
-        same_family("reverse_complement", name) for name, _ in FAMILIES)
-    checks["duplicate_rc_exact"] = all(
-        same_family("duplicate_rc", name) for name, _ in FAMILIES)
+    def exact_family(control, family):
+        return _all([
+            _equal(truth[family]["status"], rows[control][family]["status"]),
+            same_family(control, family),
+            _same_mapping(truth[family]["counts"],
+                          rows[control][family]["counts"]),
+        ])
+
+    checks["reverse_complement_exact"] = _all([
+        exact_family("reverse_complement", name) for name, _ in FAMILIES])
+    checks["duplicate_rc_exact"] = _all([
+        exact_family("duplicate_rc", name) for name, _ in FAMILIES])
     checks["fragmented_kmer_exact"] = same_family("fragmented", "kmer")
     checks["fragmented_continuity_not_longer"] = _at_most(
         rows["fragmented"]["continuity"]["values"]["longest_supported_segment_nt"],
         truth["continuity"]["values"]["longest_supported_segment_nt"])
-    checks["fragmented_paired_not_higher"] = all(
+    checks["fragmented_paired_not_higher"] = _all_at_most([
         _at_most(rows["fragmented"][name]["values"]["joint_placement_fraction"],
                  truth[name]["values"]["joint_placement_fraction"])
-        for name in PAIRED_FAMILIES)
+        for name in PAIRED_FAMILIES])
     checks["deletion_recall_not_higher"] = _at_most(
         rows["deletion_10pct"]["kmer"]["values"]["molecule_kmer_recall"],
         truth["kmer"]["values"]["molecule_kmer_recall"])
     checks["deletion_continuity_not_longer"] = _at_most(
         rows["deletion_10pct"]["continuity"]["values"]["nonredundant_supported_nt"],
         truth["continuity"]["values"]["nonredundant_supported_nt"])
-    checks["deletion_paired_not_higher"] = all(
+    checks["deletion_paired_not_higher"] = _all_at_most([
         _at_most(rows["deletion_10pct"][name]["values"]["joint_placement_fraction"],
                  truth[name]["values"]["joint_placement_fraction"])
-        for name in PAIRED_FAMILIES)
+        for name in PAIRED_FAMILIES])
     checks["substitution_recall_not_higher"] = _at_most(
         rows["substitution_1pct"]["kmer"]["values"]["molecule_kmer_recall"],
         truth["kmer"]["values"]["molecule_kmer_recall"])
@@ -184,18 +217,18 @@ def _invariants(rows):
     checks["substitution_continuity_not_longer"] = _at_most(
         rows["substitution_1pct"]["continuity"]["values"]["longest_supported_segment_nt"],
         truth["continuity"]["values"]["longest_supported_segment_nt"])
-    checks["substitution_paired_not_higher"] = all(
+    checks["substitution_paired_not_higher"] = _all_at_most([
         _at_most(rows["substitution_1pct"][name]["values"]["joint_placement_fraction"],
                  truth[name]["values"]["joint_placement_fraction"])
-        for name in PAIRED_FAMILIES)
+        for name in PAIRED_FAMILIES])
     if "one_variant" in rows:
         checks["one_variant_recall_not_higher"] = _at_most(
             rows["one_variant"]["kmer"]["values"]["molecule_kmer_recall"],
             truth["kmer"]["values"]["molecule_kmer_recall"])
-        checks["one_variant_paired_not_higher"] = all(
+        checks["one_variant_paired_not_higher"] = _all_at_most([
             _at_most(rows["one_variant"][name]["values"]["joint_placement_fraction"],
                      truth[name]["values"]["joint_placement_fraction"])
-            for name in PAIRED_FAMILIES)
+            for name in PAIRED_FAMILIES])
     for control in rows:
         checks[control + "_paired_refinement"] = _paired_refinement(
             rows[control]["paired_v2"], rows[control]["paired_v3"])

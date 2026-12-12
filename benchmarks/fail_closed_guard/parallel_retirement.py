@@ -7,12 +7,15 @@ owner-authorized release record plus fresh independent absence: dead
 controller identity, absent cidfile, no process reference to the claim
 identity, no live arm for its owner, an unchanged pinned store namespace and
 an empty container inventory. It archives the claim bytes and every
-observation; it appends no lease event and touches no container or STOP.
+observation; it appends no lease event and touches no container. The only
+STOP it moves is the dead arm's own ``STOP.<token>`` sentinel, archived with
+the claim after the same proof (see ``stop_scan``).
 
 Historical CID absence alone is not spawn proof, so the release proof is
 required as the owner's recorded observation and the archive keeps the
 residual uncertainty explicit. Any drift leaves the claim in place.
 """
+import hashlib
 import json
 import math
 import os
@@ -28,6 +31,78 @@ from .parallel_recovery import SHA, dead_task, digest, pid_absent, require
 
 SCHEMA = "ivanka.parallel.released-claim-retirement.v1"
 TOKEN = re.compile(r"[0-9a-f]{16,64}\Z")
+STOP_TOKEN = re.compile(r"[0-9a-f]{24}\Z")
+
+
+def own_stop(root, ident):
+    """The arm-scoped ``STOP.<token>`` the P1 harness arms for ``p1-<owner>-<token>``."""
+    token = str(ident).rsplit("-", 1)[-1]
+    return Path(root) / ("STOP." + token) if STOP_TOKEN.fullmatch(token) else None
+
+
+def stop_scan(root, ident, owner):
+    """Refuse every STOP armed for owner except this lease's own arm sentinel.
+
+    The P1 harness arms ``STOP.<token>`` for exactly its lease before spawn and
+    retires it only after its own teardown. An arm that died, or aborted at
+    startup with a proven teardown, before that retirement leaves the sentinel
+    behind. That exact sentinel is evidence of the dead arm, not a stop request
+    for a live one, and refusing on it deadlocks the pool: retirement refused
+    the armed STOP, stale-STOP retirement refused the still-present claim, and
+    the watchdog failed closed on the lease's stale heartbeat (Dec 12 2026).
+    Any other sentinel naming the owner, any unreadable or non-regular
+    sentinel, and a second match still refuse. Returns (path, bytes) of the
+    own sentinel or None, so the caller can verify and archive the same bytes.
+    """
+    own = own_stop(root, ident)
+    found = None
+    for sentinel in Path(root).glob("STOP.*"):
+        # A sentinel that is not a readable regular file cannot prove
+        # which owner it protects; a symlink may name the owner through
+        # its target. Open without following links so the check and the
+        # bytes come from the same object.
+        try:
+            fd = os.open(sentinel, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError as exc:
+            raise GuardExceeded("parallel_retirement_stop_unreadable") from exc
+        try:
+            with os.fdopen(fd, "rb") as stream:
+                fd = -1
+                require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode),
+                        "parallel_retirement_stop_unreadable")
+                raw = stream.read()
+                armed = raw.decode().strip()
+        except (OSError, UnicodeDecodeError) as exc:
+            raise GuardExceeded("parallel_retirement_stop_unreadable") from exc
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        if armed != str(owner):
+            continue
+        require(own is not None and sentinel == own and found is None,
+                "parallel_retirement_stop_armed")
+        found = (sentinel, raw)
+    return found
+
+
+def stop_unchanged(found):
+    """The own sentinel is still the same regular file with the same bytes."""
+    if found is None:
+        return True
+    path, raw = found
+    try:
+        return (path.is_file() and not path.is_symlink()
+                and path.read_bytes() == raw)
+    except OSError:
+        return False
+
+
+def stop_record(found):
+    if found is None:
+        return None
+    path, raw = found
+    return {"path": str(path), "sha256": hashlib.sha256(raw).hexdigest(),
+            "size": len(raw), "disposition": "archive_with_claim"}
 
 
 def history(events, ident):
@@ -244,31 +319,7 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
             and (event.get("lease") == ident
                  or lease._owner_of(event) == row["lease_owner"])
             for event in latest.values()), "parallel_retirement_arm_live")
-        for sentinel in root.glob("STOP.*"):
-            # A sentinel that is not a readable regular file cannot prove
-            # which owner it protects; a symlink may name the owner through
-            # its target. Open without following links so the check and the
-            # bytes come from the same object.
-            try:
-                fd = os.open(sentinel,
-                             os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            except OSError as exc:
-                raise GuardExceeded(
-                    "parallel_retirement_stop_unreadable") from exc
-            try:
-                with os.fdopen(fd, "r") as stream:
-                    fd = -1
-                    require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode),
-                            "parallel_retirement_stop_unreadable")
-                    armed = stream.read().strip()
-            except (OSError, UnicodeDecodeError) as exc:
-                raise GuardExceeded(
-                    "parallel_retirement_stop_unreadable") from exc
-            finally:
-                if fd >= 0:
-                    os.close(fd)
-            require(armed != str(row["lease_owner"]),
-                    "parallel_retirement_stop_armed")
+        own = stop_scan(root, ident, row["lease_owner"])
         recorded_cidfiles = cidfiles(events)
         for cidfile in recorded_cidfiles:
             require(binding.cidfile_absent(cidfile),
@@ -313,7 +364,8 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
         prove_dead()
         require(namespace(pinned, graphroot) == str(graphroot)
                 and digest(conf) == storage_sha and digest(path) == claim_sha
-                and (beat is None or digest(beat_path) == beat_sha),
+                and (beat is None or digest(beat_path) == beat_sha)
+                and stop_unchanged(own),
                 "parallel_retirement_identity_drift")
         prove_dead()
         archive_base = root / "state" / "parallel-claim-retirement"
@@ -333,9 +385,17 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
                   "process_references": [], "container_inventory": [],
                   "storage_sha256": storage_sha,
                   "graphroot": str(graphroot),
-                  "residual_risk": "historical_spawn_not_provable_from_journal"}
+                  "residual_risk": "historical_spawn_not_provable_from_journal",
+                  "stop": stop_record(own)}
         resource_pool._create(archive / "retirement.json", record)
         os.rename(path, archive / path.name)
+        if own is not None:
+            # Same exact bytes as proven above; a drifted sentinel stays in
+            # place for the stale-STOP retirement (its lease is now closed
+            # and its claim archived, so that proof can run).
+            require(stop_unchanged(own), "parallel_retirement_stop_drift")
+            os.rename(own[0], archive / own[0].name)
+            resource_pool._sync(root)
         resource_pool._sync(archive)
         resource_pool._sync(directory)
         resource_pool._sync(archive_base)
@@ -412,27 +472,7 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
             key != str(ident) and event.get("state") not in lease.CLOSED
             and lease._owner_of(event) == row["lease_owner"]
             for key, event in latest.items()), "parallel_retirement_arm_live")
-        for sentinel in root.glob("STOP.*"):
-            try:
-                fd = os.open(sentinel,
-                             os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            except OSError as exc:
-                raise GuardExceeded(
-                    "parallel_retirement_stop_unreadable") from exc
-            try:
-                with os.fdopen(fd, "r") as stream:
-                    fd = -1
-                    require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode),
-                            "parallel_retirement_stop_unreadable")
-                    armed = stream.read().strip()
-            except (OSError, UnicodeDecodeError) as exc:
-                raise GuardExceeded(
-                    "parallel_retirement_stop_unreadable") from exc
-            finally:
-                if fd >= 0:
-                    os.close(fd)
-            require(armed != str(row["lease_owner"]),
-                    "parallel_retirement_stop_armed")
+        own = stop_scan(root, ident, row["lease_owner"])
         recorded_cidfiles = cidfiles(mine)
         require(bool(recorded_cidfiles), "parallel_retirement_cidfile_ambiguous")
         for cidfile in recorded_cidfiles:
@@ -473,7 +513,7 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
                         "parallel_retirement_cidfile_present")
             require(namespace(pinned, graphroot) == str(graphroot)
                     and digest(conf) == storage_sha and digest(path) == claim_sha
-                    and digest(beat_path) == beat_sha
+                    and digest(beat_path) == beat_sha and stop_unchanged(own)
                     and lease.latest(lease.events(root)).get(str(ident)) == current,
                     "parallel_retirement_identity_drift")
 
@@ -488,6 +528,10 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
                  "storage_sha256": storage_sha, "graphroot": str(graphroot),
                  "cid": None, "kernel_enforcement": False,
                  "residual_risk": "historical_spawn_not_provable_from_journal",
+                 "stop": stop_record(own),
+                 "startup_aborts": [event for event in events
+                                    if event.get("event") == "startup_abort"
+                                    and event.get("lease_id") == str(ident)],
                  "checked_at_utc": now}
         closed = {"schema": lease.SCHEMA, "lease": str(ident),
                   "owner": row["lease_owner"], "state": "reconciled",

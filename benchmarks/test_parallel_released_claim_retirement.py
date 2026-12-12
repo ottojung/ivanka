@@ -234,6 +234,71 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         with self.assertRaises(GuardExceeded):
             retirement.close_dead_unbound(self.root, **self.kw)
 
+    def p1_lease(self):
+        """A P1 arm lease p1-<owner>-<token> whose harness armed STOP.<token>."""
+        token = "1ac5268c5b3b60ac91b8b963"
+        ident = "p1-claude-repl-" + token
+        owner = dict(pid=111, fingerprint=[210, 310], cmdline_sha="d"*64)
+        claim = self.make_claim(ident, owner)
+        stop = self.root/("STOP."+token)
+        stop.write_text(ident+"\n")
+        kw = self.kw | dict(ident=ident, claim_sha=recovery.digest(claim))
+        return ident, claim, stop, kw
+
+    def test_dead_arm_own_stop_is_archived_with_claim(self):
+        # Regression (Dec 12 2026): a P1 arm aborted at startup with a proven
+        # exact teardown left its lease active and its own STOP.<token>.
+        # Retirement refused the armed STOP, stale-STOP retirement refused the
+        # claim, and the watchdog failed closed for the whole pool.
+        ident, claim, stop, kw = self.p1_lease()
+        lease.append(self.root, {"schema": lease.SCHEMA, "event": "startup_abort",
+                                 "lease_id": ident, "owner": ident, "cid": "c"*64,
+                                 "teardown_result": "proven"})
+        original = stop.read_bytes()
+        archive = retirement.retire_unbound(self.root, **kw)
+        self.assertFalse(claim.exists())
+        self.assertFalse(stop.exists())
+        self.assertEqual((archive/stop.name).read_bytes(), original)
+        closed = lease.latest(lease.events(self.root))[ident]
+        self.assertEqual(closed["state"], "reconciled")
+        self.assertEqual(closed["proof"]["stop"]["path"], str(stop))
+        self.assertEqual(len(closed["proof"]["startup_aborts"]), 1)
+        record = json.loads((archive/"retirement.json").read_bytes())
+        self.assertEqual(record["stop"]["disposition"], "archive_with_claim")
+
+    def test_dead_arm_own_stop_still_needs_full_absence_proof(self):
+        ident, claim, stop, kw = self.p1_lease()
+        for bad in (dict(list_containers=lambda env: ["f"*64]),
+                    dict(references=lambda needles: [999]),
+                    dict(wall=lambda: 1010)):
+            with self.subTest(kw=sorted(bad)):
+                with self.assertRaises(GuardExceeded):
+                    retirement.retire_unbound(self.root, **(kw | bad))
+                self.assertTrue(claim.exists())
+                self.assertTrue(stop.exists())
+        self.table[111] = dict(starttime=210, pid_ns=310)
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_unbound(self.root, **kw)
+        self.assertTrue(stop.exists())
+
+    def test_second_stop_for_owner_still_refuses(self):
+        ident, claim, stop, kw = self.p1_lease()
+        (self.root/("STOP."+"b"*24)).write_text(ident+"\n")
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_unbound(self.root, **kw)
+        self.assertTrue(claim.exists())
+        self.assertEqual(lease.latest(lease.events(self.root))[ident]["state"], "active")
+
+    def test_own_stop_symlink_still_refuses(self):
+        ident, claim, stop, kw = self.p1_lease()
+        target = self.root/"owner-stop"
+        target.write_text(ident+"\n")
+        stop.unlink()
+        stop.symlink_to(target)
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_unbound(self.root, **kw)
+        self.assertTrue(claim.exists())
+
     def test_launcher_spawn_failure_release_retires(self):
         lease.release(self.root, LEASE, owner=LEASE, proof={
             "method": "pre_spawn_abort", "reason": "spawn_failed",

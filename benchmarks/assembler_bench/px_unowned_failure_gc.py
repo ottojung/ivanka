@@ -14,6 +14,7 @@ import stat
 from . import px_cohort_scheduler as sched
 from .px_closed_failure_gc import identity
 from .px_closed_remap_gc import _absent
+from .px_unscored_table_gc import _scientific
 
 
 def retire(folder, store, *, apply=False):
@@ -54,10 +55,33 @@ def retire(folder, store, *, apply=False):
             final=root/"outputs"/folder.name.rsplit(".attempt-",1)[0]/sched.MAX_ARTIFACT
             if final.resolve()!=final or not final.is_file() or sched.sha256_file(final)!=current["output_sha256"]:
                 raise ValueError("superseding output differs")
-        # Refuse unknown root files. They may be a receipt or external
-        # publication source; reconcile them independently, not by suffix.
-        if any(p!=scratch for p in folder.iterdir()):
-            raise ValueError("orphan contains independent root artifacts")
+        # A completed MiCall process can emit tables before its watchdog
+        # receipt fails. These exact generated outputs are not independent
+        # evidence when neither the failure nor its publication pins them.
+        # Reject any other root file, in particular unknown proof records.
+        generated_files=set("cascade.csv concordance_seed.csv conseq_region.csv failed_align.csv failed_read.csv g2p.csv g2p_summary.csv merge_lengths.csv mutations.csv nuc_mutations.csv resistance.csv resistance_consensus.csv resistance_fail.csv unstitched_cascade.csv".split())
+        generated_dirs={"coverage_maps","merge_lengths","resistance_reports"}
+        extra=[]
+        for item in folder.iterdir():
+            if item==scratch:continue
+            if item.name=="timing.json" and item.is_file() and not item.is_symlink():continue
+            if (item.is_symlink() or not (
+                    item.is_file() and (_scientific(item.name) or item.name in generated_files)
+                    or item.is_dir() and item.name in generated_dirs)):
+                raise ValueError("orphan contains independent root artifacts")
+            extra.append(item)
+        from benchmarks import retained_artifacts as retained
+        retained.deletion_plan(folder)  # reject any dataset/campaign boundary
+        # All extra files must remain stable across the second absence probe.
+        extra_pins={}
+        for item in extra:
+            paths=[item] if item.is_file() else list(item.rglob("*"))
+            for q in paths:
+                if q.is_symlink() or q.stat().st_dev!=scratch.stat().st_dev or not (q.is_file() or q.is_dir()):
+                    raise ValueError("unsafe orphan root artifact")
+                if q.name.endswith(".json") or q.name.endswith(".sha256") and not _scientific(q.name):
+                    raise ValueError("orphan contains independent nested evidence")
+                if q.is_file():extra_pins[str(q.relative_to(folder))]=sched.sha256_file(q)
         def idle():
             if _active_fds(folder,os.getpid()) or not _absent(folder,None,store):
                 return False
@@ -82,6 +106,10 @@ def retire(folder, store, *, apply=False):
                 if stat.S_ISREG(st.st_mode):
                     count+=1
                     if st.st_nlink==1:size+=st.st_blocks*512
+        for rel in extra_pins:
+            st=(folder/rel).stat()
+            count+=1
+            if st.st_nlink==1:size+=st.st_blocks*512
         row={"path":str(folder),"status":"planned","planned_bytes":size,"planned_files":count}
         if not apply:return row
         if sched.sha256_file(path)!=pin or sched.verify_receipt(root,arm)!=current or not idle():
@@ -98,11 +126,16 @@ def retire(folder, store, *, apply=False):
                 "scratch_inode":scratch.stat().st_ino,
                 "scratch_mtime_ns":scratch.stat().st_mtime_ns,
                 "method":"locked-current-mount-and-process-absence",
-                "planned_bytes":size}
+                "planned_bytes":size,"generated_root_files":extra_pins}
         key=hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()
         marker=directory/(key+".json")
         if marker.exists() or marker.is_symlink():
             if c.load(marker)!=record:raise ValueError("retirement ledger conflict")
         else:resource_pool._create(marker,record)
+        if any(sched.sha256_file(folder/rel)!=pin for rel,pin in extra_pins.items()):
+            raise ValueError("orphan root artifact changed")
+        for item in extra:
+            if item.is_dir():shutil.rmtree(item)
+            else:item.unlink()
         shutil.rmtree(scratch)
         return {**row,"status":"cleaned","removed_unlisted_allocated_bytes":size}

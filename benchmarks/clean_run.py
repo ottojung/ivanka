@@ -412,9 +412,49 @@ def clean_sealed(folder,store,apply=False,*,reviewed=None):
         check_arm(plan,reviewed)
         if not apply:
             return {**plan,"status":"planned"}
-        result=r.terminal_retire(folder,evidence_path=seal,
-                                 source_hashes=source,container_dead=lambda:store.dead(cid),
-                                 compress_tables=False)
+        # Old retries can leave a third collated/scratch variant that would
+        # collide during promotion. Never overwrite either retained variant.
+        # When the current success is already fully sealed outside scratch,
+        # the intermediate third copy is not necessary scientific evidence.
+        collated=False
+        if (folder/"scratch").is_dir() and "metrics" in evidence:
+            try:
+                r._promotion_plan(folder)
+            except ValueError as exc:
+                if not str(exc).startswith("conflicting final artifact:"):
+                    raise
+                if folder.parent != store.root/"outputs":
+                    raise
+                arm=sched.arm_from_receipt(store.root,px_arm_identity(folder))
+                receipt=sched.verify_receipt(store.root,arm) if arm else None
+                if not receipt or receipt.get("outcome")!="success":
+                    raise
+                r._verify_metrics(evidence["metrics"],folder)
+                r.verify_native_artifacts(folder,evidence)
+                for other in terminal_seals(folder):
+                    if other==seal:continue
+                    historical=r.sealed_document(other)
+                    if (historical.get("metrics") or historical.get("native_outputs")
+                            or not superseded_terminal_seal(folder,store.root,arm,receipt)):
+                        raise ValueError("historical seal has independent evidence")
+                    verify_local_sources(folder,historical["source_hashes"])
+                    r.verify_policy_evidence(historical,other,folder)
+                # Every allowlisted scientific scratch output already has a
+                # corresponding collated copy; keep the existing root copies.
+                for item in (folder/"scratch").iterdir():
+                    if item.is_file() and r._retained(item.name):
+                        if not any(q.is_file() and not q.is_symlink() for q in
+                                   (folder/item.name,folder/("scratch_"+item.name))):
+                            raise ValueError("scientific scratch output not collated")
+                collated=True
+        if collated:
+            result=r.prune_unlisted(folder,container_dead=lambda:store.dead(cid))
+            r._verify_metrics(evidence["metrics"],folder)
+            r.verify_native_artifacts(folder,evidence)
+        else:
+            result=r.terminal_retire(folder,evidence_path=seal,
+                                     source_hashes=source,container_dead=lambda:store.dead(cid),
+                                     compress_tables=False)
         return {**plan,**result,"status":"cleaned"}
 
 def px_arm_identity(folder):
@@ -889,14 +929,26 @@ def clean_full464(root,apply):
                     raise ValueError("full464 committed row differs")
                 candidate=row["results"]["ivanka"]
                 if (candidate.get("container_dead") is not True
-                        or (folder/"scratch").exists()
                         or _active_fds(folder,os.getpid()) is not None):
                     raise ValueError("full464 terminal ownership unresolved")
+                failed_scratch=(folder/"scratch").exists()
+                if failed_scratch and (candidate.get("status")!="failed"
+                        or candidate.get("final_dominant") or candidate.get("per_truth")):
+                    raise ValueError("full464 scratch may contain scored evidence")
                 seal=folder/"terminal_evidence.json"
                 source=load(seal)["source_hashes"]
                 evidence=r._load_sealed_evidence(seal,source)
                 verify_local_sources(folder,source)
                 r.verify_policy_evidence(evidence,seal,folder)
+                if failed_scratch:
+                    failure=evidence.get("failure",{})
+                    if ("metrics" in evidence or evidence.get("native_outputs")
+                            or failure.get("exit_code")!=candidate.get("exit_code")
+                            or failure.get("error")!=candidate.get("error")
+                            or failure.get("container_wall_seconds")!=candidate.get("wall_seconds")
+                            or source.get("image_id")!=image
+                            or any(source.get(k)!=v for k,v in receipt["case_hashes"].items())):
+                        raise ValueError("full464 failed scratch seal differs")
                 if time.monotonic()-checked>30:
                     if not frozen_store_absent(root):
                         raise ValueError("original-seven phase became mounted")
@@ -905,8 +957,11 @@ def clean_full464(root,apply):
                 plan={"path":str(folder),"policy":POLICY,"planned_files":len(files),
                       "planned_bytes":sum(p.lstat().st_blocks*512 for p in files if p.lstat().st_nlink==1)}
                 if apply:
-                    result=r.terminal_retire(folder,evidence_path=seal,source_hashes=source,
-                                             container_dead=True,compress_tables=False)
+                    if failed_scratch:
+                        result=r.prune_unlisted(folder,container_dead=lambda:frozen_store_absent(root))
+                    else:
+                        result=r.terminal_retire(folder,evidence_path=seal,source_hashes=source,
+                                                 container_dead=True,compress_tables=False)
                     yield {**plan,**result,"status":"cleaned"}
                 else:
                     yield {**plan,"status":"planned"}

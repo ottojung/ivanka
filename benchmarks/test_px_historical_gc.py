@@ -39,6 +39,10 @@ class HistoricalCleanupTests(unittest.TestCase):
         scratch=self.output/"scratch"
         scratch.mkdir()
         (scratch/"working.sam").write_text("garbage")
+        (self.output/"nuc.csv").write_text("unscored root output")
+        (self.output/"coverage_maps").mkdir()
+        (self.output/"coverage_maps/coverage.svg").write_text("generated")
+        (self.output/"timing.json").write_text("{}")
         with patch.object(orphan,"_absent",return_value=False):
             with self.assertRaisesRegex(ValueError,"ownership"):
                 orphan.retire(self.output,self.store,apply=True)
@@ -47,6 +51,9 @@ class HistoricalCleanupTests(unittest.TestCase):
         self.assertEqual(report["status"],"cleaned")
         self.assertEqual(absent.call_count,2)
         self.assertFalse(scratch.exists())
+        self.assertFalse((self.output/"nuc.csv").exists())
+        self.assertFalse((self.output/"coverage_maps").exists())
+        self.assertTrue((self.output/"timing.json").exists())
         self.assertEqual(sched.verify_receipt(self.root,self.arm),self.receipt)
 
     def test_unscored_tables_preserve_source_pins(self):

@@ -737,6 +737,39 @@ def terminal_retire(arm, *, evidence_path, container_dead, source_hashes=None,
     evidence = _load_sealed_evidence(evidence_path, source_hashes)
     verify_policy_evidence(evidence, evidence_path, root)
     deletion_plan(root)  # refuse overly broad roots before any promotion or mutation
+    if evidence.get("retention_profile") == "failure-receipt-only":
+        failure = evidence.get("failure", {})
+        if (failure.get("outcome") != "failure"
+                or failure.get("output_sha256") is not None
+                or "metrics" in evidence or "native_outputs" in evidence):
+            raise RetentionGateError("receipt-only profile cannot discard measured evidence")
+        from benchmarks.migrate_scratch_archives import _active_fds
+        if _active_fds(root, os.getpid()) is not None:
+            raise RetentionGateError("failed execution is still in use")
+        # The sealed failure receipt and independent launcher record suffice.
+        # In particular, never promote native outputs or scientific tables
+        # from a failed attempt into durable benchmark state.
+        from benchmarks.retention_policy import CODECS
+        extra = []
+        for item in root.iterdir():
+            if (item.name in SCIENTIFIC or any(item.name.endswith(s) and item.name[:-len(s)] in SCIENTIFIC for s in CODECS)):
+                if item.name not in evidence["source_hashes"]:
+                    _assert_inside(item, root)
+                    if not item.is_file():
+                        raise RetentionGateError("nonregular unscored output")
+                    extra.append(item)
+        if extra and any(p != Path(evidence_path) and (p.name == "terminal_evidence.json" or ATTEMPT_SEAL.fullmatch(p.name)) for p in root.iterdir()):
+            raise RetentionGateError("another attempt seal may pin unscored output")
+        if (container_dead() if callable(container_dead) else container_dead) is not True:
+            raise RetentionGateError("container has not terminated")
+        extra_bytes = sum(p.stat().st_blocks*512 for p in extra if p.stat().st_nlink == 1)
+        for item in extra:
+            item.unlink()
+        result = prune_unlisted(root, container_dead=lambda: (
+            container_dead() if callable(container_dead) else container_dead))
+        result["removed_unlisted_files"] += len(extra)
+        result["removed_unlisted_allocated_bytes"] += extra_bytes
+        return {"retired": True, "archived": False, **result}
     native_count = verify_native_artifacts(arm, evidence, include_scratch=True)
     report = {"scratch_present": (arm / "scratch").exists(),
               "retired": False, "promoted": [], "verified_outputs": 0,

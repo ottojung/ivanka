@@ -4,8 +4,9 @@ Receipts, final MAX outputs, results, diagnostics and their SHA-256 sidecars are
 protected and never removed. Disposable scratch and known disposable scratch
 archives may be reclaimed only after diagnostics are complete, final MAX is
 preserved outside scratch, and hashes are revalidated immediately before
-deletion. Proven-dead terminal failures retain their final files and logs; infrastructure
-stops with unproven teardown preserve scratch. Storage is accounted from real
+deletion. Proven-dead terminal failures without a measured output retain
+their receipt and launcher logs, not a failed assembly working tree.
+Infrastructure stops with unproven teardown preserve scratch until reconciled. Storage is accounted from real
 measurements, never from an invented project ceiling; measured usage is never
 a licence to discard evidence.
 Lossless table compression is inherited from the common ``terminal_retire``
@@ -231,7 +232,9 @@ def retire_finished_arm(root, arm, receipt, report, *, parallel=False,
             raise ValueError("terminal PX receipt changed before retirement")
         source = {"receipt": sched.sha256_file(sched.receipt_path(root, arm)),
                   "launcher_log": log_hash, "launcher_container_id": cid}
-        evidence = {"launcher_container_id": cid, "native_outputs": native_artifacts(output)}
+        evidence = {"launcher_container_id": cid}
+        if receipt["outcome"] == "success":
+            evidence["native_outputs"] = native_artifacts(output)
         if launcher_binding is not None:
             evidence["launcher_binding"] = dict(launcher_binding)
         if receipt["outcome"] == "success":
@@ -251,6 +254,7 @@ def retire_finished_arm(root, arm, receipt, report, *, parallel=False,
                 raise ValueError("terminal PX consensus differs from receipt")
         else:
             evidence["failure"] = receipt
+            evidence["retention_profile"] = "failure-receipt-only"
         # Keep every existing seal immutable. A success after a superseded
         # attempt gets its own exact-qualified seal; the stale one is preserved
         # as failure evidence but can never bind the current receipt.

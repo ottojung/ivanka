@@ -91,6 +91,9 @@ def _review(root, path, name):
 
 def _bind_unresolved(root, archive, reports, leases):
     """Bind an exact terminal CID for an UNRESOLVED infrastructure failure."""
+    marker = root / "state" / "closed-failure-retirements" / (archive.name + ".json")
+    if marker.exists() or marker.is_symlink():
+        raise ValueError("optional scratch restoration payload explicitly retired")
     match = retention.ARCHIVE.fullmatch(archive.name)
     if not match or archive.resolve() != archive or not archive.is_dir():
         raise ValueError("not an exact attempt archive directory")

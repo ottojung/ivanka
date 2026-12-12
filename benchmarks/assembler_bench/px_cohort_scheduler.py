@@ -593,6 +593,48 @@ def _recover_unindexed_receipt(root, arm):
     return data
 
 
+def recover_torn_receipt_index(root, arm):
+    """Re-attest a canonical receipt left ahead of the index by a torn write.
+
+    The canonical receipt and its index entry are separate atomic renames, so
+    a crash between them leaves valid terminal evidence whose indexed digest
+    still names the preserved previous attempt. Recover only that exact shape:
+    the indexed digest must equal the preserved prior attempt's bytes and the
+    canonical bytes must pass every ordinary receipt and retry-history check.
+    Any other disagreement remains a changed-receipt integrity error.
+    """
+    with receipt_transaction(root, write=True):
+        return _recover_torn_receipt_index(root, arm)
+
+
+def _recover_torn_receipt_index(root, arm):
+    path = receipt_path(root, arm)
+    if not path.is_file():
+        return None
+    entries = _load_index(root)
+    identifier = receipt_id(arm)
+    recorded = entries.get(identifier)
+    if not isinstance(recorded, str):
+        # A missing entry is the separate unindexed-publication recovery.
+        return _recover_unindexed_receipt(root, arm)
+    blob = path.read_bytes()
+    actual = hashlib.sha256(blob).hexdigest()
+    if actual == recorded:
+        return _verified_receipt_data(root, arm, blob, actual)
+    data = _verified_receipt_data(root, arm, blob, actual)
+    attempt = data.get("attempt", 1)
+    preserved = attempt_path(root, arm, attempt - 1) if attempt > 1 else None
+    if (preserved is None or preserved.is_symlink()
+            or not preserved.is_file()
+            or hashlib.sha256(preserved.read_bytes()).hexdigest() != recorded
+            or _json_bytes(data) != blob):
+        raise ReceiptIntegrityError(arm, "changed", expected=recorded,
+                                    actual=actual)
+    entries[identifier] = actual
+    _write_index(root, entries)
+    return data
+
+
 def recover_preserved_failure(root, arm, prior):
     """Finish a retry receipt publication interrupted before the canonical write.
 
@@ -674,11 +716,14 @@ def _record_outcome(root, arm, output_path, outcome, seconds=None, peak_rss=None
     try:
         existing = _verify_receipt(root, arm)
     except ReceiptIntegrityError as exc:
-        if exc.reason != "unindexed":
-            raise
-        # The caller holds the write transaction; finish the interrupted
+        # The caller holds the write transaction; finish an interrupted
         # receipt/index publication only after full validation.
-        existing = _recover_unindexed_receipt(root, arm)
+        if exc.reason == "unindexed":
+            existing = _recover_unindexed_receipt(root, arm)
+        elif exc.reason == "changed":
+            existing = _recover_torn_receipt_index(root, arm)
+        else:
+            raise
     attempt = 1
     if existing is not None:
         previous = existing.get("attempt", 1)
@@ -1247,11 +1292,14 @@ def build_plan(registry, source, root, *, provenance_root=None):
                                     "missing_attempt": exc.attempt})
                     continue
                 except ReceiptIntegrityError as exc:
-                    if exc.reason != "unindexed":
+                    if exc.reason not in ("unindexed", "changed"):
                         blocked.append(_receipt_block(exc))
                         continue
                     try:
-                        receipt = recover_unindexed_receipt(root, arm)
+                        if exc.reason == "unindexed":
+                            receipt = recover_unindexed_receipt(root, arm)
+                        else:
+                            receipt = recover_torn_receipt_index(root, arm)
                     except MissingRetryHistory as retry_exc:
                         blocked.append({"arm": _arm_identity(arm),
                                         "reason": "missing_retry_history",
@@ -1261,8 +1309,11 @@ def build_plan(registry, source, root, *, provenance_root=None):
                         blocked.append(_receipt_block(recovery_exc))
                         continue
                     if receipt is not None:
-                        recovered.append({"receipt_id": exc.receipt_id,
-                                          "receipt_sha256": exc.actual_sha256})
+                        entry = {"receipt_id": exc.receipt_id,
+                                 "receipt_sha256": exc.actual_sha256}
+                        if exc.reason == "changed":
+                            entry["index_replaced"] = exc.expected_sha256
+                        recovered.append(entry)
                 accepted = _receipt_accepted(receipt)
                 try:
                     authorized = accepted and _authorized_retry_available(

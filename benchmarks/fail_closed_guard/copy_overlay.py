@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import (build, heartbeat, lease, orphans, p1_harness, proc,
                store, watchdog, watchdog_contract)
+from . import pilot_profile as pilot_profile_module
 from .errors import GuardExceeded
 
 SCHEMA = "ivanka.copy-overlay-plan.v1"
@@ -403,11 +404,24 @@ def failure_detail(stage, exc):
     return detail
 
 
+def budget_limits(wall_seconds, rss_limit, pilot_profile=None):
+    """Effective (rss_limit, wall budget) for one overlay build lease.
+
+    Without a grant-bound pilot profile this is the historical clamp to
+    the ordinary watchdog ceilings; with one, the validated profile's
+    soft limit and wall are authoritative for this build's lease.
+    """
+    return pilot_profile_module.effective_limits(
+        rss_limit, wall_seconds, pilot_profile,
+        ordinary_rss=watchdog.RSS_LIMIT,
+        ordinary_wall=watchdog.DEFAULT_WALL_SECONDS)
+
+
 def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
         reserve_bytes=1024**3, wall_seconds=watchdog.DEFAULT_WALL_SECONDS,
         rss_limit=watchdog.RSS_LIMIT, snapshot=None, command=None, usage=None,
         spawn=None, stop=None, cleanup=None, permission=None, wall=None,
-        monotonic=None, sleep=None):
+        monotonic=None, sleep=None, pilot_profile=None):
     """Admit, gate, observe and prove teardown of one COPY-only overlay build."""
     now = wall if wall is not None else time.time
     mono = monotonic if monotonic is not None else time.monotonic
@@ -435,12 +449,12 @@ def run(root, plan, *, expected_base, expected_commit, graphroot, env=None,
         baseline = orphans.capture_baseline(pinned, graphroot,
                                             command_fn=command)
         owner = ident
-        lease.acquire(root, ident, "copy_overlay", owner=owner)
+        lease.acquire(root, ident, "copy_overlay", owner=owner,
+                      pilot_profile=pilot_profile)
         start = lease.acquisition_start(root, ident)
-        budget = min(wall_seconds, watchdog.DEFAULT_WALL_SECONDS)
+        limit, budget = budget_limits(wall_seconds, rss_limit, pilot_profile)
         deadline = start + budget
         deadline_mono = mono() + budget
-        limit = min(rss_limit, watchdog.RSS_LIMIT)
         temp = Path(tempfile.mkdtemp(prefix="copy-", dir=str(root)))
         # No inherited host variables: only the pinned store and known PATH.
         job_env = {key: pinned[key] for key in ("PATH", "HOME",

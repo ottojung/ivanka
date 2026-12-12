@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from . import binding, heartbeat, proc
+from . import pilot_profile as pilot_profile_module
 from .errors import GuardExceeded, OrphanLease
 
 SCHEMA = "ivanka.worker-lease.v1"
@@ -128,12 +129,30 @@ def latest(table):
     return result
 
 
-def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None):
+def _carry_pilot_profile(event, root, ident):
+    """Copy the lease's recorded pilot profile onto a later journal event.
+
+    ``latest`` resolves to the last event per lease, so bind and release
+    events must carry the grant-bound profile forward or the watchdog
+    would lose it after acquisition. Leases without one stay unchanged.
+    """
+    for prior in reversed(events(root)):
+        if prior.get("lease") == str(ident) and prior.get("pilot_profile") is not None:
+            event["pilot_profile"] = prior["pilot_profile"]
+            break
+    return event
+
+
+def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None,
+            pilot_profile=None):
     """Durably record ownership before any process or container is spawned.
 
     A caller that already knows the exact CID (the P1 harness binds it before
     sampling) may record it at acquire time instead of supplying a transient
     cidfile; reconciliation still uses only the append-only journal.
+
+    ``pilot_profile`` is the optional grant-bound exception defined in
+    ``pilot_profile``; only pilot and COPY-only leases may carry one.
     """
     if mode not in ("pilot", "build", "copy_overlay") or (
             mode == "pilot" and cidfile is None and cid is None):
@@ -141,6 +160,14 @@ def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None):
     if cid is not None and (not isinstance(cid, str) or
                             not binding.CID.fullmatch(cid)):
         raise GuardExceeded("invalid_lease")
+    validated = None
+    if pilot_profile is not None:
+        if mode not in ("pilot", "copy_overlay"):
+            raise GuardExceeded("invalid_lease")
+        try:
+            validated = pilot_profile_module.validate_profile(pilot_profile)
+        except ValueError as exc:
+            raise GuardExceeded("invalid_lease") from exc
     from . import watchdog_frontier
     frontier = watchdog_frontier.cursor(root)
     event = {"schema": SCHEMA, "lease": str(ident), "owner": str(owner or ident),
@@ -148,6 +175,8 @@ def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None):
              "cidfile": str(cidfile) if cidfile is not None else None,
              "pid": None, "fingerprint": None, "at_utc": time.time(),
              "watchdog_acquisition_frontier": frontier}
+    if validated is not None:
+        event["pilot_profile"] = validated
     append(root, event)
     return event
 
@@ -171,7 +200,7 @@ def bind(root, ident, pid, fingerprint=None, *, owner=None):
              "state": "active", "mode": "build", "cid": None, "cidfile": None,
              "pid": int(pid), "fingerprint": list(fingerprint) if fingerprint else None,
              "at_utc": time.time() if start is None else start}
-    append(root, event)
+    append(root, _carry_pilot_profile(event, root, ident))
     return event
 
 
@@ -195,7 +224,7 @@ def bind_group(root, ident, pid, pgid, fingerprint, *, owner=None,
              "base_image": base_image, "base_layers": list(base_layers or []),
              "storage_conf_sha256": storage_conf_sha256,
              "at_utc": time.time() if start is None else start}
-    append(root, event)
+    append(root, _carry_pilot_profile(event, root, ident))
     return event
 
 
@@ -216,7 +245,7 @@ def bind_cid(root, ident, cid, *, owner=None, cidfile=None, pid=None,
              "pid": int(pid) if pid is not None else None,
              "fingerprint": list(fingerprint) if fingerprint else None,
              "at_utc": time.time() if start is None else start}
-    append(root, event)
+    append(root, _carry_pilot_profile(event, root, ident))
     return event
 
 
@@ -235,7 +264,7 @@ def release(root, ident, *, owner=None, cid=None, proof=None):
     event = {"schema": SCHEMA, "lease": str(ident), "owner": caller_owner,
              "state": "released", "cid": cid if cid is not None else active_cid,
              "proof": proof, "at_utc": time.time()}
-    append(root, event)
+    append(root, _carry_pilot_profile(event, root, ident))
     return event
 
 

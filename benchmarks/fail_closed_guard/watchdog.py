@@ -17,8 +17,8 @@ import stat
 import time
 from pathlib import Path
 
-from . import (binding, build, heartbeat, identity, lease, orphans, proc,
-               pilot_resnapshot, startup, store, teardown, tree)
+from . import (binding, build, heartbeat, identity, lease, orphans, pilot_profile,
+               proc, pilot_resnapshot, startup, store, teardown, tree)
 from .errors import GuardExceeded, TeardownError
 
 SCHEMA = "ivanka.watchdog-evidence.v1"
@@ -210,6 +210,19 @@ def discover_workers(root):
                   if event.get("state") == "active")
 
 
+def _lease_pilot_profile(table, worker):
+    """Validated grant-bound profile for this lease, or None when ordinary.
+
+    A malformed recorded profile is an invalid lease: the watchdog must
+    fail closed rather than silently fall back to the ordinary ceilings
+    or honour an unvalidated extension.
+    """
+    try:
+        return pilot_profile.profile_for_events(table, worker)
+    except ValueError as exc:
+        raise GuardExceeded("invalid_lease") from exc
+
+
 def bound_from_lease(root, worker, env):
     """Resolve the exact CID from a durable lease or its trusted cidfile.
 
@@ -218,12 +231,21 @@ def bound_from_lease(root, worker, env):
     listing containers. The resulting CID is still verified in the pinned
     store before any action is taken.
     """
-    current = lease.latest(lease.events(root)).get(str(worker))
+    table = lease.events(root)
+    current = lease.latest(table).get(str(worker))
     if current is None:
         return {"state": "absent"}
+    profile = _lease_pilot_profile(table, worker)
+
+    def with_profile(bound):
+        if profile is not None:
+            bound["pilot_profile"] = profile
+            bound["pilot_profile_sha256"] = pilot_profile.profile_sha256(profile)
+        return bound
+
     state = current.get("state")
     if state in lease.CLOSED:
-        return {"state": "released", "cid": current.get("cid")}
+        return with_profile({"state": "released", "cid": current.get("cid")})
     if state == "active" and current.get("mode") == "copy_overlay":
         start = current.get("at_utc")
         if not isinstance(start, (int, float)) or not math.isfinite(start):
@@ -232,7 +254,7 @@ def bound_from_lease(root, worker, env):
         finger = current.get("fingerprint")
         if (isinstance(pid, int) and pid > 0 and pgid == pid
                 and isinstance(finger, (list, tuple)) and len(finger) >= 2):
-            return {"state": "bound_group", "mode": "copy_overlay",
+            return with_profile({"state": "bound_group", "mode": "copy_overlay",
                     "pid": pid, "pgid": pgid, "fingerprint": finger,
                     "stable": len(finger) == 2,
                     "plan_sha256": current.get("plan_sha256"),
@@ -240,11 +262,11 @@ def bound_from_lease(root, worker, env):
                     "baseline_ids": current.get("baseline_ids") or [],
                     "base_image": current.get("base_image"),
                     "base_layers": current.get("base_layers") or [],
-                    "durable_start": start}
+                    "durable_start": start})
         # A crash before the post-spawn group bind owns no process yet; the
         # active lease still blocks admission until an owner reconciles it.
-        return {"state": "pending_group", "mode": "copy_overlay",
-                "durable_start": start}
+        return with_profile({"state": "pending_group", "mode": "copy_overlay",
+                "durable_start": start})
     if state != "active" or current.get("mode") != "pilot":
         return {"state": "unsupported"}
     start = current.get("at_utc")
@@ -259,8 +281,8 @@ def bound_from_lease(root, worker, env):
             cid = None
         source = "cidfile" if cid is not None else None
     if cid is None:
-        return {"state": "pending", "cidfile": current.get("cidfile"),
-                "durable_start": start, "cid_source": None}
+        return with_profile({"state": "pending", "cidfile": current.get("cidfile"),
+                "durable_start": start, "cid_source": None})
     if not isinstance(cid, str) or not binding.CID.fullmatch(cid):
         raise GuardExceeded("invalid_lease")
     finger = current.get("fingerprint")
@@ -269,7 +291,7 @@ def bound_from_lease(root, worker, env):
              "cid_source": source, "durable_start": start}
     if isinstance(finger, (list, tuple)) and len(finger) >= 2:
         bound["stable"] = len(finger) == 2
-    return bound
+    return with_profile(bound)
 
 
 def _group_anchor(bound, pid):
@@ -917,6 +939,18 @@ def check_once(root, worker, *, storage_conf, graphroot, env=None,
                 namespace_cache.update({"graphroot": str(graphroot),
                                         "verified_at": wall()})
         bound = bound_from_lease(root, worker, pinned)
+        # A durable pilot profile on this exact lease replaces the ordinary
+        # ceilings above with its validated soft/wall limits; leases without
+        # one keep the historical clamp untouched.
+        if bound.get("pilot_profile") is not None:
+            rss_limit, wall_seconds = pilot_profile.effective_limits(
+                rss_limit, wall_seconds, bound["pilot_profile"],
+                ordinary_rss=RSS_LIMIT, ordinary_wall=DEFAULT_WALL_SECONDS)
+            observations["pilot_profile"] = {
+                "sha256": bound.get("pilot_profile_sha256"),
+                "hard_limit_bytes": bound["pilot_profile"]["hard_limit_bytes"],
+                "soft_limit_bytes": rss_limit,
+                "wall_seconds": wall_seconds}
         if bound["state"] == "unsupported":
             raise GuardExceeded("unsupported_lease")
         if (namespace_ok and bound["state"] == "released"

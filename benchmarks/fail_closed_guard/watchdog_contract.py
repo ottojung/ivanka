@@ -16,7 +16,7 @@ import math
 import time
 from pathlib import Path
 
-from . import binding, heartbeat, lease, watchdog
+from . import binding, heartbeat, lease, pilot_profile, watchdog
 from .errors import GuardExceeded
 
 # COPY-only overlay builds are supervised by the same watchdog through their
@@ -111,12 +111,23 @@ def require_watchdog_readiness(path, *, graphroot, wall=None, max_age=None,
 
 
 def durable_deadline(root, ident, wall_seconds):
-    """Return the original lease deadline, never a restarted clock reading."""
+    """Return the original lease deadline, never a restarted clock reading.
+
+    A lease carrying a validated pilot profile keeps its profile wall:
+    the ordinary caller wall is a default for ordinary leases, never a
+    silent truncation of a grant-bound pilot deadline.
+    """
     if wall_seconds <= 0:
         raise GuardExceeded("invalid_config")
     start = lease.acquisition_start(root, ident)
     if not isinstance(start, (int, float)) or not math.isfinite(start):
         raise GuardExceeded("invalid_lease")
+    try:
+        profile = pilot_profile.profile_for_events(lease.events(root), ident)
+    except ValueError as exc:
+        raise GuardExceeded("invalid_lease") from exc
+    if profile is not None:
+        return start + profile["wall_seconds"]
     return start + min(wall_seconds, watchdog.DEFAULT_WALL_SECONDS)
 
 

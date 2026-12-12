@@ -428,9 +428,9 @@ GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "80c17ebde6a14f2ee1466fab1ed2af89bb4768188251eb71cf0db91f1b356587"),
-    "lease": ("fail_closed_guard/lease.py", "8da0a61f64821adcf3f8f8e5dce40c287174d275672c0b765e7868fe8eb7f4fc"),
+    "lease": ("fail_closed_guard/lease.py", "762f03245b55c26b11c68a7d07a92f101d8b243e1d959b7e78887e81f72901ad"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "d54c8f3c648b80fbfabc7b5da1611525a8379a70a81d98088993ed231e5d4790"),
+                     "de924594f0b7487c3ac145d2c47b18bfe6cee9b4b5722966b9660ebe1bdb5668"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
                             "6979dcd2715520317cee8521edd25362de76b8606e620252ce51f20a02f92c1f"),
     "build": ("fail_closed_guard/build.py",
@@ -448,7 +448,11 @@ REVIEWED_GUARD_DIGESTS = {
     "pilot_resnapshot": ("fail_closed_guard/pilot_resnapshot.py",
                          "057b05d870ba3905def4a2f86ebe07c7e2b6c257bf219b8bfca46a46cc273097"),
     "watchdog_contract": ("fail_closed_guard/watchdog_contract.py",
-                          "b60544ed582a6f917d66d19bc2421e985b9ec5fc83bbae7d0855c9d40bfbb606"),
+                          "903fe947997823fda7ad6ea1b8525bfc296013d0d8c19b53d900e0f191e55f68"),
+    "pilot_profile": ("fail_closed_guard/pilot_profile.py",
+                      "2ef66696a99bfb18622f7d242ba8bc789bc9ba9ad0c82a2f1a832c728b116ba0"),
+    "bounded_runner": ("fail_closed_guard/bounded_runner.py",
+                       "6ddc2800bb33596e6c408a6917d9fdf3bc126f3dca49a9a6bd825eb89058bebe"),
     "heartbeat": ("fail_closed_guard/heartbeat.py",
                   "6df57223fb9819f927a85aac875cc1f64679c38ead001f2833f323abb7945def"),
     "monitor": ("assembler_bench/exploratory_runtime/monitor.py",
@@ -521,7 +525,7 @@ COPY_OVERLAY_RACE_AMENDMENT = "31f054af2fcf483ac4cb7a15635ead8b278e80eb"
 COPY_OVERLAY_DIAGNOSTIC_AMENDMENT = "42ff99b3fdc752a3b521b30f7fc2afdaedbfe4d1"
 COPY_OVERLAY_ADMISSION_DIGESTS = {
     "copy_overlay": ("fail_closed_guard/copy_overlay.py",
-                     "de5e66782e37a3e348e4b4fc63e5b5854e053cf6d78d4cca17439e8e9187fd83"),
+                     "e99773fc40a8f1eea3e085ee3339d6478812b4dfac27221db5d6c12a08d88126"),
     "copy_overlay_helper": ("fail_closed_guard/copy_overlay_helper.py",
                             "8242d81c9c6b169dfbfac1b837ae9c23e1e3f1259190438871dee89dccdf0bc5"),
     "build": ("fail_closed_guard/build.py",

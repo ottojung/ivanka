@@ -15,7 +15,7 @@ from . import watchdog_contract
 from .errors import GuardExceeded
 
 
-def once(root, registry_path, *, readiness=None, recover=None):
+def once(root, registry_path, *, readiness=None, recover=None, snapshot=None):
     """Validate the registry namespace and independently inspect readiness."""
     from assembler_bench import exploratory_policy, px_execution
     root = Path(root)
@@ -40,7 +40,32 @@ def once(root, registry_path, *, readiness=None, recover=None):
         # from_registry revalidates the namespace and its exact storage config.
         results = (recover or sweep.from_registry)(root, registry_path)
         return {"status": "maintenance", "reason": exc.reason, "recovery": results}
+    # A ready watchdog does not make a dead peer's claim harmless: admission
+    # refuses every new slot while any claim names an absent controller
+    # (parallel_peer_identity_lost). Offer exactly those to the same sweep.
+    if dead_claims(root, snapshot=snapshot or proc.snapshot):
+        results = (recover or sweep.from_registry)(root, registry_path)
+        return {"status": "maintenance", "reason": "parallel_peer_identity_lost",
+                "recovery": results}
     return {"status": "ready", "recovery": []}
+
+
+def dead_claims(root, *, snapshot):
+    """Claim file names whose recorded controller identity is absent."""
+    directory = resource_pool._directory(Path(root))
+    if directory.is_symlink() or not directory.is_dir():
+        raise GuardExceeded("parallel_claim_unreadable")
+    table = snapshot()
+    dead = []
+    for path in sorted(directory.iterdir()):
+        try:
+            owner = json.loads(path.read_bytes())["controller"]
+            present = heartbeat.identity(owner["pid"], table) == owner
+        except (GuardExceeded, OSError, ValueError, KeyError, TypeError):
+            present = False
+        if not present:
+            dead.append(path.name)
+    return dead
 
 
 def main(argv=None):

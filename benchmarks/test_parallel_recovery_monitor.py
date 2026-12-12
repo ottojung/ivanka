@@ -10,7 +10,10 @@ from fail_closed_guard.errors import GuardExceeded
 
 
 class MonitorTests(unittest.TestCase):
-    def exercise(self, ready, *, claims=True, valid=True):
+    LIVE = {"pid": 41, "fingerprint": [7, 9], "cmdline_sha": "a" * 64}
+    TABLE = {41: {"starttime": 7, "pid_ns": 9, "cmdline_sha": "a" * 64}}
+
+    def exercise(self, ready, *, claims=True, valid=True, controller=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             base = root / "budget-baseline.json"
@@ -18,7 +21,8 @@ class MonitorTests(unittest.TestCase):
             directory = root / "state" / "parallel-claims"
             directory.mkdir(parents=True)
             if claims:
-                (directory / "claim.json").write_text("{}")
+                (directory / "claim.json").write_text(
+                    "{}" if controller is None else json.dumps({"controller": controller}))
             recover = Mock(return_value=[{"state": "recovered", "lease": "exact"}])
             check = Mock(side_effect=ready) if isinstance(ready, Exception) else Mock(return_value=ready)
             with patch("assembler_bench.exploratory_policy.checked", return_value={}), \
@@ -29,7 +33,8 @@ class MonitorTests(unittest.TestCase):
                     recover.assert_not_called()
                     check.assert_not_called()
                     return
-                row = m.once(root, root / "registry.json", readiness=check, recover=recover)
+                row = m.once(root, root / "registry.json", readiness=check, recover=recover,
+                             snapshot=lambda: self.TABLE)
                 self.assertEqual(check.call_args.kwargs["graphroot"], str(root / "images" / "store"))
                 if row["status"] == "maintenance":
                     recover.assert_called_once_with(root, root / "registry.json")
@@ -38,7 +43,18 @@ class MonitorTests(unittest.TestCase):
                 return row
 
     def test_healthy_does_not_sweep(self):
-        self.assertEqual(self.exercise({"ready": True})["status"], "ready")
+        self.assertEqual(self.exercise({"ready": True}, controller=self.LIVE)["status"], "ready")
+        self.assertEqual(self.exercise({"ready": True}, claims=False)["status"], "ready")
+
+    def test_ready_watchdog_still_sweeps_dead_controller_claim(self):
+        # A dead peer's claim refuses every new admission even while the
+        # watchdog is ready; the monitor must offer it to exact recovery.
+        for controller in (None, dict(self.LIVE, pid=42), dict(self.LIVE, fingerprint=[8, 9])):
+            with self.subTest(controller=controller):
+                row = self.exercise({"ready": True}, controller=controller)
+                self.assertEqual(row["status"], "maintenance")
+                self.assertEqual(row["reason"], "parallel_peer_identity_lost")
+                self.assertEqual(row["recovery"], [{"state": "recovered", "lease": "exact"}])
 
     def test_stale_readiness_recovers_without_granting_readiness(self):
         for reason in ("watchdog_unavailable", "watchdog_failed"):

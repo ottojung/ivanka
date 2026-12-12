@@ -29,6 +29,29 @@ def _exclusive(root):
         yield
 
 
+def _release_failed_spawn(root, ident, mode, cidfile, *, references=None):
+    """Best effort: close this launcher's own CID-null pilot lease after a
+    failed spawn. Any doubt leaves the lease active for exact recovery."""
+    if mode != "pilot" or cidfile is None:
+        return None
+    try:
+        from fail_closed_guard import parallel_retirement
+        from fail_closed_guard.p1_harness import _release_pre_spawn
+        cidfile = Path(cidfile)
+        if cidfile.exists() or cidfile.is_symlink():
+            return None
+        scan = references or parallel_retirement.process_references
+        if scan([str(cidfile)]) != []:
+            return None
+        if cidfile.exists() or cidfile.is_symlink():
+            return None
+        return _release_pre_spawn(root, ident, ident, "spawn_failed")
+    except Exception:
+        # The original failure is the one to report; an unproven release
+        # stays with the dead-controller recovery path.
+        return None
+
+
 def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
             *, parallel_request=None):
     root, base, reg, cfg = prepare(registry_path, baseline_path, tool,
@@ -98,9 +121,9 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
             spawn = measured_spawn if mode == "pilot" else subprocess.Popen
             extra = ({"resource_profile": parallel_request.profile}
                      if parallel_request is not None else {})
-            if parallel_request is not None:
-                slot.authorize_spawn()
             try:
+                if parallel_request is not None:
+                    slot.authorize_spawn()
                 proc = spawn(argv, **extra, cwd=root, env=env,
                              stdin=subprocess.DEVNULL, stdout=output,
                              stderr=subprocess.STDOUT, start_new_session=True)
@@ -112,6 +135,16 @@ def operate(registry_path, baseline_path, tool, mode, argv, reserve_bytes,
                 from fail_closed_guard.p1_harness import _release_pre_spawn
                 _release_pre_spawn(root, ident, ident, "resource_profile_unavailable")
                 raise GuardExceeded("resource_profile_unavailable") from exc
+            except Exception:
+                # Neither the permit nor the spawn callback returns a live
+                # child when it raises: Popen reaps a child whose exec failed
+                # and the accounting attempt is prepared before Popen. An
+                # ENOSPC or similar failure here previously stranded an active
+                # CID-null lease and its slot claim, which blocked every later
+                # admission in the shared pool. Release only when the pinned
+                # cidfile is absent and no process names it.
+                _release_failed_spawn(root, ident, mode, cidfile)
+                raise
             state = {"tool": tool, "mode": mode, "status": "unknown",
                      "peak_rss": None, "argv_sha256":
                      hashlib.sha256(repr(argv).encode()).hexdigest()}

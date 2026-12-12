@@ -42,19 +42,55 @@ def require_release(events, latest, ident, row):
         event.get("mode") == "pilot" and event.get("cid") is None
         for event in active), "parallel_retirement_bound_or_invalid_lease")
     final = latest.get(str(ident))
-    require(final is not None and final.get("state") == "released"
+    require(final is not None
+            and (final.get("state") == "released"
+                 or (final.get("state") == "reconciled"
+                     and final.get("reason") == DEAD_REASON))
             and lease._owner_of(final) == row["lease_owner"]
             and final.get("cid") is None,
             "parallel_retirement_lease_not_released")
     proof = final.get("proof")
-    checked = proof.get("checked") if isinstance(proof, dict) else None
-    require(isinstance(checked, dict)
-            and checked.get("cidfile_exists") is False
-            and checked.get("ps_lease_match") is False
-            and checked.get("podman_graphroot_match") is False
-            and checked.get("cid") is None and checked.get("pid") is None,
-            "parallel_retirement_release_proof_missing")
+    require(recorded_absence(proof), "parallel_retirement_release_proof_missing")
     return active, final
+
+
+def recorded_absence(proof):
+    """A closing record that observed no spawn, in any accepted shape.
+
+    Retirement never relies on this alone: it repeats its own fresh absence
+    proof. These are the owner's or a recovery's recorded observations.
+    """
+    if not isinstance(proof, dict):
+        return False
+    checked = proof.get("checked")
+    if isinstance(checked, dict):
+        return (checked.get("cidfile_exists") is False
+                and checked.get("ps_lease_match") is False
+                and checked.get("podman_graphroot_match") is False
+                and checked.get("cid") is None and checked.get("pid") is None)
+    if proof.get("method") == "pre_spawn_abort":
+        # The launcher's own release after a failed permit or spawn call.
+        return (isinstance(proof.get("reason"), str) and proof["reason"]
+                and proof.get("stopped") is True
+                and proof.get("kernel_enforcement") is False)
+    if proof.get("schema") == "ivanka.unbound-pilot-no-container-proof.v1":
+        # A recorded operator release under the exclusive worker lock.
+        return (proof.get("cidfile_absent") is True
+                and proof.get("process_refs") == []
+                and proof.get("container_inventory_regular") == []
+                and proof.get("active_cid") is None
+                and proof.get("active_pid") is None)
+    if proof.get("method") == DEAD_METHOD:
+        return (proof.get("controller_absent") is True
+                and proof.get("cidfile_absent") is True
+                and proof.get("process_references") == []
+                and proof.get("container_inventory") == []
+                and proof.get("cid") is None)
+    return False
+
+
+DEAD_METHOD = "dead_controller_unbound_absent"
+DEAD_REASON = "pre_spawn_controller_dead"
 
 
 def cidfiles(events):
@@ -304,3 +340,171 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
         resource_pool._sync(directory)
         resource_pool._sync(archive_base)
         return archive
+
+
+def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
+                       env=None, snapshot=proc.snapshot, probe=pid_absent,
+                       namespace=store.verify_namespace, list_containers=inventory,
+                       references=process_references, wall=time.time):
+    """Close one active, never-bound pilot lease whose controller is dead.
+
+    A controller can die (or fail an ENOSPC journal append) after durable
+    acquisition and spawn permission but before any container exists. Its
+    CID-null lease then stays active forever: the watchdog fails closed on the
+    stale heartbeat and every later slot admission in the shared pool refuses
+    the dead claim. This transaction closes only that exact lease, after the
+    same fresh absence proof as retirement: dead controller identity, stale
+    unbound heartbeat, every recorded cidfile absent, no process naming the
+    claim, no armed STOP for its owner, an unchanged pinned namespace and an
+    empty container inventory. It appends one reconciled close and touches no
+    container, signal or scientific result. Retirement then runs separately.
+    """
+    root = Path(root)
+    require(root.is_absolute() and root.resolve() == root and root.is_dir()
+            and SHA.fullmatch(claim_sha) and SHA.fullmatch(storage_sha),
+            "parallel_retirement_invalid_config")
+    conf = root / "storage.conf"
+    require(digest(conf) == storage_sha, "parallel_retirement_storage_drift")
+    pinned = store.pin_env({key: value for key, value in
+                            (env if env is not None else os.environ).items()
+                            if not key.startswith("CONTAINERS_")},
+                           storage_conf=conf)
+    with resource_pool.locked(root / ".global-worker.lock", shared=True,
+                              blocking=False), \
+            resource_pool.locked(root / ".resource-pool.lock"):
+        require(not (root / "STOP").exists()
+                and not (root / "STOP").is_symlink()
+                and not (root / "P1_BOUNDARY_CLAIM").exists()
+                and not (root / "P1_BOUNDARY_CLAIM").is_symlink(),
+                "parallel_retirement_global_stop")
+        require(namespace(pinned, graphroot) == str(graphroot),
+                "parallel_retirement_namespace_mismatch")
+        _, budget_sha = resource_pool.read_budget(root)
+        directory = resource_pool._directory(root)
+        require(directory.is_dir() and not directory.is_symlink(),
+                "parallel_retirement_unreadable")
+        claims = [(path, resource_pool._parse(path, budget_sha)[0])
+                  for path in sorted(directory.iterdir())]
+        matches = [(path, row) for path, row in claims
+                   if row["lease_id"] == ident]
+        require(len(matches) == 1, "parallel_retirement_claim_ambiguous")
+        path, row = matches[0]
+        require(digest(path) == claim_sha, "parallel_retirement_claim_drift")
+        require(isinstance(row.get("lease_owner"), str) and row["lease_owner"]
+                and isinstance(row.get("token"), str)
+                and TOKEN.fullmatch(row["token"]),
+                "parallel_retirement_invalid_identity")
+        owner = row["controller"]
+        require(isinstance(owner.get("cmdline_sha"), str)
+                and SHA.fullmatch(owner["cmdline_sha"]),
+                "parallel_retirement_invalid_identity")
+        events = lease.events(root)
+        latest = lease.latest(events)
+        mine = history(events, ident)
+        current = latest.get(str(ident))
+        require(current is not None and current.get("state") == "active"
+                and current.get("mode") == "pilot"
+                and current.get("cid") is None and current.get("pid") is None
+                and lease._owner_of(current) == row["lease_owner"]
+                and all(event.get("cid") is None for event in mine),
+                "parallel_retirement_lease_not_unbound_active")
+        require(not any(
+            key != str(ident) and event.get("state") not in lease.CLOSED
+            and lease._owner_of(event) == row["lease_owner"]
+            for key, event in latest.items()), "parallel_retirement_arm_live")
+        for sentinel in root.glob("STOP.*"):
+            try:
+                fd = os.open(sentinel,
+                             os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except OSError as exc:
+                raise GuardExceeded(
+                    "parallel_retirement_stop_unreadable") from exc
+            try:
+                with os.fdopen(fd, "r") as stream:
+                    fd = -1
+                    require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode),
+                            "parallel_retirement_stop_unreadable")
+                    armed = stream.read().strip()
+            except (OSError, UnicodeDecodeError) as exc:
+                raise GuardExceeded(
+                    "parallel_retirement_stop_unreadable") from exc
+            finally:
+                if fd >= 0:
+                    os.close(fd)
+            require(armed != str(row["lease_owner"]),
+                    "parallel_retirement_stop_armed")
+        recorded_cidfiles = cidfiles(mine)
+        require(bool(recorded_cidfiles), "parallel_retirement_cidfile_ambiguous")
+        for cidfile in recorded_cidfiles:
+            require(binding.cidfile_absent(cidfile),
+                    "parallel_retirement_cidfile_present")
+        beat_path = heartbeat.path(root, ident)
+        beat_sha = digest(beat_path)
+        try:
+            beat = json.loads(beat_path.read_bytes())
+        except ValueError as exc:
+            raise GuardExceeded("parallel_retirement_heartbeat_unreadable") from exc
+        require(isinstance(beat, dict), "parallel_retirement_heartbeat_mismatch")
+        observed = beat.get("at_utc")
+        require(isinstance(observed, (int, float))
+                and not isinstance(observed, bool)
+                and math.isfinite(wall() - observed) and wall() - observed >= 30
+                and beat.get("schema") == heartbeat.SCHEMA
+                and beat.get("lease") == ident
+                and beat.get("pid") == owner["pid"]
+                and beat.get("fingerprint") == owner["fingerprint"]
+                and beat.get("cmdline_sha") == owner["cmdline_sha"]
+                and beat.get("cid") is None,
+                "parallel_retirement_heartbeat_mismatch")
+        needles = sorted({str(ident), str(row["lease_owner"]),
+                          str(row["token"]), path.name,
+                          *[str(cidfile) for cidfile in recorded_cidfiles]})
+
+        def prove():
+            dead_task(owner["pid"], owner["fingerprint"], snapshot(), probe)
+            require(_observed(lambda: list_containers(pinned),
+                              "parallel_retirement_inventory_unavailable") == [],
+                    "parallel_retirement_container_present")
+            require(_observed(lambda: references(needles),
+                              "parallel_retirement_scan_unavailable") == [],
+                    "parallel_retirement_process_reference")
+            for cidfile in recorded_cidfiles:
+                require(binding.cidfile_absent(cidfile),
+                        "parallel_retirement_cidfile_present")
+            require(namespace(pinned, graphroot) == str(graphroot)
+                    and digest(conf) == storage_sha and digest(path) == claim_sha
+                    and digest(beat_path) == beat_sha
+                    and lease.latest(lease.events(root)).get(str(ident)) == current,
+                    "parallel_retirement_identity_drift")
+
+        prove()
+        prove()
+        now = wall()
+        proof = {"method": DEAD_METHOD, "claim_sha256": claim_sha,
+                 "controller_absent": True, "cidfile_absent": True,
+                 "cidfiles": [str(cidfile) for cidfile in recorded_cidfiles],
+                 "process_references": [], "container_inventory": [],
+                 "heartbeat_sha256": beat_sha, "heartbeat_at_utc": observed,
+                 "storage_sha256": storage_sha, "graphroot": str(graphroot),
+                 "cid": None, "kernel_enforcement": False,
+                 "residual_risk": "historical_spawn_not_provable_from_journal",
+                 "checked_at_utc": now}
+        closed = {"schema": lease.SCHEMA, "lease": str(ident),
+                  "owner": row["lease_owner"], "state": "reconciled",
+                  "reason": DEAD_REASON, "cid": None, "proof": proof,
+                  "at_utc": now}
+        lease.append(root, closed)
+        require(lease.latest(lease.events(root)).get(str(ident)) == closed,
+                "parallel_retirement_close_not_proven")
+        return closed
+
+
+def retire_unbound(root, *, ident, claim_sha, storage_sha, graphroot, **kwargs):
+    """Close a dead never-bound active lease if needed, then retire its claim."""
+    current = lease.latest(lease.events(Path(root))).get(str(ident))
+    if (isinstance(current, dict) and current.get("state") == "active"
+            and current.get("cid") is None):
+        close_dead_unbound(root, ident=ident, claim_sha=claim_sha,
+                           storage_sha=storage_sha, graphroot=graphroot, **kwargs)
+    return retire_released(root, ident=ident, claim_sha=claim_sha,
+                           storage_sha=storage_sha, graphroot=graphroot, **kwargs)

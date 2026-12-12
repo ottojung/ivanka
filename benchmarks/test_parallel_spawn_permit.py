@@ -1307,6 +1307,58 @@ class SpawnOrderingTests(unittest.TestCase):
             self.assertFalse(list(resource_pool._directory(root).iterdir()))
             self.assertEqual(len(list(permit.directory(root).glob("*.json"))), 2)
 
+    def px_spawn_failure(self, *, references, cid_written=False):
+        """An authorized PX spawn that raises (e.g. ENOSPC) before any child."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        self.setup_root(root)
+        argv = ["podman", "run", "--cpus=10", "image"]
+        request = Request("px:case", 3, ResourceProfile(10, 4*GIB, True))
+        cidfile = root/"pilot.cid"
+        with ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ, {"WATCHDOG_ARMED": "1"}))
+            stack.enter_context(patch.object(launch, "prepare", return_value=(
+                root, {"image_store": str(root/"images")}, {}, {})))
+            stack.enter_context(patch.object(launch, "bind_pilot", return_value=(argv, cidfile)))
+            stack.enter_context(patch.object(launch.job_temp, "job_temp_dir", return_value=root/"tmp"))
+            stack.enter_context(patch.object(launch.watchdog_contract, "require_watchdog_readiness",
+                                             return_value=ready()))
+            from fail_closed_guard import parallel_retirement
+            stack.enter_context(patch.object(parallel_retirement, "process_references",
+                                             return_value=references))
+
+            def spawn(*args, **kwargs):
+                self.assert_authorized(root)
+                if cid_written:
+                    cidfile.write_text("0"*64)
+                raise OSError(errno.ENOSPC, "fixture full")
+
+            stack.enter_context(patch.object(launch, "measured_spawn", side_effect=spawn))
+            with self.assertRaises(OSError):
+                launch.operate(None, None, "fixture", "pilot", argv, 0, parallel_request=request)
+        return root
+
+    def test_px_spawn_failure_releases_lease_and_retires_claim(self):
+        # Regression: an ENOSPC inside the spawn call after authorization once
+        # stranded an active CID-null lease and its claim, which blocked every
+        # later admission in the shared pool.
+        root = self.px_spawn_failure(references=[])
+        self.assertFalse(list(resource_pool._directory(root).iterdir()))
+        (closed,) = lease.latest(lease.events(root)).values()
+        self.assertEqual(closed["state"], "released")
+        self.assertIsNone(closed["cid"])
+        self.assertEqual(closed["proof"], {"method": "pre_spawn_abort", "reason": "spawn_failed",
+                                           "stopped": True, "kernel_enforcement": False})
+
+    def test_px_spawn_failure_keeps_lease_on_any_doubt(self):
+        for kwargs in ({"references": [1234]}, {"references": [], "cid_written": True}):
+            with self.subTest(**kwargs):
+                root = self.px_spawn_failure(**kwargs)
+                (current,) = lease.latest(lease.events(root)).values()
+                self.assertEqual(current["state"], "active")
+                self.assertEqual(len(list(resource_pool._directory(root).iterdir())), 1)
+
     def test_permit_write_failure_never_invokes_spawn(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

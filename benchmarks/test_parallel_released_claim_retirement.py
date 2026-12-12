@@ -194,6 +194,89 @@ class ReleasedClaimRetirementTests(unittest.TestCase):
         self.release()
         self.refuse(namespace=lambda env, graphroot: "/wrong")
 
+    def test_dead_controller_unbound_active_lease_is_closed_then_retired(self):
+        # Regression for the shared-pool deadlock: the controller died after
+        # acquiring its lease, before any container, and nothing released it.
+        archive = retirement.retire_unbound(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+        closed = lease.latest(lease.events(self.root))[LEASE]
+        self.assertEqual((closed["state"], closed["reason"], closed["cid"]),
+                         ("reconciled", retirement.DEAD_REASON, None))
+        self.assertEqual(closed["proof"]["method"], retirement.DEAD_METHOD)
+        self.assertEqual(closed["proof"]["container_inventory"], [])
+        record = json.loads((archive/"retirement.json").read_bytes())
+        self.assertEqual(record["release"], closed)
+
+    def test_dead_unbound_close_refuses_on_any_doubt(self):
+        cases = [dict(list_containers=lambda env: ["f"*64]),
+                 dict(references=lambda needles: [999]),
+                 dict(probe=lambda _: False),
+                 dict(namespace=lambda env, graphroot: "/wrong"),
+                 dict(wall=lambda: 1010)]
+        for kw in cases:
+            with self.subTest(kw=sorted(kw)):
+                before = lease.events(self.root)
+                with self.assertRaises(GuardExceeded):
+                    retirement.retire_unbound(self.root, **(self.kw | kw))
+                self.assertEqual(lease.events(self.root), before)
+                self.assertTrue(self.claim.exists())
+        self.table[101] = dict(starttime=200, pid_ns=300)
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_unbound(self.root, **self.kw)
+        (self.root/("pilot-"+LEASE+".cid")).write_text("e"*64)
+        self.table.clear()
+        with self.assertRaises(GuardExceeded):
+            retirement.retire_unbound(self.root, **self.kw)
+        self.assertEqual(lease.latest(lease.events(self.root))[LEASE]["state"], "active")
+
+    def test_dead_unbound_close_refuses_bound_lease(self):
+        lease.bind_cid(self.root, LEASE, "d"*64, pid=102, fingerprint=[201, 301])
+        with self.assertRaises(GuardExceeded):
+            retirement.close_dead_unbound(self.root, **self.kw)
+
+    def test_launcher_spawn_failure_release_retires(self):
+        lease.release(self.root, LEASE, owner=LEASE, proof={
+            "method": "pre_spawn_abort", "reason": "spawn_failed",
+            "stopped": True, "kernel_enforcement": False})
+        retirement.retire_unbound(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+
+    def test_recorded_operator_absence_release_retires(self):
+        lease.release(self.root, LEASE, owner=LEASE, proof={
+            "schema": "ivanka.unbound-pilot-no-container-proof.v1",
+            "active_cid": None, "active_pid": None, "cidfile_absent": True,
+            "process_refs": [], "container_inventory_regular": []})
+        retirement.retire_released(self.root, **self.kw)
+        self.assertFalse(self.claim.exists())
+
+    def test_sweep_offers_authorized_never_bound_claim_to_retirement(self):
+        """A permit-authorized claim that never bound a CID is not stuck forever."""
+        real = retirement.retire_unbound
+        injected = Mock(side_effect=lambda root, **kw: real(root, **(self.kw | {
+            k: v for k, v in kw.items() if k not in ("snapshot",)})))
+        # The pre-spawn path refuses an issued permit, or a capability that
+        # names other watchdog sources, before it reaches any absence proof.
+        rows = sweep.sweep(
+            self.root, graphroot=GRAPHROOT,
+            storage_sha=recovery.digest(self.conf),
+            snapshot=lambda: self.table,
+            recover=Mock(side_effect=GuardExceeded("parallel_spawn_authority_unavailable")),
+            retire=injected)
+        self.assertEqual(rows[0]["state"], "retired", rows)
+        self.assertFalse(self.claim.exists())
+
+    def test_sweep_does_not_offer_bound_claim_to_retirement(self):
+        lease.bind_cid(self.root, LEASE, "d"*64, pid=102, fingerprint=[201, 301])
+        retire = Mock()
+        rows = sweep.sweep(
+            self.root, graphroot=GRAPHROOT,
+            storage_sha=recovery.digest(self.conf),
+            snapshot=lambda: self.table,
+            recover=Mock(side_effect=GuardExceeded("parallel_recovery_task_present")),
+            retire=retire)
+        retire.assert_not_called()
+        self.assertEqual(rows[0]["state"], "refused")
+
     def test_claim_digest_drift_refuses(self):
         self.release()
         self.refuse(claim_sha="e"*64)

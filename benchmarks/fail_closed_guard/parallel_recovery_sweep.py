@@ -18,6 +18,21 @@ from . import parallel_stale_stop as stale_stop
 from . import proc, resource_pool
 from .errors import GuardExceeded
 
+from . import lease
+
+
+def never_bound(root, ident):
+    """True when the journal holds a lease for ident and none of its events
+    ever carried a CID. A spawn-permit claim whose permit was issued but whose
+    spawn never produced a CID (for example ENOSPC inside the spawn call) is
+    refused by both recovery paths; it is offered to the unbound retirement,
+    which repeats its own full absence proof before closing or archiving."""
+    try:
+        mine = [e for e in lease.events(root) if e.get("lease") == str(ident)]
+    except (GuardExceeded, OSError, ValueError):
+        return False
+    return bool(mine) and all(e.get("cid") is None for e in mine)
+
 
 def sweep(root, *, graphroot, storage_sha, limit=16,
           snapshot=proc.snapshot, recover=recovery.recover, retire=None,
@@ -69,7 +84,8 @@ def sweep(root, *, graphroot, storage_sha, limit=16,
                          "archive": archive.name})
             continue
         except (GuardExceeded, OSError, ValueError, KeyError, TypeError) as exc:
-            if getattr(exc, "reason", None) != "parallel_recovery_unbound_cid":
+            if (getattr(exc, "reason", None) != "parallel_recovery_unbound_cid"
+                    and not never_bound(root, row["lease_id"])):
                 rows.append({"state": "refused", "claim": path.name,
                              "reason": getattr(exc, "reason", type(exc).__name__)})
                 continue
@@ -79,7 +95,7 @@ def sweep(root, *, graphroot, storage_sha, limit=16,
         # unchanged namespace and an empty store.
         if retire is None:
             from . import parallel_retirement
-            retire = parallel_retirement.retire_released
+            retire = parallel_retirement.retire_unbound
         try:
             archive = retire(root, ident=row["lease_id"], claim_sha=sha,
                              storage_sha=storage_sha, graphroot=graphroot,

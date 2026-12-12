@@ -22,15 +22,21 @@ The SPAdes archive-to-commit check is reproducible with
 `896694ce`, and comparing each archive member's Git blob hash to
 `git ls-tree -r 896694ce`.
 
-## What the window must produce
+## Window status
 
-1. First build pass with `SPADES_CORE_SHA256` empty: record
-   `/opt/spades/bin/spades.py` and `/opt/spades/bin/spades-core` hashes.
-2. Second pass with the recorded core hash: fails closed if the build is not
-   reproducible.
-3. `donor_image_id` from the second pass.
-4. The final adapter image from the donor and `5ad7874f`, then
-   `final_image_sha256` in `frozen_unicycler_lineage.json`.
+Done 2026-12-12 (see the executed record below):
+
+1. First build pass with `SPADES_CORE_SHA256` empty recorded
+   `/opt/spades/bin/spades.py` `66626872…` and `/opt/spades/bin/spades-core`
+   `c3cb44db…`.
+2. Second pass with the recorded core hash rebuilt from scratch and reported
+   `/opt/spades/bin/spades-core: OK`.
+3. `donor_image_id` is image ID `23aa87fb…`, manifest `sha256:b9f18005…`.
+
+Still needed:
+
+4. The final adapter image from the donor and `5ad7874f` on a fresh tag,
+   then `final_image_sha256` in `frozen_unicycler_lineage.json`.
 5. One physical and one synthetic canary from the frozen input manifest.
 
 ## Executed build record (2026-12-12)
@@ -69,13 +75,14 @@ frozen-MiCall state was written.
   is referenced by image ID, so the core hash is reproduced in this
   environment, not proven portable to another one.
 - Bounded native smoke in the built image (2000 real frozen physical pairs,
-  no reference, 4 GB RSS cap, no network): Unicycler v0.5.1 assembled one
-  1,231 bp contig, `assembly.fasta` sha256
+  no reference, 4 GB container memory limit, no network): Unicycler v0.5.1
+  assembled one 1,231 bp contig, `assembly.fasta` sha256
   `fd9c30d05d5a27b96ea8e13e24dd1abe6aa14f133af45e157ee527c7cd538ff4`.
-  A first toy input with near-uniform coverage was rejected by SPAdes's
+  An earlier toy input with near-uniform coverage was rejected by SPAdes's
   coverage model (`Invalid kmer coverage histogram`); that is an input
   property, not an image defect. The retained log records the failure, not
-  the container's RSS/network caps, which were the run's fixed guard flags.
+  the container's memory/network flags, which were the run's fixed guard
+  arguments.
 
 ## What still needs a window
 

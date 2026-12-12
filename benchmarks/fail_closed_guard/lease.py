@@ -15,6 +15,7 @@ keeps a dead controller's lease open so admission still fails closed.
 import fcntl
 import json
 import os
+import stat
 import time
 from pathlib import Path
 
@@ -25,6 +26,9 @@ SCHEMA = "ivanka.worker-lease.v1"
 REPORT_SCHEMA = "ivanka.worker-lease.reconciliation.v1"
 JOURNAL_NAME = ".worker-lease.jsonl"
 CLOSED = ("released", "reconciled")
+# Journal replacements are rare offline repairs. A bounded retry fails closed
+# instead of spinning if the path never stabilizes.
+REPLACE_RETRIES = 8
 
 
 def _command(argv, env, timeout=15):
@@ -44,17 +48,38 @@ def append(root, event):
 
 
 def events(root):
-    """Return the validated journal, failing closed on tamper or corruption."""
+    """Return the validated journal, failing closed on tamper or corruption.
+
+    A shared flock only names the inode that was opened. If the path is
+    replaced while this reader waits (offline repair), the locked descriptor
+    can name unlinked or superseded bytes, so stale ownership would be parsed
+    as current. Revalidate the locked inode against the path and retry on the
+    current one; a non-regular inode is refused without blocking on it.
+    """
     journal = path(root)
     if not journal.exists() and not journal.is_symlink():
         return []
-    if journal.is_symlink() or not journal.is_file():
-        raise GuardExceeded("journal_unavailable")
+    for attempt in range(REPLACE_RETRIES + 1):
+        try:
+            fd = os.open(journal, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError as exc:
+            raise GuardExceeded("journal_unavailable") from exc
+        with os.fdopen(fd, "r") as stream:
+            fcntl.flock(stream, fcntl.LOCK_SH)
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise GuardExceeded("journal_unavailable")
+            try:
+                named = journal.lstat()
+            except OSError as exc:
+                raise GuardExceeded("journal_unavailable") from exc
+            if (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino):
+                if attempt == REPLACE_RETRIES:
+                    raise GuardExceeded("journal_replaced")
+                continue
+            lines = stream.read().splitlines()
+            break
     table = []
-    fd = os.open(journal, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(fd, "r") as stream:
-        fcntl.flock(stream, fcntl.LOCK_SH)
-        lines = stream.read().splitlines()
     for line in lines:
         if not line.strip():
             continue

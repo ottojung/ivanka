@@ -66,7 +66,7 @@ this document; the v2/v3 cap mechanism itself is unchanged):
 - benchmarks/expanded/synthetic.py
   `0bc7fb4de7f7f813537f5eac57ff1bfd61bd34fde236c07838e2d196868b2242`
 - benchmarks/expanded/pcr_jackpot_umi_cap_width.py
-  `c34d96f4b4afcdc6cbbb27e656ad5ff56337587113cc29b8fd3a06b997712b22`
+  `e4c5f86ec14aa3ec4e299d4427f4119ce7610a62d6bc75d8ba064fbefa15207e`
 - benchmarks/test_pcr_jackpot_umi.py
   `28b6da9aca19aad97d2bbbb8d99043a3df59ed94bc01595cb01f408cfdbdb591`
 - benchmarks/test_pcr_jackpot_umi_cap_width.py

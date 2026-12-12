@@ -9,6 +9,7 @@ integrated MiCall panel. The sealed v4 harness is reused unchanged; the only
 generator addition is the amplification-ladder mixture pool.
 """
 import argparse
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -53,8 +54,7 @@ POOLS = {
 PRIMARY_POOL = f"mixture-{PRIMARY_WIDTH}"
 OTHER_POOLS = tuple(pool for pool in POOLS if pool != PRIMARY_POOL)
 IDENTITY_POOLS = (PRIMARY_POOL, "independent-1040", "amplified-only")
-# Filled by the predeclaration post; the runner refuses a mismatched document.
-PREDECLARATION_SHA256 = "PENDING"
+PREDECLARATION = Path(__file__).with_name("PREDECLARATION-width-v1.md")
 
 
 def case_name(pool, seed):
@@ -263,7 +263,8 @@ def main():
         "amplified_pairs": AMPLIFIED_PAIRS,
         "amplified_molecules": AMPLIFIED_MOLECULES,
         "pools": list(POOLS),
-        "predeclaration_sha256": PREDECLARATION_SHA256,
+        "predeclaration_sha256": hashlib.sha256(
+            PREDECLARATION.read_bytes()).hexdigest(),
         "binaries": {arm: {"path": str(path), "sha256": fingerprint(path)}
                      for arm, path in binaries.items()},
         "identity": identity, "identity_ok": identity_ok, "arms_ok": arms_ok,

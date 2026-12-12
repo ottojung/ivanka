@@ -10,7 +10,7 @@ from unittest.mock import Mock
 
 from benchmarks.assembler_bench import uncovered_extended as ext
 from benchmarks.assembler_bench.read_metrics_registry_versions import Versions
-from benchmarks.assembler_bench.compact_registry_history import compact
+from benchmarks.assembler_bench.compact_registry_history import compact, retire_pending
 
 
 class RegistryVersionsTests(unittest.TestCase):
@@ -105,3 +105,27 @@ class RegistryVersionsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"digest differs"):
                 list(compact(root,min_age=0,apply=True))
             self.assertTrue(bad.is_file())
+
+
+    def test_pending_retirement_keeps_recent_unknown_and_linked_files(self):
+        with TemporaryDirectory() as d:
+            root=Path(d).resolve()
+            stale=root/"pending-20261210T083432Z-123.json"
+            journal=root/"pending-20261210T083432Z-123.json.jsonl"
+            recent=root/"pending-20261210T083433Z-124.json"
+            other=root/"pending-important.json"
+            linked=root/"pending-20261210T083434Z-125.json"
+            for p in (stale,journal,recent,other,linked):
+                p.write_bytes(b"123")
+                os.utime(p,(1,1))
+            os.utime(recent,(99999,99999))
+            os.link(linked,root/"preserved")
+            self.assertEqual(retire_pending(root,now=100000),
+                             {"pending_files":2,"pending_bytes":6})
+            self.assertTrue(stale.exists())
+            self.assertEqual(retire_pending(root,now=100000,apply=True),
+                             {"pending_files":2,"pending_bytes":6})
+            self.assertFalse(stale.exists())
+            self.assertFalse(journal.exists())
+            for p in (recent,other,linked):
+                self.assertTrue(p.exists())

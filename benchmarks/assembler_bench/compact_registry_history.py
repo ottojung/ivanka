@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import tempfile
 import time
 
@@ -94,6 +95,37 @@ def compact(directory, *, keep=(), min_age=86400, apply=False, now=None):
                "original_bytes":len(raw),"archive_bytes":archived.stat().st_size if archived.exists() else len(compressed)}
 
 
+def retire_pending(directory, *, apply=False, now=None):
+    """Under the publisher lock, retire only abandoned reserved staging names.
+
+    A pending filename is not a published registry identity. Keep a grace
+    period even under the lock, never follow a symlink, and leave all other
+    names untouched. The caller must first verify the current registry.
+    """
+    directory = Path(directory).absolute()
+    if directory.resolve() != directory or not directory.is_dir():
+        raise ValueError("unsafe registry directory")
+    now = time.time() if now is None else now
+    count = saved = 0
+    for path in sorted(directory.iterdir()):
+        if not re.fullmatch(r"pending-[0-9]{8}T[0-9]{6}Z-[0-9]+\.json(?:\.jsonl)?", path.name):
+            continue
+        st = path.lstat()
+        if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
+                or st.st_uid != os.getuid() or now - st.st_mtime < 3600):
+            continue
+        if apply:
+            current = path.lstat()
+            if (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns) != (
+                    current.st_dev, current.st_ino, current.st_size,
+                    current.st_mtime_ns, current.st_ctime_ns):
+                raise ValueError("pending registry changed")
+            path.unlink()
+        count += 1
+        saved += st.st_size
+    return {"pending_files": count, "pending_bytes": saved}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("directory",type=Path)
@@ -110,7 +142,8 @@ def main():
         count+=1
         saved+=row["original_bytes"]-row["archive_bytes"]
         print(json.dumps(row,sort_keys=True),flush=True)
-    print(json.dumps({"versions":count,"bytes_saved":saved}),flush=True)
+    print(json.dumps({"versions":count,"bytes_saved":saved,
+                      **retire_pending(args.directory,apply=args.apply)}),flush=True)
 
 
 if __name__=="__main__":

@@ -1,0 +1,103 @@
+"""A frontier cursor serializes on the journal inode's flock, but quarantine
+publishes a different inode with ``os.replace``. A cursor that opened the old
+inode before waiting must revalidate the path after acquiring the lock:
+otherwise a fresh lease binds a frontier of superseded bytes, and its own
+watchdog readback fails closed forever. These tests drive that exact
+interleave with real locks and a real replacement.
+"""
+import fcntl
+import hashlib
+import json
+import os
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fail_closed_guard import watchdog, watchdog_frontier
+from fail_closed_guard.errors import GuardExceeded
+
+
+def event(worker, at_utc):
+    return {
+        "schema": watchdog.SCHEMA, "action": "teardown", "at_utc": at_utc,
+        "cid": None, "cid_source": None, "durable_start": at_utc - 10.0,
+        "enforcement": "userspace_observed", "kernel_enforcement": False,
+        "lease_state": "absent", "observations": {}, "process_group": None,
+        "reason": "wall_limit", "result": "fail_closed",
+        "rss_limit_bytes": 4000000000, "rss_upper_bound_bytes": 4294967296,
+        "teardown": None, "teardown_error": None, "worker": worker,
+    }
+
+
+def canonical(row):
+    return json.dumps(row, sort_keys=True, default=str)
+
+
+class FrontierReplaceInterleaveTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.journal = watchdog.evidence_path(self.root)
+        self.journal.write_text(canonical(event("old-worker", 1000.0)) + "\n")
+
+    def test_cursor_waiting_across_replace_reads_the_current_inode(self):
+        held = os.open(self.journal, os.O_RDWR)
+        real_flock = fcntl.flock
+        real_flock(held, fcntl.LOCK_EX)
+        attempting = threading.Event()
+        results, failures = [], []
+
+        def signaling_flock(fd, operation):
+            attempting.set()
+            return real_flock(fd, operation)
+
+        def run_cursor():
+            try:
+                results.append(watchdog_frontier.cursor(self.root))
+            except BaseException as exc:  # noqa: BLE001
+                failures.append(exc)
+
+        reader = threading.Thread(target=run_cursor)
+        try:
+            with patch.object(watchdog_frontier.fcntl, "flock",
+                              signaling_flock):
+                reader.start()
+                self.assertTrue(attempting.wait(10),
+                                "cursor did not try the journal lock")
+                newer = (canonical(event("newer-worker", 2000.0)) + "\n").encode()
+                replacement = self.journal.with_name("replacement.tmp")
+                replacement.write_bytes(newer)
+                os.replace(replacement, self.journal)
+        finally:
+            real_flock(held, fcntl.LOCK_UN)
+            os.close(held)
+        reader.join(30)
+
+        self.assertFalse(reader.is_alive())
+        self.assertEqual(failures, [])
+        self.assertEqual(len(results), 1)
+        # A frontier of the superseded inode can never validate against the
+        # journal now at the path.
+        self.assertEqual(results[0]["bytes"], len(newer))
+        self.assertEqual(results[0]["sha256"], hashlib.sha256(newer).hexdigest())
+
+    def test_cursor_absent_journal_stays_empty(self):
+        self.journal.unlink()
+        self.assertEqual(watchdog_frontier.cursor(self.root),
+                         {"schema": watchdog_frontier.SCHEMA, "bytes": 0,
+                          "sha256": hashlib.sha256(b"").hexdigest()})
+
+    def test_cursor_symlinked_journal_refuses(self):
+        target = self.root / "foreign-journal"
+        target.write_text(canonical(event("foreign", 1.0)) + "\n")
+        self.journal.unlink()
+        self.journal.symlink_to(target)
+        with self.assertRaises(GuardExceeded):
+            watchdog_frontier.cursor(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

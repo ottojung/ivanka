@@ -38,6 +38,12 @@ RUN echo "${SPADES_ARCHIVE_SHA256}  /src/spades-v3.15.5.tar.gz" | sha256sum -c -
 
 ENV PATH=/opt/spades/bin:${PATH}
 
+# The frozen parent's venv is Python 3.12, which no longer ships distutils,
+# but Unicycler's setup.py imports distutils.core directly. Install setuptools
+# first: its distutils shim is what makes that import resolve.
+RUN /opt/uv-home/.local/bin/uv pip install \
+      --python /opt/venv/bin/python "setuptools==75.6.0"
+
 # setup.py install runs the same Makefile build that produced the attested
 # donor .so (deterministic: two host builds agreed), then installs the
 # package. The hash is checked on the installed module, wherever setuptools

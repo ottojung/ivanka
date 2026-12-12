@@ -6,6 +6,7 @@ module validates that prefix and every post-frontier observation. It never
 modifies the journal, issues readiness or authorizes a worker. Existing
 unbound or reused leases retain strict historical readback.
 """
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
@@ -46,8 +47,14 @@ def _path_identity(path):
     return info.st_dev, info.st_ino
 
 
-def raw_journal(root):
-    """Read the journal inode currently at the path, never a superseded one.
+@contextmanager
+def _snapshot(root):
+    """Yield the journal bytes while holding the shared flock of their inode.
+
+    The lock stays held for the whole body. Quarantine takes the exclusive
+    flock of the same inode before replacing the path, so a caller that binds
+    the yielded bytes into another durable record is serialized against that
+    replacement.
 
     Quarantine publishes a new inode with ``os.replace`` while holding the old
     inode's exclusive flock. A reader that opened the old inode before waiting
@@ -57,31 +64,63 @@ def raw_journal(root):
     """
     path = Path(root) / EVIDENCE_NAME
     if not path.exists() and not path.is_symlink():
-        return b""
+        yield b""
+        return
     for attempt in range(REPLACE_RETRIES + 1):
         try:
             # O_NONBLOCK keeps a foreign FIFO from blocking the open; the
             # regular-file check below then refuses it like any other shape.
             fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as stream:
-                fcntl.flock(stream, fcntl.LOCK_SH)
-                info = os.fstat(stream.fileno())
-                require(stat.S_ISREG(info.st_mode))
-                if (info.st_dev, info.st_ino) != _path_identity(path):
-                    if attempt == REPLACE_RETRIES:
-                        raise GuardExceeded("journal_replaced")
-                    continue
-                return stream.read()
         except FileNotFoundError as exc:
             # The path was present before the lock but vanished; never report
             # a lost journal as an empty one.
             raise GuardExceeded("journal_unavailable") from exc
         except OSError as exc:
             raise GuardExceeded("journal_unavailable") from exc
+        with os.fdopen(fd, "rb") as stream:
+            try:
+                fcntl.flock(stream, fcntl.LOCK_SH)
+                info = os.fstat(stream.fileno())
+                require(stat.S_ISREG(info.st_mode))
+                superseded = (info.st_dev, info.st_ino) != _path_identity(path)
+                raw = None if superseded else stream.read()
+            except OSError as exc:
+                raise GuardExceeded("journal_unavailable") from exc
+            if superseded:
+                if attempt == REPLACE_RETRIES:
+                    raise GuardExceeded("journal_replaced")
+                continue
+            yield raw
+            return
+
+
+def raw_journal(root):
+    """Read the journal inode currently at the path, never a superseded one."""
+    with _snapshot(root) as raw:
+        return raw
+
+
+@contextmanager
+def held(root):
+    """Yield the acquisition frontier while quarantine stays locked out.
+
+    ``cursor`` releases its shared flock before the caller can append the
+    lease that binds the frontier. Quarantine takes the exclusive flock of the
+    same inode and then replaces the path, so it could run in that window and
+    leave a durable lease bound to bytes that are no longer there. Keeping the
+    shared lock across the binding append serializes the two: quarantine sees
+    either the pre-acquisition journal or an already durable lease.
+    """
+    with _snapshot(root) as raw:
+        yield _cursor(root, raw)
 
 
 def cursor(root):
-    raw = raw_journal(root)
+    with _snapshot(root) as raw:
+        return _cursor(root, raw)
+
+
+def _cursor(root, raw):
     # Do not place an acquisition frontier inside a torn unfinished line.
     require(not raw or raw.endswith(b"\n"))
     # Unknown corruption is an admission failure, not a reason to waste a

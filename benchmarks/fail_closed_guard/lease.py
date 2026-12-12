@@ -142,13 +142,18 @@ def acquire(root, ident, mode, *, owner=None, cidfile=None, cid=None):
                             not binding.CID.fullmatch(cid)):
         raise GuardExceeded("invalid_lease")
     from . import watchdog_frontier
-    frontier = watchdog_frontier.cursor(root)
-    event = {"schema": SCHEMA, "lease": str(ident), "owner": str(owner or ident),
-             "state": "active", "mode": mode, "cid": cid,
-             "cidfile": str(cidfile) if cidfile is not None else None,
-             "pid": None, "fingerprint": None, "at_utc": time.time(),
-             "watchdog_acquisition_frontier": frontier}
-    append(root, event)
+    # The frontier is valid only for the journal bytes it was read from.
+    # Hold that inode's shared flock until the lease is durable, so offline
+    # quarantine (which needs the exclusive flock before replacing the path)
+    # cannot slip between the read and the append.
+    with watchdog_frontier.held(root) as frontier:
+        event = {"schema": SCHEMA, "lease": str(ident),
+                 "owner": str(owner or ident), "state": "active", "mode": mode,
+                 "cid": cid,
+                 "cidfile": str(cidfile) if cidfile is not None else None,
+                 "pid": None, "fingerprint": None, "at_utc": time.time(),
+                 "watchdog_acquisition_frontier": frontier}
+        append(root, event)
     return event
 
 

@@ -5,6 +5,7 @@ Private checks use ordinary shared evidence records. Preserve scientific
 provenance without an internal signing or trust infrastructure.
 """
 from decimal import Decimal
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,9 @@ from benchmarks.qualification_dsl import (All, EvidenceSummary, METRIC_KEYS, Pan
                                            ROSTER, Synthetic, exact_fraction_text, rational)
 
 SCHEMA = "ivanka.work-evidence.v2"
+COHORT = "synthetic-cohort.json"
+COHORT_SCHEMA = "ivanka.synthetic-cohort.v1"
+SELECTION_SCHEMA = "ivanka.p1.admission-selection.v1"
 DEFAULT_ROOT = Path("/workspace/ivanka-work-evidence")
 SHA40 = re.compile(r"[0-9a-f]{40}\Z")
 SHA64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -275,7 +279,8 @@ def read_campaign(root, report, evidence):
     return pin
 
 
-def qualification_selection(report, evidence, *, identity=None, anchor_identity=None, campaign=None):
+def qualification_selection(report, evidence, *, identity=None, anchor_identity=None, campaign=None,
+                            cohort=None):
     """Choose a coherent work target, not the newest presentation pilot.
 
     Full-candidate coverage wins over partial campaigns. Among joint
@@ -285,7 +290,8 @@ def qualification_selection(report, evidence, *, identity=None, anchor_identity=
     performance checkpoint; otherwise prefer established physical work.
     This is a scheduling choice, not a claim of global Pareto optimality.
     """
-    entries = [(v, panel_from_snapshot(report, evidence, v))
+    adopted = {"cohort": cohort} if cohort else {}
+    entries = [(v, panel_from_snapshot(report, evidence, v, **adopted))
                for v in integrated_versions(evidence)]
     require(entries, "no coherent integrated image")
     profiles = [profile(v, p) for v, p in entries]
@@ -412,7 +418,7 @@ def _raw_version(case, version, registry):
     if item is None:
         return None
     require(item.get("identity") == version["identity"]
-            and item.get("tool") == "ivanka"
+            and item.get("tool") == version.get("tool", "ivanka")
             and item.get("alias") == case["canonical_alias"]
             and item.get("input_sha256") == case["input_sha256"]
             and item.get("evidence_sha256") == case["evidence_sha256"],
@@ -463,14 +469,106 @@ def apply_counted_attempts(version, cases, decisions=None):
     return out
 
 
-def panel_from_snapshot(report, evidence, version):
-    """Project only exact selected version and original rival measurements."""
+def read_cohort(root, report):
+    """The adopted intent 024 synthetic cohort, or None when not adopted.
+
+    An ordinary shared record pins one complete P1 admission selection
+    (every parent witnessed by a non-candidate assembler). Returns the
+    replaced parents as signed-manifest alias -> replacement input
+    fingerprint. Nothing here chooses inputs; it only binds the selection.
+    """
+    path = Path(root) / COHORT
+    if not path.exists():
+        return None
+    pin = read_json(path.read_bytes())
+    require(isinstance(pin, dict) and pin.get("schema") == COHORT_SCHEMA
+            and pin.get("rule") == "docs/intents/024-reconstructable-synthetic-cohort.md"
+            and pin.get("manifest") == campaign_manifest(report)["synthetic"]
+            and isinstance(pin.get("selection"), str) and Path(pin["selection"]).is_absolute()
+            and SHA64.fullmatch(pin.get("selection_sha256", "")),
+            "invalid synthetic cohort record")
+    raw = Path(pin["selection"]).read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == pin["selection_sha256"],
+            "synthetic cohort selection digest differs")
+    selection = read_json(raw)
+    require(selection.get("schema") == SELECTION_SCHEMA
+            and selection.get("all_witnessed") is True,
+            "synthetic cohort is not completely witnessed")
+    rows = selection.get("rows")
+    names = [row.get("parent") for row in rows] if isinstance(rows, list) else []
+    require(len(names) == 464 and names == sorted(set(names)),
+            "synthetic cohort roster differs")
+    families = {row["alias"]: row.get("family")
+                for row in manifest(report)["synthetic"]["samples"]}
+    replaced = {}
+    for i, row in enumerate(rows, 1):
+        alias = f"H{i:03d}"
+        require(families.get(alias) == row["parent"].rsplit("-s", 1)[0],
+                "synthetic cohort does not bind the signed manifest")
+        if row.get("status") == "original_witness":
+            require(row.get("replacement") is None and row.get("original_witnesses"),
+                    "invalid original witness")
+            continue
+        chosen = row.get("replacement")
+        require(row.get("status") == "replacement_witness" and isinstance(chosen, dict)
+                and SHA64.fullmatch(chosen.get("input_sha256", ""))
+                and chosen.get("tool") in ROSTER and chosen.get("tool") != "ivanka",
+                "invalid replacement witness")
+        replaced[alias] = chosen["input_sha256"]
+    return replaced
+
+
+def _replacement_cases(evidence, version, replaced):
+    """Published measurements of exactly the adopted replacement inputs."""
+    found = {}
+    sources = [version] + [v for v in evidence.get("image_versions", [])
+                           if v.get("tool") in ROSTER and v.get("tool") != "ivanka"]
+    for v in sources:
+        for c in v.get("cases", []):
+            fingerprint = c.get("input_variant")
+            if not fingerprint or c.get("cohort") != "synthetic":
+                continue
+            alias = c["canonical_alias"].split("-", 1)[0]
+            if replaced.get(alias) != fingerprint:
+                continue
+            require(c["canonical_alias"] == alias + "-" + fingerprint[:16]
+                    and c.get("input_sha256") == fingerprint
+                    and SHA64.fullmatch(c.get("evidence_sha256", "")),
+                    "replacement case binding differs")
+            key = (v["tool"], alias)
+            if key in found:
+                require(found[key][1]["evidence_sha256"] == c["evidence_sha256"],
+                        "ambiguous replacement measurement")
+                continue
+            found[key] = (v, c)
+    return found
+
+
+def _replacement_arm(version, c, multi, registry):
+    if c["outcome"] == "failure":
+        return {"status": "failed"}
+    require(c["outcome"] == "success", "invalid replacement outcome")
+    metrics = _public_metrics(c.get("diagnostics", {}))
+    _put(metrics, "hybrid_alignment",
+         _raw_version(c, version, registry) if multi else c.get("covered_score"))
+    return {"status": "success", "metrics": metrics}
+
+
+def panel_from_snapshot(report, evidence, version, cohort=None):
+    """Project only exact selected version and original rival measurements.
+
+    With an adopted synthetic cohort, a replaced parent row holds only
+    measurements of its adopted replacement input, for every tool; an
+    unmeasured arm stays absent (never borrowed from the original input).
+    """
     from benchmarks.raw_multitruth_alignment import FAMILIES
 
     runs = manifest(report)
     registry = evidence.get("raw_alignment", {})
     if registry.get("revision") != "hybrid_raw_multitruth_final_v1":
         registry = {}
+    replaced = dict(cohort or {})
+    adopted = _replacement_cases(evidence, version, replaced) if replaced else {}
     cases = {}
     for c in version.get("cases", []):
         if c.get("input_variant"):
@@ -487,6 +585,12 @@ def panel_from_snapshot(report, evidence, version):
             data[scope].append(alias)
             arms = {}
             multi = cohort == "synthetic" and row.get("family") in FAMILIES
+            if cohort == "synthetic" and alias in replaced:
+                for tool in ROSTER:
+                    if (tool, alias) in adopted:
+                        arms[tool] = _replacement_arm(*adopted[tool, alias], multi, registry)
+                data["rows"].append({"id": alias, "arms": arms})
+                continue
             for tool in ROSTER:
                 if tool == "ivanka":
                     c = cases.get((cohort, alias))
@@ -690,7 +794,7 @@ def _tag_binding(tag):
                 "binding": "signed_tag_direct_source"}
 
 
-def baseline_from_snapshot(report, evidence, tag, *, binding=None):
+def baseline_from_snapshot(report, evidence, tag, *, binding=None, cohort=None):
     """Use a verified tag's exact measurement binding, not guessed ancestry."""
     binding = binding or _tag_binding(tag)
     versions = [v for v in integrated_versions(evidence)
@@ -698,7 +802,9 @@ def baseline_from_snapshot(report, evidence, tag, *, binding=None):
                 and (binding["identity"] is None or v["identity"] == binding["identity"])]
     require(len(versions) == 1, "tag has no unique integrated measured image")
     version = versions[0]
-    return TaggedVersion(tag, version["source_commit"], panel_from_snapshot(report, evidence, version),
+    adopted = {"cohort": cohort} if cohort else {}
+    return TaggedVersion(tag, version["source_commit"],
+                         panel_from_snapshot(report, evidence, version, **adopted),
                          version["identity"])
 
 
@@ -841,6 +947,11 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
     facts, resolutions, noise = set(), {}, {}
     errors = []
     baseline, tag_binding = None, None
+    cohort = None
+    try:
+        cohort = read_cohort(root, report)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        errors.append("synthetic cohort: " + str(exc))
     if tag is None:
         try:
             tag = latest_tag()
@@ -849,7 +960,8 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
     if tag is not None:
         try:
             tag_binding = _tag_binding(tag)
-            baseline = baseline_from_snapshot(report, evidence, tag, binding=tag_binding)
+            baseline = baseline_from_snapshot(report, evidence, tag, binding=tag_binding,
+                                              cohort=cohort)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             errors.append("performance tag baseline: " + str(exc))
     campaign = None
@@ -859,7 +971,7 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
         errors.append("shared campaign: " + str(exc))
     version, panel, selection = qualification_selection(
         report, evidence, identity=identity, campaign=campaign,
-        anchor_identity=baseline.identity if baseline else None)
+        anchor_identity=baseline.identity if baseline else None, cohort=cohort)
     repeat_spans = ram_repeat_spans(version)
     if baseline is not None:
         tagged_image = next(v for v in integrated_versions(evidence)
@@ -869,6 +981,10 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
     # Manifest identities are derived from the verified signed snapshot, not
     # accepted from CLI assertions. Cohort admission is a distinct proof.
     facts.add("canonical_manifest_verified")
+    if cohort is not None:
+        # Intent 024: a completely witnessed, signed-manifest-bound cohort
+        # selection is the synthetic admission proof.
+        facts.add("synthetic_admitted")
     px = published_px_progress(report)
     if px["complete"]:
         facts.add("px_and_remap_complete")
@@ -914,5 +1030,7 @@ def live_context(*, root=None, identity=None, tag=None, repository=None):
         "performance_tag": tag, "tag_evidence": tag_evidence, "candidate_selection": selection,
         "observed_candidate_ram_repeat_spans": len(repeat_spans),
         "published_px_progress": px, "synthetic_reliability": reliability,
+        "synthetic_cohort": (None if cohort is None else
+                             {"replaced": len(cohort), "rule": "intent 024"}),
         "qualification_claim": False,
     }

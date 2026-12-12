@@ -116,6 +116,17 @@ keys, protected accounts, artifact envelope or receipt store.
   relative replayable paths rather than guessing a base or omitting a record.
   Bind to the snapshot being evaluated to avoid accidentally mixing
   incompatible evidence.
+- synthetic-cohort.json adopts the [Intent 024](../intents/024-reconstructable-synthetic-cohort.md)
+  cohort. Fields: schema ivanka.synthetic-cohort.v1, rule (the intent's
+  repository path), manifest (the signed synthetic source manifest digest)
+  and selection plus selection_sha256: the absolute path and digest of one
+  `p1_admission_inventory.select` result whose all_witnessed is true. A
+  replaced parent's row then holds only published measurements of its
+  replacement input (input variants of the parent alias) for every tool;
+  an unmeasured arm stays absent and is never borrowed from the original
+  input, so missing rivals follow the P3 missingness rules. The verified
+  record is the synthetic_admitted proof. Without it the original cohort
+  is used and admission stays open.
 
 Example evidence record (illustrative only):
 

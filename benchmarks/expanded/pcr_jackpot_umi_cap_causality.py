@@ -46,6 +46,46 @@ PRIOR_DIGESTS = {
         "reads/R2.fastq.gz":
             "f937c3ad1620bfbfb95544d75bd3cc45c9dd8571ad98395f6bb661f5af08def8",
     },
+    1163: {
+        "hidden-truth/haplotypes.fasta":
+            "7b4df9c8fda91b04158b1ed607a0e37a46e7d12d7b0b3b7863731e80430dc719",
+        "hidden-truth/molecule-labels.json":
+            "900d4eaba566a2a5d659299904a0ebe6eeb944e799d4dd296220146aefa28907",
+        "reads/R1.fastq.gz":
+            "51cf731c504bb70241d358f0b4965f9543a9152daf849436e9d7a24e6c3e6356",
+        "reads/R2.fastq.gz":
+            "db8640238678ab645305a1326a5e2c9865282d46a6bf1af4de9012f43e2ee992",
+    },
+    1169: {
+        "hidden-truth/haplotypes.fasta":
+            "1c970d20a5077c2d1d3426f27a2f5ff5d2c45b189a136f33849360ba9f44c6c9",
+        "hidden-truth/molecule-labels.json":
+            "5bf8b9182caaf717c4d8a85a6b96bd2e136e82144f96dc92261f89b22f5de628",
+        "reads/R1.fastq.gz":
+            "d01e8ea4191f1443dbea2920c0313a593a69fdcf47558a94a68ee68ddd9d3c3f",
+        "reads/R2.fastq.gz":
+            "14f816c630f4b8422ef5dd43a4a44b9029ae9d0be28d27fdc847aecdc2df47b3",
+    },
+    1191: {
+        "hidden-truth/haplotypes.fasta":
+            "2c66aa6ba239a8abe44cac5fb46e6dca133594b6f8dd6f88f915d1296a9cb3eb",
+        "hidden-truth/molecule-labels.json":
+            "85e3db4a0fc7149abb8c891ea6305e7e0cf6aeb5db9752e37d8481884072b56a",
+        "reads/R1.fastq.gz":
+            "f8c20e4691a016ad3b5e1a9c3f09ce079a808ea51767f8e72a6d899a36c93909",
+        "reads/R2.fastq.gz":
+            "a4eee3b085b914a1fedee0b4cb0b7b22ce4e9aad436c11739b1468cf611d88f0",
+    },
+    1206: {
+        "hidden-truth/haplotypes.fasta":
+            "805efd4540aa5d8f8dedc2bd116325496e041935eceb8d71f39a3eda3b7c5c4d",
+        "hidden-truth/molecule-labels.json":
+            "5db6967f91f85a159576d758377e0d4072040012d1bc619d18ff5b82604f328f",
+        "reads/R1.fastq.gz":
+            "e28e2857395f5a2247165825ac5a5ec22d94e8b2f662ce627f28a046350fa119",
+        "reads/R2.fastq.gz":
+            "88de0aa27fe015a733811851455a7002b067bdc4848822ec820e021e2c95d448",
+    },
     1072: {
         "hidden-truth/haplotypes.fasta":
             "85e8330c924d53ce64d3a2869c28adf64164583ba8bf1abefc83e0b6f13e1465",

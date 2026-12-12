@@ -7,6 +7,7 @@ the pins of an existing proof merely because that pointer has advanced.
 from copy import copy
 import gzip
 import hashlib
+import os
 import tempfile
 from pathlib import Path
 import re
@@ -14,6 +15,67 @@ import re
 from .read_metrics_sidecar import SiblingRegistry
 
 SHA = re.compile(r"[0-9a-f]{64}")
+
+
+def _raw_version(directory, pin):
+    """Read either immutable representation, tolerating atomic cold cutover."""
+    raw = directory / ("registry-" + pin + ".json")
+    cold = raw.with_suffix(".json.gz")
+    for path in (raw, cold):
+        if path.is_symlink():
+            raise ValueError("unsafe registry version")
+        try:
+            with path.open("rb") as stream:
+                blob = stream.read()
+                # The digest proves the returned bytes even when the source
+                # was unlinked after open. Use the post-read identity for
+                # future change detection.
+                st = os.fstat(stream.fileno())
+        except FileNotFoundError:
+            continue
+        data = gzip.decompress(blob) if path == cold else blob
+        if hashlib.sha256(data).hexdigest() != pin:
+            raise ValueError("registry digest differs")
+        return data, path, _identity(st)
+    raise ValueError("verified registry version unavailable")
+
+
+def _identity(st):
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+class StableSibling(SiblingRegistry):
+    """A verified private readback remains valid during raw-to-cold cutover."""
+    def __init__(self, directory, pin):
+        raw, self.source, self.identity = _raw_version(directory, pin)
+        self.directory = directory
+        self._temporary_registry = tempfile.TemporaryDirectory(prefix="ivanka-registry-")
+        try:
+            restored = Path(self._temporary_registry.name) / ("registry-" + pin + ".json")
+            restored.write_bytes(raw)
+            super().__init__(restored, pin)
+        except BaseException:
+            self._temporary_registry.cleanup()
+            raise
+
+    def check(self):
+        # A cutover may remove the original pathname. Revalidate the exact
+        # version whenever its storage identity changes, rather than treating
+        # a lossless relocation as a scientific source failure.
+        try:
+            if self.source.is_symlink():
+                raise ValueError("unsafe registry version")
+            unchanged = _identity(self.source.stat()) == self.identity
+        except FileNotFoundError:
+            unchanged = False
+        if not unchanged:
+            _, self.source, self.identity = _raw_version(self.directory, self.digest)
+        super().check()
+
+    def __del__(self):
+        temporary = getattr(self, "_temporary_registry", None)
+        if temporary is not None:
+            temporary.cleanup()
 
 
 class Versions:
@@ -55,26 +117,10 @@ class Versions:
             # Bound memory even when old proofs span many snapshots.
             if len(self.siblings) >= 2:
                 self.siblings.pop(next(iter(self.siblings)))
-            source = self.path(pin)
-            if source.suffix == ".gz":
-                # Keep the original validation and provenance implementation
-                # unchanged. Only the byte-identical temporary readback is
-                # exposed to SiblingRegistry and CoreArchive.
-                temporary = tempfile.TemporaryDirectory(prefix="ivanka-registry-")
-                try:
-                    raw = gzip.decompress(source.read_bytes())
-                    if hashlib.sha256(raw).hexdigest() != pin:
-                        raise ValueError("compressed registry digest differs")
-                    restored = Path(temporary.name) / ("registry-" + pin + ".json")
-                    restored.write_bytes(raw)
-                    sibling = SiblingRegistry(restored, pin)
-                    sibling._temporary_registry = temporary
-                except BaseException:
-                    temporary.cleanup()
-                    raise
-            else:
-                sibling = SiblingRegistry(source, pin)
-            self.siblings[pin] = sibling
+            # Always use a stable readback: even a currently hot version may
+            # become cold while a long-running worker holds its source object.
+            self.path(pin)
+            self.siblings[pin] = StableSibling(self.directory, pin)
         result = self.siblings[pin]
         result.check()
         return result

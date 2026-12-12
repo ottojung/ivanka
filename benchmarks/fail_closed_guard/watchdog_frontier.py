@@ -54,7 +54,9 @@ def raw_journal(root):
         return b""
     for attempt in range(REPLACE_RETRIES + 1):
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            # O_NONBLOCK keeps a foreign FIFO from blocking the open; the
+            # regular-file check below then refuses it like any other shape.
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as stream:
                 fcntl.flock(stream, fcntl.LOCK_SH)
                 info = os.fstat(stream.fileno())
@@ -64,8 +66,10 @@ def raw_journal(root):
                         raise GuardExceeded("journal_replaced")
                     continue
                 return stream.read()
-        except FileNotFoundError:
-            return b""
+        except FileNotFoundError as exc:
+            # The path was present before the lock but vanished; never report
+            # a lost journal as an empty one.
+            raise GuardExceeded("journal_unavailable") from exc
         except OSError as exc:
             raise GuardExceeded("journal_unavailable") from exc
 

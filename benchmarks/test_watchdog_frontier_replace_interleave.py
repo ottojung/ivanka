@@ -90,6 +90,19 @@ class FrontierReplaceInterleaveTests(unittest.TestCase):
                          {"schema": watchdog_frontier.SCHEMA, "bytes": 0,
                           "sha256": hashlib.sha256(b"").hexdigest()})
 
+    def test_cursor_fifo_journal_refuses_without_blocking(self):
+        self.journal.unlink()
+        os.mkfifo(self.journal)
+        with self.assertRaises(GuardExceeded):
+            watchdog_frontier.cursor(self.root)
+
+    def test_cursor_unstable_identity_fails_closed(self):
+        with patch.object(watchdog_frontier, "_path_identity",
+                          return_value=(0, 0)):
+            with self.assertRaises(GuardExceeded) as raised:
+                watchdog_frontier.cursor(self.root)
+        self.assertEqual(raised.exception.reason, "journal_replaced")
+
     def test_cursor_symlinked_journal_refuses(self):
         target = self.root / "foreign-journal"
         target.write_text(canonical(event("foreign", 1.0)) + "\n")

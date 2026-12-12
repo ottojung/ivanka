@@ -1,4 +1,4 @@
-use super::{admissible, COPY_CAP};
+use super::{admissible, admissible_traced, COPY_CAP};
 
 fn copies(molecule: u32, at: u64, count: usize) -> Vec<(u32, u64)> {
     vec![(molecule, at); count]
@@ -9,6 +9,17 @@ fn one_copy_past_the_cap_cannot_vouch() {
     let mut placements = copies(3, 10, COPY_CAP as usize + 1);
     placements.push((4, 11));
     assert!(!admissible(&mut placements));
+}
+
+#[cfg(feature = "umi-copy-trace")]
+#[test]
+fn trace_wrapper_preserves_the_decision() {
+    let mut rejecting = copies(3, 10, COPY_CAP as usize + 1);
+    rejecting.push((4, 11));
+    assert!(!admissible_traced(&mut rejecting, 0, b'A', 1));
+    let mut accepting = copies(3, 10, COPY_CAP as usize);
+    accepting.push((4, 11));
+    assert!(admissible_traced(&mut accepting, 0, b'A', 1));
 }
 
 #[cfg(feature = "umi-copy-cap-16")]

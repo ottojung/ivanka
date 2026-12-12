@@ -23,6 +23,9 @@ umi-copy-cap-128 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-256 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-512 = ["umi-multimolecule-strand-experiment"]
 umi-copy-cap-1024 = ["umi-multimolecule-strand-experiment"]
+# Diagnostic-only: log each rejected admissibility decision (seed and
+# extension gates) to stderr at the primary cap 64. Never changes assembly.
+umi-copy-trace = ["umi-multimolecule-strand-experiment"]
 
 [dependencies]
 flate2 = "1.1"

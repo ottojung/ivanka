@@ -42,9 +42,12 @@ pub(in super::super) fn collect(
     // placement-level count measures amplification.
     for (key, count) in &mut counts {
         let distinct = by_molecule.get(key).map_or(0, HashSet::len) as u32;
+        let reads = *count;
         *count = (*count).max(SOLID * distinct);
         #[cfg(feature = "umi-multimolecule-strand-experiment")]
         if !coordinates.admissible(*key) {
+            #[cfg(feature = "umi-copy-trace")]
+            super::strand::trace::trace(&coordinates, *key, reads);
             *count = 0;
         }
     }

@@ -71,3 +71,6 @@ mod collect_tests;
 mod support_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(feature = "umi-copy-trace")]
+pub(super) mod trace;

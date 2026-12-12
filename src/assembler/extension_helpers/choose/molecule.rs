@@ -3,7 +3,7 @@ use super::Fork;
 use std::collections::HashSet;
 
 mod admissible;
-use admissible::admissible;
+use admissible::admissible_traced;
 
 /// Molecule-aware consensus. The read majority still chooses every base and
 /// fork exactly as the ordinary path; only admissibility changes: a base is
@@ -44,7 +44,7 @@ pub(crate) fn choose_extension_molecules(
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
         if sorted[0].max(SOLID * mols[rank].len()) < min_cov
             || sorted[0] < min_ratio.saturating_mul(sorted[1])
-            || !admissible(&mut placements[rank])
+            || !admissible_traced(&mut placements[rank], i, bases[rank], counts[rank])
         {
             break;
         }

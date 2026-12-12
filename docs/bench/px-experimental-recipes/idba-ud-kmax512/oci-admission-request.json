@@ -1,0 +1,192 @@
+{
+ "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
+ "at_utc": "2026-12-12T08:30Z",
+ "attempted": false,
+ "digest_inputs": {
+  "adapter_benchmark_assembler_sha256": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+  "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+  "adapter_denovo_sha256": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+  "adapter_test_sha256": "940acec8ebc92c046b2a17ebf889bf5790e7bbe7b112b2e36e7da1c0b3449eb3",
+  "budget_baseline_path": "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+  "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
+  "containerfile_sha256": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
+  "dependency_donors_sha256": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
+  "donor_image_digest": "sha256:36ae5c23a20e86cf1f93ef9e85fe9fee8b89b38c405f133e800aecc86a094a94",
+  "donor_image_receipt_sha256": "90cd9eb2c0a1e94e504835fa3e823c0e43266c64743b69e6d7fbed11ae08180a",
+  "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+  "historical_attested_patch_reproducible": false,
+  "historical_attested_patch_sha256": "f501a433b4a15611686d6a226758aa61928ba8fdddbef1b3ae1dfcc3edb56a10",
+  "micall_base_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "native_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+  "native_helper_sha256": "bdea4ad1d91848835b4e6b65f53803ba97467f5fb9a3c1c5ec8af4306294e7f2",
+  "source_commit": "a1bafe6b012912cd9a76926ec75a98aee6213af6",
+  "source_patch_sha256": "09f27a8e431fe00cbeaf4ee6a0f74b176d0134394072784394dc21a0ed68a13a",
+  "target_tag": "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
+  "target_tag_absence_check": "not queried via podman in this read-only increment; registry row image_sha256 is null and lineage final_image_sha256 is null; parent must re-check immediately before build"
+ },
+ "expected_receipt": {
+  "acceptance": [
+   "verify_image_receipt() field checks pass",
+   "in-image tool binary equals cf59219b... and helper equals bdea4ad1...",
+   "registry promotion is a separate parent-owned step"
+  ],
+  "recommended_fields": {
+   "adapter_branch": "bench/assembler-idba-ud-frozen-8458f9e5",
+   "adapter_commands_sha256": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+   "denovo_bridge_sha256": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+   "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+   "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+   "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "image_tag": "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
+   "native_helper_sha256": "bdea4ad1d91848835b4e6b65f53803ba97467f5fb9a3c1c5ec8af4306294e7f2",
+   "promotion": "image-pinned only; nonqualifying",
+   "qualifying": false,
+   "seven_way_psi_release_inclusion": false,
+   "source_patch_sha256": "09f27a8e431fe00cbeaf4ee6a0f74b176d0134394072784394dc21a0ed68a13a"
+  },
+  "required_fields": {
+   "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+   "benchmark": false,
+   "image_sha256": "<actual new podman image Id; never predeclared>",
+   "native_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+   "pilot": false,
+   "source_commit": "a1bafe6b012912cd9a76926ec75a98aee6213af6",
+   "tool_id": "idba-ud"
+  },
+  "schema": "ivanka.exploratory.image.receipt.v1"
+ },
+ "host": "marceline-dev",
+ "issue": "ufDFoYy9z1HfmToVwZNCyg-quickly",
+ "minimal_physical_canary": {
+  "acceptance": [
+   "container rc 0",
+   "merged.fa hash equals b27858be...",
+   "contig.fa hash equals 035dfee5... (byte-identical to the preserved donor host run at 1 thread)",
+   "in-image binary hashes equal cf59219b.../bdea4ad1..."
+  ],
+  "command_sketch": [
+   "podman run --rm --network=none --cpus=2 --memory=4g \\",
+   "  -v <canary-dir>:/canary:ro -v <canary-out>:/canary-out:rw \\",
+   "  --entrypoint /bin/sh localhost/ivanka-exploratory-idba-ud:ea51b5030edf -c \\",
+   "  'set -eu;",
+   "   OMP_NUM_THREADS=1 fq2fa --merge --filter /canary/R1.fastq /canary/R2.fastq /canary-out/merged.fa;",
+   "   test $(sha256sum /canary-out/merged.fa | cut -d\" \" -f1) = b27858be0dc6b0584e4e6dcc93262f97b736600e07c6e60ebbf4c1b1f13081b8;",
+   "   OMP_NUM_THREADS=1 idba_ud -r /canary-out/merged.fa -o /canary-out/idba-out;",
+   "   sha256sum /canary-out/idba-out/contig.fa;",
+   "   sha256sum /usr/local/bin/idba_ud /usr/local/bin/fq2fa'"
+  ],
+  "executed": false,
+  "expected": {
+   "contig_bytes": 4154,
+   "contig_fa_sha256": "035dfee599e8cd6aaf975217d0ff20c6b8b6fb3d054ce93c50fdba63dfbad7ab",
+   "contigs": 10,
+   "host_reference_run": "/workspace/1MKak2b0kDOkYTV1rzgr0J-ufDF-20261212/evidence/canary/donor-contig.fa",
+   "in_image_fq2fa_sha256": "bdea4ad1d91848835b4e6b65f53803ba97467f5fb9a3c1c5ec8af4306294e7f2",
+   "in_image_idba_ud_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+   "merged_fa_sha256": "b27858be0dc6b0584e4e6dcc93262f97b736600e07c6e60ebbf4c1b1f13081b8"
+  },
+  "gate": [
+   "parent admission receipt for the canary is recorded on the board",
+   "exclusive .global-worker.lock held by exactly the canary process",
+   "lease.require_clear; no canonical STOP; no P1_BOUNDARY_CLAIM; WATCHDOG_ARMED unset",
+   "budget-baseline.json active_job is null"
+  ],
+  "gated_on_parent_global_admission_receipt": true,
+  "input": {
+   "note": "the subset files and their hashes are preserved in the evidence bundle canary/ directory",
+   "pairs": 2000,
+   "r1_sha256": "69cf30fcbab8522c3bbc13c7daa6f8722c43819fb505c55988d775d75e68c009",
+   "r2_sha256": "970b3263eda634a95f7c694a37ea035c0a7ee4637431c4eae096833e4a680d47",
+   "source": "first 2000 original Illumina pair sets of R001"
+  },
+  "no_reference_or_truth_input": true,
+  "no_score": true,
+  "not_a_benchmark": true,
+  "plan_only": true,
+  "qualifying": false,
+  "resource_bounds": {
+   "observed_host_reference_seconds": 2.798,
+   "rss_bytes_max": 4000000000,
+   "wall_seconds_max": 2400
+  }
+ },
+ "not_attempted": [
+  "OCI build",
+  "container run",
+  "registry promotion",
+  "global worker lock acquisition",
+  "canary execution"
+ ],
+ "owner_agent": "agent-1MKak2b0kDOkYTV1rzgr0J-amounting",
+ "preconditions": [
+  "parent global admission receipt recorded for this issue/tool/request (arm-free window)",
+  "genuine arm-free boundary; supervisor stopped",
+  ".global-worker.lock LOCK_EX held by exactly this build process (no second global worker)",
+  "lease.require_clear: no active lease/claim/owned container",
+  "canonical STOP absent; STOP.<token> sentinels reconciled; P1_BOUNDARY_CLAIM absent",
+  "WATCHDOG_ARMED unset (require_supported_mode('build'); watchdog supports only pilot/copy_overlay)",
+  "budget-baseline.json active_job is null",
+  "registry row status is source-pinned (main checkout registry, not the live pilot registry)",
+  "measure free space immediately before; abort on real ENOSPC (Intent 018)",
+  "podman build --pull=never exits 0 and the new image is inspected"
+ ],
+ "relocatable_tokens": {
+  "--registry value": "/workspace/1MKak2b0kDOkYTV1rzgr0J-ufDF-20261212/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+  "adapter checkout / build context": "/workspace/FAvuC24WReD0qiwjXbI7h2-ufDF-20261211/work/micall-checkouts/idba-ud",
+  "rule": "Only these paths may be relocated; every digest-bearing token must stay byte-identical."
+ },
+ "render": {
+  "build_plans_sha256": "84bf275139ff4512b3ae98cf537bf662ac97f1cb709556935d2c4b5e846d01a7",
+  "command_equals_predecessor_a23857eb_render_except_paths": true,
+  "ivanka_commit": "3dda3a3ad60c4da6ab34f436d05023bf388d413d",
+  "prepare_preflight": {
+   "live_registry_status_pilot": "REFUSED (not an admissible bounded nonqualifying job)",
+   "source_registry_status_source_pinned": "PASS"
+  },
+  "registry_and_build_plans_unchanged_since_predecessor_render_at_f5306f3f": true,
+  "registry_sha256": "b9c6cb359b91375fe39d0296d3d957166751244e44eb6327aec5ff9ef913c4ac"
+ },
+ "requested_tool": "idba-ud",
+ "resolved_command_example": [
+  "python",
+  "-m",
+  "assembler_bench.exploratory_runtime.cli",
+  "--registry",
+  "/workspace/1MKak2b0kDOkYTV1rzgr0J-ufDF-20261212/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+  "--baseline",
+  "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+  "--tool",
+  "idba-ud",
+  "--mode",
+  "build",
+  "--",
+  "podman",
+  "build",
+  "--pull=never",
+  "--file",
+  "/workspace/FAvuC24WReD0qiwjXbI7h2-ufDF-20261211/work/micall-checkouts/idba-ud/Containerfile.assembler-bench",
+  "--tag",
+  "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
+  "--build-arg",
+  "ASSEMBLER_TOOL_IMAGE=sha256:36ae5c23a20e86cf1f93ef9e85fe9fee8b89b38c405f133e800aecc86a094a94",
+  "--build-arg",
+  "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "--build-arg",
+  "MICALL_SOURCE_COMMIT=ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+  "--build-arg",
+  "TOOL_IMAGE_ID=36ae5c23a20e86cf1f93ef9e85fe9fee8b89b38c405f133e800aecc86a094a94",
+  "--build-arg",
+  "MICALL_ADAPTER_SHA256=fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
+  "--build-arg",
+  "MICALL_DENOVO_SHA256=7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+  "--build-arg",
+  "CONTAINERFILE_SHA256=413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
+  "--build-arg",
+  "DEPENDENCY_DONORS_SHA256=4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
+  "--build-arg",
+  "TOOL_BINARY_SHA256=cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+  "/workspace/FAvuC24WReD0qiwjXbI7h2-ufDF-20261211/work/micall-checkouts/idba-ud"
+ ],
+ "schema": "ivanka.px-a.oci-build-admission-request.v2"
+}

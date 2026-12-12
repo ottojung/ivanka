@@ -1,0 +1,13 @@
+diff --git a/src/sequence/short_sequence.h b/src/sequence/short_sequence.h
+index 59bf08c..53c1fe9 100644
+--- a/src/sequence/short_sequence.h
++++ b/src/sequence/short_sequence.h
+@@ -99,7 +99,7 @@ public:
+         return size() < seq.size();
+     }
+ 
+-    static const uint32_t kMaxShortSequence = 128;
++    static const uint32_t kMaxShortSequence = 512;
+     static const uint32_t kNumBytes = (kMaxShortSequence + 3) / 4 + 2;
+ 
+ private:

@@ -1032,6 +1032,10 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
     updated, merged, added, joined = ingest(
         report, evidence, root, real_data, registry_path, handoff_dir,
         read_metrics_manifest, read_metrics_cache, read_metrics_sibling)
+    # Only the immutable digests of the prior documents are used from here
+    # on. Release their full object trees before validation decodes the
+    # staged report again.
+    del report, evidence
     validate_publication(merged, updated)
     # Stream both comparisons instead of materializing a serialized copy of
     # each full snapshot; canonical content, not Python equality (True == 1),

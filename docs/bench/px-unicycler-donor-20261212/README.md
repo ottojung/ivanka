@@ -26,9 +26,12 @@ does this and reports 8490 entries with no mismatch.
 base image and the pinned inputs. They found one recipe defect: the venv's
 Python 3.12 is first in `PATH`, excludes system site-packages and has no
 `setuptools`, while both SPAdes' `support.py` and Unicycler's `setup.py`
-import `distutils` (removed in 3.12). The recipe now installs
-`setuptools==75.6.0` into the venv; Debian's `python3-setuptools` could not
-be seen by that interpreter and is no longer installed.
+import `distutils` (removed in 3.12). The adapter's `uv sync --frozen` also
+prunes anything outside MiCall's lockfile from that venv, so the native
+tools are now installed on the system Python 3.11 (which still ships
+`distutils`) instead: Unicycler with `/usr/bin/python3 setup.py install`,
+and a `/usr/local/bin/spades.py` wrapper that runs the real SPAdes script
+with `/usr/bin/python3`.
 
 ## What the window must produce
 

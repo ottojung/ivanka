@@ -20,32 +20,40 @@ still require the exclusive guarded window.
 
 `MICALL_PARENT_IMAGE=da795bbd...` is manifest
 `sha256:52e6bed1...`, Debian 12 (bookworm), with `g++-12` (12.2.0),
-`gcc-12`, `make`, `git`, `zlib1g-dev`, `python3` and `uv`. `cmake` and
-`libbz2-dev` are absent, so the recipe's `apt-get install` line is needed.
-`/opt/venv/bin/python3` is CPython 3.12.16 and its `pyvenv.cfg` sets
-`include-system-site-packages = false`.
+`gcc-12`, `make`, `git`, `zlib1g-dev`, `python3` (3.11 with
+`python3-distutils`) and `uv`. `cmake` and `libbz2-dev` are absent, so the
+recipe's `apt-get install` line is needed. `/opt/venv/bin/python3` is
+CPython 3.12.16; its `pyvenv.cfg` sets `include-system-site-packages =
+false`, and the venv has no `setuptools`, `pip` or `.pth` files.
 
 ## Why the recipe needed a fix
 
-The venv is first in `PATH` and has no `setuptools` or `pip`. Python 3.12
-removed `distutils`, and both tools import it:
+Python 3.12 removed `distutils`, and both tools import it:
 
 - `assembler/src/spades_pipeline/support.py` imports
   `distutils.version` at module scope, and `spades.py` imports `support`
-  at startup, so `spades.py --version` would fail.
+  at startup, so `spades.py --version` fails under the venv.
 - Unicycler's `setup.py` imports `distutils.core` before its `ez_setup`
-  fallback, so `python3 setup.py install` would fail.
+  fallback, so `python3 setup.py install` fails under the venv too.
 
-Debian's `python3-setuptools` installs into the system Python 3.11, which
-the venv cannot see. The recipe now installs `setuptools==75.6.0` into the
-venv with `uv` before the Unicycler install, and no longer installs the
-unused Debian package.
+The venv is first in `PATH`, so plain `python3` is 3.12. Debian's
+`python3-setuptools` installs into the system Python 3.11, which the venv
+cannot see.
 
-`setuptools` 75.6.0 is on PyPI with `requires_python >=3.9`; its wheel is
-`sha256:ce74b49e8f7110f9bf04883b730f4765b774ef3ef28f722cce7c273d253aaf7d`
-and contains `distutils-precedence.pth`, `_distutils_hack`, and
-`setuptools/_distutils/{version,dir_util,core}.py`, which are the modules
-the two imports need.
+Installing `setuptools` into the venv would fix the donor build but not the
+final adapter image: the adapter runs `uv sync --frozen` against
+`/opt/venv`, and MiCall's `uv.lock` does not contain `setuptools`. A local
+experiment (empty-dependency project, `uv sync --frozen` against a venv)
+uninstalled both a `uv`-installed `setuptools` and a console-script package
+installed with `setup.py install`. So the native tools must stay outside
+the venv.
+
+The recipe now installs both tools on the system Python 3.11, which still
+ships `distutils`: Unicycler via `/usr/bin/python3 setup.py install`, and a
+`/usr/local/bin/spades.py` wrapper that runs the installed SPAdes script
+with `/usr/bin/python3`. `/usr/local/bin` precedes `/opt/spades/bin`, and
+`spades_init.py` finds `spades-core` beside the real script, so no SPAdes
+file is modified. `apt` provides `python3-setuptools` for 3.11.
 
 ## Remaining risk
 

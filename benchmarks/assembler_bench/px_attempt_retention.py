@@ -438,6 +438,9 @@ def _bound_report(root, prior, reports, leases, *, allow_rss_stop=False,
 
 
 def _bind(root, archive, reports, leases):
+    marker = root / "state" / "closed-failure-retirements" / (archive.name + ".json")
+    if marker.exists() or marker.is_symlink():
+        raise ValueError("optional scratch restoration payload explicitly retired")
     match = ARCHIVE.fullmatch(archive.name)
     if not match or archive.resolve() != archive or not archive.is_dir():
         raise ValueError("not an exact superseded-attempt directory")

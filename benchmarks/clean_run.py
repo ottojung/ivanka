@@ -651,6 +651,15 @@ def clean_one(folder,store,apply,*,reviewed=None,allow_fresh_absence=False):
         raise ValueError("unsafe run path")
     if "unicycler" in str(folder) and "H192" in str(folder):
         raise ValueError("legacy H192 input-correction witness")
+    # An archived attempt without a seal is still discoverable and may be
+    # retired using its own indexed failure and exact closed ownership.
+    if (folder.parent == store.root/"outputs/attempts"
+            and ATTEMPT_ARCHIVE.fullmatch(folder.name)
+            and not terminal_seals(folder)):
+        from benchmarks.assembler_bench.px_closed_failure_gc import retire_failure
+        if reviewed is not None:
+            raise ValueError("archived failure requires an independent retirement plan")
+        return retire_failure(folder, store, apply=apply)
     if terminal_seals(folder):
         if folder.parent == store.root/"outputs":
             receipt = None
@@ -672,6 +681,16 @@ def clean_one(folder,store,apply,*,reviewed=None,allow_fresh_absence=False):
                 # historical one.
                 return clean_unsealed_px(folder, store, apply, reviewed=reviewed,
                                          allow_fresh_absence=allow_fresh_absence)
+        # Legacy failures kept unscored scientific tables outside scratch.
+        # Use their own receipt/ownership proof without modifying a seal.
+        if reviewed is None and folder.parent == store.root/"outputs" and not (folder/"scratch").exists():
+            from benchmarks.assembler_bench.px_unscored_table_gc import retire
+            try:
+                table_plan = retire(folder,store,apply=False)
+            except (ValueError,OSError,RuntimeError,KeyError,TypeError):
+                table_plan = None
+            if table_plan and table_plan["status"] == "planned":
+                return retire(folder,store,apply=True) if apply else table_plan
         return clean_sealed(folder,store,apply,reviewed=reviewed)
     files,_=r.deletion_plan(folder)
     if not files:
@@ -680,7 +699,23 @@ def clean_one(folder,store,apply,*,reviewed=None,allow_fresh_absence=False):
         # A directory already conforming requires no authority to delete
         # anything, but is NOT being certified as terminal.
         return {"path":str(folder),"status":"conformant_unverified","planned_files":0}
+    if (folder.parent==store.root/"remap/attempts" and reviewed is None
+            and (folder/"scratch").is_dir()):
+        from benchmarks.assembler_bench.px_closed_remap_gc import retire
+        return retire(folder,store,apply=apply)
     if folder.parent==store.root/"outputs":
+        if reviewed is None and (folder/"scratch").is_dir():
+            from benchmarks.assembler_bench.px_closed_failure_gc import retire_failure
+            try:
+                ident = px_arm_identity(folder)
+                arm = sched.arm_from_receipt(store.root, ident)
+                receipt = sched.verify_receipt(store.root, arm) if arm else None
+            except (ValueError, OSError, RuntimeError, KeyError, TypeError):
+                # Original proof path can still retire an otherwise sealed or
+                # independently attested arm; do not weaken its admission.
+                receipt = None
+            if receipt and receipt.get("outcome") == "failure":
+                return retire_failure(folder, store, apply=apply)
         return clean_unsealed_px(folder,store,apply,reviewed=reviewed,
                                  allow_fresh_absence=allow_fresh_absence)
     if reviewed is not None:
@@ -694,8 +729,8 @@ FROZEN = Path("/workspace/micall-frozen-seven-20261117")
 LEGACY_CONF = Path("/workspace/ivanka-podman-overlay-20261103/storage.conf")
 
 
-def frozen_store_empty():
-    """Original-seven historical store has no remaining container at all."""
+def frozen_store_absent(phase):
+    """Require an exact historical store inventory with no mount of this phase."""
     env={k:v for k,v in os.environ.items() if not k.startswith("CONTAINERS_")}
     env["CONTAINERS_STORAGE_CONF"]=str(LEGACY_CONF)
     if not LEGACY_CONF.is_file():
@@ -704,8 +739,23 @@ def frozen_store_empty():
                                   env=env,text=True,timeout=60).strip()
     if not Path(graph).is_relative_to(LEGACY_CONF.parent):
         raise ValueError("original-seven graph root differs")
-    return not subprocess.check_output(["podman","ps","-a","--no-trunc","-q"],
-                                       env=env,text=True,timeout=60).strip()
+    ids=subprocess.check_output(["podman","ps","-a","--no-trunc","-q"],
+                                env=env,text=True,timeout=60).splitlines()
+    if any(not CID.fullmatch(cid) for cid in ids):
+        raise ValueError("invalid original-seven container inventory")
+    for cid in ids:
+        rows=json.loads(subprocess.check_output(["podman","inspect",cid],
+                                                env=env,text=True,timeout=60))
+        if len(rows)!=1 or rows[0].get("Id")!=cid or not isinstance(rows[0].get("Mounts"),list):
+            raise ValueError("invalid original-seven container mounts")
+        for mount in rows[0]["Mounts"]:
+            source=mount.get("Source")
+            if not isinstance(source,str) or not source.startswith("/"):
+                raise ValueError("unknown original-seven mount")
+            source=Path(source).resolve()
+            if source.is_relative_to(phase) or phase.is_relative_to(source):
+                return False
+    return True
 
 
 def historical_rows(phase):
@@ -741,15 +791,15 @@ def historical_rows(phase):
 
 
 def clean_frozen(phase,apply):
-    """Completed, locked original-seven phases with an empty original store.
+    """Completed, locked original-seven phases without overlapping mounts.
 
     Earlier runners did not record CIDs. The immutable completion summary,
-    exact ledger/arm receipt, held campaign lock, and empty dedicated store
+    exact ledger/arm receipt, held campaign lock, and absent phase mounts
     jointly establish inactivity. Never infer that from an exit code alone.
     """
     with exclusive_lock(phase):
-        if not frozen_store_empty():
-            raise ValueError("original-seven store is not empty")
+        if not frozen_store_absent(phase):
+            raise ValueError("original-seven phase is mounted by a container")
         seen=set()
         checked=time.monotonic()
         for folder,record,source,synthetic in historical_rows(phase):
@@ -784,8 +834,8 @@ def clean_frozen(phase,apply):
                 if _active_fds(folder,os.getpid()) is not None:
                     raise ValueError("historical arm still in use")
                 if time.monotonic()-checked>30:
-                    if not frozen_store_empty():
-                        raise ValueError("original-seven store became active")
+                    if not frozen_store_absent(phase):
+                        raise ValueError("original-seven phase became mounted")
                     checked=time.monotonic()
                 if (folder/"scratch").exists():
                     if not synthetic:
@@ -813,8 +863,8 @@ def clean_full464(root,apply):
     """The completed, pre-CID full464 controller uses its original lock/store."""
     from benchmarks.expanded.p1_full464_controller import DEFAULT_LOCK, load_committed
     with resource_pool.locked(Path(DEFAULT_LOCK),blocking=False):
-        if not frozen_store_empty():
-            raise ValueError("original-seven store is not empty")
+        if not frozen_store_absent(root):
+            raise ValueError("original-seven phase is mounted by a container")
         manifest=load(root/"run_manifest.json")
         summary=load(root/"attempt_summary.json")
         ledger=root/"results.jsonl"
@@ -848,8 +898,8 @@ def clean_full464(root,apply):
                 verify_local_sources(folder,source)
                 r.verify_policy_evidence(evidence,seal,folder)
                 if time.monotonic()-checked>30:
-                    if not frozen_store_empty():
-                        raise ValueError("original-seven store became active")
+                    if not frozen_store_absent(root):
+                        raise ValueError("original-seven phase became mounted")
                     checked=time.monotonic()
                 files,_=r.deletion_plan(folder)
                 plan={"path":str(folder),"policy":POLICY,"planned_files":len(files),
@@ -875,6 +925,8 @@ def discover(root,shared_root=pilot.ROOT):
             # Receipt/index/ledger namespaces are outside the output policy.
             dirs[:]=[n for n in dirs if n in ("outputs","remap")]
         if (path.parent == shared_root/"outputs" and "-PX-" in path.name
+                or (path.parent == shared_root/"outputs/attempts"
+                    and ATTEMPT_ARCHIVE.fullmatch(path.name))
                 or path.parent == shared_root/"remap/attempts"):
             dirs[:]=[]
             yield path

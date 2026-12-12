@@ -27,7 +27,14 @@ ALIAS = re.compile(r"^PX-([RH])([0-9]{3})\Z")
 SHA40 = re.compile(r"[a-f0-9]{40}\Z")
 SHA64 = re.compile(r"[a-f0-9]{64}\Z")
 PRIVATE = re.compile(r"/workspace/|/home/|\.fastq|patient[-_]?id", re.IGNORECASE)
-FAILURES = frozenset(("error", "timeout", "no_contigs", "no_final_max"))
+FAILURES = frozenset((
+    "error", "timeout", "no_contigs", "no_final_max", "wall_limit",
+    "observed_rss_limit", "disk_stop", "measurement_unavailable",
+    "identity_lost", "binding_unavailable", "inspection_unavailable",
+    "lease_unavailable", "teardown_unverified", "pilot_cleanup_unverified",
+    "natural_exit_unverified", "watchdog_fail_closed",
+    "watchdog_evidence_unreadable",
+))
 STATUSES = ("source-pinned", "image-pinned", "pilot", "benchmarked")
 RESULT_STATUSES = ("no-image", "image-only", "no-per-sample-results",
                    "verified-pilot", "verified-benchmark")

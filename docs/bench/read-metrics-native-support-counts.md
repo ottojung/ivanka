@@ -24,7 +24,8 @@ surface:
   validates one native record shaped like one entry of `snapshot_values`
   (`status` measured/unavailable, `report` plus optional `v2`,
   `v2_continuity`, `v2_paired_consistency`, `v2_likelihood`,
-  `v2_abundance_likelihood`, `abundance_complexity` slots) and returns
+  `v2_abundance_likelihood`, `abundance_complexity`,
+  `v3_paired_consistency` slots) and returns
   `{native_<key>: value-or-None}`. An unavailable record yields None for
   every requested key. When `reference_pairs` is given, present evidence
   must share that
@@ -37,6 +38,26 @@ surface:
 diagnostic catalogue (stage `native`, same bare value keys as the final
 stages, explicit native provenance). It is never merged into the signed
 publication catalogue, never ranked, and never a qualification input.
+
+## Version 3 paired-consistency readback
+
+The native value surface also carries the opt-in version 3
+paired-consistency readback (`include_v3_paired_consistency=True`): the four
+physical-placement fractions and the informational representation count
+appear as `native_v3_<key>`, namespaced so a mapping that requests both
+revisions never overwrites the version 2 identity. One physical placement is
+identified by its canonical sequence and fragment interval on the canonical
+strand, so mirrored representations of one locus count once. Units and
+directions are exactly the final-stage v3 ones (fractions higher except
+ambiguous lower; representations unspecified). A no-read sample keeps the
+four fractions missing (`None`) while `native_v3_placement_representations`
+is a measured zero; an absent artifact maps all five to `None`; when both
+revisions are requested the documented v3-refines-v2 relation is enforced.
+
+The standalone native catalogue and the website now carry every `native_`
+value key emitted by the mapping, including these five, and the website also
+carries every native count key. No emitted native key is left without a
+human-readable description, unit, direction and denominator statement.
 
 ## Break/support counts: additive integer diagnostics
 
@@ -122,12 +143,14 @@ Units, direction, denominator, and missingness:
 
 ## Fixtures
 
-`benchmarks/test_read_metrics_native_support_counts.py` (8 tests,
-deterministic, synthetic only) covers perfect, substitution, deletion,
-false join (unsupported join = 1), fragments, repeats, exact duplicates,
-two variants, low depth, reverse complement, unmapped reads, ambiguous
-windows, empty assembly, and absent artifacts, plus policy/catalogue/website
-agreement and denominator-refusal checks.
+`benchmarks/test_read_metrics_native_support_counts.py` (deterministic,
+synthetic only) covers perfect, substitution, deletion, false join
+(unsupported join = 1), fragments, repeats, exact duplicates, two variants,
+low depth, reverse complement, unmapped reads, ambiguous windows, empty
+assembly, and absent artifacts, plus policy/catalogue/website agreement
+(including every emitted native value and count key), the version 3
+paired-consistency readback with missing distinct from a measured zero, and
+denominator-refusal checks.
 
 Run `PYTHONPATH=.:benchmarks python -m pytest
 benchmarks/test_read_metrics_native_support_counts.py -q`. No cohort run.

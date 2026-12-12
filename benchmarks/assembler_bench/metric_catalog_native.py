@@ -12,11 +12,13 @@ STAGES = (
     ("native", "Native diagnostic", "Caller-declared native contig FASTA"),
 )
 
-# Metric keys mirror the final-stage v1 and v2 value families plus the
-# separate abundance fit-complexity diagnostic family. Titles and units match
-# the final-stage catalogue wording; only the provenance prefix differs.
-# Counts use unit count and an informational direction note in the
-# explanations.
+# Metric keys mirror the final-stage v1, v2 and opt-in v3 value families plus
+# the separate abundance fit-complexity diagnostic family. Titles, units and
+# directions match the final-stage catalogue wording; only the provenance
+# prefix differs. Counts use unit count and a no-preference direction note in
+# the explanations. The v3 entries are the physical-placement revision of the
+# paired-read values (``v3_`` namespaced so both revisions can be shown) plus
+# the representation count that makes mirrored duplicates visible.
 METRICS = (
     ("seeded_mean_pair_nll_upper_bound", "negative log likelihood (upper bound)",
      "nats / pair", "lower"),
@@ -54,6 +56,16 @@ METRICS = (
      "count", "informational"),
     ("abundance_fitted_effective_components",
      "abundance fitted effective components", "count", "informational"),
+    ("v3_joint_placement_fraction", "v3 joint placement fraction", "fraction",
+     "higher"),
+    ("v3_unique_placement_fraction", "v3 unique placement fraction", "fraction",
+     "higher"),
+    ("v3_ambiguous_placement_fraction", "v3 ambiguous placement fraction",
+     "fraction", "lower"),
+    ("v3_mate_concordant_fraction", "v3 mate concordant fraction", "fraction",
+     "higher"),
+    ("v3_placement_representations", "v3 placement representations", "count",
+     "unspecified"),
 )
 
 
@@ -73,12 +85,20 @@ def explanations():
         "abundance_fitted_support_size",
         "abundance_fitted_effective_components",
     }
+    explicit_denominator = {
+        "v3_placement_representations": (
+            "Counted strand representations; a measured zero means no pair "
+            "was represented; unavailable only when the measurement is absent."
+        ),
+    }
     for key, _, _, direction in METRICS:
         out["native_" + key] = (
             head + "Same definition as the final-stage value of the same bare "
             "name; reported separately so native and final reconstructions "
             "are never mixed.",
-            ("None; describes the native fitted weight vector. Unavailable "
+            (explicit_denominator[key]
+             if key in explicit_denominator else
+             "None; describes the native fitted weight vector. Unavailable "
              "with no sampled pairs or an uncertified fit (missing, never "
              "zero), or when the native artifact is absent."
              if key in no_denominator else

@@ -1,6 +1,7 @@
 """Operational progress signals are not qualification or worker controls."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -796,6 +797,142 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(json.loads(output.getvalue().split(" ",1)[1]),{
                 "observed_epoch":1,"error_type":"OSError","errno":errno.ENOSPC})
             self.assertFalse((root/"status").exists())
+
+    @staticmethod
+    def cycle_record(**changes):
+        record = {
+            "finished_at_utc": "2026-12-12T17:20:03Z", "returncode": 0,
+            "signal": None, "signal_name": None, "elapsed_seconds": 12.5,
+            "outcome": "success", "last_log_marker": "NEUTRAL_DATA_BRANCH_VERIFIED",
+            "memory_before": {"events": {"oom_kill": 4}},
+            "memory_after": {"events": {"oom_kill": 4}},
+            "oom_kill_delta": 0,
+        }
+        record.update(changes)
+        return record
+
+    def cycle_status(self, path, cycles, updated):
+        path.write_text(json.dumps({
+            "schema": "ivanka.publisher-cycle-status.v1",
+            "updated_at_utc": "2026-12-12T17:20:03Z", "cycles": cycles}))
+        os.utime(path, (updated, updated))
+
+    def test_publisher_cycle_oom_is_durable_and_attributed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            status = root / "publisher-cycle-status.json"
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,'
+                              '"cached_awaiting_publication":0}\n')
+            self.cycle_status(status, [self.cycle_record()], 1000)
+            first = observer.collect(index, publisher, worker, {}, 1000,
+                                     publisher_cycle_status_path=status)
+            self.assertEqual(first["publisher_cycles"]["last"]["outcome"], "success")
+            self.assertEqual(first["warnings"], [])
+            self.assertFalse(first["backlog_attention_needed"])
+            self.cycle_status(status, [
+                self.cycle_record(),
+                self.cycle_record(returncode=137, signal=9, signal_name="SIGKILL",
+                                  outcome="killed", oom_kill_delta=3,
+                                  last_log_marker="PX_COHORT_INGEST")], 1100)
+            killed = observer.collect(index, publisher, worker, first, 1101,
+                                      publisher_cycle_status_path=status)
+            cycles = killed["publisher_cycles"]
+            self.assertEqual((cycles["last"]["signal_name"],
+                              cycles["last"]["oom_kill_delta"],
+                              cycles["last"]["last_log_marker"]),
+                             ("SIGKILL", 3, "PX_COHORT_INGEST"))
+            self.assertEqual((cycles["consecutive_failures"],
+                              cycles["consecutive_kills"],
+                              cycles["oom_kills_in_history"]), (1, 1, 3))
+            self.assertIn("publisher_cycle_oom_killed", killed["warnings"])
+            self.assertTrue(killed["backlog_attention_needed"])
+            # A kill without readable cgroup attribution is still a kill.
+            self.cycle_status(status, [self.cycle_record(
+                returncode=137, signal=9, signal_name="SIGKILL",
+                outcome="killed", oom_kill_delta=None)], 1200)
+            unattributed = observer.collect(index, publisher, worker, killed, 1201,
+                                            publisher_cycle_status_path=status)
+            self.assertIn("publisher_cycle_killed", unattributed["warnings"])
+            self.assertNotIn("publisher_cycle_oom_killed", unattributed["warnings"])
+            # A plain failure is distinct from a signal.
+            self.cycle_status(status, [self.cycle_record(
+                returncode=1, outcome="failure")], 1300)
+            failed = observer.collect(index, publisher, worker, unattributed, 1301,
+                                      publisher_cycle_status_path=status)
+            self.assertIn("publisher_cycle_failed", failed["warnings"])
+            # A later success clears the warning; the history stays readable.
+            self.cycle_status(status, [self.cycle_record(
+                returncode=137, signal=9, signal_name="SIGKILL",
+                outcome="killed", oom_kill_delta=2), self.cycle_record()], 1400)
+            recovered = observer.collect(index, publisher, worker, failed, 1401,
+                                         publisher_cycle_status_path=status)
+            self.assertEqual(recovered["publisher_cycles"]["consecutive_failures"], 0)
+            self.assertEqual(recovered["publisher_cycles"]["oom_kills_in_history"], 2)
+            self.assertNotIn("publisher_cycle_oom_killed", recovered["warnings"])
+            self.assertFalse(recovered["backlog_attention_needed"])
+            # The status is atomically replaced; a stale one names its age.
+            stale = observer.collect(index, publisher, worker, recovered,
+                                     1401 + observer.PUBLICATION_STALE,
+                                     publisher_cycle_status_path=status)
+            self.assertIn("publisher_cycle_status_stale", stale["warnings"])
+            self.assertTrue(stale["backlog_attention_needed"])
+
+    def test_publisher_cycle_status_validation_is_bounded_and_fail_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker, status = (root / name for name in
+                                                ("index", "pub", "worker", "status"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,'
+                              '"cached_awaiting_publication":0}\n')
+            schema = "ivanka.publisher-cycle-status.v1"
+            for document in ([], {}, {"schema": "other", "cycles": [self.cycle_record()]},
+                             {"schema": schema, "cycles": []},
+                             {"schema": schema, "cycles": ["row"]},
+                             {"schema": schema, "cycles": [{}]}):
+                status.write_text(json.dumps(document))
+                with self.subTest(document=document), self.assertRaises(ValueError):
+                    observer.publisher_cycles(status, 0)
+            for field, value in (
+                    ("returncode", True), ("signal", "9"), ("signal_name", 9),
+                    ("outcome", "unknown"), ("elapsed_seconds", -1),
+                    ("elapsed_seconds", float("nan")), ("oom_kill_delta", -1),
+                    ("oom_kill_delta", True), ("last_log_marker", 5)):
+                status.write_text(json.dumps({"schema": schema,
+                    "cycles": [self.cycle_record(**{field: value})]}))
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    observer.publisher_cycles(status, 0)
+            # The durable status itself stays bounded: marker and history.
+            status.write_text(json.dumps({"schema": schema, "cycles": [
+                self.cycle_record(last_log_marker="x" * 500)
+                for _ in range(30)]}))
+            observed = observer.publisher_cycles(status, 0)
+            self.assertEqual(observed["cycles_recorded"],
+                             observer.PUBLISHER_CYCLE_HISTORY)
+            self.assertEqual(observed["last"]["last_log_marker"],
+                             "x" * observer.CYCLE_MARKER_CHARS)
+            self.assertEqual(set(observed["last"]), {
+                "finished_at_utc", "returncode", "signal", "signal_name", "outcome",
+                "elapsed_seconds", "oom_kill_delta", "last_log_marker"})
+            # A missing or corrupt document is an explicit unavailable
+            # observation, never a silently healthy publisher.
+            status.write_text("[]")
+            report = observer.collect(index, publisher, worker, {}, 0,
+                                      publisher_cycle_status_path=status)
+            self.assertEqual(report["publisher_cycles"]["status"], "unavailable")
+            self.assertIn("publisher_cycle_status_unavailable", report["warnings"])
+            self.assertTrue(report["backlog_attention_needed"])
+            status.unlink()
+            absent = observer.collect(index, publisher, worker, report, 1,
+                                      publisher_cycle_status_path=status)
+            self.assertIn("publisher_cycle_status_unavailable", absent["warnings"])
+            self.assertEqual(absent["errors"], [])
 
 
 if __name__ == "__main__":

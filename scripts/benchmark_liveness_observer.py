@@ -4,6 +4,7 @@ import argparse
 from copy import deepcopy
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,12 @@ PX_STALE = 60 * 60
 PUBLICATION_STALE = 45 * 60
 METRICS_STALE = 15 * 60
 COLLECTOR_STALE = 15 * 60
+PUBLISHER_CYCLE_SCHEMA = "ivanka.publisher-cycle-status.v1"
+# The publisher keeps this bounded history itself; the observer re-bounds it
+# so a corrupt or foreign document cannot grow the status without limit.
+PUBLISHER_CYCLE_HISTORY = 20
+CYCLE_OUTCOMES = ("success", "killed", "failure")
+CYCLE_MARKER_CHARS = 200
 # Keep enough completed-gap history to reconstruct a long unattended outage
 # without letting the status document grow without bound.
 GAP_HISTORY = 8
@@ -414,6 +421,77 @@ def version_collection_observation(path, now):
             **{key: doc[key] for key in fields}}
 
 
+def publisher_cycles(path, now):
+    """Observe durable publication-cycle outcomes and their OOM attribution.
+
+    A supervisor process can stay alive while every cycle it launches is
+    killed, so process presence is not progress. The publisher atomically
+    records after each cycle the terminating signal, the cgroup oom_kill
+    delta and the stage named by its log; this is the only durable
+    attribution of a kernel kill to publication. Read it as telemetry only:
+    it never admits, retries or stops a workload.
+    """
+    with path.open("rb") as stream:
+        document = json.load(stream)
+        updated = int(os.fstat(stream.fileno()).st_mtime)
+    if (not isinstance(document, dict)
+            or document.get("schema") != PUBLISHER_CYCLE_SCHEMA
+            or not isinstance(document.get("cycles"), list)
+            or not document["cycles"]):
+        raise ValueError("invalid publisher cycle status")
+    records = []
+    for cycle in document["cycles"][-PUBLISHER_CYCLE_HISTORY:]:
+        if not isinstance(cycle, dict):
+            raise ValueError("invalid publisher cycle record")
+        returncode, number = cycle.get("returncode"), cycle.get("signal")
+        name, outcome = cycle.get("signal_name"), cycle.get("outcome")
+        elapsed, oom = cycle.get("elapsed_seconds"), cycle.get("oom_kill_delta")
+        marker = cycle.get("last_log_marker")
+        if (type(returncode) is not int
+                or (number is not None and type(number) is not int)
+                or (name is not None and not isinstance(name, str))
+                or outcome not in CYCLE_OUTCOMES
+                or type(elapsed) not in (int, float)
+                or not math.isfinite(elapsed) or elapsed < 0
+                or (oom is not None and (type(oom) is not int or oom < 0))
+                or (marker is not None and not isinstance(marker, str))):
+            raise ValueError("invalid publisher cycle record")
+        finished = cycle.get("finished_at_utc")
+        records.append({
+            "finished_at_utc": finished if isinstance(finished, str) else None,
+            "returncode": returncode, "signal": number, "signal_name": name,
+            "outcome": outcome, "elapsed_seconds": elapsed, "oom_kill_delta": oom,
+            "last_log_marker": marker[:CYCLE_MARKER_CHARS] if marker else None,
+        })
+    last = records[-1]
+    failures = kills = 0
+    for record in reversed(records):
+        if record["outcome"] == "success":
+            break
+        failures += 1
+    for record in reversed(records):
+        if record["signal"] == 9 or record["signal_name"] == "SIGKILL":
+            kills += 1
+        else:
+            break
+    return {"status": "observed", "updated_epoch": updated,
+            "age_seconds": max(0, now - updated),
+            "cycles_recorded": len(records), "last": last,
+            "consecutive_failures": failures, "consecutive_kills": kills,
+            "oom_kills_in_history": sum(r["oom_kill_delta"] or 0 for r in records)}
+
+
+def cycle_attention_needed(cycles):
+    """A stale, failed or unreadable publication cycle needs attention."""
+    if not isinstance(cycles, dict):
+        return False
+    if cycles.get("status") != "observed":
+        return True
+    age, last = cycles.get("age_seconds"), cycles.get("last")
+    return (type(age) is not int or age >= PUBLICATION_STALE
+            or not isinstance(last, dict) or last.get("outcome") != "success")
+
+
 def carried_section(previous, name):
     """Last validated section across a transient collection error.
 
@@ -440,7 +518,7 @@ def carried_section(previous, name):
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
             storage_path=None, storage_probe=None, version_collection_path=None,
-            memory_cgroup=None):
+            memory_cgroup=None, publisher_cycle_status_path=None):
     observations = {}
     errors = []
     previous = prior_mapping(previous)
@@ -641,6 +719,24 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             if collection["blocked"]:
                 warnings.append("version_collection_blocked")
         observations["version_collection"] = collection
+    if publisher_cycle_status_path is not None:
+        try:
+            cycles = publisher_cycles(publisher_cycle_status_path, now)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            cycles = {"status": "unavailable", "observed_epoch": now,
+                      "error_type": type(exc).__name__}
+            warnings.append("publisher_cycle_status_unavailable")
+        else:
+            if cycles["age_seconds"] >= PUBLICATION_STALE:
+                warnings.append("publisher_cycle_status_stale")
+            last = cycles["last"]
+            if last["signal"] == 9 or last["signal_name"] == "SIGKILL":
+                warnings.append("publisher_cycle_oom_killed"
+                                if last["oom_kill_delta"] else "publisher_cycle_killed")
+            elif last["outcome"] != "success":
+                warnings.append("publisher_cycle_failed")
+        observations["publisher_cycles"] = cycles
+        backlog = backlog or cycle_attention_needed(cycles)
     return {"observed_epoch": now, **observations, "warnings": warnings, "errors": errors,
             "qualification_claim": False, "backlog_attention_needed": backlog}
 
@@ -703,6 +799,8 @@ def main():
                         help="optional cgroup v2 memory observation; never controls workers")
     parser.add_argument("--version-collection-path", type=Path, default=None,
                         help="optional completed version-collection status document")
+    parser.add_argument("--publisher-cycle-status", type=Path, default=None,
+                        help="optional publisher supervisor cycle status document")
     parser.add_argument("--require-likelihood-coverage", action="store_true",
                         help="warn even on first observation without a likelihood marker")
     parser.add_argument("--require-support-coverage", action="store_true",
@@ -717,7 +815,8 @@ def main():
                          require_support_coverage=args.require_support_coverage,
                          storage_path=args.storage_path,
                          version_collection_path=args.version_collection_path,
-                         memory_cgroup=args.memory_cgroup)
+                         memory_cgroup=args.memory_cgroup,
+                         publisher_cycle_status_path=args.publisher_cycle_status)
         try:
             write_status(args.status, report)
         except (OSError, ValueError) as exc:

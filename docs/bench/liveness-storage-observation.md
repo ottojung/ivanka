@@ -53,3 +53,20 @@ counters. A reset, unavailable observation, or change in identity breaks
 the comparison. A positive oom_kill delta adds cgroup_oom_kills_observed;
 it does not attribute a kill to any particular benchmark or process.
 This telemetry neither changes admission nor terminates workloads.
+
+## Publisher cycle status
+
+Optionally pass `--publisher-cycle-status` with the supervisor's
+`publisher-cycle-status.json` (`ivanka.publisher-cycle-status.v1`). Each
+record is one completed publication cycle with its return code,
+terminating signal, cgroup `oom_kill` delta and the last publisher log
+marker. The observer reports the latest cycle, the consecutive failure
+and SIGKILL streaks, and the OOM kills retained in the bounded history.
+
+Warnings distinguish an unreadable status, a status older than the
+publication threshold, a latest cycle killed with positive OOM
+attribution, a latest cycle killed without readable attribution, and a
+non-signal failure. A supervisor process can stay alive while every
+cycle it launches is killed; these observations make that difference
+visible instead of reporting only an unchanged signed snapshot. They are
+telemetry only and never admit, retry, stop or reclassify a workload.

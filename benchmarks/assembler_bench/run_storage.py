@@ -136,16 +136,8 @@ def write_json(site,document):
     representation in bounded chunks, and only then atomically installed.
     """
     target=path(site,missing_ok=True)
-    fd,name=tempfile.mkstemp(prefix="."+target.name+".",suffix=".pending",
-                            dir=target.parent)
-    pending=Path(name)
+    pending=_document(target,document)
     try:
-        with os.fdopen(fd,"w",encoding="utf-8",newline="\n") as stream:
-            os.fchmod(stream.fileno(),0o644)
-            json.dump(document,stream,sort_keys=True,separators=(",",":"))
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
         if target.is_file() and _same_logical(target,pending):
             return False
         if target.name==COMPRESSED:
@@ -161,6 +153,43 @@ def write_json(site,document):
     finally:
         if pending is not None:
             pending.unlink(missing_ok=True)
+
+
+def _document(target,document,*,indent=None):
+    """Stream one JSON document to a private sibling file and return it."""
+    fd,name=tempfile.mkstemp(prefix="."+target.name+".",suffix=".pending",
+                            dir=target.parent)
+    pending=Path(name)
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8",newline="\n") as stream:
+            os.fchmod(stream.fileno(),0o644)
+            json.dump(document,stream,sort_keys=True,indent=indent,
+                      separators=(",",":") if indent is None else None)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        return pending
+    except BaseException:
+        pending.unlink(missing_ok=True)
+        raise
+
+
+def write_json_file(target,document,*,indent=None):
+    """Write one canonical JSON document to an ordinary file target.
+
+    The payload is exactly ``json.dumps(document,sort_keys=True,
+    separators=(",",":"))+"\\n"`` (or the default ``indent`` form), encoded
+    incrementally from the live document rather than materialized as one
+    string and one byte copy beside it.
+    """
+    target=Path(target)
+    if target.is_symlink():
+        raise ValueError("unsafe JSON destination")
+    pending=_document(target,document,indent=indent)
+    try:
+        pending.replace(target)
+    finally:
+        pending.unlink(missing_ok=True)
 
 
 def canonical_sha256(document):

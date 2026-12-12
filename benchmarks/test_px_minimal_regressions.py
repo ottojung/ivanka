@@ -99,6 +99,26 @@ class PxMinimalRegressions(unittest.TestCase):
                 self.assertTrue(ingest._replace_changed_json(source, dest))
             self.assertEqual(dest.read_text(), '{"runs":[{"score":2}]}')
 
+    def test_ingest_asset_install_streams_verified_asset(self):
+        from assembler_bench import px_cohort_ingest as ingest
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            source, dest = Path(tmp) / "stage.json", Path(tmp) / "runs.json"
+            dest.write_text('{"runs": [{"score": 1}]}')
+            source.write_text('{"runs": [{"score": 2}]}')
+            real = Path.read_bytes
+            seen = []
+
+            def counted(path):
+                seen.append(path)
+                return real(path)
+
+            with patch.object(Path, "read_bytes", counted):
+                self.assertTrue(ingest._replace_changed_json(source, dest))
+            self.assertEqual(seen.count(source), 1)
+            self.assertEqual(dest.read_text(), source.read_text())
+            self.assertFalse(dest.with_suffix(".json.pending").exists())
+
     def test_ingest_does_not_json_roundtrip_full_snapshots(self):
         from assembler_bench import px_cohort_ingest as ingest
         from assembler_bench.public_view import EVIDENCE_SCHEMA

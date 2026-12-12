@@ -1011,7 +1011,8 @@ def _replace_changed_json(source, destination):
     if destination.is_file() and canonical(source) == canonical(destination):
         return False
     pending = destination.with_suffix(".json.pending")
-    pending.write_bytes(source.read_bytes())
+    # Copy in bounded chunks instead of materializing the verified asset.
+    shutil.copyfile(source, pending)
     pending.replace(destination)
     return True
 
@@ -1046,12 +1047,10 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
         # while the site still carries the previous generated snapshot.
         from .current_runs import blank_mapping
         mapping_path = staged / "data/mapping-diagnostics.json"
-        mapping_path.write_text(
-            json.dumps(blank_mapping(merged["runs"][0]),
-                       sort_keys=True, indent=2) + "\n")
-        (staged / "data/assembler-evidence.json").write_text(
-            json.dumps(updated, sort_keys=True,
-                       separators=(",", ":")) + "\n")
+        run_storage.write_json_file(
+            mapping_path, blank_mapping(merged["runs"][0]), indent=2)
+        run_storage.write_json_file(
+            staged / "data/assembler-evidence.json", updated)
         run_storage.write_json(staged, merged)
         assets = ["assembler-evidence.json", "mapping-diagnostics.json"]
         if identity_evidence:

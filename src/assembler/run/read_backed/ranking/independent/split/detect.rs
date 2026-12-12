@@ -4,7 +4,9 @@
 //! pair spans. Only placements on the candidate itself are used.
 use super::INSERT_MAX;
 mod compare;
+mod repeat;
 use self::compare::compare;
+pub(super) use self::repeat::repeated;
 
 // Each flank must carry at least one fifth of the spanning pairs. With no
 // crossing pairs this keeps the smaller flank at a quarter of the larger.

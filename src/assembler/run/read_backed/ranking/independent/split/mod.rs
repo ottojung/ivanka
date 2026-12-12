@@ -1,7 +1,7 @@
-//! Experimental fusion-aware path emission.
+//! Fusion-aware path emission (default build feature).
 //! A candidate that fuses two independently sampled genomes leaves a gap in
 //! the original-pair span profile. Detection uses only read placements on the
-//! candidate, so it stays reference-blind. Emission is feature-gated.
+//! candidate, so it stays reference-blind. Emission is on in default builds.
 use super::placement::Index;
 #[cfg(any(feature = "independent-fusion-split", test))]
 use super::placement::INSERT_MAX;

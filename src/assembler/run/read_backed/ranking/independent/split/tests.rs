@@ -1,4 +1,4 @@
-use super::detect::junction;
+use super::detect::{junction, repeated};
 
 fn spans(parts: &[((usize, usize), usize)]) -> Vec<(usize, usize)> {
     parts
@@ -25,4 +25,28 @@ fn balanced_flanks_and_narrow_gap_are_required() {
     assert_eq!(junction(&unbalanced, 4000), None);
     let wide = spans(&[((100, 500), 500), ((3500, 3900), 500)]);
     assert_eq!(junction(&wide, 4000), None);
+}
+
+fn pseudo(seed: u64, n: usize) -> Vec<u8> {
+    let mut x = seed;
+    (0..n)
+        .map(|_| {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            b"ACGT"[(x >> 62) as usize]
+        })
+        .collect()
+}
+
+#[test]
+fn distinct_flanks_are_not_repeats() {
+    assert!(!repeated(&pseudo(1, 800), &pseudo(2, 2000)));
+}
+
+#[test]
+fn concatemer_flank_is_a_repeat() {
+    let unit = pseudo(3, 1500);
+    let long = [unit.as_slice(), unit.as_slice()].concat();
+    assert!(repeated(&unit[200..900], &long));
 }

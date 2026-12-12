@@ -1,5 +1,5 @@
 //! Feature-gated replacement of a fused primary by its two flanks.
-use super::detect::junction;
+use super::detect::{junction, repeated};
 use super::profile::spans;
 use super::{Entry, Reads};
 
@@ -11,6 +11,10 @@ pub(in super::super::super) fn emit(output: &mut Vec<Entry>, reads: &Reads) {
         return;
     };
     let (left, right) = sequence.split_at(point);
+    if repeated(left, right) {
+        eprintln!("IVANKA_FUSION_REPEAT at={point}");
+        return;
+    }
     eprintln!(
         "IVANKA_FUSION_SPLIT at={point} left={} right={}",
         left.len(),

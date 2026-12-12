@@ -1,5 +1,7 @@
 """Explicit recovery of interrupted legacy PX claims, preserving the failure."""
 import json
+import os
+import signal
 import tempfile
 import time
 import unittest
@@ -129,6 +131,38 @@ class InterruptedClaimTests(unittest.TestCase):
     def test_owner_stop(self):
         (self.root / "STOP.123").write_text(IDENT)
         self.refuse()
+
+    def test_owner_stop_directory_refuses(self):
+        (self.root / "STOP.123").mkdir()
+        self.refuse()
+
+    def test_owner_stop_dangling_symlink_refuses(self):
+        (self.root / "STOP.123").symlink_to(self.root / "absent")
+        self.refuse()
+
+    def test_owner_stop_oversized_refuses(self):
+        # A sentinel is an owner token, never an ordinary data file. An
+        # oversized one cannot be classified by a bounded read, so it is
+        # refused instead of ignored.
+        (self.root / "STOP.123").write_text("x" * 5000)
+        self.refuse()
+
+    def test_owner_stop_fifo_never_blocks(self):
+        # A FIFO STOP must be refused by its shape, never opened for a
+        # blocking read while this transaction holds the exclusive worker
+        # lock. The alarm turns a block into a deterministic test failure.
+        os.mkfifo(self.root / "STOP.123")
+
+        def timeout(_signum, _frame):
+            raise AssertionError("recovery blocked on a FIFO STOP sentinel")
+
+        previous = signal.signal(signal.SIGALRM, timeout)
+        signal.alarm(10)
+        try:
+            self.refuse()
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
 
     def test_other_active_lease(self):
         lease.acquire(self.root, "other", "build")

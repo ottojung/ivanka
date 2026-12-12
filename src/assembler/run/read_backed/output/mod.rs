@@ -1,6 +1,7 @@
 use super::{circle, island, rc, tiling, Entry, Reads, K};
 mod phase_variants;
 pub(super) use phase_variants::{append, append_late};
+mod orient;
 mod primary;
 pub(super) use primary::select;
 #[cfg(feature = "terminal-polish-experiment")]
@@ -17,7 +18,7 @@ use std::io::{self, BufWriter, Write};
 /// One complete FASTA replacement; no partially ranked output is exposed.
 pub(super) fn write(path: &str, entries: &[Entry]) -> io::Result<()> {
     let mut output = BufWriter::new(File::create(path)?);
-    for (header, sequence) in entries {
+    for (header, sequence) in &orient::co_orient(entries) {
         output.write_all(header.as_bytes())?;
         output.write_all(b"\n")?;
         output.write_all(sequence)?;

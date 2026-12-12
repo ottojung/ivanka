@@ -120,12 +120,16 @@ def split_torn_line(line, schema=SCHEMA):
 
 
 def normalized(raw):
-    """Return the journal exactly as the offline quarantine tool would keep it.
+    """Return the tool's rewrite of this journal, as UTF-8 LF text.
 
     The tool reads text lines (universal newlines), drops exactly the
-    recognized torn prefix, and writes UTF-8 with ``\\n`` separators, so a
-    CR (or a lone CR line ending) never survives its replacement. Mirror
-    that exactly; any other difference is not a quarantine product.
+    recognized torn prefix, and writes with single ``\\n`` separators plus a
+    trailing newline. This mirrors that rewrite. It does NOT promise to
+    return the raw bytes unchanged: for a journal with no torn line the
+    tool writes nothing at all, so its CRLF form stays put and validates
+    through the exact raw frontier. Callers must apply this only as the
+    fallback proof for a journal already in this rewritten form, never as
+    a claim that the bytes are what is on disk now.
     """
     try:
         text = raw.decode("utf-8")

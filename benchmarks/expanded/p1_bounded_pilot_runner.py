@@ -432,7 +432,7 @@ REVIEWED_GUARD_DIGESTS = {
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "1b505de9544349a05f95ac442c1e2689a2d7a3571a6cf09dacb93aaf9a2c6c3f"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
-                            "e8ce76c8bfa0c36015a93812b0a8c59b11527d6758ba9d7d51b4ae69c7c8ca00"),
+                            "6979dcd2715520317cee8521edd25362de76b8606e620252ce51f20a02f92c1f"),
     "build": ("fail_closed_guard/build.py",
                      "aadfd896f826f9ec3a557cb700656cf40718c06965cbcd1fbac49625d43210f6"),
     "errors": ("fail_closed_guard/errors.py",

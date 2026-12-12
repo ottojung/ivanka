@@ -93,12 +93,28 @@ class QuarantineAppendInterleaveTests(unittest.TestCase):
         self.assertEqual(evidence_quarantine.normalized(after), after)
 
     def test_crlf_journal_reads_across_quarantine(self):
-        crlf = self.torn.replace(b"\n", b"\r\n")
+        # The journal itself is CRLF when the frontier is recorded; the tool
+        # rewrites it LF-only, and the recorded logical prefix must still
+        # validate. (A clean CRLF journal is never rewritten by the tool, so
+        # its readback relies on the raw prefix only - see the next test.)
+        self.journal.write_bytes(self.torn.replace(b"\n", b"\r\n"))
         lease.acquire(self.root, "crlf", "pilot", cid="b" * 64)
         self.repair()
         rows = watchdog.read_evidence_for_lease(self.root, "crlf")
         self.assertEqual(rows, [self.suffix])
-        _ = crlf  # acquire above bound the same logical form
+
+    def test_clean_crlf_journal_validates_by_raw_prefix(self):
+        # No torn line: the tool refuses to touch the journal, so a clean
+        # CRLF frontier must validate through its exact raw bytes.
+        clean = (canonical(self.suffix) + "\r\n").encode()
+        self.journal.write_bytes(clean)
+        lease.acquire(self.root, "clean", "pilot", cid="c" * 64)
+        report = quarantine.quarantine(self.root, backup_dir=self.backup,
+                                       apply=True)
+        self.assertFalse(report["applied"])
+        self.assertEqual(self.journal.read_bytes(), clean)
+        rows = watchdog.read_evidence_for_lease(self.root, "clean")
+        self.assertEqual(rows, [self.suffix])
 
     def test_new_torn_line_after_repair_still_fails_closed(self):
         lease.acquire(self.root, "new", "pilot", cid="a" * 64)

@@ -23,6 +23,12 @@ _CONTAINER_SPECIAL = re.compile(rb'["{}\[\]]')
 _WHITESPACE = b" \t\r\n"
 _DELIMITERS = b" \t\r\n,]}:"
 
+# Per-value bounds, never document bounds: the scanner retains at most one
+# decoded string or one decoded value.  Callers decoding a larger row pass
+# their own limit (branch_data.MAX_SAMPLE for one transported sample row).
+MAX_STRING = 1 << 25
+MAX_VALUE = 1 << 24
+
 
 class StreamError(ValueError):
     """Malformed or unsupported JSON while scanning a snapshot."""
@@ -72,8 +78,8 @@ class JSONStream:
             raise StreamError("expected %r in snapshot json" % (char,))
         self._pos += 1
 
-    def read_string(self, limit=1 << 25):
-        """Decode one JSON string (keys and aliases are small)."""
+    def read_string(self, limit=MAX_STRING):
+        """Decode one JSON string of at most ``limit`` encoded bytes."""
         if self.peek() != '"':
             raise StreamError("expected a json string")
         self._pos += 1
@@ -97,6 +103,8 @@ class JSONStream:
                 if self._buffer[at] == 34:
                     token += self._buffer[start:at + 1]
                     self._pos = at + 1
+                    if len(token) > limit:
+                        raise StreamError("oversized json string")
                     try:
                         return json.loads(bytes(token))
                     except ValueError as exc:
@@ -112,8 +120,8 @@ class JSONStream:
             self._pos = index
             self._fill()
 
-    def read_value(self, limit=1 << 24):
-        """Decode one bounded value, leaving any remainder buffered."""
+    def read_value(self, limit=MAX_VALUE):
+        """Decode one value of at most ``limit`` encoded bytes."""
         self.peek()
         decoder = json.JSONDecoder()
         accumulated = bytearray()

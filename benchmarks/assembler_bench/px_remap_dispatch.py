@@ -274,81 +274,88 @@ class RemapDispatch:
                 destination_root=self.root / "remap" / "reads")
         except (OSError, ValueError) as exc:
             return {"outcome": "deferred", "blockers": ["reads_" + type(exc).__name__]}
-        truth = None
-        if alias.startswith("H"):
-            # Private truth paths are resolved from the receipt-attested source
-            # case, never exported in the public plan.
-            truth_manifest = getattr(case, "truth_manifest", None)
-            truth_fasta = getattr(case, "truth_fasta", None)
-            truth_sha = arm.get("truth_sha256")
-            if not (truth_manifest and truth_fasta and truth_sha):
-                return {"outcome": "deferred",
-                        "blockers": ["per_case_truth_pin_missing"]}
-            if cli.digest_file(truth_fasta) != truth_sha:
-                return {"outcome": "deferred",
-                        "blockers": ["per_case_truth_digest_drift"]}
-            truth = (Path(truth_manifest), Path(truth_fasta), truth_sha)
-        now = self.clock()
-        stamp, token, run_id = _run_identity(alias, now)
         try:
-            attempt_dir, auth_path, checker_path = self._gate_files(
-                operator=operator, alias=alias, run_id=run_id, token=token,
-                grant_expires=grant_expires)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            return {"outcome": "deferred", "blockers": ["gate_" + type(exc).__name__]}
-        try:
-            result = cli.execute_report(
-                alias=alias, reads_dir=reads, attempt_dir=attempt_dir,
-                cidfile=attempt_dir / "cid-exec", stamp=stamp, token=token,
-                operator=operator, authorization_file=auth_path,
-                watchdog_checker_file=checker_path,
-                panel_path=panel_path, config=self.config,
-                probes=self.probes, clock=self.clock, execute=self.execute,
-                global_stop_path=global_stop_path,
-                truth_manifest=truth[0] if truth else None,
-                truth_fasta=truth[1] if truth else None,
-                expected_truth_sha256=truth[2] if truth else None,
-                parallel_request=parallel_request)
-        except (OSError, ValueError, TypeError) as exc:
-            return {"outcome": "deferred",
-                    "blockers": ["execute_" + type(exc).__name__]}
-        if not result.get("executed"):
-            return {"outcome": "deferred",
-                    "blockers": list(result.get("blockers", []))}
-        receipt = json.loads((attempt_dir / "receipt.json").read_bytes())
-        if receipt.get("status") == "failed":
+            truth = None
+            if alias.startswith("H"):
+                # Private truth paths are resolved from the receipt-attested source
+                # case, never exported in the public plan.
+                truth_manifest = getattr(case, "truth_manifest", None)
+                truth_fasta = getattr(case, "truth_fasta", None)
+                truth_sha = arm.get("truth_sha256")
+                if not (truth_manifest and truth_fasta and truth_sha):
+                    return {"outcome": "deferred",
+                            "blockers": ["per_case_truth_pin_missing"]}
+                if cli.digest_file(truth_fasta) != truth_sha:
+                    return {"outcome": "deferred",
+                            "blockers": ["per_case_truth_digest_drift"]}
+                truth = (Path(truth_manifest), Path(truth_fasta), truth_sha)
+            now = self.clock()
+            stamp, token, run_id = _run_identity(alias, now)
             try:
-                from .px_retention import retire_failed_remap
-                retire_failed_remap(self.root, arm, attempt_dir, receipt,
-                                    parallel=parallel_request is not None)
-            except Exception:
-                logging.exception("PX failed remap scratch retirement deferred for %s", alias)
-        if (receipt.get("status") == "failed"
-                and receipt.get("failure_reason")
-                in sched.REMAP_INFRA_FAILURE_REASONS):
-            # Startup/no-CID infrastructure failure: the controller's original
-            # receipt stays in the attempt directory, but this arm MUST remain
-            # pending. Never terminalize it as a scientific failure.
-            return {"outcome": "deferred",
-                    "blockers": ["remap_infrastructure_"
-                                 + str(receipt["failure_reason"])]}
-        receipt = self._publish_receipt(arm, attempt_dir)
-        # Reclaim reproducible scratch only after immutable publication. A
-        # maintenance failure must not turn a measured arm into a retry.
-        if receipt["status"] == "measured":
+                attempt_dir, auth_path, checker_path = self._gate_files(
+                    operator=operator, alias=alias, run_id=run_id, token=token,
+                    grant_expires=grant_expires)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                return {"outcome": "deferred", "blockers": ["gate_" + type(exc).__name__]}
             try:
-                from .px_retention import retire_published_remap
-                if retire_published_remap(self.root, arm, attempt_dir, receipt,
-                                          parallel=parallel_request is not None) is None:
-                    logging.warning("PX remap scratch retirement deferred for %s", alias)
+                result = cli.execute_report(
+                    alias=alias, reads_dir=reads, attempt_dir=attempt_dir,
+                    cidfile=attempt_dir / "cid-exec", stamp=stamp, token=token,
+                    operator=operator, authorization_file=auth_path,
+                    watchdog_checker_file=checker_path,
+                    panel_path=panel_path, config=self.config,
+                    probes=self.probes, clock=self.clock, execute=self.execute,
+                    global_stop_path=global_stop_path,
+                    truth_manifest=truth[0] if truth else None,
+                    truth_fasta=truth[1] if truth else None,
+                    expected_truth_sha256=truth[2] if truth else None,
+                    parallel_request=parallel_request)
+            except (OSError, ValueError, TypeError) as exc:
+                return {"outcome": "deferred",
+                        "blockers": ["execute_" + type(exc).__name__]}
+            if not result.get("executed"):
+                return {"outcome": "deferred",
+                        "blockers": list(result.get("blockers", []))}
+            receipt = json.loads((attempt_dir / "receipt.json").read_bytes())
+            if receipt.get("status") == "failed":
+                try:
+                    from .px_retention import retire_failed_remap
+                    retire_failed_remap(self.root, arm, attempt_dir, receipt,
+                                        parallel=parallel_request is not None)
+                except Exception:
+                    logging.exception("PX failed remap scratch retirement deferred for %s", alias)
+            if (receipt.get("status") == "failed"
+                    and receipt.get("failure_reason")
+                    in sched.REMAP_INFRA_FAILURE_REASONS):
+                # Startup/no-CID infrastructure failure: the controller's original
+                # receipt stays in the attempt directory, but this arm MUST remain
+                # pending. Never terminalize it as a scientific failure.
+                return {"outcome": "deferred",
+                        "blockers": ["remap_infrastructure_"
+                                     + str(receipt["failure_reason"])]}
+            receipt = self._publish_receipt(arm, attempt_dir)
+            # Reclaim reproducible scratch only after immutable publication. A
+            # maintenance failure must not turn a measured arm into a retry.
+            if receipt["status"] == "measured":
+                try:
+                    from .px_retention import retire_published_remap
+                    if retire_published_remap(self.root, arm, attempt_dir, receipt,
+                                              parallel=parallel_request is not None) is None:
+                        logging.warning("PX remap scratch retirement deferred for %s", alias)
+                except Exception:
+                    # Retirement is optional maintenance after durable measurement.
+                    logging.exception("PX remap scratch retirement deferred for %s", alias)
+            report = {"alias": alias, "cohort": arm["cohort"],
+                      "input_sha256": case.input_hashes(),
+                      "outcome": ("success" if receipt["status"] == "measured"
+                                  else "failure"),
+                      "failure_reason": (None if receipt["status"] == "measured"
+                                         else receipt.get("failure_reason")
+                                         or "remap_nonmeasured")}
+            return report
+        finally:
+            try:
+                from .px_remap_read_mount_gc import retire_owned_mount
+                retire_owned_mount(self.root, reads, (case.r1, case.r2))
             except Exception:
-                # Retirement is optional maintenance after durable measurement.
-                logging.exception("PX remap scratch retirement deferred for %s", alias)
-        report = {"alias": alias, "cohort": arm["cohort"],
-                  "input_sha256": case.input_hashes(),
-                  "outcome": ("success" if receipt["status"] == "measured"
-                              else "failure"),
-                  "failure_reason": (None if receipt["status"] == "measured"
-                                     else receipt.get("failure_reason")
-                                     or "remap_nonmeasured")}
-        return report
+                logging.exception("PX isolated read mount retirement deferred for %s", alias)

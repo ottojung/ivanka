@@ -296,6 +296,45 @@ not on invalid input or source errors. The version 3 index computes the
 version 3 physical-placement identity under the same budgets and saturation,
 and is selected explicitly; the version 2 index and fallback are unchanged.
 
+## Bounded version 3 pilot (2026-12-13)
+
+No benchmark arm was executed or rerun. Two bounded groups on retained
+outputs were recomputed through the ordinary paired backfill worker
+(`benchmarks.assembler_bench.paired_consistency_worker`) with fresh isolated
+caches: physical R001 with Ivanka and with SKESA, covered and uncovered. The
+worker uses the common original paired reads of the case, the frozen
+production configuration and the same deterministic bottom-k sample for
+every assembler: 1,000 sampled pairs out of 119,459 original pairs, 1,000
+distinct molecules, zero exact duplicate pairs, zero adapter-trimmed mates
+and zero ambiguous pair bases. Each group is read twice and written only
+when the two independent readings agree. Both revisions were run on the
+same groups, so the table compares version 2 and version 3 on identical
+inputs; the retained signed snapshot only carries the frozen v1 aggregate
+for these arms.
+
+| Arm | Stage | joint | unique | ambiguous | mate concordant | placed / representations |
+|---|---|---|---|---|---|---|
+| R001 Ivanka | covered | .018 | .018 | .0 | .018 | 18 / 18 |
+| R001 Ivanka | uncovered | .018 | .018 | .0 | .018 | 18 / 18 |
+| R001 SKESA | covered | .0 | .0 | .0 | .0 | 0 / 0 |
+| R001 SKESA | uncovered | .0 | .0 | .0 | .0 | 0 / 0 |
+
+Ivanka's reason classes are identical in both stages: 912 `no_mate`, 70
+`one_mate`, 18 placed (`placements_1`), zero in every other class. SKESA has
+zero placed pairs; its retained v1 aggregate is likewise a measured zero for
+paired consistency and continuity with a null k-mer precision, so this is the
+documented empty/support-free assembly case, not a missing value. Version 3
+adds `placement_representations` only: 18 for Ivanka (equal to the placed
+pairs, so no mirrored duplicate was collapsed on this arm) and 0 for SKESA.
+For every stage of both arms all 19 shared counts and all four values are
+exactly equal between version 2 and version 3; there is no other difference
+and no count moved.
+
+These are two assemblers of one physical case on one host, not cohort
+behavior. They establish no qualification and change no policy, threshold or
+composite. The exact matcher remains conservative on error-containing reads,
+and the finite sample still carries sampling variance.
+
 ## Limitations
 
 * Exact matching is conservative: a pair with sequencing errors can be

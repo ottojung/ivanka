@@ -6,10 +6,7 @@ fn coordinates(entries: &[(u32, u64, u32)]) -> Coordinates {
         .iter()
         .map(|&(molecule, at, _)| (molecule, at))
         .collect();
-    let copies = entries
-        .iter()
-        .map(|&(molecule, at, copies)| ((molecule, at), copies))
-        .collect();
+    let copies = entries.iter().map(|&(m, at, c)| ((m, at), c)).collect();
     Coordinates::new(HashMap::from([(0u64, support)]), copies)
 }
 
@@ -25,7 +22,7 @@ fn independent_coordinates_needs_two_molecules() {
 
 #[test]
 fn amplification_dominated_placement_cannot_vouch() {
-    use super::support::COPY_CAP;
+    use super::cap::COPY_CAP;
     assert!(!coordinates(&[(3, 10, COPY_CAP + 1), (4, 11, 1)]).admissible(0));
     assert!(!coordinates(&[(3, 10, 1), (4, 11, COPY_CAP + 1)]).admissible(0));
     assert!(coordinates(&[(3, 10, COPY_CAP), (4, 11, COPY_CAP)]).admissible(0));
@@ -33,9 +30,12 @@ fn amplification_dominated_placement_cannot_vouch() {
 
 #[test]
 fn primary_cap_is_64_without_a_sweep_feature() {
-    use super::support::COPY_CAP;
+    use super::cap::COPY_CAP;
     #[cfg(not(any(
         feature = "umi-copy-cap-16",
+        feature = "umi-copy-cap-20",
+        feature = "umi-copy-cap-24",
+        feature = "umi-copy-cap-28",
         feature = "umi-copy-cap-32",
         feature = "umi-copy-cap-96",
         feature = "umi-copy-cap-128",

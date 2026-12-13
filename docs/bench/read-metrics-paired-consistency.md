@@ -421,7 +421,14 @@ as before. A version 3 cache projects version 3 proofs under the separate
 `paired_consistency_v3_evidence` slot with `{stage}_v3_<key>` diagnostics
 (the four fractions plus `v3_placement_representations`); both slots may
 coexist on one row, and a stage present in both must satisfy the same
-refinement relation the stage-policy readback checks. The publisher accepts
+refinement relation the stage-policy readback checks. That relation is one
+shared predicate (`benchmarks/read_metrics_paired_refinement.py`): the
+sampled pairs, molecule identity, ambiguity classification, placed-pair and
+mate-concordant classes, every unplaced reason class and the joint/mate
+fractions must be identical, and version 3 unique placements may only rise
+while ambiguous placements may only fall. The unique/ambiguous counts,
+their multiplicity buckets and the representation count are the only counts
+allowed to move. The publisher accepts
 the version 3 cache explicitly (`--paired-consistency-v3-cache`) and refuses
 to change or drop previously verified version 3 evidence, exactly as for
 version 2. The website catalogue carries the ten version 3 keys

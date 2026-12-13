@@ -341,6 +341,11 @@ noncapture batches against the exact terminal receipt and archive
 identity. It retains the same records in their original order, never
 adopts other measurements from those reports, and never changes a
 candidate identity. Other artifact kinds require separate reconciliation.
+Under an adopted intent 024 cohort, the readback panel is the same
+replacement-input panel the live graph uses: metric records and batch
+members that describe a replaced parent's superseded original input are
+removed from the proposal and counted in the readback
+(`superseded_records`), while records the reader still accepts are kept.
 By default a missing cited artifact refuses the refresh. If an already
 adopted candidate's report no longer exists, or a report without retained
 source has lost its singleton prepared manifest,

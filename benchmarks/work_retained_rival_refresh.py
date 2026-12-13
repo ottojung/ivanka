@@ -13,14 +13,15 @@ from pathlib import Path
 
 from benchmarks.assembler_bench import branch_data
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
-from benchmarks.evidence_resolution import resolve
-from benchmarks.qualification_dsl import RIVALS
+from benchmarks.evidence_resolution import obligations, resolve
+from benchmarks.qualification_dsl import RIVALS, rational
 from benchmarks.work_evidence import (
     SCHEMA,
     integrated_versions,
     load_bundle,
     manifest,
     panel_from_snapshot,
+    read_cohort,
     read_json,
     require,
 )
@@ -357,7 +358,28 @@ def resource_contract_failure_records(public, report, reference):
     return records
 
 
-def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None, version=None):
+def superseded_batch_members(fresh, panel, cohort):
+    """Drop regenerated members that an intent 024 replacement supersedes.
+
+    A replaced parent is scored only through its replacement input, so a
+    historical resolution of the original input is not an obligation of the
+    live panel. Members for other samples, or still unresolved on the
+    replacement, are preserved.
+    """
+    outstanding = dict(obligations(panel))
+    result = []
+    for record in fresh:
+        members = [m for m in record["members"]
+                   if not (m.get("sample") in cohort and
+                           (m.get("sample"), m.get("tool"), record["metric"])
+                           not in outstanding)]
+        result.append({**record, "members": members}
+                      if len(members) != len(record["members"]) else record)
+    return result
+
+
+def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None,
+                       version=None, panel=None, cohort=None):
     """Every existing record must be justified by its own cited report."""
     def read_report(reference):
         path = Path(reference)
@@ -389,6 +411,8 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
             else:
                 fresh = (historical_counter_records if metric == "retired_instructions"
                          else historical_ram_records)(public, report, reference)
+            if cohort and panel is not None:
+                fresh = superseded_batch_members(fresh, panel, cohort)
             require(old == fresh, "historical counter resolution changed")
             counts[metric] += len(old[0]["members"])
             continue
@@ -448,6 +472,40 @@ def partition_missing_candidate_sources(records):
     return retained, omitted
 
 
+def reconcile_superseded(records, panel, cohort):
+    """Remove adopted evidence that an intent 024 replacement supersedes.
+
+    The live panel holds only replacement measurements for a replaced parent,
+    so original-input metrics and resolutions no longer describe it. Records
+    the reader still accepts stay. Returns the kept records and explicit
+    counts for the readback; nothing is dropped silently.
+    """
+    rows = {row.id: row for row in panel.rows}
+    outstanding = dict(obligations(panel))
+    kept, metrics, members = [], 0, 0
+    for record in records:
+        if record.get("kind") == "metric" and record.get("sample") in cohort:
+            row, tool = rows[record["sample"]], record["tool"]
+            value = rational(record["value"])
+            current = row.value(record["metric"], tool)
+            if not row.success(tool) or (current is not None and current != value):
+                metrics += 1
+                continue
+        elif record.get("kind") == "resolution_batch":
+            metric = record["metric"]
+            retained = []
+            for member in record["members"]:
+                key = (member.get("sample"), member.get("tool"), metric)
+                if member.get("sample") in cohort and key not in outstanding:
+                    members += 1
+                    continue
+                retained.append(member)
+            if len(retained) != len(record["members"]):
+                record = {**record, "members": retained}
+        kept.append(record)
+    return kept, {"metric_records": metrics, "batch_members": members}
+
+
 def prepare(report, evidence, public, *, snapshot, existing_root, out,
             aligner_sha, aligner_version, omit_missing_candidate_sources=False):
     path = Path(existing_root)/"current.json"
@@ -458,11 +516,14 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
                if v["identity"] == old["identity"] and v["source_commit"] == old["source"]]
     require(len(version) == 1, "candidate identity no longer integrated")
     version = version[0]
+    cohort = read_cohort(existing_root, report) or {}
+    panel = panel_from_snapshot(report, evidence, version, cohort or None)
     records, omitted = (partition_missing_candidate_sources(old["records"])
                         if omit_missing_candidate_sources else (old["records"], []))
+    records, superseded = reconcile_superseded(records, panel, cohort)
     counts = revalidate_records(public, records, aligner_sha=aligner_sha,
-                               aligner_version=aligner_version, version=version)
-    panel = panel_from_snapshot(report, evidence, version)
+                               aligner_version=aligner_version, version=version,
+                               panel=panel, cohort=cohort)
     before = resolve(panel, {}, defer_candidate_execution=True)["pending_count"]
     new = {**old, "snapshot": snapshot, "records": records}
     out.mkdir()
@@ -478,6 +539,8 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
               "proposed_sha256": hashlib.sha256((out/"current.json").read_bytes()).hexdigest(),
               "revalidated": counts, "record_count": len(records),
               "omitted_candidate_records": omitted,
+              "cohort_replaced_parents": len(cohort),
+              "superseded_records": superseded,
               "pending_without_bundle": before, "pending_after": after,
               "qualification_claim": False}
     with (out/"readback.json").open("x") as f:

@@ -223,7 +223,8 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # records so an edit cannot silently build a different tool pair.
         lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
         attestation = json.loads(FROZEN_TEN_ATTESTATION.read_text())
-        args = dict(DONOR_ARG.findall(DONOR_RECIPE.read_text()))
+        text = DONOR_RECIPE.read_text()
+        args = dict(DONOR_ARG.findall(text))
         self.assertEqual(args["MICALL_PARENT_IMAGE"],
                          attestation["frozen_parent_image_sha256"])
         self.assertEqual(args["SPADES_ARCHIVE_SHA256"],
@@ -232,8 +233,17 @@ class TestFrozenBuildLineages(unittest.TestCase):
                          lineage["spades_source_commit"])
         self.assertEqual(args["UNICYCLER_SOURCE_COMMIT"],
                          lineage["tool_source_commit"])
+        self.assertEqual(args["UNICYCLER_ARCHIVE_SHA256"],
+                         lineage["tool_archive_sha256"])
         self.assertEqual(args["UNICYCLER_CPP_SHA256"],
                          lineage["cpp_functions_sha256"])
+        # Both sources are content addressed; a live clone would make the
+        # donor depend on network state rather than the pinned inputs.
+        self.assertNotIn("git clone", text)
+        self.assertIn("COPY spades-v3.15.5.tar.gz", text)
+        self.assertIn("COPY unicycler-1429301e.tar.gz", text)
+        self.assertIn("unicycler-%s.tar.gz"
+                      % lineage["tool_source_commit"][:8], text)
         # The core hash is an output of the pinned-source build, so the
         # recipe must not pre-claim one while the lineage has no attestation.
         self.assertEqual(args["SPADES_CORE_SHA256"], "")

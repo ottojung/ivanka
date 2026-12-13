@@ -310,6 +310,19 @@ def recover(root, line, events, legacy_recover):
     return evidence_quarantine.recover_interleaved(root, line, events)
 
 
+def _require_bound(bound):
+    """Reject a malformed acquisition frontier before any byte comparison."""
+    require(isinstance(bound, dict) and bound.get("schema") in SUPPORTED_SCHEMAS
+            and type(bound.get("bytes")) is int
+            and bound["bytes"] >= 0 and isinstance(bound.get("sha256"), str)
+            and CID.fullmatch(bound["sha256"]))
+    if bound["schema"] == SCHEMA_V2:
+        require(type(bound.get("normalized_bytes")) is int
+                and bound["normalized_bytes"] >= 0
+                and isinstance(bound.get("normalized_sha256"), str)
+                and CID.fullmatch(bound["normalized_sha256"]))
+
+
 def _bound_offset(raw, bound):
     """Return the validated raw offset of a bound acquisition frontier.
 
@@ -334,6 +347,21 @@ def _bound_offset(raw, bound):
     return offset
 
 
+def validate(root, bound):
+    """Prove a bound frontier still resolves against the journal at the path.
+
+    A caller that durably records the frontier (the pre-spawn permit) must not
+    trust its shape alone: the journal may have been replaced since the lease
+    was written. This takes one locked snapshot and applies exactly the
+    read_bound prefix rule - the exact raw prefix, or the quarantine-normalized
+    prefix when the journal at the path is already in that rewritten form.
+    Returns the proven offset; post-frontier events remain the full readback's
+    responsibility. Raises GuardExceeded when the frontier no longer resolves.
+    """
+    _require_bound(bound)
+    return _bound_offset(raw_journal(root), bound)
+
+
 def read_bound(root, ident, *, events, strict_reader, legacy_recover):
     """Return all exact events, accepting old damage only before a bound cursor."""
     scoped = [e for e in events if e.get("lease") == str(ident)]
@@ -343,15 +371,7 @@ def read_bound(root, ident, *, events, strict_reader, legacy_recover):
         return strict_reader(root)
     first = initial[0]
     bound = first["watchdog_acquisition_frontier"]
-    require(isinstance(bound, dict) and bound.get("schema") in SUPPORTED_SCHEMAS
-            and type(bound.get("bytes")) is int
-            and bound["bytes"] >= 0 and isinstance(bound.get("sha256"), str)
-            and CID.fullmatch(bound["sha256"]))
-    if bound["schema"] == SCHEMA_V2:
-        require(type(bound.get("normalized_bytes")) is int
-                and bound["normalized_bytes"] >= 0
-                and isinstance(bound.get("normalized_sha256"), str)
-                and CID.fullmatch(bound["normalized_sha256"]))
+    _require_bound(bound)
     require(scoped[0] == first and _time(first.get("at_utc"))
             and all(e.get("owner", e.get("lease")) == first.get("owner", first.get("lease"))
                     for e in scoped)

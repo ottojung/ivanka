@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from dataclasses import asdict
 import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -15,7 +16,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from fail_closed_guard import heartbeat, lease, parallel_recovery as recovery, resource_pool
-from fail_closed_guard import parallel_spawn_permit as permit, p1_harness
+from fail_closed_guard import parallel_spawn_permit as permit, p1_harness, watchdog
 from fail_closed_guard.errors import GuardExceeded
 from fail_closed_guard.resource_budget import Budget, Request, GIB
 from benchmarks.kernel_accounting import ProfileUnavailable
@@ -31,6 +32,24 @@ CID = "a"*64
 
 def ready():
     return {"ready": True, "identity_bound": True, "starttime": 1, "pid_ns": PID_NS}
+
+
+def watchdog_event(at_utc):
+    """One complete canonical watchdog-evidence record."""
+    return {"schema": watchdog.SCHEMA, "action": "none", "at_utc": at_utc,
+            "cid": None, "cid_source": None, "durable_start": None,
+            "enforcement": "userspace_observed", "kernel_enforcement": False,
+            "lease_state": "absent", "observations": {}, "process_group": None,
+            "reason": "inspection_unavailable", "result": "fail_closed",
+            "worker": None}
+
+
+def torn_watchdog_line():
+    """One recognized torn line: truncated canonical prefix + full record."""
+    prefix = json.dumps(watchdog_event(1000.0), sort_keys=True)
+    cut = prefix.find('"observations"') + 5
+    suffix = json.dumps(watchdog_event(1010.0), sort_keys=True)
+    return (prefix[:cut] + suffix + "\n").encode()
 
 
 def observer_table(owner=OBSERVER):
@@ -325,6 +344,44 @@ class PermitRecoveryTests(unittest.TestCase):
         path.rename(path.with_suffix(".prior"))
         path.write_bytes(raw)
         self.refuse()
+
+    def test_invalidated_watchdog_frontier_cannot_authorize(self):
+        # The lease binds an exact frontier of the watchdog evidence journal.
+        # A later replacement that is not the quarantine normalization leaves
+        # that frontier unreadable, so the arm could never be observed. Spawn
+        # authority is durable: it must not be published for such a frontier.
+        watchdog.append_evidence(self.root, watchdog_event(1000.0))
+        self.acquire()
+        journal = watchdog.evidence_path(self.root)
+        bound = lease.events(self.root)[0]["watchdog_acquisition_frontier"]
+        self.assertEqual(bound["bytes"], len(journal.read_bytes()))
+        # Real offline repair shape: exclusive flock, then os.replace with a
+        # journal that is not the quarantine rewrite of the bound bytes.
+        fd = os.open(journal, os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            replacement = journal.with_name("replacement.tmp")
+            replacement.write_text(
+                json.dumps(watchdog_event(2000.0), sort_keys=True) + "\n")
+            os.replace(replacement, journal)
+        finally:
+            os.close(fd)
+        with self.assertRaises(GuardExceeded):
+            self.authorize()
+        self.assertFalse(self.marker.exists())
+
+    def test_quarantine_replacement_keeps_frontier_authorizable(self):
+        # The offline quarantine rewrite drops only a recognized torn prefix.
+        # A frontier bound before it must stay valid through the recorded
+        # logical digest, or a healthy journal would lose the arm forever.
+        from scripts import quarantine_torn_watchdog_lines as quarantine
+        watchdog.evidence_path(self.root).write_bytes(torn_watchdog_line())
+        self.acquire()
+        report = quarantine.quarantine(self.root,
+                                       backup_dir=self.root/"backup",
+                                       apply=True)
+        self.assertTrue(report["applied"])
+        self.assertEqual(self.authorize(), self.marker)
 
     def test_torn_json_refused(self):
         self.acquire()

@@ -37,12 +37,15 @@ class StreamError(ValueError):
 class JSONStream:
     """A pull scanner over a binary JSON source with a bounded bytes buffer."""
 
-    def __init__(self, source, chunk=1 << 20):
+    def __init__(self, source, chunk=1 << 20, strict=False):
         self._source = source
         self._chunk = chunk
         self._buffer = bytearray()
         self._pos = 0
         self._eof = False
+        # Canonicality checking wants to reject insignificant whitespace,
+        # while the transport readers keep accepting it for old frames.
+        self._strict = strict
 
     def _fill(self):
         """Compact the consumed prefix, then read one chunk. False at EOF."""
@@ -64,10 +67,15 @@ class JSONStream:
         return self._pos < len(self._buffer)
 
     def peek(self):
-        """The next non-whitespace character, or '' at end of input."""
+        """The next non-whitespace character, or '' at end of input.
+
+        In strict mode any skipped whitespace is an error instead.
+        """
         while self._ensure():
             char = self._buffer[self._pos]
             if char in b" \t\r\n":
+                if self._strict:
+                    raise StreamError("non-canonical whitespace in snapshot json")
                 self._pos += 1
                 continue
             return chr(char)
@@ -282,8 +290,14 @@ class JSONStream:
         sink.write(bytes(token))
 
     def finish(self):
-        if self.peek():
-            raise StreamError("trailing snapshot json")
+        # Trailing whitespace is insignificant even when checking canonical
+        # text, matching what json.loads accepts for a stored transport.
+        strict, self._strict = self._strict, False
+        try:
+            if self.peek():
+                raise StreamError("trailing snapshot json")
+        finally:
+            self._strict = strict
 
 
 class NullSink:

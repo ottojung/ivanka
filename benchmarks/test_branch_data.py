@@ -915,6 +915,36 @@ async function request(url,opts) {
             expected = branch_data.pack(files, stage=1)
         self.assertEqual(branch_data.pack(files, stage=1), expected)
 
+    def test_streaming_transport_falls_back_for_noncanonical_text(self):
+        top = json.loads(branch_data.canonical(self.public_document()))
+        top = {key: top[key] for key in reversed(list(top))}
+        nested = json.loads(branch_data.canonical(self.public_document()))
+        sample = nested["runs"][0]["samples"][0]
+        nested["runs"][0]["samples"][0] = {
+            key: sample[key] for key in reversed(list(sample))}
+        canonical = branch_data.canonical(self.public_document())
+        needle = b'"failures":[]'
+        self.assertIn(needle, canonical)
+        whitespace = canonical.replace(needle, b'"failures": []', 1)
+
+        def check(label, text):
+            with self.subTest(label=label):
+                files = {name: (text if name == "runs.json"
+                                else (json.dumps({"asset": name}) + "\n").encode())
+                         for name in branch_data.ASSETS}
+                frame = branch_data.pack(files, stage=1)
+                with patch.object(branch_data, "_encode_runs_stream",
+                                  return_value=branch_data._MATERIALIZE):
+                    expected = branch_data.pack(files, stage=1)
+                # Preserve the historical literal fallback, and never publish
+                # a transport that the canonicalizing reader rejects.
+                self.assertEqual(frame, expected)
+                self.assertEqual(branch_data.unpack(frame), files)
+
+        for label, document in (("top-level", top), ("nested", nested)):
+            check(label, json.dumps(document, separators=(",", ":")).encode() + b"\n")
+        check("whitespace", whitespace)
+
     def test_v2_order_only_differences(self):
         # Reversing each source cohort cannot change the derived combined order.
         document = self.public_document()

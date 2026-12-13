@@ -929,6 +929,66 @@ class _HashSink:
         return self._digest.hexdigest()
 
 
+def _check_canonical(stream):
+    """Reject non-canonical transport text without retaining the document.
+
+    The streaming encoder preserves source key order and copies nested
+    containers verbatim, so it can accept a compact document whose bytes are
+    not `canonical(...)`. Readers canonicalize an expanded document before
+    checking its digest, so publishing such a transport would make the frame
+    unreadable. Check one object key or scalar at a time instead.
+    """
+    def value(stream):
+        char = stream.peek()
+        if char == "{":
+            stream.expect("{")
+            previous = None
+            first = True
+            while stream.peek() != "}":
+                if not first:
+                    stream.expect(",")
+                first = False
+                raw = io.BytesIO()
+                stream.copy_value(raw)
+                key_bytes = raw.getvalue()
+                try:
+                    key = json.loads(key_bytes.decode("utf-8"))
+                except ValueError:
+                    raise _Fallback() from None
+                if (json.dumps(key, ensure_ascii=True).encode() != key_bytes
+                        or (previous is not None and key <= previous)):
+                    raise _Fallback()
+                previous = key
+                stream.expect(":")
+                value(stream)
+            stream.expect("}")
+        elif char == "[":
+            stream.expect("[")
+            first = True
+            while stream.peek() != "]":
+                if not first:
+                    stream.expect(",")
+                first = False
+                value(stream)
+            stream.expect("]")
+        elif char:
+            raw = io.BytesIO()
+            stream.copy_value(raw)
+            text = raw.getvalue()
+            try:
+                parsed = json.loads(text.decode("utf-8"))
+            except ValueError:
+                raise _Fallback() from None
+            if json.dumps(parsed, ensure_ascii=True,
+                          separators=(",", ":")).encode() != text:
+                raise _Fallback()
+        else:
+            raise _Fallback()
+
+    value(stream)
+    stream.finish()
+
+
 def _encode_runs_stream(open_source, sink):
     """Bounded equivalent of `_encode_runs_to` for a re-readable source.
 
@@ -966,6 +1026,11 @@ def _encode_runs_stream(open_source, sink):
                 # The materialized encoder returns the literal form before it
                 # inspects the inverse, so do not reject anything it accepts.
                 return logical, logical_sha, None
+            sink.seek(0)
+            try:
+                _check_canonical(branch_stream.JSONStream(sink, strict=True))
+            except (ValueError, _Fallback):
+                return _MATERIALIZE
             expanded = _HashSink()
             sink.seek(0)
             try:

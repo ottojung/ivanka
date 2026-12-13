@@ -635,16 +635,17 @@ def _recover_torn_receipt_index(root, arm):
     return data
 
 
-def recover_preserved_failure(root, arm, prior):
-    """Finish a retry receipt publication interrupted before the canonical write.
+def _adopt_preserved(root, arm, prior, outcome, confirm=None):
+    """Publish a validated preserved next attempt while the prior is exact.
 
-    A retry writes its attempt receipt before the canonical receipt and index.
-    If the process stops between those writes, the canonical receipt still
-    names the previous attempt, and every later dispatch repeats the same
-    retry. Adopt only an already fully validated FAILED next attempt, and only
-    while the exact prior canonical receipt is unchanged: the preserved bytes
-    become canonical verbatim. A successful attempt keeps its separate
-    post-execution diagnostics path. Anything else returns None unchanged.
+    A retry writes its attempt receipt before the canonical receipt and
+    index. If the process stops between those writes, the canonical receipt
+    still names the previous attempt and every later dispatch repeats the
+    same retry. Adopt only an already fully validated next attempt of the
+    requested terminal outcome, and only while the exact prior canonical
+    receipt is unchanged: the preserved bytes become canonical verbatim.
+    ``confirm`` runs under the write transaction for evidence that the
+    receipt alone cannot re-establish. Anything else returns None unchanged.
     """
     if (not isinstance(prior, dict)
             or prior.get("outcome") != "failure"
@@ -674,11 +675,48 @@ def recover_preserved_failure(root, arm, prior):
             # adoption evidence; leave the canonical receipt untouched.
             return None
         if (data.get("attempt") != attempt + 1
-                or data.get("outcome") != "failure"
-                or _json_bytes(data) != blob):
+                or data.get("outcome") != outcome
+                or _json_bytes(data) != blob
+                or (confirm is not None and not confirm(data))):
             return None
         _write_canonical_receipt(root, arm, data)
         return data
+
+
+def recover_preserved_failure(root, arm, prior):
+    """Finish an interrupted failed-retry publication.
+
+    A failed next attempt is terminal evidence on its own: adopting it ends
+    the arm and a later attempt still requires the ordinary retry budget or
+    an explicit authorization.
+    """
+    return _adopt_preserved(root, arm, prior, "failure")
+
+
+def _final_max_matches(root, arm, receipt):
+    final = Path(root) / "outputs" / (arm["tool_id"] + "-" + arm["alias"]) / MAX_ARTIFACT
+    if final.is_symlink() or not final.is_file():
+        return False
+    try:
+        return sha256_file(final) == receipt.get("output_sha256")
+    except OSError:
+        return False
+
+
+def recover_preserved_success(root, arm, prior):
+    """Finish an interrupted successful-retry publication.
+
+    A success cannot be adopted like a failure: the recorded digest must
+    still describe the retained final MAX output, and the caller must run
+    the ordinary post-execution diagnostics and retention because the
+    interrupted writer never reached them. Remap arms have their own
+    receipt publication path.
+    """
+    if arm["tool_id"] == REMAP_TOOL_ID:
+        return None
+    return _adopt_preserved(
+        root, arm, prior, "success",
+        lambda receipt: _final_max_matches(root, arm, receipt))
 
 
 def _receipt_block(exc):

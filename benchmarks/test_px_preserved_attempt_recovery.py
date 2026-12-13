@@ -183,5 +183,135 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
 
 
+class PreservedSuccessRecoveryTests(unittest.TestCase):
+    """A success interrupted before its canonical write must not wedge the arm.
+
+    The preserved success cannot simply be adopted at plan time: the ordinary
+    post-execution diagnostics and retention still have to run, so only the
+    dispatching path may complete it.
+    """
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def interrupted_success(self):
+        sched.record_outcome(self.root, ARM, None, "failure",
+                             failure_reason="identity_lost",
+                             runner_receipt_sha256="f" * 64)
+        canonical = sched.receipt_path(self.root, ARM)
+        index = sched.index_path(self.root)
+        receipt1, index1 = canonical.read_bytes(), index.read_bytes()
+        output = self.root / "outputs" / "opaque-PX-R001"
+        output.mkdir(parents=True)
+        final = output / sched.MAX_ARTIFACT
+        final.write_text("MAX,seed,region,count\n")
+        sched.record_outcome(self.root, ARM, final, "success", seconds=1.5)
+        preserved = sched.attempt_path(self.root, ARM, 2)
+        preserved_bytes = preserved.read_bytes()
+        canonical.write_bytes(receipt1)
+        index.write_bytes(index1)
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+        return final, preserved, preserved_bytes
+
+    def test_interrupted_success_publication_is_completed(self):
+        _, preserved, preserved_bytes = self.interrupted_success()
+        prior = sched.verify_receipt(self.root, ARM)
+        adopted = sched.recover_preserved_success(self.root, ARM, prior)
+        self.assertEqual(adopted["attempt"], 2)
+        self.assertEqual(adopted["outcome"], "success")
+        self.assertEqual(sched.receipt_path(self.root, ARM).read_bytes(),
+                         preserved_bytes)
+        self.assertEqual(sched.verify_receipt(self.root, ARM), adopted)
+        self.assertEqual(preserved.read_bytes(), preserved_bytes)
+        self.assertIsNone(sched.recover_preserved_success(self.root, ARM, prior))
+
+    def test_changed_final_artifact_is_never_adopted(self):
+        final, _, _ = self.interrupted_success()
+        final.write_text("MAX,seed,region,count\nchanged\n")
+        prior = sched.verify_receipt(self.root, ARM)
+        self.assertIsNone(sched.recover_preserved_success(self.root, ARM, prior))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+        final.unlink()
+        self.assertIsNone(sched.recover_preserved_success(self.root, ARM, prior))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+
+    def test_failure_and_success_recovery_stay_separate(self):
+        _, preserved, _ = self.interrupted_success()
+        prior = sched.verify_receipt(self.root, ARM)
+        self.assertIsNone(sched.recover_preserved_failure(self.root, ARM, prior))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+        success = sched.recover_preserved_success(self.root, ARM, prior)
+        self.assertEqual(success["attempt"], 2)
+        self.assertEqual(preserved.read_bytes(), sched.receipt_path(
+            self.root, ARM).read_bytes())
+
+    def test_symlinked_preserved_success_is_refused(self):
+        _, preserved, preserved_bytes = self.interrupted_success()
+        target = self.root / "elsewhere.json"
+        target.write_bytes(preserved_bytes)
+        preserved.unlink()
+        preserved.symlink_to(target)
+        prior = sched.verify_receipt(self.root, ARM)
+        self.assertIsNone(sched.recover_preserved_success(self.root, ARM, prior))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+
+    def test_execute_arm_completes_posthoc_for_adopted_success(self):
+        final, _, preserved_bytes = self.interrupted_success()
+        case = MagicMock()
+        supervisor = MagicMock(root=self.root, registry=self.root / "registry")
+        supervisor._stopped.return_value = False
+        supervisor.source.case.return_value = case
+        request = MagicMock(key=parallel.request_key(ARM))
+        self.assertEqual(
+            parallel.execute_arm(supervisor, ARM, {}, request, "pin"),
+            "finished")
+        supervisor._run_arm.assert_not_called()
+        adopted = sched.verify_receipt(self.root, ARM)
+        self.assertEqual(adopted["attempt"], 2)
+        self.assertEqual(adopted["output_sha256"],
+                         sched.sha256_file(final))
+        supervisor.source.case.assert_called_once_with("physical", "PX-R001")
+        supervisor._posthoc.assert_called_once_with(ARM, case, adopted)
+        self.assertEqual(sched.attempt_path(self.root, ARM, 2).read_bytes(),
+                         preserved_bytes)
+
+    def test_build_plan_leaves_preserved_success_for_dispatch(self):
+        # Plan construction cannot run the posthoc diagnostics, so it must
+        # neither adopt the success nor accept the arm as complete.
+        _, preserved, preserved_bytes = self.interrupted_success()
+        plan = build_plan(self.root)
+        self.assertNotIn("retry_recovered", plan)
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (0, 1))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+        self.assertEqual(preserved.read_bytes(), preserved_bytes)
+
+    def test_spent_grant_success_is_adopted(self):
+        for digest in ("f" * 64, "1" * 64):
+            sched.record_outcome(self.root, ARM, None, "failure",
+                                 failure_reason="identity_lost",
+                                 runner_receipt_sha256=digest)
+        guard = {auth.guard_source.RESERVE_SOURCE: "2" * 64}
+        with patch.object(auth.guard_source, "verify", return_value=guard):
+            auth.authorize(self.root, ARM)
+            auth.claim(self.root, ARM)
+        canonical = sched.receipt_path(self.root, ARM)
+        index = sched.index_path(self.root)
+        receipt2, index2 = canonical.read_bytes(), index.read_bytes()
+        output = self.root / "outputs" / "opaque-PX-R001"
+        output.mkdir(parents=True)
+        final = output / sched.MAX_ARTIFACT
+        final.write_text("MAX,seed,region,count\n")
+        sched.record_outcome(self.root, ARM, final, "success", seconds=1.5)
+        canonical.write_bytes(receipt2)
+        index.write_bytes(index2)
+        prior = sched.verify_receipt(self.root, ARM)
+        self.assertEqual(prior["attempt"], 2)
+        adopted = sched.recover_preserved_success(self.root, ARM, prior)
+        self.assertEqual(adopted["attempt"], 3)
+        self.assertEqual(sched.verify_receipt(self.root, ARM), adopted)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -240,6 +240,16 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                 adopted = sched.recover_preserved_failure(root, arm, prior)
                 if adopted is not None:
                     prior = adopted
+                else:
+                    adopted = sched.recover_preserved_success(root, arm, prior)
+                    if adopted is not None:
+                        # The receipt is canonical now, but the interrupted
+                        # writer never ran the ordinary posthoc diagnostics
+                        # and retention; complete them before reporting the
+                        # arm finished.
+                        case = supervisor.source.case(arm["cohort"], arm["alias"])
+                        supervisor._posthoc(arm, case, adopted)
+                        return "finished"
                 if (sched._receipt_accepted(prior)
                         and not sched._authorized_retry_available(root,arm,prior)):
                     return "already"

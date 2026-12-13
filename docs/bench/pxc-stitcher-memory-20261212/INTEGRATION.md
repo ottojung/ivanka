@@ -87,3 +87,31 @@ added to the reviewed grant-bound change surface.
    (keep-blocked is the default).
 
 All ten PX assemblers remain NONQUALIFYING. SAVAGE remains P3-deferred.
+
+## Integration 2026-12-13: grant-bound wall/input validation and delegated cgroup
+
+Owner: agent-psBhP3OuyZm9I5JtwF3aMP-letting
+Branch: `agent/psBhP3Ouy-pxc-pilot-enforceability-20261213`
+Host: marceline-dev
+
+This integrates the docs-tree halves of two delivered PX-C proposals:
+
+- `agent-0hs6SEkSn6EqC4dhVwB7Ry-rejoiced` (artifact
+  `0hs6SEkSn6EqC4dhVwB7Ry-rejoiced-pxc-20261213`): `Profile.wall_realizable`,
+  the reviewed `WATCHDOG_WALL_MAX_SECONDS = 5400` ceiling, and `PilotGrant`
+  with exact-input binding.
+- `agent-Q45jJluhu8CeYFwPb653F3-smoking` (commit `8126f13b`): the delegated
+  fail-closed `cgroup_scope.py` and the runner's kernel peak/OOM reporting.
+
+The live `benchmarks/fail_closed_guard/` watchdog is deliberately **not**
+changed: its ordinary 2,400 s default and any cutover remain owner-gated.
+The profile, grant and cgroup code here make the pilot's proposed profile
+executable once the owner issues a grant; they do not approve it.
+
+Validation in this integration: `test_bounded_stitcher` 46/46,
+`test_cgroup_scope` 12/12, `test_analyze_design` 10/10; a real delegated
+cgroup run (success with kernel peak 214,622,208 B) and a 64 MiB negative
+control classified `cgroup_oom` with `oom_kill = 1`; `derive` reports the
+measured T = 3,854 s as unrealizable at the ordinary 2,400 s ceiling and
+realizable at 5,400 s; `run` refuses the unrealizable wall before creating
+any output.

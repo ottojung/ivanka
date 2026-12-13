@@ -1,0 +1,220 @@
+diff --git a/src/release/idba.cpp b/src/release/idba.cpp
+index 8b2385c..f737e41 100644
+--- a/src/release/idba.cpp
++++ b/src/release/idba.cpp
+@@ -130,7 +130,7 @@ void AlignReads(const string &contig_file, const string &align_file);
+ void CorrectReads(int kmer_size);
+ void Iterate(int kmer_size, int new_kmer_size);
+ void Scaffold(int kmer_size, int min_contig);
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file);
+ 
+ int main(int argc, char *argv[])
+@@ -442,11 +442,15 @@ void Scaffold(int kmer_size, int min_contig)
+             read_files.push_back(option.extra_read_files[i]);
+     }
+ 
++    vector<bool> valid_library(read_files.size(), false);
+     for (int level = 0; level < (int)read_files.size(); ++level)
+-        AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
++        valid_library[level] = AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
+ 
+     for (int level = 0; level < (int)read_files.size(); ++level)
+     {
++        if (!valid_library[level])
++            continue;   // unregistered level: no pairs, no edges, no stats reads
++
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+         scaffold_graph.ParseEdges();
+@@ -467,7 +471,7 @@ void Scaffold(int kmer_size, int min_contig)
+     }
+ }
+ 
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
+ {
+     ShortReadLibrary short_read_library;
+     ReadLibrary(read_file, short_read_library);
+@@ -478,7 +482,7 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file,
+     if (median < 0 || median != median || sd != sd || sd > 2*median)
+     {
+         cout << "invalid insert distance" << endl;
+-        return;
++        return false;   // no library info and no pairs are registered for this level
+     }
+ 
+     deque<Sequence> contigs;
+@@ -560,6 +564,7 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file,
+     }
+ 
+     scaffold_graph.set_library_info(level, read_length, mean_coverage, median, sd);
++    return true;
+ }
+ 
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file)
+diff --git a/src/release/idba_hybrid.cpp b/src/release/idba_hybrid.cpp
+index 58f4bf8..cd96baa 100644
+--- a/src/release/idba_hybrid.cpp
++++ b/src/release/idba_hybrid.cpp
+@@ -135,7 +135,7 @@ void CorrectReads(int kmer_size);
+ void LocalAssembly(int kmer_size, int new_kmer_size);
+ void Iterate(int kmer_size, int new_kmer_size);
+ void Scaffold(int kmer_size, int min_contig);
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &contig_file, const string &read_file, const string &align_file);
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &contig_file, const string &read_file, const string &align_file);
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file);
+ 
+ int main(int argc, char *argv[])
+@@ -582,7 +582,8 @@ void Scaffold(int kmer_size, int min_contig)
+         ReadSequence(last_contig_file, contigs);
+         ScaffoldGraph scaffold_graph(option.maxk, contigs);
+ 
+-        AddPairs(level, scaffold_graph, last_contig_file, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
++        if (!AddPairs(level, scaffold_graph, last_contig_file, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level)))
++            continue;   // unregistered level: leave last_contig_file unchanged
+ 
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+@@ -609,7 +610,7 @@ void Scaffold(int kmer_size, int min_contig)
+     }
+ }
+ 
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &contig_file, const string &read_file, const string &align_file)
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &contig_file, const string &read_file, const string &align_file)
+ {
+     ShortReadLibrary short_read_library;
+     ReadLibrary(read_file, short_read_library);
+@@ -620,7 +621,7 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &contig_fil
+     if (median < 0 || median != median || sd != sd || sd > 2*median)
+     {
+         cout << "invalid insert distance" << endl;
+-        return;
++        return false;   // no library info and no pairs are registered for this level
+     }
+ 
+     deque<Sequence> contigs;
+@@ -702,6 +703,7 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &contig_fil
+     }
+ 
+     scaffold_graph.set_library_info(level, read_length, mean_coverage, median, sd);
++    return true;
+ }
+ 
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file)
+diff --git a/src/release/idba_ud.cpp b/src/release/idba_ud.cpp
+index c6b6f03..2dc03c7 100644
+--- a/src/release/idba_ud.cpp
++++ b/src/release/idba_ud.cpp
+@@ -134,7 +134,7 @@ void CorrectReads(int kmer_size);
+ void LocalAssembly(int kmer_size, int new_kmer_size);
+ void Iterate(int kmer_size, int new_kmer_size);
+ void Scaffold(int kmer_size, int min_contig);
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file);
+ 
+ int main(int argc, char *argv[])
+@@ -517,11 +517,15 @@ void Scaffold(int kmer_size, int min_contig)
+             read_files.push_back(option.extra_read_files[i]);
+     }
+ 
++    vector<bool> valid_library(read_files.size(), false);
+     for (int level = 0; level < (int)read_files.size(); ++level)
+-        AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
++        valid_library[level] = AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
+ 
+     for (int level = 0; level < (int)read_files.size(); ++level)
+     {
++        if (!valid_library[level])
++            continue;   // unregistered level: no pairs, no edges, no stats reads
++
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+         scaffold_graph.ParseEdges();
+@@ -542,7 +546,7 @@ void Scaffold(int kmer_size, int min_contig)
+     }
+ }
+ 
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
+ {
+     ShortReadLibrary short_read_library;
+     ReadLibrary(read_file, short_read_library);
+@@ -553,7 +557,7 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file,
+     if (median < 0 || median != median || sd != sd || sd > 2*median)
+     {
+         cout << "invalid insert distance" << endl;
+-        return;
++        return false;   // no library info and no pairs are registered for this level
+     }
+ 
+     deque<Sequence> contigs;
+@@ -635,6 +639,7 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file,
+     }
+ 
+     scaffold_graph.set_library_info(level, read_length, mean_coverage, median, sd);
++    return true;
+ }
+ 
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file)
+diff --git a/src/tools/scaffold.cpp b/src/tools/scaffold.cpp
+index 0673e9c..d939f00 100644
+--- a/src/tools/scaffold.cpp
++++ b/src/tools/scaffold.cpp
+@@ -132,7 +132,7 @@ void Scaffold(const string &contig_file, const string &align_file, const string
+ bool CompareLength(const Sequence &x, const Sequence &y);
+ 
+ void RunScaffold(const string &contig_file, const string &read_file, const string &align_file, const string &scaffold_file, double fact);
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
+ 
+ void Copy(const string &source, const string &target);
+ 
+@@ -193,11 +193,15 @@ int main(int argc, char *argv[])
+     for (int i = 2; i < argc; ++i)
+         read_files.push_back(argv[i]);
+ 
++    vector<bool> valid_library(read_files.size(), false);
+     for (int level = 0; level < (int)read_files.size(); ++level)
+-        AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
++        valid_library[level] = AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
+ 
+     for (int level = 0; level < (int)read_files.size(); ++level)
+     {
++        if (!valid_library[level])
++            continue;   // unregistered level: no pairs, no edges, no stats reads
++
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+ 
+@@ -226,7 +230,7 @@ int main(int argc, char *argv[])
+     return 0;
+ }
+ 
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
+ {
+     ShortReadLibrary short_read_library;
+ 
+@@ -237,6 +241,11 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file,
+     double mean = 0;
+     double sd = 0;
+     EstimateDistance(align_file, mean, sd);
++    if (mean < 0 || mean != mean || sd != sd || sd > 2*mean)
++    {
++        cout << "invalid insert distance" << endl;
++        return false;   // no library info and no pairs are registered for this level
++    }
+     ::median = mean;
+     ::sd = sd;
+ 
+@@ -334,6 +343,7 @@ void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file,
+     }
+ 
+     scaffold_graph.set_library_info(level, read_length, mean_coverage, median, sd);
++    return true;
+ }
+ 
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file)

@@ -1,0 +1,175 @@
+diff --git a/src/graph/scaffold_graph.h b/src/graph/scaffold_graph.h
+index 26f8d1c..51db91f 100644
+--- a/src/graph/scaffold_graph.h
++++ b/src/graph/scaffold_graph.h
+@@ -246,10 +246,27 @@ public:
+ 
+     int kmer_size() const { return contig_graph_.kmer_size(); }
+ 
+-    int read_length(int level) const { return read_length_[level]; }
+-    double expected_coverage(int level) const { return expected_coverage_[level]; }
+-    double mean(int level) const { return mean_[level]; }
+-    double sd(int level) const { return sd_[level]; }
++    // Fail-closed accessor guard. AddPairs() returns early on an invalid
++    // median/sd before set_library_info(), so a level may have no library
++    // information registered at all. Reading these vectors at such a level
++    // is undefined behaviour and was the cause of the observed SIGSEGV in
++    // Scaffold().  Registered levels still return exactly the stored values
++    // (the valid-library path is unchanged); unregistered levels emit a
++    // genuine diagnostic and return a neutral value, never a fabricated
++    // statistic.  The callers also skip these levels explicitly, so this is
++    // a defense-in-depth safety net rather than the primary guard.
++    bool has_library_info(int level) const
++    { return level >= 0 && level < (int)library_registered_.size()
++             && library_registered_[level]; }
++
++    int read_length(int level) const
++    { return require_library(level, "read_length") ? read_length_[level] : 0; }
++    double expected_coverage(int level) const
++    { return require_library(level, "expected_coverage") ? expected_coverage_[level] : 0.0; }
++    double mean(int level) const
++    { return require_library(level, "mean") ? mean_[level] : 0.0; }
++    double sd(int level) const
++    { return require_library(level, "sd") ? sd_[level] : 0.0; }
+     int num_level() const { return read_length_.size(); }
+ 
+     void set_library_info(int level, int read_length, double coverage, double mean, double sd)
+@@ -260,7 +277,11 @@ public:
+             expected_coverage_.resize(level+1);
+             mean_.resize(level+1);
+             sd_.resize(level+1);
++            library_registered_.resize(level+1, false);
+         }
++        // Explicit registration: resizing for a higher level must not make an
++        // unregistered lower level appear valid (multi-library gap case).
++        library_registered_[level] = true;
+         read_length_[level] = read_length;
+         expected_coverage_[level] = coverage;
+         mean_[level] = mean;
+@@ -274,6 +295,20 @@ private:
+     ScaffoldGraph(const ScaffoldGraph &);
+     const ScaffoldGraph &operator =(const ScaffoldGraph &);
+ 
++    // Single source of truth for the bounds check used by the accessors.
++    // A return of false means "no library information for this level"; the
++    // caller must not use the value for scaffolding.
++    bool require_library(int level, const char *what) const
++    {
++        if (has_library_info(level))
++            return true;
++        std::cerr << "error: scaffold statistic '" << what
++                  << "' requested for unregistered library level " << level
++                  << " (invalid insert distance); refusing to fabricate scaffolding"
++                  << std::endl;
++        return false;
++    }
++
+     double ExpectedEdges(int level, int len1, int len2, int distance);
+     double ExpectedEdges(int level, int len1, int len2, int distance, double expected_coverage);
+ 
+@@ -290,6 +325,7 @@ private:
+     std::deque<ScaffoldGraphPair> pairs_;
+     
+     int min_pairs_;
++    std::vector<bool> library_registered_;
+     std::vector<int> read_length_;
+     std::vector<double> expected_coverage_;
+     std::vector<double> mean_;
+diff --git a/src/release/idba.cpp b/src/release/idba.cpp
+index f737e41..5c97fd3 100644
+--- a/src/release/idba.cpp
++++ b/src/release/idba.cpp
+@@ -449,7 +449,19 @@ void Scaffold(int kmer_size, int min_contig)
+     for (int level = 0; level < (int)read_files.size(); ++level)
+     {
+         if (!valid_library[level])
+-            continue;   // unregistered level: no pairs, no edges, no stats reads
++        {
++            // Fail closed: AddPairs() rejected this library's insert-distance
++            // estimate and registered neither statistics nor pairs. Reading
++            // sd(level) here would index past the end of the statistics
++            // vectors (SIGSEGV). Skip the level, emit a genuine diagnostic and
++            // produce no scaffold for it; the native contigs written before
++            // Scaffold() are left intact.
++            std::cerr << "error: library level " << level
++                      << " has an invalid insert distance; skipping scaffolding "
++                         "for this level (fail closed, no scaffold produced)"
++                      << std::endl;
++            continue;
++        }
+ 
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+diff --git a/src/release/idba_hybrid.cpp b/src/release/idba_hybrid.cpp
+index cd96baa..1a7f762 100644
+--- a/src/release/idba_hybrid.cpp
++++ b/src/release/idba_hybrid.cpp
+@@ -582,8 +582,16 @@ void Scaffold(int kmer_size, int min_contig)
+         ReadSequence(last_contig_file, contigs);
+         ScaffoldGraph scaffold_graph(option.maxk, contigs);
+ 
+-        if (!AddPairs(level, scaffold_graph, last_contig_file, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level)))
+-            continue;   // unregistered level: leave last_contig_file unchanged
++        bool library_ok = AddPairs(level, scaffold_graph, last_contig_file, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
++        if (!library_ok)
++        {
++            // Fail closed: no statistics/pairs were registered for this level.
++            std::cerr << "error: library level " << level
++                      << " has an invalid insert distance; skipping scaffolding "
++                         "for this level (fail closed, no scaffold produced)"
++                      << std::endl;
++            continue;   // leave last_contig_file unchanged
++        }
+ 
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+diff --git a/src/release/idba_ud.cpp b/src/release/idba_ud.cpp
+index 2dc03c7..69b282d 100644
+--- a/src/release/idba_ud.cpp
++++ b/src/release/idba_ud.cpp
+@@ -524,7 +524,19 @@ void Scaffold(int kmer_size, int min_contig)
+     for (int level = 0; level < (int)read_files.size(); ++level)
+     {
+         if (!valid_library[level])
+-            continue;   // unregistered level: no pairs, no edges, no stats reads
++        {
++            // Fail closed: AddPairs() rejected this library's insert-distance
++            // estimate and registered neither statistics nor pairs. Reading
++            // sd(level) here would index past the end of the statistics
++            // vectors (SIGSEGV). Skip the level, emit a genuine diagnostic and
++            // produce no scaffold for it; the native contigs written before
++            // Scaffold() are left intact.
++            std::cerr << "error: library level " << level
++                      << " has an invalid insert distance; skipping scaffolding "
++                         "for this level (fail closed, no scaffold produced)"
++                      << std::endl;
++            continue;
++        }
+ 
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+diff --git a/src/tools/scaffold.cpp b/src/tools/scaffold.cpp
+index d939f00..edf626f 100644
+--- a/src/tools/scaffold.cpp
++++ b/src/tools/scaffold.cpp
+@@ -200,7 +200,19 @@ int main(int argc, char *argv[])
+     for (int level = 0; level < (int)read_files.size(); ++level)
+     {
+         if (!valid_library[level])
+-            continue;   // unregistered level: no pairs, no edges, no stats reads
++        {
++            // Fail closed: AddPairs() rejected this library's insert-distance
++            // estimate and registered neither statistics nor pairs. Reading
++            // sd(level) here would index past the end of the statistics
++            // vectors (SIGSEGV). Skip the level, emit a genuine diagnostic and
++            // produce no scaffold for it; the native contigs written before
++            // Scaffold() are left intact.
++            std::cerr << "error: library level " << level
++                      << " has an invalid insert distance; skipping scaffolding "
++                         "for this level (fail closed, no scaffold produced)"
++                      << std::endl;
++            continue;
++        }
+ 
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);

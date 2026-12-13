@@ -1,0 +1,35 @@
+# IDBA-UD repair donor: pinned IDBA source plus three reviewed patches.
+#
+# This donor is a build input for the nonqualifying PX IDBA-UD adapter image.
+# It is never a MiCall source and never a qualified image. The window that
+# runs it must record the donor image ID, manifest digest and both produced
+# binary hashes; no binary or image digest is predeclared here.
+
+ARG FROZEN_PARENT_IMAGE
+FROM ${FROZEN_PARENT_IMAGE}
+
+ARG IDBA_SOURCE_ARCHIVE_SHA256
+ARG IDBA_PATCHED_SHORT_SEQUENCE_SHA256
+
+COPY idba-a1bafe6b.tar.gz /opt/idba-source.tar.gz
+COPY patches/ /opt/idba-patches/
+COPY build-idba.sh /opt/build-idba.sh
+
+RUN test "${#IDBA_SOURCE_ARCHIVE_SHA256}" -eq 64 \
+ && test "${#IDBA_PATCHED_SHORT_SEQUENCE_SHA256}" -eq 64 \
+ && echo "$IDBA_SOURCE_ARCHIVE_SHA256  /opt/idba-source.tar.gz" \
+      | sha256sum -c - \
+ && mkdir -p /opt/idba-src \
+ && tar -xzf /opt/idba-source.tar.gz -C /opt/idba-src --strip-components=1 \
+ && cd /opt/idba-src \
+ && for patch in /opt/idba-patches/*.patch; do patch -p1 < "$patch"; done \
+ && test "$(sha256sum src/sequence/short_sequence.h | cut -d' ' -f1)" \
+      = "$IDBA_PATCHED_SHORT_SEQUENCE_SHA256" \
+ && sh /opt/build-idba.sh /opt/idba-src /opt/idba-build \
+ && install -m 0755 /opt/idba-build/bin/idba_ud /usr/local/bin/idba_ud \
+ && install -m 0755 /opt/idba-build/bin/fq2fa /usr/local/bin/fq2fa \
+ && sha256sum /usr/local/bin/idba_ud /usr/local/bin/fq2fa
+
+LABEL org.ottojung.exploratory.tool-id="idba-ud"
+LABEL org.ottojung.exploratory.tool-source-commit="a1bafe6b012912cd9a76926ec75a98aee6213af6"
+LABEL org.ottojung.exploratory.qualifying="false"

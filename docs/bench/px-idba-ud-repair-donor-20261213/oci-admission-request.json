@@ -1,0 +1,171 @@
+{
+  "schema": "ivanka.px-a.oci-build-admission-request.v2",
+  "requested_tool": "idba-ud",
+  "issue": "Ko9Dluh1TsVNXWSNw5VuZp-ostermann",
+  "host": "marceline-dev",
+  "at_utc": "2026-12-13T14:10:00Z",
+  "attempted": false,
+  "admission_authority": "none held; an explicit coordinator grant on the issue is required",
+  "source_record": {
+    "repository": "https://github.com/ottojung/Ivanka.git",
+    "main_at_prepare": "4c18b9eab1fbc27357a2cbbb6ac693d629b7bc12",
+    "branch": "audit/idba-ud-adapter-pin-20261213-Y4Y6",
+    "tip": "f0bfd9e03990a28eeee740e33d277485b3220495",
+    "content_commit": "ea52d35705db23d6c162ef2db5105639ef84a0b9",
+    "merged": false
+  },
+  "digest_inputs": {
+    "adapter_repo": "https://github.com/ottojung/MiCall.git",
+    "adapter_commit": "0849c22f82b18a27a8279040645068165dc34930",
+    "adapter_branch": "bench/assembler-idba-ud-failclosed-Ko9Dluh1TsVNXWSNw5VuZp-20261206",
+    "merged_bench_tip": "0929af1eeb297f30c9775d084dfc7e89abbd5598",
+    "frozen_comparison_pin": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
+    "micall_base_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+    "adapter_benchmark_assembler_sha256": "e12f36c768891a251b6699067d85380044a2b56d02fd2d67126d4056bfa6ce63",
+    "adapter_denovo_sha256": "7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+    "adapter_test_sha256": "be35d93199d388f282553a2d6efa5bec5c3222b78c829b65390539891bc21658",
+    "containerfile_sha256": "413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
+    "dependency_donors_sha256": "7e73bdd054b38bd5e17925cbe76473052221bc12d28999ca11761ebde044ff88",
+    "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+    "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+    "budget_baseline_path": "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+    "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
+    "live_registry_path": "/workspace/ivanka-exploratory-ten-20261121/private-frozen-ten-pilot-registry-20gib-20261124.json",
+    "live_registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+    "source_registry_sha256": "b808c6ccbee80805a8aeb54f05105d972e01af95f15f02d17ecd8f2854f9ecc1",
+    "build_plans_sha256_at_source_record": "522b0213619df9012b34a80dca134b1378e78078a0b156603f113e69feb69db7",
+    "tool_source_repo": "https://github.com/loneknightpy/idba",
+    "tool_source_commit": "a1bafe6b012912cd9a76926ec75a98aee6213af6",
+    "tool_source_archive_sha256": "e74b6404f1735f44b18581ace4a47b0d220c1563463997049f0aa6eb0b0b9aa7",
+    "source_patches": {
+      "kmax512": "09f27a8e431fe00cbeaf4ee6a0f74b176d0134394072784394dc21a0ed68a13a",
+      "conservative_scaffold_fix": "5e5155c056284699a927a3b41b05654f7f2db9dd64b4e8d8c4778858613f0bdc",
+      "failclosed_diagnostic": "e0db04d4fe03806a71df2c0b2478e7896779f56f2ccfa1054e0962695bb6adb1"
+    },
+    "patched_short_sequence_sha256": "458342e84078c0233954dec1fcf6d6cfec447c96b9ba76f1bbfbe8f9398527d6",
+    "historical_recorded_kmax512_patch_sha256": "52673198e44b75bbe3c201d119b64ea9e8669f66e5410ae63d122c56f8afabd1",
+    "frozen_lineage_recorded_patch_sha256": "f501a433b4a15611686d6a226758aa61928ba8fdddbef1b3ae1dfcc3edb56a10",
+    "historical_build_parent_image": "36ae5c23a20e86cf1f93ef9e85fe9fee8b89b38c405f133e800aecc86a094a94",
+    "known_repair_image": "25787095fa9584f61542d0ce774adac37d97b2cf7202f0d06bb0e50dc0f536ee",
+    "known_repair_image_receipt_sha256": "8141b6603580f45dacf55ec1dfd4f5ccb9079a9f85798bcad4de09a9b5402683",
+    "known_repair_binary_sha256": "edf3d1fb071b8710ffc17d2e3cbc637fd3103912485d42ed95403e2df8b5f971",
+    "known_helper_sha256": "bdea4ad1d91848835b4e6b65f53803ba97467f5fb9a3c1c5ec8af4306294e7f2",
+    "frozen_pin_binary_sha256": "cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
+    "frozen_pin_binary_note": "attested_binary_sha256 in the committed plan; it lacks the scaffolding repair and must not be used as TOOL_BINARY_SHA256"
+  },
+  "render": {
+    "ivanka_source_record": "audit/idba-ud-adapter-pin-20261213-Y4Y6 f0bfd9e",
+    "command": "PYTHONPATH=benchmarks python3 -c 'from exploratory_builds import plan; print(plan.dumps(plan.generate()), end=\"\")'",
+    "normalized_plan_sha256": "522b0213619df9012b34a80dca134b1378e78078a0b156603f113e69feb69db7",
+    "resolved_command_example": [
+      "python", "-m", "assembler_bench.exploratory_runtime.cli",
+      "--registry", "{REGISTRY_PATH}",
+      "--baseline", "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+      "--tool", "idba-ud", "--mode", "build", "--",
+      "podman", "build", "--pull=never",
+      "--file", "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
+      "--tag", "localhost/ivanka-exploratory-idba-ud:0849c22f82b1",
+      "--build-arg", "ASSEMBLER_TOOL_IMAGE={DONOR_MANIFEST_DIGEST}",
+      "--build-arg", "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+      "--build-arg", "MICALL_SOURCE_COMMIT=0849c22f82b18a27a8279040645068165dc34930",
+      "--build-arg", "TOOL_IMAGE_ID={DONOR_IMAGE_ID}",
+      "--build-arg", "MICALL_ADAPTER_SHA256=e12f36c768891a251b6699067d85380044a2b56d02fd2d67126d4056bfa6ce63",
+      "--build-arg", "MICALL_DENOVO_SHA256=7cfac4f3a4f4033aa39794a7ba479793ea4d75ef79e98f0ddf612509e60b1694",
+      "--build-arg", "CONTAINERFILE_SHA256=413e3d63f152d034b77bb8d893ec986fd41fee1ee870e1ba3fd30252ed919a07",
+      "--build-arg", "DEPENDENCY_DONORS_SHA256=7e73bdd054b38bd5e17925cbe76473052221bc12d28999ca11761ebde044ff88",
+      "--build-arg", "TOOL_BINARY_SHA256={MEASURED_REPAIRED_IDBA_UD}",
+      "{ADAPTER_CHECKOUT}"
+    ],
+    "relocatable_tokens": {
+      "rule": "only --registry and the adapter checkout may be relocated; every digest-bearing token stays byte-identical",
+      "ADAPTER_CHECKOUT": "a clean checkout of MiCall 0849c22f",
+      "REGISTRY_PATH": "the source registry at the source record (sha256 b808c6cc), never the live registry"
+    }
+  },
+  "stages": {
+    "donor": {
+      "recipe": "Containerfile.donor-idba",
+      "build_script": "build-idba.sh",
+      "from_image": "sha256:36ae5c23a20e86cf1f93ef9e85fe9fee8b89b38c405f133e800aecc86a094a94",
+      "purpose": "produce the repaired idba_ud and fq2fa from pinned source for the canonical adapter build",
+      "expected_existing_repaired_binary": "edf3d1fb071b8710ffc17d2e3cbc637fd3103912485d42ed95403e2df8b5f971",
+      "binary_hash_equality_required": false,
+      "acceptance": [
+        "donor build exits 0 and the image ID plus manifest digest are recorded",
+        "produced idba_ud fails closed without SIGSEGV on the committed invalid-insert fixture",
+        "produced idba_ud leaves valid-library non-align output byte-identical to the frozen cf59219b donor",
+        "produced fq2fa merges the fixture identically to the frozen bdea4ad1 helper"
+      ]
+    },
+    "adapter": {
+      "recipe": "Containerfile.assembler-bench at MiCall 0849c22f",
+      "target_tag": "localhost/ivanka-exploratory-idba-ud:0849c22f82b1",
+      "target_tag_absence_check": "registry row and lineage record both carry image_sha256/final_image_sha256 null; re-check immediately before the build",
+      "receipt_schema": "ivanka.exploratory.image.receipt.v1",
+      "qualifying": false
+    },
+    "canary": {
+      "invalid_insert_fixture": "tests/fixtures/idba_ud_invalid_insert at MiCall 0849c22f (nonclinical)",
+      "expected_invalid_insert": "exit 0, fail-closed diagnostic, contig.fa == contig-100.fa sha256 204252a3495d24552b59326c38dd41c43f5f12349505e0269acf032831c3d32e",
+      "valid_library_control": "non-align output byte-identical to the frozen donor",
+      "later_pilots": ["PX-R004", "PX-H037"],
+      "pilot_gate": "only after the parent-owned registry transition"
+    }
+  },
+  "admission_decision": {
+    "state": "blocked-parent-owned-window",
+    "grant": "none",
+    "observed_utc": "2026-12-13T14:00Z",
+    "observations": {
+      "supervisor": "s6-supervise px-cohort-supervisor running (pid 458); watchdog process pid 1585",
+      "global_worker_lock": ".global-worker.lock (inode 6343237) had no /proc/locks holder at the probe instant",
+      "canonical_stop": "absent",
+      "stop_token_sentinels": [
+        "STOP.127451d6aa2dc47c7ae49d2d",
+        "STOP.49b4aeea6306d393989e8977",
+        "STOP.586a68919d1610147a9212f2",
+        "STOP.5c3441e147c9af36ca97c34a",
+        "STOP.5eacb7f841141bd23ff824d7",
+        "STOP.73e05d51aa2814880a237202",
+        "STOP.799629e79e0473aa9c3640fd",
+        "STOP.7d59b40c0be1f4cb7455e00b",
+        "STOP.da88eca7c830567f85aafa7c"
+      ],
+      "budget_active_job": null,
+      "lease": "not established; the window must call lease.require_clear immediately before launch"
+    },
+    "meaning": "No grant is held and the parent-owned window is not offered. A build launcher takes .global-worker.lock LOCK_EX for the whole build and requires reconciled STOP sentinels, a clear lease, an unarmed watchdog in build mode and a null active job; none of that is claimed here."
+  },
+  "preconditions": [
+    "explicit coordinator grant on the issue for the donor and adapter builds",
+    "genuine arm-free boundary with the supervisor stopped or the boundary granted by its owner",
+    ".global-worker.lock LOCK_EX held by exactly this build process (no second global worker)",
+    "lease.require_clear: no active lease, claim or owned container",
+    "canonical STOP absent and every STOP.<token> sentinel reconciled",
+    "WATCHDOG_ARMED unset for mode build",
+    "budget-baseline.json active_job is null",
+    "registry row read from the source registry (source-pinned), never the live pilot registry",
+    "podman build --pull=never exits 0 and every produced image is inspected"
+  ],
+  "validation_available_now": {
+    "source_patch_stack_applies": true,
+    "host_build": "GCC 15.2.0; pristine idba_ud aa3faca6, patched idba_ud ca5acfab, patched fq2fa ea79504e",
+    "invalid_insert": "pristine exit 139 SIGSEGV after invalid insert distance; patched exit 0 with diagnostic and contig.fa == contig-100.fa 204252a3",
+    "valid_library": "both exit 0; non-align outputs byte-identical (contig.fa 77640df9, scaffold.fa 74562cdd)",
+    "launcher_preflight": "not run: the donor image ID and repaired binary hash are exactly what the window must produce, so a preflight with invented placeholders would not be admissible evidence",
+    "note": "host build hashes are diagnostic, not the donor identity"
+  },
+  "not_attempted": [
+    "OCI build (donor or adapter)",
+    "container run or canary execution",
+    "registry promotion or pin merge",
+    "global worker lock acquisition",
+    "STOP sentinel reconciliation",
+    "any frozen-MiCall, frozen-seven, receipt, lease or registry mutation"
+  ],
+  "non_claims": [
+    "no image, receipt, pilot or registry change exists from this request",
+    "no binary or image digest is predeclared",
+    "all PX arms remain NONQUALIFYING"
+  ]
+}

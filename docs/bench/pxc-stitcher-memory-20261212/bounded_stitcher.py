@@ -53,12 +53,20 @@ STAGE0_WALL_SECONDS = 5400
 # assembly and downstream MiCall. Reserve 900 s (ordinary successful
 # PenguiN arms: median 128 s, p90 698 s) on top of 1.1x the measured time.
 DOWNSTREAM_RESERVE_SECONDS = 900
-# The benchmark watchdog silently clamps every requested wall to this value
-# (benchmarks/fail_closed_guard/watchdog.py:32,904 at ivanka main).  A grant
-# above it is not realizable until that clamp is added to the reviewed
-# change surface, so a profile must report its effective wall, not only the
-# requested one.
+# The benchmark watchdog clamps every requested wall to its operator-owned
+# ceiling (benchmarks/fail_closed_guard/watchdog.py, MAX_WALL_SECONDS).  A
+# grant above the configured ceiling is not realizable, so a profile must
+# report its effective wall, not only the requested one.  The ordinary
+# ceiling stays the 2,400 s arm budget; a named pilot grant may raise it up to
+# the reviewed maximum.
 WATCHDOG_WALL_CLAMP_SECONDS = 2400
+WATCHDOG_WALL_MAX_SECONDS = 5400
+# Stage-0 measured the 544-contig PX-H292 combined stitcher input; the
+# pilot's combined contigs must hash to the same value (REVISED_PARAMETER_RULES
+# section 2 grant precondition).
+PX_H292_COMBINED_CONTIGS_SHA256 = (
+    "088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61"
+)
 
 PX_GLOBAL_LOCK = Path("/workspace/ivanka-exploratory-ten-20261121/.global-worker.lock")
 
@@ -100,9 +108,18 @@ class Profile:
         watchdog; the method exists so derived profiles never overstate the
         wall that a pilot would really get.
         """
-        if watchdog_clamp <= 0:
-            raise ValueError("watchdog_clamp must be positive")
+        if (isinstance(watchdog_clamp, bool)
+                or not isinstance(watchdog_clamp, int)
+                or watchdog_clamp <= 0
+                or watchdog_clamp > WATCHDOG_WALL_MAX_SECONDS):
+            raise ValueError("watchdog_clamp must be within (0, reviewed maximum]")
         return min(self.wall_seconds, watchdog_clamp)
+
+    def wall_realizable(
+        self, watchdog_clamp: int = WATCHDOG_WALL_CLAMP_SECONDS
+    ) -> bool:
+        """True only when the watchdog would enforce the full requested wall."""
+        return self.wall_seconds <= self.realizable_wall_seconds(watchdog_clamp)
 
 
 # Conservative defaults used when Stage 0 was not run, did not complete, or is
@@ -195,6 +212,47 @@ def verify_input_identity(path: str | Path, expected_sha256: str | None = None) 
                 f"input identity mismatch: {path} is {actual}, expected {expected}"
             )
     return actual
+
+
+@dataclass(frozen=True)
+class PilotGrant:
+    """One named memory-pilot grant: profile, exact input and wall ceiling.
+
+    A grant is only executable when the watchdog's operator-owned ceiling
+    actually covers its requested wall.  Without that ceiling the watchdog
+    tears the arm down at the ordinary budget, so the grant would promise a
+    wall it can never enforce.
+    """
+
+    profile: Profile
+    input_sha256: str
+    watchdog_wall_ceiling: int = WATCHDOG_WALL_CLAMP_SECONDS
+
+    def validate(self) -> dict:
+        expected = str(self.input_sha256).strip().lower()
+        if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+            raise ValueError(f"grant input is not 64 hex characters: {self.input_sha256!r}")
+        effective = self.profile.realizable_wall_seconds(self.watchdog_wall_ceiling)
+        if effective != self.profile.wall_seconds:
+            raise ValueError(
+                "grant wall is not realizable: requested "
+                f"{self.profile.wall_seconds}s, watchdog ceiling "
+                f"{self.watchdog_wall_ceiling}s"
+            )
+        return {
+            "requested_wall_seconds": self.profile.wall_seconds,
+            "watchdog_wall_ceiling_seconds": self.watchdog_wall_ceiling,
+            "effective_wall_seconds": effective,
+            "input_sha256": expected,
+            "profile": self.profile.as_dict(),
+        }
+
+    def bind(self, path: str | Path) -> dict:
+        """Validate the grant and bind it to one exact input file."""
+        plan = self.validate()
+        actual = verify_input_identity(path, plan["input_sha256"])
+        return {**plan, "input_path": str(path), "input_verified": True,
+                "input_actual_sha256": actual}
 
 
 # ---------------------------------------------------------------------------
@@ -456,6 +514,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     derive.add_argument("--peak-vsz", type=int)
     derive.add_argument("--stage0-seconds", type=float)
     derive.add_argument("--rule", choices=("orig", "corrected"), default="corrected")
+    derive.add_argument("--watchdog-wall-ceiling", type=int,
+                        default=WATCHDOG_WALL_CLAMP_SECONDS,
+                        help="operator-owned watchdog ceiling (ordinary 2400)")
 
     for name in ("run", "stage0"):
         run = sub.add_parser(name, help="run one command under bounds")
@@ -471,6 +532,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                          default=STAGE0_WALL_SECONDS if stage0 else DEFAULT_WALL_SECONDS)
         run.add_argument("--sampler-interval", type=float, default=0.02)
         run.add_argument("--no-idle-gate", action="store_true")
+        run.add_argument("--watchdog-wall-ceiling", type=int, default=None,
+                         help="refuse to start when the requested wall exceeds "
+                              "this operator-owned ceiling")
         run.add_argument("--input", type=Path,
                          help="input file whose identity the grant binds")
         run.add_argument("--expected-input-sha256",
@@ -484,11 +548,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({
             "rule": args.rule,
             "profile": profile.as_dict(),
-            "watchdog_wall_clamp_seconds": WATCHDOG_WALL_CLAMP_SECONDS,
-            "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(),
-            "wall_clamped_by_watchdog": (
-                profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS
-            ),
+            "watchdog_wall_clamp_seconds": args.watchdog_wall_ceiling,
+            "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(
+                args.watchdog_wall_ceiling),
+            "wall_realizable": profile.wall_realizable(
+                args.watchdog_wall_ceiling),
         }, indent=2))
         return 0
     command = list(args.command)
@@ -512,6 +576,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
     profile = Profile(args.hard_limit, args.soft_limit,
                       args.address_space, args.wall_seconds)
+    if args.watchdog_wall_ceiling is not None:
+        try:
+            realizable = profile.wall_realizable(args.watchdog_wall_ceiling)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not realizable:
+            parser.error(
+                f"requested wall {profile.wall_seconds}s exceeds the watchdog "
+                f"ceiling {args.watchdog_wall_ceiling}s")
     record = run_bounded(
         command, profile, args.out,
         sampler_interval=args.sampler_interval,

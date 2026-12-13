@@ -204,6 +204,21 @@ class PoolStatusTests(unittest.TestCase):
                 self.fail("admission accepted a roster with a damaged claim")
         self.assertEqual(raised.exception.reason, "parallel_claim_unreadable")
 
+    def test_non_dict_budget_is_reported_not_raised(self):
+        (self.root / "state" / "parallel-budget.json").write_text("[1, 2]\n")
+        report = self.read()
+        self.assertIsNone(report["budget"])
+        self.assertIn("parallel_budget_unreadable", report["blocking"])
+
+    def test_unreadable_claim_roster_is_reported_not_raised(self):
+        directory = resource_pool._directory(self.root)
+        directory.chmod(0o000)
+        self.addCleanup(directory.chmod, 0o700)
+        report = self.read()
+        self.assertIsNone(report["capacity"])
+        self.assertIn("parallel_claim_unreadable", report["blocking"])
+        self.assertFalse(report["admission_ready"])
+
 
 if __name__ == "__main__":
     unittest.main()

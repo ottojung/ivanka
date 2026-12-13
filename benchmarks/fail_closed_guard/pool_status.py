@@ -106,7 +106,8 @@ def read(root, *, snapshot=proc.snapshot):
             report["blocking"].append("boundary:" + name)
     try:
         budget, digest = resource_pool.read_budget(root)
-    except (GuardExceeded, OSError, ValueError, KeyError, TypeError) as exc:
+    except (GuardExceeded, OSError, ValueError, KeyError, TypeError,
+            AttributeError) as exc:
         report["blocking"].append(getattr(exc, "reason", "parallel_budget_unreadable"))
         return report
     report["budget"] = {"sha256": digest, "core_slots": budget.core_slots,
@@ -129,8 +130,13 @@ def read(root, *, snapshot=proc.snapshot):
     except (GuardExceeded, OSError, ValueError) as exc:
         journal_error = getattr(exc, "reason", "journal_unreadable")
         report["blocking"].append(journal_error)
+    try:
+        paths = sorted(directory.iterdir())
+    except OSError:
+        report["blocking"].append("parallel_claim_unreadable")
+        return report
     requests, known = [], set()
-    for path in sorted(directory.iterdir()):
+    for path in paths:
         item = {"name": path.name}
         report["claims"].append(item)
         try:

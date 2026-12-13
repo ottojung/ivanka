@@ -1,0 +1,20 @@
+diff --git a/src/assembler/run/read_backed/mod.rs b/src/assembler/run/read_backed/mod.rs
+index c3d5940..b4e3e8b 100644
+--- a/src/assembler/run/read_backed/mod.rs
++++ b/src/assembler/run/read_backed/mod.rs
+@@ -35,7 +35,6 @@ pub(super) fn write(
+     output::report(contigs.len(), chosen, &statistics);
+     drop((statistics, hits));
+     ranking::recover(&mut selected, &pool, reads, max);
+-    ranking::append_alternatives(&mut selected, &pool, reads, max);
+     ranking::split_collapsed(&mut selected, reads);
+     #[cfg(feature = "residual-fragment-emission")]
+     super::native_fragments::residual(&mut selected, reads, max);
+@@ -49,6 +48,7 @@ pub(super) fn write(
+     );
+     output::finish(&mut selected, reads);
+     output::augment(&mut selected, max);
++    ranking::append_alternatives(&mut selected, &pool, reads, max);
+     output::write(path, &selected)?;
+     Ok(selected.len())
+ }

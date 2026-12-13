@@ -91,6 +91,31 @@ class RunStorageTests(unittest.TestCase):
                                   side_effect=AssertionError("materialized")):
                     self.assertFalse(run_storage.write_json(self.site, document))
 
+    def test_write_json_file_streams_canonical_document(self):
+        import json
+        from unittest.mock import patch
+        document = {"runs": [{"alias": "R-001", "score": {"x": 1.5}}],
+                    "unicode": "Čα", "values": [0, -1, 2.5e-3, True, False, None]}
+        compact = Path(self.tmp.name) / "asset.json"
+        indented = Path(self.tmp.name) / "mapping.json"
+        with patch.object(run_storage.json, "dumps",
+                          side_effect=AssertionError("materialized")):
+            run_storage.write_json_file(compact, document)
+            run_storage.write_json_file(indented, document, indent=2)
+        self.assertEqual(compact.read_text(),
+                         json.dumps(document, sort_keys=True,
+                                    separators=(",", ":")) + "\n")
+        self.assertEqual(indented.read_text(),
+                         json.dumps(document, sort_keys=True, indent=2) + "\n")
+        self.assertEqual(list(Path(self.tmp.name).glob("*.pending")), [])
+
+    def test_write_json_file_refuses_symlink_destination(self):
+        target = Path(self.tmp.name) / "asset.json"
+        target.symlink_to(Path(self.tmp.name) / "elsewhere.json")
+        with self.assertRaises(ValueError):
+            run_storage.write_json_file(target, {"runs": []})
+        self.assertFalse((Path(self.tmp.name) / "elsewhere.json").exists())
+
     def test_canonical_sha256_matches_canonical_bytes_without_materializing(self):
         import hashlib
         import json

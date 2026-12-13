@@ -8,7 +8,6 @@ are required before deletion.
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 
 from . import px_cohort_scheduler as sched

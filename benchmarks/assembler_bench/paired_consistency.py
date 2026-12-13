@@ -342,7 +342,7 @@ def v3_stages(base, store):
     return record
 
 
-def _require_v3_refines_v2(stage, v2_proof, v3_proof):
+def require_v3_refines_v2(stage, v2_proof, v3_proof):
     """Require version 3 to be the documented refinement of version 2.
 
     Version 3 only collapses mirrored representations of one physical
@@ -430,7 +430,7 @@ def validate_report(report):
                         target[token] = stages
                 for stage, v3_proof in by_revision["v3"].items():
                     if stage in by_revision["v2"]:
-                        _require_v3_refines_v2(
+                        require_v3_refines_v2(
                             stage, by_revision["v2"][stage], v3_proof)
                 require({k: v for k, v in diag.items()
                          if k in METRICS or k in METRICS_V3} == expected,

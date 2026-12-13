@@ -440,20 +440,116 @@ def unpack_report(frame):
     return report[0]
 
 
+class _DigestingReader:
+    """File-like view that records the logical length and SHA-256."""
+
+    def __init__(self, source):
+        self._source = source
+        self.length = 0
+        self._digest = hashlib.sha256()
+
+    def read(self, count=-1):
+        chunk = self._source.read(count)
+        self.length += len(chunk)
+        self._digest.update(chunk)
+        return chunk
+
+    def hexdigest(self):
+        return self._digest.hexdigest()
+
+
+def _asset_target(site, name):
+    """The checkout representation of one public asset."""
+    if name == "runs.json":
+        return run_storage.path(site)
+    path = Path(site) / "data" / name
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("unsafe public asset path")
+    return path
+
+
+def _stream_asset_entries(site, *, skip=()):
+    """Validate and measure assets without retaining their bytes.
+
+    Each asset is decoded by the same bounded scanner the snapshot transport
+    uses, so an invalid or oversized document fails before any frame is
+    written while only one buffer chunk is resident.
+    """
+    entries = {}
+    for name in ASSETS:
+        if name in skip:
+            continue
+        with run_storage.logical_stream(_asset_target(site, name)) as source:
+            reader = _DigestingReader(source)
+            branch_stream.validate(reader)
+        entries[name] = {"bytes": reader.length, "sha256": reader.hexdigest()}
+    return entries
+
+
+def _frame(header, payloads):
+    """Compress a header and the ordered asset payloads into one frame."""
+    output = io.BytesIO()
+    with gzip.GzipFile(fileobj=output, mode="wb", compresslevel=4, mtime=0) as stream:
+        stream.write(header)
+        for name in ASSETS:
+            for chunk in payloads(name):
+                stream.write(chunk)
+    frame = output.getvalue()
+    if len(frame) > MAX_COMPRESSED:
+        raise ValueError("snapshot exceeds GitHub raw file size budget")
+    return frame
+
+
 def prepare(site, *, stage=0):
+    """Pack a validated public site without retaining all assets at once."""
     from .site_build import validate_public_site
     from .public_vocabulary import scan_tree
     site = Path(site)
     validate_public_site(site)
     if scan_tree(site):
         raise ValueError("public vocabulary validation failed")
-    files = {"runs.json": run_storage.read_bytes(site)}
-    for name in ASSETS[1:]:
-        path = site / "data" / name
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("unsafe public asset path")
-        files[name] = path.read_bytes()
-    return pack(files, stage=stage)
+    if stage not in (0, TRANSPORT_STAGE):
+        raise ValueError("unsupported transport stage")
+    entries = {}
+    transport = None
+    if stage == TRANSPORT_STAGE:
+        # The v2 dedup decision needs the whole parsed runs document, so that
+        # one asset is materialized; every other asset stays streamed.
+        runs = run_storage.read_bytes(site)
+        document = json.loads(runs)
+        entries["runs.json"] = {"bytes": len(runs), "sha256": digest(runs)}
+        transport = encode_runs(runs, document)
+        del document, runs
+        if transport is not None:
+            if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
+                raise ValueError("benchmark snapshot exceeds logical asset limit")
+            entries["runs.json"].update(
+                {"transport_bytes": len(transport),
+                 "transport_sha256": digest(transport),
+                 "encoding": COMBINED_ENCODING})
+    entries.update(_stream_asset_entries(
+        site, skip=("runs.json",) if stage == TRANSPORT_STAGE else ()))
+    header_document = ({"schema": SCHEMA, "assets": entries} if transport is None else
+                       {"schema": SCHEMA_V2, "stage": TRANSPORT_STAGE,
+                        "assets": entries})
+    header = json.dumps(header_document, separators=(",", ":")).encode() + b"\n"
+    stored = sum(len(transport) if name == "runs.json" and transport is not None
+                 else entries[name]["bytes"] for name in ASSETS)
+    if len(header) + stored > MAX_DECODED:
+        raise ValueError("benchmark snapshot exceeds decoded limit")
+
+    def payloads(name):
+        if name == "runs.json" and transport is not None:
+            yield transport
+            return
+        with run_storage.logical_stream(_asset_target(site, name)) as source:
+            while True:
+                chunk = source.read(1 << 20)
+                if not chunk:
+                    return
+                yield chunk
+
+    return _frame(header, payloads)
 
 
 class _Fallback(Exception):

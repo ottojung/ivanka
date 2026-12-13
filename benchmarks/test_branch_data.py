@@ -236,6 +236,70 @@ class BranchDataTests(unittest.TestCase):
                 site_build.validate_public_site(site)
             neutral.assert_not_called()
 
+    def test_prepare_streams_assets_instead_of_retaining_the_full_dict(self):
+        site = self.root / "prepare-site"
+        (site / "data").mkdir(parents=True)
+        for name, value in self.files.items():
+            (site / "data" / name).write_bytes(value)
+
+        class Live(bytes):
+            alive = 0
+            peak = 0
+
+            def __new__(cls, value):
+                instance = super().__new__(cls, value)
+                cls.alive += 1
+                cls.peak = max(cls.peak, cls.alive)
+                return instance
+
+            def __del__(self):
+                type(self).alive -= 1
+
+        real = Path.read_bytes
+
+        def tracked(path):
+            return Live(real(path))
+
+        from assembler_bench import public_vocabulary
+        for stage in (0, 1):
+            Live.alive = Live.peak = 0
+            with self.subTest(stage=stage), \
+                 patch.object(site_build, "validate_public_site"), \
+                 patch.object(public_vocabulary, "scan_tree", return_value={}), \
+                 patch.object(Path, "read_bytes", tracked):
+                frame = branch_data.prepare(site, stage=stage)
+            # Only the runs document needed by the v2 transport may remain
+            # resident; every other asset is streamed in bounded chunks.
+            self.assertLessEqual(Live.peak, 1)
+            self.assertEqual(frame, branch_data.pack(self.files, stage=stage))
+
+    def test_prepare_matches_pack_for_literal_and_transported_assets(self):
+        files = self.runs_files(self.public_document())
+        site = self.root / "prepare-roundtrip"
+        (site / "data").mkdir(parents=True)
+        for name, value in files.items():
+            (site / "data" / name).write_bytes(value)
+        from assembler_bench import public_vocabulary
+        for stage in (0, 1):
+            with self.subTest(stage=stage), \
+                 patch.object(site_build, "validate_public_site"), \
+                 patch.object(public_vocabulary, "scan_tree", return_value={}):
+                frame = branch_data.prepare(site, stage=stage)
+            self.assertEqual(frame, branch_data.pack(files, stage=stage))
+            self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_prepare_validates_every_asset_before_packing(self):
+        site = self.root / "prepare-invalid"
+        (site / "data").mkdir(parents=True)
+        for name, value in self.files.items():
+            (site / "data" / name).write_bytes(value)
+        (site / "data" / "history.json").write_bytes(b"{not json")
+        from assembler_bench import public_vocabulary
+        with patch.object(site_build, "validate_public_site"), \
+             patch.object(public_vocabulary, "scan_tree", return_value={}):
+            with self.assertRaises(ValueError):
+                branch_data.prepare(site)
+
     def test_restore_does_not_materialize_unpacked_assets(self):
         for stage in (0, 1):
             with self.subTest(stage=stage):

@@ -13,6 +13,13 @@ const MAX_ANCHORS: usize = 4;
 /// best-voted shift is then verified by match fraction. Returns `None` when
 /// the mates do not overlap enough to decide.
 pub(super) fn insert(first: &[u8], second: &[u8]) -> Option<usize> {
+    let decided = decide(first, second);
+    #[cfg(feature = "umi-decision-trace")]
+    super::trace::insert(first.len(), second.len(), decided);
+    decided
+}
+
+fn decide(first: &[u8], second: &[u8]) -> Option<usize> {
     if first.len() < ANCHOR || second.len() < ANCHOR {
         return None;
     }

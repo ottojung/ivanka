@@ -36,6 +36,8 @@ impl Coordinates {
         support: HashMap<u64, Vec<(u32, u64)>>,
         copies: HashMap<(u32, u64), u32>,
     ) -> Self {
+        #[cfg(feature = "umi-decision-trace")]
+        super::trace::distribution(&copies);
         Self { support, copies }
     }
 

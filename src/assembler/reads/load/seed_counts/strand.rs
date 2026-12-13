@@ -20,6 +20,8 @@ use super::{HashMap, K};
 mod insert;
 mod position;
 mod support;
+#[cfg(feature = "umi-decision-trace")]
+pub(super) mod trace;
 
 use insert::insert;
 use position::position;

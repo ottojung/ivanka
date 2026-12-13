@@ -39,3 +39,13 @@ fn residual_fragment_is_emitted_without_supplied_seeds() {
     assert_eq!(output[1].1, fragment);
     assert_eq!(super::super::extension::residual(&mut output, &reads, 3), 0);
 }
+
+#[cfg(feature = "residual-fragment-tails")]
+#[test]
+fn residual_tail_emits_only_uncovered_suffix() {
+    let fragment = sequence(270, 17);
+    let reads = fixtures::paired_library(&fragment, 20);
+    let mut output = vec![(">p".to_string(), fragment[..200].to_vec())];
+    assert_eq!(super::super::extension::residual(&mut output, &reads, 3), 1);
+    assert_eq!(output[1].1, fragment[170..].to_vec());
+}

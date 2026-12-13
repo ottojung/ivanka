@@ -4,7 +4,9 @@ pub(super) mod evidence;
 mod mas_tests;
 #[cfg(feature = "residual-fragment-emission")]
 mod residual;
-use super::{rc, represent, rolling_canonical_kmers, Reads};
+#[cfg(feature = "residual-fragment-tails")]
+mod tails;
+use super::{rc, represent, rolling_canonical_kmers, Reads, K};
 #[cfg(feature = "residual-fragment-emission")]
 pub(crate) use residual::residual;
 use std::collections::HashSet;

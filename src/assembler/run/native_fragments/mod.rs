@@ -10,7 +10,7 @@ mod support;
 #[cfg(test)]
 mod tests;
 
-pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, Reads};
+pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, Reads, K};
 #[cfg(feature = "residual-fragment-emission")]
 pub(crate) use extension::residual;
 pub(crate) use select::retain;

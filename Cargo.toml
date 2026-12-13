@@ -14,6 +14,7 @@ independent-fusion-split = []
 phase-variant-append-experiment = []
 late-fork-append-experiment = ["phase-variant-append-experiment"]
 residual-fragment-emission = []
+residual-fragment-tails = ["residual-fragment-emission"]
 terminal-polish-experiment = []
 
 [dependencies]

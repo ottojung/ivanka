@@ -1,5 +1,8 @@
 use std::collections::HashSet;
 
+#[cfg(feature = "residual-fragment-tails")]
+use super::tails;
+
 /// Emit intact read-derived residual fragments that no selected contig covers.
 ///
 /// Fragments are ranked by distinct observed-pair support with the same
@@ -7,40 +10,55 @@ use std::collections::HashSet;
 /// sharing any 31-mer with an already represented sequence is skipped, so a
 /// short fragment never duplicates or extends a selected contig implicitly.
 /// This adds independent sequences only; it never merges them.
+///
+/// With `residual-fragment-tails`, a second pass may add maximal runs of
+/// unrepresented k-mers from partially represented fragments. The whole-
+/// fragment pass keeps its exact output as a prefix, so a capped run never
+/// trades a complete fragment for a tail. Nothing is merged or linked.
 pub(crate) fn residual(
     output: &mut Vec<(String, Vec<u8>)>,
     reads: &super::super::Reads,
     max: usize,
 ) -> usize {
-    if output.len() >= max {
-        return 0;
-    }
-    let mut represented = HashSet::new();
-    for (_, seq) in output.iter() {
-        super::super::represent::cover(&mut represented, seq);
-    }
+    let mut represented = output
+        .iter()
+        .flat_map(|(_, seq)| super::super::rolling_canonical_kmers(seq))
+        .collect::<HashSet<_>>();
+    let ranked = super::super::support::ranked(reads);
     let mut added = 0;
-    for (seq, observed) in super::super::support::ranked(reads) {
+    for (seq, observed) in ranked.iter() {
         if output.len() >= max {
             break;
         }
-        if !super::super::represent::uncovered(&represented, &seq) {
-            continue;
+        if super::super::represent::uncovered(&represented, seq) {
+            emit(output, &mut represented, seq, *observed);
+            added += 1;
         }
-        super::super::represent::cover(&mut represented, &seq);
-        output.push((
-            format!(
-                ">ivanka_residual_fragment_{} len={} observed_pairs={}",
-                added,
-                seq.len(),
-                observed
-            ),
-            seq,
-        ));
-        added += 1;
     }
-    if added > 0 {
-        eprintln!("IVANKA_RESIDUAL_FRAGMENT_EMITTED {added}");
+    #[cfg(feature = "residual-fragment-tails")]
+    for (seq, observed) in ranked.iter() {
+        if output.len() >= max {
+            break;
+        }
+        added += tails::emit(output, &mut represented, seq, *observed, max);
     }
+    (added > 0).then(|| eprintln!("IVANKA_RESIDUAL_FRAGMENT_EMITTED {added}"));
     added
+}
+
+fn emit(
+    output: &mut Vec<(String, Vec<u8>)>,
+    represented: &mut HashSet<u64>,
+    seq: &[u8],
+    observed: usize,
+) {
+    super::super::represent::cover(represented, seq);
+    output.push((
+        format!(
+            ">ivanka_residual_fragment_{} len={} observed_pairs={observed}",
+            output.len(),
+            seq.len()
+        ),
+        seq.to_vec(),
+    ));
 }

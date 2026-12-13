@@ -1,0 +1,18 @@
+{
+  "schema": "ivanka.exploratory.tadpole-pilot-jre-identity.v1",
+  "image_id": "c736c0c3607002a0198db0bdd9eb36fe2ec7af0b450b4debd2380d3affc8b65e",
+  "manifest_digest": "sha256:dd2a544ac22c7ddbd26db7ef48fbf8cb1adb85633ac95f78bda6997526a12069",
+  "top_layer_diff_id": "sha256:97d11fdfa5a5c18ad20946e572bb2776b2ef474b97e0ac5d9821bafb61d0c95a",
+  "observed_from": "read-only /var/lib/dpkg/status and /usr/lib/jvm/java-17-openjdk-amd64/release inside the measured pilot image's top overlay layer; no container was started and no image-store state changed",
+  "java_version": "17.0.21.1",
+  "java_runtime_version": "17.0.21.1+2-1-deb12u1-Debian",
+  "java_major": 17,
+  "packages": {
+    "ca-certificates-java": "20230710~deb12u1",
+    "default-jre-headless": "2:1.17-74",
+    "java-common": "0.74",
+    "openjdk-17-jre-headless": "17.0.21.1+2-1~deb12u1"
+  },
+  "recipe_expectation": "The donor installs default-jre-headless from the frozen parent's Debian bookworm sources. A donor whose /opt/jre-packages.txt differs is a recorded environment deviation, not silently equal; the JRE major must stay 17.",
+  "evidence_limit": "This attests the JRE of the measured pilot image, not a donor that has never been built. It is not a build receipt and not a benchmark arm."
+}

@@ -25,6 +25,9 @@ RUN test "${#BBTOOLS_SOURCE_COMMIT}" -eq 40 \
     && test "${#TADPOLE_SCRIPT_SHA256}" -eq 64 \
     && test "${#BBTOOLS_CLASS_MANIFEST_SHA256}" -eq 64
 
+# The measured pilot's JRE identity is recorded in pilot-jre-identity.json;
+# a donor whose /opt/jre-packages.txt differs is a recorded deviation, not
+# silent equality, and the JRE major must stay 17.
 # The JRE package is resolved from the parent's Debian sources; its exact
 # versions are recorded in the image for the post-build attestation.
 RUN apt-get update \

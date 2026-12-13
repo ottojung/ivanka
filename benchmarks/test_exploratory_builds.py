@@ -1,14 +1,16 @@
 """Frozen PX build lineages stay regenerable, pinned and nonqualifying."""
 import copy
 import hashlib
+import io
 import json
 import re
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from assembler_bench import adapter_branch_refs
-from exploratory_builds import plan
+from exploratory_builds import cli, plan
 
 
 CLINICAL_MASTER = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
@@ -409,7 +411,7 @@ class TestFrozenBuildLineages(unittest.TestCase):
         row = self.rows["skesa"]
         extra = {"ASSEMBLER_TOOL_IMAGE": "sha256:" + "1" * 64,
                  "TOOL_IMAGE_ID": "2" * 64}
-        command = plan.render(self.document, "skesa", "sha256:" + "3" * 64,
+        command = plan.render(self.document, "skesa", None,
                               "4" * 64, "/tmp/adapter", str(plan.REGISTRY),
                               extra)
         joined = " ".join(command)
@@ -419,8 +421,34 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertIn("MICALL_DENOVO_SHA256="
                       + row["recipe_args"]["MICALL_DENOVO_SHA256"], joined)
         with self.assertRaises(ValueError):
-            plan.render(self.document, "skesa", "sha256:" + "3" * 64, None,
+            plan.render(self.document, "skesa", None, None,
                         "/tmp/adapter", str(plan.REGISTRY), extra)
+        # A frozen recipe never reads a base image digest, so supplying one
+        # must fail instead of being silently dropped.
+        with self.assertRaises(ValueError):
+            plan.render(self.document, "skesa", "sha256:" + "3" * 64,
+                        "4" * 64, "/tmp/adapter", str(plan.REGISTRY), extra)
+
+    def test_non_frozen_render_rejects_an_override(self):
+        # No current explorer uses the non-frozen branch, so exercise it with
+        # one synthetic row: an extra value may fill its own placeholder but
+        # must never replace a validated argument.
+        row = {"id": "custom",
+               "required_placeholders": ["ADAPTER_CHECKOUT",
+                                         "BASE_IMAGE_DIGEST", "EXTRA_ATTESTED",
+                                         "REGISTRY_PATH", "TOOL_BINARY_SHA256"],
+               "command_template": ["podman", "build", "{ADAPTER_CHECKOUT}",
+                                    "{BASE_IMAGE_DIGEST}", "{EXTRA_ATTESTED}",
+                                    "{REGISTRY_PATH}", "{TOOL_BINARY_SHA256}"]}
+        document = {"builds": [row]}
+        with self.assertRaises(ValueError):
+            plan.render(document, "custom", "sha256:" + "3" * 64, "4" * 64,
+                        "/tmp/adapter", str(plan.REGISTRY),
+                        [("ADAPTER_CHECKOUT", "/elsewhere")])
+        command = plan.render(document, "custom", "sha256:" + "3" * 64,
+                              "4" * 64, "/tmp/adapter", str(plan.REGISTRY),
+                              {"EXTRA_ATTESTED": "attested"})
+        self.assertIn("attested", command)
 
     def test_no_tool_keeps_the_retired_fork_recipe(self):
         # The eeca0381 fork lineage is historical: every current explorer
@@ -495,6 +523,52 @@ class TestBlockedSourceDispositions(unittest.TestCase):
         self.assertGreaterEqual(len(digests), 3)
         self.assertNotRegex(self.doc, r"\b[a-f0-9]{63}\b")
         self.assertNotRegex(self.doc, r"\b[a-f0-9]{65}\b")
+
+
+class TestRenderCommandLine(unittest.TestCase):
+    """The admitted adapter build is rendered from real donor identity only."""
+
+    DONOR_DIGEST = ("sha256:dd2a544ac22c7ddbd26db7ef48fbf8cb1adb85633ac95f78"
+                    "bda6997526a12069")
+    DONOR_IMAGE_ID = ("c736c0c3607002a0198db0bdd9eb36fe2ec7af0b450b4debd238"
+                      "0d3affc8b65e")
+
+    def render(self, *extra):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli.main(["render", "--tool", "tadpole",
+                      "--assembler-tool-image", self.DONOR_DIGEST,
+                      "--tool-image-id", self.DONOR_IMAGE_ID,
+                      "--adapter-checkout", str(_REPO),
+                      "--registry-path", str(plan.REGISTRY), *extra])
+        return out.getvalue()
+
+    def test_render_cli_materializes_a_frozen_tool_build(self):
+        # A frozen tool consumes the donor digest and image ID, not a tool
+        # binary digest; the rendered argv must bind exactly what it was given.
+        command = self.render()
+        self.assertIn("ASSEMBLER_TOOL_IMAGE=" + self.DONOR_DIGEST, command)
+        self.assertIn("TOOL_IMAGE_ID=" + self.DONOR_IMAGE_ID, command)
+        self.assertIn(str(_REPO), command)
+        self.assertNotIn("TOOL_BINARY_SHA256", command)
+
+    def test_render_cli_rejects_values_the_recipe_does_not_consume(self):
+        # A caller must never believe a build was bound to a digest that the
+        # rendered command drops, so unknown values fail closed.
+        with self.assertRaises(ValueError):
+            self.render("--extra", "SPADES_CORE_SHA256=" + "a" * 64)
+        with self.assertRaises(ValueError):
+            self.render("--tool-binary-sha256", "a" * 64)
+        with self.assertRaises(ValueError):
+            self.render("--base-image-digest", "sha256:" + "a" * 64)
+
+    def test_render_cli_rejects_a_missing_donor(self):
+        out = io.StringIO()
+        with self.assertRaises(ValueError), redirect_stdout(out):
+            cli.main(["render", "--tool", "tadpole",
+                      "--adapter-checkout", str(_REPO),
+                      "--registry-path", str(plan.REGISTRY)])
+        self.assertEqual(out.getvalue(), "")
 
 
 if __name__ == "__main__":

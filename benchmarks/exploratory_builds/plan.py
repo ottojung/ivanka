@@ -392,6 +392,8 @@ def render(plan, tool, base_image_digest, tool_binary_sha256, adapter_checkout,
         if (tool_binary_sha256 is not None
                 and "TOOL_BINARY_SHA256" not in row["extra_placeholders"]):
             raise ValueError("recipe takes no tool binary digest: " + tool)
+        if base_image_digest is not None:
+            raise ValueError("recipe takes no base image digest: " + tool)
         values = {
             "ASSEMBLER_TOOL_IMAGE": supplied.get("ASSEMBLER_TOOL_IMAGE"),
             "TOOL_IMAGE_ID": supplied.get("TOOL_IMAGE_ID"),
@@ -422,7 +424,14 @@ def render(plan, tool, base_image_digest, tool_binary_sha256, adapter_checkout,
             "ADAPTER_CHECKOUT": adapter_checkout,
             "REGISTRY_PATH": registry_path,
         }
-        values.update(extra_values or {})
+        # An extra value must add a recipe placeholder, never replace an
+        # argument that was already validated above.
+        extra = dict(extra_values or {})
+        overridden = sorted(set(extra) & set(values))
+        if overridden:
+            raise ValueError("attested build value overrides a validated "
+                             "argument: " + ", ".join(overridden))
+        values.update(extra)
     if set(values) != set(row["required_placeholders"]):
         raise ValueError("missing or unexpected attested build values: " + tool)
     command = []

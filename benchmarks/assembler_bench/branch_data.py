@@ -1005,7 +1005,7 @@ class Branch:
 
 
 def stage(branch, source, destination, prior):
-    from .site_build import validate_public_site
+    from .site_build import validate_public_site_streaming
     source, destination, prior = Path(source), Path(destination), Path(prior)
     if destination.exists() or prior.exists():
         raise ValueError("staging destination already exists")
@@ -1016,7 +1016,10 @@ def stage(branch, source, destination, prior):
     shutil.copytree(source, destination, ignore=shutil.ignore_patterns("data"))
     restore(frame, destination)
     del frame
-    validate_public_site(destination)
+    # The signed frame was just verified by restore; revalidate it with the
+    # spooled streaming validator so staging stays bounded by one sample
+    # instead of materializing the whole restored report again.
+    validate_public_site_streaming(destination)
     # The restored signed view is valid for the prior snapshot only. A
     # disposable staging transaction regenerates it after all joins.
     evidence_path=destination/"data/assembler-evidence.json"

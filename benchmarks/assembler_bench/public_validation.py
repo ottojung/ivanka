@@ -13,7 +13,7 @@ from . import run_storage
 from .public_vocabulary import SECRET as SECRET, contains_private_identifier
 from .adapter_branch_refs import adapter_provenance
 from . import px_timing_semantics as timing
-from .public_psi import public_matrix
+from .public_psi import public_matrix_from
 from .public_case_metrics import validate_exact_profiles
 from .uncovered_publication import REVISION, ORIGINS, DIAGNOSTICS, WEIGHT_DIAGNOSTICS
 from .public_view import EVIDENCE_SCHEMA, assert_clean_object
@@ -114,8 +114,7 @@ def check_evidence(evidence):
     return len(seen)
 
 
-def check_joined_measurements(run, evidence):
-    """A joined score must match an attested case and never invent runtime."""
+def _evidence_cases(evidence):
     # An alias is NOT unique across assemblers: all tools can measure R053.
     # Key by tool and alias so one proof cannot mask another tool's tampering.
     cases = {}
@@ -125,8 +124,17 @@ def check_joined_measurements(run, evidence):
             if key in cases:
                 raise ValueError("duplicate per-tool per-case evidence")
             cases[key] = case
+    return cases
+
+
+def check_joined_measurements(run, evidence):
+    """A joined score must match an attested case and never invent runtime."""
+    return _check_joined(run, run.get("samples", []), _evidence_cases(evidence))
+
+
+def _check_joined(run, samples, cases):
     proof = {}
-    for sample in run.get("samples", []):
+    for sample in samples:
         alias = sample.get("alias")
         # A combined cohort must verify the SAME physical/synthetic source
         # receipt under its published R-Rxxx / S-Hxxx namespace.
@@ -215,6 +223,10 @@ def check_joined_measurements(run, evidence):
 
 def check_weighted(run):
     """Recompute every weighted observation, require fixed weighting roster."""
+    _check_weighted(run, run["samples"])
+
+
+def _check_weighted(run, samples):
     from benchmarks.weighted_alignment import (
         EVIDENCE, METHOD, MINIMUM, UNMAPPED, WEIGHTED, WEIGHT_TOOLS,
         shared_minimum, weighted_scores, validate_evidence,
@@ -222,7 +234,7 @@ def check_weighted(run):
     revision = run.get("weighted_alignment_revision")
     if revision is not None and (revision != METHOD or run.get("weight_reference_tools") != list(WEIGHT_TOOLS)):
         raise ValueError("weighted alignment revision or reference roster differs")
-    for row in run["samples"]:
+    for row in samples:
         diagnostics = row.get("diagnostics", {})
         covered = {t: diagnostics.get(t, {}).get("covered_alignment_score")
                    for t in run["tools"] if t not in row["failures"]}
@@ -244,8 +256,12 @@ def check_weighted(run):
 
 def check_matrix(run):
     """Recompute the full roster's Ψ from public values; no private flags."""
-    check_weighted(run)
-    expected = public_matrix(run)
+    return _check_matrix(run, lambda: iter(run["samples"]), trim_diagnostics=False)
+
+
+def _check_matrix(run, samples, *, trim_diagnostics):
+    check_weighted_from(run, samples)
+    expected = public_matrix_from(run, samples(), trim_diagnostics=trim_diagnostics)
     if run.get("dominance_matrix") != expected:
         raise ValueError("public pairwise Ψ differs from independent recompute")
     grid = expected
@@ -254,6 +270,11 @@ def check_matrix(run):
             != len(run["tools"]) ** 2):
         raise ValueError("public Ψ matrix does not cover the cohort roster")
     return len(run["tools"])
+
+
+def check_weighted_from(run, samples):
+    """Weighted check over an explicit sample iterable (streaming reuse)."""
+    _check_weighted(run, samples())
 
 
 def check_history(history, current_ids):
@@ -421,3 +442,127 @@ def _check_report(site, report):
     if contains_private_identifier(report):
         raise ValueError("private sample identifier in public results")
     return len(report["runs"]) + archived
+
+
+def check_public_site_streaming(site, spooled):
+    """Streaming counterpart of the report half of :func:`check_public_site`.
+
+    The caller performs the streamed frontend/text vocabulary scans first,
+    mirroring the order in which ``check_public_site`` runs ``assert_clean``
+    before decoding the report. ``spooled`` is a
+    :class:`run_storage.SpooledReport`; samples are loaded one at a time,
+    so retention is bounded by the evidence document and one sample rather
+    than the whole report.
+    """
+    return _check_report_streaming(site, spooled)
+
+
+def _check_report_streaming(site, spooled):
+    evidence = json.loads((site / "data/assembler-evidence.json").read_text())
+    history = json.loads((site / "data/history.json").read_text())
+    if spooled.top.get("schema") != SCHEMA or not spooled.runs:
+        raise ValueError("unsupported public result schema")
+    assert_clean_object(spooled.top)
+    for key in spooled.top_paths:
+        assert_clean_object({key: spooled.load_top(key)})
+    for meta, samples in spooled.iter_runs():
+        assert_clean_object(meta)
+        for sample in samples():
+            assert_clean_object(sample)
+    check_evidence(evidence)
+    if "canonical" in evidence.get("mixture_alignment", {}):
+        from .mixture_canonical import validate_runs_streaming as validate_canonical
+        identities = json.loads((site / "data/container-image-ids.json").read_bytes())["identities"]
+        validate_canonical(spooled.runs, evidence, identities)
+    if "canonical" in evidence.get("raw_alignment", {}):
+        from .mixture_canonical import validate_runs_streaming as validate_raw_canonical
+        identities = json.loads((site / "data/container-image-ids.json").read_bytes())["identities"]
+        validate_raw_canonical(spooled.runs, evidence, identities, raw_mode=True)
+    from .read_metrics_archive_publication import validate_runs_streaming as validate_archive_read_metrics
+    validate_archive_read_metrics(spooled.iter_runs())
+    from .exact_likelihood import validate_runs_streaming as validate_exact_likelihood
+    validate_exact_likelihood(spooled.iter_runs())
+    from .kmer_support import validate_runs_streaming as validate_kmer_support
+    validate_kmer_support(spooled.iter_runs())
+    from .paired_consistency import validate_runs_streaming as validate_paired_consistency
+    validate_paired_consistency(spooled.iter_runs())
+    from .abundance_likelihood import validate_runs_streaming as validate_abundance_likelihood
+    validate_abundance_likelihood(spooled.iter_runs())
+    from .continuity_support import validate_runs_streaming as validate_continuity_support
+    validate_continuity_support(spooled.iter_runs())
+    declared = {item["id"]: item for item in evidence["assemblers"]}
+    cases = _evidence_cases(evidence)
+    run_ids = set()
+    for meta, samples in spooled.iter_runs():
+        if meta.get("status") not in ("complete", "incomplete", "archived",
+                                     "measured", "failed", "pending",
+                                     "unavailable"):
+            raise ValueError("invalid public run status")
+        roster = meta.get("roster", [])
+        if ([item["id"] for item in roster] != meta["tools"]
+                or any(set(item) != {"id", "name", "status", "provenance",
+                                     "cases"} for item in roster)):
+            raise ValueError("incoherent cohort-owned assembler roster")
+        for item in roster:
+            expected = declared.get(item["id"], {})
+            if expected.get("adapter_commit"):
+                actual = item["provenance"]
+                for key in ("adapter_commit", "source_branch", "source_url"):
+                    if actual.get(key) != expected.get(key):
+                        raise ValueError("cohort roster lost adapter branch evidence")
+        migrated = meta.get("alignment_revision") == REVISION
+        if migrated:
+            if (meta.get("score_origin") != ORIGINS[meta["cohort"]]
+                    or not is_hash(meta.get("uncovered_registry_sha256"))
+                    or ("uncovered_extended_registry_sha256" in meta
+                        and not is_hash(meta["uncovered_extended_registry_sha256"]))):
+                raise ValueError("invalid uncovered score revision")
+            expected_progress = {t: 0 for t in meta["tools"]}
+            for sample in samples():
+                for tool in meta["tools"]:
+                    if sample["score"].get(tool) is not None:
+                        expected_progress[tool] += 1
+            if meta.get("alignment_progress") != expected_progress:
+                raise ValueError("uncovered alignment progress differs")
+        for sample in samples():
+            if migrated:
+                for tool in meta["tools"]:
+                    d = sample.get("diagnostics", {}).get(tool, {})
+                    score = sample["score"].get(tool)
+                    low = d.get("low_coverage_acgt_bases")
+                    if score is not None:
+                        total = d.get("uncovered_final_acgt_bases")
+                        retained = d.get("covered_final_acgt_bases")
+                        if (type(score) not in (float, int) or not math.isfinite(score) or score < 0
+                                or "covered_alignment_score" not in d
+                                or any(type(x) is not int or x < 0 for x in (total, retained, low))
+                                or total != retained + low
+                                or d.get("low_coverage_acgt_fraction") != (low / total if total else None)):
+                            raise ValueError("invalid uncovered diagnostic or score")
+                    elif low is not None:
+                        raise ValueError("unbound low-coverage diagnostic")
+            validate_exact_profiles(sample, meta["tools"])
+            failed = set(sample.get("failures", []))
+            if not failed <= set(meta["tools"]):
+                raise ValueError("unknown failed assembler in public case")
+            for tool in failed:
+                if (sample.get("score", {}).get(tool) is not None
+                        or sample.get("seconds", {}).get(tool) is not None):
+                    raise ValueError("failed arm shows a measurement")
+            if failed and sample.get("outcome") != "failure":
+                raise ValueError("failed case concealed in public data")
+        _check_joined(meta, samples(), cases)
+        _check_matrix(meta, samples, trim_diagnostics=True)
+        run_ids.add(meta["id"])
+    archived = check_history(history, run_ids)
+    if (contains_private_identifier(spooled.top)
+            or any(contains_private_identifier({key: spooled.load_top(key)})
+                   for key in spooled.top_paths)):
+        raise ValueError("private sample identifier in public results")
+    for meta, samples in spooled.iter_runs():
+        if contains_private_identifier(meta):
+            raise ValueError("private sample identifier in public results")
+        for sample in samples():
+            if contains_private_identifier(sample):
+                raise ValueError("private sample identifier in public results")
+    return len(spooled.runs) + archived

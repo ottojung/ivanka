@@ -441,6 +441,66 @@ def validate_report(report):
                     f"combined paired support {revision} differs from source cohort")
 
 
+def validate_runs_streaming(runs):
+    """Streaming equivalent of :func:`validate_report` over spooled runs.
+
+    Cross-run retention is one canonical digest per observation instead of
+    the stage proofs; combined rows copy canonical rows, so digest equality
+    is the same check as object equality here.
+    """
+    slots = (("v2", KEY, validate, METRICS),
+             ("v3", V3_KEY, validate_v3, METRICS_V3))
+    observed = {revision: ({}, {}) for revision, _, _, _ in slots}
+    has_combined = False
+    for meta, samples in runs:
+        if meta["cohort"] == "combined":
+            has_combined = True
+        for row in samples():
+            for tool in meta["tools"]:
+                diag = row.get("diagnostics", {}).get(tool, {})
+                expected = {}
+                by_revision = {}
+                base = None
+                for revision, key, validator, _ in slots:
+                    proofs = row.get(key, {})
+                    require(isinstance(proofs, dict)
+                            and set(proofs) <= set(meta["tools"]),
+                            f"unknown paired support {revision} tool")
+                    stages = proofs.get(tool, {})
+                    require(isinstance(stages, dict)
+                            and set(stages) <= set(STAGES),
+                            f"unknown paired support {revision} stage")
+                    by_revision[revision] = stages
+                    if stages:
+                        if base is None:
+                            base = base_proof(row, tool)
+                            require(base is not None,
+                                    "paired support has no v1 source proof")
+                            row_identity(meta, row, tool, base)
+                        for stage, proof in stages.items():
+                            validator(proof, base, stage)
+                        expected.update(_diag_updates(stages, revision))
+                        source = base["source"]
+                        token = (source["cohort"], source["alias"], tool)
+                        canonical, combined = observed[revision]
+                        target = (combined if meta["cohort"] == "combined"
+                                  else canonical)
+                        require(token not in target,
+                                f"duplicate paired support {revision} observation")
+                        target[token] = digest(stages)
+                for stage, v3_proof in by_revision["v3"].items():
+                    if stage in by_revision["v2"]:
+                        require_v3_refines_v2(
+                            stage, by_revision["v2"][stage], v3_proof)
+                require({k: v for k, v in diag.items()
+                         if k in METRICS or k in METRICS_V3} == expected,
+                        "paired support values differ from proof")
+    if has_combined:
+        for revision, (canonical, combined) in observed.items():
+            require(canonical == combined,
+                    f"combined paired support {revision} differs from source cohort")
+
+
 def apply(report, store):
     """Project independently measured cache entries without replacing old evidence.
 

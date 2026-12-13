@@ -323,6 +323,43 @@ def validate_report(report):
         require(canonical_rows==combined,"combined archive read metrics differ from source cohort")
 
 
+def validate_runs_streaming(runs):
+    """Streaming equivalent of :func:`validate_report` over spooled runs.
+
+    Cross-run retention is one canonical digest per observation instead of
+    the archive proof; combined rows copy canonical rows, so digest equality
+    is the same check as object equality here.
+    """
+    canonical_rows={}
+    combined={}
+    has_combined=False
+    for meta,samples in runs:
+        if meta["cohort"]=="combined":
+            has_combined=True
+        for row in samples():
+            proofs=row.get(KEY,{})
+            require(isinstance(proofs,dict) and set(proofs)<=set(meta["tools"]),
+                    "unknown archive read-metric tool")
+            for tool in meta["tools"]:
+                diag=row.get("diagnostics",{}).get(tool,{})
+                require(not (px.RETIRED_NATIVE & diag.keys()),"retired native read metrics in public sample")
+                px_proof=row.get("measurement_evidence",{}).get(tool,{}).get(px.KEY)
+                if tool in proofs:
+                    require(px_proof is None,"duplicate archive/PX metric proof")
+                    validate_row(meta,row,tool,proofs[tool])
+                    proof=proofs[tool]
+                    token=identity(proof["source"])
+                    target=combined if meta["cohort"]=="combined" else canonical_rows
+                    require(token not in target,"duplicate archived metric observation")
+                    target[token]=digest(proof)
+                elif METRICS & diag.keys():
+                    from benchmarks.weighted_alignment import ROSTER
+                    require(px_proof is not None and tool not in (*ROSTER,REMAP),
+                            "unbound read metric in public sample")
+    if has_combined:
+        require(canonical_rows==combined,"combined archive read metrics differ from source cohort")
+
+
 def compatible_archive_implementation(old, current):
     # These two exact archived collector revisions had identical scientific
     # algorithms and source binding; only the unavailable native sentinel

@@ -24,13 +24,10 @@ def check_matrices(report):
             raise ValueError("public matrix is incomplete or carries policy")
 
 
-def check_mapping_snapshot(site, report):
-    source = site / "data/mapping-diagnostics.json"
-    if not source.is_file():
-        raise ValueError("missing public mapping/soft-clip metrics")
-    snapshot = json.loads(source.read_text())
-    run = next((r for r in report["runs"]
-                if r["id"] == snapshot.get("run_id")), None)
+def _check_mapping_snapshot_body(source, snapshot, run, sample):
+    # ``run`` is run metadata without samples; ``sample`` is the single
+    # measured sample when the snapshot carries one case, else None. The
+    # caller resolves both so streaming validation never retains the run.
     from .metric_catalog_kernel import catalog as kernel_catalog
     # A signed snapshot carries exactly one published catalogue vintage.
     # Accept only an exact vintage or the full current catalogue, never a
@@ -123,8 +120,7 @@ def check_mapping_snapshot(site, report):
             or snapshot.get("cases_measured") not in (0, 1)
             or snapshot.get("expected_cases") != run["expected_sample_count"]
             or (snapshot.get("cases_measured") == 1
-                and snapshot.get("sample_alias") not in {
-                    sample["alias"] for sample in run["samples"]})
+                and sample is None)
             or (snapshot.get("cases_measured") == 0
                 and snapshot.get("sample_alias") is not None)
             or not set(snapshot.get("tools", {}))
@@ -209,7 +205,6 @@ def check_mapping_snapshot(site, report):
             if arm != expected:
                 raise ValueError(f"{name}: missing mapping case must be null")
         return
-    sample = next(row for row in run["samples"] if row["alias"] == snapshot["sample_alias"])
     for name, arm in snapshot["tools"].items():
         data = arm.get("values", {})
         for key in WEIGHT_DIAGNOSTICS:
@@ -253,3 +248,34 @@ def check_mapping_snapshot(site, report):
     if re.search(r"/workspace/|/home/|\.fastq|patient[-_]?id",
                  source.read_text(), re.IGNORECASE):
         raise ValueError("private identifiers leaked into public diagnostics")
+
+
+def _load_mapping_snapshot(site):
+    source = site / "data/mapping-diagnostics.json"
+    if not source.is_file():
+        raise ValueError("missing public mapping/soft-clip metrics")
+    return source, json.loads(source.read_text())
+
+
+def check_mapping_snapshot(site, report):
+    source, snapshot = _load_mapping_snapshot(site)
+    run = next((r for r in report["runs"]
+                if r["id"] == snapshot.get("run_id")), None)
+    sample = None
+    if run is not None and snapshot.get("cases_measured") == 1:
+        sample = next((row for row in run.get("samples", [])
+                       if row["alias"] == snapshot.get("sample_alias")), None)
+    return _check_mapping_snapshot_body(source, snapshot, run, sample)
+
+
+def check_mapping_snapshot_spooled(site, spooled):
+    """Mapping check over spooled runs without retaining the matched run."""
+    source, snapshot = _load_mapping_snapshot(site)
+    matched = next((r for r in spooled.runs
+                    if r.meta["id"] == snapshot.get("run_id")), None)
+    sample = None
+    if matched is not None and snapshot.get("cases_measured") == 1:
+        sample = next((row for row in matched.iter_samples()
+                       if row["alias"] == snapshot.get("sample_alias")), None)
+    run = matched.meta if matched is not None else None
+    return _check_mapping_snapshot_body(source, snapshot, run, sample)

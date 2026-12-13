@@ -8,9 +8,11 @@ logical bytes/JSON rather than compressed frame bytes.
 from contextlib import contextmanager
 import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 
 PLAIN = "runs.json"
@@ -236,6 +238,174 @@ def migrate(site):
         raise ValueError("source snapshot changed during migration")
     plain.unlink()
     return True
+
+
+_SPOOL_LIMIT = 64 * 1024 * 1024
+
+
+class _LimitedSink:
+    """Collect one spooled value while enforcing the per-value bound."""
+
+    def __init__(self):
+        self.buffer = io.BytesIO()
+
+    def write(self, data):
+        self.buffer.write(data)
+        if self.buffer.tell() > _SPOOL_LIMIT:
+            raise ValueError("spooled snapshot value exceeds bound")
+
+    def getvalue(self):
+        return self.buffer.getvalue()
+
+
+class SpooledRun:
+    """One run's metadata plus its samples spooled as canonical JSON files."""
+
+    def __init__(self, meta, sample_paths):
+        self.meta = meta
+        self.sample_paths = list(sample_paths)
+
+    def iter_samples(self):
+        for sample_path in self.sample_paths:
+            yield json.loads(sample_path.read_bytes())
+
+
+class SpooledReport:
+    """A runs document split for bounded validation.
+
+    ``top`` holds scalar top-level values; container values are spooled to
+    files in ``top_paths`` and loaded one at a time with :meth:`load_top`.
+    Sample files hold canonical JSON, so concatenating them in sorted-key
+    order reproduces the canonical encoding of the corresponding run.
+    """
+
+    def __init__(self, top, top_paths, runs):
+        self.top = top
+        self.top_paths = top_paths
+        self.runs = runs
+
+    def load_top(self, key):
+        return json.loads(self.top_paths[key].read_bytes())
+
+    def iter_runs(self):
+        """Yield ``(meta, samples_factory)`` pairs with fresh iterators."""
+        for run in self.runs:
+            yield run.meta, run.iter_samples
+
+
+@contextmanager
+def spooled_runs(site, directory):
+    """Spool the runs document under ``directory`` one sample at a time.
+
+    Only one sample (or run metadata object) is resident while spooling.
+    The spool directory is removed on exit, including on validation errors.
+    """
+    from .branch_stream import JSONStream
+
+    directory = Path(directory)
+    spool = Path(tempfile.mkdtemp(prefix="runs-", dir=directory))
+    try:
+        top, top_paths, runs = {}, {}, []
+        counter = [0]
+
+        def next_path(prefix):
+            counter[0] += 1
+            return spool / ("%s-%06d.json" % (prefix, counter[0]))
+
+        def spool_value(stream, prefix):
+            target = next_path(prefix)
+            sink = _LimitedSink()
+            stream.copy_value(sink)
+            value = json.loads(sink.getvalue())
+            canonical = json.dumps(
+                value, sort_keys=True, separators=(",", ":"),
+                allow_nan=False).encode("utf-8")
+            target.write_bytes(canonical)
+            return target
+
+        def spool_sample(stream):
+            sink = _LimitedSink()
+            stream.copy_value(sink)
+            value = json.loads(sink.getvalue())
+            canonical = json.dumps(
+                value, sort_keys=True, separators=(",", ":"),
+                allow_nan=False).encode("utf-8")
+            target = next_path("sample")
+            target.write_bytes(canonical)
+            return target
+
+        with logical_stream(path(site)) as source:
+            stream = JSONStream(source)
+            stream.expect("{")
+            seen_runs = False
+            while True:
+                char = stream.peek()
+                if char == "}":
+                    stream.expect("}")
+                    break
+                if char == ",":
+                    stream.expect(",")
+                    continue
+                key = stream.read_string()
+                stream.expect(":")
+                if key != "runs":
+                    if stream.peek() in '"-0123456789tfn':
+                        top[key] = stream.read_value(limit=1 << 20)
+                    else:
+                        top_paths[key] = spool_value(stream, "top")
+                    continue
+                seen_runs = True
+                stream.expect("[")
+                while True:
+                    char = stream.peek()
+                    if char == "]":
+                        stream.expect("]")
+                        break
+                    if char == ",":
+                        stream.expect(",")
+                        continue
+                    stream.expect("{")
+                    meta_buffer = _LimitedSink()
+                    meta_buffer.write(b"{")
+                    first_meta = True
+                    sample_paths = []
+                    while True:
+                        char = stream.peek()
+                        if char == "}":
+                            stream.expect("}")
+                            break
+                        if char == ",":
+                            stream.expect(",")
+                            continue
+                        run_key = stream.read_string()
+                        stream.expect(":")
+                        if run_key == "samples":
+                            stream.expect("[")
+                            while True:
+                                char = stream.peek()
+                                if char == "]":
+                                    stream.expect("]")
+                                    break
+                                if char == ",":
+                                    stream.expect(",")
+                                    continue
+                                sample_paths.append(spool_sample(stream))
+                        else:
+                            if not first_meta:
+                                meta_buffer.write(b",")
+                            first_meta = False
+                            meta_buffer.write(json.dumps(run_key).encode("utf-8"))
+                            meta_buffer.write(b":")
+                            stream.copy_value(meta_buffer)
+                    meta_buffer.write(b"}")
+                    meta = json.loads(meta_buffer.getvalue())
+                    runs.append(SpooledRun(meta, sample_paths))
+            stream.finish()
+        if not seen_runs:
+            raise ValueError("unsupported public result schema")
+        yield SpooledReport(top, top_paths, runs)
+    finally:
+        shutil.rmtree(spool, ignore_errors=True)
 
 
 def materialize(site):

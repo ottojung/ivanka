@@ -252,6 +252,48 @@ def validate_report(report):
                 "combined continuity support differs from source cohort")
 
 
+def validate_runs_streaming(runs):
+    """Streaming equivalent of :func:`validate_report` over spooled runs.
+
+    Cross-run retention is one canonical digest per observation instead of
+    the stage proofs; combined rows copy canonical rows, so digest equality
+    is the same check as object equality here.
+    """
+    canonical, combined = {}, {}
+    has_combined = False
+    for meta, samples in runs:
+        if meta["cohort"] == "combined":
+            has_combined = True
+        for row in samples():
+            proofs = row.get(KEY, {})
+            require(isinstance(proofs, dict) and set(proofs) <= set(meta["tools"]),
+                    "unknown continuity support tool")
+            for tool in meta["tools"]:
+                diag = row.get("diagnostics", {}).get(tool, {})
+                stages = proofs.get(tool, {})
+                require(isinstance(stages, dict) and set(stages) <= set(STAGES),
+                        "unknown continuity support stage")
+                expected = {}
+                if stages:
+                    base = base_proof(row, tool)
+                    require(base is not None, "continuity support has no v1 source proof")
+                    row_identity(meta, row, tool, base)
+                    for stage, proof in stages.items():
+                        for metric, value in validate(proof, base, stage).items():
+                            if value is not None:
+                                expected[stage + "_" + metric] = value
+                    source = base["source"]
+                    token = (source["cohort"], source["alias"], tool)
+                    target = combined if meta["cohort"] == "combined" else canonical
+                    require(token not in target, "duplicate continuity support observation")
+                    target[token] = digest(stages)
+                require({k: v for k, v in diag.items() if k in METRICS} == expected,
+                        "continuity support values differ from proof")
+    if has_combined:
+        require(canonical == combined,
+                "combined continuity support differs from source cohort")
+
+
 def apply(report, store):
     """Project independently measured cache entries without replacing old evidence."""
     validate_report(report)

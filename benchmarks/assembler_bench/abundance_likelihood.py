@@ -467,6 +467,48 @@ def validate_report(report):
         require(canonical==combined,"combined abundance evidence differs from source cohort")
 
 
+def validate_runs_streaming(runs):
+    """Streaming equivalent of :func:`validate_report` over spooled runs.
+
+    Cross-run retention is one canonical digest per observation instead of
+    the stage proofs; combined rows copy canonical rows, so digest equality
+    is the same check as object equality here.
+    """
+    canonical,combined={},{}
+    has_combined=False
+    for meta,samples in runs:
+        if meta["cohort"]=="combined":
+            has_combined=True
+        for row in samples():
+            proofs=row.get(KEY,{})
+            require(isinstance(proofs,dict) and set(proofs)<=set(meta["tools"]),
+                    "unknown abundance likelihood tool")
+            for tool in meta["tools"]:
+                stages=proofs.get(tool,{})
+                require(isinstance(stages,dict) and set(stages)<=set(exact.STAGES),
+                        "unknown abundance likelihood stage")
+                expected={}
+                if stages:
+                    base=exact.base_proof(row,tool)
+                    require(base is not None,"abundance likelihood has no source proof")
+                    exact.row_identity(meta,row,tool,base)
+                    for stage,p in stages.items():
+                        expected.update(validate(p,base,stage))
+                    source=base["source"]
+                    token=(source["cohort"],source["alias"],tool)
+                    target=combined if meta["cohort"]=="combined" else canonical
+                    require(token not in target,"duplicate abundance likelihood observation")
+                    target[token]=cache.digest(stages)
+                actual=row.get("diagnostics",{}).get(tool,{})
+                published={k:v for k,v in actual.items() if k in METRICS}
+                historical={k:v for k,v in expected.items()
+                            if not k.endswith("_"+UNIFORM)}
+                require(published in (expected,historical),
+                        "abundance likelihood values differ from proof")
+    if has_combined:
+        require(canonical==combined,"combined abundance evidence differs from source cohort")
+
+
 def apply(report,store):
     """Validate the complete additive projection before mutating input."""
     validate_report(report)

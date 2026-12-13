@@ -1,5 +1,6 @@
 """Lossless single-fetch data branch, bounded restore, and source-only Pages."""
 import gzip
+import io
 import json
 from pathlib import Path
 import shutil
@@ -8,7 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from assembler_bench import branch_data, public_validation, run_storage, site_build
+from assembler_bench import branch_data, mixture_canonical, public_validation, run_storage, site_build
+from assembler_bench.version_publication import digest as publication_digest, encode as publication_encode
 
 SITE = Path(__file__).resolve().parents[1] / "site" / "bench"
 
@@ -88,12 +90,138 @@ class BranchDataTests(unittest.TestCase):
         branch=Mock()
         branch.tip.return_value="a"*40
         branch.read.return_value=branch_data.pack(self.files)
-        with patch.object(site_build,"validate_public_site") as validate:
+        with patch.object(site_build,"validate_public_site_streaming") as validate:
             branch_data.stage(branch,src,dest,prior)
             validate.assert_called_once_with(dest)
         self.assertEqual(prior.read_text().strip(),"a"*40)
         self.assertFalse((src/"data").exists())
         self.assertEqual(gzip.decompress((dest/"data/runs.json.gz").read_bytes()),self.files["runs.json"])
+
+    def test_spooled_runs_preserve_meta_samples_and_canonical_digest(self):
+        site = self.root / "spool-site"
+        (site / "data").mkdir(parents=True)
+        document = {
+            "schema": site_build.SCHEMA,
+            "title": "t",
+            "runs": [
+                {"id": "real", "cohort": "real", "tools": ["a"],
+                 "samples": [{"alias": "R001", "score": {"a": 1.5}},
+                             {"alias": "R002", "score": {"a": None}}]},
+                {"id": "combined", "cohort": "combined", "tools": ["a"],
+                 "samples": []},
+            ],
+        }
+        run_storage.write_bytes(site, branch_data.canonical(document))
+        with tempfile.TemporaryDirectory() as directory:
+            with run_storage.spooled_runs(site, directory) as spooled:
+                self.assertEqual(spooled.top["schema"], site_build.SCHEMA)
+                self.assertEqual(spooled.top["title"], "t")
+                self.assertEqual([run.meta["id"] for run in spooled.runs],
+                                 ["real", "combined"])
+                for run, original in zip(spooled.runs, document["runs"]):
+                    self.assertEqual(list(run.iter_samples()), original["samples"])
+                    self.assertEqual(
+                        mixture_canonical._spooled_source_sha256(
+                            run.meta, run.sample_paths),
+                        publication_digest(publication_encode(original)))
+                    expected_meta = {k: v for k, v in original.items()
+                                     if k != "samples"}
+                    self.assertEqual(run.meta, expected_meta)
+
+    def test_streamed_search_finds_tokens_across_chunk_boundaries(self):
+        import re
+        classification = re.compile(rb"reference[- ]based", re.IGNORECASE)
+        self.assertTrue(site_build._stream_contains(
+            classification, io.BytesIO(b"x" * 100 + b"reference-based"),
+            chunk_size=64))
+        self.assertFalse(site_build._stream_contains(
+            classification, io.BytesIO(b"x" * 100 + b"reference"),
+            chunk_size=64))
+        vocab = re.compile(rb"px\s+candidate", re.IGNORECASE)
+        self.assertTrue(site_build._stream_contains(
+            vocab, io.BytesIO(b"y" * 8998 + b"px   candidate"),
+            chunk_size=9000))
+
+    def _streaming_site(self, name, runs):
+        site = self.root / name
+        shutil.copytree(SITE, site, ignore=shutil.ignore_patterns("data"))
+        evidence = {"schema": "x", "assemblers": [], "cohorts": {},
+                    "mixture_alignment": {}, "raw_alignment": {}}
+        files = dict(self.files)
+        files["runs.json"] = branch_data.canonical(
+            {"schema": site_build.SCHEMA, "runs": runs})
+        files["assembler-evidence.json"] = (json.dumps(evidence) + "\n").encode()
+        branch_data.restore(branch_data.pack(files), site)
+        return site
+
+    def test_streaming_validation_avoids_whole_report_reads(self):
+        runs = [{"id": "real", "cohort": "real", "status": "complete",
+                 "tools": [], "roster": [], "samples": []}]
+        site = self._streaming_site("streaming-site", runs)
+        validators = []
+
+        def fake_validators(name):
+            def validate(runs_iter):
+                validators.append((name, [meta["id"] for meta, _ in runs_iter]))
+            return validate
+
+        patches = [
+            patch.object(run_storage, "read",
+                         side_effect=AssertionError("whole read")),
+            patch.object(run_storage, "read_bytes",
+                         side_effect=AssertionError("whole bytes")),
+            patch.object(public_validation, "check_evidence",
+                         lambda evidence: None),
+            patch.object(public_validation, "check_history", return_value=0),
+            patch.object(public_validation, "_check_joined", return_value={}),
+            patch.object(public_validation, "_check_matrix", return_value=0),
+            patch.object(public_validation, "validate_exact_profiles",
+                         lambda sample, tools: None),
+            patch.object(site_build, "check_container_image_ids",
+                         lambda source: None),
+            patch.object(site_build, "check_fork_provenance",
+                         lambda source, meta: None),
+            patch.object(site_build, "check_mapping_snapshot_spooled",
+                         lambda source, spooled: None),
+        ]
+        for module_name in ("read_metrics_archive_publication",
+                            "exact_likelihood", "kmer_support",
+                            "paired_consistency", "abundance_likelihood",
+                            "continuity_support"):
+            module = __import__("assembler_bench." + module_name,
+                                fromlist=["x"])
+            patches.append(patch.object(
+                module, "validate_runs_streaming", fake_validators(module_name)))
+        for patcher in patches:
+            patcher.start()
+        self.addCleanup(lambda: [patcher.stop() for patcher in reversed(patches)])
+        self.assertEqual(site_build.validate_public_site_streaming(site), 1)
+        self.assertEqual([name for name, _ in validators],
+                         ["read_metrics_archive_publication", "exact_likelihood",
+                          "kmer_support", "paired_consistency",
+                          "abundance_likelihood", "continuity_support"])
+        self.assertTrue(all(ids == ["real"] for _, ids in validators))
+        tampered = [dict(runs[0], description="reference-based")]
+        tamper_site = self._streaming_site("tamper-site", tampered)
+        with self.assertRaisesRegex(ValueError,
+                                    "classification in public run snapshot"):
+            site_build.validate_public_site_streaming(tamper_site)
+        bad_id = [dict(runs[0], id="bad/id")]
+        bad_site = self._streaming_site("bad-site", bad_id)
+        with self.assertRaisesRegex(ValueError, "invalid public run identifier"):
+            site_build.validate_public_site_streaming(bad_site)
+        private = [dict(runs[0], samples=[{"alias": "/workspace/private"}]),
+                   dict(runs[0], id="second")]
+        private_site = self._streaming_site("private-site", private)
+        with self.assertRaisesRegex(ValueError, "private sample identifier"):
+            site_build.validate_public_site_streaming(private_site)
+        vocabulary = [dict(runs[0], samples=[{"note": "qualification"}])]
+        vocabulary_site = self._streaming_site("vocabulary-site", vocabulary)
+        # The site-level scan runs before the report checks, exactly as
+        # assert_clean precedes the report decode on the full path.
+        with self.assertRaisesRegex(ValueError,
+                                    "external acceptance vocabulary in public site"):
+            site_build.validate_public_site_streaming(vocabulary_site)
 
     def test_refuses_stale_or_unchanged_publication(self):
         repo=self.root/"repo"

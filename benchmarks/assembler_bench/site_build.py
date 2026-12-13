@@ -2,15 +2,16 @@
 import argparse
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 from . import run_storage
-from .public_vocabulary import SECRET as SECRET, contains_private_identifier
+from .public_vocabulary import SECRET as SECRET, TEXT_SUFFIXES, TOKENS, contains_private_identifier, find_tokens
 from .container_image_identity import validate as check_container_image_ids
 from .public_fork_provenance import check as check_fork_provenance
-from .public_validation import check_public_site
+from .public_validation import check_public_site, check_public_site_streaming
 from .publication import SCHEMA
-from .site_validation import check_mapping_snapshot
+from .site_validation import check_mapping_snapshot, check_mapping_snapshot_spooled
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site/bench"
@@ -201,6 +202,144 @@ def _check_site_report(source, report):
     check_mapping_snapshot(source, report)
     if contains_private_identifier(report):
         raise ValueError("private sample path or identifier in public report")
+
+
+_STREAM_CHUNK = 1024 * 1024
+_STREAM_TAIL = 8192
+_PX_SUFFIX = re.compile(rb"px[ \t\r\n]*$", re.IGNORECASE)
+
+
+def _stream_pattern_matches(patterns, stream, *, chunk_size=_STREAM_CHUNK):
+    """Return the subset of byte patterns matching a streamed document.
+
+    Each window retains a tail longer than every literal alternative, and
+    extends it back to a trailing ``px`` plus whitespace so the one
+    unbounded vocabulary pattern (``px`` whitespace ``candidate``) cannot
+    hide across a chunk boundary. Canonical snapshot JSON contains no
+    long whitespace runs, so the retained suffix stays small in practice.
+    """
+    found = set()
+    carry = b""
+    while True:
+        chunk = stream.read(chunk_size)
+        if not chunk:
+            break
+        window = carry + chunk
+        for index, pattern in enumerate(patterns):
+            if index not in found and pattern.search(window):
+                found.add(index)
+        if len(found) == len(patterns):
+            return found
+        if len(window) > _STREAM_TAIL:
+            start = len(window) - _STREAM_TAIL
+            suffix = _PX_SUFFIX.search(window)
+            if suffix is not None:
+                start = min(start, suffix.start())
+            carry = window[start:]
+        else:
+            carry = window
+    return found
+
+
+def _stream_contains(pattern_bytes, stream, *, chunk_size=_STREAM_CHUNK):
+    return bool(_stream_pattern_matches([pattern_bytes], stream,
+                                         chunk_size=chunk_size))
+
+
+def _assert_clean_streaming(source):
+    """Streamed equivalent of ``assert_clean(site, include_browser=True)``.
+
+    Small files keep the exact whole-text token scan; only files too large
+    to hold alongside the spooled samples are scanned in bounded windows.
+    Large data files are additionally covered by the object-level
+    vocabulary checks in the streaming report validation.
+    """
+    source = Path(source)
+    token_patterns = [re.compile(token.pattern.encode("ascii"), re.IGNORECASE)
+                      for token in TOKENS]
+    hits = {}
+    paths = sorted(source.rglob("*")) if source.exists() else []
+    for path in paths:
+        compressed_runs = path == source / "data" / run_storage.COMPRESSED
+        if not path.is_file() or (path.suffix.lower() not in TEXT_SUFFIXES and not compressed_runs):
+            continue
+        if compressed_runs:
+            with run_storage.logical_stream(path) as stream:
+                patterns = _stream_pattern_matches(token_patterns, stream)
+            found = [TOKENS[i].pattern for i in sorted(patterns)]
+        elif path.stat().st_size <= 8 * 1024 * 1024:
+            found = find_tokens(path.read_text(encoding="utf-8"))
+        else:
+            with path.open("rb") as stream:
+                patterns = _stream_pattern_matches(token_patterns, stream)
+            found = [TOKENS[i].pattern for i in sorted(patterns)]
+        if found:
+            hits[str(path.relative_to(source))] = found
+    if hits:
+        detail = "; ".join(f"{name}: {','.join(tokens)}"
+                           for name, tokens in hits.items())
+        raise ValueError("external acceptance vocabulary in public site: " + detail)
+    return True
+
+
+def _check_site_runs_streaming(source, spooled):
+    if spooled.top.get("schema") != SCHEMA:
+        raise ValueError("unsupported public result schema")
+    check_container_image_ids(source)
+    for meta, samples in spooled.iter_runs():
+        for sample in samples():
+            for arm in sample.get("diagnostics", {}).values():
+                if any(arm.get(key) is not None
+                       for key in arm.get("unavailable_reasons", {})):
+                    raise ValueError("unavailable metric carries a value")
+    for meta, _samples in spooled.iter_runs():
+        if not RUN.fullmatch(meta["id"]):
+            raise ValueError("invalid public run identifier")
+        check_fork_provenance(source, meta)
+    check_mapping_snapshot_spooled(source, spooled)
+    if contains_private_identifier(spooled.top):
+        raise ValueError("private sample path or identifier in public report")
+    for key in spooled.top_paths:
+        if contains_private_identifier({key: spooled.load_top(key)}):
+            raise ValueError("private sample path or identifier in public report")
+    for meta, samples in spooled.iter_runs():
+        if contains_private_identifier(meta):
+            raise ValueError("private sample path or identifier in public report")
+        for sample in samples():
+            if contains_private_identifier(sample):
+                raise ValueError("private sample path or identifier in public report")
+
+
+def validate_public_site_streaming(site=SITE):
+    """Bounded-memory equivalent of :func:`validate_public_site`.
+
+    The staged runs document is spooled per sample instead of decoded
+    whole, classification and vocabulary scans run over bounded windows,
+    and every neutral/site check runs over the spool. Used by snapshot
+    staging, where the signed frame has already been verified by restore
+    and the full-report parse would dominate the publisher's peak.
+    """
+    from .branch_data import ASSETS
+    source = Path(site)
+    classification = validate_frontend(source)
+    classification_bytes = re.compile(
+        classification.pattern.encode("ascii"), re.IGNORECASE)
+    for name in ASSETS[1:]:
+        path = source / "data" / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("missing or unsafe public asset: " + name)
+        with path.open("rb") as stream:
+            if _stream_contains(classification_bytes, stream):
+                raise ValueError("assembler method classification in public asset: " + name)
+    with run_storage.logical_stream(run_storage.path(source)) as stream:
+        if _stream_contains(classification_bytes, stream):
+            raise ValueError("assembler method classification in public run snapshot")
+    _assert_clean_streaming(source)
+    with tempfile.TemporaryDirectory(prefix="ivanka-spooled-runs-") as directory:
+        with run_storage.spooled_runs(source, directory) as spooled:
+            checked = check_public_site_streaming(source, spooled)
+            _check_site_runs_streaming(source, spooled)
+            return checked
 
 
 def build(output, site=SITE):

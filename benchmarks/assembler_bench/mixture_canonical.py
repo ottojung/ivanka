@@ -9,6 +9,8 @@ reuse a certificate from a different sample scale.
 import copy
 from collections import Counter
 from functools import lru_cache
+import hashlib
+import json
 import math
 
 from benchmarks.mixture_alignment import RELATED, REVISION
@@ -52,11 +54,11 @@ def stage(item, name):
     return value["score"] if value is not None else None
 
 
-def row_values(run, registry, *, raw_mode=False):
+def row_values_from(run, samples, registry, *, raw_mode=False):
     from benchmarks.raw_multitruth_alignment import FAMILIES
     families=FAMILIES if raw_mode else RELATED
     rows={}
-    for s in run["samples"]:
+    for s in samples:
         values={}
         ds=s.get("diagnostics",{})
         related=s.get("family") in families and (run["cohort"]=="synthetic" or s["alias"].startswith("S-"))
@@ -79,6 +81,10 @@ def row_values(run, registry, *, raw_mode=False):
         minimum=next((d[MINIMUM] for d in ds.values() if numeric(d.get(MINIMUM))),None)
         rows[s["alias"]]={"family":s.get("family"),"values":values,"minimum":minimum}
     return rows
+
+
+def row_values(run, registry, *, raw_mode=False):
+    return row_values_from(run, run["samples"], registry, raw_mode=raw_mode)
 
 
 def catalog(run,evidence,identities):
@@ -138,10 +144,10 @@ def version_measurement(entry,c,registry):
     return value
 
 
-def all_values(run,evidence,registry,identities,*,raw_mode=False):
+def all_values_from(run,samples,evidence,registry,identities,*,raw_mode=False):
     from benchmarks.raw_multitruth_alignment import FAMILIES
     families=FAMILIES if raw_mode else RELATED
-    rows=row_values(run,registry,raw_mode=raw_mode)
+    rows=row_values_from(run,samples,registry,raw_mode=raw_mode)
     entries=catalog(run,evidence,identities)
     base_scale={alias:sample_scale({t:v[1] for t,v in r["values"].items()}) for alias,r in rows.items()}
     for key,entry in entries.items():
@@ -179,6 +185,11 @@ def all_values(run,evidence,registry,identities,*,raw_mode=False):
     for alias,r in rows.items():
         r["base_scale"]=base_scale.get(alias,100)
     return rows,entries,default
+
+
+def all_values(run,evidence,registry,identities,*,raw_mode=False):
+    return all_values_from(run,run["samples"],evidence,registry,identities,
+                           raw_mode=raw_mode)
 
 
 def deltas(rows, a,b,metric, *, scale_tools=None):
@@ -228,33 +239,90 @@ def certificate(values):
     return {"vector":[list(x) for x in groups],**copy.deepcopy(proof)}
 
 
+def _build_view(run,samples,evidence,registry,identities,raw_mode,source_sha256):
+    rows,entries,default=all_values_from(run,samples,evidence,registry,identities,raw_mode=raw_mode)
+    metrics={m:{} for m in METRICS}
+    for a in entries:
+        for b in entries:
+            if a==b:continue
+            for m in METRICS[:2]:
+                c=certificate(deltas(rows,a,b,m))
+                if c is not None:metrics[m].setdefault(a,{})[b]=[c]
+    # Weighted scale changes with the selected version set. Certify base,
+    # default, and all-version scales, and use only exact vector matches.
+    for tools in (set(run["tools"]),set(default),set(entries)):
+        for a in sorted(tools):
+            for b in sorted(tools):
+                if a==b:continue
+                c=certificate(deltas(rows,a,b,METRICS[2],scale_tools=tools))
+                if c is not None:
+                    bucket=metrics[METRICS[2]].setdefault(a,{}).setdefault(b,[])
+                    if c not in bucket:bucket.append(c)
+    return {"rows":rows,"default_tools":default,"tools":list(entries),
+            "metrics":metrics,"source_sha256":source_sha256}
+
+
 def build(report,evidence,identities,*,raw_mode=False):
     from .raw_publication import REVISION as RAW_REVISION
     registry=evidence["raw_alignment" if raw_mode else "mixture_alignment"]
     views={}
     for run in report["runs"]:
         if run["cohort"] not in ("synthetic","combined") or run.get("archive"):continue
-        rows,entries,default=all_values(run,evidence,registry,identities,raw_mode=raw_mode)
-        metrics={m:{} for m in METRICS}
-        for a in entries:
-            for b in entries:
-                if a==b:continue
-                for m in METRICS[:2]:
-                    c=certificate(deltas(rows,a,b,m))
-                    if c is not None:metrics[m].setdefault(a,{})[b]=[c]
-        # Weighted scale changes with the selected version set. Certify base,
-        # default, and all-version scales, and use only exact vector matches.
-        for tools in (set(run["tools"]),set(default),set(entries)):
-            for a in sorted(tools):
-                for b in sorted(tools):
-                    if a==b:continue
-                    c=certificate(deltas(rows,a,b,METRICS[2],scale_tools=tools))
-                    if c is not None:
-                        bucket=metrics[METRICS[2]].setdefault(a,{}).setdefault(b,[])
-                        if c not in bucket:bucket.append(c)
-        views[run["id"]]={"rows":rows,"default_tools":default,"tools":list(entries),
-                          "metrics":metrics,"source_sha256":digest(encode(run))}
+        views[run["id"]]=_build_view(run,run["samples"],evidence,registry,identities,raw_mode,digest(encode(run)))
     return {"schema":SCHEMA,"revision":RAW_REVISION if raw_mode else REVISION,"views":views}
+
+
+def _spooled_source_sha256(meta,sample_paths):
+    """Canonical run digest from spooled metadata and canonical samples.
+
+    Reconstructs ``digest(encode(run))`` in sorted-key order without
+    parsing the run: metadata values are small and sample files already
+    hold each sample's canonical encoding.
+    """
+    hasher=hashlib.sha256()
+    keys=sorted(set(meta)|{"samples"})
+    hasher.update(b"{")
+    for position,key in enumerate(keys):
+        if position:
+            hasher.update(b",")
+        hasher.update(json.dumps(key,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+        hasher.update(b":")
+        if key=="samples":
+            hasher.update(b"[")
+            for number,sample_path in enumerate(sample_paths):
+                if number:
+                    hasher.update(b",")
+                hasher.update(sample_path.read_bytes())
+            hasher.update(b"]")
+        else:
+            hasher.update(json.dumps(meta[key],sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+    hasher.update(b"}\n")
+    return hasher.hexdigest()
+
+
+def validate_runs_streaming(spooled,evidence,identities,*,raw_mode=False):
+    """Streaming equivalent of :func:`validate` over spooled runs.
+
+    Each run view is built and compared one run at a time; derived rows
+    are discarded before the next run instead of retaining every view.
+    """
+    from .raw_publication import REVISION as RAW_REVISION
+    got=evidence["raw_alignment" if raw_mode else "mixture_alignment"].get("canonical")
+    if got is None:
+        return
+    require(isinstance(got,dict) and got.get("schema")==SCHEMA
+            and got.get("revision")==(RAW_REVISION if raw_mode else REVISION)
+            and isinstance(got.get("views"),dict),
+            "canonical mixture/raw view or certificate differs")
+    registry=evidence["raw_alignment" if raw_mode else "mixture_alignment"]
+    seen=set()
+    for run in spooled:
+        meta=run.meta
+        if meta["cohort"] not in ("synthetic","combined") or meta.get("archive"):continue
+        expected=_build_view(meta,run.iter_samples(),evidence,registry,identities,raw_mode,_spooled_source_sha256(meta,run.sample_paths))
+        require(got["views"].get(meta["id"])==expected,"canonical mixture/raw view or certificate differs")
+        seen.add(meta["id"])
+    require(seen==set(got["views"]),"canonical mixture/raw view or certificate differs")
 
 
 def validate(report,evidence,identities,*,raw_mode=False):

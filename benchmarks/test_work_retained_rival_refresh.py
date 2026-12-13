@@ -387,6 +387,28 @@ class RetainedRivalRefresh(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "log changed"):
                     resource_contract_failure_records({}, report, "caps")
 
+    def test_cross_agent_resolution_schema_fails_closed(self):
+        record = {"kind": "resolution", "sample": "R001", "tool": "velvet",
+                  "metric": "execution", "reason": "irreducible_assembler_failure",
+                  "evidence": "caps"}
+        report = {"schema": "ivanka.claude.resource-contract-terminal-failures.v1",
+                  "problems": [],
+                  "contract": {"max_wall_seconds": 2400, "max_rss_bytes": 4000000000}}
+        unknown = {**report, "schema": "ivanka.other-agent.custom.v1",
+                   "scope": "genuine_frozen_original_rival_failed_execution",
+                   "qualification_claim": False, "errors": [], "observations": []}
+        with self.assertRaisesRegex(ValueError, "unexpected terminal failure report"):
+            revalidate_records({}, [record], aligner_sha="a"*64, aligner_version="test",
+                                reader=lambda _: unknown)
+        for bad in ({"problems": ["unreviewed"]},
+                    {"contract": {"max_wall_seconds": 3000, "max_rss_bytes": 4000000000}},
+                    {"contract": {"max_wall_seconds": 2400, "max_rss_bytes": 5000000000}}):
+            with self.subTest(bad=bad), self.assertRaisesRegex(
+                    ValueError, "unexpected resource contract failure report"):
+                revalidate_records({}, [record], aligner_sha="a"*64,
+                                    aligner_version="test",
+                                    reader=lambda _, r={**report, **bad}: r)
+
     def test_omit_only_missing_candidate_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

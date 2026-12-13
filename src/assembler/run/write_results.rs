@@ -15,6 +15,7 @@ pub(super) fn write(
     pool: Vec<Vec<u8>>,
     phase_variants: Vec<Vec<u8>>,
     late_phase_variants: Vec<(Vec<u8>, usize)>,
+    protected: usize,
 ) -> io::Result<usize> {
     if standard {
         read_backed::write(
@@ -28,9 +29,9 @@ pub(super) fn write(
         )
     } else if let Some(path) = skip_matching_seeds.filter(|_| !reads.seqs.is_empty()) {
         let keep = super::seed_duplicates::keep_indices(contigs, path)?;
+        let kept = super::finish::kept(contigs, &keep, protected);
         let mut output = BufWriter::new(File::create(out)?);
-        for &i in &keep {
-            let seq = &contigs[i];
+        for (&i, seq) in keep.iter().zip(&kept) {
             writeln!(output, ">ivanka_{} len={}", i + 1, seq.len())?;
             for chunk in seq.chunks(80) {
                 output.write_all(chunk)?;

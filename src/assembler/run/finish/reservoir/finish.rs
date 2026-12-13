@@ -24,5 +24,6 @@ pub(in super::super) fn finish(
         pool,
         phase_variants,
         late_phase_variants,
+        protected,
     )?)
 }

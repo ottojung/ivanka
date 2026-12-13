@@ -6,6 +6,8 @@ use std::error::Error;
 mod audit;
 mod reservoir;
 mod sequence;
+mod trim_output;
+pub(super) use trim_output::kept;
 
 // Selection uses only read-supported contigs. The ordinary FASTA is
 // independent of the optional evidence-only SNV audit, which cannot infer

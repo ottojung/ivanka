@@ -7,6 +7,10 @@ mod pair_shadow;
 mod redundancy;
 mod report;
 mod selection;
+#[cfg(feature = "trim-shared-experiment")]
+mod trim;
+#[cfg(feature = "trim-shared-experiment")]
+pub(super) use trim::trim_shared;
 pub(super) type ContigSelection = (Vec<Vec<u8>>, Vec<(Vec<u8>, usize)>);
 pub(super) use kmer::canonical_kmer;
 #[cfg(all(test, feature = "u-shadow-experiment"))]

@@ -44,6 +44,8 @@ pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize) {
 /// optional read-backed terminal polish of the dominant contig.
 pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads) {
     trim_repeat(entries);
+    #[cfg(feature = "trim-shared-experiment")]
+    super::trimming::shared(entries);
     #[cfg(feature = "terminal-polish-experiment")]
     polish(entries, reads);
 }

@@ -10,6 +10,10 @@ mod end_snv;
 mod end_snv_negatives;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
+#[cfg(feature = "trim-shared-experiment")]
+mod trim_shared;
+#[cfg(feature = "trim-shared-experiment")]
+mod trim_shared_haplotypes;
 
 type Pair = (
     Vec<Vec<u8>>,

@@ -1,5 +1,15 @@
 use super::K;
 
+/// Trim terminal sequence that an earlier entry already carries.
+#[cfg(feature = "trim-shared-experiment")]
+pub(super) fn shared(entries: &mut [super::Entry]) {
+    let mut seqs = entries.iter().map(|e| e.1.clone()).collect::<Vec<_>>();
+    super::super::super::ranking::trim_shared(&mut seqs, 0);
+    for (entry, seq) in entries.iter_mut().zip(seqs) {
+        entry.1 = seq;
+    }
+}
+
 /// Preserve 512 bases around the broadest terminal supported interval.
 pub(super) fn bounds(sequence: &[u8], depth: &[u32]) -> (usize, usize) {
     let unchanged = (0, sequence.len());

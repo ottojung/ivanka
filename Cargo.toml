@@ -15,6 +15,7 @@ phase-variant-append-experiment = []
 late-fork-append-experiment = ["phase-variant-append-experiment"]
 residual-fragment-emission = []
 terminal-polish-experiment = []
+trim-shared-experiment = []
 
 [dependencies]
 flate2 = "1.1"

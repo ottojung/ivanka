@@ -3,7 +3,7 @@ use super::{HashMap, K};
 pub(super) mod molcount;
 mod sketch;
 mod solid;
-#[cfg(feature = "umi-multimolecule-strand-experiment")]
+#[cfg(feature = "umi-seed-coordinate-gate")]
 pub(super) mod strand;
 mod walk;
 use sketch::Sketch;

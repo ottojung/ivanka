@@ -5,10 +5,10 @@ use super::choose::{choose_extension, choose_extension_forked};
 mod basic;
 #[cfg(all(
     feature = "umi-molecule-experiment",
-    not(feature = "umi-multimolecule-strand-experiment")
+    not(feature = "umi-extension-coordinate-gate")
 ))]
 mod molecule;
-#[cfg(feature = "umi-multimolecule-strand-experiment")]
+#[cfg(feature = "umi-extension-coordinate-gate")]
 mod molecule_strand;
 mod oracle;
 mod randomized;

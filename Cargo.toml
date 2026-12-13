@@ -12,7 +12,14 @@ pair-distinctness-experiment = ["guard-u-experiment"]
 independent-fusion-split = []
 phase-variant-append-experiment = []
 umi-molecule-experiment = []
-umi-multimolecule-strand-experiment = ["umi-molecule-experiment"]
+# Gate-attribution experiment: the seed and extension coordinate gates are
+# independently selectable. The strand experiment keeps both enabled.
+umi-seed-coordinate-gate = ["umi-molecule-experiment"]
+umi-extension-coordinate-gate = ["umi-molecule-experiment"]
+umi-multimolecule-strand-experiment = [
+    "umi-seed-coordinate-gate",
+    "umi-extension-coordinate-gate",
+]
 # Cap-sensitivity variants of the strand experiment. They are mutually
 # exclusive sweep settings; the primary predeclared value is the default 64
 # when none is enabled. Each enables the experiment it varies.

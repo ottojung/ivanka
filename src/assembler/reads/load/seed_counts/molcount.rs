@@ -35,7 +35,7 @@ pub(in super::super) fn collect(
     // observed at distinct strand-invariant fragment coordinates, each at
     // most COPY_CAP copies, so one amplified molecule or a coordinate
     // collision cannot pose as independent fragment support.
-    #[cfg(feature = "umi-multimolecule-strand-experiment")]
+    #[cfg(feature = "umi-seed-coordinate-gate")]
     let coordinates = super::strand::collect(seqs, molecules);
     // Copy counts are per placement, not per exact k-mer: sequencing errors
     // disperse one molecule's copies across k-mer variants, so only the
@@ -43,7 +43,7 @@ pub(in super::super) fn collect(
     for (key, count) in &mut counts {
         let distinct = by_molecule.get(key).map_or(0, HashSet::len) as u32;
         *count = (*count).max(SOLID * distinct);
-        #[cfg(feature = "umi-multimolecule-strand-experiment")]
+        #[cfg(feature = "umi-seed-coordinate-gate")]
         if !coordinates.admissible(*key) {
             *count = 0;
         }
@@ -57,6 +57,6 @@ pub(in super::super) fn collect(
 #[cfg(all(
     test,
     feature = "umi-molecule-experiment",
-    not(feature = "umi-multimolecule-strand-experiment")
+    not(feature = "umi-seed-coordinate-gate")
 ))]
 mod tests;

@@ -1,6 +1,7 @@
 /// Copies of one (molecule, coordinate) placement that still count as
 /// independent evidence. The same predeclared design constant as the seed
 /// gate, including the mutually exclusive `umi-copy-cap-*` sensitivity sweep.
+#[cfg(feature = "umi-extension-coordinate-gate")]
 const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
     16
 } else if cfg!(feature = "umi-copy-cap-32") {
@@ -24,7 +25,7 @@ const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
 /// matched suffix length up to the constant contig length), so equal
 /// placements of different molecules stay one coordinate.
 pub(super) fn admissible(placements: &mut [(u32, u64)]) -> bool {
-    #[cfg(feature = "umi-multimolecule-strand-experiment")]
+    #[cfg(feature = "umi-extension-coordinate-gate")]
     {
         placements.sort_unstable();
         let mut grouped: Vec<(u32, u64, u32)> = Vec::new();
@@ -46,12 +47,12 @@ pub(super) fn admissible(placements: &mut [(u32, u64)]) -> bool {
                     })
             });
     }
-    #[cfg(not(feature = "umi-multimolecule-strand-experiment"))]
+    #[cfg(not(feature = "umi-extension-coordinate-gate"))]
     {
         let _ = placements;
         true
     }
 }
 
-#[cfg(all(test, feature = "umi-multimolecule-strand-experiment"))]
+#[cfg(all(test, feature = "umi-extension-coordinate-gate"))]
 mod tests;

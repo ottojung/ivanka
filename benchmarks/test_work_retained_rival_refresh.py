@@ -8,11 +8,13 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.assembler_bench import read_metrics_archive_publication as archive
+from benchmarks.qualification_dsl import Panel
 from benchmarks.work_retained_rival_refresh import (
     historical_counter_records,
     historical_candidate_counter_records,
     historical_ram_records,
     partition_missing_candidate_sources,
+    reconcile_superseded,
     resource_contract_failure_records,
     revalidate_records,
     terminal_failure_records,
@@ -56,6 +58,71 @@ class RetainedRivalRefresh(unittest.TestCase):
             run["samples"][0]["failures"] = ["iva"]
             with self.assertRaises(ValueError):
                 historical_counter_records({}, report, "counter")
+
+    def counter_pair(self):
+        source = {"receipt_file_sha256": "a"*64, "image_sha256": "b"*64}
+        historical = {"kind": "frozen_original"}
+        base = {"source": source, "archive": historical}
+        aliases = ("H001", "H002")
+        rows = [{"alias": a, "score": {"iva": 1}, archive.KEY: {"iva": base}}
+                for a in aliases]
+        run = {"samples": rows}
+        obs = [{"sample": a, "tool": "iva", "source": source, "archive": historical,
+                "terminal_receipt_sha256": "a"*64,
+                "status": "historical_no_counter_capture", "counter_fields": []}
+               for a in aliases]
+        record = {"kind": "resolution_batch", "metric": "retired_instructions",
+                  "reason": "historical_unrecoverable", "evidence": "counter",
+                  "members": [{"sample": a, "tool": "iva"} for a in aliases]}
+        report = {"scope": "original_six_successful_frozen_rivals",
+                  "qualification_claim": False, "resource_observer_counter_fields": 0,
+                  "observations": obs, "proposed_records": [record]}
+        panel = Panel.parse({"physical": [], "synthetic": list(aliases), "rows": [
+            {"id": "H001", "arms": {"iva": {"status": "success",
+                                           "metrics": {"retired_instructions": 10}}}},
+            {"id": "H002", "arms": {"iva": {"status": "success"}}}]})
+        return run, report, record, panel
+
+    def test_replaced_parent_batch_member_is_not_revalidated(self):
+        run, report, record, panel = self.counter_pair()
+        cohort = {"H001": "c"*64}
+        kept = {**record, "members": [{"sample": "H002", "tool": "iva"}]}
+        with patch("benchmarks.work_retained_rival_refresh.manifest",
+                   return_value={"synthetic": run}), \
+                patch("benchmarks.work_retained_rival_refresh.archive.validate_row"):
+            self.assertEqual(revalidate_records({}, [kept], aligner_sha="a"*64,
+                             aligner_version="test", reader=lambda _: report,
+                             panel=panel, cohort=cohort),
+                             {"retired_instructions": 1})
+            with self.assertRaisesRegex(ValueError, "historical counter resolution changed"):
+                revalidate_records({}, [record], aligner_sha="a"*64,
+                                   aligner_version="test", reader=lambda _: report,
+                                   panel=panel, cohort=cohort)
+            self.assertEqual(revalidate_records({}, [record], aligner_sha="a"*64,
+                             aligner_version="test", reader=lambda _: report,
+                             panel=panel), {"retired_instructions": 2})
+
+    def test_reconcile_superseded_keeps_reader_accepted_records(self):
+        panel = Panel.parse({"physical": [], "synthetic": ["H001", "H002"], "rows": [
+            {"id": "H001", "arms": {"iva": {"status": "success",
+                                           "metrics": {"retired_instructions": 10}}}},
+            {"id": "H002", "arms": {"iva": {"status": "success"}}}]})
+        cohort = {"H001": "c"*64}
+        accepted = {"kind": "metric", "sample": "H001", "tool": "iva",
+                    "metric": "continuity", "value": "5", "evidence": "e"}
+        rejected = {"kind": "metric", "sample": "H001", "tool": "abyss",
+                    "metric": "continuity", "value": "5", "evidence": "e"}
+        other = {"kind": "metric", "sample": "H002", "tool": "iva",
+                 "metric": "continuity", "value": "5", "evidence": "e"}
+        batch = {"kind": "resolution_batch", "metric": "retired_instructions",
+                 "reason": "historical_unrecoverable", "evidence": "e",
+                 "members": [{"sample": "H001", "tool": "iva"},
+                             {"sample": "H002", "tool": "iva"}]}
+        kept, summary = reconcile_superseded([accepted, rejected, other, batch],
+                                             panel, cohort)
+        self.assertEqual(kept, [accepted, other, {**batch, "members": [
+            {"sample": "H002", "tool": "iva"}]}])
+        self.assertEqual(summary, {"metric_records": 1, "batch_members": 1})
 
     def test_candidate_counter_absence_is_not_a_measurement(self):
         with tempfile.TemporaryDirectory() as tmp:

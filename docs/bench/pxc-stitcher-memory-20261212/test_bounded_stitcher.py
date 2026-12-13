@@ -325,5 +325,63 @@ class RunBoundedTests(unittest.TestCase):
             self.assertEqual(set(row), {"t", "tree_rss", "tree_vsz", "tree_processes"})
 
 
+class _FakeScope:
+    """Minimal stand-in for CgroupScope: real procs file, scripted kernel data."""
+
+    def __init__(self, path, *, peak=200 * 1024 * 1024, oom_kill=0):
+        self.path = path
+        path.mkdir()
+        (path / "cgroup.procs").write_text("")
+        self.memory_max = 512 * 1024 * 1024
+        self.memory_swap_max = 0
+        self.parent = {"limit": 1}
+        self._peak = peak
+        self._events = {"oom_kill": oom_kill, "max": oom_kill}
+        self.closed = False
+
+    def peak(self):
+        return self._peak
+
+    def events(self):
+        return dict(self._events)
+
+    def close(self):
+        self.closed = True
+
+
+class CgroupRunTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.idle = lambda: (True, "test idle")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def profile(self, *, soft=1 * GIB, address=1 * GIB, wall=20):
+        return bs.Profile(soft + 1, soft, address, wall)
+
+    def test_cgroup_records_kernel_peak_and_cleans_up(self):
+        scope = _FakeScope(self.dir / "scope")
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                self.profile(), self.dir / "cg",
+                                sampler_interval=0.01, idle_check=self.idle,
+                                cgroup=scope)
+        self.assertEqual(record["classification"], "success")
+        self.assertTrue(scope.closed)
+        self.assertEqual(record["cgroup"]["memory_peak_bytes"], scope._peak)
+        self.assertEqual(record["cgroup"]["memory_events"]["oom_kill"], 0)
+        self.assertGreater(int((scope.path / "cgroup.procs").read_text()), 0)
+
+    def test_cgroup_oom_outranks_success(self):
+        scope = _FakeScope(self.dir / "scope", oom_kill=1)
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                self.profile(), self.dir / "cg-oom",
+                                sampler_interval=0.01, idle_check=self.idle,
+                                cgroup=scope)
+        self.assertEqual(record["classification"], "cgroup_oom")
+        self.assertTrue(scope.closed)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

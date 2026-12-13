@@ -300,3 +300,113 @@ class WatchdogEvidenceRetryBindingTests(unittest.TestCase):
             self.assertEqual(bound,cid)
             self.assertTrue(binding["retry_absence_check"])
             self.assertEqual(binding["launcher_cleanup_error"],"podman info failed")
+
+
+class TerminalEvidenceRetryTests(unittest.TestCase):
+    """A sealed terminal record is an exact launcher identity when the
+    ordinary launcher report cannot be bound."""
+
+    def make_root(self,tmp):
+        root=Path(tmp).resolve()
+        (root/"state/parallel-claims").mkdir(parents=True)
+        (root/"receipts").mkdir()
+        (root/".worker-lease.jsonl").write_text("")
+        arm={"tool_id":"opaque","cohort":"physical","alias":"PX-R001"}
+        receipt={"outcome":"failure","failure_reason":"identity_lost",
+                 "attempt":1,
+                 "runner_receipt_sha256":hashlib.sha256(b"").hexdigest()}
+        path=p.sched.receipt_path(root,arm)
+        path.write_text(json.dumps(receipt))
+        output=root/"outputs/opaque-PX-R001"
+        output.mkdir(parents=True)
+        cid="a"*64
+        self.write_evidence(root,arm,path,receipt,cid)
+        return root,arm,receipt,path,output,cid
+
+    def write_evidence(self,root,arm,path,receipt,cid,**changes):
+        output=root/"outputs"/("opaque-PX-R001")
+        evidence={"schema":"ivanka.retention.terminal.v1","sealed":True,
+                  "launcher_container_id":cid,"failure":receipt,
+                  "source_hashes":{
+                      "launcher_container_id":cid,
+                      "receipt":hashlib.sha256(path.read_bytes()).hexdigest(),
+                      "launcher_log":receipt["runner_receipt_sha256"]}}
+        evidence.update(changes)
+        (output/"terminal_evidence.json").write_text(json.dumps(evidence))
+        digest=hashlib.sha256((output/"terminal_evidence.json").read_bytes()).hexdigest()
+        (output/"terminal_evidence.json.sha256").write_text(digest+"\n")
+
+    def prepare(self,root,arm,receipt,*,dead=True):
+        request=Request(p.request_key(arm),PX,ResourceProfile(10,4_000_000_000,True))
+        sup=MagicMock(root=root,registry=root/"registry")
+        sup._stopped.return_value=False
+        archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+        def preserve(_arm,_attempt):
+            archive.parent.mkdir(exist_ok=True)
+            (root/"outputs/opaque-PX-R001").rename(archive)
+        sup._preserve_attempt.side_effect=preserve
+        with patch.object(p.sched,"verify_receipt",return_value=receipt), \
+             patch.object(p.sup,"eligibility_fingerprint",return_value="pin"), \
+             patch.object(retention,"_bound_report",
+                          side_effect=ValueError("ambiguous or missing launcher report")), \
+             patch.object(p,"_legacy_reconciled_proof",
+                          side_effect=ValueError("no legacy retirement")), \
+             patch.object(px_retention,"_observed_dead",return_value=dead), \
+             patch("benchmarks.migrate_scratch_archives._active_fds",return_value=None), \
+             resource_pool.locked(root/".global-worker.lock",shared=True):
+            return p.prepare_parallel_retry(sup,arm,receipt,request,"pin"),archive
+
+    def test_sealed_terminal_evidence_recovers_the_exact_launcher_cid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,path,output,cid=self.make_root(tmp)
+            self.assertTrue(self.prepare(root,arm,receipt)[0])
+            archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+            self.assertTrue((archive/"terminal_evidence.json").is_file())
+            marker=(root/"state/parallel-retry-preservation"/
+                    (hashlib.sha256(p.request_key(arm).encode()).hexdigest()
+                     +".attempt-001.json"))
+            audit=json.loads(marker.read_text())
+            self.assertEqual(audit["container_id"],cid)
+            self.assertEqual(audit["launcher_container_id"],cid)
+            self.assertEqual(json.loads(path.read_text()),receipt)
+
+    def test_unbound_or_changed_terminal_evidence_is_refused(self):
+        mutations=(
+            {"launcher_container_id":"b"*64},
+            {"sealed":False},
+        )
+        for change in mutations:
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                root,arm,receipt,path,output,cid=self.make_root(tmp)
+                document=json.loads((output/"terminal_evidence.json").read_text())
+                document.update(change)
+                (output/"terminal_evidence.json").write_text(json.dumps(document))
+                digest=hashlib.sha256((output/"terminal_evidence.json").read_bytes()).hexdigest()
+                (output/"terminal_evidence.json.sha256").write_text(digest+"\n")
+                self.assertFalse(self.prepare(root,arm,receipt)[0])
+                self.assertTrue(output.is_dir())
+                self.assertFalse((root/"state/parallel-retry-preservation").exists())
+        for change in ({"receipt":"0"*64},
+                       {"launcher_log":"1"*64},
+                       {"launcher_container_id":"b"*64}):
+            with self.subTest(source=change), tempfile.TemporaryDirectory() as tmp:
+                root,arm,receipt,path,output,cid=self.make_root(tmp)
+                document=json.loads((output/"terminal_evidence.json").read_text())
+                document["source_hashes"].update(change)
+                (output/"terminal_evidence.json").write_text(json.dumps(document))
+                digest=hashlib.sha256((output/"terminal_evidence.json").read_bytes()).hexdigest()
+                (output/"terminal_evidence.json.sha256").write_text(digest+"\n")
+                self.assertFalse(self.prepare(root,arm,receipt)[0])
+                self.assertTrue(output.is_dir())
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,path,output,cid=self.make_root(tmp)
+            self.assertFalse(self.prepare(root,arm,receipt,dead=False)[0])
+            self.assertTrue(output.is_dir())
+            self.assertFalse((root/"state/parallel-retry-preservation").exists())
+
+    def test_stale_sidecar_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,path,output,cid=self.make_root(tmp)
+            (output/"terminal_evidence.json.sha256").write_text("0"*64+"\n")
+            self.assertFalse(self.prepare(root,arm,receipt)[0])
+            self.assertTrue(output.is_dir())

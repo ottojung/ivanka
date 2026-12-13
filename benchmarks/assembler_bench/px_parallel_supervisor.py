@@ -108,6 +108,39 @@ def _legacy_reconciled_proof(root, arm, prior, request):
                       "legacy_method": REASON}
 
 
+def _terminal_evidence_proof(root, arm, prior):
+    """Bind a retry to the launcher CID sealed in its terminal evidence.
+
+    A launcher report can be missing or ambiguous, but the arm's sealed
+    terminal record still names its launcher container beside the exact
+    canonical receipt and launcher-log digests. Require that whole binding,
+    the immutable sidecar, and a fresh exact-CID absence proof; a changed,
+    unsealed or foreign seal refuses so the caller keeps its other proofs.
+    """
+    from benchmarks.retained_artifacts import sealed_document
+    from . import px_attempt_retention as retention
+    from .px_retention import _observed_dead, arm_output_dir
+
+    runner = prior.get("runner_receipt_sha256")
+    if not isinstance(runner, str) or not sched.SHA256.fullmatch(runner):
+        raise ValueError("retry has no launcher log digest")
+    output = arm_output_dir(root, arm)
+    if output.is_symlink() or not output.is_dir():
+        raise ValueError("terminal evidence output is unavailable")
+    evidence = sealed_document(output / "terminal_evidence.json")
+    sources = evidence["source_hashes"]
+    cid = evidence.get("launcher_container_id")
+    if (not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)
+            or sources.get("launcher_container_id") != cid
+            or sources.get("receipt") != retention._sha(sched.receipt_path(root, arm))
+            or sources.get("launcher_log") != runner):
+        raise ValueError("terminal evidence does not bind the retry receipt")
+    if not _observed_dead(root, cid):
+        raise ValueError("terminal launcher container is present")
+    return cid, {"terminal_evidence": retention._sha(
+        output / "terminal_evidence.json"), "launcher_container_id": cid}
+
+
 def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     """Preserve one closed infrastructure attempt under its exact arm lock.
 
@@ -150,12 +183,17 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     # by a fresh exact-CID probe. Retention never gets this.
                     retry_absence=lambda value: _observed_dead(root, value))
             except ValueError:
-                # A never-bound legacy attempt has no CID or released lease
-                # for the bound path to name. Its archived retirement plus
-                # reconciled journal close is the exact substitute proof.
-                legacy_lease, proof = _legacy_reconciled_proof(
-                    root, arm, prior, request)
-                cid = None
+                legacy_lease = None
+                try:
+                    cid, proof = _terminal_evidence_proof(root, arm, prior)
+                except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+                    # A never-bound legacy attempt has no CID or released
+                    # lease for the bound path to name. Its archived
+                    # retirement plus reconciled journal close is the exact
+                    # substitute proof.
+                    legacy_lease, proof = _legacy_reconciled_proof(
+                        root, arm, prior, request)
+                    cid = None
 
             def container_absent():
                 if cid is not None:

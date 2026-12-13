@@ -13,9 +13,12 @@ Two profile rules are implemented:
   ``H=max(6GB,ceil(1.25P)); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=3600``.
 * ``corrected`` -- the smallest alternative argued in DESIGN_VALIDATION.md:
   a host-sampled peak is a lower bound, so it may not reduce the conservative
-  default, and T is derived from the measured Stage-0 wall time:
-  ``H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H);
-  A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)``.
+  default in *any* field, and T is derived from the measured Stage-0 wall
+  time: ``H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H);
+  A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)``.  The 16 GiB A
+  floor is the fallback default itself: on the measured curve 1.2*V (max
+  12.34 GB at the 100-contig VSZ) is below 16 GiB, so a lower-bound measurement
+  may only raise A above 14.32 GB of measured VSZ.
 
 ``derive_or_fallback`` never builds a partial profile: an absent,
 incomplete or censored Stage 0 yields exactly ``DEFAULT_PROFILE``, and a
@@ -36,6 +39,7 @@ import signal
 import subprocess
 import time
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from collections.abc import Callable, Mapping, Sequence
 
@@ -115,6 +119,19 @@ def _ceil_mul(value: int, numerator: int, denominator: int) -> int:
     return -(-value * numerator // denominator)
 
 
+def wall_seconds_from_stage0(stage0_seconds: float) -> int:
+    """Pilot wall from one Stage-0 time: ``max(3600, ceil(1.1*S0)+900)``.
+
+    The measured time is a decimal number of seconds, so it is converted
+    through ``Fraction(str(...))`` before the 1.1x term: truncating to an
+    integer first can under-predict the documented rule by a second (at
+    S0=2454.6 s, ceil(1.1*2454)=2700 but ceil(1.1*2454.6)=2701).
+    """
+    value = Fraction(str(stage0_seconds)) * 11 / 10
+    return max(3600, -(-value.numerator // value.denominator)
+               + DOWNSTREAM_RESERVE_SECONDS)
+
+
 def derive_profile(
     peak_rss: int,
     peak_vsz: int | None = None,
@@ -132,18 +149,26 @@ def derive_profile(
         raise ValueError("peak_rss must be non-negative")
     if peak_rss > 8 * GB:
         raise ValueError("Stage-0 peak above 8 GB: no pilot may be requested")
+    if peak_vsz is not None and peak_vsz <= 0:
+        # A completed real run always has a positive address space; zero is a
+        # malformed sample, not evidence that no address space is needed.
+        raise ValueError("peak_vsz must be positive when measured")
     if rule == "orig":
         hard = min(10 * GB, max(6 * GB, _ceil_mul(peak_rss, 5, 4)))
         wall = 3600
+        address_floor = 12 * GIB
     elif rule == "corrected":
         if stage0_seconds is None:
             raise ValueError("corrected rule needs the Stage-0 wall time")
         hard = min(10 * GB, max(8 * GB, _ceil_mul(peak_rss, 5, 4)))
-        wall = max(3600, _ceil_mul(int(stage0_seconds), 11, 10) + DOWNSTREAM_RESERVE_SECONDS)
+        wall = wall_seconds_from_stage0(stage0_seconds)
+        # The fallback default is the conservative floor: a host lower bound
+        # may raise A but never below what an absent measurement would give.
+        address_floor = DEFAULT_ADDRESS_SPACE
     else:
         raise ValueError(f"unknown rule {rule!r}")
     soft = hard * 9 // 10
-    address = max(12 * GIB, _ceil_mul(peak_vsz, 6, 5) if peak_vsz else 0)
+    address = max(address_floor, _ceil_mul(peak_vsz, 6, 5) if peak_vsz else 0)
     return Profile(hard, soft, address, wall)
 
 
@@ -166,7 +191,8 @@ def derive_or_fallback(
         # The stop rule is independent of completion: an over-limit peak is
         # never turned into a profile.
         raise ValueError("Stage-0 peak above 8 GB: no pilot may be requested")
-    if not completed or peak_rss is None or peak_vsz is None or stage0_seconds is None:
+    if (not completed or peak_rss is None or peak_vsz is None
+            or peak_vsz <= 0 or stage0_seconds is None):
         return DEFAULT_PROFILE
     return derive_profile(peak_rss, peak_vsz, stage0_seconds, rule=rule)
 

@@ -45,10 +45,17 @@ registry rows and every other case are unchanged.
 #         on the exact pilot input.  Stop if P > 8,000,000,000.
 H = min(10_000_000_000, max(8_000_000_000, ceil(1.25 * P)))
 W = floor(0.90 * H)
-A = max(12 * GiB, ceil(1.20 * V))        if V was measured
+A = max(16 * GiB, ceil(1.20 * V))        if V was measured
 A = 16 * GiB                            otherwise  (conservative default)
 T = max(3_600, ceil(1.1 * S0) + 900)
 ```
+
+The address-space floor is the 16 GiB fallback itself, for the same
+lower-bound reason as H: on the measured 20/50/100/full curve `ceil(1.2 V)`
+is at most 12,339,167,232 B (100-contig VSZ 10,282,639,360), so a host
+measurement may only raise A above 14,316,557,653 B of measured VSZ and must
+never lower it to the old 12 GiB floor. `T` is evaluated on the exact decimal
+S0: `ceil(1.1*2454.6)` is 2701, while truncating S0 first gives 2700.
 
 Fallback (section 6 step 5, now mandatory): if Stage 0 was not run, did not
 complete, or is missing any of `P/V/S0`, use exactly

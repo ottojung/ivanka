@@ -48,6 +48,8 @@ LIMITATIONS = (
 
 def _thresholds(thresholds, production):
     """Validate the requested ladder and add the production threshold."""
+    if type(production) is not int or production < 1:
+        raise ValueError("production threshold must be a positive integer")
     if not isinstance(thresholds, (tuple, list)):
         raise ValueError("thresholds must be a tuple or list")
     if not 1 <= len(thresholds) <= MAX_THRESHOLDS:
@@ -56,15 +58,21 @@ def _thresholds(thresholds, production):
         raise ValueError("thresholds must be positive integers")
     if any(left >= right for left, right in zip(thresholds, thresholds[1:])):
         raise ValueError("thresholds must be strictly increasing")
-    return tuple(sorted(set(thresholds) | {production}))
+    ladder = tuple(sorted(set(thresholds) | {production}))
+    if len(ladder) > MAX_THRESHOLDS:
+        raise ValueError("threshold count is outside the bounded range")
+    return ladder
 
 
-def _summary(family, reports, production):
+def _summary(reports, production):
     """Per-value outcome sets, stability flags and consecutive changes."""
+    names = set()
+    for report in reports.values():
+        names.update(report["values"])
     out = {}
-    for value in family.VALUES:
+    for value in sorted(names):
         by_threshold = {
-            str(threshold): report["values"][value]
+            str(threshold): report["values"].get(value)
             for threshold, report in reports.items()
         }
         available = [item for item in by_threshold.values() if item is not None]
@@ -118,7 +126,7 @@ def evaluate(contigs, pairs, cfg=Config(), thresholds=THRESHOLDS):
         families[name] = {
             str(threshold): report for threshold, report in reports.items()
         }
-        summary[name] = _summary(module, reports, cfg.min_pairs)
+        summary[name] = _summary(reports, cfg.min_pairs)
     return {
         "schema": SCHEMA,
         "policy": POLICY,
@@ -190,11 +198,17 @@ def validate(report):
             denominators.add((row["counts"]["pairs"],
                               row["counts"]["distinct_molecules"]))
             reports[threshold] = row
-        if report["summary"].get(name) != _summary(
-                module, reports, cfg.min_pairs):
+        if len({(row["schema"], row["policy"]) for row in reports.values()}) != 1:
+            raise ValueError("minimum-support rows mix report revisions")
+        if report["summary"].get(name) != _summary(reports, cfg.min_pairs):
             raise ValueError("minimum-support summary differs from rows")
     if len(denominators) != 1:
         raise ValueError("minimum-support rows use different samples")
+    if "sampling" in report:
+        pairs = next(iter(denominators))[0]
+        total = report["sampling"]["original_pair_count"]
+        if pairs != min(cfg.max_pairs, total):
+            raise ValueError("minimum-support sampling record differs from rows")
     return report
 
 

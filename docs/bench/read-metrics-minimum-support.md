@@ -39,10 +39,10 @@ threshold `T` in the evaluated ladder it calls the unchanged
 with `Config.min_pairs = T` and revalidates each report with that family's own
 `validate`. Nothing else in the configuration differs between rows.
 
-* Default ladder: `1, 2, 3, 5, 10`. At most 32 thresholds, positive integers,
-  strictly increasing. The production threshold is always evaluated even when
-  the caller's ladder omits it, so the current policy point is never missing
-  from the evidence.
+* Default ladder: `1, 2, 3, 5, 10`. Positive integers, strictly increasing,
+  at most 32 entries **after** the production point is included. The
+  production threshold is always evaluated even when the caller's ladder
+  omits it, so the current policy point is never missing from the evidence.
 * Every row is a complete evaluator report: its own schema, policy,
   configuration, counts and values.
 * Per value the summary records `by_threshold` (one outcome per threshold),
@@ -141,7 +141,10 @@ out as `T` rises), low depth (recall `1` at `T=1`, unavailable at `T=2`),
 reverse complement (exact invariance), unmapped reads (kept in the
 denominator), and absent artifacts versus empty assemblies versus no reads
 versus unusable reads. It also pins ladder validation and the 32-entry cap,
-production-threshold inclusion, non-increase of every value with `T`,
+production-threshold inclusion, persistent unavailability, non-increase of the
+reliable-set counts and fixed-denominator fractions (recall is a ratio of two
+shrinking sets and is explicitly not assumed monotone: a one-molecule foreign
+region leaving the reliable set can raise it, while precision falls),
 persistent unavailability, threshold-independent denominators, measured zero
 versus missing, JSON round-trip validation, tampered rows and summaries,
 sampling-record checks, mixed-sample refusal, the policy description and the

@@ -51,12 +51,24 @@ class ThresholdLadderTests(unittest.TestCase):
         self.assertEqual(result["thresholds"],
                          sorted(minimum.THRESHOLDS))
 
+    def test_ladder_is_bounded_after_adding_production(self):
+        full = tuple(range(1, minimum.MAX_THRESHOLDS + 1))
+        self.assertEqual(report([A], reads(A, 2), thresholds=full)["thresholds"],
+                         list(full))
+        without_production = tuple(range(4, 4 + minimum.MAX_THRESHOLDS))
+        with self.assertRaises(ValueError):
+            minimum.evaluate([A], reads(A, 2), CFG, without_production)
+
     def test_invalid_ladders_are_rejected(self):
         for ladder in ((), (1, 1, 2), (2, 1), (0, 1), (True,), ("1",),
                        tuple(range(1, minimum.MAX_THRESHOLDS + 2))):
             with self.subTest(ladder=ladder):
                 with self.assertRaises(ValueError):
                     minimum.evaluate([A], reads(A, 2), CFG, ladder)
+
+    def test_non_integer_production_threshold_is_rejected(self):
+        with self.assertRaises(ValueError):
+            minimum.evaluate([A], reads(A, 2), replace(CFG, min_pairs=True))
 
 
 class FounderCaseTests(unittest.TestCase):
@@ -211,7 +223,13 @@ class InvariantTests(unittest.TestCase):
             ("no-reads", [A], []),
         )
 
-    def test_support_never_increases_with_the_threshold(self):
+    def test_support_counts_and_fixed_denominator_fractions_never_increase(self):
+        fixed = {
+            "kmer": ("molecule_kmer_precision",
+                     "assembly_kmer_observed_fraction",
+                     "read_kmer_reliable_fraction"),
+            "continuity": ("longest_supported_segment_nt",),
+        }
         for name, contigs, sampled in self.fixtures():
             result = report(contigs, sampled)
             ladder = result["thresholds"]
@@ -220,13 +238,33 @@ class InvariantTests(unittest.TestCase):
                     with self.subTest(case=name, family=family, value=value):
                         series = [outcomes(result, family, value)[str(item)]
                                   for item in ladder]
-                        present = [item for item in series if item is not None]
-                        self.assertEqual(present, sorted(present, reverse=True))
                         # Once unavailable, a shrinking reliable set stays
                         # unavailable at every higher threshold.
                         if None in series:
                             self.assertTrue(all(item is None for item in
                                                 series[series.index(None):]))
+                        if value in fixed[family]:
+                            present = [item for item in series
+                                       if item is not None]
+                            self.assertEqual(present,
+                                             sorted(present, reverse=True))
+            for family in ("kmer", "continuity"):
+                for row in result["families"][family].values():
+                    for count in ("reliable_read_kmers", "shared_kmers"):
+                        if count in row["counts"]:
+                            self.assertLessEqual(
+                                row["counts"][count],
+                                result["families"][family]["1"]["counts"][count])
+
+    def test_recall_is_not_assumed_monotone(self):
+        # A one-molecule foreign region leaves the reliable set at T=2 while
+        # the supported assembly words stay, so the ratio can rise.  The
+        # summary records the change; no ordering is claimed for it.
+        result = report([A], reads(A, 2) + reads(B, 1))
+        recall = outcomes(result, "kmer", "molecule_kmer_recall")
+        precision = outcomes(result, "kmer", "molecule_kmer_precision")
+        self.assertGreater(recall["2"], recall["1"])
+        self.assertLess(precision["2"], precision["1"])
 
     def test_denominators_do_not_depend_on_the_threshold(self):
         for name, contigs, sampled in self.fixtures():
@@ -303,11 +341,32 @@ class ValidationTests(unittest.TestCase):
     def test_sampling_record_is_optional_and_checked(self):
         with_sampling = json.loads(json.dumps(self.result))
         with_sampling["sampling"] = {
-            "method": "bottom-k", "original_pair_count": 9}
+            "method": "bottom-k", "original_pair_count": 5}
         minimum.validate(with_sampling)
-        with_sampling["sampling"]["method"] = "prefix"
+        for bad in (4, 6, 0):
+            with self.subTest(original_pair_count=bad):
+                with_sampling["sampling"]["original_pair_count"] = bad
+                with self.assertRaises(ValueError):
+                    minimum.validate(with_sampling)
+        with_sampling["sampling"] = {
+            "method": "prefix", "original_pair_count": 5}
         with self.assertRaises(ValueError):
             minimum.validate(with_sampling)
+
+    def test_summary_tolerates_retained_v2_values(self):
+        # A retained v2 continuity row is valid without the v3 junction value;
+        # the summary must describe the values that are actually present.
+        rows = {
+            1: {"values": {"nonredundant_supported_nt": 4,
+                           "longest_supported_segment_nt": 4}},
+            3: {"values": {"nonredundant_supported_nt": 0,
+                           "longest_supported_segment_nt": 0}},
+        }
+        summary = minimum._summary(rows, 3)
+        self.assertEqual(set(summary), {
+            "nonredundant_supported_nt", "longest_supported_segment_nt"})
+        self.assertTrue(summary["nonredundant_supported_nt"]
+                        ["threshold_dependent"])
 
     def test_different_sample_denominators_are_refused(self):
         other = report([A], reads(A, 2), cfg=replace(CFG, max_pairs=8))

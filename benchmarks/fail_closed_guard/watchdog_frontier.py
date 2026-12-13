@@ -347,19 +347,21 @@ def _bound_offset(raw, bound):
     return offset
 
 
-def validate(root, bound):
-    """Prove a bound frontier still resolves against the journal at the path.
+@contextmanager
+def held_bound(root, bound):
+    """Prove a bound frontier and keep the journal locked until released.
 
-    A caller that durably records the frontier (the pre-spawn permit) must not
-    trust its shape alone: the journal may have been replaced since the lease
-    was written. This takes one locked snapshot and applies exactly the
-    read_bound prefix rule - the exact raw prefix, or the quarantine-normalized
-    prefix when the journal at the path is already in that rewritten form.
-    Returns the proven offset; post-frontier events remain the full readback's
-    responsibility. Raises GuardExceeded when the frontier no longer resolves.
+    A caller that turns the proof into durable authority (the spawn permit)
+    must not allow a replacement between them: a repair that replaces the
+    journal after the proof would leave authority for an arm whose evidence
+    can never be read back. Hold the shared flock every replacing writer
+    needs - quarantine takes its exclusive form - until the publication is
+    durable. Applies exactly the read_bound prefix rule to the snapshot.
     """
     _require_bound(bound)
-    return _bound_offset(raw_journal(root), bound)
+    with _snapshot(root) as raw:
+        _bound_offset(raw, bound)
+        yield
 
 
 def read_bound(root, ident, *, events, strict_reader, legacy_recover):

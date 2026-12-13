@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -369,6 +370,67 @@ class PermitRecoveryTests(unittest.TestCase):
         with self.assertRaises(GuardExceeded):
             self.authorize()
         self.assertFalse(self.marker.exists())
+
+    def test_repair_cannot_replace_frontier_between_proof_and_permit(self):
+        # Proving the frontier and publishing the permit must be one locked
+        # step: a repair that replaces the journal after the proof would
+        # durably authorize an arm whose evidence can never be read back.
+        watchdog.append_evidence(self.root, watchdog_event(1000.0))
+        self.acquire()
+        journal = watchdog.evidence_path(self.root)
+        real_create = resource_pool._create
+        state = {}
+        workers = []
+
+        def create_during_repair(path, row):
+            finished = threading.Event()
+            go = threading.Event()
+
+            def repair():
+                go.wait(10)
+                fd = os.open(journal, os.O_RDWR)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                    replacement = journal.with_name("replacement.tmp")
+                    replacement.write_text(
+                        json.dumps(watchdog_event(2000.0), sort_keys=True) + "\n")
+                    os.replace(replacement, journal)
+                finally:
+                    os.close(fd)
+                finished.set()
+
+            worker = threading.Thread(target=repair)
+            worker.start()
+            workers.append((worker, finished))
+            # The permit is published under the same shared flock the repair
+            # needs, so this nonblocking probe must fail before ``go`` lets
+            # the repair run. It is deterministic, not a timing race.
+            probe = os.open(journal, os.O_RDWR)
+            try:
+                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                state["serialized"] = True
+            else:
+                state["serialized"] = False
+                fcntl.flock(probe, fcntl.LOCK_UN)
+            finally:
+                os.close(probe)
+                go.set()
+            if not state["serialized"]:
+                # Let the repair finish so the permit below is genuinely
+                # bound to a superseded frontier; that is the failure.
+                self.assertTrue(finished.wait(10))
+            return real_create(path, row)
+
+        with patch.object(resource_pool, "_create", create_during_repair):
+            self.assertEqual(self.authorize(), self.marker)
+        for worker, finished in workers:
+            worker.join(30)
+            self.assertFalse(worker.is_alive())
+            self.assertTrue(finished.is_set())
+        self.assertTrue(
+            state["serialized"],
+            "repair replaced the journal before the permit was durable")
 
     def test_quarantine_replacement_keeps_frontier_authorizable(self):
         # The offline quarantine rewrite drops only a recognized torn prefix.

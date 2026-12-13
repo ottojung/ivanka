@@ -427,7 +427,7 @@ GUARD_COPY_EXIT_AMENDMENT = "76a84510466ab497827e217ecf45600a1a5c69d9"
 GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
-    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "432066a1c41d00915089f70cf5e26724e596fe69a5d9b223b9686678fa547fd6"),
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "7395fbff6ca5ed97ffa4f1e96b3ce0e63eaf117e70759c6493e3790b12761dd1"),
     "lease": ("fail_closed_guard/lease.py", "d7927a0705e92441d25452c7f36fc178c7a41481b167f0b2f55b4596b5c09dcc"),
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "d54c8f3c648b80fbfabc7b5da1611525a8379a70a81d98088993ed231e5d4790"),
@@ -469,7 +469,7 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '1cf70c11fbf3ee7d8c4a4d8daf9fc20c6e88a3eec0163ac47c9d794f7db9c8d2',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
-    'fail_closed_guard/parallel_spawn_permit.py': '92f13e831956d289b8f46a84008a934f78840898f8ed1122604938850567d9c7',
+    'fail_closed_guard/parallel_spawn_permit.py': '2e7c08917b414863450134290c054744b303f793bc2d785b8ba0aa362f427731',
     'fail_closed_guard/parallel_p1_reservation.py': 'bcb34a0ad232be0a7b439f891bfa37508be18909036159b6383f41681716bcec',
     'fail_closed_guard/parallel_recovery.py': '8e2140cea2a90063be3ac0803e2ac049b19525f385b7b23aad0249725054ecb1',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',

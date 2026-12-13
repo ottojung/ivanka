@@ -214,11 +214,6 @@ def authorize(root, claim, claim_sha):
     path, events = check(root, claim)
     require(absent(path))
     active = initial_active(root, claim, events)
-    # The permit is durable spawn authority bound to this frontier. A
-    # replacement (offline quarantine or repair) since the lease was written
-    # must not authorize an arm whose evidence can no longer be read back:
-    # prove the bound prefix against the journal at the path first.
-    watchdog_frontier.validate(root, active["watchdog_acquisition_frontier"])
     beat = unbound_heartbeat(root, claim, required=True)
     from . import parallel_p1_reservation
     reservations = parallel_p1_reservation.observe(root, claim, active, require_stop=True)
@@ -229,7 +224,13 @@ def authorize(root, claim, claim_sha):
               "heartbeat_sha256": beat, "namespace": claim["spawn_permit"]["namespace"]}
     if reservations is not None:
         record["p1_reservations"] = reservations
-    resource_pool._create(path, record)
+    # The permit is durable spawn authority bound to this frontier. Prove the
+    # bound prefix and keep the journal locked until the permit is durable:
+    # a replacement (offline quarantine or repair) in between must not
+    # authorize an arm whose evidence can never be read back.
+    with watchdog_frontier.held_bound(
+            root, active["watchdog_acquisition_frontier"]):
+        resource_pool._create(path, record)
     # Independent append-only evidence makes an accidentally removed permit
     # insufficient to claim that spawn authority was never issued. Neither
     # record is a lease state transition or a scientific result.

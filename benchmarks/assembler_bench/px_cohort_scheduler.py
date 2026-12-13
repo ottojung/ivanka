@@ -1324,7 +1324,14 @@ def build_plan(registry, source, root, *, provenance_root=None):
                 # receipt and index. Complete that publication here as well as
                 # at dispatch, because a consumed extra-attempt grant leaves
                 # the arm out of the pending queue and it is never dispatched.
-                adopted = recover_preserved_failure(root, arm, receipt)
+                try:
+                    adopted = recover_preserved_failure(root, arm, receipt)
+                except ReceiptIntegrityError as exc:
+                    # A concurrent receipt/index transition is not adoption
+                    # evidence; the ordinary recovery handles it on the next
+                    # plan. Block only this arm meanwhile.
+                    blocked.append(_receipt_block(exc))
+                    continue
                 if adopted is not None:
                     retry_recovered.append({
                         "receipt_id": receipt_id(arm),

@@ -1,0 +1,100 @@
+{
+ "empty": {
+  "exact/off": 0,
+  "exact/u": 0,
+  "exact/ue": 8,
+  "exact/use": 8,
+  "split/off": 0,
+  "split/u": 0,
+  "split/ue": 4,
+  "split/use": 5
+ },
+ "gate_facts": {
+  "ue_exact_suppresses": true,
+  "ue_split_suppresses": true
+ },
+ "gates": {
+  "G1": true,
+  "G2": true,
+  "G3": true,
+  "G4": true
+ },
+ "go": true,
+ "identity": {
+  "noumi_byte_identical": true,
+  "off_split_equals_exact": {
+   "9400": true,
+   "9401": true,
+   "9402": true,
+   "9403": true,
+   "9404": true,
+   "9405": true,
+   "9406": true,
+   "9407": true
+  },
+  "split_u_canonical_equal_off": {
+   "9400": true,
+   "9401": false,
+   "9402": true,
+   "9403": true,
+   "9404": true,
+   "9405": true,
+   "9406": true,
+   "9407": true
+  },
+  "split_u_equals_off": {
+   "9400": true,
+   "9401": false,
+   "9402": true,
+   "9403": true,
+   "9404": false,
+   "9405": true,
+   "9406": false,
+   "9407": true
+  },
+  "split_u_sequences_equal_off": {
+   "9400": true,
+   "9401": false,
+   "9402": true,
+   "9403": true,
+   "9404": true,
+   "9405": true,
+   "9406": false,
+   "9407": true
+  }
+ },
+ "mean_delta": {
+  "exact/off": 0.0,
+  "exact/u": 0.0,
+  "exact/ue": -406.0503018250579,
+  "exact/use": -406.0503018250579,
+  "split/off": 0.0,
+  "split/u": -0.2582644628099189,
+  "split/ue": -310.63424576843585,
+  "split/use": -318.37738018924944
+ },
+ "mechanism": "M-coordinate",
+ "negative": {
+  "exact/off": 0,
+  "exact/u": 0,
+  "exact/ue": 8,
+  "exact/use": 8,
+  "split/off": 0,
+  "split/u": 1,
+  "split/ue": 8,
+  "split/use": 8
+ },
+ "reasons": [],
+ "seal_bad": [],
+ "seal_lines": 68,
+ "split_transform_verified": {
+  "9400": true,
+  "9401": true,
+  "9402": true,
+  "9403": true,
+  "9404": true,
+  "9405": true,
+  "9406": true,
+  "9407": true
+ }
+}

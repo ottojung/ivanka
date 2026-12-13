@@ -1,0 +1,20 @@
+# v16 broadened-insert extension-gate analysis
+
+G1 integrity: PASS (68 arms, SEAL 68/68, identity True, SPLIT verified 8/8)
+G2 amplification reproduction: PASS (use EXACT -406.05)
+G3 geometry class: PASS (M-coordinate)
+G4 cap non-binding under SPLIT: PASS (u SPLIT -0.26)
+Verdict: GO
+
+Mean delta, negative count and empty count over 8 seeds:
+  exact off  mean     +0.00  negative 0/8  empty 0/8
+  exact u    mean     +0.00  negative 0/8  empty 0/8
+  exact ue   mean   -406.05  negative 8/8  empty 8/8
+  exact use  mean   -406.05  negative 8/8  empty 8/8
+  split off  mean     +0.00  negative 0/8  empty 0/8
+  split u    mean     -0.26  negative 1/8  empty 0/8
+  split ue   mean   -310.63  negative 8/8  empty 4/8
+  split use  mean   -318.38  negative 8/8  empty 5/8
+
+ue(EXACT) suppresses: True; ue(SPLIT) suppresses: True
+u(SPLIT) equals off(SPLIT): byte 5/8, same sequence 6/8, same up to reverse complement 7/8

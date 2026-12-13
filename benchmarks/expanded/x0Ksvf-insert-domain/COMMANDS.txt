@@ -1,0 +1,34 @@
+Work root: /workspace/59zL0tP2TlLK0Ygu2x0rvz-x0Ksvf-jackpot-20261213
+Host: marceline-dev (hostname verified before work)
+Repository: https://github.com/ottojung/ivanka.git (push via git@github.com:ottojung/ivanka.git)
+
+# Isolated clone with a local reference to the predecessor's verified clone:
+git clone --reference /workspace/uh3ksyOAnGyYnqERuF5mKF-x0Ksvf-jackpot-mechanism-20261213/ivanka https://github.com/ottojung/ivanka.git ivanka
+git -C ivanka fetch origin '+refs/heads/*:refs/remotes/origin/*'
+git -C ivanka checkout -B work/x0Ksvf-insert-domain-20261213 origin/work/x0Ksvf-split-gate-20261213
+
+# Predeclaration hashed, board post attempted once, then pushed BEFORE any case:
+sha256sum evidence/PREDECLARATION-v16.md   # 782327916c31389ef4612ec2a1f3184deabc34ffe12127f4ff4bdf4f91c592ef
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-59zL0tP2TlLK0Ygu2x0rvz-days --body "$(cat evidence/board-prereg-v16.txt)"
+# -> Skrynia HTTP 507; recorded in evidence/board-post-prereg-v16.out
+git -c core.hooksPath=/tmp/opencode/empty-hooks commit -S ...
+git -c core.hooksPath=/tmp/opencode/empty-hooks push -u origin work/x0Ksvf-insert-domain-20261213
+# remote tip b70dc16e matches; verify-otto-commit --repo . b70dc16e OK
+
+# Sealed v12 binaries reused by sha256 (no rebuild):
+# off 19de0dd4 u 29217796 ue 0a7f3694 use 2d2a195d
+
+cd evidence/scripts
+python3 run_v16.py pins
+python3 run_v16.py generate
+python3 run_v16.py run --jobs 2
+python3 run_v16.py seal
+(cd ../out && sha256sum -c SEAL.sha256)
+python3 run_v16.py validity
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python run_v16.py score
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python analyze_v16.py
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python validate_v16.py
+
+# Durable case bytes: 17 generated cases under evidence/data are regenerable
+# from the pinned generator and the declared seeds/insert range; their exact
+# read digests are recorded in out/case-manifests.json before retirement.

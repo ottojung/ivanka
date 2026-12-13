@@ -264,3 +264,31 @@ collapsing did not change these pilot values; the visible increment is the
 explicit strata and the separately validated proof family. These two cases
 do not establish cohort behavior. No PX arm was measured, no full cohort was
 rerun, and no qualification rule changed.
+
+## Bounded version 3 pilot (2026-12-13)
+
+No benchmark arm was executed or rerun. One bounded group, physical R001 with
+Ivanka, covered and uncovered, was recomputed through the ordinary
+`read_support_service` backfill path from the retained stage outputs and the
+common original paired reads, with a fresh isolated cache and the production
+configuration (`k=31`, Q15, at least 3 distinct molecules, 1,000-pair bottom-k
+sample). The worker reads the group twice and writes a proof only when the two
+independent readings agree.
+
+Both stages used 1,000 sampled pairs (1,000 distinct molecules, no exact
+duplicate pairs), 48,399 observed read k-mers, 4,572 reliable read k-mers and
+169,629 rejected read windows. Covered: recall 0.24300087489063868, precision
+0.9297071129707113, observed fraction 0.9539748953974896, reliable fraction
+0.09446476166862952, with 1,195 assembly k-mers (55 absent, 29 low depth,
+1,111 reliable), 50 ambiguous assembly windows and one contig. Uncovered:
+recall and reliable fraction unchanged, precision 0.9289297658862876, observed
+fraction 0.9540133779264214, with 1,196 assembly k-mers (55 absent, 30 low
+depth, 1,111 reliable), no ambiguous assembly window and one contig.
+
+Every one of the eight values and every one of the 34 shared counts equals the
+retained signed version 2 evidence in snapshot `e4d1ee5b`; the version 3
+proofs add only `assembly_contigs = 1` and `assembly_short_contigs = 0` per
+stage. This reproduces the 2026-12-07 pilot's Ivanka values with the current
+evaluator and shows the additive revision moved no published value on this
+arm. It is one arm on one host, not cohort behavior, and establishes no
+qualification.

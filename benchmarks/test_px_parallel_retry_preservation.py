@@ -410,3 +410,23 @@ class TerminalEvidenceRetryTests(unittest.TestCase):
             (output/"terminal_evidence.json.sha256").write_text("0"*64+"\n")
             self.assertFalse(self.prepare(root,arm,receipt)[0])
             self.assertTrue(output.is_dir())
+
+    def test_mismatched_failure_payload_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,path,output,cid=self.make_root(tmp)
+            document=json.loads((output/"terminal_evidence.json").read_text())
+            document["failure"]=dict(receipt,attempt=999)
+            (output/"terminal_evidence.json").write_text(json.dumps(document))
+            digest=hashlib.sha256((output/"terminal_evidence.json").read_bytes()).hexdigest()
+            (output/"terminal_evidence.json.sha256").write_text(digest+"\n")
+            self.assertFalse(self.prepare(root,arm,receipt)[0])
+            self.assertTrue(output.is_dir())
+
+    def test_non_object_seal_is_refused_without_raising(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,path,output,cid=self.make_root(tmp)
+            (output/"terminal_evidence.json").write_text("[1, 2]\n")
+            digest=hashlib.sha256((output/"terminal_evidence.json").read_bytes()).hexdigest()
+            (output/"terminal_evidence.json.sha256").write_text(digest+"\n")
+            self.assertFalse(self.prepare(root,arm,receipt)[0])
+            self.assertTrue(output.is_dir())

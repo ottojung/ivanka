@@ -133,7 +133,8 @@ def _terminal_evidence_proof(root, arm, prior):
     if (not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)
             or sources.get("launcher_container_id") != cid
             or sources.get("receipt") != retention._sha(sched.receipt_path(root, arm))
-            or sources.get("launcher_log") != runner):
+            or sources.get("launcher_log") != runner
+            or evidence.get("failure") != prior):
         raise ValueError("terminal evidence does not bind the retry receipt")
     if not _observed_dead(root, cid):
         raise ValueError("terminal launcher container is present")
@@ -186,7 +187,8 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                 legacy_lease = None
                 try:
                     cid, proof = _terminal_evidence_proof(root, arm, prior)
-                except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+                except (OSError, ValueError, RuntimeError, KeyError, TypeError,
+                        AttributeError):
                     # A never-bound legacy attempt has no CID or released
                     # lease for the bound path to name. Its archived
                     # retirement plus reconciled journal close is the exact

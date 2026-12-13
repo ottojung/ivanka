@@ -1,4 +1,3 @@
-import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +7,6 @@ from unittest.mock import patch
 from benchmarks import clean_run
 from benchmarks.assembler_bench import px_closed_failure_gc as gc
 from benchmarks.assembler_bench import px_cohort_scheduler as sched
-from benchmarks.assembler_bench import px_attempt_retention as attempts
 from benchmarks.test_px_watchdog_terminal_retire import watchdog_root
 
 

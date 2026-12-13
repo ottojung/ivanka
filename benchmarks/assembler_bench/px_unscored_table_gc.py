@@ -1,6 +1,5 @@
 """Delete unmeasured, unpinned final tables retained by older PX failure runs."""
 import os
-from pathlib import Path
 
 from . import px_cohort_scheduler as sched
 from benchmarks.retention_policy import SCIENTIFIC, CODECS
@@ -11,7 +10,7 @@ def _scientific(name):
 
 
 def retire(folder, store, *, apply=False):
-    from benchmarks import clean_run as c, retained_artifacts as r
+    from benchmarks import clean_run as c
     from benchmarks.fail_closed_guard import resource_pool
     from benchmarks.migrate_scratch_archives import _active_fds
     from .px_closed_failure_gc import identity

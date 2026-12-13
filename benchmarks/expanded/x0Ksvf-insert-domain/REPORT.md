@@ -7,8 +7,8 @@ clone `/workspace/59zL0tP2TlLK0Ygu2x0rvz-x0Ksvf-jackpot-20261213/ivanka`; no
 shared checkout was edited.
 
 Base: `work/x0Ksvf-split-gate-20261213` tip `4014d75c` (v15). Work branch:
-`work/x0Ksvf-insert-domain-20261213` at `b70dc16e` (predeclaration only; no
-assembler source change). `origin/main` `5d98ac6f` was fetched and `AGENTS.md`
+`work/x0Ksvf-insert-domain-20261213` at `13657b7e` (`b70dc16e` predeclaration,
+`13657b7e` evidence; no assembler source change). `origin/main` `5d98ac6f` was fetched and `AGENTS.md`
 and Intent 021 were read.
 
 ## Recovery

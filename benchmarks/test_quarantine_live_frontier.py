@@ -97,6 +97,11 @@ class LiveFrontierQuarantineTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.apply()
         self.assertEqual(self.journal.read_bytes(), raw)
+        lease.path(self.root).write_bytes(
+            b'{"schema": "ivanka.worker-lease.v1"')
+        with self.assertRaisesRegex(RuntimeError, "journal_unreadable"):
+            self.apply()
+        self.assertEqual(self.journal.read_bytes(), raw)
 
     def test_absent_lease_journal_still_applies(self):
         report = self.apply()

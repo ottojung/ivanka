@@ -93,10 +93,11 @@ def _require_legacy_frontiers_survive(root, replacement):
     """
     try:
         events = lease.events(root)
-    except GuardExceeded as exc:
+    except (GuardExceeded, ValueError) as exc:
+        reason = exc.reason if isinstance(exc, GuardExceeded) else "journal_unreadable"
         raise RuntimeError(
             "cannot prove live acquisition frontiers survive the rewrite: "
-            f"{exc.reason}") from exc
+            f"{reason}") from exc
     active = {key for key, event in lease.latest(events).items()
               if event.get("state") == "active"}
     for event in events:
@@ -122,7 +123,7 @@ def quarantine(root, *, backup_dir, apply):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         _require_path_identity(fd, journal)
-        with os.fdopen(os.dup(fd), "r") as stream:
+        with os.fdopen(os.dup(fd), "r", encoding="utf-8") as stream:
             lines = stream.read().splitlines()
         kept, torn = [], []
         for lineno, line in enumerate(lines, start=1):

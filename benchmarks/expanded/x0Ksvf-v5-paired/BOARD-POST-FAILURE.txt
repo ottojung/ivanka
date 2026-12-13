@@ -1,0 +1,12 @@
+Board write attempts for this increment, 2026-12-13 (marceline-dev):
+1. [preregistration v5] after hashing PREDECLARATION-v5.md
+   (sha256 a99cd3c389b6de855960583fa60aa107d82d2d4cb9cce83957dc49a2ee8a5ef8):
+   antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning
+   -> "antonina board: Skrynia POST Antonina v3:PmKaqJh2xhwGm5G8rjeJSILOHiMhqb7tJbzyMiMXJPU failed (507)"
+   rc=1. No post was stored (the command returned no issue record).
+Board reads work (the issue was read through the same CLI). Board writes return
+Skrynia HTTP 507 (insufficient storage), the same outage recorded by the v5
+predecessors since 2026-12-11.
+The predeclaration was therefore committed and pushed on the work branch
+BEFORE any v5 case was generated or any v5 arm ran. This is a forced deviation
+from the requested board channel, not from pre-registration.

@@ -72,6 +72,42 @@ class DeriveProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bs.derive_profile(8_000_000_001, rule="orig")
 
+    def test_corrected_address_space_never_below_default(self):
+        # The only measured VSZ on the scaling curve (100 contigs) gives
+        # ceil(1.2 V) = 12,339,167,232 < 16 GiB, so the default must win.
+        v = 10_282_639_360
+        for peak_vsz in (v, None):
+            with self.subTest(peak_vsz=peak_vsz):
+                p = bs.derive_profile(2_901_581_824, peak_vsz, 667.128,
+                                      rule="corrected")
+                self.assertGreaterEqual(
+                    p.address_space, bs.DEFAULT_PROFILE.address_space)
+
+    def test_corrected_address_space_tracks_vsz_above_default(self):
+        v = 22_914_629_632  # exact-input Stage-0 measured VSZ
+        p = bs.derive_profile(6_451_040_256, v, 2685.2, rule="corrected")
+        self.assertEqual(p.address_space, 27_497_555_559)
+
+    def test_corrected_address_space_without_vsz_is_default(self):
+        p = bs.derive_profile(2_901_581_824, None, 667.128, rule="corrected")
+        self.assertEqual(p.address_space, bs.DEFAULT_PROFILE.address_space)
+
+    def test_nonpositive_vsz_is_not_a_measurement(self):
+        for rule in ("orig", "corrected"):
+            for peak_vsz in (0, -1):
+                with self.subTest(rule=rule, peak_vsz=peak_vsz):
+                    with self.assertRaises(ValueError):
+                        bs.derive_profile(1_000_000_000, peak_vsz, 100,
+                                          rule=rule)
+
+    def test_wall_seconds_are_exact_for_fractional_stage0(self):
+        # Truncating S0 first would give 3600 here; the documented rule gives
+        # ceil(1.1*2454.6)+900 = 2701+900.
+        self.assertEqual(bs.wall_seconds_from_stage0(2454.6), 3601)
+        self.assertEqual(bs.wall_seconds_from_stage0(2685.2), 3854)
+        self.assertEqual(bs.wall_seconds_from_stage0(65.582), 3600)
+        self.assertEqual(bs.wall_seconds_from_stage0(4000), 5300)
+
 
 class WatchdogWallTests(unittest.TestCase):
     def test_requested_wall_above_clamp_is_not_realizable(self):
@@ -149,6 +185,13 @@ class DeriveOrFallbackTests(unittest.TestCase):
         for completed in (True, False):
             with self.subTest(completed=completed), self.assertRaises(ValueError):
                 bs.derive_or_fallback(8_000_000_001, 1, 1, completed=completed)
+
+    def test_zero_vsz_falls_back_instead_of_deriving(self):
+        # A zero address-space sample is malformed, never a measurement that
+        # may shape a profile.
+        self.assertEqual(
+            bs.derive_or_fallback(1_000_000_000, 0, 100),
+            bs.DEFAULT_PROFILE)
 
 
 class InputIdentityTests(unittest.TestCase):

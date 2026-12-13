@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import json
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -49,7 +50,7 @@ ABORT9_AS_BOUND = 9 * GIB
 
 REVISED_RULE = (
     "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); "
-    "A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); "
+    "A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); "
     "no Stage-0 AS bound; grant binds sha256(input)"
 )
 
@@ -70,6 +71,17 @@ def by_name(curve: list[dict], name: str) -> dict:
         if row.get("name") == name:
             return row
     raise SystemExit(f"missing curve point {name}")
+
+
+def exact_stage0_wall(seconds: float) -> int:
+    """The documented T rule evaluated exactly: ceil(1.1*S0)+900, min 3600.
+
+    ``seconds`` is a measured decimal duration; converting through
+    ``Fraction(str(...))`` keeps the tenth/millisecond digits instead of
+    truncating them to an integer before multiplying.
+    """
+    value = Fraction(str(seconds)) * 11 / 10
+    return max(3600, -(-value.numerator // value.denominator) + 900)
 
 
 def orig_rule(peak_rss: int, peak_vsz: int | None) -> dict:
@@ -161,11 +173,26 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
           f"points where the Stage-0 rule yields H<8GB default: {lowered}, "
           f"host P={[r['sampled_peak_rss'] for r in rows if r['name'] in lowered]}, "
           f"known container need >{FAILED_CGROUP_PEAK}")
-    revised_lowered = [r["name"] for r in rows if r["corrected"]["H"] < 8 * GB]
+    # A lower bound may raise a conservative default but never lower it, and
+    # that applies to every field, not only H: W/A/T have defaults too.
+    revised_fields = {
+        "H": ("hard_limit", lambda r: r["corrected"]["H"]),
+        "W": ("soft_limit", lambda r: r["corrected"]["W"]),
+        "A": ("address_space", lambda r: r["corrected"]["A"]),
+        "T": ("wall_seconds", lambda r: r["corrected"]["T"]),
+    }
+    lowered_fields = {
+        field: [r["name"] for r in rows
+                if getter(r) < getattr(bs.DEFAULT_PROFILE, attribute)]
+        for field, (attribute, getter) in revised_fields.items()
+    }
+    revised_lowered = sorted({name for names in lowered_fields.values() for name in names})
     revised_check("stage0_never_lowers_conservative_default",
                   not revised_lowered, "parameter rule",
-                  f"revised H<8GB at: {revised_lowered or 'none'} "
-                  f"(H values {sorted({r['corrected']['H'] for r in rows})})")
+                  f"revised fields below DEFAULT_PROFILE at: "
+                  f"{ {k: v for k, v in lowered_fields.items() if v} or 'none'}; "
+                  f"A values {sorted({r['corrected']['A'] for r in rows})} vs "
+                  f"default {bs.DEFAULT_PROFILE.address_space}")
 
     # 3. The 1.25x term is inactive in the plausible range: floor dominates.
     floor_dominates = all(r["orig"]["H"] == 6 * GB for r in rows)
@@ -200,11 +227,11 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
           f"T is fixed at 3600 s while Stage 0 has a {s0_timeout}s timeout; "
           f"a Stage-0 run in (3600, {s0_timeout}] s would pre-doom the pilot")
     revised_check("T_derived_from_stage0",
-                  all(r["corrected"]["T"] ==
-                      max(3600, -(-11 * int(r["seconds"]) // 10) + 900)
+                  all(r["corrected"]["T"] == exact_stage0_wall(r["seconds"])
                       for r in rows),
                   "parameter rule",
-                  "revised T is derived from the measured S0 (1.1x + 900 s reserve)")
+                  "revised T is derived exactly from the measured S0 "
+                  "(ceil(1.1*S0) + 900 s reserve, min 3600)")
 
     # 5. Stage-0 address-space bound 16 GiB vs measured VSZ and the known
     #    address-space abort.
@@ -228,7 +255,7 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
           f"the 1.2V term only activates above V={12*GIB/1.2:.0f} (minor)")
     revised_check("A_headroom_claim",
                   a_orig / MEASURED_VSZ_100 >= 1.2, "documentation",
-                  f"revised prose says 'at least 1.2x or the 12 GiB floor'; "
+                  f"revised prose says 'at least 1.2x or the 16 GiB floor'; "
                   f"A/measured VSZ={a_orig/MEASURED_VSZ_100:.3f} satisfies 'at least'")
 
     # 7. Peak is path dependent: 100 contigs > full.

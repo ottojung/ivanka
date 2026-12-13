@@ -201,7 +201,8 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
           f"a Stage-0 run in (3600, {s0_timeout}] s would pre-doom the pilot")
     revised_check("T_derived_from_stage0",
                   all(r["corrected"]["T"] ==
-                      max(3600, -(-11 * int(r["seconds"]) // 10) + 900)
+                      max(3600, bs._ceil_1_1_seconds(r["seconds"])
+                          + bs.DOWNSTREAM_RESERVE_SECONDS)
                       for r in rows),
                   "parameter rule",
                   "revised T is derived from the measured S0 (1.1x + 900 s reserve)")

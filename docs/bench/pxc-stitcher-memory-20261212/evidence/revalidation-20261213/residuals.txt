@@ -1,0 +1,66 @@
+{
+  "exact_input_source": "reconcile_profile.EXACT_INPUT (completed Stage-0 attempt 3)",
+  "fallback": {
+    "profile": {
+      "hard_limit": 8000000000,
+      "soft_limit": 7200000000,
+      "address_space": 17179869184,
+      "wall_seconds": 3600
+    },
+    "exact_input": {
+      "peak_rss": 6451040256,
+      "peak_vsz": 22914629632,
+      "stage0_seconds": 2685.2
+    },
+    "A_over_exact_vsz": 0.749734,
+    "W_over_exact_rss": 1.116099,
+    "H_over_exact_rss": 1.24011,
+    "covers_exact_host_rss": true,
+    "soft_covers_exact_host_rss": true,
+    "covers_exact_host_vsz": false,
+    "address_space_shortfall": 5734760448
+  },
+  "wall_rounding": {
+    "sweep": "S0 = 100.0 .. 6000.0 s in 0.1 s steps",
+    "points_where_T_differs": 0,
+    "worst": null,
+    "exact_input": {
+      "stage0_seconds": 2685.2,
+      "implemented_T": 3854,
+      "documented_T": 3854
+    }
+  },
+  "zero_vsz": {
+    "derive_profile": {
+      "raised": "peak_vsz must be positive when measured"
+    },
+    "derive_or_fallback": {
+      "profile": {
+        "hard_limit": 8000000000,
+        "soft_limit": 7200000000,
+        "address_space": 17179869184,
+        "wall_seconds": 3600
+      },
+      "equals_default": true
+    },
+    "zero_vsz_treated_as_measured": false
+  },
+  "watchdog": {
+    "requested_T": 3854,
+    "watchdog_clamp": 2400,
+    "effective_T": 2400,
+    "measured_stitcher_ceil_seconds": 2686,
+    "downstream_reserve_seconds": 900,
+    "deficit_vs_stitcher": -286,
+    "deficit_vs_stitcher_plus_reserve": -1186,
+    "realizable": false
+  },
+  "residuals_present": [
+    "fallback_A_below_exact_vsz",
+    "watchdog_clamp_below_requested_T"
+  ],
+  "residuals_resolved": [
+    "T_truncates_stage0_seconds",
+    "zero_vsz_is_not_a_measurement"
+  ]
+}

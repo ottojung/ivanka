@@ -53,6 +53,17 @@ class DeriveProfileTests(unittest.TestCase):
         p = bs.derive_profile(2_613_616_640, stage0_seconds=4000, rule="corrected")
         self.assertEqual(p.wall_seconds, 5300)
 
+    def test_corrected_rule_rounds_fractional_stage0_up(self):
+        # int(2500.9) would give ceil(1.1*2500)=2750; the rule is 1.1*S0.
+        p = bs.derive_profile(1_000_000_000, stage0_seconds=2500.9,
+                              rule="corrected")
+        self.assertEqual(p.wall_seconds, 3651)
+
+    def test_nonpositive_vsz_is_rejected(self):
+        for vsz in (0, -1):
+            with self.subTest(vsz=vsz), self.assertRaises(ValueError):
+                bs.derive_profile(1_000_000_000, vsz, 100.0)
+
     def test_corrected_rule_requires_stage0_time(self):
         with self.assertRaises(ValueError):
             bs.derive_profile(2_613_616_640, rule="corrected")
@@ -128,6 +139,8 @@ class DeriveOrFallbackTests(unittest.TestCase):
             dict(peak_rss=self.EXACT["peak_rss"], stage0_seconds=2685.2),
             dict(peak_rss=self.EXACT["peak_rss"], peak_vsz=22_914_629_632),
             dict(peak_vsz=22_914_629_632, stage0_seconds=2685.2),
+            dict(peak_rss=self.EXACT["peak_rss"], peak_vsz=0,
+                 stage0_seconds=2685.2),
             dict(),
         ]
         for kwargs in cases:

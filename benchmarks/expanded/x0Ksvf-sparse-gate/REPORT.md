@@ -90,9 +90,10 @@ Sparse means over 8 seeds (negative = amplification suppressed):
 `off` assembled one partial contig per sparse seed (mean 332.87, truth-31
 recovery 1.5-4.2%). `u` left that essentially unchanged (6/8 exactly zero,
 one +59.88, one -11.41): molecule/read arithmetic plus the cap does **not**
-suppress the amplified jackpot. `us` and `ue` each produced an **empty FASTA
-on 8/8 seeds**; `use` is identical to `us` in score. Per-molecule pair counts
-were median 759-776, max 794-838, far above cap 64.
+suppress the amplified jackpot. `us` produced an **empty FASTA on 8/8
+seeds**; `ue` was empty on 7/8 with one 42 bp contig (seed 9001), still
+negative on 8/8; `use` equals `us` exactly on every sparse seed. Per-molecule
+pair counts were median 759-776, max 794-838, far above cap 64.
 
 Independent-dense positive control: `off` scores zero; `u`/`us` mean
 +9108.44 and `ue`/`use` mean +9344.32, each 4/4 positive (truth-31 recovery
@@ -116,8 +117,9 @@ tuned and no arm was discarded.
 
 - The cap plus molecule arithmetic alone is not an amplification filter on
   this panel: `u` is score-neutral.
-- The seed coordinate gate and the extension coordinate gate are each
-  independently sufficient to eliminate the amplified assembly.
+- The seed coordinate gate and the extension coordinate gate each
+  independently collapse the amplified assembly (`us` empty 8/8; `ue` empty
+  7/8 with one 42 bp contig).
 - On independent-dense evidence all arms improve, so neither gate is simply
   destructive; the positive control does not distinguish them.
 - This does not show which gate is necessary in the combined rule, nor that

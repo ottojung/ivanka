@@ -1,0 +1,26 @@
+{
+ "RESOLVED": true,
+ "T1": true,
+ "T1_checks": {
+  "all_rc0_with_output": true,
+  "noumi_off_equals_on64": true,
+  "on128_equals_on64_target": true,
+  "records_30": true,
+  "seal_30": true,
+  "trace_equals_on64": true,
+  "unique_records": true
+ },
+ "T2": true,
+ "T3": false,
+ "T4": false,
+ "T5": true,
+ "T6": false,
+ "mechanism": "CAP",
+ "reasons": {
+  "ext:single-coordinate": 195,
+  "ext:single-molecule": 1703,
+  "seed:single-coordinate": 49,
+  "seed:single-molecule": 38302
+ },
+ "rejections": 40249
+}

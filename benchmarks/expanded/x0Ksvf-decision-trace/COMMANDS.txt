@@ -1,0 +1,53 @@
+Work root: /workspace/vR9ZNCSTnDS4CkDNhl3Uw2-sincerely-x0Ksvf-decision-trace-20261213
+Host: marceline-dev (hostname verified before work)
+Repository: https://github.com/ottojung/ivanka.git (clone via git@github.com)
+
+# Isolated clone and branch
+mkdir -p /workspace/vR9ZNCSTnDS4CkDNhl3Uw2-sincerely-x0Ksvf-decision-trace-20261213
+git clone git@github.com:ottojung/ivanka.git ivanka
+git checkout work/x0Ksvf-insert-domain-20261213      # c5af403f, v16 tip
+git checkout -b work/x0Ksvf-decision-trace-20261213
+git fetch origin main                                 # 5d98ac6f
+sha256sum AGENTS.md docs/intents/021-alignment-ram-qualification.md
+# AGENTS.md 75d6965d..., Intent 021 9205af50... read at origin/main
+
+# Source edits: default-off umi-decision-trace (SEEDDEC/EXTDEC/COPYDIST/INSERTTRACE)
+cargo fmt --all
+cargo test --locked --all-targets
+cargo test --locked --all-targets --features umi-decision-trace
+LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu cargo clippy --locked --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu cargo clippy --locked --all-targets --features umi-decision-trace -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+
+# Release binaries (CARGO_TARGET_DIR outside the repository)
+export CARGO_TARGET_DIR=/workspace/vR9ZNCSTnDS4CkDNhl3Uw2-sincerely-x0Ksvf-decision-trace-20261213/target
+export CARGO_INCREMENTAL=0
+cargo build --release --locked
+cargo build --release --locked --features umi-multimolecule-strand-experiment
+cargo build --release --locked --features umi-decision-trace
+cargo build --release --locked --features umi-copy-cap-128
+# copied to evidence/bin/ivanka-{off,on64,trace,on128}
+
+# Predeclaration hashed, board post attempted once, then committed and pushed
+sha256sum evidence/PREDECLARATION-v17.md
+# 413b8474438197f1b2e6ed5c1b255c8d83effbdce3dd6e641a4fbf522e0da823
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-vR9ZNCSTnDS4CkDNhl3Uw2-sincerely --body "$(cat evidence/board-prereg-v17.txt)"
+# -> Skrynia POST ... failed (507), recorded in evidence/board-post-prereg-v17.out
+git -c core.hooksPath=/tmp/opencode/empty-hooks commit -S ...
+git -c core.hooksPath=/tmp/opencode/empty-hooks push -u origin work/x0Ksvf-decision-trace-20261213
+# predeclaration commit 02aa0a2e; remote tip matches
+
+# Sealed matrix (empty environment, reads-only argv, 900 s, RLIMIT_AS 4e9,
+# RLIMIT_CPU 2400, no retries)
+cd evidence/scripts
+python3 run_v17.py pins
+python3 run_v17.py generate
+python3 run_v17.py run --jobs 2
+python3 run_v17.py seal
+(cd ../out && sha256sum -c SEAL.sha256)                    # 30/30 OK
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python run_v17.py score
+python3 run_v17.py trace
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python analyze_v17.py
+
+# Durable case bytes: 49 generated files under data/ are regenerable from the
+# pinned generator and declared seeds; their exact digests are recorded in
+# out/case-manifests.json before retirement.

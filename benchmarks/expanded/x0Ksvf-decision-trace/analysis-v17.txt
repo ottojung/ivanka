@@ -1,0 +1,20 @@
+T1 integrity              PASS  {'records_30': True, 'unique_records': True, 'all_rc0_with_output': True, 'seal_30': True, 'trace_equals_on64': True, 'noumi_off_equals_on64': True, 'on128_equals_on64_target': True}
+T2 target reproduced      PASS  |delta(1082)| >= 100
+T3 no cap divergence      FAIL
+T4 no truth loss          FAIL
+T5 rejection structure    PASS  rejections=40249 reasons={'seed:single-coordinate': 49, 'seed:single-molecule': 38302, 'ext:single-coordinate': 195, 'ext:single-molecule': 1703}
+T6 control cap bound      FAIL
+mechanism                 CAP
+RESOLVED                  True
+
+case                                   delta(on64)  truth31 off/on64  copy max  seed/ext rejections
+dense/pcr_jackpot-jackpot-m520-s1082   1688.0033037373523  0.947838/0.994919        56  38351/1898
+dense/pcr_jackpot-jackpot-m520-s17000  -56.02240896358671  0.999792/0.995413        66  39338/1353
+dense/pcr_jackpot-jackpot-m520-s17001  -179.25603564397534  0.997712/0.980139        63  39629/1460
+dense/pcr_jackpot-jackpot-m520-s17002  -27.958993476233445  0.997092/0.994287        58  39452/1400
+dense/pcr_jackpot-jackpot-m520-s17003  -34.235916588857435  0.996665/0.993539        56  38678/1376
+dense/pcr_jackpot-jackpot-m520-s17004  -22.78848145846314  0.997710/0.995420        61  39415/1541
+dense/pcr_jackpot-jackpot-m520-s17005  4598.720858262843  0.948078/0.995647        58  39143/1371
+independent/pcr_jackpot-independent-m520-s17006 9926.63015397334  0.000000/0.992639         1  1836/1906
+independent/pcr_jackpot-independent-m520-s17007 9880.92772830814  0.000000/0.989389         1  1686/1851
+noumi/pcr_jackpot-s17008                       0.0  0.048157/0.048157       n/a  n/a

@@ -8,6 +8,8 @@ mod basic;
     not(feature = "umi-extension-coordinate-gate")
 ))]
 mod molecule;
+#[cfg(feature = "umi-molecule-experiment")]
+mod molecule_majority;
 #[cfg(feature = "umi-extension-coordinate-gate")]
 mod molecule_strand;
 mod oracle;

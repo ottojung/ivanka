@@ -3,6 +3,7 @@ use super::Fork;
 use std::collections::HashSet;
 
 mod admissible;
+mod rank;
 use admissible::admissible;
 
 /// Molecule-aware consensus. The read majority still chooses every base and
@@ -39,11 +40,11 @@ pub(crate) fn choose_extension_molecules(
                 placements[j].push((molecule, suffix.len() as u64));
             }
         }
-        let mut sorted = counts;
-        sorted.sort_unstable_by(|a, b| b.cmp(a));
-        let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
-        if sorted[0].max(SOLID * mols[rank].len()) < min_cov
-            || sorted[0] < min_ratio.saturating_mul(sorted[1])
+        let mol_counts = [mols[0].len(), mols[1].len(), mols[2].len(), mols[3].len()];
+        let rank = rank::rank(counts, mol_counts);
+        let coverage = counts[rank].max(SOLID * mol_counts[rank]);
+        if coverage < min_cov
+            || !rank::ratio_ok(rank, counts, mol_counts, min_ratio)
             || !admissible(&mut placements[rank])
         {
             break;

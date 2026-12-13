@@ -20,6 +20,10 @@ umi-multimolecule-strand-experiment = [
     "umi-seed-coordinate-gate",
     "umi-extension-coordinate-gate",
 ]
+# Molecule-majority extension consensus: rank and allele ratio use distinct
+# molecule counts instead of raw read counts, so amplified copies of one
+# molecule cannot multiply their vote. Default-off experiment.
+umi-molecule-majority = ["umi-multimolecule-strand-experiment"]
 # Cap-sensitivity variants of the strand experiment. They are mutually
 # exclusive sweep settings; the primary predeclared value is the default 64
 # when none is enabled. Each enables the experiment it varies.

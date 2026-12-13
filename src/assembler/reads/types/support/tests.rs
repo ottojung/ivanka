@@ -32,3 +32,17 @@ fn one_molecule_is_one_solid_unit_and_reads_never_shrink() {
 fn no_valid_tokens_yield_no_molecule_ids() {
     assert!(reads(Vec::new()).molecule_ids(&[0, 1]).is_empty());
 }
+
+#[cfg(feature = "umi-molecule-experiment")]
+#[test]
+fn read_ids_address_their_pairs_molecule() {
+    let library = reads(vec![5, 9]);
+    assert_eq!(library.molecule_ids(&[1]), vec![5]);
+    assert_eq!(library.molecule_ids(&[2, 3]), vec![9, 9]);
+    assert!(library.molecule_ids(&[4]).is_empty());
+    assert_eq!(library.solid_support(&HashSet::from([1])), SOLID_SUPPORT);
+    assert_eq!(
+        library.solid_support(&HashSet::from([0, 2])),
+        2 * SOLID_SUPPORT
+    );
+}

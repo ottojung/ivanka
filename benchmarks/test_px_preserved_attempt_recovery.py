@@ -287,7 +287,8 @@ class PreservedSuccessRecoveryTests(unittest.TestCase):
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
         self.assertEqual(preserved.read_bytes(), preserved_bytes)
 
-    def test_spent_grant_success_is_adopted(self):
+    def interrupted_extra_success(self):
+        """Leave canonical attempt 2 while a spent-grant attempt 3 success is preserved."""
         for digest in ("f" * 64, "1" * 64):
             sched.record_outcome(self.root, ARM, None, "failure",
                                  failure_reason="identity_lost",
@@ -304,13 +305,53 @@ class PreservedSuccessRecoveryTests(unittest.TestCase):
         final = output / sched.MAX_ARTIFACT
         final.write_text("MAX,seed,region,count\n")
         sched.record_outcome(self.root, ARM, final, "success", seconds=1.5)
+        preserved = sched.attempt_path(self.root, ARM, 3)
+        preserved_bytes = preserved.read_bytes()
         canonical.write_bytes(receipt2)
         index.write_bytes(index2)
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
+        return final, preserved, preserved_bytes
+
+    def test_spent_grant_success_is_adopted(self):
+        final, _, _ = self.interrupted_extra_success()
         prior = sched.verify_receipt(self.root, ARM)
-        self.assertEqual(prior["attempt"], 2)
         adopted = sched.recover_preserved_success(self.root, ARM, prior)
         self.assertEqual(adopted["attempt"], 3)
+        self.assertEqual(adopted["output_sha256"], sched.sha256_file(final))
         self.assertEqual(sched.verify_receipt(self.root, ARM), adopted)
+
+    def test_spent_grant_success_stays_dispatchable(self):
+        # The arm is otherwise accepted, so only keeping it pending lets the
+        # dispatching posthoc path publish the preserved success.
+        _, preserved, preserved_bytes = self.interrupted_extra_success()
+        plan = build_plan(self.root)
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (0, 1))
+        self.assertEqual([a["alias"] for a in sched.resume(plan, self.root)],
+                         ["PX-R001"])
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
+        self.assertEqual(preserved.read_bytes(), preserved_bytes)
+
+    def test_changed_artifact_keeps_spent_grant_arm_accepted(self):
+        final, _, _ = self.interrupted_extra_success()
+        final.write_text("MAX,seed,region,count\nchanged\n")
+        plan = build_plan(self.root)
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (1, 0))
+        self.assertEqual(sched.resume(plan, self.root), [])
+
+    def test_execute_arm_adopts_spent_grant_success(self):
+        _, _, _ = self.interrupted_extra_success()
+        case = MagicMock()
+        supervisor = MagicMock(root=self.root, registry=self.root / "registry")
+        supervisor._stopped.return_value = False
+        supervisor.source.case.return_value = case
+        request = MagicMock(key=parallel.request_key(ARM))
+        self.assertEqual(
+            parallel.execute_arm(supervisor, ARM, {}, request, "pin"),
+            "finished")
+        supervisor._run_arm.assert_not_called()
+        adopted = sched.verify_receipt(self.root, ARM)
+        self.assertEqual(adopted["attempt"], 3)
+        supervisor._posthoc.assert_called_once_with(ARM, case, adopted)
 
 
 if __name__ == "__main__":

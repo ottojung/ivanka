@@ -9,8 +9,10 @@ image's `uv sync --frozen` would prune (see "Adapter-stage constraint"). The
 current recipe therefore installs them on the system Python 3.11 and needs a
 new donor pass; its Unicycler leg was since executed in a chroot of the
 frozen parent (2026-12-13) and reproduced the pinned `cpp_functions.so`
-hash (see [`PREFLIGHT.md`](PREFLIGHT.md)). It changes no lineage file and
-is not wired into `build_plans.json`.
+hash (see [`PREFLIGHT.md`](PREFLIGHT.md)). Building it writes no lineage
+file: the content pins it consumes are recorded in
+`frozen_unicycler_lineage.json`, and it is not wired into
+`build_plans.json`.
 
 ## Verified source identity
 
@@ -19,13 +21,16 @@ is not wired into `build_plans.json`.
 | SPAdes source | `ablab/spades` `896694ce5c7a9050a6ffa9fccc950a4cd9f04363` | `spades-v3.15.5.tar.gz` (`9848b69a...`) is byte-identical to the pinned tree: 8490 entries = 8483 regular files + 7 `spades.py` symlinks, 0 missing/extra/mismatched |
 | SPAdes archive | `sha256:9848b69a3a6bab4621eb82b71cac6ed96b111c4109c754e283596e9fa3184b1b` | cached at `/workspace/ivanka-exploratory-ten-20261121/dependency-evidence-cache-20261125/` |
 | Unicycler source | `rrwick/Unicycler` `1429301eb24df9162f3c9386e8522f942594ae42` | GPL-3.0-or-later, `LICENSE` `8ceb4b9e...` |
+| Unicycler archive | `sha256:62cb582468f18b3597e818990f4a6d15e58d3115300695eb92f776b5f549512e` | GitHub archive of the pinned commit extracts byte-identically to the checkout (`diff -r` empty) |
 | Unicycler C++ artifact | `cpp_functions.so` `293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668` | the preserved donor artifact `/workspace/ivanka-exploratory-ten-20261121/native/unicycler-pinned/cpp_functions.so` matches this exactly; its log shows g++ 12.2.0 (Debian bookworm) |
 
 The SPAdes archive-to-commit check is reproducible with
 `git clone --filter=blob:none https://github.com/ablab/spades`, fetching
 `896694ce`, and comparing each archive member's Git blob hash to
 `git ls-tree -r 896694ce`; `verify_spades_archive.py ARCHIVE REPO COMMIT`
-does this and reports 8490 entries with no mismatch.
+does this and reports 8490 entries with no mismatch. The Unicycler archive is
+`https://codeload.github.com/rrwick/Unicycler/tar.gz/1429301e...`; extracting
+it and diffing against a checkout of the pin reports no difference.
 
 ## Preflight
 

@@ -2,11 +2,14 @@
 # is UNEXECUTED: an earlier revision produced the recorded donor, but this one
 # keeps the native tools out of the MiCall venv (see README).
 # Consumes the verified source pair: spades-v3.15.5.tar.gz is byte-identical
-# to ablab/spades 896694ce (8490 tree entries, 0 mismatches) and Unicycler
-# cpp_functions.so is reproducible as 293f8406... in this Debian bookworm
-# donor toolchain (g++ 12.2.0).
+# to ablab/spades 896694ce (8490 tree entries, 0 mismatches) and
+# unicycler-1429301e.tar.gz is byte-identical to rrwick/Unicycler 1429301e.
+# Unicycler cpp_functions.so is reproducible as 293f8406... in this Debian
+# bookworm donor toolchain (g++ 12.2.0).
 #
-# Build context must contain spades-v3.15.5.tar.gz (sha256 9848b69a...).
+# Build context must contain spades-v3.15.5.tar.gz (sha256 9848b69a...)
+# and unicycler-1429301e.tar.gz (sha256 62cb5824...). Both are content
+# addressed; no source is fetched from the network.
 # First pass: leave SPADES_CORE_SHA256 empty; the build prints the derived
 # spades-core hash. Second pass: rebuild with that hash to fail closed.
 #
@@ -18,12 +21,13 @@ FROM ${MICALL_PARENT_IMAGE}
 ARG SPADES_ARCHIVE_SHA256=9848b69a3a6bab4621eb82b71cac6ed96b111c4109c754e283596e9fa3184b1b
 ARG SPADES_SOURCE_COMMIT=896694ce5c7a9050a6ffa9fccc950a4cd9f04363
 ARG UNICYCLER_SOURCE_COMMIT=1429301eb24df9162f3c9386e8522f942594ae42
+ARG UNICYCLER_ARCHIVE_SHA256=62cb582468f18b3597e818990f4a6d15e58d3115300695eb92f776b5f549512e
 ARG UNICYCLER_CPP_SHA256=293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668
 ARG SPADES_CORE_SHA256=
 
 RUN test "${#SPADES_SOURCE_COMMIT}" -eq 40 && test "${#UNICYCLER_SOURCE_COMMIT}" -eq 40
 
-# The base already carries g++ 12.2, make, git and zlib headers; only the
+# The base already carries g++ 12.2, make and zlib headers; only the
 # SPAdes build prerequisites that are missing are installed. python3-setuptools
 # belongs to the system Python 3.11, which is where both tools are installed.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -52,10 +56,11 @@ ENV PATH=${PATH}:/opt/spades/bin
 # donor .so (deterministic: two host builds agreed), then installs the
 # package for the system Python. The hash is checked on the installed module,
 # wherever setuptools put it (flat or egg layout).
-RUN git clone --quiet https://github.com/rrwick/Unicycler /opt/Unicycler-src \
+COPY unicycler-1429301e.tar.gz /src/unicycler-1429301e.tar.gz
+RUN echo "${UNICYCLER_ARCHIVE_SHA256}  /src/unicycler-1429301e.tar.gz" | sha256sum -c - \
+    && mkdir -p /opt/Unicycler-src \
+    && tar -xzf /src/unicycler-1429301e.tar.gz -C /opt/Unicycler-src --strip-components=1 \
     && cd /opt/Unicycler-src \
-    && git checkout --quiet "${UNICYCLER_SOURCE_COMMIT}" \
-    && test "$(git rev-parse HEAD)" = "${UNICYCLER_SOURCE_COMMIT}" \
     && /usr/bin/python3 setup.py install \
     && CPP=$(/usr/bin/python3 -c 'import pathlib, unicycler; print(pathlib.Path(unicycler.__file__).parent / "cpp_functions.so")') \
     && echo "${UNICYCLER_CPP_SHA256}  ${CPP}" | sha256sum -c -

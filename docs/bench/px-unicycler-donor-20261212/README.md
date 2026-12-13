@@ -1,18 +1,19 @@
 # Unicycler donor recipe (SPAdes 896694ce + Unicycler 1429301e)
 
-Status: **a donor was executed 2026-12-12 on marceline-dev, and the current
-recipe is a later, unexecuted revision.** The executed donor is
-`localhost/ivanka-exploratory-unicycler-donor:896694ce-20261212`, image ID
-`23aa87fb…`, manifest `sha256:b9f18005…`; it is not a benchmark image. It
-installed the native tools inside the MiCall venv, which the final adapter
-image's `uv sync --frozen` would prune (see "Adapter-stage constraint"). The
-current recipe therefore installs them on the system Python 3.11 and needs a
-new donor pass; its Unicycler leg was since executed in a chroot of the
-frozen parent (2026-12-13) and reproduced the pinned `cpp_functions.so`
-hash (see [`PREFLIGHT.md`](PREFLIGHT.md)). Building it writes no lineage
-file: the content pins it consumes are recorded in
-`frozen_unicycler_lineage.json`, and it is not wired into
-`build_plans.json`.
+Status: **executed 2026-12-13 from this revision on marceline-dev.** The
+donor is `localhost/ivanka-exploratory-unicycler-donor:896694ce-20261213`,
+image ID `12ae8f12…`, manifest `sha256:871c90d2…`; the final adapter image
+built from it and adapter `5ad7874f` is
+`localhost/ivanka-exploratory-unicycler:5ad7874fe193-spades896694ce`,
+image ID `865b3924…`, manifest `sha256:1259ca8e…`. The attested
+`spades_core_sha256`, `donor_image_id` and `final_image_sha256` are recorded in
+`frozen_unicycler_lineage.json` under `attested_build`. Neither image is a
+benchmark image, and no registry, pilot or canary was written.
+
+The 2026-12-12 executed donor (`23aa87fb…` / `sha256:b9f18005…`) installed the
+native tools inside the MiCall venv, which the final adapter image's
+`uv sync --frozen` would prune (see "Adapter-stage constraint"); it is
+superseded by the 2026-12-13 donor built from the system-Python revision.
 
 ## Verified source identity
 
@@ -78,15 +79,25 @@ Done 2026-12-12 (see the executed record below):
 2. Second pass with the recorded core hash rebuilt from scratch and reported
    `/opt/spades/bin/spades-core: OK`.
 3. `donor_image_id` is image ID `23aa87fb…`, manifest `sha256:b9f18005…`.
+   Superseded by the 2026-12-13 system-Python donor.
+
+Done 2026-12-13:
+
+4. Donor pass from the current recipe (tools outside the venv), with its own
+   two-pass core hash: image ID `12ae8f12…`, manifest
+   `sha256:871c90d2…`, `spades-core` `c3cb44db…` reproduced by pass 2.
+5. Final adapter image from that donor and `5ad7874f` on the plan tag
+   `…:5ad7874fe193-spades896694ce`: image ID `865b3924…`, manifest
+   `sha256:1259ca8e…`; `final_image_sha256` recorded in the lineage.
 
 Still needed:
 
-4. A new donor pass from the current recipe (tools outside the venv), with
-   its own two-pass core hash and donor identity. The executed donor cannot
-   be reused for the adapter image (see "Adapter-stage constraint").
-5. The final adapter image from the new donor and `5ad7874f` on a fresh tag,
-   then `final_image_sha256` in `frozen_unicycler_lineage.json`.
 6. One physical and one synthetic canary from the frozen input manifest.
+   Blocked: the pilot registry does not name this image, and the shared
+   watchdog is withdrawn by unrelated core P1 canary leases
+   (`teardown_unverified`), so launcher admission is refused.
+7. Cut the adapter pin over to the diagnostic `--verbosity 2` branch
+   (`df3f960e`, parent `5ad7874f`) with its own image rebuild, if desired.
 
 ## Executed build record (2026-12-12)
 
@@ -117,9 +128,10 @@ frozen-MiCall state was written.
   `cpp_functions.so` `293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668`
   (equal to the lineage pin), `SPAdes v3.15.5`, `Unicycler v0.5.1`.
 - The core hash is build-environment-specific: the earlier host source build
-  reported `2d01b2ba…`, this image build attests `c3cb44db…`. The lineage
-  field stays null until the value is recorded together with this image's
-  provenance.
+  reported `2d01b2ba…`, this image build attests `c3cb44db…`. The 2026-12-13
+  donor from the system-Python revision reproduced the same `c3cb44db…`, and
+  that donor's provenance is what `frozen_unicycler_lineage.json`
+  `attested_build` records.
 - Reproducibility caveat: the `apt-get` packages are unpinned and the parent
   is referenced by image ID, so the core hash is reproduced in this
   environment, not proven portable to another one.

@@ -210,8 +210,23 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 for arg, staged_name in expected["hash_args"].items():
                     with self.subTest(arg=arg):
                         self.assertEqual(args[arg], staged[staged_name])
-                self.assertIsNone(lineage["donor_image_id"])
-                self.assertIsNone(lineage["final_image_sha256"])
+                if tool == "unicycler":
+                    # The attested donor/adapter build is the only frozen
+                    # tool whose lineage names concrete image identities.
+                    attested = lineage["attested_build"]
+                    self.assertRegex(lineage["donor_image_id"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertRegex(lineage["final_image_sha256"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertNotEqual(lineage["donor_image_id"],
+                                        attested["final_image_id"])
+                    self.assertEqual(attested["adapter_commit"],
+                                     expected["commit"])
+                    self.assertEqual(attested["donor_spades_core_sha256"],
+                                     lineage["spades_core_sha256"])
+                else:
+                    self.assertIsNone(lineage["donor_image_id"])
+                    self.assertIsNone(lineage["final_image_sha256"])
                 self.assertEqual(lineage["tool_source_repo"],
                                  self.rows[tool]["tool_source_repo"])
                 self.assertEqual(lineage["tool_source_commit"],
@@ -244,10 +259,11 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertIn("COPY unicycler-1429301e.tar.gz", text)
         self.assertIn("unicycler-%s.tar.gz"
                       % lineage["tool_source_commit"][:8], text)
-        # The core hash is an output of the pinned-source build, so the
-        # recipe must not pre-claim one while the lineage has no attestation.
+        # The core hash is an output of the pinned-source build: the recipe
+        # keeps an empty default and the lineage records only the attested
+        # value from the executed donor.
         self.assertEqual(args["SPADES_CORE_SHA256"], "")
-        self.assertIsNone(lineage["spades_core_sha256"])
+        self.assertRegex(lineage["spades_core_sha256"], r"\A[0-9a-f]{64}\Z")
         # The adapter image syncs the MiCall venv, which removes packages
         # outside its lockfile. Keep both native tools on the system Python
         # (which still ships distutils) rather than in that venv.
@@ -305,8 +321,16 @@ class TestFrozenBuildLineages(unittest.TestCase):
                         with self.subTest(field=field):
                             self.assertRegex(evidence[field],
                                              r"\A[a-f0-9]{64}\Z")
-                self.assertIsNone(lineage["donor_image_id"])
-                self.assertIsNone(lineage["final_image_sha256"])
+                if tool == "unicycler":
+                    # The attested build names a donor and a final image;
+                    # the historical pilot evidence above stays untouched.
+                    self.assertRegex(lineage["donor_image_id"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertRegex(lineage["final_image_sha256"],
+                                     r"\A[0-9a-f]{64}\Z")
+                else:
+                    self.assertIsNone(lineage["donor_image_id"])
+                    self.assertIsNone(lineage["final_image_sha256"])
 
     def test_frozen_pin_baseline_and_recipe_args_drift_is_rejected(self):
         def pin(document, tool):

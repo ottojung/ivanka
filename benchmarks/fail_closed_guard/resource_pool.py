@@ -191,6 +191,28 @@ def read_budget(root):
     return Budget(**row["budget"]), hashlib.sha256(raw).hexdigest()
 
 
+def claim_identity(row):
+    """The controller and owner every claim consumer must be able to trust.
+
+    A claim that carries the right schema can still omit or mistype these
+    fields. Without them no consumer can decide whether the arm is live, dead
+    or foreign, so a raw KeyError/TypeError would escape as an unclassified
+    crash. Refuse the exact record instead of guessing any part of it.
+    """
+    owner = row.get("controller")
+    lease_owner = row.get("lease_owner")
+    if (not isinstance(owner, dict)
+            or type(owner.get("pid")) is not int or owner["pid"] <= 0
+            or not isinstance(owner.get("fingerprint"), list)
+            or len(owner["fingerprint"]) != 2
+            or not all(type(value) is int for value in owner["fingerprint"])
+            or not isinstance(owner.get("cmdline_sha"), str)
+            or not owner["cmdline_sha"]
+            or not isinstance(lease_owner, str) or not lease_owner):
+        raise GuardExceeded("parallel_claim_unreadable")
+    return owner, lease_owner
+
+
 def _parse(path, digest):
     if path.is_symlink() or not path.is_file():
         raise GuardExceeded("parallel_claim_unreadable")
@@ -205,6 +227,7 @@ def _parse(path, digest):
             raise GuardExceeded("parallel_claim_unreadable")
         if not isinstance(row.get("lease_id"), str) or not row["lease_id"]:
             raise GuardExceeded("parallel_claim_unreadable")
+        claim_identity(row)
     except GuardExceeded:
         raise
     except (OSError, ValueError, TypeError, KeyError) as exc:
@@ -231,12 +254,12 @@ def active_claims(root, digest, *, snapshot=None, new_ident=None):
         known.add(ident)
         # A claim is never inferred dead from PID alone. A dead controller
         # leaves its claim in place until an exact recovery transaction.
-        owner = row["controller"]
+        owner, lease_owner = claim_identity(row)
         if heartbeat.identity(owner["pid"], table) != owner:
             raise GuardExceeded("parallel_peer_identity_lost")
         event = current.get(ident)
         if event is not None and event.get("state") not in lease.CLOSED:
-            if (lease._owner_of(event) != row["lease_owner"]
+            if (lease._owner_of(event) != lease_owner
                     or event.get("mode") != "pilot"):
                 raise GuardExceeded("parallel_peer_identity_lost")
             beat = watchdog.read_heartbeat(

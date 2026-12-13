@@ -1,4 +1,5 @@
 """Prior corruption cannot be dropped, nor confused with a fresh lease."""
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -143,12 +144,21 @@ class FrontierTests(unittest.TestCase):
 
     def test_v1_frontier_cannot_bind_a_replaced_journal(self):
         self._legacy_frontier()
-        from scripts import quarantine_torn_watchdog_lines as quarantine
-        report = quarantine.quarantine(self.root,
-                                       backup_dir=self.root / "backup",
-                                       apply=True)
-        self.assertTrue(report["applied"])
-        # A v1 frontier has no logical digest: the replaced journal is
-        # unreadable for it, exactly as before the v2 amendment.
+        # A v1 frontier has no logical digest: any replacement that changes
+        # bytes before it makes the journal unreadable for that lease.
+        replacement = self.path.with_name("replacement.tmp")
+        replacement.write_bytes(f.canonical(dict(self.follow, worker="old")) + b"\n")
+        os.replace(replacement, self.path)
         with self.assertRaises(GuardExceeded):
             watchdog.read_evidence_for_lease(self.root, "legacy")
+
+    def test_v1_frontier_blocks_a_replacement_that_would_strand_it(self):
+        self._legacy_frontier()
+        from scripts import quarantine_torn_watchdog_lines as quarantine
+        # The rewrite would drop the torn prefix before the v1 frontier, so
+        # the tool refuses instead of stranding a live acquisition.
+        with self.assertRaises(RuntimeError):
+            quarantine.quarantine(self.root, backup_dir=self.root / "backup",
+                                  apply=True)
+        self.assertEqual(self.path.read_bytes(), self.torn)
+        watchdog.read_evidence_for_lease(self.root, "legacy")

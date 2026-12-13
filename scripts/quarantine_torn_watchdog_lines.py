@@ -8,6 +8,9 @@ This tool lets a coordinator split already-torn lines offline:
 - takes an exclusive flock on the journal (serializes with live appenders;
   does NOT pause supervisors or arms),
 - revalidates that the locked inode is still the one at the journal path,
+- refuses to rewrite when a live lease's v1 acquisition frontier would no
+  longer validate against the rewritten bytes (a v2 frontier records the
+  logical digest of exactly this rewrite and is unaffected),
 - backs up the locked journal before touching it,
 - splits each unparseable line at its second ``{"action"`` boundary,
 - keeps a line only when the suffix parses as canonical schema JSON,
@@ -15,10 +18,12 @@ This tool lets a coordinator split already-torn lines offline:
 - atomically replaces the journal and fsyncs the directory.
 
 Refuses to write anything when any torn line is not exactly one truncated
-prefix plus one canonical suffix, or when the journal was replaced while
-this process waited for the lock: the snapshot would be stale and writing it
-back would discard newer evidence. Dry-run by default; pass ``--apply`` to
-replace the journal. Never broadens automatic read-path recovery.
+prefix plus one canonical suffix, when the journal was replaced while
+this process waited for the lock, or when a live v1 acquisition frontier
+would be stranded by the rewrite: a stale snapshot would discard newer
+evidence and an invalidated frontier can never be read back. Dry-run by
+default; pass ``--apply`` to replace the journal. Never broadens automatic
+read-path recovery.
 """
 import argparse
 import fcntl
@@ -31,7 +36,8 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BASE), str(BASE / "benchmarks")]
-from benchmarks.fail_closed_guard import evidence_quarantine, watchdog  # noqa: E402
+from benchmarks.fail_closed_guard import (  # noqa: E402
+    evidence_quarantine, lease, watchdog, watchdog_frontier)
 from benchmarks.fail_closed_guard.errors import GuardExceeded  # noqa: E402
 
 
@@ -74,6 +80,39 @@ def _require_path_identity(fd, journal):
             f"journal was replaced while waiting for its lock: {journal}")
 
 
+def _require_legacy_frontiers_survive(root, replacement):
+    """Refuse a rewrite that a live v1 acquisition frontier could not survive.
+
+    A v1 frontier proves only its exact raw prefix; the rewrite may split a
+    torn line or normalize line endings before that prefix, and no later
+    readback can revalidate it. v2 frontiers record the logical digest of
+    exactly this rewrite, so they are the supported case. The caller holds
+    the journal's exclusive flock, and every acquisition keeps its shared
+    form from the frontier snapshot through the binding lease append, so the
+    lease journal read here cannot miss a mid-acquisition lease.
+    """
+    try:
+        events = lease.events(root)
+    except GuardExceeded as exc:
+        raise RuntimeError(
+            "cannot prove live acquisition frontiers survive the rewrite: "
+            f"{exc.reason}") from exc
+    active = {key for key, event in lease.latest(events).items()
+              if event.get("state") == "active"}
+    for event in events:
+        bound = event.get("watchdog_acquisition_frontier")
+        if (event.get("lease") not in active or event.get("state") != "active"
+                or not isinstance(bound, dict)
+                or bound.get("schema") != watchdog_frontier.SCHEMA_V1):
+            continue
+        try:
+            watchdog_frontier._bound_offset(replacement, bound)
+        except (GuardExceeded, KeyError, TypeError) as exc:
+            raise RuntimeError(
+                "quarantine rewrite would strand the v1 acquisition frontier "
+                f"of live lease {event.get('lease')}") from exc
+
+
 def quarantine(root, *, backup_dir, apply):
     """Inspect (and optionally repair) the watchdog journal. Returns report."""
     journal = watchdog.evidence_path(root)
@@ -108,6 +147,8 @@ def quarantine(root, *, backup_dir, apply):
         report["torn"] = torn
         if not torn or not apply:
             return report
+        replacement = ("\n".join(kept) + "\n").encode()
+        _require_legacy_frontiers_survive(root, replacement)
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         backup_dir = Path(backup_dir) / f"watchdog-journal-{stamp}.bak"
         backup_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -126,7 +167,7 @@ def quarantine(root, *, backup_dir, apply):
         report["backup"] = str(backup_dir)
         tmp = journal.with_name(journal.name + f".quarantine-{os.getpid()}.tmp")
         with open(tmp, "xb") as out:
-            out.write(("\n".join(kept) + "\n").encode())
+            out.write(replacement)
             out.flush()
             os.fsync(out.fileno())
         _require_path_identity(fd, journal)

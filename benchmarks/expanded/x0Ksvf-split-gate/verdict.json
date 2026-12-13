@@ -1,0 +1,124 @@
+{
+ "gates": {
+  "G1": true,
+  "G2": true,
+  "G3": true,
+  "G4": true
+ },
+ "go": true,
+ "identity": {
+  "noumi_byte_identical": true,
+  "off_split_equals_exact": {
+   "9100": true,
+   "9101": true,
+   "9102": true,
+   "9103": true,
+   "9104": true,
+   "9105": true,
+   "9106": true,
+   "9107": true
+  },
+  "split_u_canonical_equal_off": {
+   "9100": true,
+   "9101": true,
+   "9102": true,
+   "9103": true,
+   "9104": true,
+   "9105": true,
+   "9106": true,
+   "9107": true
+  },
+  "split_u_equals_off": {
+   "9100": false,
+   "9101": true,
+   "9102": true,
+   "9103": false,
+   "9104": true,
+   "9105": false,
+   "9106": false,
+   "9107": false
+  },
+  "split_u_sequences_equal_off": {
+   "9100": true,
+   "9101": true,
+   "9102": true,
+   "9103": true,
+   "9104": true,
+   "9105": true,
+   "9106": false,
+   "9107": false
+  },
+  "split_us_canonical_equal_off": {
+   "9100": true,
+   "9101": true,
+   "9102": true,
+   "9103": true,
+   "9104": true,
+   "9105": true,
+   "9106": true,
+   "9107": true
+  },
+  "split_us_equals_off": {
+   "9100": false,
+   "9101": false,
+   "9102": true,
+   "9103": false,
+   "9104": false,
+   "9105": true,
+   "9106": false,
+   "9107": false
+  },
+  "split_us_sequences_equal_off": {
+   "9100": true,
+   "9101": false,
+   "9102": true,
+   "9103": true,
+   "9104": true,
+   "9105": true,
+   "9106": false,
+   "9107": false
+  }
+ },
+ "mean_delta": {
+  "exact/off": 0.0,
+  "exact/u": 0.0,
+  "exact/ue": -341.7499190419443,
+  "exact/us": -350.056429269335,
+  "exact/use": -350.056429269335,
+  "split/off": 0.0,
+  "split/u": 0.0,
+  "split/ue": -325.1368985871628,
+  "split/us": 0.0,
+  "split/use": -341.49034059733833
+ },
+ "mechanism": "M-ext",
+ "negative": {
+  "exact/off": 0,
+  "exact/u": 0,
+  "exact/ue": 8,
+  "exact/us": 8,
+  "exact/use": 8,
+  "split/off": 0,
+  "split/u": 0,
+  "split/ue": 8,
+  "split/us": 0,
+  "split/use": 8
+ },
+ "reasons": [],
+ "seal_bad": [],
+ "seal_lines": 85,
+ "split_transform_verified": {
+  "9100": true,
+  "9101": true,
+  "9102": true,
+  "9103": true,
+  "9104": true,
+  "9105": true,
+  "9106": true,
+  "9107": true
+ },
+ "suppresses_split": {
+  "ue": true,
+  "us": false
+ }
+}

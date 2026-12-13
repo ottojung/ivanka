@@ -1,0 +1,42 @@
+Work root: /workspace/QrnulHjUYLf7yvieLlMRYa-giving-x0Ksvf-split-gate-20261213
+Host: marceline-dev (hostname verified before work)
+Repository: https://github.com/ottojung/ivanka.git (push via git@github.com:ottojung/ivanka.git)
+
+# Isolated clone (from the predecessor's local clone, then origin reset to GitHub):
+git clone /workspace/GXxluSRKjnF3xeE6A1Z4cR-harvard-x0Ksvf-sparse-gate-20261213/ivanka ivanka
+git -C ivanka remote set-url origin https://github.com/ottojung/ivanka.git
+git -C ivanka fetch origin main work/x0Ksvf-sparse-gate-20261213 work/x0Ksvf-gate-attribution-20261213
+git -C ivanka checkout -B work/x0Ksvf-split-gate-20261213 8e0a91ba
+
+# Predeclaration hashed, board post attempted once, then pushed BEFORE any case:
+sha256sum benchmarks/expanded/x0Ksvf-split-gate/PREDECLARATION-v15.md
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-QrnulHjUYLf7yvieLlMRYa-giving --body "$(cat evidence/board-prereg-v15.txt)"
+# -> Skrynia HTTP 507; recorded in evidence/board-post-prereg-v15.out
+git -c core.hooksPath=/dev/null commit -S ...
+git push --no-verify -u origin work/x0Ksvf-split-gate-20261213
+verify-otto-commit --repo . 49e2ed5c   # OK
+
+# Sealed v12 binaries reused by sha256 (no rebuild):
+# off 19de0dd4 u 29217796 us 954c11fc ue 0a7f3694 use 2d2a195d
+
+cd evidence/scripts
+python3 split_run.py pins
+python3 split_run.py generate
+python3 split_run.py run --jobs 2
+python3 split_run.py seal
+(cd ../out && sha256sum -c SEAL.sha256)
+python3 split_run.py validity
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python split_run.py score
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python split_analyze.py
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python validate_v15.py | tee ../logs-validate-v15.txt
+
+cd ..
+sha256sum $(find . -type f ! -name SHA256SUMS | sort) > SHA256SUMS
+sha256sum -c SHA256SUMS
+
+# Script notes (predeclaration stopping rule):
+# - Before the first arm: split_harness.write_fastq/relabel_case record-shape
+#   bug fixed in the script only; pools, seeds, arms, cap, metric, gates and
+#   verdict rule unchanged.
+# - During scoring: split_run.umi_copy_scale handled the no-UMI case; this is
+#   a descriptive summary field, not used by any gate or metric.

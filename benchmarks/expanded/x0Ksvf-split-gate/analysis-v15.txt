@@ -1,0 +1,22 @@
+# v15 SPLIT-label attribution analysis
+
+G1 integrity: PASS (85 arms, SEAL 85/85, identity True)
+G2 reproduction: PASS (use EXACT -350.06, use SPLIT -341.49)
+G3 attribution: PASS (mechanism M-ext)
+G4 cap non-binding under SPLIT: PASS (u SPLIT 0.00)
+Verdict: GO
+
+Mean delta and negative count over 8 sparse seeds:
+  exact off  mean     +0.00  negative 0/8  empty 0/8
+  exact u    mean     +0.00  negative 0/8  empty 0/8
+  exact us   mean   -350.06  negative 8/8  empty 8/8
+  exact ue   mean   -341.75  negative 8/8  empty 7/8
+  exact use  mean   -350.06  negative 8/8  empty 8/8
+  split off  mean     +0.00  negative 0/8  empty 0/8
+  split u    mean     +0.00  negative 0/8  empty 0/8
+  split us   mean     +0.00  negative 0/8  empty 0/8
+  split ue   mean   -325.14  negative 8/8  empty 6/8
+  split use  mean   -341.49  negative 8/8  empty 7/8
+
+us(SPLIT) equals off(SPLIT): byte 2/8, same sequence 5/8, same up to reverse complement 8/8
+u(SPLIT) equals off(SPLIT): byte 3/8, same sequence 6/8, same up to reverse complement 8/8

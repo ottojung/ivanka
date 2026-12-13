@@ -1,0 +1,41 @@
+# Exact commands for the v5 paired dense panel (marceline-dev, 2026-12-13)
+# Host and isolated clone (rebuilt in /tmp/opencode after the first workspace
+# directory was removed by a storage reclaimer; the predeclaration commit
+# 65f579cb was already pushed, so no pre-arm record was lost)
+hostname   # marceline-dev
+mkdir -p /tmp/opencode/W9mgxXje-x0Ksvf-v5-20261213 && cd /tmp/opencode/W9mgxXje-x0Ksvf-v5-20261213
+git clone git@github.com:ottojung/ivanka.git ivanka
+cd ivanka && git checkout -b work/W9mgxXje-x0Ksvf-v5-20261213 origin/work/W9mgxXje-x0Ksvf-v5-20261213
+git ls-remote origin refs/heads/work/x0Ksvf-cap-boundary-20261211   # b78b17df
+
+# Predeclaration BEFORE any v5 case or arm
+sha256sum benchmarks/expanded/x0Ksvf-v5-paired/PREDECLARATION-v5.md
+#   a99cd3c389b6de855960583fa60aa107d82d2d4cb9cce83957dc49a2ee8a5ef8
+# Board post attempt -> Skrynia HTTP 507; see BOARD-POST-FAILURE.txt.
+
+# Sealed v4 binaries, fixed compile-time cap features (no runtime cap)
+cd ../evidence/bin && sha256sum -c SHA256SUMS
+
+# Focused tests
+cd /tmp/opencode/W9mgxXje-x0Ksvf-v5-20261213/ivanka
+PYTHONPATH=.:benchmarks python3 -m unittest benchmarks.test_pcr_jackpot_umi_cap_paired -v
+
+# Matrix (generate, run, seal, identity, then open truth and score)
+# Biopython 1.88 comes from the archived pydeps path; it is a scoring dependency.
+PYTHONPATH=.:benchmarks:/workspace/.janise-bin/09a7a4763174059c/item/pydeps \
+python3 -m benchmarks.expanded.pcr_jackpot_umi_cap_paired \
+  --data-root ../data --out ../evidence/out-v5 \
+  --base-bin ../evidence/bin/ivanka-base --off-bin ../evidence/bin/ivanka-off \
+  --on-bin-32 ../evidence/bin/ivanka-on32 \
+  --on-bin-64 ../evidence/bin/ivanka-on64 \
+  --on-bin-96 ../evidence/bin/ivanka-on96 \
+  --on-bin-128 ../evidence/bin/ivanka-on128 --jobs 2
+
+# Seal validation and independent readback
+cd ../evidence/out-v5 && sha256sum -c SEAL.sha256
+cd /tmp/opencode/W9mgxXje-x0Ksvf-v5-20261213
+python3 evidence/scripts/analyze_v5.py evidence
+
+# Evidence bundle
+cd evidence && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS

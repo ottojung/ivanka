@@ -1,0 +1,4049 @@
+{
+  "arm_count_disclosure": "I1 requires base vs off on the 9 identity cases; the frozen arm list counted only base, so 9 off identity arms are additionally executed. No rule changed.",
+  "arms_ok": true,
+  "binaries": {
+    "base": {
+      "path": "../evidence/bin/ivanka-base",
+      "sha256": "7211e21ae4d0185420283f8ffa963178e0afc5ce0af327abd1ed8ff02eec3258"
+    },
+    "off": {
+      "path": "../evidence/bin/ivanka-off",
+      "sha256": "3013ed382266dad413b12f3aeaab0d59c8e9886b9271872566d7daddd8d9d7bd"
+    },
+    "on128": {
+      "path": "../evidence/bin/ivanka-on128",
+      "sha256": "f1a7a41b5a2c04e58243cf97c29a9d4f1794b4eb2a86eee5a79fe26ad28a4694"
+    },
+    "on32": {
+      "path": "../evidence/bin/ivanka-on32",
+      "sha256": "a2c211b97e9e01f4115791ebbea2d31d60549b753de2a0f641aa25648baeccb7"
+    },
+    "on64": {
+      "path": "../evidence/bin/ivanka-on64",
+      "sha256": "bcc07bd548273aee3f1aa0dc6568acd3404743dc08763730e909750ba82aab83"
+    },
+    "on96": {
+      "path": "../evidence/bin/ivanka-on96",
+      "sha256": "5b6ce6571a7e45f3e9ff78b936177aeebb5b730d6807c0d92af998ebe4391664"
+    }
+  },
+  "cases": [
+    {
+      "cap_deltas": {
+        "128": 9739.363346038941,
+        "32": 9739.363346038941,
+        "64": 9739.363346038941,
+        "96": 9739.363346038941
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-independent-m520-s1152",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9739.363346038941,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9739363346038941,
+        "max_contig_len": 9454,
+        "score": 9739.363346038941
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9424,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9454
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1152,
+      "support": {
+        "f_kept": null,
+        "gained": 9424,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9424,
+        "on_recovered": 9424,
+        "truth_kmers": 9677,
+        "unsupported": 0.0013433915469670352
+      }
+    },
+    {
+      "cap_deltas": {
+        "128": 9937.75287892935,
+        "32": 9937.75287892935,
+        "64": 9937.75287892935,
+        "96": 9937.75287892935
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-independent-m520-s1153",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9937.75287892935,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9937752878929349,
+        "max_contig_len": 9579,
+        "score": 9937.75287892935
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9549,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9579
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1153,
+      "support": {
+        "f_kept": null,
+        "gained": 9549,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9549,
+        "on_recovered": 9549,
+        "truth_kmers": 9609,
+        "unsupported": 0.0006244146113019045
+      }
+    },
+    {
+      "cap_deltas": {
+        "128": 5666.94197811274,
+        "32": 5666.94197811274,
+        "64": 5666.94197811274,
+        "96": 5666.94197811274
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-independent-m520-s1154",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 5666.94197811274,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 2,
+        "fraction": 0.5666941978112741,
+        "max_contig_len": 5489,
+        "score": 5666.94197811274
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9512,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          4083,
+          5489
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1154,
+      "support": {
+        "f_kept": null,
+        "gained": 9512,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9512,
+        "on_recovered": 9512,
+        "truth_kmers": 9643,
+        "unsupported": 0.0015555325106294722
+      }
+    },
+    {
+      "cap_deltas": {
+        "128": 9755.971461069175,
+        "32": 9755.971461069175,
+        "64": 9755.971461069175,
+        "96": 9755.971461069175
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-independent-m520-s1155",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9755.971461069175,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9755971461069176,
+        "max_contig_len": 9435,
+        "score": 9755.971461069175
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9405,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9435
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1155,
+      "support": {
+        "f_kept": null,
+        "gained": 9405,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9405,
+        "on_recovered": 9405,
+        "truth_kmers": 9641,
+        "unsupported": 0.010476091691733223
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1156",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 7696.280991735537,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 2,
+        "fraction": 0.7696280991735537,
+        "max_contig_len": 7450,
+        "score": 7696.280991735537
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9327,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          1939,
+          7450
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1156,
+      "support": {
+        "f_kept": null,
+        "gained": 9327,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9327,
+        "on_recovered": 9327,
+        "truth_kmers": 9638,
+        "unsupported": 0.0029051670471052084
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1157",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 5046.458806524881,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 2,
+        "fraction": 0.5046458806524882,
+        "max_contig_len": 4888,
+        "score": 5046.458806524881
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9500,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          4672,
+          4888
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1157,
+      "support": {
+        "f_kept": null,
+        "gained": 9500,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9500,
+        "on_recovered": 9500,
+        "truth_kmers": 9656,
+        "unsupported": 0.004971002485501243
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1158",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9885.176373228509,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9885176373228509,
+        "max_contig_len": 9556,
+        "score": 9885.176373228509
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9522,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9556
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1158,
+      "support": {
+        "f_kept": null,
+        "gained": 9522,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9522,
+        "on_recovered": 9522,
+        "truth_kmers": 9621,
+        "unsupported": 0.00041575719779648687
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1159",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9885.330578512398,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9885330578512397,
+        "max_contig_len": 9569,
+        "score": 9885.330578512398
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9539,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9569
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1159,
+      "support": {
+        "f_kept": null,
+        "gained": 9539,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9539,
+        "on_recovered": 9539,
+        "truth_kmers": 9648,
+        "unsupported": 0.0041459369817578775
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1160",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9801.529873888774,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9801529873888774,
+        "max_contig_len": 9482,
+        "score": 9801.529873888774
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9450,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9482
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1160,
+      "support": {
+        "f_kept": null,
+        "gained": 9450,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9450,
+        "on_recovered": 9450,
+        "truth_kmers": 9629,
+        "unsupported": 0.0012462353307716274
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1161",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9787.322336341944,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9787322336341944,
+        "max_contig_len": 9434,
+        "score": 9787.322336341944
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9404,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9434
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1161,
+      "support": {
+        "f_kept": null,
+        "gained": 9404,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9404,
+        "on_recovered": 9404,
+        "truth_kmers": 9607,
+        "unsupported": 0.008327261371916311
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1162",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9857.869073555348,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9857869073555348,
+        "max_contig_len": 9502,
+        "score": 9857.869073555348
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9472,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9502
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1162,
+      "support": {
+        "f_kept": null,
+        "gained": 9472,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9472,
+        "on_recovered": 9472,
+        "truth_kmers": 9609,
+        "unsupported": 0.002081382037673015
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1163",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9738.263398421272,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9738263398421271,
+        "max_contig_len": 9376,
+        "score": 9738.263398421272
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9346,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9376
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1163,
+      "support": {
+        "f_kept": null,
+        "gained": 9346,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9346,
+        "on_recovered": 9346,
+        "truth_kmers": 9582,
+        "unsupported": 0.004070131496556042
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1164",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 7101.299773055498,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.7101299773055498,
+        "max_contig_len": 6884,
+        "score": 7101.299773055498
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 6854,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          6884
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1164,
+      "support": {
+        "f_kept": null,
+        "gained": 6854,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 6854,
+        "on_recovered": 6854,
+        "truth_kmers": 9664,
+        "unsupported": 0.0007243377483443709
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1165",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9903.072798515157,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9903072798515158,
+        "max_contig_len": 9604,
+        "score": 9903.072798515157
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9573,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9604
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1165,
+      "support": {
+        "f_kept": null,
+        "gained": 9573,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9573,
+        "on_recovered": 9573,
+        "truth_kmers": 9667,
+        "unsupported": 0.001448225923244026
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1166",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 8055.814918560017,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.8055814918560017,
+        "max_contig_len": 7765,
+        "score": 8055.814918560017
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 7735,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          7765
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1166,
+      "support": {
+        "f_kept": null,
+        "gained": 7735,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 7735,
+        "on_recovered": 7735,
+        "truth_kmers": 9609,
+        "unsupported": 0.000832552815069206
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1167",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9900.590245417832,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9900590245417832,
+        "max_contig_len": 9561,
+        "score": 9900.590245417832
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9527,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9561
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1167,
+      "support": {
+        "f_kept": null,
+        "gained": 9527,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9527,
+        "on_recovered": 9527,
+        "truth_kmers": 9611,
+        "unsupported": 0.0021849963583394027
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1168",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 4657.1221081025005,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 3,
+        "fraction": 0.46571221081025005,
+        "max_contig_len": 4489,
+        "score": 4657.1221081025005
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9419,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          1835,
+          3185,
+          4489
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1168,
+      "support": {
+        "f_kept": null,
+        "gained": 9419,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9419,
+        "on_recovered": 9419,
+        "truth_kmers": 9609,
+        "unsupported": 0.0022895202414403163
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1169",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9647.704901046523,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9647704901046523,
+        "max_contig_len": 9311,
+        "score": 9647.704901046523
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9281,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9311
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1169,
+      "support": {
+        "f_kept": null,
+        "gained": 9281,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9281,
+        "on_recovered": 9281,
+        "truth_kmers": 9609,
+        "unsupported": 0.0026017275470912684
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1170",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 6978.939724037763,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 2,
+        "fraction": 0.6978939724037764,
+        "max_contig_len": 6727,
+        "score": 6978.939724037763
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9432,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          2765,
+          6727
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1170,
+      "support": {
+        "f_kept": null,
+        "gained": 9432,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9432,
+        "on_recovered": 9432,
+        "truth_kmers": 9609,
+        "unsupported": 0.00416276407534603
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1171",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9850.098211516593,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9850098211516592,
+        "max_contig_len": 9528,
+        "score": 9850.098211516593
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9496,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9528
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1171,
+      "support": {
+        "f_kept": null,
+        "gained": 9496,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9496,
+        "on_recovered": 9496,
+        "truth_kmers": 9628,
+        "unsupported": 0.005712505193186539
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1172",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 9928.909952606635,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9928909952606635,
+        "max_contig_len": 9637,
+        "score": 9928.909952606635
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9607,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          9637
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1172,
+      "support": {
+        "f_kept": null,
+        "gained": 9607,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9607,
+        "on_recovered": 9607,
+        "truth_kmers": 9676,
+        "unsupported": 0.0022736668044646548
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1173",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.738270326255826,
+        "max_contig_len": 7128,
+        "score": 7382.70326255826
+      },
+      "on": {
+        "contig_count": 2,
+        "fraction": 0.738270326255826,
+        "max_contig_len": 7128,
+        "score": 7382.70326255826
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 2068,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [
+          7128
+        ],
+        "on_lengths": [
+          2098,
+          7128
+        ],
+        "orientation_equal": false
+      },
+      "seed": 1173,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 2068,
+        "kept": 7098,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 7098,
+        "on_only": 2068,
+        "on_recovered": 9166,
+        "truth_kmers": 9609,
+        "unsupported": 0.002393589343323967
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1174",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 7008.38769804287,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.700838769804287,
+        "max_contig_len": 6768,
+        "score": 7008.38769804287
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 6738,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          6768
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1174,
+      "support": {
+        "f_kept": null,
+        "gained": 6738,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 6738,
+        "on_recovered": 6738,
+        "truth_kmers": 9623,
+        "unsupported": 0.0037410370986178947
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-independent-m520-s1175",
+      "copies": {
+        "max": 1,
+        "median": 1.0
+      },
+      "delta64": 7990.867579908676,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 0,
+        "fraction": 0.0,
+        "max_contig_len": 0,
+        "score": 0.0
+      },
+      "on": {
+        "contig_count": 2,
+        "fraction": 0.7990867579908676,
+        "max_contig_len": 7700,
+        "score": 7990.867579908676
+      },
+      "pool": "independent-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 9281,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [],
+        "on_lengths": [
+          1641,
+          7700
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1175,
+      "support": {
+        "f_kept": null,
+        "gained": 9281,
+        "kept": 0,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 0,
+        "on_only": 9281,
+        "on_recovered": 9281,
+        "truth_kmers": 9598,
+        "unsupported": 0.002396332569285268
+      }
+    },
+    {
+      "cap_deltas": {
+        "128": 0.0,
+        "32": 0.0,
+        "64": 0.0,
+        "96": 0.0
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-jackpot-m520-s1152",
+      "copies": {
+        "max": 58,
+        "median": 38.5
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9986607602760894,
+        "max_contig_len": 9694,
+        "score": 9986.607602760894
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9986607602760894,
+        "max_contig_len": 9694,
+        "score": 9986.607602760894
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9694
+        ],
+        "on_lengths": [
+          9694
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1152,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9664,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9664,
+        "on_only": 0,
+        "on_recovered": 9664,
+        "truth_kmers": 9677,
+        "unsupported": 0.0013433915469670352
+      }
+    },
+    {
+      "cap_deltas": {
+        "128": 0.0,
+        "32": 0.0,
+        "64": 0.0,
+        "96": 0.0
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-jackpot-m520-s1153",
+      "copies": {
+        "max": 58,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9993775287892935,
+        "max_contig_len": 9633,
+        "score": 9993.775287892935
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9993775287892935,
+        "max_contig_len": 9633,
+        "score": 9993.775287892935
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9633
+        ],
+        "on_lengths": [
+          9633
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1153,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9603,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9603,
+        "on_only": 0,
+        "on_recovered": 9603,
+        "truth_kmers": 9609,
+        "unsupported": 0.0006244146113019045
+      }
+    },
+    {
+      "cap_deltas": {
+        "128": 0.0,
+        "32": 3790.006194507536,
+        "64": 0.0,
+        "96": 0.0
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-jackpot-m520-s1154",
+      "copies": {
+        "max": 58,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.5572991947140202,
+        "max_contig_len": 9558,
+        "score": 5572.991947140203
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.5572991947140202,
+        "max_contig_len": 9558,
+        "score": 5572.991947140203
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9558
+        ],
+        "on_lengths": [
+          9558
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1154,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9140,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9140,
+        "on_only": 0,
+        "on_recovered": 9140,
+        "truth_kmers": 9643,
+        "unsupported": 0.0015555325106294722
+      }
+    },
+    {
+      "cap_deltas": {
+        "128": 0.0,
+        "32": 0.0,
+        "64": 0.0,
+        "96": 0.0
+      },
+      "cap_deltas_identical": true,
+      "cap_ladder": true,
+      "cap_outputs_identical": true,
+      "case": "pcr_jackpot-jackpot-m520-s1155",
+      "copies": {
+        "max": 57,
+        "median": 38.5
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9895564057491469,
+        "max_contig_len": 9570,
+        "score": 9895.564057491469
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9895564057491469,
+        "max_contig_len": 9570,
+        "score": 9895.564057491469
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9570
+        ],
+        "on_lengths": [
+          9570
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1155,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9540,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9540,
+        "on_only": 0,
+        "on_recovered": 9540,
+        "truth_kmers": 9641,
+        "unsupported": 0.010476091691733223
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1156",
+      "copies": {
+        "max": 59,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9960743801652893,
+        "max_contig_len": 9642,
+        "score": 9960.743801652892
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9960743801652893,
+        "max_contig_len": 9642,
+        "score": 9960.743801652892
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9642
+        ],
+        "on_lengths": [
+          9642
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1156,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9610,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9610,
+        "on_only": 0,
+        "on_recovered": 9610,
+        "truth_kmers": 9638,
+        "unsupported": 0.0029051670471052084
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1157",
+      "copies": {
+        "max": 56,
+        "median": 39.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9950443939706793,
+        "max_contig_len": 9638,
+        "score": 9950.443939706793
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9950443939706793,
+        "max_contig_len": 9638,
+        "score": 9950.443939706793
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9638
+        ],
+        "on_lengths": [
+          9638
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1157,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9608,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9608,
+        "on_only": 0,
+        "on_recovered": 9608,
+        "truth_kmers": 9656,
+        "unsupported": 0.004971002485501243
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1158",
+      "copies": {
+        "max": 56,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9983448846591497,
+        "max_contig_len": 9651,
+        "score": 9983.448846591496
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9983448846591497,
+        "max_contig_len": 9651,
+        "score": 9983.448846591496
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9651
+        ],
+        "on_lengths": [
+          9651
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1158,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9617,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9617,
+        "on_only": 0,
+        "on_recovered": 9617,
+        "truth_kmers": 9621,
+        "unsupported": 0.00041575719779648687
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1159",
+      "copies": {
+        "max": 60,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9956611570247934,
+        "max_contig_len": 9638,
+        "score": 9956.611570247935
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9956611570247934,
+        "max_contig_len": 9638,
+        "score": 9956.611570247935
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9638
+        ],
+        "on_lengths": [
+          9638
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1159,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9608,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9608,
+        "on_only": 0,
+        "on_recovered": 9608,
+        "truth_kmers": 9648,
+        "unsupported": 0.0041459369817578775
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1160",
+      "copies": {
+        "max": 56,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9974157535662601,
+        "max_contig_len": 9649,
+        "score": 9974.1575356626
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9974157535662601,
+        "max_contig_len": 9649,
+        "score": 9974.1575356626
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9649
+        ],
+        "on_lengths": [
+          9649
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1160,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9617,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9617,
+        "on_only": 0,
+        "on_recovered": 9617,
+        "truth_kmers": 9629,
+        "unsupported": 0.0012462353307716274
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1161",
+      "copies": {
+        "max": 63,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9914928934536777,
+        "max_contig_len": 9557,
+        "score": 9914.928934536778
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9914928934536777,
+        "max_contig_len": 9557,
+        "score": 9914.928934536778
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9557
+        ],
+        "on_lengths": [
+          9557
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1161,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9527,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9527,
+        "on_only": 0,
+        "on_recovered": 9527,
+        "truth_kmers": 9607,
+        "unsupported": 0.008327261371916311
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1162",
+      "copies": {
+        "max": 56,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9979250959643117,
+        "max_contig_len": 9619,
+        "score": 9979.250959643117
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9979250959643117,
+        "max_contig_len": 9619,
+        "score": 9979.250959643117
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9619
+        ],
+        "on_lengths": [
+          9619
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1162,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9589,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9589,
+        "on_only": 0,
+        "on_recovered": 9589,
+        "truth_kmers": 9609,
+        "unsupported": 0.002081382037673015
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1163",
+      "copies": {
+        "max": 65,
+        "median": 38.0
+      },
+      "delta64": 3271.707519734109,
+      "exchange_no_loss": false,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.6687785625259659,
+        "max_contig_len": 9497,
+        "score": 6687.785625259659
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9959493144993768,
+        "max_contig_len": 9980,
+        "score": 9959.493144993769
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 461,
+        "kmer_equal": false,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9497
+        ],
+        "on_lengths": [
+          9980
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1163,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 461,
+        "kept": 9082,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9082,
+        "on_only": 461,
+        "on_recovered": 9543,
+        "truth_kmers": 9582,
+        "unsupported": 0.004070131496556042
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1164",
+      "copies": {
+        "max": 59,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9992779038580565,
+        "max_contig_len": 9687,
+        "score": 9992.779038580566
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9992779038580565,
+        "max_contig_len": 9687,
+        "score": 9992.779038580566
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9687
+        ],
+        "on_lengths": [
+          9687
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1164,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9657,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9657,
+        "on_only": 0,
+        "on_recovered": 9657,
+        "truth_kmers": 9664,
+        "unsupported": 0.0007243377483443709
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1165",
+      "copies": {
+        "max": 61,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9985564033821407,
+        "max_contig_len": 9684,
+        "score": 9985.564033821407
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9985564033821407,
+        "max_contig_len": 9684,
+        "score": 9985.564033821407
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9684
+        ],
+        "on_lengths": [
+          9684
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1165,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9653,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9653,
+        "on_only": 0,
+        "on_recovered": 9653,
+        "truth_kmers": 9667,
+        "unsupported": 0.001448225923244026
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1166",
+      "copies": {
+        "max": 61,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9991700383857247,
+        "max_contig_len": 9631,
+        "score": 9991.700383857247
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9991700383857247,
+        "max_contig_len": 9631,
+        "score": 9991.700383857247
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9631
+        ],
+        "on_lengths": [
+          9631
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1166,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9601,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9601,
+        "on_only": 0,
+        "on_recovered": 9601,
+        "truth_kmers": 9609,
+        "unsupported": 0.0006244146113019045
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1167",
+      "copies": {
+        "max": 57,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9965827896862379,
+        "max_contig_len": 9624,
+        "score": 9965.82789686238
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9965827896862379,
+        "max_contig_len": 9624,
+        "score": 9965.82789686238
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9624
+        ],
+        "on_lengths": [
+          9624
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1167,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9590,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9590,
+        "on_only": 0,
+        "on_recovered": 9590,
+        "truth_kmers": 9611,
+        "unsupported": 0.0021849963583394027
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1168",
+      "copies": {
+        "max": 58,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9977176055607428,
+        "max_contig_len": 9617,
+        "score": 9977.176055607428
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9977176055607428,
+        "max_contig_len": 9617,
+        "score": 9977.176055607428
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9617
+        ],
+        "on_lengths": [
+          9617
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1168,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9587,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9587,
+        "on_only": 0,
+        "on_recovered": 9587,
+        "truth_kmers": 9609,
+        "unsupported": 0.0015610365282547611
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1169",
+      "copies": {
+        "max": 58,
+        "median": 38.0
+      },
+      "delta64": -2033.9861154284526,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.8245777639622837,
+        "max_contig_len": 9551,
+        "score": 8245.777639622836
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.6211791524194384,
+        "max_contig_len": 9583,
+        "score": 6211.791524194384
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": true,
+        "exchange": true,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9551
+        ],
+        "on_lengths": [
+          9583
+        ],
+        "orientation_equal": false
+      },
+      "rotation": null,
+      "seed": 1169,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9105,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9105,
+        "on_only": 0,
+        "on_recovered": 9105,
+        "truth_kmers": 9609,
+        "unsupported": 0.0026017275470912684
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1170",
+      "copies": {
+        "max": 58,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9958501919286233,
+        "max_contig_len": 9599,
+        "score": 9958.501919286233
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9958501919286233,
+        "max_contig_len": 9599,
+        "score": 9958.501919286233
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9599
+        ],
+        "on_lengths": [
+          9599
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1170,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9569,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9569,
+        "on_only": 0,
+        "on_recovered": 9569,
+        "truth_kmers": 9609,
+        "unsupported": 0.00416276407534603
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1171",
+      "copies": {
+        "max": 65,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9935904062855371,
+        "max_contig_len": 9611,
+        "score": 9935.90406285537
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9935904062855371,
+        "max_contig_len": 9611,
+        "score": 9935.90406285537
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9611
+        ],
+        "on_lengths": [
+          9611
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1171,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9573,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9573,
+        "on_only": 0,
+        "on_recovered": 9573,
+        "truth_kmers": 9628,
+        "unsupported": 0.005712505193186539
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1172",
+      "copies": {
+        "max": 59,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9977333608077478,
+        "max_contig_len": 9684,
+        "score": 9977.333608077477
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9977333608077478,
+        "max_contig_len": 9684,
+        "score": 9977.333608077477
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9684
+        ],
+        "on_lengths": [
+          9684
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1172,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9654,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9654,
+        "on_only": 0,
+        "on_recovered": 9654,
+        "truth_kmers": 9676,
+        "unsupported": 0.0022736668044646548
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1173",
+      "copies": {
+        "max": 65,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9970999482133609,
+        "max_contig_len": 9627,
+        "score": 9970.99948213361
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9970999482133609,
+        "max_contig_len": 9627,
+        "score": 9970.99948213361
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9627
+        ],
+        "on_lengths": [
+          9627
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1173,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9586,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9586,
+        "on_only": 0,
+        "on_recovered": 9586,
+        "truth_kmers": 9609,
+        "unsupported": 0.002393589343323967
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1174",
+      "copies": {
+        "max": 60,
+        "median": 39.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.9962721342031687,
+        "max_contig_len": 9621,
+        "score": 9962.721342031688
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.9962721342031687,
+        "max_contig_len": 9621,
+        "score": 9962.721342031688
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": false,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9621
+        ],
+        "on_lengths": [
+          9621
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1174,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9587,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9587,
+        "on_only": 0,
+        "on_recovered": 9587,
+        "truth_kmers": 9623,
+        "unsupported": 0.0037410370986178947
+      }
+    },
+    {
+      "cap_deltas_identical": true,
+      "cap_ladder": false,
+      "case": "pcr_jackpot-jackpot-m520-s1175",
+      "copies": {
+        "max": 57,
+        "median": 38.0
+      },
+      "delta64": 0.0,
+      "exchange_no_loss": true,
+      "off": {
+        "contig_count": 1,
+        "fraction": 0.996782897467829,
+        "max_contig_len": 9605,
+        "score": 9967.82897467829
+      },
+      "on": {
+        "contig_count": 1,
+        "fraction": 0.996782897467829,
+        "max_contig_len": 9605,
+        "score": 9967.82897467829
+      },
+      "pool": "jackpot-dense",
+      "relation": {
+        "diff": true,
+        "exchange": false,
+        "gained_kmers": 0,
+        "kmer_equal": true,
+        "lost_kmers": 0,
+        "off_lengths": [
+          9605
+        ],
+        "on_lengths": [
+          9605
+        ],
+        "orientation_equal": true
+      },
+      "seed": 1175,
+      "support": {
+        "f_kept": 1.0,
+        "gained": 0,
+        "kept": 9575,
+        "lost": 0,
+        "off_only": 0,
+        "off_recovered": 9575,
+        "on_only": 0,
+        "on_recovered": 9575,
+        "truth_kmers": 9598,
+        "unsupported": 0.002396332569285268
+      }
+    }
+  ],
+  "elapsed_seconds": 270.874,
+  "exchange": [
+    {
+      "case": "pcr_jackpot-independent-m520-s1152",
+      "delta": 9739.363346038941,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9454
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1153",
+      "delta": 9937.75287892935,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9579
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1154",
+      "delta": 5666.94197811274,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        4083,
+        5489
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1155",
+      "delta": 9755.971461069175,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9435
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1156",
+      "delta": 7696.280991735537,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        1939,
+        7450
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1157",
+      "delta": 5046.458806524881,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        4672,
+        4888
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1158",
+      "delta": 9885.176373228509,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9556
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1159",
+      "delta": 9885.330578512398,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9569
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1160",
+      "delta": 9801.529873888774,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9482
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1161",
+      "delta": 9787.322336341944,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9434
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1162",
+      "delta": 9857.869073555348,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9502
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1163",
+      "delta": 9738.263398421272,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9376
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1164",
+      "delta": 7101.299773055498,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        6884
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1165",
+      "delta": 9903.072798515157,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9604
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1166",
+      "delta": 8055.814918560017,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        7765
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1167",
+      "delta": 9900.590245417832,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9561
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1168",
+      "delta": 4657.1221081025005,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        1835,
+        3185,
+        4489
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1169",
+      "delta": 9647.704901046523,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9311
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1170",
+      "delta": 6978.939724037763,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        2765,
+        6727
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1171",
+      "delta": 9850.098211516593,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9528
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1172",
+      "delta": 9928.909952606635,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        9637
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1173",
+      "delta": 0.0,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [
+        7128
+      ],
+      "on_lengths": [
+        2098,
+        7128
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1174",
+      "delta": 7008.38769804287,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        6768
+      ]
+    },
+    {
+      "case": "pcr_jackpot-independent-m520-s1175",
+      "delta": 7990.867579908676,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [],
+      "on_lengths": [
+        1641,
+        7700
+      ]
+    },
+    {
+      "case": "pcr_jackpot-jackpot-m520-s1156",
+      "delta": 0.0,
+      "exchange": false,
+      "kmer_equal": true,
+      "off_lengths": [
+        9642
+      ],
+      "on_lengths": [
+        9642
+      ]
+    },
+    {
+      "case": "pcr_jackpot-jackpot-m520-s1157",
+      "delta": 0.0,
+      "exchange": false,
+      "kmer_equal": true,
+      "off_lengths": [
+        9638
+      ],
+      "on_lengths": [
+        9638
+      ]
+    },
+    {
+      "case": "pcr_jackpot-jackpot-m520-s1161",
+      "delta": 0.0,
+      "exchange": false,
+      "kmer_equal": true,
+      "off_lengths": [
+        9557
+      ],
+      "on_lengths": [
+        9557
+      ]
+    },
+    {
+      "case": "pcr_jackpot-jackpot-m520-s1163",
+      "delta": 3271.707519734109,
+      "exchange": false,
+      "kmer_equal": false,
+      "off_lengths": [
+        9497
+      ],
+      "on_lengths": [
+        9980
+      ]
+    },
+    {
+      "case": "pcr_jackpot-jackpot-m520-s1169",
+      "delta": -2033.9861154284526,
+      "exchange": true,
+      "kmer_equal": true,
+      "off_lengths": [
+        9551
+      ],
+      "on_lengths": [
+        9583
+      ]
+    },
+    {
+      "case": "pcr_jackpot-jackpot-m520-s1175",
+      "delta": 0.0,
+      "exchange": false,
+      "kmer_equal": true,
+      "off_lengths": [
+        9605
+      ],
+      "on_lengths": [
+        9605
+      ]
+    }
+  ],
+  "executed_arms": 144,
+  "experiment_rule": "paired-v5",
+  "go": false,
+  "identity": {
+    "I1": [
+      {
+        "base": "70227778733f909fafecb66ad3751741e7559ed94c72fe7d9c3373e51f4f3b2c",
+        "case": "pcr_jackpot-coordinate-collision-m2-s1152",
+        "equal": true,
+        "off": "70227778733f909fafecb66ad3751741e7559ed94c72fe7d9c3373e51f4f3b2c"
+      },
+      {
+        "base": "ba07d304df72d937b44358f5a107398d750b984f184b8679629fed155e17972a",
+        "case": "pcr_jackpot-coordinate-collision-m2-s1153",
+        "equal": true,
+        "off": "ba07d304df72d937b44358f5a107398d750b984f184b8679629fed155e17972a"
+      },
+      {
+        "base": "f1cbf165cc8cee8e00e5e94a00c10fb96a78a7fee5046078d0eddddd4d26adb4",
+        "case": "pcr_jackpot-coordinate-collision-m2-s1154",
+        "equal": true,
+        "off": "f1cbf165cc8cee8e00e5e94a00c10fb96a78a7fee5046078d0eddddd4d26adb4"
+      },
+      {
+        "base": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "case": "pcr_jackpot-independent-s1152",
+        "equal": true,
+        "off": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "base": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "case": "pcr_jackpot-independent-s1153",
+        "equal": true,
+        "off": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "base": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "case": "pcr_jackpot-independent-s1154",
+        "equal": true,
+        "off": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "base": "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+        "case": "pcr_jackpot-jackpot-s1152",
+        "equal": true,
+        "off": "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d"
+      },
+      {
+        "base": "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+        "case": "pcr_jackpot-jackpot-s1153",
+        "equal": true,
+        "off": "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024"
+      },
+      {
+        "base": "f29db7c11e1c2d1241eed5afbdc8dc658703c4c0818f81dffc42e2031f7786fb",
+        "case": "pcr_jackpot-jackpot-s1154",
+        "equal": true,
+        "off": "f29db7c11e1c2d1241eed5afbdc8dc658703c4c0818f81dffc42e2031f7786fb"
+      }
+    ],
+    "I2": [
+      {
+        "case": "pcr_jackpot-s1152",
+        "digests": [
+          "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+          "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+          "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d"
+        ],
+        "equal": true
+      },
+      {
+        "case": "pcr_jackpot-s1153",
+        "digests": [
+          "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+          "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+          "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024"
+        ],
+        "equal": true
+      }
+    ]
+  },
+  "identity_ok": true,
+  "ladder_caps": [
+    32,
+    96,
+    128
+  ],
+  "ladder_seeds": [
+    1152,
+    1153,
+    1154,
+    1155
+  ],
+  "main_seeds": [
+    1152,
+    1153,
+    1154,
+    1155,
+    1156,
+    1157,
+    1158,
+    1159,
+    1160,
+    1161,
+    1162,
+    1163,
+    1164,
+    1165,
+    1166,
+    1167,
+    1168,
+    1169,
+    1170,
+    1171,
+    1172,
+    1173,
+    1174,
+    1175
+  ],
+  "mode": "pcr_jackpot_umi_v1",
+  "no_go_reasons": [
+    "exchange-with-evidence-loss"
+  ],
+  "outputs_ok": true,
+  "per_pool": {
+    "independent-dense": {
+      "deltas": [
+        9739.363346038941,
+        9937.75287892935,
+        5666.94197811274,
+        9755.971461069175,
+        7696.280991735537,
+        5046.458806524881,
+        9885.176373228509,
+        9885.330578512398,
+        9801.529873888774,
+        9787.322336341944,
+        9857.869073555348,
+        9738.263398421272,
+        7101.299773055498,
+        9903.072798515157,
+        8055.814918560017,
+        9900.590245417832,
+        4657.1221081025005,
+        9647.704901046523,
+        6978.939724037763,
+        9850.098211516593,
+        9928.909952606635,
+        0.0,
+        7008.38769804287,
+        7990.867579908676
+      ],
+      "mean_delta": 8242.544541965372,
+      "positive": 23
+    },
+    "jackpot-dense": {
+      "deltas": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        3271.707519734109,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -2033.9861154284526,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mean_delta": 51.57172517940236,
+      "nonzero": 2
+    }
+  },
+  "predeclaration_sha256": "a99cd3c389b6de855960583fa60aa107d82d2d4cb9cce83957dc49a2ee8a5ef8",
+  "predeclared_arms": 135,
+  "primary_cap": 64,
+  "runs": {
+    "base/pcr_jackpot-coordinate-collision-m2-s1152": {
+      "bytes": 169,
+      "elapsed_seconds": 0.442,
+      "rc": 0,
+      "sha256": "70227778733f909fafecb66ad3751741e7559ed94c72fe7d9c3373e51f4f3b2c",
+      "stderr_sha256": "e16410b1bbad5a99770c6a9cd748aa932fb6231ec38a2e6b5dd7cdfc0a952588"
+    },
+    "base/pcr_jackpot-coordinate-collision-m2-s1153": {
+      "bytes": 169,
+      "elapsed_seconds": 0.409,
+      "rc": 0,
+      "sha256": "ba07d304df72d937b44358f5a107398d750b984f184b8679629fed155e17972a",
+      "stderr_sha256": "96d5403fa459fda2fc53a7927f18bb01922c76373d91d01ae0c0140adeea4dc4"
+    },
+    "base/pcr_jackpot-coordinate-collision-m2-s1154": {
+      "bytes": 169,
+      "elapsed_seconds": 0.416,
+      "rc": 0,
+      "sha256": "f1cbf165cc8cee8e00e5e94a00c10fb96a78a7fee5046078d0eddddd4d26adb4",
+      "stderr_sha256": "2b8fb2342327420dc453b466b5647a3bd0f14bcc7274a5711016925b3bed0ada"
+    },
+    "base/pcr_jackpot-independent-s1152": {
+      "bytes": 0,
+      "elapsed_seconds": 0.006,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "3e53063345d2cf0d7ed6983d37b6b01800d0d614f5c220ce110a0966b0e96b52"
+    },
+    "base/pcr_jackpot-independent-s1153": {
+      "bytes": 0,
+      "elapsed_seconds": 0.003,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "da662a990eceb8e9ee9d7e94f1f90c7816f14d0e985decefc5f131ea221ca43a"
+    },
+    "base/pcr_jackpot-independent-s1154": {
+      "bytes": 0,
+      "elapsed_seconds": 0.003,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "da662a990eceb8e9ee9d7e94f1f90c7816f14d0e985decefc5f131ea221ca43a"
+    },
+    "base/pcr_jackpot-jackpot-s1152": {
+      "bytes": 361,
+      "elapsed_seconds": 1.914,
+      "rc": 0,
+      "sha256": "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+      "stderr_sha256": "6a037b83cbbc0d1441adb253ff92fae9f79459df353532e3bd62d72026abc5fb"
+    },
+    "base/pcr_jackpot-jackpot-s1153": {
+      "bytes": 331,
+      "elapsed_seconds": 2.173,
+      "rc": 0,
+      "sha256": "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+      "stderr_sha256": "3f912e9195b8ec7b43029d1efe9b150d739ae38fc13726509e80f1ecd2525d09"
+    },
+    "base/pcr_jackpot-jackpot-s1154": {
+      "bytes": 207,
+      "elapsed_seconds": 1.905,
+      "rc": 0,
+      "sha256": "f29db7c11e1c2d1241eed5afbdc8dc658703c4c0818f81dffc42e2031f7786fb",
+      "stderr_sha256": "64aa7adbda75202145f5b911c3cf4b33edc6fe6790e80e6c7210e05eb2904905"
+    },
+    "base/pcr_jackpot-s1152": {
+      "bytes": 361,
+      "elapsed_seconds": 0.434,
+      "rc": 0,
+      "sha256": "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+      "stderr_sha256": "8c43c181f34d9780f44485a92a5206054b41e51536548c0db05db261182a3cb4"
+    },
+    "base/pcr_jackpot-s1153": {
+      "bytes": 331,
+      "elapsed_seconds": 0.415,
+      "rc": 0,
+      "sha256": "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+      "stderr_sha256": "0512b5e38e9d88ee85de7dd2664ac0bbb9d5f6a1fccf2f6f830b483aaa8d803a"
+    },
+    "off/pcr_jackpot-coordinate-collision-m2-s1152": {
+      "bytes": 169,
+      "elapsed_seconds": 0.435,
+      "rc": 0,
+      "sha256": "70227778733f909fafecb66ad3751741e7559ed94c72fe7d9c3373e51f4f3b2c",
+      "stderr_sha256": "e16410b1bbad5a99770c6a9cd748aa932fb6231ec38a2e6b5dd7cdfc0a952588"
+    },
+    "off/pcr_jackpot-coordinate-collision-m2-s1153": {
+      "bytes": 169,
+      "elapsed_seconds": 0.414,
+      "rc": 0,
+      "sha256": "ba07d304df72d937b44358f5a107398d750b984f184b8679629fed155e17972a",
+      "stderr_sha256": "96d5403fa459fda2fc53a7927f18bb01922c76373d91d01ae0c0140adeea4dc4"
+    },
+    "off/pcr_jackpot-coordinate-collision-m2-s1154": {
+      "bytes": 169,
+      "elapsed_seconds": 0.419,
+      "rc": 0,
+      "sha256": "f1cbf165cc8cee8e00e5e94a00c10fb96a78a7fee5046078d0eddddd4d26adb4",
+      "stderr_sha256": "2b8fb2342327420dc453b466b5647a3bd0f14bcc7274a5711016925b3bed0ada"
+    },
+    "off/pcr_jackpot-independent-m520-s1152": {
+      "bytes": 0,
+      "elapsed_seconds": 0.048,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "c908685bacf023c12e13f49641295abbdfc67b1038a53732526a73cc31792617"
+    },
+    "off/pcr_jackpot-independent-m520-s1153": {
+      "bytes": 0,
+      "elapsed_seconds": 0.035,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "6ef712a1d7ed6e747c47d6bb874613a2d07fd428240288baec9db1f8600b0afb"
+    },
+    "off/pcr_jackpot-independent-m520-s1154": {
+      "bytes": 0,
+      "elapsed_seconds": 0.035,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "8625aa4ba6f2aef73845ad9501f56979922bbf51b69a440214a9f6b88e9a904f"
+    },
+    "off/pcr_jackpot-independent-m520-s1155": {
+      "bytes": 0,
+      "elapsed_seconds": 0.034,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "291365189a54fb88fcc87f25e4132d5f6d40ede25475dddaaa16b0b5448c902a"
+    },
+    "off/pcr_jackpot-independent-m520-s1156": {
+      "bytes": 0,
+      "elapsed_seconds": 0.047,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "7858dbf0dbd4f5c442a9e50ebcd6ace66ca890966686ad6dfbbfd01305f6e8d3"
+    },
+    "off/pcr_jackpot-independent-m520-s1157": {
+      "bytes": 0,
+      "elapsed_seconds": 0.034,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "ba7212e2d70b70bd124acea78079d7e250d8de060cb1c7286ebdb7b7d86163fe"
+    },
+    "off/pcr_jackpot-independent-m520-s1158": {
+      "bytes": 0,
+      "elapsed_seconds": 0.034,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e0f466709833d4e6d95a386c49506d30f14cd64a41bb1334252213e5b9778a6c"
+    },
+    "off/pcr_jackpot-independent-m520-s1159": {
+      "bytes": 0,
+      "elapsed_seconds": 0.033,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e885a93b751f314e365ebd634326ff6e171e23ce57b5f64cc88d55f867acd244"
+    },
+    "off/pcr_jackpot-independent-m520-s1160": {
+      "bytes": 0,
+      "elapsed_seconds": 0.035,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "1fffc746c6b6fe0943fcdb61f1f0757438f41a61e7568275133094916b0567ec"
+    },
+    "off/pcr_jackpot-independent-m520-s1161": {
+      "bytes": 0,
+      "elapsed_seconds": 0.037,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "098040ecad25e3defc1166db49fd3561e1c1af8c85323f52d7206e827f8e6404"
+    },
+    "off/pcr_jackpot-independent-m520-s1162": {
+      "bytes": 0,
+      "elapsed_seconds": 0.036,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "80cec5b01053f223b6d76caea1701785b81a83ec1172a7a7efffdc38c1817420"
+    },
+    "off/pcr_jackpot-independent-m520-s1163": {
+      "bytes": 0,
+      "elapsed_seconds": 0.033,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "204f1900f59ba6aad35e462c10316764da76676d5522802cc0d41bd23d9d8b60"
+    },
+    "off/pcr_jackpot-independent-m520-s1164": {
+      "bytes": 0,
+      "elapsed_seconds": 0.036,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "b73983ec2042134cda1bcb1083018902ec1d5609891bbfafedeac6067941f69b"
+    },
+    "off/pcr_jackpot-independent-m520-s1165": {
+      "bytes": 0,
+      "elapsed_seconds": 0.036,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "d1aa6d3f10c309e7c75a473a753daa9ab90ed1efb8e4e43d0b7991bb3e313b09"
+    },
+    "off/pcr_jackpot-independent-m520-s1166": {
+      "bytes": 0,
+      "elapsed_seconds": 0.034,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "ab1d9efe533e47b7d2039c1ff508507a6c214bfed4b66b7d7fb489f809880692"
+    },
+    "off/pcr_jackpot-independent-m520-s1167": {
+      "bytes": 0,
+      "elapsed_seconds": 0.033,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "87ea3b24a54c71a63d2de3548b569a0862a465f9f4e4730457012832aa4e58b7"
+    },
+    "off/pcr_jackpot-independent-m520-s1168": {
+      "bytes": 0,
+      "elapsed_seconds": 0.034,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "6736ac29b0e6f6beb82c976b3d3b6bc7da6824ae0fc3c0a62faf32ca56c2b9cc"
+    },
+    "off/pcr_jackpot-independent-m520-s1169": {
+      "bytes": 0,
+      "elapsed_seconds": 0.034,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "ea6fa2c6727066a2f1dc17b040664650b805ae5dd11a775c6e92a804b9ccd45d"
+    },
+    "off/pcr_jackpot-independent-m520-s1170": {
+      "bytes": 0,
+      "elapsed_seconds": 0.038,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "fa8e90f965419cc4dfbd1226785a67a8b2d9929033343181826613c6dd0dd12d"
+    },
+    "off/pcr_jackpot-independent-m520-s1171": {
+      "bytes": 0,
+      "elapsed_seconds": 0.035,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "2be4336e314602a63b0efa25413085856756b8eb16c1b396038308b54cdfee78"
+    },
+    "off/pcr_jackpot-independent-m520-s1172": {
+      "bytes": 0,
+      "elapsed_seconds": 0.034,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "c2df50d993f9c34f87ce6d9c22d626025a5e2f557bdc64dd3eb09a912105abb8"
+    },
+    "off/pcr_jackpot-independent-m520-s1173": {
+      "bytes": 7148,
+      "elapsed_seconds": 0.319,
+      "rc": 0,
+      "sha256": "5de7fe3e42f39ff7789be02ba449c25c796cd818405fce9543b9c794eaba7b7b",
+      "stderr_sha256": "e0444e4beea8f9bb0bfc92cf6d31f01a390fb52ae30d0d6caa209d1888f7f0d1"
+    },
+    "off/pcr_jackpot-independent-m520-s1174": {
+      "bytes": 0,
+      "elapsed_seconds": 0.047,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "21c626014f5ad6f21076b4adc22028d135da0b46a5d8fe11d86ec26390dfa88e"
+    },
+    "off/pcr_jackpot-independent-m520-s1175": {
+      "bytes": 0,
+      "elapsed_seconds": 0.05,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "d32bd28240223a6ae70b7c417db449b2fc4a0849b378f18a3e2bae515230f7c5"
+    },
+    "off/pcr_jackpot-independent-s1152": {
+      "bytes": 0,
+      "elapsed_seconds": 0.002,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "3e53063345d2cf0d7ed6983d37b6b01800d0d614f5c220ce110a0966b0e96b52"
+    },
+    "off/pcr_jackpot-independent-s1153": {
+      "bytes": 0,
+      "elapsed_seconds": 0.003,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "da662a990eceb8e9ee9d7e94f1f90c7816f14d0e985decefc5f131ea221ca43a"
+    },
+    "off/pcr_jackpot-independent-s1154": {
+      "bytes": 0,
+      "elapsed_seconds": 0.002,
+      "rc": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "da662a990eceb8e9ee9d7e94f1f90c7816f14d0e985decefc5f131ea221ca43a"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1152": {
+      "bytes": 9714,
+      "elapsed_seconds": 26.84,
+      "rc": 0,
+      "sha256": "d8527f1308fa7ea0cf4a6266d00fa93555d3c93c9b44048fc758cec8bebea1fd",
+      "stderr_sha256": "0383d90b5fac12e156b1f21f3cb6e6f8d9b9889b1a42e2222844febf2a174ddf"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1153": {
+      "bytes": 9653,
+      "elapsed_seconds": 26.735,
+      "rc": 0,
+      "sha256": "7631dff6bf3f4e9299be31bb24a9fc16cb5906dd428b76c147b567d5be52a6ca",
+      "stderr_sha256": "d3d9fcc0d472c4d10fbe2df294ee02a60345ccc37462d48415bcf890710ea006"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1154": {
+      "bytes": 9578,
+      "elapsed_seconds": 31.578,
+      "rc": 0,
+      "sha256": "754651a98a2f978aae66d3fac6b25bc1c9ff69ff1c6e03d245df42165efdb32e",
+      "stderr_sha256": "16ed9b5918b37e896cf9dc7f2e2915d4aec5cd79c6d37a812491a4d2653a8752"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1155": {
+      "bytes": 9590,
+      "elapsed_seconds": 25.436,
+      "rc": 0,
+      "sha256": "b523388a26da885e1e9479523a113b8bf5d338515b9be3a300c9799f80eb01d2",
+      "stderr_sha256": "f12dd1c82554a77a8068b23a478e762da95ab66e7a8e8f031a96ea56c338c7c4"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1156": {
+      "bytes": 9662,
+      "elapsed_seconds": 23.062,
+      "rc": 0,
+      "sha256": "3b1659e03237def1c5a14edf71d28caa687d3874f149b71b2febd8941373baa5",
+      "stderr_sha256": "d741fd3ab66815d69129ec3d37bea347f2614c3fd07d9d3e529443e739f8c7e8"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1157": {
+      "bytes": 9658,
+      "elapsed_seconds": 26.34,
+      "rc": 0,
+      "sha256": "db6bbcaf3c2fb93bdcfac47c5b553e976022f86cfc0e985fa806f0ba42ea54f9",
+      "stderr_sha256": "2f44b0095dc67bbc92056248f0a3cfbe1c80d560ab4aec03d72083878dd0db6f"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1158": {
+      "bytes": 9671,
+      "elapsed_seconds": 27.728,
+      "rc": 0,
+      "sha256": "a60718ed195971c6864ff5b82e94e6f4d9fc099a875854d9b5fcdb472153699b",
+      "stderr_sha256": "6edeab0e151c682c44af45a88051452eca3e47c37aa9ec776ea5cd234d8f3a73"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1159": {
+      "bytes": 9658,
+      "elapsed_seconds": 25.956,
+      "rc": 0,
+      "sha256": "163535718da75a828fbf24598497af7f44b51a3b559ecf22885d687e98eb5011",
+      "stderr_sha256": "117d55831fc85f637d5669d8304574ee973b01d717c048c29194f5d9fd05acb7"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1160": {
+      "bytes": 9669,
+      "elapsed_seconds": 22.724,
+      "rc": 0,
+      "sha256": "296666d9eb6c058e0bd3ada364be2ab43c79a85ed29a483a7d9ae39808fab430",
+      "stderr_sha256": "7ec83f1f7a2c04110015965082a9089e101d440a65ec3eb81e6eef17284f7296"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1161": {
+      "bytes": 9577,
+      "elapsed_seconds": 23.818,
+      "rc": 0,
+      "sha256": "94ca3b674b009ce731f9efd868b7028b5e4b4806e356823f5399163552660afd",
+      "stderr_sha256": "4495f57a47b34ffa9238b68a6f3b59bfa9807f69850ac7a1d32aacd316537d05"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1162": {
+      "bytes": 9639,
+      "elapsed_seconds": 27.794,
+      "rc": 0,
+      "sha256": "199169d2d06021c166be9f398800aca950e75d5ed9bcdff61bcd280dcbdb260d",
+      "stderr_sha256": "fe0b2bbcb0032ceaa6a8682694e0e306bce9fb99b71ae0226afb13c9cf1d2478"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1163": {
+      "bytes": 9517,
+      "elapsed_seconds": 27.827,
+      "rc": 0,
+      "sha256": "2685445d85b5f1daba668979de3562590fc2aec6753e7d71158b53f50a80fb9f",
+      "stderr_sha256": "ddb5bdbe463c945f6c49bdc38c312d547044ef669986f82d4deecedcec02c137"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1164": {
+      "bytes": 9707,
+      "elapsed_seconds": 25.517,
+      "rc": 0,
+      "sha256": "5ba35b365512ce49ddcc10fc2134e8d1f43638f6010ac674efb669e9ac2ef376",
+      "stderr_sha256": "7a56ba9274fc1576657f38d211af7b2eb43897a9b70e83ad32869104ed264ad4"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1165": {
+      "bytes": 9704,
+      "elapsed_seconds": 26.17,
+      "rc": 0,
+      "sha256": "f36c4037b4ac9ad34181dd3cf5cfbc86ba32eb5d3b6e201efc22431dced4d847",
+      "stderr_sha256": "76e79ec73f7f9fb5ffa39c27451b810a28c160ea37a5a9ee8c33042eb8b0af8c"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1166": {
+      "bytes": 9651,
+      "elapsed_seconds": 24.709,
+      "rc": 0,
+      "sha256": "33575cf73e6a8a5549761db20efe8aad77e8d7dd5f597a069d21056a7071ef81",
+      "stderr_sha256": "87009674cbf37fab3037cea7d63fedf4a28d5aa980b3bfa03f578f5c6ce040c0"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1167": {
+      "bytes": 9644,
+      "elapsed_seconds": 25.102,
+      "rc": 0,
+      "sha256": "f38f1f55e432411bcf5f7cec043b85ce20bb5fbb4dd27d707a6025a654f12600",
+      "stderr_sha256": "67926335e69ce7c98ac9fb7bd4df800d8b8752109eb97caa4678a78ac710c7de"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1168": {
+      "bytes": 9637,
+      "elapsed_seconds": 23.939,
+      "rc": 0,
+      "sha256": "3c1bf736bf7eef4c942a78de657f95838a8bfdf22e703841d5876020702673c3",
+      "stderr_sha256": "33e307d1f0039480909c024df85bbecad54dd266a3645a938af717eda5fcb63e"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1169": {
+      "bytes": 9571,
+      "elapsed_seconds": 27.438,
+      "rc": 0,
+      "sha256": "cfb8f794b46de05ee2c17ff8f973780a096226a04fad731c630826c217d1309f",
+      "stderr_sha256": "5afad0c1875f443d68242531faa3bf6144c7fddbfff4f3eccb87f1da5585dafb"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1170": {
+      "bytes": 9619,
+      "elapsed_seconds": 25.38,
+      "rc": 0,
+      "sha256": "109238bde582cdfea5a1e39a8464fd884caf7b82c51dd6180d3a1f64dc70a805",
+      "stderr_sha256": "12d4a983f632aff6ac7eb5f9e3888c6aa41073da28b3318f6b23a7b9e8afd273"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1171": {
+      "bytes": 9631,
+      "elapsed_seconds": 28.63,
+      "rc": 0,
+      "sha256": "3849cf76a192aea5aabd4596c3367a101e9ad3d9f175a55e8185bc6e51e8775c",
+      "stderr_sha256": "8be12cb85c177d799d46503173ba01d9a78e81217efd3b034576d1556a1277a4"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1172": {
+      "bytes": 9704,
+      "elapsed_seconds": 25.382,
+      "rc": 0,
+      "sha256": "9e002c9521ed27dbe6040d63ef9261b5e2d7f25b76986c0b847130209b79acef",
+      "stderr_sha256": "92c566ca35ad32233c02a922bb1708d9d0e86761ba13d5c9164dc40b8bffde63"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1173": {
+      "bytes": 9647,
+      "elapsed_seconds": 27.536,
+      "rc": 0,
+      "sha256": "737295668d915dede7ff43af406c31ed8f4753d601de842c8da12ab914290a4e",
+      "stderr_sha256": "ae99e5b0454689b78fc2aa0faca74e5d677c3f612f68ecce3b70ec7767e15e57"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1174": {
+      "bytes": 9641,
+      "elapsed_seconds": 28.326,
+      "rc": 0,
+      "sha256": "b4bfdb256c4488eb83c9c21e88125a17939f040448306b90de9bf4a50cf43ce1",
+      "stderr_sha256": "953521c1959bfde362c232a26bc13f2cf0f359585ba4e4507bdae8ee83b1df6d"
+    },
+    "off/pcr_jackpot-jackpot-m520-s1175": {
+      "bytes": 9625,
+      "elapsed_seconds": 26.233,
+      "rc": 0,
+      "sha256": "d564986338d6c26a8f10b2781a4a4ce68a77b41a07699be322e9b83c542355b9",
+      "stderr_sha256": "5a21525a2140271d7c7d700ea61ed29bbbdb3af99e4763a6820250f2470b1256"
+    },
+    "off/pcr_jackpot-jackpot-s1152": {
+      "bytes": 361,
+      "elapsed_seconds": 1.944,
+      "rc": 0,
+      "sha256": "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+      "stderr_sha256": "6a037b83cbbc0d1441adb253ff92fae9f79459df353532e3bd62d72026abc5fb"
+    },
+    "off/pcr_jackpot-jackpot-s1153": {
+      "bytes": 331,
+      "elapsed_seconds": 2.296,
+      "rc": 0,
+      "sha256": "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+      "stderr_sha256": "d153faf98810863cf0d20214802235591a7931a0d479cd67a73c1dc790153abf"
+    },
+    "off/pcr_jackpot-jackpot-s1154": {
+      "bytes": 207,
+      "elapsed_seconds": 1.834,
+      "rc": 0,
+      "sha256": "f29db7c11e1c2d1241eed5afbdc8dc658703c4c0818f81dffc42e2031f7786fb",
+      "stderr_sha256": "b7e9cd9d1bc35121a7134023a90677c66e5594df01f7dc9ffed777fb30390d76"
+    },
+    "off/pcr_jackpot-s1152": {
+      "bytes": 361,
+      "elapsed_seconds": 0.435,
+      "rc": 0,
+      "sha256": "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+      "stderr_sha256": "8c43c181f34d9780f44485a92a5206054b41e51536548c0db05db261182a3cb4"
+    },
+    "off/pcr_jackpot-s1153": {
+      "bytes": 331,
+      "elapsed_seconds": 0.4,
+      "rc": 0,
+      "sha256": "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+      "stderr_sha256": "0512b5e38e9d88ee85de7dd2664ac0bbb9d5f6a1fccf2f6f830b483aaa8d803a"
+    },
+    "on128/pcr_jackpot-independent-m520-s1152": {
+      "bytes": 9474,
+      "elapsed_seconds": 1.486,
+      "rc": 0,
+      "sha256": "83cd3d9b334e9696266b0983ef530402169c422c8d80c42765ce8ec2f9e74f83",
+      "stderr_sha256": "cf2478b8b9b5dbb71ad9346cf9d2998647516e21d96f7a0b8dd056f3ef743d6c"
+    },
+    "on128/pcr_jackpot-independent-m520-s1153": {
+      "bytes": 9599,
+      "elapsed_seconds": 1.634,
+      "rc": 0,
+      "sha256": "b56beaa05807a777d6a091fb399f64ac49dacd6097d704014d6db829ed8307fd",
+      "stderr_sha256": "b781bbc40646592cf9400a5682da2adb06c326743c6a1b026b7a6813b21e5a80"
+    },
+    "on128/pcr_jackpot-independent-m520-s1154": {
+      "bytes": 9612,
+      "elapsed_seconds": 1.059,
+      "rc": 0,
+      "sha256": "82b466e5a53fab31e10e8f32cc9bd0facd38c7ff8dbc6a47a0549fda793ffe12",
+      "stderr_sha256": "4779e0d3d9ad96308080defa2a60bc0cb2db172b804def7e38e46aaf5ace9b02"
+    },
+    "on128/pcr_jackpot-independent-m520-s1155": {
+      "bytes": 9455,
+      "elapsed_seconds": 1.864,
+      "rc": 0,
+      "sha256": "0c2b79b0dabc6dba8cb1b2d7b2da250501a3543cc0cf712c5971f15b46817226",
+      "stderr_sha256": "095afefb4805cfd9cff27fdcb09a9044942db2f43653fd3bb4e556448f262614"
+    },
+    "on128/pcr_jackpot-jackpot-m520-s1152": {
+      "bytes": 9714,
+      "elapsed_seconds": 31.094,
+      "rc": 0,
+      "sha256": "d8527f1308fa7ea0cf4a6266d00fa93555d3c93c9b44048fc758cec8bebea1fd",
+      "stderr_sha256": "25130c8af3ed98771cbcc96380b9d2bf058914f98cdec256ff5899adfe792193"
+    },
+    "on128/pcr_jackpot-jackpot-m520-s1153": {
+      "bytes": 9653,
+      "elapsed_seconds": 30.837,
+      "rc": 0,
+      "sha256": "7631dff6bf3f4e9299be31bb24a9fc16cb5906dd428b76c147b567d5be52a6ca",
+      "stderr_sha256": "11c59ca5051b59e7a9593847a298dfc2751443ac59c97db450694ae03ef97ded"
+    },
+    "on128/pcr_jackpot-jackpot-m520-s1154": {
+      "bytes": 9578,
+      "elapsed_seconds": 34.866,
+      "rc": 0,
+      "sha256": "754651a98a2f978aae66d3fac6b25bc1c9ff69ff1c6e03d245df42165efdb32e",
+      "stderr_sha256": "9873f3fc7611bcc90f5b4f08ee62b7697efb5ca43317e08fb307693d030a71d2"
+    },
+    "on128/pcr_jackpot-jackpot-m520-s1155": {
+      "bytes": 9590,
+      "elapsed_seconds": 26.225,
+      "rc": 0,
+      "sha256": "b523388a26da885e1e9479523a113b8bf5d338515b9be3a300c9799f80eb01d2",
+      "stderr_sha256": "2633876c14f6edb2dd8e424ae7c5f1273f77089ada5eb22f7d6bbdf6c03f40c2"
+    },
+    "on32/pcr_jackpot-independent-m520-s1152": {
+      "bytes": 9474,
+      "elapsed_seconds": 1.578,
+      "rc": 0,
+      "sha256": "83cd3d9b334e9696266b0983ef530402169c422c8d80c42765ce8ec2f9e74f83",
+      "stderr_sha256": "01d1b7334189afee99751a8da35df365be30b59613cd4c088ef5fc46d15657c6"
+    },
+    "on32/pcr_jackpot-independent-m520-s1153": {
+      "bytes": 9599,
+      "elapsed_seconds": 1.703,
+      "rc": 0,
+      "sha256": "b56beaa05807a777d6a091fb399f64ac49dacd6097d704014d6db829ed8307fd",
+      "stderr_sha256": "741ab3bdd1878b751bc2e12e196e0058abca9287a560b9d1874e14a4d2d8c4db"
+    },
+    "on32/pcr_jackpot-independent-m520-s1154": {
+      "bytes": 9612,
+      "elapsed_seconds": 1.142,
+      "rc": 0,
+      "sha256": "82b466e5a53fab31e10e8f32cc9bd0facd38c7ff8dbc6a47a0549fda793ffe12",
+      "stderr_sha256": "4779e0d3d9ad96308080defa2a60bc0cb2db172b804def7e38e46aaf5ace9b02"
+    },
+    "on32/pcr_jackpot-independent-m520-s1155": {
+      "bytes": 9455,
+      "elapsed_seconds": 2.09,
+      "rc": 0,
+      "sha256": "0c2b79b0dabc6dba8cb1b2d7b2da250501a3543cc0cf712c5971f15b46817226",
+      "stderr_sha256": "1d563dfd2df5c39646168a9411ec82e78d12c3e7fa9f39f74d545e9e400b0180"
+    },
+    "on32/pcr_jackpot-jackpot-m520-s1152": {
+      "bytes": 9714,
+      "elapsed_seconds": 32.703,
+      "rc": 0,
+      "sha256": "2cc160c981103df7562f4a3fffabf2a3eb0d7b4ea9db38245bad677f5e04c39d",
+      "stderr_sha256": "67ad58815ef8906213665566af88c192c10ab052129223d0fa0ba0559e809505"
+    },
+    "on32/pcr_jackpot-jackpot-m520-s1153": {
+      "bytes": 9653,
+      "elapsed_seconds": 32.016,
+      "rc": 0,
+      "sha256": "7631dff6bf3f4e9299be31bb24a9fc16cb5906dd428b76c147b567d5be52a6ca",
+      "stderr_sha256": "5629ae89324537889faa12ad9147337f2ff1af67c3bc5be664426eb584260521"
+    },
+    "on32/pcr_jackpot-jackpot-m520-s1154": {
+      "bytes": 9589,
+      "elapsed_seconds": 39.584,
+      "rc": 0,
+      "sha256": "3c9a3f2d5c5e044a0e23b124a21ff106ca7935297aff35704a749ab860cb9082",
+      "stderr_sha256": "ff75a39db92ced6ea4b276f2a2be87dbb9aaecf363f45058b761ec5546086719"
+    },
+    "on32/pcr_jackpot-jackpot-m520-s1155": {
+      "bytes": 9590,
+      "elapsed_seconds": 27.611,
+      "rc": 0,
+      "sha256": "b523388a26da885e1e9479523a113b8bf5d338515b9be3a300c9799f80eb01d2",
+      "stderr_sha256": "2d3cc4633105db285dfff00589f200e706f7cb0373585e71740e7ef3b90105b6"
+    },
+    "on64/pcr_jackpot-independent-m520-s1152": {
+      "bytes": 9474,
+      "elapsed_seconds": 1.67,
+      "rc": 0,
+      "sha256": "83cd3d9b334e9696266b0983ef530402169c422c8d80c42765ce8ec2f9e74f83",
+      "stderr_sha256": "5d607a70e1e4a3bd8e441be1bd042b4523b0c76e5c74601b5bc2471ceac0f809"
+    },
+    "on64/pcr_jackpot-independent-m520-s1153": {
+      "bytes": 9599,
+      "elapsed_seconds": 1.744,
+      "rc": 0,
+      "sha256": "b56beaa05807a777d6a091fb399f64ac49dacd6097d704014d6db829ed8307fd",
+      "stderr_sha256": "741ab3bdd1878b751bc2e12e196e0058abca9287a560b9d1874e14a4d2d8c4db"
+    },
+    "on64/pcr_jackpot-independent-m520-s1154": {
+      "bytes": 9612,
+      "elapsed_seconds": 1.355,
+      "rc": 0,
+      "sha256": "82b466e5a53fab31e10e8f32cc9bd0facd38c7ff8dbc6a47a0549fda793ffe12",
+      "stderr_sha256": "d75bc8307811a413b2f248f0ee14a1f3536d074725e872a47c375c9c9b433365"
+    },
+    "on64/pcr_jackpot-independent-m520-s1155": {
+      "bytes": 9455,
+      "elapsed_seconds": 2.787,
+      "rc": 0,
+      "sha256": "0c2b79b0dabc6dba8cb1b2d7b2da250501a3543cc0cf712c5971f15b46817226",
+      "stderr_sha256": "cb8717fc43dda31d028987d2c7aff38669047c84905e42e6e6903bcaa61db900"
+    },
+    "on64/pcr_jackpot-independent-m520-s1156": {
+      "bytes": 9429,
+      "elapsed_seconds": 1.462,
+      "rc": 0,
+      "sha256": "e2e28c875b2d022ca4f5c8366d66b9f0b71997c500b3562c64f3e6ce95d006de",
+      "stderr_sha256": "6c53cecd413b99339b4daa16b3cb2e57734657a14595cb9c87160d7ea2d18269"
+    },
+    "on64/pcr_jackpot-independent-m520-s1157": {
+      "bytes": 9600,
+      "elapsed_seconds": 0.983,
+      "rc": 0,
+      "sha256": "68774ba8ca266ac1278db9e9d8bb3e4b98ebcc13b61cfb52483667a7b68889e9",
+      "stderr_sha256": "9c5f7f5e8c8717b1d7c6a62e96efb91979f17c597db45006d2d4edbd6d7acdd2"
+    },
+    "on64/pcr_jackpot-independent-m520-s1158": {
+      "bytes": 9576,
+      "elapsed_seconds": 1.718,
+      "rc": 0,
+      "sha256": "19f3b1324c1db8dc495e54d9173779cf35e892279ad752fc8929560bf654b5ed",
+      "stderr_sha256": "028c00bf97147120519fcea8ab78489ce44db27f2a88e49e5b6f9b5e71d75af6"
+    },
+    "on64/pcr_jackpot-independent-m520-s1159": {
+      "bytes": 9589,
+      "elapsed_seconds": 1.353,
+      "rc": 0,
+      "sha256": "237bd2df42eb63c7b25b507074bc73e79bb74ad569fa598bd36ee29178567b64",
+      "stderr_sha256": "b4d1d9d0fceb28b5b49367f0bbe456e6080f9420e79a79d896a2346f6a4841cb"
+    },
+    "on64/pcr_jackpot-independent-m520-s1160": {
+      "bytes": 9502,
+      "elapsed_seconds": 2.119,
+      "rc": 0,
+      "sha256": "e7f1e05fd2860a9d9f9034be9802b0c41fc2ece932724b894552056234f74fb3",
+      "stderr_sha256": "dfa2eaea2ce2ebd4e0b189a30b8d76fc734c7529e13fbcf2fc2228007b71f319"
+    },
+    "on64/pcr_jackpot-independent-m520-s1161": {
+      "bytes": 9454,
+      "elapsed_seconds": 1.251,
+      "rc": 0,
+      "sha256": "db22bd18a9177ecce32efc585a5d89fbc3d87808502d207a91de61d54093e164",
+      "stderr_sha256": "2315f997c5353fb51aed2f3c19b55dfbe0b7e2e8207af79c24a47c58a461f6df"
+    },
+    "on64/pcr_jackpot-independent-m520-s1162": {
+      "bytes": 9522,
+      "elapsed_seconds": 1.709,
+      "rc": 0,
+      "sha256": "965f0f390a99200896446f65d65170c92b0a47f604d250ea1f5699ba9e398726",
+      "stderr_sha256": "527992286e584876ee5979d572763237c228b3dc1bf2c08e2a0befeff1d243c7"
+    },
+    "on64/pcr_jackpot-independent-m520-s1163": {
+      "bytes": 9396,
+      "elapsed_seconds": 1.821,
+      "rc": 0,
+      "sha256": "4dd9d040e3c49989a7b2596aec2a6c1b9f652d1d2f202b846c71b79af3d1f59c",
+      "stderr_sha256": "22652fa09afcbca14771e9a293451eb42ef80c488557cb1fafb546da224dc6f9"
+    },
+    "on64/pcr_jackpot-independent-m520-s1164": {
+      "bytes": 6904,
+      "elapsed_seconds": 1.236,
+      "rc": 0,
+      "sha256": "933d459fdcf1ad81bfe85d5374750ccc93d01cdc915fb3d05c7c10130d6505d4",
+      "stderr_sha256": "7e986fc61c551b5deaf1a59c6264b9f51bcdfaed3e86ccb840a839415d0f6b17"
+    },
+    "on64/pcr_jackpot-independent-m520-s1165": {
+      "bytes": 9624,
+      "elapsed_seconds": 1.775,
+      "rc": 0,
+      "sha256": "a7bce7fca4681beb40c1f7dcc7c6f80783fad28120fc9d4c9cf606d8cea95edc",
+      "stderr_sha256": "5dc819018444e07b646b12aefd7ce6c2c7a1d00c924367ad9cd50424c02bc61d"
+    },
+    "on64/pcr_jackpot-independent-m520-s1166": {
+      "bytes": 7785,
+      "elapsed_seconds": 1.029,
+      "rc": 0,
+      "sha256": "792e5833265978ff38da5cfbd4d947a869d3609c2b7ddcdd55eb8ffa97341f34",
+      "stderr_sha256": "2db835080ef663f968c4d777572588109d0ed7326b5bf6e6e501dcde5135a03b"
+    },
+    "on64/pcr_jackpot-independent-m520-s1167": {
+      "bytes": 9581,
+      "elapsed_seconds": 1.774,
+      "rc": 0,
+      "sha256": "4c60b9ab3aeeffe01912942140380803d34c2e71159f10c389ff53726c876bea",
+      "stderr_sha256": "6ffee8e364dadb96d31e340c2a423178cc0f9c7c1200a99f0969a7044ccabfc2"
+    },
+    "on64/pcr_jackpot-independent-m520-s1168": {
+      "bytes": 9569,
+      "elapsed_seconds": 0.593,
+      "rc": 0,
+      "sha256": "2943869a79c47940e1115b09856489abc77770a63f1e5e72836942efb30bb858",
+      "stderr_sha256": "79729f19a1d0077c197594eb3e9e5a91b18f1241e75763841c7d7dc11075ae5d"
+    },
+    "on64/pcr_jackpot-independent-m520-s1169": {
+      "bytes": 9331,
+      "elapsed_seconds": 1.089,
+      "rc": 0,
+      "sha256": "85ab9f48b13e1634aeec74a91ca852566e3576f9b9cc211c83bdf31dae2e99ef",
+      "stderr_sha256": "c96971623a055f26cea1c90ffeaaf571b4892373eef9b700a118e546a09e28d9"
+    },
+    "on64/pcr_jackpot-independent-m520-s1170": {
+      "bytes": 9532,
+      "elapsed_seconds": 0.74,
+      "rc": 0,
+      "sha256": "8a831f9378cd1115e2efc2be5d56153e0058c9efc237f5865227b2ffa249a488",
+      "stderr_sha256": "eb12369f760f2908d6c5de9ecd7657fd4cb67fc386314d70685a2fb2b124789c"
+    },
+    "on64/pcr_jackpot-independent-m520-s1171": {
+      "bytes": 9548,
+      "elapsed_seconds": 1.559,
+      "rc": 0,
+      "sha256": "50d25c6b95eb810d41b7804f198346056ba7d26b30959605f70b71fac927cd97",
+      "stderr_sha256": "9012e16d18aadee7209ea624ae03ce51ae8aa835b1cddd9cb5e44a46e5ae473a"
+    },
+    "on64/pcr_jackpot-independent-m520-s1172": {
+      "bytes": 9657,
+      "elapsed_seconds": 2.37,
+      "rc": 0,
+      "sha256": "598275b35ca2daf5e1aa8b2507ed5438609aa6e637815c9e47077c60d8db9dc6",
+      "stderr_sha256": "d101937077296089da4f209080eba18fafa667f547d5501b2e9c1178943a12a5"
+    },
+    "on64/pcr_jackpot-independent-m520-s1173": {
+      "bytes": 9266,
+      "elapsed_seconds": 1.841,
+      "rc": 0,
+      "sha256": "e7222cc7fe45c66f04f2f81307886f764f1aff62915d4f6f2115c93ed99324af",
+      "stderr_sha256": "dbad8715f8e68f1fcb20b09c9c59ec2f1dcfa54944c509f8605a3fff666936a5"
+    },
+    "on64/pcr_jackpot-independent-m520-s1174": {
+      "bytes": 6788,
+      "elapsed_seconds": 1.316,
+      "rc": 0,
+      "sha256": "c3aadfd42fe4b3e836be533acbac0fe12a126287d3601ed38e0ea81075d8dfbd",
+      "stderr_sha256": "60d8de4206086473a2a1a5ad76bc5105b3362a322e4263a1cfad4b6570fcb6e5"
+    },
+    "on64/pcr_jackpot-independent-m520-s1175": {
+      "bytes": 9381,
+      "elapsed_seconds": 1.346,
+      "rc": 0,
+      "sha256": "9b2a268f53cb4e49029fcf16b4b8e1d9075affd2c893e15a50520e475db09c7a",
+      "stderr_sha256": "9391f62bfd29cf1c997aa0ac3e53c74fa00e434cf9a07e69dd122e390ab4043f"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1152": {
+      "bytes": 9714,
+      "elapsed_seconds": 30.89,
+      "rc": 0,
+      "sha256": "d8527f1308fa7ea0cf4a6266d00fa93555d3c93c9b44048fc758cec8bebea1fd",
+      "stderr_sha256": "9958a407707bc9e60bbd237acdda580467477b2eb9381bdfc1422790cc290588"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1153": {
+      "bytes": 9653,
+      "elapsed_seconds": 31.327,
+      "rc": 0,
+      "sha256": "7631dff6bf3f4e9299be31bb24a9fc16cb5906dd428b76c147b567d5be52a6ca",
+      "stderr_sha256": "6f0c12d43d5b98b08ee1a2fe1e2f85ec4f70396d6ed778f94764ad620daee1c4"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1154": {
+      "bytes": 9578,
+      "elapsed_seconds": 38.746,
+      "rc": 0,
+      "sha256": "754651a98a2f978aae66d3fac6b25bc1c9ff69ff1c6e03d245df42165efdb32e",
+      "stderr_sha256": "6f961369703a8a9075a490bc4f5598cf500d83564fcb1aa45fe8b164e42ff400"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1155": {
+      "bytes": 9590,
+      "elapsed_seconds": 28.171,
+      "rc": 0,
+      "sha256": "b523388a26da885e1e9479523a113b8bf5d338515b9be3a300c9799f80eb01d2",
+      "stderr_sha256": "42e4414bd6100d4d14a971555549803cbe594e92d4e829c68aa88da80478faff"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1156": {
+      "bytes": 9662,
+      "elapsed_seconds": 28.276,
+      "rc": 0,
+      "sha256": "c862ee2f287fb3b0eb0d7af6bafadb2a231e4f55f82a12676116fa914edc4ad3",
+      "stderr_sha256": "8a248fe92b2d406227bb8ad4a18acb29b7499be4bbbe54283331fd3e5f090464"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1157": {
+      "bytes": 9658,
+      "elapsed_seconds": 32.231,
+      "rc": 0,
+      "sha256": "a3adc52f26a41f4a8b3de341fbaf801c5bda814c5b8fc2889c8e0ef5b69aa8bd",
+      "stderr_sha256": "6d1dcc3d93457f8662cd59177bca1b46ae28a8df2fd259204b292158f9c76c5f"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1158": {
+      "bytes": 9671,
+      "elapsed_seconds": 31.864,
+      "rc": 0,
+      "sha256": "a60718ed195971c6864ff5b82e94e6f4d9fc099a875854d9b5fcdb472153699b",
+      "stderr_sha256": "f974a59ee34dd9a21684fdc56ff42f490298b9da457887b1405f73ab892b0fb0"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1159": {
+      "bytes": 9658,
+      "elapsed_seconds": 27.416,
+      "rc": 0,
+      "sha256": "163535718da75a828fbf24598497af7f44b51a3b559ecf22885d687e98eb5011",
+      "stderr_sha256": "b0812f95cd2f838f468a7966b99f5aeb4d400d77fd428ababd26b2bd6fb6020f"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1160": {
+      "bytes": 9669,
+      "elapsed_seconds": 28.087,
+      "rc": 0,
+      "sha256": "296666d9eb6c058e0bd3ada364be2ab43c79a85ed29a483a7d9ae39808fab430",
+      "stderr_sha256": "6d342649f05337ffed4c14f791582272dfb9f9e03d3c50cf4be5bccad5e80b68"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1161": {
+      "bytes": 9577,
+      "elapsed_seconds": 28.487,
+      "rc": 0,
+      "sha256": "0a609f3730c3478d03eae11d7907c389f62ceda2f0e74fc6860315770eead0c1",
+      "stderr_sha256": "ea2cd5e49f186b9e8f89bb4df14e291d7cfda17c0f06806e577ae98ce9a4b9a1"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1162": {
+      "bytes": 9639,
+      "elapsed_seconds": 29.921,
+      "rc": 0,
+      "sha256": "199169d2d06021c166be9f398800aca950e75d5ed9bcdff61bcd280dcbdb260d",
+      "stderr_sha256": "27a5de10fb083dbd845dd1ebd03e5a1f9122f6488a31dffd95b68dfa60da450a"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1163": {
+      "bytes": 10000,
+      "elapsed_seconds": 30.737,
+      "rc": 0,
+      "sha256": "01b15bc6e7b42ed5099ae4dc6c90aaac6cd86c5ae948900fe83612faa4e033ff",
+      "stderr_sha256": "48e02d2509e6d990815a7c88386285bb976b8d772c83fc5eb91d875132ce0e50"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1164": {
+      "bytes": 9707,
+      "elapsed_seconds": 30.751,
+      "rc": 0,
+      "sha256": "5ba35b365512ce49ddcc10fc2134e8d1f43638f6010ac674efb669e9ac2ef376",
+      "stderr_sha256": "1093265bd5eba362cf1b0d753b8508f0da9ba7a29ee71a11426d33bbca45c2ce"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1165": {
+      "bytes": 9704,
+      "elapsed_seconds": 29.308,
+      "rc": 0,
+      "sha256": "f36c4037b4ac9ad34181dd3cf5cfbc86ba32eb5d3b6e201efc22431dced4d847",
+      "stderr_sha256": "a92d7d770353f315777b0cccc32f2cb26d9ca3dda3e2cf5d087e5fdf8ca79f76"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1166": {
+      "bytes": 9651,
+      "elapsed_seconds": 28.497,
+      "rc": 0,
+      "sha256": "33575cf73e6a8a5549761db20efe8aad77e8d7dd5f597a069d21056a7071ef81",
+      "stderr_sha256": "60a815680fd5f5e6e09e991ffff4d6e2a090d6019e0c393aa6257003a5ad845e"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1167": {
+      "bytes": 9644,
+      "elapsed_seconds": 28.02,
+      "rc": 0,
+      "sha256": "f38f1f55e432411bcf5f7cec043b85ce20bb5fbb4dd27d707a6025a654f12600",
+      "stderr_sha256": "bbc1877a531bbc3e33e029e585690a78bd2672909a32414aa37f6b1034b1a8c8"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1168": {
+      "bytes": 9637,
+      "elapsed_seconds": 27.763,
+      "rc": 0,
+      "sha256": "3c1bf736bf7eef4c942a78de657f95838a8bfdf22e703841d5876020702673c3",
+      "stderr_sha256": "8ec5ff1b165b8c1bea176da585989b1422b5c9f81ae5bf01e30d2d568ff26efe"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1169": {
+      "bytes": 9603,
+      "elapsed_seconds": 29.97,
+      "rc": 0,
+      "sha256": "627153541a19baec967a045c0f6ba4e188e21f026ec901826c28a45236976123",
+      "stderr_sha256": "f76ea46a79b816e743c8c24cefc3cab7bc54ae48c0c8482fef29d5d75413f808"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1170": {
+      "bytes": 9619,
+      "elapsed_seconds": 30.363,
+      "rc": 0,
+      "sha256": "109238bde582cdfea5a1e39a8464fd884caf7b82c51dd6180d3a1f64dc70a805",
+      "stderr_sha256": "2b15942ce9352eae3034af0b3c153f1973e3756c6a38d37736c7493e925ee8ac"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1171": {
+      "bytes": 9631,
+      "elapsed_seconds": 32.614,
+      "rc": 0,
+      "sha256": "3849cf76a192aea5aabd4596c3367a101e9ad3d9f175a55e8185bc6e51e8775c",
+      "stderr_sha256": "35962cdb79b45ac3a10d2a8911145e1cfc66882ea8ca13815e9669dea19c1806"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1172": {
+      "bytes": 9704,
+      "elapsed_seconds": 29.725,
+      "rc": 0,
+      "sha256": "9e002c9521ed27dbe6040d63ef9261b5e2d7f25b76986c0b847130209b79acef",
+      "stderr_sha256": "516163e43c5efb3ab81a84f56261b8c9910b7cac390465dc3405c2412b49a7d7"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1173": {
+      "bytes": 9647,
+      "elapsed_seconds": 32.294,
+      "rc": 0,
+      "sha256": "737295668d915dede7ff43af406c31ed8f4753d601de842c8da12ab914290a4e",
+      "stderr_sha256": "6736834d83929b12573b18883cb9e9bc44a04e37929d0e0964f57e49ab158c3f"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1174": {
+      "bytes": 9641,
+      "elapsed_seconds": 31.147,
+      "rc": 0,
+      "sha256": "b4bfdb256c4488eb83c9c21e88125a17939f040448306b90de9bf4a50cf43ce1",
+      "stderr_sha256": "9da3119e6c9d55cc8d911cbcf239719a7fc05dce9aed46a2236042a8e03acd9f"
+    },
+    "on64/pcr_jackpot-jackpot-m520-s1175": {
+      "bytes": 9625,
+      "elapsed_seconds": 29.969,
+      "rc": 0,
+      "sha256": "7f65e95992bc7de434cf2e13fe1c00e600202e7ceb3ede38f73b43f09b9aac5b",
+      "stderr_sha256": "f7facc615d169efc673b6e53bb7034de6f3834c7476c4247864bcad662f2fa2a"
+    },
+    "on64/pcr_jackpot-s1152": {
+      "bytes": 361,
+      "elapsed_seconds": 0.425,
+      "rc": 0,
+      "sha256": "f2a90b9dd13582ebbb2f26a8d330f6072744099b2d445383dc01b26fa9b7f51d",
+      "stderr_sha256": "8c43c181f34d9780f44485a92a5206054b41e51536548c0db05db261182a3cb4"
+    },
+    "on64/pcr_jackpot-s1153": {
+      "bytes": 331,
+      "elapsed_seconds": 0.413,
+      "rc": 0,
+      "sha256": "c349e7c4e6effacaa703e259bda98c60d76ab76a59297fbbdf092fae5e14f024",
+      "stderr_sha256": "0512b5e38e9d88ee85de7dd2664ac0bbb9d5f6a1fccf2f6f830b483aaa8d803a"
+    },
+    "on96/pcr_jackpot-independent-m520-s1152": {
+      "bytes": 9474,
+      "elapsed_seconds": 1.479,
+      "rc": 0,
+      "sha256": "83cd3d9b334e9696266b0983ef530402169c422c8d80c42765ce8ec2f9e74f83",
+      "stderr_sha256": "cf2478b8b9b5dbb71ad9346cf9d2998647516e21d96f7a0b8dd056f3ef743d6c"
+    },
+    "on96/pcr_jackpot-independent-m520-s1153": {
+      "bytes": 9599,
+      "elapsed_seconds": 1.652,
+      "rc": 0,
+      "sha256": "b56beaa05807a777d6a091fb399f64ac49dacd6097d704014d6db829ed8307fd",
+      "stderr_sha256": "741ab3bdd1878b751bc2e12e196e0058abca9287a560b9d1874e14a4d2d8c4db"
+    },
+    "on96/pcr_jackpot-independent-m520-s1154": {
+      "bytes": 9612,
+      "elapsed_seconds": 1.088,
+      "rc": 0,
+      "sha256": "82b466e5a53fab31e10e8f32cc9bd0facd38c7ff8dbc6a47a0549fda793ffe12",
+      "stderr_sha256": "4779e0d3d9ad96308080defa2a60bc0cb2db172b804def7e38e46aaf5ace9b02"
+    },
+    "on96/pcr_jackpot-independent-m520-s1155": {
+      "bytes": 9455,
+      "elapsed_seconds": 1.995,
+      "rc": 0,
+      "sha256": "0c2b79b0dabc6dba8cb1b2d7b2da250501a3543cc0cf712c5971f15b46817226",
+      "stderr_sha256": "b72732fbdd6d11a0255291c4a04511261b82a6107909df75c2a709d825c50ac6"
+    },
+    "on96/pcr_jackpot-jackpot-m520-s1152": {
+      "bytes": 9714,
+      "elapsed_seconds": 31.29,
+      "rc": 0,
+      "sha256": "d8527f1308fa7ea0cf4a6266d00fa93555d3c93c9b44048fc758cec8bebea1fd",
+      "stderr_sha256": "303793fae8f13ddf465e34b2219505486c66bf9c91f7ce7e0e5be682d8348e92"
+    },
+    "on96/pcr_jackpot-jackpot-m520-s1153": {
+      "bytes": 9653,
+      "elapsed_seconds": 31.629,
+      "rc": 0,
+      "sha256": "7631dff6bf3f4e9299be31bb24a9fc16cb5906dd428b76c147b567d5be52a6ca",
+      "stderr_sha256": "ca96ab175c80b7893d018b348f5a7b3d15be8f46320979261fc24bc50e7bb292"
+    },
+    "on96/pcr_jackpot-jackpot-m520-s1154": {
+      "bytes": 9578,
+      "elapsed_seconds": 36.231,
+      "rc": 0,
+      "sha256": "754651a98a2f978aae66d3fac6b25bc1c9ff69ff1c6e03d245df42165efdb32e",
+      "stderr_sha256": "2955fc59bcafbdcc2bd173b01045d34a2ac2dc9b610d3e2551b34823025bdbf2"
+    },
+    "on96/pcr_jackpot-jackpot-m520-s1155": {
+      "bytes": 9590,
+      "elapsed_seconds": 27.429,
+      "rc": 0,
+      "sha256": "b523388a26da885e1e9479523a113b8bf5d338515b9be3a300c9799f80eb01d2",
+      "stderr_sha256": "ef13b58f05bef4be619b7ed273453497b468ee55956fb41582368c9bb18b5de2"
+    }
+  },
+  "schema": "ivanka.pcr-jackpot-umi-cap-paired-native.summary.v1",
+  "seal_ok": true
+}

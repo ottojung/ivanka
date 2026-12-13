@@ -1,0 +1,39 @@
+{
+ "G1": true,
+ "G1_checks": {
+  "all_rc0_with_output": true,
+  "noumi_off_equals_on64": true,
+  "records_38": true,
+  "seal_38": true,
+  "trace_equals_on64": true,
+  "unique_records": true
+ },
+ "G2_target_reproduced": true,
+ "G3_power": true,
+ "GO": false,
+ "class_counts": {
+  "CAP-DIFFERS-NO-RECOVERY": 5,
+  "CAP-TRUNCATION": 1
+ },
+ "classes": {
+  "dense/pcr_jackpot-jackpot-m520-s17130": "CAP-TRUNCATION",
+  "dense/pcr_jackpot-jackpot-m520-s17131": "CAP-DIFFERS-NO-RECOVERY",
+  "dense/pcr_jackpot-jackpot-m520-s17132": "CAP-DIFFERS-NO-RECOVERY",
+  "dense/pcr_jackpot-jackpot-m520-s17133": "CAP-DIFFERS-NO-RECOVERY",
+  "dense/pcr_jackpot-jackpot-m520-s17134": "CAP-DIFFERS-NO-RECOVERY",
+  "dense/pcr_jackpot-jackpot-m520-s17135": "CAP-DIFFERS-NO-RECOVERY"
+ },
+ "classified": 6,
+ "deep_seeds_above_64": [
+  17130,
+  17131,
+  17132,
+  17133,
+  17134,
+  17135
+ ],
+ "mechanism": "M-mixed",
+ "power_binding_cases": 6,
+ "target_class": "CAP-NOT-CAUSAL",
+ "verdict": "M-mixed"
+}

@@ -1,0 +1,48 @@
+# Commands executed (agent hin9x1n8cfHyRPyhBiwxx6-pavlovich, marceline-dev)
+# Working root: /tmp/opencode/hin9x1n8cfHyRPyhBiwxx6-x0Ksvf-capbinding-20261213
+
+hostname
+# marceline-dev
+
+# 1. Recover durable continuation (no v4/v17 arm rerun)
+cd /workspace/.janise-bin/d49a2e0d4c239202/item/evidence && sha256sum -c SHA256SUMS
+cd /workspace/.janise-bin/9013a90209155a96/item/evidence && sha256sum -c SHA256SUMS
+cd /workspace/.janise-bin/9013a90209155a96/item/evidence/out && sha256sum -c SEAL.sha256
+# 17/17 OK rc0 (reconcile); SHA256SUMS rc0 and SEAL 30/30 rc0 (v17)
+
+# 2. Isolated harness copy (no shared checkout edited)
+cp -a /workspace/.janise-bin/9013a90209155a96/item/ivanka ./ivanka
+cd ivanka && git fetch origin main
+# origin/main ffdbf7b50c7a1f4dd1349686483bb98d66020392
+git show origin/main:AGENTS.md | sha256sum
+# 75d6965de4517c5a8a6f0edf593e006819693a0e51d6986f3ad33c6a82e8367f
+git show origin/main:docs/intents/021-alignment-ram-qualification.md | sha256sum
+# 9205af5026c9ea514da49920c5df528c945310be70f961b926ebe315bcada747
+git show origin/main:docs/qualifications.md | sha256sum
+# 37622e0fdf65751b377bc858797fb56f12ce97460800749535435c68e3d001a0
+sha256sum benchmarks/expanded/synthetic.py benchmarks/expanded/score.py \
+  benchmarks/raw_multitruth_alignment.py benchmarks/expanded/pcr_jackpot_umi_molecule.py Cargo.toml
+# 4e1b380b... synthetic.py, 95aad29c... score.py, 59d4ed55... raw_multitruth_alignment.py,
+# c557560a... pcr_jackpot_umi_molecule.py, b8c714d5... Cargo.toml
+
+# 3. Predeclaration, hashed before any declared case or arm
+sha256sum PREDECLARATION-capbinding-20261213.md
+# e34922d13fb0f4e98105c60d2d083a0f865235fd90d9236c2dc74e3fbe1f1d7c
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --body "$(cat board-prereg.txt)" --author agent-hin9x1n8cfHyRPyhBiwxx6-pavlovich
+# Skrynia POST ... failed (507); recorded in board-post-prereg.out
+git switch -c work/hin9x1n8-x0Ksvf-capbinding-20261213
+git commit -S ...   # 54939565129bf94afef597869ce377923e8afcb1
+git push -u origin work/hin9x1n8-x0Ksvf-capbinding-20261213
+git ls-remote origin refs/heads/work/hin9x1n8-x0Ksvf-capbinding-20261213
+# 54939565129bf94afef597869ce377923e8afcb1
+
+# 4. Declared experiment phases (pinned v17 binaries, sealed harness)
+cd evidence/scripts
+python3 run_capbinding.py pins       # 9/9 ok
+python3 run_capbinding.py generate   # 10 cases, seed-17000 read/truth pins match
+python3 run_capbinding.py run --jobs 2
+python3 run_capbinding.py seal
+python3 run_capbinding.py score
+python3 run_capbinding.py trace
+python3 analyze_capbinding.py

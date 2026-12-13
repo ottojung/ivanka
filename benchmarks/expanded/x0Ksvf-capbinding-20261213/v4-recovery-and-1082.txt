@@ -1,0 +1,77 @@
+V4 RECOVERY AND SEED-1082 MECHANISM ISOLATION
+Agent hin9x1n8cfHyRPyhBiwxx6-pavlovich, host marceline-dev (hostname verified),
+issue x0KsvfS2hPqfj2ZTQlaQW7-cunning, 2026-12-13 UTC.
+
+1. REPOSITORY IDENTITY AND BRANCH TIPS (git ls-remote, live)
+   repository: https://github.com/ottojung/ivanka.git
+   work/x0Ksvf-cap-boundary-20261211      b78b17df4952137f083ee7e81e422a1f4582ceee
+   work/x0Ksvf-decision-trace-20261213    e26bb679d37a8b282246e9187d153a648e567311
+   work/x0Ksvf-reconcile-20261213         58ca78b25aa58a9db165a69b413bef68232744ae
+   The v4 tip equals the v4 terminal handoff claim. No shared checkout edited.
+
+2. V4 EVIDENCE RECOVERY (no v4 arm rerun)
+   The original v4 bundle is retired from this host. The independent
+   reconciliation bundle written by the v4 review is preserved at
+   /workspace/.janise-bin/d49a2e0d4c239202/item/evidence
+   (original path /workspace/wnj2AjWb88N72VyJFrhYdh-horror-x0Ksvf-reconcile-20261213).
+   `cd .../evidence && sha256sum -c SHA256SUMS` -> 17/17 OK, rc 0.
+   Its recorded checks (verify-v4.json, sealed by the above):
+     cases=162, digest_failures=[], outputs_rescored=576,
+     score_mismatches=[], elapsed_seconds=413.7
+     per_pool_means: jackpot-dense -112.4045013421433
+                     independent-width +5.950643637767826
+                     jackpot -356.4687569325492
+                     independent-dense +7686.314753572598
+                     ...
+   These reproduce the v4 handoff's binding numbers (B2 jackpot-dense mean
+   -112.40; B5 width independent-not-improved +5.95). The reconciliation also
+   re-verified v4 SEAL 655/655, 655 unique rc-0 run records, all seven v4
+   binaries by rebuild, and 162/162 regenerated case read/truth digests.
+
+3. SEED-1082 RAW RECORD (from the sealed reconciliation bundle)
+   seed-1082.log:
+     recorded  off  score 8247.986785050589 contigs 1 maxlen 9572
+               on64 score 6449.514763576296 contigs 1 maxlen 9602
+               delta -1798.472021474293
+     rescored  identical to the recorded values
+     sealed off  d904e6093f6f1e96beb570faf9140deb9e0b053794be257343f63f670be81367
+     sealed on64 cf8754ac56aac02a08d14b6286579012b76fd40734744cba807303ec9cb82a31
+   saturation.log (post hoc, same bundle):
+     jackpot-dense OFF 0.989967401359395 / ON64 0.989967401359395
+     jackpot-depth OFF 0.9974831873372244 / ON64 0.9974831873372244
+     jackpot-width OFF 0.9917063804610798 / ON64 0.992096436629168
+     independent-width OFF 0.9905848818303855 / ON64 0.9911819182233726
+     jackpot-dense copy upper bound median 38 max 64
+   So the dense panel was already saturated in OFF; a 0.00 delta is not
+   positive headroom evidence (the v4 review's defect 2).
+
+4. SEED-1082 MECHANISM: TWO COMPETING HYPOTHESES
+   H1 CAP-TRUNCATION: cap 64 rejects placements carrying >64 copies, removing
+      true fragments and lowering the score.
+   H2 COORDINATE-PATH-SELECTION: the cap is numerically non-binding; the
+      coordinate gates (single-molecule / single-coordinate rejection) change
+      which path/contig is selected, rotating the assembly without removing
+      truth fragments.
+   Independent check from the sealed v17 trace log (bundle verified:
+   `sha256sum -c SHA256SUMS` rc 0, `sha256sum -c SEAL.sha256` 30/30 rc 0 and
+   30 unique run records with output digests matching at
+   /workspace/.janise-bin/9013a90209155a96/item/evidence):
+     COPYDIST maxcopies=56, over=0
+     SEEDDEC 38,351 total: 38,302 reason=single-molecule, 49 reason=single-coordinate
+     EXTDEC  1,898 total:  1,703 reason=single-molecule, 195 reason=single-coordinate
+     reason=cap: 0 in both gates
+     ON128 FASTA == ON64 FASTA (byte-identical)
+     truth31 recovery OFF 0.947837809810225 -> ON64 0.9949185937986104
+   H1 is FALSIFIED at seed 1082; H2 is supported. With the corrected extension
+   index the ON64 delta is +1688.0033037373523 (not v4's -1798.47), so the v4
+   seed-1082 regression was a coordinate/index artifact, not evidence loss.
+
+5. OPEN COMPLEMENTARY REGIME (motivates the new experiment)
+   v17 found a fresh dense case where the cap DOES bind: seed 17000,
+   COPYDIST max 66, 40 placements over 64, 125 seed rejections reason=cap,
+   ON64 delta -56.02240896358671 and truth31 0.99979 -> 0.99541. v17 ran
+   ON128 only on seed 1082, so H1 is still untested where the cap binds.
+   The new predeclared experiment (PREDECLARATION-capbinding-20261213.md
+   sha256 e34922d13fb0f4e98105c60d2d083a0f865235fd90d9236c2dc74e3fbe1f1d7c)
+   runs ON128 against ON64 on a consumed target control plus six fresh
+   40000-pair dense cases where cap 64 binds broadly.

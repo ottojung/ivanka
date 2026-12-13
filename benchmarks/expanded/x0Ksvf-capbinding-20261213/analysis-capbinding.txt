@@ -1,0 +1,15 @@
+G1 integrity          PASS  {'records_38': True, 'unique_records': True, 'all_rc0_with_output': True, 'seal_38': True, 'trace_equals_on64': True, 'noumi_off_equals_on64': True}
+G2 target reproduced  PASS  seed-17000 on64 delta == -56.02240896358671
+G3 power              PASS  6/6 deep seeds cap-binding; seeds [17130, 17131, 17132, 17133, 17134, 17135]
+target classification  CAP-NOT-CAUSAL
+mechanism             M-mixed
+GO                    False
+class counts          {'CAP-TRUNCATION': 1, 'CAP-DIFFERS-NO-RECOVERY': 5}
+
+case                                   pairs  d(on64)   d(on128)  maxcp  tr64  tr128  class
+dense/pcr_jackpot-jackpot-m520-s17130  40000  -9967.89    -21.75   107 0.000000 0.995942  CAP-TRUNCATION
+dense/pcr_jackpot-jackpot-m520-s17131  40000      0.00    -80.97   110 0.997709 0.989587  CAP-DIFFERS-NO-RECOVERY
+dense/pcr_jackpot-jackpot-m520-s17132  40000      0.00    -49.62   101 0.996163 0.991185  CAP-DIFFERS-NO-RECOVERY
+dense/pcr_jackpot-jackpot-m520-s17133  40000   2896.57   2867.52   102 0.999479 0.997708  CAP-DIFFERS-NO-RECOVERY
+dense/pcr_jackpot-jackpot-m520-s17134  40000      0.00    -19.62   100 0.995339 0.993371  CAP-DIFFERS-NO-RECOVERY
+dense/pcr_jackpot-jackpot-m520-s17135  40000      0.00    -11.36   109 0.996168 0.995029  CAP-DIFFERS-NO-RECOVERY

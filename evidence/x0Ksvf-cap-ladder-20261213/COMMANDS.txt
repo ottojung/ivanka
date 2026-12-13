@@ -1,0 +1,29 @@
+v9 cap-ladder experiment commands (marceline-dev, evidence root
+/workspace/m1fiHg6pA8faHsfgKUOshF-garments-x0Ksvf-cap-ladder-20261213/evidence)
+
+Identity:
+  hostname                                                      # marceline-dev
+  cd <clone>/ivanka && git checkout b78b17df... && git fetch origin main
+  sha256sum AGENTS.md docs/intents/021... Cargo.toml benchmarks/expanded/synthetic.py
+            benchmarks/expanded/pcr_jackpot_umi_cap.py benchmarks/expanded/pcr_jackpot_umi_molecule.py
+            src/assembler/reads/load/seed_counts/strand/support.rs
+            src/assembler/extension_helpers/choose/molecule/admissible.rs
+  sha256sum bin/ivanka-*                                        # sealed v4 binaries
+
+Preregistration (before any case/arm):
+  sha256sum PREDECLARATION-v9.md                                # 20fbddeb...
+  antonina board comment --id x0Ksvf... --body <post>           # HTTP 507, recorded
+  git commit -S (684cb0af) && git push origin work/x0Ksvf-cap-ladder-20261213 (SSH)
+
+Matrix (scripts/v9_harness.py SHA256 4effd381, v9_run.py d0dd38de,
+v9_analyze.py 89792484; output dir out-v6/ inherited name):
+  python3 scripts/v9_run.py pins        # 17/17 ok
+  python3 scripts/v9_run.py generate    # 18 cases, digest-verified
+  python3 -u scripts/v9_run.py run --jobs 2     # interrupted twice by backend SIGKILL;
+                                                # resumed in foreground chunks (timeout 540),
+                                                # resume skips digest-verified records only
+  python3 scripts/v9_run.py seal        # 100 outputs
+  python3 scripts/v9_run.py score       # canonical score_panel post hoc, 18 cases
+  python3 scripts/v9_analyze.py         # literal G1-G5 -> out-v6/analysis-v9.txt, verdict.json
+  (cd out-v6 && sha256sum -c SEAL.sha256)       # 100/100 OK
+  rm -rf ../data                        # 75704970 regenerable bytes, see RETIRED.txt

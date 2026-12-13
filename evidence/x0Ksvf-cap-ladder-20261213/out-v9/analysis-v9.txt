@@ -1,0 +1,47 @@
+# v9 analysis (literal G1-G5 from PREDECLARATION-v9.md)
+
+G1 identity: arms rc0 True (100 records); no-UMI byte identity {12008: True, 12009: True} -> PASS
+
+G2 dense cap-64 non-regression: mean +0.00, min +0.00 -> PASS
+  seed 12000: D64      +0.00 OFF->ON64 9938.75 Pmax 99
+  seed 12001: D64      +0.00 OFF->ON64 9939.79 Pmax 101
+  seed 12002: D64      +0.00 OFF->ON64 9930.45 Pmax 104
+  seed 12003: D64      +0.00 OFF->ON64 9939.83 Pmax 103
+  seed 12004: D64      +0.00 OFF->ON64 9970.93 Pmax 101
+  seed 12005: D64      +0.00 OFF->ON64 9933.60 Pmax 108
+  seed 12006: D64      +0.00 OFF->ON64 9966.84 Pmax 102
+  seed 12007: D64      +0.00 OFF->ON64 9925.45 Pmax 109
+
+G3 dense cap separation: cap16 mean -9943.21, empty True, <=-100 8/8 -> separated True; safe caps {'on32': False, 'on64': True, 'on96': True, 'on128': True} -> FAIL
+  on16  mean   -9943.21 min   -9970.93 max   -9925.45
+  on32  mean   -9943.21 min   -9970.93 max   -9925.45
+  on64  mean      +0.00 min      +0.00 max      +0.00
+  on96  mean      +0.00 min      +0.00 max      +0.00
+  on128 mean      +0.00 min      +0.00 max      +0.00
+
+G4 width cap-64 independent-improved: mean +8393.73, min +5554.52, positive 8/8 -> PASS
+  seed 12008: D64   +9850.14 OFF recovery 0.9850
+  seed 12009: D64   +6358.18 OFF recovery 0.9833
+  seed 12010: D64   +9483.51 OFF recovery 0.9486
+  seed 12011: D64   +6329.56 OFF recovery 0.9476
+  seed 12012: D64   +9890.84 OFF recovery 0.9901
+  seed 12013: D64   +9838.16 OFF recovery 0.9846
+  seed 12014: D64   +5554.52 OFF recovery 0.9630
+  seed 12015: D64   +9844.90 OFF recovery 0.9847
+
+G5 width cap flatness: 8/8 seeds have all ON caps byte-identical -> PASS
+
+diagnostic dense cap-bound contradictions: [('on128', 12000, 99), ('on128', 12002, 104), ('on128', 12006, 102), ('on128', 12007, 109)]
+diagnostic dense ON64 vs OFF canonical 31-mer Jaccard / truth31 recovery:
+  seed 12000: J 1.0000 OFF recovery 0.9939 ON64 recovery 0.9939 OFF contigs 1 ON64 contigs 1
+  seed 12001: J 1.0000 OFF recovery 0.9940 ON64 recovery 0.9940 OFF contigs 1 ON64 contigs 1
+  seed 12002: J 1.0000 OFF recovery 0.9930 ON64 recovery 0.9930 OFF contigs 1 ON64 contigs 1
+  seed 12003: J 1.0000 OFF recovery 0.9948 ON64 recovery 0.9948 OFF contigs 1 ON64 contigs 1
+  seed 12004: J 1.0000 OFF recovery 0.9971 ON64 recovery 0.9971 OFF contigs 1 ON64 contigs 1
+  seed 12005: J 1.0000 OFF recovery 0.9938 ON64 recovery 0.9938 OFF contigs 1 ON64 contigs 1
+  seed 12006: J 1.0000 OFF recovery 0.9980 ON64 recovery 0.9980 OFF contigs 1 ON64 contigs 1
+  seed 12007: J 1.0000 OFF recovery 0.9925 ON64 recovery 0.9925 OFF contigs 1 ON64 contigs 1
+
+Pmax dense40000: median 103 max 109; width520 max 1
+
+VERDICT: NO-GO {"G1": true, "G2": true, "G3": false, "G4": true, "G5": true}

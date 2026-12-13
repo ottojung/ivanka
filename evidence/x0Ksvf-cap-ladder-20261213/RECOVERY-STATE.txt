@@ -1,0 +1,7 @@
+Recovery after backend interruption, 2026-12-13.
+- Predeclaration v9 hashed 20fbddeb... before any case/arm; board post HTTP 507 (board-post-failure.txt); pushed at 684cb0af as durable pre-arm record.
+- Cases generated: 18 (16 UMI + 2 no-UMI), digests verified by harness.
+- First matrix run SIGKILLed by backend interruption after 14 rc0 arms; a nohup relaunch completed 1 more (15 rc0, 0 repeated).
+- Resumed with tool background shell sh_26ecf0c1f0017NU8gWwnc3SlVH, jobs=2, log logs/run-v9-resume2.log; resume skips digest-verified records.
+- Output dir is out-v6/ (harness OUT inherited from v6 copy; names inside are v9 panels/seeds).
+- Next: seal, score, analyze (G1-G5 literal), retire regenerable data, bundle, commit, handoff.

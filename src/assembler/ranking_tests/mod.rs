@@ -8,6 +8,10 @@ mod cap;
 mod coverage;
 mod end_snv;
 mod end_snv_negatives;
+#[cfg(feature = "pair-explained-consolidation-experiment")]
+mod pair_explained;
+#[cfg(feature = "pair-explained-consolidation-experiment")]
+mod pair_explained_guards;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
 

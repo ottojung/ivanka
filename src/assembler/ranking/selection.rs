@@ -16,11 +16,9 @@ pub(crate) fn select_supported_contigs_with_kmers(
     let candidates = ranked_candidates(seqs, counts, n, protected);
     // Use read support to prioritize assemblies and k-mer novelty to avoid
     // passing hundreds of near-identical contigs into MiCall's stitcher.
-    let mut retained = Vec::new();
-    let mut retained_support = Vec::new();
+    let (mut retained, mut retained_support) = (Vec::new(), Vec::new());
     let mut variants = Vec::new();
-    let mut duplicates = 0usize;
-    let mut no_extension_support = 0usize;
+    let (mut duplicates, mut no_extension_support) = (0usize, 0usize);
     for (index, (seq, support)) in candidates {
         if retained.len() >= n {
             break;
@@ -54,5 +52,7 @@ pub(crate) fn select_supported_contigs_with_kmers(
         retained.push(seq);
         retained_support.push(support);
     }
+    #[cfg(feature = "pair-explained-consolidation-experiment")]
+    super::consolidate::read_explained(&mut retained, &mut retained_support, protected, read_seqs);
     super::report::finish(retained, variants, duplicates, no_extension_support)
 }

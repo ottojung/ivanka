@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 mod admissible;
 mod rank;
+mod trace;
 use admissible::admissible;
 
 /// Molecule-aware consensus. The read majority still chooses every base and
@@ -41,9 +42,8 @@ pub(crate) fn choose_extension_molecules(
             }
         }
         let mol_counts = [mols[0].len(), mols[1].len(), mols[2].len(), mols[3].len()];
-        let rank = rank::rank(counts, mol_counts);
-        let coverage = counts[rank].max(SOLID * mol_counts[rank]);
-        if coverage < min_cov
+        let rank = rank::rank(i, counts, mol_counts);
+        if counts[rank].max(SOLID * mol_counts[rank]) < min_cov
             || !rank::ratio_ok(rank, counts, mol_counts, min_ratio)
             || !admissible(&mut placements[rank])
         {

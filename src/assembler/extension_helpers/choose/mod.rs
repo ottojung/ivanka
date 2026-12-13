@@ -13,6 +13,12 @@ pub(crate) fn choose_with_molecules(
     min_ratio: usize,
     max_extension: usize,
 ) -> (Vec<u8>, Option<Fork>) {
+    #[cfg(feature = "umi-molecule-majority-trace")]
+    eprintln!(
+        "choose-with-molecules overhangs={} molecules={}",
+        overhangs.len(),
+        molecules.len()
+    );
     #[cfg(feature = "umi-molecule-experiment")]
     if !molecules.is_empty() && molecules.len() == overhangs.len() {
         return molecule::choose_extension_molecules(

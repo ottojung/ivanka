@@ -24,6 +24,9 @@ umi-multimolecule-strand-experiment = [
 # molecule counts instead of raw read counts, so amplified copies of one
 # molecule cannot multiply their vote. Default-off experiment.
 umi-molecule-majority = ["umi-multimolecule-strand-experiment"]
+# Diagnostic-only trace of decisions where molecule rank differs from read
+# rank; never used by a sealed arm.
+umi-molecule-majority-trace = ["umi-molecule-majority"]
 # Cap-sensitivity variants of the strand experiment. They are mutually
 # exclusive sweep settings; the primary predeclared value is the default 64
 # when none is enabled. Each enables the experiment it varies.

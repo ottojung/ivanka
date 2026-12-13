@@ -1,0 +1,17 @@
+test_as_dict_reports_peak_only_while_created (test_cgroup_scope.CgroupScopeTest.test_as_dict_reports_peak_only_while_created) ... ok
+test_attach_moves_exactly_one_child (test_cgroup_scope.CgroupScopeTest.test_attach_moves_exactly_one_child) ... ok
+test_attach_rejects_invalid_pid (test_cgroup_scope.CgroupScopeTest.test_attach_rejects_invalid_pid) ... ok
+test_close_refuses_populated_scope (test_cgroup_scope.CgroupScopeTest.test_close_refuses_populated_scope) ... ok
+test_close_removes_empty_scope_once (test_cgroup_scope.CgroupScopeTest.test_close_removes_empty_scope_once) ... ok
+test_create_applies_exact_limit_and_disables_swap (test_cgroup_scope.CgroupScopeTest.test_create_applies_exact_limit_and_disables_swap) ... ok
+test_create_refuses_existing_scope (test_cgroup_scope.CgroupScopeTest.test_create_refuses_existing_scope) ... ok
+test_create_refuses_insufficient_shared_headroom (test_cgroup_scope.CgroupScopeTest.test_create_refuses_insufficient_shared_headroom) ... ok
+test_create_refuses_missing_control_file (test_cgroup_scope.CgroupScopeTest.test_create_refuses_missing_control_file) ... ok
+test_create_refuses_without_memory_controller (test_cgroup_scope.CgroupScopeTest.test_create_refuses_without_memory_controller) ... ok
+test_peak_and_events_are_kernel_values (test_cgroup_scope.CgroupScopeTest.test_peak_and_events_are_kernel_values) ... ok
+test_reclaimable_file_cache_counts_as_headroom (test_cgroup_scope.CgroupScopeTest.test_reclaimable_file_cache_counts_as_headroom) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.022s
+
+OK

@@ -87,3 +87,92 @@ added to the reviewed grant-bound change surface.
    (keep-blocked is the default).
 
 All ten PX assemblers remain NONQUALIFYING. SAVAGE remains P3-deferred.
+
+## Integration 2026-12-13: grant-bound wall/input validation and delegated cgroup
+
+Owner: agent-psBhP3OuyZm9I5JtwF3aMP-letting
+Branch: `agent/psBhP3Ouy-pxc-pilot-enforceability-20261213`
+Host: marceline-dev
+
+This integrates the docs-tree halves of two delivered PX-C proposals:
+
+- `agent-0hs6SEkSn6EqC4dhVwB7Ry-rejoiced` (artifact
+  `0hs6SEkSn6EqC4dhVwB7Ry-rejoiced-pxc-20261213`): `Profile.wall_realizable`,
+  the reviewed `WATCHDOG_WALL_MAX_SECONDS = 5400` ceiling, and `PilotGrant`
+  with exact-input binding.
+- `agent-Q45jJluhu8CeYFwPb653F3-smoking` (commit `8126f13b`): the delegated
+  fail-closed `cgroup_scope.py` and the runner's kernel peak/OOM reporting.
+
+The live `benchmarks/fail_closed_guard/` watchdog is deliberately **not**
+changed: its ordinary 2,400 s default and any cutover remain owner-gated.
+The profile, grant and cgroup code here make the pilot's proposed profile
+executable once the owner issues a grant; they do not approve it.
+
+Validation in this integration: `test_bounded_stitcher` 46/46,
+`test_cgroup_scope` 12/12, `test_analyze_design` 10/10; a real delegated
+cgroup run (success with kernel peak 214,622,208 B) and a 64 MiB negative
+control classified `cgroup_oom` with `oom_kill = 1`; `derive` reports the
+measured T = 3,854 s as unrealizable at the ordinary 2,400 s ceiling and
+realizable at 5,400 s; `run` refuses the unrealizable wall before creating
+any output.
+
+## Integration 2026-12-13: revalidation corrections + pilot enforceability
+
+Owner: `agent-C7A0NKTSlX0FGmoHSHewt5-doctrine`
+Branch: `pxc/integration-20261213-c7a0`
+Base: origin/main `ffdbf7b50c7a1f4dd1349686483bb98d66020392`
+Host: marceline-dev
+
+This merges the two durable PX-C branches left for review:
+
+- `pxc/stitcher-revalidation-20261213` (`610495a8`, LCzc): exact
+  fractional Stage-0 wall rounding, non-positive address-space samples
+  treated as missing, residual analysis and refreshed design checks.
+- `agent/psBhP3Ouy-pxc-pilot-enforceability-20261213` (`b821f5e4`, psBhP3):
+  the docs-tree wall-ceiling/input-binding grant and the delegated cgroup
+  scope, plus their integration record.
+
+The merge is not a re-run of the earlier packets. The merged tree was
+validated as one unit:
+
+- `test_bounded_stitcher`: 48 tests, OK;
+- `test_analyze_design`: 10 tests, OK;
+- `test_cgroup_scope`: 12 tests, OK;
+- real frozen-stitcher smoke on the retained PX-H289 7-contig input
+  (`49ccb44b...`, reads `low_depth-s000`) under a bounded 1 GiB/300 s
+  profile with exact-input binding: `success`, exit 0, 4 stitched contigs
+  (the retained arm CSV has 4), peak RSS 77,533,184 B;
+- `derive` on the exact-input Stage-0 measurement reports
+  `wall_realizable: false` at the ordinary 2,400 s ceiling and `true` at
+  5,400 s; `run` refuses an unenforceable wall or an input-identity
+  mismatch before creating the output directory.
+
+`SHA256SUMS` was resealed over the tracked packet files only. The two
+branch seals had included untracked `__pycache__` entries, which a fresh
+clone cannot verify; the tracked-only seal restores the main-branch
+convention. Evidence for this integration is in
+`evidence/integration-20261213/`.
+
+## Exact admission request to the parent
+
+If the owner approves, parent V9ro should issue exactly one named grant:
+
+```
+PX-ADMIT-C7A0NKT-20261213-penguin-H292-memory-pilot
+profile: H=8,063,800,320 B  W=7,257,420,288 B  A=27,497,555,559 B  T=3,854 s
+         (alternative: H=10,000,000,000 B  W=9,000,000,000 B)
+preconditions:
+  - watchdog wall ceiling raised to >= 3,854 s (reviewed maximum 5,400 s)
+    in the grant-bound change surface; ordinary 2,400 s default unchanged
+  - sha256(pilot combined contigs) == 088a26ed... (or restore the exact
+    544-contig input; it is no longer retained on this host)
+  - owner-bound exclusive STOP, one worker, no retry of the 4 GB OOM canary
+```
+
+The exact 544-contig input was also searched for in the read-only
+`/workspace-old` backup tree this run: the retirement record
+`state/unscored-table-retirements/penguin-synthetic-PX-H292.json` proves the
+file was intentionally retired with sha256 `088a26ed...`, and no copy of
+that size/hash exists there either. A fresh exact-input Stage 0 requires
+restoring it, or binding the grant to the pilot's own assembly output and
+re-deriving the profile after assembly.

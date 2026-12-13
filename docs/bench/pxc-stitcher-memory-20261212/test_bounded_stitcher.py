@@ -99,7 +99,7 @@ class WatchdogWallTests(unittest.TestCase):
 
     def test_explicit_clamp_is_honoured(self):
         profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 5000)
-        self.assertEqual(profile.realizable_wall_seconds(6000), 5000)
+        self.assertEqual(profile.realizable_wall_seconds(bs.WATCHDOG_WALL_MAX_SECONDS), 5000)
 
     def test_nonpositive_clamp_is_rejected(self):
         profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 1000)
@@ -115,6 +115,93 @@ class WatchdogWallTests(unittest.TestCase):
         self.assertEqual(profile.address_space, 27_497_555_559)
         self.assertEqual(profile.wall_seconds, 3854)
         self.assertEqual(profile.realizable_wall_seconds(), 2400)
+
+
+class WatchdogCeilingTests(unittest.TestCase):
+    def profile(self):
+        return bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 3854)
+
+    def test_ceiling_above_reviewed_max_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.profile().realizable_wall_seconds(bs.WATCHDOG_WALL_MAX_SECONDS + 1)
+
+    def test_wall_realizable_requires_the_full_requested_wall(self):
+        profile = self.profile()
+        self.assertFalse(profile.wall_realizable())
+        self.assertTrue(profile.wall_realizable(3854))
+        self.assertTrue(profile.wall_realizable(bs.WATCHDOG_WALL_MAX_SECONDS))
+
+    def test_derive_reports_the_grant_ceiling(self):
+        import contextlib
+        import io
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = bs.main([
+                "derive", "--peak-rss", "6451040256",
+                "--peak-vsz", "22914629632", "--stage0-seconds", "2685.2",
+                "--watchdog-wall-ceiling", "3854",
+            ])
+        self.assertEqual(rc, 0)
+        plan = json.loads(out.getvalue())
+        self.assertTrue(plan["wall_realizable"])
+        self.assertEqual(plan["effective_watchdog_wall_seconds"], 3854)
+
+
+class PilotGrantTests(unittest.TestCase):
+    EXACT = bs.derive_profile(
+        6_451_040_256, 22_914_629_632, 2685.2, rule="corrected")
+
+    def test_exact_grant_is_unrealizable_under_the_ordinary_ceiling(self):
+        with self.assertRaises(ValueError):
+            bs.PilotGrant(self.EXACT, "a" * 64).validate()
+
+    def test_exact_grant_is_realizable_at_its_measured_ceiling(self):
+        plan = bs.PilotGrant(self.EXACT, "a" * 64, 3854).validate()
+        self.assertEqual(plan["requested_wall_seconds"], 3854)
+        self.assertEqual(plan["effective_wall_seconds"], 3854)
+
+    def test_larger_reviewed_ceiling_keeps_the_requested_wall(self):
+        plan = bs.PilotGrant(
+            self.EXACT, "a" * 64, bs.WATCHDOG_WALL_MAX_SECONDS).validate()
+        self.assertEqual(plan["effective_wall_seconds"], 3854)
+
+    def test_ceiling_above_max_is_rejected(self):
+        with self.assertRaises(ValueError):
+            bs.PilotGrant(
+                self.EXACT, "a" * 64, bs.WATCHDOG_WALL_MAX_SECONDS + 1).validate()
+
+    def test_malformed_input_is_rejected(self):
+        for bad in ("", "abc", "g" * 64, "0" * 63):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                bs.PilotGrant(self.EXACT, bad, 3854).validate()
+
+    def test_predeclared_h292_input_is_a_full_digest(self):
+        self.assertEqual(len(bs.PX_H292_COMBINED_CONTIGS_SHA256), 64)
+        int(bs.PX_H292_COMBINED_CONTIGS_SHA256, 16)
+
+    def test_bind_enforces_the_exact_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "combined.fasta"
+            path.write_bytes(b">c\nACGT\n")
+            actual = hashlib.sha256(path.read_bytes()).hexdigest()
+            plan = bs.PilotGrant(self.EXACT, actual, 3854).bind(path)
+            self.assertTrue(plan["input_verified"])
+            self.assertEqual(plan["input_actual_sha256"], actual)
+            with self.assertRaises(ValueError):
+                bs.PilotGrant(self.EXACT, "0" * 64, 3854).bind(path)
+
+    def test_run_refuses_a_wall_the_watchdog_cannot_enforce(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            with self.assertRaises(SystemExit):
+                bs.main([
+                    "stage0", "--out", str(out), "--no-idle-gate",
+                    "--wall-seconds", "3854",
+                    "--watchdog-wall-ceiling", "2400",
+                    "--", sys.executable, "-c", "print(1)",
+                ])
+            self.assertFalse((out / "status.jsonl").exists())
 
 
 class DefaultProfileTests(unittest.TestCase):
@@ -336,6 +423,64 @@ class RunBoundedTests(unittest.TestCase):
         for line in lines:
             row = json.loads(line)
             self.assertEqual(set(row), {"t", "tree_rss", "tree_vsz", "tree_processes"})
+
+
+class _FakeScope:
+    """Minimal stand-in for CgroupScope: real procs file, scripted kernel data."""
+
+    def __init__(self, path, *, peak=200 * 1024 * 1024, oom_kill=0):
+        self.path = path
+        path.mkdir()
+        (path / "cgroup.procs").write_text("")
+        self.memory_max = 512 * 1024 * 1024
+        self.memory_swap_max = 0
+        self.parent = {"limit": 1}
+        self._peak = peak
+        self._events = {"oom_kill": oom_kill, "max": oom_kill}
+        self.closed = False
+
+    def peak(self):
+        return self._peak
+
+    def events(self):
+        return dict(self._events)
+
+    def close(self):
+        self.closed = True
+
+
+class CgroupRunTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.idle = lambda: (True, "test idle")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def profile(self, *, soft=1 * GIB, address=1 * GIB, wall=20):
+        return bs.Profile(soft + 1, soft, address, wall)
+
+    def test_cgroup_records_kernel_peak_and_cleans_up(self):
+        scope = _FakeScope(self.dir / "scope")
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                self.profile(), self.dir / "cg",
+                                sampler_interval=0.01, idle_check=self.idle,
+                                cgroup=scope)
+        self.assertEqual(record["classification"], "success")
+        self.assertTrue(scope.closed)
+        self.assertEqual(record["cgroup"]["memory_peak_bytes"], scope._peak)
+        self.assertEqual(record["cgroup"]["memory_events"]["oom_kill"], 0)
+        self.assertGreater(int((scope.path / "cgroup.procs").read_text()), 0)
+
+    def test_cgroup_oom_outranks_success(self):
+        scope = _FakeScope(self.dir / "scope", oom_kill=1)
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                self.profile(), self.dir / "cg-oom",
+                                sampler_interval=0.01, idle_check=self.idle,
+                                cgroup=scope)
+        self.assertEqual(record["classification"], "cgroup_oom")
+        self.assertTrue(scope.closed)
 
 
 if __name__ == "__main__":

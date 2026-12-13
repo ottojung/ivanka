@@ -31,6 +31,39 @@ from the one behind every existing Tadpole receipt. The donor keeps the
 measured distribution bytes and attests them by manifest; a source-built
 variant would need its own measurement campaign first.
 
+## Measured pilot JRE identity
+
+The measured Tadpole pilot image (`c736c0c3…`, manifest `dd2a544a…`) is the
+only Tadpole image behind every retained receipt. Its top layer
+(`sha256:97d11fdf…`) records the JRE that was actually installed when it was
+built; [`pilot-jre-identity.json`](pilot-jre-identity.json) attests
+`openjdk-17-jre-headless 17.0.21.1+2-1~deb12u1`, `default-jre-headless
+2:1.17-74`, `ca-certificates-java 20230710~deb12u1` and `java-common 0.74`
+(Java 17.0.21.1, Debian build). The values were read from the layer's
+`/var/lib/dpkg/status` and `/usr/lib/jvm/java-17-openjdk-amd64/release`
+without starting a container or changing the image store; `podman save`
+cannot export this image because an inherited uv-cache file is missing from
+the store, so the layer is read directly. The same layer's `/opt/BBTools`
+re-derives the lineage pins: `tadpole.sh` `2653ea21…`, the 7,401-class
+manifest `1c711785…`, and both `resources/` and `networks/` are present.
+
+The donor installs `default-jre-headless` from the frozen parent's Debian
+sources, so its JRE can move with a security update. After a donor build,
+compare the recorded `/opt/jre-packages.txt` with this identity: a
+difference is a recorded environment deviation, not silent equality, and
+the JRE major must stay 17.
+
+## Offline pin verification
+
+`benchmarks/assembler_bench/verify_tadpole_donor.py` cross-checks the donor
+Containerfile's content pins against `frozen_tadpole_lineage.json`, the
+frozen-ten parent attestation and the measured JRE identity. With
+`--archive` it extracts the cached BBTools archive and re-computes the
+script hash, class manifest and required directories; with `--jre-packages`
+it compares a donor's package record. On 2026-12-13 the real archive passed
+13/13 checks. The focused suite is
+`benchmarks/test_tadpole_donor_preflight.py`.
+
 ## What the window must produce
 
 1. Donor build from the pinned context (below), recording the exact JRE

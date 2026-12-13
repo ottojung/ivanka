@@ -20,6 +20,7 @@ use super::Entry;
 #[cfg(test)]
 mod helpers;
 mod overlap;
+pub(super) mod pair_join;
 mod search;
 mod shared;
 #[cfg(test)]

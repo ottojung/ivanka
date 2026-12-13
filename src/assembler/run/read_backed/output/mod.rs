@@ -35,6 +35,11 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
     );
 }
 
+/// Append oriented joins of the two leading selected contigs within `cap`.
+pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize) {
+    repeat_join::pair_join::augment(entries, cap);
+}
+
 /// Final bounded output shaping: repeat-collapsed joins first, then the
 /// optional read-backed terminal polish of the dominant contig.
 pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads) {

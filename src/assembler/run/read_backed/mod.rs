@@ -48,6 +48,7 @@ pub(super) fn write(
         max,
     );
     output::finish(&mut selected, reads);
+    output::augment(&mut selected, max);
     output::write(path, &selected)?;
     Ok(selected.len())
 }

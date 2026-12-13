@@ -431,3 +431,55 @@ predating them keep validating as the pre-v3 vintage. No gate, threshold,
 default, composite or qualification policy changed.
 
 Missing evidence is `None`, never zero.
+
+## Bounded pilot: retained version 2 versus recomputed version 3 (2026-12-13)
+
+No benchmark arm was executed or rerun. Four retained arms were recomputed
+through the ordinary `read_support_service` backfill path with
+`--paired-revision v3`, a fresh isolated cache and the common original paired
+reads already bound by the existing stage proofs. The worker reads every group
+twice and writes a proof only when the two independent readings agree. The
+production configuration applies (insert 100-800 nt bounded by the longer
+trimmed mate, no minimum support beyond one distinct molecule); every stage
+used the frozen 1,000-pair bottom-k sample and 1,000 distinct molecules with no
+exact duplicate pair. Both covered and uncovered final stages are compared for
+each arm:
+
+| Cohort | Arm | Tool | Stages | Joint / mate-concordant | Unique | Ambiguous | `placement_representations` |
+|---|---|---|---|---|---:|---:|---:|
+| real | R001 | Ivanka | covered, uncovered | .018 / .018 | .018 | 0 | 18 |
+| synthetic | H001 | Ivanka | covered, uncovered | .748 / .748 | .748 | 0 | 748 |
+| synthetic | H044 | Ivanka | covered | .983 / .983 | .983 | 0 | 983 |
+| synthetic | H044 | Ivanka | uncovered | 1.0 / 1.0 | .982 | .018 | 1018 |
+| synthetic | H012 | ray | covered | .783 / .783 | .06 | .723 | 1506 |
+| synthetic | H012 | ray | uncovered | .798 / .798 | .063 | .735 | 1533 |
+
+The H044 uncovered stage and both H012 stages carry non-zero ambiguous
+placements, so the pilot does cover the retained ambiguity buckets, and
+`placement_representations` reproduces `placements_1 + 2*placements_2 + ...`
+exactly (H012 covered 60 + 2*723 = 1506; H012 uncovered 63 + 2*735 = 1533;
+H044 uncovered 982 + 2*18 = 1018). Across all eight stage comparisons every
+shared count and every value is exactly equal between the retained version 2
+proof and the fresh version 3 proof; the only version 3 addition is
+`placement_representations`, and no pair moved between buckets on these arms.
+The documented mirrored-representation collapse is therefore exercised by the
+deterministic fixtures, not by these four retained arms.
+
+The production version 2 cache was read only; the fresh version 3 cache is
+isolated. Both proofs are validated by their own proof family, and the
+comparison (`benchmarks/assembler_bench/paired_consistency_pilot.py`, fixtures
+`benchmarks/test_paired_consistency_pilot.py`) applies the same refinement
+relation as the stage-policy readback: equal pair and distinct-molecule
+denominators, equal placed and mate-concordant classes, version 3 unique no
+lower and ambiguous no higher, and equal joint and mate-concordant fractions.
+A stage absent from either cache is reported as incomplete with per-revision
+presence flags, never as a numeric zero. The comparator emits aggregate counts
+and values only, with no read, sequence, quality, path or individual
+placement.
+
+These are four retained arms on one host, not cohort behavior. The bottom-k
+sample is deterministic but finite, so the equal values inherit its sampling
+variance; equal v2/v3 values on these arms do not establish that the
+refinement never moves a real value. No PX arm was measured, no full cohort was
+rerun, and no gate, threshold, ranking, default, composite, MiCall artifact or
+qualification policy changed.

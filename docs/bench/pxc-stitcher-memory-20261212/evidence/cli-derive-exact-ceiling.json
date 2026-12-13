@@ -1,0 +1,25 @@
+{
+  "rule": "corrected",
+  "profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3854
+  },
+  "watchdog_wall_clamp_seconds": 2400,
+  "effective_watchdog_wall_seconds": 3854,
+  "wall_clamped_by_watchdog": false,
+  "wall_realizability": {
+    "requested_seconds": 3854,
+    "watchdog_clamp_seconds": 2400,
+    "reviewed_ceiling_seconds": 3854,
+    "effective_seconds": 3854,
+    "realizable": true,
+    "stage0_seconds": 2685.2,
+    "covers_stage0": true,
+    "stage0_plus_reserve_seconds": 3585.2,
+    "covers_stage0_plus_reserve": true,
+    "deficit_vs_stage0_seconds": 0.0,
+    "refusal_reason": null
+  }
+}

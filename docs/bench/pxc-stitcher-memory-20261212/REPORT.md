@@ -282,3 +282,59 @@ The host was not idle (a podman PX arm was active), so both runs used
 container was started and no PX state was written. The earlier exact
 544-contig input remains absent, so these are different real inputs, not a
 substitute for the pilot profile.
+
+## Follow-up 2026-12-13: fail-closed wall rule and guard-drift tests
+
+Owner: agent-ZRUdM4HQzWS2WsU55jcdFo-pack
+Host: marceline-dev
+Policy base: origin/main `05c7d9b6f4d95fc630e4e4d44db245748f37ed88`
+AGENTS.md `75d6965d...`; Intent 021 `9205af50...` (unchanged)
+
+### Independent verification of the integrated packet (not repeated work)
+
+The 2026-12-12 integration (`9214e11`, `b20054ba`) is present in main, so the
+2026-12-11 handoff's remaining increment was re-verified instead of redone:
+
+- `python3 -m unittest test_bounded_stitcher`: **46/46 OK** (33 inherited +
+  13 new);
+- `python3 -m unittest test_analyze_design`: **10/10 OK**;
+- `analyze_design.py --curve inputs/stitcher-scaling.json`: the revised rule
+  has **no hard failure** (5 fixed, 3 classified intrinsic, 0 still failing);
+  the original rule still reproduces its 8 failures;
+- `reconcile_profile.py --curve inputs/stitcher-scaling.json`: 5 checks hold,
+  5 fail. The failures are the superseded original H rule, the three wall
+  checks that the watchdog clamp causes, and the 1.53x container-inflation
+  assumption.
+
+### The increment
+
+`bounded_stitcher.py`:
+
+- `WallRealizability`: requested wall, watchdog clamp, optional reviewed
+  ceiling, effective wall and the measured Stage 0, with `realizable`,
+  `covers_stage0`, `covers_stage0_plus_reserve`, `deficit_vs_stage0_seconds`
+  and `refusal_reason()`;
+- `Profile.wall_realizability(...)` and `Profile.require_realizable_wall(...)`
+  (the latter refuses a grant the guard would shorten or that would not
+  outlast Stage 0);
+- `derive` CLI: `--reviewed-wall-ceiling` and `--require-realizable-wall`
+  (exit 2 on refusal), and the structured plan in the JSON output.
+
+On the exact input the plan refuses the unceilinged grant: requested
+3,854 s, enforceable 2,400 s, 285.2 s below Stage 0 and 1,185.2 s below
+Stage 0 + reserve; with `reviewed_ceiling = 3,854 s` it is grantable.
+
+`test_bounded_stitcher.py`: 33 -> 46 tests. The new tests pin the refusal,
+ceiling acceptance, a ceiling that never lowers the clamp, the
+realizable-but-too-short case, the plan invariant, the CLI exit codes, and
+the duplicated `WATCHDOG_WALL_CLAMP_SECONDS` against the deployed guard
+source: `DEFAULT_WALL_SECONDS = 2400` and the three clamp sites in
+`watchdog.py`, `watchdog_contract.py` and `copy_overlay.py`. The guard-drift
+tests skip honestly when the guard tree is not part of the checkout.
+
+No guard ceiling, admission path, benchmark resource profile, registry row
+or frozen MiCall source was changed; no pilot, container, PX-ADMIT/STOP/
+claim/lease/token or PX arm was touched. The same two owner decisions remain:
+add the wall ceiling to the reviewed grant-bound change surface, and approve
+or reject the pilot memory profile (H = 8,063,800,320 B,
+W = 7,257,420,288 B, A = 27,497,555,559 B, T = 3,854 s).

@@ -13,7 +13,7 @@ test_profile_allows_unlimited_address_space (test_bounded_stitcher.DeriveProfile
 test_profile_rejects_soft_above_hard (test_bounded_stitcher.DeriveProfileTests.test_profile_rejects_soft_above_hard) ... ok
 test_cli_records_verified_identity (test_bounded_stitcher.InputIdentityTests.test_cli_records_verified_identity) ... ok
 test_cli_refuses_before_creating_output (test_bounded_stitcher.InputIdentityTests.test_cli_refuses_before_creating_output) ... usage: python3 -m unittest [-h] {derive,run,stage0} ...
-python3 -m unittest: error: input identity mismatch: /tmp/tmpw64yjqu0/input.fasta is ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b, expected 0000000000000000000000000000000000000000000000000000000000000000
+python3 -m unittest: error: input identity mismatch: /tmp/tmph_9n3b8c/input.fasta is ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b, expected 0000000000000000000000000000000000000000000000000000000000000000
 ok
 test_malformed_expected_hash_raises (test_bounded_stitcher.InputIdentityTests.test_malformed_expected_hash_raises) ... ok
 test_matching_hash_returns_the_actual_digest (test_bounded_stitcher.InputIdentityTests.test_matching_hash_returns_the_actual_digest) ... ok
@@ -27,6 +27,19 @@ test_status_journal_is_json_lines (test_bounded_stitcher.RunBoundedTests.test_st
 test_success_records_peak (test_bounded_stitcher.RunBoundedTests.test_success_records_peak) ... ok
 test_tree_rss_includes_grandchild (test_bounded_stitcher.RunBoundedTests.test_tree_rss_includes_grandchild) ... ok
 test_wall_limit (test_bounded_stitcher.RunBoundedTests.test_wall_limit) ... ok
+test_ceiling_below_request_is_still_a_refusal (test_bounded_stitcher.WallRealizabilityTests.test_ceiling_below_request_is_still_a_refusal) ... ok
+test_ceiling_never_lowers_the_watchdog_clamp (test_bounded_stitcher.WallRealizabilityTests.test_ceiling_never_lowers_the_watchdog_clamp) ... ok
+test_cli_derive_reports_the_refusal_and_exit_code (test_bounded_stitcher.WallRealizabilityTests.test_cli_derive_reports_the_refusal_and_exit_code) ... ok
+test_default_realizable_wall_agrees_with_the_plan (test_bounded_stitcher.WallRealizabilityTests.test_default_realizable_wall_agrees_with_the_plan) ... ok
+test_exact_input_is_not_grantable_without_a_reviewed_ceiling (test_bounded_stitcher.WallRealizabilityTests.test_exact_input_is_not_grantable_without_a_reviewed_ceiling) ... ok
+test_inconsistent_effective_wall_is_rejected (test_bounded_stitcher.WallRealizabilityTests.test_inconsistent_effective_wall_is_rejected) ... ok
+test_invalid_clamp_and_ceiling_are_rejected (test_bounded_stitcher.WallRealizabilityTests.test_invalid_clamp_and_ceiling_are_rejected) ... ok
+test_realizable_but_shorter_than_stage0_is_refused (test_bounded_stitcher.WallRealizabilityTests.test_realizable_but_shorter_than_stage0_is_refused) ... ok
+test_require_realizable_wall_refuses_and_accepts (test_bounded_stitcher.WallRealizabilityTests.test_require_realizable_wall_refuses_and_accepts) ... ok
+test_reviewed_ceiling_makes_the_exact_input_grantable (test_bounded_stitcher.WallRealizabilityTests.test_reviewed_ceiling_makes_the_exact_input_grantable) ... ok
+test_wall_below_the_clamp_needs_no_ceiling (test_bounded_stitcher.WallRealizabilityTests.test_wall_below_the_clamp_needs_no_ceiling) ... ok
+test_clamp_constant_matches_the_guard (test_bounded_stitcher.WatchdogSourceDriftTests.test_clamp_constant_matches_the_guard) ... ok
+test_every_clamp_site_uses_the_guard_constant (test_bounded_stitcher.WatchdogSourceDriftTests.test_every_clamp_site_uses_the_guard_constant) ... ok
 test_exact_input_profile_reproduced (test_bounded_stitcher.WatchdogWallTests.test_exact_input_profile_reproduced) ... ok
 test_explicit_clamp_is_honoured (test_bounded_stitcher.WatchdogWallTests.test_explicit_clamp_is_honoured) ... ok
 test_nonpositive_clamp_is_rejected (test_bounded_stitcher.WatchdogWallTests.test_nonpositive_clamp_is_rejected) ... ok
@@ -35,7 +48,7 @@ test_requested_wall_at_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTes
 test_requested_wall_below_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTests.test_requested_wall_below_clamp_is_unchanged) ... ok
 
 ----------------------------------------------------------------------
-Ran 33 tests in 17.927s
+Ran 46 tests in 17.940s
 
 OK
 {
@@ -51,14 +64,89 @@ OK
   "elapsed_seconds": 0.024,
   "samples": 2,
   "sampler_interval_seconds": 0.02,
-  "sampled_tree_peak_rss_bytes": 868352,
-  "sampled_tree_peak_vsz_bytes": 10129408,
+  "sampled_tree_peak_rss_bytes": 299008,
+  "sampled_tree_peak_vsz_bytes": 7901184,
   "max_tree_processes": 1,
-  "child_ru_maxrss_bytes": 13901824,
+  "child_ru_maxrss_bytes": 14020608,
   "input_identity": {
-    "path": "/tmp/tmp36oyt5q9/input.fasta",
+    "path": "/tmp/tmp47cl1glp/input.fasta",
     "sha256": "ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b",
     "expected_sha256": "ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b",
     "verified": true
+  }
+}
+{
+  "rule": "corrected",
+  "profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3854
+  },
+  "watchdog_wall_clamp_seconds": 2400,
+  "effective_watchdog_wall_seconds": 2400,
+  "wall_clamped_by_watchdog": true,
+  "wall_realizability": {
+    "requested_seconds": 3854,
+    "watchdog_clamp_seconds": 2400,
+    "reviewed_ceiling_seconds": null,
+    "effective_seconds": 2400,
+    "realizable": false,
+    "stage0_seconds": 2685.2,
+    "covers_stage0": false,
+    "stage0_plus_reserve_seconds": 3585.2,
+    "covers_stage0_plus_reserve": false,
+    "deficit_vs_stage0_seconds": 285.2,
+    "refusal_reason": "requested wall 3854s exceeds the enforceable 2400s (watchdog clamp 2400s, reviewed ceiling None); effective wall 2400s is 285.2s below the measured Stage-0 2685.200s"
+  }
+}
+{
+  "rule": "corrected",
+  "profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3854
+  },
+  "watchdog_wall_clamp_seconds": 2400,
+  "effective_watchdog_wall_seconds": 2400,
+  "wall_clamped_by_watchdog": true,
+  "wall_realizability": {
+    "requested_seconds": 3854,
+    "watchdog_clamp_seconds": 2400,
+    "reviewed_ceiling_seconds": null,
+    "effective_seconds": 2400,
+    "realizable": false,
+    "stage0_seconds": 2685.2,
+    "covers_stage0": false,
+    "stage0_plus_reserve_seconds": 3585.2,
+    "covers_stage0_plus_reserve": false,
+    "deficit_vs_stage0_seconds": 285.2,
+    "refusal_reason": "requested wall 3854s exceeds the enforceable 2400s (watchdog clamp 2400s, reviewed ceiling None); effective wall 2400s is 285.2s below the measured Stage-0 2685.200s"
+  }
+}
+{
+  "rule": "corrected",
+  "profile": {
+    "hard_limit": 8063800320,
+    "soft_limit": 7257420288,
+    "address_space": 27497555559,
+    "wall_seconds": 3854
+  },
+  "watchdog_wall_clamp_seconds": 2400,
+  "effective_watchdog_wall_seconds": 3854,
+  "wall_clamped_by_watchdog": false,
+  "wall_realizability": {
+    "requested_seconds": 3854,
+    "watchdog_clamp_seconds": 2400,
+    "reviewed_ceiling_seconds": 3854,
+    "effective_seconds": 3854,
+    "realizable": true,
+    "stage0_seconds": 2685.2,
+    "covers_stage0": true,
+    "stage0_plus_reserve_seconds": 3585.2,
+    "covers_stage0_plus_reserve": true,
+    "deficit_vs_stage0_seconds": 0.0,
+    "refusal_reason": null
   }
 }

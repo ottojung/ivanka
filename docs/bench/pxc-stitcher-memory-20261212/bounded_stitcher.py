@@ -23,6 +23,12 @@ measured peak above the 8 GB stop is always rejected.  ``verify_input_identity``
 enforces the grant's ``sha256(pilot combined contigs) == sha256(Stage-0 input)``
 precondition before anything is launched.
 
+The benchmark watchdog clamps every requested wall to its own default, so a
+profile's wall is a request, not an enforceable deadline.  ``WallRealizability``
+keeps the requested, clamped and explicitly reviewed values separate, and
+``Profile.require_realizable_wall`` refuses a grant that the guard would
+silently shorten or that would not outlast the measured Stage 0.
+
 This is a host measurement tool, not a benchmark arm: it starts no
 container, writes no PX state and never touches the registry or receipts.
 """
@@ -64,6 +70,103 @@ PX_GLOBAL_LOCK = Path("/workspace/ivanka-exploratory-ten-20261121/.global-worker
 
 
 @dataclass(frozen=True)
+class WallRealizability:
+    """Whether one requested wall can actually be enforced for a grant.
+
+    The watchdog clamp and an optional reviewed ceiling determine what the
+    guard can enforce; ``requested_seconds`` is only the profile's intent.
+    Keeping them separate stops a grant from claiming a deadline that the
+    guard would silently shorten, or one shorter than the measured Stage 0.
+    """
+
+    requested_seconds: int
+    watchdog_clamp_seconds: int
+    reviewed_ceiling_seconds: int | None
+    effective_seconds: int
+    stage0_seconds: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.requested_seconds <= 0 or self.effective_seconds <= 0:
+            raise ValueError("wall values must be positive")
+        if self.watchdog_clamp_seconds <= 0:
+            raise ValueError("watchdog_clamp_seconds must be positive")
+        if self.reviewed_ceiling_seconds is not None and self.reviewed_ceiling_seconds <= 0:
+            raise ValueError("reviewed_ceiling_seconds must be positive when given")
+        if self.stage0_seconds is not None and self.stage0_seconds < 0:
+            raise ValueError("stage0_seconds must be non-negative")
+        enforceable = max(self.watchdog_clamp_seconds,
+                          self.reviewed_ceiling_seconds or 0)
+        if self.effective_seconds != min(self.requested_seconds, enforceable):
+            raise ValueError("effective_seconds is not the enforceable wall")
+
+    @property
+    def realizable(self) -> bool:
+        """True only when the guard enforces the full requested wall."""
+        return self.effective_seconds >= self.requested_seconds
+
+    @property
+    def covers_stage0(self) -> bool | None:
+        if self.stage0_seconds is None:
+            return None
+        return self.effective_seconds >= self.stage0_seconds
+
+    @property
+    def stage0_plus_reserve_seconds(self) -> float | None:
+        if self.stage0_seconds is None:
+            return None
+        return self.stage0_seconds + DOWNSTREAM_RESERVE_SECONDS
+
+    @property
+    def covers_stage0_plus_reserve(self) -> bool | None:
+        required = self.stage0_plus_reserve_seconds
+        if required is None:
+            return None
+        return self.effective_seconds >= required
+
+    @property
+    def deficit_vs_stage0_seconds(self) -> float | None:
+        if self.stage0_seconds is None:
+            return None
+        return max(0.0, self.stage0_seconds - self.effective_seconds)
+
+    def refusal_reason(self) -> str | None:
+        """Why this wall is not grantable, or None when it is."""
+        reasons: list[str] = []
+        if not self.realizable:
+            reasons.append(
+                f"requested wall {self.requested_seconds}s exceeds the "
+                f"enforceable {self.effective_seconds}s (watchdog clamp "
+                f"{self.watchdog_clamp_seconds}s, reviewed ceiling "
+                f"{self.reviewed_ceiling_seconds})"
+            )
+        if self.covers_stage0 is False:
+            reasons.append(
+                f"effective wall {self.effective_seconds}s is "
+                f"{self.deficit_vs_stage0_seconds:.1f}s below the measured "
+                f"Stage-0 {self.stage0_seconds:.3f}s"
+            )
+        return "; ".join(reasons) or None
+
+    def as_dict(self) -> dict:
+        return {
+            "requested_seconds": self.requested_seconds,
+            "watchdog_clamp_seconds": self.watchdog_clamp_seconds,
+            "reviewed_ceiling_seconds": self.reviewed_ceiling_seconds,
+            "effective_seconds": self.effective_seconds,
+            "realizable": self.realizable,
+            "stage0_seconds": self.stage0_seconds,
+            "covers_stage0": self.covers_stage0,
+            "stage0_plus_reserve_seconds": self.stage0_plus_reserve_seconds,
+            "covers_stage0_plus_reserve": self.covers_stage0_plus_reserve,
+            "deficit_vs_stage0_seconds": (
+                None if self.deficit_vs_stage0_seconds is None
+                else round(self.deficit_vs_stage0_seconds, 3)
+            ),
+            "refusal_reason": self.refusal_reason(),
+        }
+
+
+@dataclass(frozen=True)
 class Profile:
     """Resource bounds for one bounded run. All values are bytes/seconds."""
 
@@ -90,19 +193,55 @@ class Profile:
             "wall_seconds": self.wall_seconds,
         }
 
-    def realizable_wall_seconds(
-        self, watchdog_clamp: int = WATCHDOG_WALL_CLAMP_SECONDS
-    ) -> int:
-        """Wall the benchmark watchdog would actually enforce.
+    def wall_realizability(
+        self,
+        stage0_seconds: float | None = None,
+        *,
+        watchdog_clamp: int = WATCHDOG_WALL_CLAMP_SECONDS,
+        reviewed_ceiling: int | None = None,
+    ) -> WallRealizability:
+        """What wall the guard can enforce, and whether it suffices.
 
-        The watchdog clamps to its own default, so a larger grant is policy
-        intent, not an enforceable deadline.  This runner is not the
-        watchdog; the method exists so derived profiles never overstate the
-        wall that a pilot would really get.
+        ``reviewed_ceiling`` is the explicit, reviewed grant-bound ceiling that
+        may exceed the watchdog clamp; without it the clamp is the maximum.
+        A ceiling below the clamp never lowers the enforceable wall.
         """
         if watchdog_clamp <= 0:
             raise ValueError("watchdog_clamp must be positive")
-        return min(self.wall_seconds, watchdog_clamp)
+        if reviewed_ceiling is not None and reviewed_ceiling <= 0:
+            raise ValueError("reviewed_ceiling must be positive when given")
+        enforceable = max(watchdog_clamp, reviewed_ceiling or 0)
+        return WallRealizability(
+            requested_seconds=self.wall_seconds,
+            watchdog_clamp_seconds=watchdog_clamp,
+            reviewed_ceiling_seconds=reviewed_ceiling,
+            effective_seconds=min(self.wall_seconds, enforceable),
+            stage0_seconds=stage0_seconds,
+        )
+
+    def require_realizable_wall(
+        self,
+        stage0_seconds: float | None = None,
+        *,
+        watchdog_clamp: int = WATCHDOG_WALL_CLAMP_SECONDS,
+        reviewed_ceiling: int | None = None,
+    ) -> WallRealizability:
+        """Return the wall plan or refuse it before a grant is written."""
+        plan = self.wall_realizability(
+            stage0_seconds,
+            watchdog_clamp=watchdog_clamp,
+            reviewed_ceiling=reviewed_ceiling,
+        )
+        reason = plan.refusal_reason()
+        if reason is not None:
+            raise ValueError(f"wall is not grantable: {reason}")
+        return plan
+
+    def realizable_wall_seconds(
+        self, watchdog_clamp: int = WATCHDOG_WALL_CLAMP_SECONDS
+    ) -> int:
+        """Wall the benchmark watchdog would actually enforce."""
+        return self.wall_realizability(watchdog_clamp=watchdog_clamp).effective_seconds
 
 
 # Conservative defaults used when Stage 0 was not run, did not complete, or is
@@ -456,6 +595,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     derive.add_argument("--peak-vsz", type=int)
     derive.add_argument("--stage0-seconds", type=float)
     derive.add_argument("--rule", choices=("orig", "corrected"), default="corrected")
+    derive.add_argument("--reviewed-wall-ceiling", type=int,
+                        help="explicit reviewed ceiling for a wall above the watchdog clamp")
+    derive.add_argument("--require-realizable-wall", action="store_true",
+                        help="exit 2 unless the guard enforces the full requested wall")
 
     for name in ("run", "stage0"):
         run = sub.add_parser(name, help="run one command under bounds")
@@ -481,15 +624,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "derive":
         profile = derive_profile(args.peak_rss, args.peak_vsz, args.stage0_seconds,
                                  rule=args.rule)
+        try:
+            plan = profile.wall_realizability(
+                args.stage0_seconds,
+                reviewed_ceiling=args.reviewed_wall_ceiling,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
         print(json.dumps({
             "rule": args.rule,
             "profile": profile.as_dict(),
             "watchdog_wall_clamp_seconds": WATCHDOG_WALL_CLAMP_SECONDS,
-            "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(),
-            "wall_clamped_by_watchdog": (
-                profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS
-            ),
+            "effective_watchdog_wall_seconds": plan.effective_seconds,
+            "wall_clamped_by_watchdog": not plan.realizable,
+            "wall_realizability": plan.as_dict(),
         }, indent=2))
+        if args.require_realizable_wall and plan.refusal_reason() is not None:
+            return 2
         return 0
     command = list(args.command)
     if command and command[0] == "--":

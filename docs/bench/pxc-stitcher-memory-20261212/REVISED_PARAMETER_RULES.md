@@ -69,6 +69,29 @@ sha256(pilot combined contigs) == sha256(Stage-0 input)
 `bounded_stitcher.verify_input_identity` implements it; for the predeclared
 PX-H292 pilot the expected hash is `088a26ed...`.
 
+## 2b. Wall rule: a T above the clamp is a request, not a grant
+
+The benchmark watchdog clamps every requested wall to
+`DEFAULT_WALL_SECONDS = 2400` (three sites: `watchdog.py`,
+`watchdog_contract.py`, `copy_overlay.py`). A grant that states only `T`
+therefore does not state an enforceable deadline.
+
+`bounded_stitcher.WallRealizability` keeps the requested wall, the clamp and
+an optional explicit reviewed ceiling separate:
+
+```
+effective = min(T, max(watchdog_clamp, reviewed_ceiling))
+grantable = (effective == T) and (stage0_seconds is None or effective >= stage0_seconds)
+```
+
+`Profile.require_realizable_wall` raises unless both hold. The reviewed
+ceiling is the only way to make `T > 2400 s` realizable, and it must be part
+of the reviewed grant-bound change surface; without it the pilot is refused,
+never silently shortened. A ceiling below the clamp never lowers the
+effective wall. On the exact input, `T = 3,854 s` is refused with
+`effective = 2,400 s`, 285.2 s below the measured Stage 0; with
+`reviewed_ceiling = 3,854 s` it is grantable.
+
 ## 3. Applied to the exact-input Stage-0 measurement
 
 From the recovered, SHA256SUMS-verified bundle
@@ -84,6 +107,8 @@ From the recovered, SHA256SUMS-verified bundle
 | W | 7,257,420,288 B |
 | A | 27,497,555,559 B |
 | T | 3,854 s |
+| effective watchdog T (no reviewed ceiling) | 2,400 s (refused) |
+| effective watchdog T (reviewed ceiling 3,854 s) | 3,854 s |
 
 The design's rule happens to give the same H/W/A here because
 `1.25 P` activates above 4.8 GB, but it fixes T = 3,600 s and its Stage-0
@@ -120,8 +145,10 @@ change surface. This is not fixable by the numeric rule.
    host-only argument can bound it. An explicit H = 10 GB override
    (W = 9 GB) is the only larger profile and is a separate owner decision.
 2. **Wall clamp.** Approve adding the watchdog wall clamp to the reviewed
-   change surface, or cap T at 2,400 s (which the evidence does not
-   support: the stitcher alone took 1,960.8 s on a smaller input).
+   change surface (the new wall rule then accepts the grant only with an
+   explicit reviewed ceiling), or reject it (which the evidence does not
+   support: the stitcher alone took 1,960.8 s on a smaller input and
+   2,685.2 s on the exact one, so no pilot above the 2,400 s clamp exists).
 3. **Grant.** If 1-2 are approved, parent V9ro must issue exactly one named
    `PX-ADMIT-...-penguin-H292-memory-pilot` grant with H/W/A/T above and an
    owner-bound exclusive STOP, binding the input hash.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -104,6 +105,139 @@ class WatchdogWallTests(unittest.TestCase):
         self.assertEqual(profile.address_space, 27_497_555_559)
         self.assertEqual(profile.wall_seconds, 3854)
         self.assertEqual(profile.realizable_wall_seconds(), 2400)
+
+
+class WallRealizabilityTests(unittest.TestCase):
+    EXACT = dict(
+        peak_rss=6_451_040_256,
+        peak_vsz=22_914_629_632,
+        stage0_seconds=2685.2,
+    )
+
+    def exact_profile(self) -> bs.Profile:
+        return bs.derive_profile(rule="corrected", **self.EXACT)
+
+    def test_exact_input_is_not_grantable_without_a_reviewed_ceiling(self):
+        plan = self.exact_profile().wall_realizability(self.EXACT["stage0_seconds"])
+        self.assertEqual(plan.requested_seconds, 3854)
+        self.assertEqual(plan.watchdog_clamp_seconds, 2400)
+        self.assertEqual(plan.effective_seconds, 2400)
+        self.assertFalse(plan.realizable)
+        self.assertFalse(plan.covers_stage0)
+        self.assertAlmostEqual(plan.deficit_vs_stage0_seconds, 285.2)
+        reason = plan.refusal_reason()
+        self.assertIn("exceeds the enforceable 2400s", reason)
+        self.assertIn("below the measured Stage-0 2685.200s", reason)
+
+    def test_reviewed_ceiling_makes_the_exact_input_grantable(self):
+        plan = self.exact_profile().wall_realizability(
+            self.EXACT["stage0_seconds"], reviewed_ceiling=3854)
+        self.assertTrue(plan.realizable)
+        self.assertTrue(plan.covers_stage0)
+        self.assertTrue(plan.covers_stage0_plus_reserve)
+        self.assertIsNone(plan.refusal_reason())
+
+    def test_ceiling_below_request_is_still_a_refusal(self):
+        plan = self.exact_profile().wall_realizability(
+            self.EXACT["stage0_seconds"], reviewed_ceiling=3000)
+        self.assertEqual(plan.effective_seconds, 3000)
+        self.assertFalse(plan.realizable)
+        self.assertTrue(plan.covers_stage0)
+        self.assertFalse(plan.covers_stage0_plus_reserve)
+        reason = plan.refusal_reason()
+        self.assertIn("exceeds the enforceable 3000s", reason)
+        self.assertNotIn("below the measured Stage-0", reason)
+
+    def test_ceiling_never_lowers_the_watchdog_clamp(self):
+        plan = self.exact_profile().wall_realizability(
+            reviewed_ceiling=1000)
+        self.assertEqual(plan.effective_seconds, 2400)
+
+    def test_wall_below_the_clamp_needs_no_ceiling(self):
+        profile = bs.Profile(8 * GB, 7_200_000_000, 12 * GIB, 2000)
+        plan = profile.wall_realizability()
+        self.assertTrue(plan.realizable)
+        self.assertIsNone(plan.covers_stage0)
+        self.assertIsNone(plan.refusal_reason())
+
+    def test_realizable_but_shorter_than_stage0_is_refused(self):
+        profile = bs.Profile(8 * GB, 7_200_000_000, 12 * GIB, 2000)
+        plan = profile.wall_realizability(2685.2)
+        self.assertTrue(plan.realizable)
+        self.assertFalse(plan.covers_stage0)
+        self.assertIn("below the measured Stage-0", plan.refusal_reason())
+
+    def test_require_realizable_wall_refuses_and_accepts(self):
+        with self.assertRaises(ValueError):
+            self.exact_profile().require_realizable_wall(self.EXACT["stage0_seconds"])
+        plan = self.exact_profile().require_realizable_wall(
+            self.EXACT["stage0_seconds"], reviewed_ceiling=3854)
+        self.assertEqual(plan.effective_seconds, 3854)
+
+    def test_inconsistent_effective_wall_is_rejected(self):
+        with self.assertRaises(ValueError):
+            bs.WallRealizability(3854, 2400, None, 3854)
+        with self.assertRaises(ValueError):
+            bs.WallRealizability(3854, 2400, 3854, 2400)
+
+    def test_invalid_clamp_and_ceiling_are_rejected(self):
+        profile = self.exact_profile()
+        with self.assertRaises(ValueError):
+            profile.wall_realizability(watchdog_clamp=0)
+        with self.assertRaises(ValueError):
+            profile.wall_realizability(reviewed_ceiling=0)
+        with self.assertRaises(ValueError):
+            profile.wall_realizability(stage0_seconds=-1)
+
+    def test_default_realizable_wall_agrees_with_the_plan(self):
+        profile = self.exact_profile()
+        self.assertEqual(profile.realizable_wall_seconds(),
+                         profile.wall_realizability().effective_seconds)
+
+    def test_cli_derive_reports_the_refusal_and_exit_code(self):
+        base = ["derive", "--peak-rss", str(self.EXACT["peak_rss"]),
+                "--peak-vsz", str(self.EXACT["peak_vsz"]),
+                "--stage0-seconds", str(self.EXACT["stage0_seconds"])]
+        self.assertEqual(bs.main(base), 0)
+        self.assertEqual(bs.main(base + ["--require-realizable-wall"]), 2)
+        self.assertEqual(
+            bs.main(base + ["--reviewed-wall-ceiling", "3854",
+                            "--require-realizable-wall"]), 0)
+
+
+REPO_ROOT = next(
+    (parent for parent in Path(__file__).resolve().parents
+     if (parent / "benchmarks" / "fail_closed_guard" / "watchdog.py").is_file()),
+    None,
+)
+
+
+class WatchdogSourceDriftTests(unittest.TestCase):
+    """The duplicated clamp constant must match the deployed guard source."""
+
+    def setUp(self):
+        if REPO_ROOT is None:
+            self.skipTest("fail_closed_guard sources are not part of this checkout")
+
+    def guard(self, name: str) -> str:
+        return (REPO_ROOT / "benchmarks" / "fail_closed_guard" / name).read_text()
+
+    def test_clamp_constant_matches_the_guard(self):
+        match = re.search(r"^DEFAULT_WALL_SECONDS\s*=\s*(\d+)\s*$",
+                          self.guard("watchdog.py"), re.MULTILINE)
+        self.assertIsNotNone(match)
+        self.assertEqual(int(match.group(1)),
+                         bs.WATCHDOG_WALL_CLAMP_SECONDS)
+
+    def test_every_clamp_site_uses_the_guard_constant(self):
+        expected = {
+            "watchdog.py": "min(wall_seconds, DEFAULT_WALL_SECONDS)",
+            "watchdog_contract.py": "min(wall_seconds, watchdog.DEFAULT_WALL_SECONDS)",
+            "copy_overlay.py": "min(wall_seconds, watchdog.DEFAULT_WALL_SECONDS)",
+        }
+        for name, clamp in expected.items():
+            with self.subTest(source=name):
+                self.assertIn(clamp, self.guard(name))
 
 
 class DefaultProfileTests(unittest.TestCase):

@@ -129,7 +129,20 @@ PYTHONPATH=$D/micall:$S python3 bounded_stitcher.py run \
 ```
 cd $D/continuation-20261212
 python3 -m unittest -v test_bounded_stitcher > evidence/test-bounded-stitcher.log 2>&1
-# 23 tests, OK
+python3 -m unittest -v test_analyze_design > evidence/test-analyze-design.log 2>&1
+# 46 and 10 tests at 2026-12-13, both OK
+```
+
+## 8b. Wall plan for the exact input
+
+```
+python3 bounded_stitcher.py derive --peak-rss 6451040256 \
+  --peak-vsz 22914629632 --stage0-seconds 2685.2
+#   -> effective 2400 s, refusal (285.2 s below Stage 0)
+python3 bounded_stitcher.py derive --peak-rss 6451040256 \
+  --peak-vsz 22914629632 --stage0-seconds 2685.2 \
+  --reviewed-wall-ceiling 3854 --require-realizable-wall
+#   -> effective 3854 s, exit 0
 ```
 
 ## 9. Diffs and seal

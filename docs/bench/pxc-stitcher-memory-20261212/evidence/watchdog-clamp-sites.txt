@@ -1,0 +1,7 @@
+# origin/main 05c7d9b6f4d95fc630e4e4d44db245748f37ed88
+benchmarks/fail_closed_guard/watchdog.py:32:DEFAULT_WALL_SECONDS = 2400
+benchmarks/fail_closed_guard/watchdog.py:874:               rss_limit=RSS_LIMIT, wall_seconds=DEFAULT_WALL_SECONDS,
+benchmarks/fail_closed_guard/watchdog.py:901:    wall_seconds = min(wall_seconds, DEFAULT_WALL_SECONDS)
+benchmarks/fail_closed_guard/watchdog_contract.py:120:    return start + min(wall_seconds, watchdog.DEFAULT_WALL_SECONDS)
+benchmarks/fail_closed_guard/copy_overlay.py:407:        reserve_bytes=1024**3, wall_seconds=watchdog.DEFAULT_WALL_SECONDS,
+benchmarks/fail_closed_guard/copy_overlay.py:440:        budget = min(wall_seconds, watchdog.DEFAULT_WALL_SECONDS)

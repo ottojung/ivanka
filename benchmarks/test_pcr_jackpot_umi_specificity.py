@@ -2,6 +2,7 @@
 import unittest
 
 from benchmarks.expanded import pcr_jackpot_umi_specificity as specificity
+from benchmarks.expanded import pcr_jackpot_umi_specificity_analysis as analysis
 
 
 class TransformTests(unittest.TestCase):
@@ -32,6 +33,47 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(sum(arm[0] == "off" for arm in plan), 18)
         self.assertEqual(sum(arm[1] == "NOUMI" for arm in plan), 2)
         self.assertEqual(sum(arm[1] == "MERGE" for arm in plan), 15)
+
+
+class DecisionTests(unittest.TestCase):
+    def passing(self):
+        identity = {"valid": True, "i1": True, "i2": True}
+        pos = {16: 0.0, 32: 0.0, 64: 0.0, 128: 0.0}
+        dense = {}
+        for seed in specificity.DENSE_SEEDS:
+            dense.update({("EXACT", seed, 16): -10000.0,
+                          ("EXACT", seed, 64): 0.0,
+                          ("EXACT", seed, 128): 0.0,
+                          ("SPLIT", seed, 16): -20.0,
+                          ("SPLIT", seed, 32): -10.0,
+                          ("SPLIT", seed, 64): -10.0,
+                          ("SPLIT", seed, 128): -10.0,
+                          ("SPLIT-TOP", seed, 16): -500.0,
+                          ("SPLIT-TOP", seed, 32): -10.0})
+        sparse = {(name, seed, cap): (-10000.0 if name == "EXACT" else -10.0)
+                  for name in specificity.SPARSE_TRANSFORMS
+                  for seed in specificity.SPARSE_SEEDS
+                  for cap in specificity.SPARSE_CAPS}
+        return identity, pos, dense, sparse
+
+    def test_passing_matrix_is_go(self):
+        go, reasons, _ = analysis.decide(*self.passing())
+        self.assertTrue(go)
+        self.assertEqual(reasons, [])
+
+    def test_zero_margin_names_cap_not_molecule_specific(self):
+        identity, pos, dense, sparse = self.passing()
+        dense[("SPLIT", specificity.DENSE_SEEDS[0], 16)] = -10000.0
+        go, reasons, _ = analysis.decide(identity, pos, dense, sparse)
+        self.assertFalse(go)
+        self.assertIn("cap-not-molecule-specific", reasons)
+
+    def test_sparse_split_suppression_names_sparse_failure(self):
+        identity, pos, dense, sparse = self.passing()
+        sparse[("SPLIT", specificity.SPARSE_SEEDS[0], 128)] = -500.0
+        go, reasons, _ = analysis.decide(identity, pos, dense, sparse)
+        self.assertFalse(go)
+        self.assertIn("sparse-discrimination-failed", reasons)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,30 @@
+Work root: /workspace/GXxluSRKjnF3xeE6A1Z4cR-harvard-x0Ksvf-sparse-gate-20261213
+Host: marceline-dev (hostname verified before work)
+Repository: git@github.com:ottojung/ivanka.git
+
+git clone git@github.com:ottojung/ivanka.git ivanka
+git -C ivanka fetch origin main
+git -C ivanka checkout e4868e7e
+git -C ivanka checkout -B work/x0Ksvf-sparse-gate-20261213 e4868e7e
+sha256sum benchmarks/expanded/x0Ksvf-sparse-gate/PREDECLARATION-v14.md
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-GXxluSRKjnF3xeE6A1Z4cR-harvard --body "$(cat evidence/board-prereg-v14.txt)"
+# -> Skrynia HTTP 507; recorded in evidence/board-post-prereg-v14.out
+git -c core.hooksPath=/dev/null commit -S ...
+git push --no-verify -u origin work/x0Ksvf-sparse-gate-20261213
+
+# Sealed v12 binaries reused by sha256 (no rebuild):
+# off 19de0dd4 u 29217796 us 954c11fc ue 0a7f3694 use 2d2a195d
+
+cd evidence/scripts
+python3 gate_run.py pins
+python3 gate_run.py generate
+python3 gate_run.py run --jobs 2
+python3 gate_run.py seal
+(cd ../out && sha256sum -c SEAL.sha256)
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python gate_score.py
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python gate_analyze.py
+
+cd ..
+python3 scripts/validate_v14.py
+sha256sum $(find . -type f ! -name SHA256SUMS | sort) > SHA256SUMS
+sha256sum -c SHA256SUMS

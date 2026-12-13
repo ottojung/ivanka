@@ -1,0 +1,28 @@
+{
+ "attribution": "M-both",
+ "gates": {
+  "G1": true,
+  "G2": true,
+  "G3": false,
+  "G4": true
+ },
+ "go": false,
+ "independent_cases": 4,
+ "independent_use_mean": 9344.319203220013,
+ "independent_use_positive": 4,
+ "reasons": [
+  "G3-ambiguous"
+ ],
+ "sparse_mean_delta": {
+  "u": 6.058533415584019,
+  "ue": -327.70697568047285,
+  "us": -332.86906529434856,
+  "use": -332.86906529434856
+ },
+ "sparse_negative": {
+  "u": 1,
+  "ue": 8,
+  "us": 8,
+  "use": 8
+ }
+}

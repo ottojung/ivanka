@@ -21,6 +21,11 @@ The recipes fix or document the exact blockers found in guarded attempts:
 - `native-requirements.json`: exact adapter/source pins, license evidence and
   native build requirements for SOAPdenovo2, Unicycler, PenguiN and SAVAGE.
 
+- [IDBA-UD kMax512 review and admission request](idba-ud-kmax512/README.md):
+  upstream-prescribed `kMaxShortSequence` 128 -> 512 patch with independent
+  build/behavioral evidence, the exact OCI-build admission packet and one
+  minimal physical canary plan gated on the parent-owned admission window.
+
 - [SOAPdenovo2 singleton-k-mer experiment](soapdenovo2-singleton-kmer/README.md): a
   source-only native parameter candidate motivated by retained failure-stage evidence.
 - [SAVAGE streaming and paired-input orientation](savage-stream-orientation/README.md):

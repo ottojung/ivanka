@@ -214,6 +214,11 @@ def authorize(root, claim, claim_sha):
     path, events = check(root, claim)
     require(absent(path))
     active = initial_active(root, claim, events)
+    # The permit is durable spawn authority bound to this frontier. A
+    # replacement (offline quarantine or repair) since the lease was written
+    # must not authorize an arm whose evidence can no longer be read back:
+    # prove the bound prefix against the journal at the path first.
+    watchdog_frontier.validate(root, active["watchdog_acquisition_frontier"])
     beat = unbound_heartbeat(root, claim, required=True)
     from . import parallel_p1_reservation
     reservations = parallel_p1_reservation.observe(root, claim, active, require_stop=True)

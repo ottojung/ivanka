@@ -1,0 +1,10 @@
+Retired 2026-12-13: the regenerable case data root
+/workspace/ZKG3XGPjF2SJZYgOQekf7u-calamity-x0Ksvf-v5-20261213/data
+(283851154 bytes; 62 generated pcr_jackpot cases).
+
+Why retirement is safe: every case is a deterministic
+generate_case(root, "pcr_jackpot", seed, 20000, umi_mode="pcr_jackpot_umi_v1",
+umi_pool="jackpot", umi_molecules=520) from the pinned source at b78b17df,
+with all 62 read digests matching the sealed manifests and all truth/label
+digests matching them as recorded in summary-v5.json. The 141 sealed
+assembler outputs and the analysis are preserved in this bundle.

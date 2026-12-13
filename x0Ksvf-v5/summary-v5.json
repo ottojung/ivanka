@@ -1,0 +1,172 @@
+{
+  "go": true,
+  "mechanism": {
+    "M1_cap_count": false,
+    "M2_evidence_loss": false,
+    "M3_path_exchange": true,
+    "M4_extension_attribution": true
+  },
+  "observables": {
+    "O1": {
+      "delta_on32": 206.48358455502785,
+      "delta_on64": -1798.472021474293,
+      "scores": {
+        "off": 8247.986785050589,
+        "on128": 6449.514763576296,
+        "on32": 8454.470369605617,
+        "on64": 6449.514763576296,
+        "on96": 6449.514763576296
+      }
+    },
+    "O2": {
+      "f_kept": 1.0,
+      "f_lost": null,
+      "gained": 0,
+      "kept": 9140,
+      "lost": 0,
+      "off_only": 0,
+      "off_recovered": 9140,
+      "on_only": 0,
+      "on_recovered": 9140,
+      "truth_kmers": 9643,
+      "unsupported": 0.0006222130042517888
+    },
+    "O3": {
+      "differing": true,
+      "exchange": true,
+      "kmer_equal": true,
+      "off_lengths": [
+        9572
+      ],
+      "on_lengths": [
+        9602
+      ],
+      "orientation_equal": false
+    },
+    "O4": {
+      "fix": 1688.0033037373523,
+      "fix_digest_differs_from_on64": true,
+      "fix_score": 9935.990088787941,
+      "on64": -1798.472021474293
+    },
+    "O5": {
+      "fix_deltas": [
+        -28.87193235718587,
+        -60.969308670042665,
+        -17.61110535584703,
+        -4826.514759192129,
+        -32.10106658382574,
+        -7.2269254594266386,
+        -34.06979145157857,
+        -7.26216412490794,
+        -24.911770811710085,
+        -25.834452826289635,
+        -11.417894955366137,
+        -15.535991714137708
+      ],
+      "mean_fix": -424.3605969585372,
+      "mean_on64": 0.0,
+      "min_fix": -4826.514759192129,
+      "on64_deltas": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "O6": {
+      "all_zero": true,
+      "deltas": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "differing": 7,
+      "max_abs": 0.0
+    },
+    "O7": {
+      "molecules": 520,
+      "per_molecule_pair_max": 57,
+      "per_molecule_pair_median": 38
+    }
+  },
+  "preconditions": {
+    "P1": {
+      "ok": true,
+      "problems": []
+    },
+    "P2_reads": {
+      "cases": 61,
+      "ok": true,
+      "problems": []
+    },
+    "P2_truth_labels": {
+      "ok": true,
+      "problems": []
+    },
+    "P3": {
+      "ok": true,
+      "outputs_scored": 138,
+      "problems": []
+    },
+    "P4": {
+      "mismatched_arms": [],
+      "ok": true
+    }
+  },
+  "reasons": [],
+  "scoring_code_sha256": "59d4ed55903934f8cb4ee51aa70068088e6c49c3bd81fc24cc9970bdf032e973"
+}

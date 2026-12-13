@@ -3,6 +3,7 @@ use super::{
     independent::{cost_rows, masks, relaxed_masks, wide_masks, CostRow},
     index, rc, rolling_canonical_kmers, scoring, Entry, Reads, K,
 };
+mod alternatives;
 mod collinear;
 mod pair;
 mod residual_graph;
@@ -10,9 +11,11 @@ mod search;
 mod split_rescue;
 mod support;
 
+pub(super) use alternatives::append as append_alternatives;
+
 pub(in super::super) fn recover(
     output: &mut Vec<Entry>,
-    pool: Vec<Vec<u8>>,
+    pool: &[Vec<u8>],
     reads: &Reads,
     max: usize,
 ) {
@@ -20,7 +23,7 @@ pub(in super::super) fn recover(
         return;
     }
     let mut seqs = vec![output[0].1.clone()];
-    seqs.extend(pool.into_iter().filter(|s| s != &output[0].1));
+    seqs.extend(pool.iter().filter(|s| *s != &output[0].1).cloned());
     let hits = index::build(&seqs);
     let stats = scoring::count(&seqs, reads, &hits);
     let eligible: Vec<_> = seqs

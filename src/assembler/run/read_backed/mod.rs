@@ -33,9 +33,9 @@ pub(super) fn write(
     let mut selected = output::select(chosen, &contigs[chosen], &statistics.depth[chosen], reads);
     ranking::append_independent(&mut selected, contigs, reads, &statistics, chosen);
     output::report(contigs.len(), chosen, &statistics);
-    drop(statistics);
-    drop(hits);
-    ranking::recover(&mut selected, pool, reads, max);
+    drop((statistics, hits));
+    ranking::recover(&mut selected, &pool, reads, max);
+    ranking::append_alternatives(&mut selected, &pool, reads, max);
     ranking::split_collapsed(&mut selected, reads);
     #[cfg(feature = "residual-fragment-emission")]
     super::native_fragments::residual(&mut selected, reads, max);

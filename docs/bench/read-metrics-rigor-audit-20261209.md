@@ -337,3 +337,25 @@ only in isolation:
 The lock is test-only evidence. It adds no gate, threshold, ranking, default,
 composite, MiCall artifact or qualification-policy change, and it is not a
 cohort run.
+
+## Follow-up: minimum-support threshold sensitivity (2026-12-13)
+
+The recorded policy item "minimum-support thresholds" now has decision
+evidence. `benchmarks/read_metrics_minimum_support.py` re-runs the unchanged
+k-mer and continuity evaluators on one shared original-pair sample at an
+explicit ladder of `Config.min_pairs` values (default `1, 2, 3, 5, 10`, at most
+32, production always included) and reports per value the exact threshold set
+producing each distinct outcome, whether it is stable or threshold-dependent,
+the production outcome and every consecutive change. It validates each row
+through the owning evaluator and recomputes the summary from the rows.
+
+No threshold was chosen or changed: k-mer and continuity reliability remain at
+`min_pairs = 3`, paired consistency still has no minimum beyond one distinct
+molecule, and no gate, ranking, default or qualification policy moved. The
+reports are not proofs and never enter the signed snapshot. Deterministic
+fixtures cover the twelve requested cases plus ladder bounds, monotonicity,
+persistent unavailability, measured zero versus missing, tampered rows and
+summaries, mixed-sample refusal and the CLI aggregate; see
+[the sensitivity contract](read-metrics-minimum-support.md). Whether to keep,
+lower, raise or split the threshold remains a Founder policy decision.
+Synthetic fixtures only, no cohort rerun.

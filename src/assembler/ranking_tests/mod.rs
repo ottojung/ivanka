@@ -13,6 +13,8 @@ mod pair_shadow;
 #[cfg(feature = "trim-shared-experiment")]
 mod trim_shared;
 #[cfg(feature = "trim-shared-experiment")]
+mod trim_shared_guard;
+#[cfg(feature = "trim-shared-experiment")]
 mod trim_shared_haplotypes;
 
 type Pair = (

@@ -46,8 +46,10 @@ def controls(truth):
 
     The support calibration supplies the shared controls.  One extra random
     contig is appended here because the Founder text explicitly asks that an
-    arbitrary extra contig not be rewarded: it must not lower the uniform
-    value, and its effect on the fitted and exact values is recorded.
+    arbitrary extra contig not be rewarded: whether it lowers the uniform
+    value for this sample is recorded as an observation (it can, when the
+    reads came from that contig), and its effect on the fitted and exact
+    values is recorded alongside.
     """
     truth = list(truth)
     out = dict(support.controls(truth))

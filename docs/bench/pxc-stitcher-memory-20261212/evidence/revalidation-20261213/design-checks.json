@@ -1,0 +1,331 @@
+{
+  "curve_source": "inputs/stitcher-scaling.json",
+  "curve_sha256": "09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3",
+  "recorded_failure": {
+    "cgroup_peak": 4000051200,
+    "sampled_rss": 3971538944,
+    "exit": 247
+  },
+  "measured_vsz_100": 10282639360,
+  "rows": [
+    {
+      "name": "stitcher-20",
+      "contigs": 20,
+      "bases": 82262,
+      "exit": 0,
+      "seconds": 65.582,
+      "seconds_per_contig": 3.279,
+      "sampled_peak_rss": 793300992,
+      "ru_maxrss": 793563136,
+      "sampled_peak_vsz": null,
+      "orig": {
+        "rule": "H=max(6GB,ceil(1.25P)); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=3600",
+        "stop_requested": false,
+        "H": 6000000000,
+        "W": 5400000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 1.5,
+        "W_over_known_need": 1.35,
+        "A_over_measured_vsz": 1.253,
+        "H_below_default": true
+      },
+      "corrected": {
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "stop_requested": false,
+        "H": 8000000000,
+        "W": 7200000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 2.0,
+        "W_over_known_need": 1.8,
+        "A_over_measured_vsz": 1.253,
+        "effective_watchdog_T": 2400
+      }
+    },
+    {
+      "name": "stitcher-50",
+      "contigs": 50,
+      "bases": 176471,
+      "exit": 0,
+      "seconds": 297.716,
+      "seconds_per_contig": 5.954,
+      "sampled_peak_rss": 1661792256,
+      "ru_maxrss": 1662054400,
+      "sampled_peak_vsz": null,
+      "orig": {
+        "rule": "H=max(6GB,ceil(1.25P)); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=3600",
+        "stop_requested": false,
+        "H": 6000000000,
+        "W": 5400000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 1.5,
+        "W_over_known_need": 1.35,
+        "A_over_measured_vsz": 1.253,
+        "H_below_default": true
+      },
+      "corrected": {
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "stop_requested": false,
+        "H": 8000000000,
+        "W": 7200000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 2.0,
+        "W_over_known_need": 1.8,
+        "A_over_measured_vsz": 1.253,
+        "effective_watchdog_T": 2400
+      }
+    },
+    {
+      "name": "stitcher-100-abort9g",
+      "contigs": 100,
+      "bases": 312775,
+      "exit": -6,
+      "seconds": 517.866,
+      "seconds_per_contig": 5.179,
+      "sampled_peak_rss": 2725310464,
+      "ru_maxrss": 2725670912,
+      "sampled_peak_vsz": null,
+      "orig": {
+        "rule": "H=max(6GB,ceil(1.25P)); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=3600",
+        "stop_requested": false,
+        "H": 6000000000,
+        "W": 5400000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 1.5,
+        "W_over_known_need": 1.35,
+        "A_over_measured_vsz": 1.253,
+        "H_below_default": true
+      },
+      "corrected": {
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "stop_requested": false,
+        "H": 8000000000,
+        "W": 7200000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 2.0,
+        "W_over_known_need": 1.8,
+        "A_over_measured_vsz": 1.253,
+        "effective_watchdog_T": 2400
+      }
+    },
+    {
+      "name": "stitcher-100",
+      "contigs": 100,
+      "bases": 312775,
+      "exit": 0,
+      "seconds": 667.128,
+      "seconds_per_contig": 6.671,
+      "sampled_peak_rss": 2901581824,
+      "ru_maxrss": 2901929984,
+      "sampled_peak_vsz": 10282639360,
+      "orig": {
+        "rule": "H=max(6GB,ceil(1.25P)); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=3600",
+        "stop_requested": false,
+        "H": 6000000000,
+        "W": 5400000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 1.5,
+        "W_over_known_need": 1.35,
+        "A_over_measured_vsz": 1.253,
+        "H_below_default": true
+      },
+      "corrected": {
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "stop_requested": false,
+        "H": 8000000000,
+        "W": 7200000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 2.0,
+        "W_over_known_need": 1.8,
+        "A_over_measured_vsz": 1.253,
+        "effective_watchdog_T": 2400
+      }
+    },
+    {
+      "name": "stitcher-full",
+      "contigs": 526,
+      "bases": 1550949,
+      "exit": 0,
+      "seconds": 1960.79,
+      "seconds_per_contig": 3.728,
+      "sampled_peak_rss": 2613616640,
+      "ru_maxrss": 2615656448,
+      "sampled_peak_vsz": null,
+      "orig": {
+        "rule": "H=max(6GB,ceil(1.25P)); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=3600",
+        "stop_requested": false,
+        "H": 6000000000,
+        "W": 5400000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 1.5,
+        "W_over_known_need": 1.35,
+        "A_over_measured_vsz": 1.253,
+        "H_below_default": true
+      },
+      "corrected": {
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "stop_requested": false,
+        "H": 8000000000,
+        "W": 7200000000,
+        "A": 12884901888,
+        "T": 3600,
+        "H_over_known_need": 2.0,
+        "W_over_known_need": 1.8,
+        "A_over_measured_vsz": 1.253,
+        "effective_watchdog_T": 2400
+      }
+    }
+  ],
+  "checks": [
+    {
+      "check": "H_floor_exceeds_recorded_need",
+      "holds": true,
+      "detail": "min H=6000000000 vs recorded cgroup peak 4000051200"
+    },
+    {
+      "check": "stage0_never_lowers_conservative_default",
+      "holds": false,
+      "detail": "points where the Stage-0 rule yields H<8GB default: ['stitcher-20', 'stitcher-50', 'stitcher-100-abort9g', 'stitcher-100', 'stitcher-full'], host P=[793300992, 1661792256, 2725310464, 2901581824, 2613616640], known container need >4000051200"
+    },
+    {
+      "check": "stage0_measurement_actually_shapes_H",
+      "holds": false,
+      "detail": "all measured points yield H=6GB, i.e. the 6GB floor, not 1.25*P; Stage 0 changes nothing unless P>4.8GB"
+    },
+    {
+      "check": "T_covers_measured_full_time",
+      "holds": true,
+      "detail": "T=3600 vs measured full-input stitcher 1960.8s (1.84x)"
+    },
+    {
+      "check": "T_derived_from_stage0",
+      "holds": false,
+      "detail": "T is fixed at 3600 s while Stage 0 has a 5400s timeout; a Stage-0 run in (3600, 5400] s would pre-doom the pilot"
+    },
+    {
+      "check": "stage0_as_bound_not_censoring",
+      "holds": false,
+      "detail": "Stage-0 ulimit -v 17179869184 = 1.67x the measured 100-contig VSZ 10282639360; a 9GiB bound already aborted at RSS 2725310464 (28% of that bound)"
+    },
+    {
+      "check": "A_headroom_claim",
+      "holds": false,
+      "detail": "A=12884901888 is 1.253x measured VSZ, not 1.20x; the 1.2V term only activates above V=10737418240 (minor)"
+    },
+    {
+      "check": "peak_monotone_in_contigs",
+      "holds": false,
+      "detail": "100 contigs 2901581824 > full 2613616640; contig count does not predict the peak"
+    },
+    {
+      "check": "host_P_bounds_container_need",
+      "holds": false,
+      "detail": "host full-input P=2613616640 while the container needed >4000051200 (inflation >= 1.53x); the design applies 1.25x to the host lower bound"
+    },
+    {
+      "check": "stage0_input_bound_to_pilot_input",
+      "holds": false,
+      "detail": "Stage 0 uses the retained 544-contig PX-H292 FASTA (088a26ed) but the pilot re-runs PenguiN; no grant precondition binds the pilot's combined-contig sha256 to the measured input"
+    }
+  ],
+  "revised_checks": [
+    {
+      "check": "H_floor_exceeds_recorded_need",
+      "holds": true,
+      "class": "parameter rule",
+      "detail": "revised min H=8000000000 vs recorded cgroup peak 4000051200 (1.99997x; the recorded peak is censored)"
+    },
+    {
+      "check": "stage0_never_lowers_conservative_default",
+      "holds": true,
+      "class": "parameter rule",
+      "detail": "revised H<8GB at: none (H values [8000000000])"
+    },
+    {
+      "check": "stage0_measurement_actually_shapes_H",
+      "holds": null,
+      "class": "intrinsic lower bound",
+      "detail": "revised rule is floor-dominated on the curve (True); 1.25*P only beats the 8GB floor above P=6.4GB. The completed exact-input Stage-0 measured P=6,451,040,256 > 6.4GB, so it does activate there (H=8,063,800,320). A host lower bound cannot prove the container need; that is intrinsic and the pilot measures it."
+    },
+    {
+      "check": "T_covers_measured_full_time",
+      "holds": true,
+      "class": "parameter rule",
+      "detail": "revised T=max(3600,ceil(1.1*S0)+900) >= 1.1*S0 at every point"
+    },
+    {
+      "check": "T_derived_from_stage0",
+      "holds": true,
+      "class": "parameter rule",
+      "detail": "revised T is derived from the measured S0 (1.1x + 900 s reserve)"
+    },
+    {
+      "check": "stage0_as_bound_not_censoring",
+      "holds": true,
+      "class": "parameter rule",
+      "detail": "revised Stage 0 sets no RLIMIT_AS (the 8 GiB sampled RSS guard is the safety); an AS abort invalidates the measurement and yields DEFAULT_PROFILE, never a partial one"
+    },
+    {
+      "check": "A_headroom_claim",
+      "holds": true,
+      "class": "documentation",
+      "detail": "revised prose says 'at least 1.2x or the 12 GiB floor'; A/measured VSZ=1.253 satisfies 'at least'"
+    },
+    {
+      "check": "peak_monotone_in_contigs",
+      "holds": null,
+      "class": "data property",
+      "detail": "path-dependent peak; no rule makes it monotone. The response is the input-identity grant precondition."
+    },
+    {
+      "check": "host_P_bounds_container_need",
+      "holds": null,
+      "class": "intrinsic lower bound",
+      "detail": "a host sample cannot bound the container need; the revised rule keeps the 8GB floor and the pilot measures the container. Inflation is an assumption, not a measurement."
+    },
+    {
+      "check": "stage0_input_bound_to_pilot_input",
+      "holds": true,
+      "class": "protocol precondition",
+      "detail": "verify_input_identity implements sha256(pilot combined contigs)==sha256(Stage-0 input); it must still be wired into the named grant (external to this analysis)"
+    }
+  ],
+  "verdict": {
+    "guard_architecture": "holds (structural: hard cap, soft cap, AS cap, wall, exclusive)",
+    "parameter_rules": "do not hold as written",
+    "failed_checks": [
+      "stage0_never_lowers_conservative_default",
+      "stage0_measurement_actually_shapes_H",
+      "T_derived_from_stage0",
+      "stage0_as_bound_not_censoring",
+      "A_headroom_claim",
+      "peak_monotone_in_contigs",
+      "host_P_bounds_container_need",
+      "stage0_input_bound_to_pilot_input"
+    ],
+    "revised_rule": {
+      "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+      "fixed": [
+        "stage0_never_lowers_conservative_default",
+        "T_derived_from_stage0",
+        "stage0_as_bound_not_censoring",
+        "A_headroom_claim",
+        "stage0_input_bound_to_pilot_input"
+      ],
+      "still_failing": [],
+      "classified_not_proved": [
+        "stage0_measurement_actually_shapes_H",
+        "peak_monotone_in_contigs",
+        "host_P_bounds_container_need"
+      ]
+    }
+  }
+}

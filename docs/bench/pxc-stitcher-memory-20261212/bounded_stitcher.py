@@ -115,6 +115,18 @@ def _ceil_mul(value: int, numerator: int, denominator: int) -> int:
     return -(-value * numerator // denominator)
 
 
+def _ceil_1_1_seconds(seconds: float) -> int:
+    """ceil(1.1 * seconds), evaluated exactly at millisecond precision.
+
+    Stage-0 wall times are fractional; truncating them before multiplying
+    under-predicts the pilot wall by up to one second.
+    """
+    millis = int(round(seconds * 1000))
+    if millis < 0:
+        raise ValueError("stage0_seconds must be non-negative")
+    return -(-millis * 11 // 10000)
+
+
 def derive_profile(
     peak_rss: int,
     peak_vsz: int | None = None,
@@ -132,6 +144,8 @@ def derive_profile(
         raise ValueError("peak_rss must be non-negative")
     if peak_rss > 8 * GB:
         raise ValueError("Stage-0 peak above 8 GB: no pilot may be requested")
+    if peak_vsz is not None and peak_vsz <= 0:
+        raise ValueError("peak_vsz must be positive when measured")
     if rule == "orig":
         hard = min(10 * GB, max(6 * GB, _ceil_mul(peak_rss, 5, 4)))
         wall = 3600
@@ -139,11 +153,11 @@ def derive_profile(
         if stage0_seconds is None:
             raise ValueError("corrected rule needs the Stage-0 wall time")
         hard = min(10 * GB, max(8 * GB, _ceil_mul(peak_rss, 5, 4)))
-        wall = max(3600, _ceil_mul(int(stage0_seconds), 11, 10) + DOWNSTREAM_RESERVE_SECONDS)
+        wall = max(3600, _ceil_1_1_seconds(stage0_seconds) + DOWNSTREAM_RESERVE_SECONDS)
     else:
         raise ValueError(f"unknown rule {rule!r}")
     soft = hard * 9 // 10
-    address = max(12 * GIB, _ceil_mul(peak_vsz, 6, 5) if peak_vsz else 0)
+    address = max(12 * GIB, _ceil_mul(peak_vsz, 6, 5) if peak_vsz is not None else 0)
     return Profile(hard, soft, address, wall)
 
 
@@ -159,14 +173,16 @@ def derive_or_fallback(
 
     A lower-bound measurement may raise the conservative defaults but never
     lower them, and a censored (aborted, incomplete or partially recorded)
-    measurement yields no profile at all: every missing input falls back to
-    ``DEFAULT_PROFILE`` rather than mixing measured and default values.
+    measurement yields no profile at all: every missing input, including a
+    non-positive address space, falls back to ``DEFAULT_PROFILE`` rather than
+    mixing measured and default values.
     """
     if peak_rss is not None and peak_rss > 8 * GB:
         # The stop rule is independent of completion: an over-limit peak is
         # never turned into a profile.
         raise ValueError("Stage-0 peak above 8 GB: no pilot may be requested")
-    if not completed or peak_rss is None or peak_vsz is None or stage0_seconds is None:
+    if (not completed or peak_rss is None or not peak_vsz
+            or stage0_seconds is None):
         return DEFAULT_PROFILE
     return derive_profile(peak_rss, peak_vsz, stage0_seconds, rule=rule)
 

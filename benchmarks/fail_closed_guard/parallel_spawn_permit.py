@@ -40,6 +40,20 @@ def directory(root):
     return Path(root) / "state" / "parallel-spawn-permits"
 
 
+def _namespace_staging(entry):
+    """True for one never-published ``_create`` temporary of namespace.json.
+
+    ``_create`` writes and fsyncs a temporary, then publishes it only with the
+    no-replace hard link. A crash before that link therefore leaves a
+    ``.pending`` regular file with no authority. The namespace emptiness proof
+    must not mistake it for an existing claim or permit, while any other entry
+    (including a symlink with the same name) still refuses.
+    """
+    return (entry.name.startswith(".namespace.json.")
+            and entry.name.endswith(".pending")
+            and entry.is_file() and not entry.is_symlink())
+
+
 def _namespace(root, *, create=False):
     from . import resource_pool
     root = Path(root)
@@ -53,7 +67,9 @@ def _namespace(root, *, create=False):
     if create and not target.exists() and not target.is_symlink():
         # A missing namespace identity cannot be silently reconstructed for
         # an existing claim; any prior claim will bind a different nonce.
-        require(not any(base.iterdir()))
+        # Dead staging temporaries were never published, so they carry no
+        # claim identity and must not block the retry forever.
+        require(all(_namespace_staging(entry) for entry in base.iterdir()))
         resource_pool._create(target, {"schema": NAMESPACE, "nonce": secrets.token_hex(16)})
     require(target.is_file() and not target.is_symlink())
     raw = target.read_bytes()

@@ -375,6 +375,10 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         if plan.get("recovered"):
             logging.warning("PX receipt index recovered: %s",
                             [x["receipt_id"] for x in plan["recovered"]])
+        if plan.get("retry_recovered"):
+            logging.warning("PX preserved retry receipts completed: %s",
+                            [(x["receipt_id"], x["attempt"])
+                             for x in plan["retry_recovered"]])
         runnable = {t for t in plan["tools"]
                     if sup.verify_handoff(root, supervisor.registry, t)}
         if supervisor.remap_runner is not None and supervisor.remap_runner.ready():

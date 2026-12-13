@@ -10,16 +10,34 @@ attempt-2 failure.
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from assembler_bench import px_cohort_scheduler as sched
 from assembler_bench import px_parallel_supervisor as parallel
+from assembler_bench import px_retry_authorization as auth
 
 
 ARM = {"tool_id": "opaque", "cohort": "physical", "alias": "PX-R001",
        "input_sha256": {"R1": "a" * 64, "R2": "b" * 64},
        "source_commit": "c" * 40, "adapter_commit": "d" * 40,
        "image_sha256": "e" * 64}
+
+
+def build_plan(root):
+    registry = root / "registry.json"
+    registry.write_text("{}")
+    tool = {"id": ARM["tool_id"], "source_commit": ARM["source_commit"],
+            "adapter_commit": ARM["adapter_commit"],
+            "image_sha256": ARM["image_sha256"]}
+    source = SimpleNamespace(
+        validate=lambda **_: {("physical", ARM["alias"]): ARM["input_sha256"]},
+        cases=lambda cohort: ([SimpleNamespace(alias=ARM["alias"])]
+                              if cohort == "physical" else []))
+    with patch.object(sched, "_tool_rows", return_value=(
+            {"policy": {"frozen_seven_manifest_sha256": "f" * 64}}, [tool])), \
+            patch.object(sched, "remap_candidates", return_value=([], None)):
+        return sched.build_plan(registry, source, root)
 
 
 class PreservedAttemptRecoveryTests(unittest.TestCase):
@@ -44,6 +62,29 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
         canonical.write_bytes(original_receipt)
         sched.index_path(self.root).write_bytes(original_index)
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+        return preserved, preserved_bytes
+
+    def interrupted_extra_attempt(self):
+        """Leave canonical attempt 2 while a spent-grant attempt 3 is preserved."""
+        for digest in ("f" * 64, "1" * 64):
+            sched.record_outcome(self.root, ARM, None, "failure",
+                                 failure_reason="identity_lost",
+                                 runner_receipt_sha256=digest)
+        guard = {auth.guard_source.RESERVE_SOURCE: "2" * 64}
+        with patch.object(auth.guard_source, "verify", return_value=guard):
+            auth.authorize(self.root, ARM)
+            auth.claim(self.root, ARM)
+        canonical = sched.receipt_path(self.root, ARM)
+        original_receipt = canonical.read_bytes()
+        original_index = sched.index_path(self.root).read_bytes()
+        sched.record_outcome(self.root, ARM, None, "failure",
+                             failure_reason="identity_lost",
+                             runner_receipt_sha256="3" * 64)
+        preserved = sched.attempt_path(self.root, ARM, 3)
+        preserved_bytes = preserved.read_bytes()
+        canonical.write_bytes(original_receipt)
+        sched.index_path(self.root).write_bytes(original_index)
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
         return preserved, preserved_bytes
 
     def test_interrupted_retry_publication_is_completed(self):
@@ -82,6 +123,64 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
                 "already")
         supervisor._run_arm.assert_not_called()
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
+
+    def test_build_plan_completes_preserved_retry_without_dispatch(self):
+        # A consumed extra-attempt grant leaves the canonical attempt out of
+        # the pending queue, so only a plan-time recovery can finish it.
+        preserved, preserved_bytes = self.interrupted_retry()
+        plan = build_plan(self.root)
+        self.assertEqual(plan["retry_recovered"], [{
+            "receipt_id": sched.receipt_id(ARM), "attempt": 2}])
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (1, 0))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 2)
+        self.assertEqual(preserved.read_bytes(), preserved_bytes)
+
+    def test_build_plan_completes_spent_grant_extra_attempt(self):
+        preserved, preserved_bytes = self.interrupted_extra_attempt()
+        plan = build_plan(self.root)
+        self.assertEqual(plan["retry_recovered"], [{
+            "receipt_id": sched.receipt_id(ARM), "attempt": 3}])
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (1, 0))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 3)
+        self.assertEqual(preserved.read_bytes(), preserved_bytes)
+
+    def test_build_plan_blocks_arm_on_concurrent_receipt_transition(self):
+        # A writer that crashes between its receipt and index renames can land
+        # exactly between the plan read and the recovery lock. That is not
+        # adoption evidence: block only this arm instead of failing the plan.
+        self.interrupted_retry()
+        canonical = sched.receipt_path(self.root, ARM).read_bytes()
+        preserved = sched.attempt_path(self.root, ARM, 2).read_bytes()
+        real = sched.verify_receipt
+        calls = []
+
+        def torn_after_read(root, arm):
+            value = real(root, arm)
+            if not calls:
+                calls.append(1)
+                entries = sched._load_index(root)
+                del entries[sched.receipt_id(arm)]
+                sched._write_index(root, entries)
+            return value
+
+        with patch.object(sched, "verify_receipt", side_effect=torn_after_read):
+            plan = build_plan(self.root)
+        self.assertEqual(plan["blocked_arms"], 1)
+        self.assertEqual(plan["blocked"][0]["reason"], "receipt_unindexed")
+        self.assertNotIn("retry_recovered", plan)
+        self.assertEqual(sched.receipt_path(self.root, ARM).read_bytes(),
+                         canonical)
+        self.assertEqual(sched.attempt_path(self.root, ARM, 2).read_bytes(),
+                         preserved)
+        self.assertNotIn(sched.receipt_id(ARM), sched._load_index(self.root))
+
+    def test_build_plan_keeps_changed_preserved_bytes_pending(self):
+        preserved, _ = self.interrupted_retry()
+        preserved.write_bytes(preserved.read_bytes() + b"\n")
+        plan = build_plan(self.root)
+        self.assertNotIn("retry_recovered", plan)
+        self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (0, 1))
+        self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
 
 
 if __name__ == "__main__":

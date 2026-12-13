@@ -653,10 +653,15 @@ def recover_preserved_failure(root, arm, prior):
     attempt = prior.get("attempt", 1)
     if attempt >= AUTHORIZED_EXTRA_ATTEMPT:
         return None
+    # Plan construction calls this for every arm and almost none has a
+    # preserved next attempt, so keep the common case lock-free. The shape is
+    # rechecked under the receipt transaction before any bytes are read.
+    preserved = attempt_path(root, arm, attempt + 1)
+    if preserved.is_symlink() or not preserved.is_file():
+        return None
     with receipt_transaction(root, write=True):
         if _verify_receipt(root, arm) != prior:
             return None
-        preserved = attempt_path(root, arm, attempt + 1)
         if preserved.is_symlink() or not preserved.is_file():
             return None
         blob = preserved.read_bytes()
@@ -1271,6 +1276,7 @@ def build_plan(registry, source, root, *, provenance_root=None):
     data, tools = _tool_rows(registry, provenance_root=provenance_root)
     case_hashes = source.validate(collect_hashes=True)
     arms, accepted_ids, pending, blocked, recovered = [], [], [], [], []
+    retry_recovered = []
     # Founder order applies globally: every assembler finishes the 198 physical
     # cases before any assembler starts a 464-synthetic case.
     for cohort in COHORTS:
@@ -1314,6 +1320,23 @@ def build_plan(registry, source, root, *, provenance_root=None):
                         if exc.reason == "changed":
                             entry["index_replaced"] = exc.expected_sha256
                         recovered.append(entry)
+                # A retry writes its attempt receipt before the canonical
+                # receipt and index. Complete that publication here as well as
+                # at dispatch, because a consumed extra-attempt grant leaves
+                # the arm out of the pending queue and it is never dispatched.
+                try:
+                    adopted = recover_preserved_failure(root, arm, receipt)
+                except ReceiptIntegrityError as exc:
+                    # A concurrent receipt/index transition is not adoption
+                    # evidence; the ordinary recovery handles it on the next
+                    # plan. Block only this arm meanwhile.
+                    blocked.append(_receipt_block(exc))
+                    continue
+                if adopted is not None:
+                    retry_recovered.append({
+                        "receipt_id": receipt_id(arm),
+                        "attempt": adopted.get("attempt")})
+                    receipt = adopted
                 accepted = _receipt_accepted(receipt)
                 try:
                     authorized = accepted and _authorized_retry_available(
@@ -1344,6 +1367,8 @@ def build_plan(registry, source, root, *, provenance_root=None):
     }
     if recovered:
         plan["recovered"] = recovered
+    if retry_recovered:
+        plan["retry_recovered"] = retry_recovered
 
     remap_all, remap_registry_sha = remap_candidates(root, case_hashes, source)
     plan["remap_arms"] = remap_all

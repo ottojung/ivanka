@@ -1,4 +1,4 @@
-/// Allele rank and ratio checks for molecule-aware extension consensus.
+//! Allele rank and ratio checks for molecule-aware extension consensus.
 
 /// Rank an allele by distinct molecules first, then reads. Ties keep the
 /// lowest base index, matching the ordinary consensus.

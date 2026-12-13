@@ -287,7 +287,8 @@ depth, 1,111 reliable), no ambiguous assembly window and one contig.
 
 All eight values and all 26 shared counts (34 fields) equal the retained
 signed version 2 evidence in snapshot `e4d1ee5b`; the version 3 proofs add
-only `assembly_contigs = 1` and `assembly_short_contigs = 0` per stage. This reproduces the 2026-12-07 pilot's Ivanka values with the current
+only `assembly_contigs = 1` and `assembly_short_contigs = 0` per stage.
+This reproduces the 2026-12-07 pilot's Ivanka values with the current
 evaluator and shows the additive revision moved no published value on this
 arm. It is one arm on one host, not cohort behavior, and establishes no
 qualification.

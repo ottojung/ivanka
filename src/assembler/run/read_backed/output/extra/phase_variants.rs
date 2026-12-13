@@ -20,11 +20,11 @@ pub(crate) fn append(contigs: &mut Vec<(String, Vec<u8>)>, variants: Vec<Vec<u8>
 /// size, so every variant selected by `collect_late` is emitted.
 pub(crate) fn append_late(
     contigs: &mut Vec<(String, Vec<u8>)>,
-    variants: Vec<Vec<u8>>,
+    variants: Vec<(Vec<u8>, usize)>,
     cap: usize,
 ) {
     let cap = cap.saturating_add(variants.len());
-    for seq in variants {
+    for (seq, _) in variants {
         if contigs.len() >= cap {
             break;
         }

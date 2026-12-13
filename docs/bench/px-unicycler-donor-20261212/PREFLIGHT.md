@@ -58,9 +58,19 @@ file is modified. `apt` provides `python3-setuptools` for 3.11.
 ## Remaining risk
 
 The SPAdes C++ compile already succeeded in the executed donor pass of
-2026-12-12 (SPAdes core `c3cb44db…`), but the system-Python install path in
-this revision has not run: Debian's `python3-setuptools`, Unicycler's
-`setup.py` under Python 3.11, and the `spades.py` wrapper are reasoned from
-the sources and the image contents, not executed. The recipe's two-pass
+2026-12-12 (SPAdes core `c3cb44db…`). The revision's one new leg —
+installing Unicycler on the system Python 3.11 — was executed 2026-12-13
+in a chroot of the read-only mounted frozen parent on marceline-dev: the
+pinned Unicycler tree (without `.git`) was bind-mounted into scratch with
+the extracted `python3-setuptools`/`python3-pkg-resources`
+`66.1.1-1+deb12u2` packages (`.deb` SHA-256 `96f934b8…`/`25dfb378…`),
+`/usr/bin/python3 setup.py install --root=<scratch>` exited 0, the
+installed `cpp_functions.so` reproduces the lineage pin `293f8406…`, and
+the installed console script (`#!/usr/bin/python3`, outside `/opt/venv`)
+imports and prints help under 3.11. The chroot needed a writable
+`/dev/null` shim (a chroot artefact; a real build provides one natively).
+Still unexecuted in recipe form: the `apt-get` line itself (the same
+`.deb` versions were verified by extraction), and the `spades.py`
+wrapper, which remains reasoned from the sources. The recipe's two-pass
 `SPADES_CORE_SHA256` check remains the reproducibility guard for the donor
 core.

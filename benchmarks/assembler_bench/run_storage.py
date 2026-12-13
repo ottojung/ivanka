@@ -101,6 +101,11 @@ def _logical_stream(target):
             yield raw
 
 
+def logical_stream(target):
+    """Yield one snapshot file's logical bytes without materializing them."""
+    return _logical_stream(Path(target))
+
+
 def _same_logical(target,source):
     """Compare on disk and candidate snapshots in bounded chunks."""
     with _logical_stream(target) as old, source.open("rb") as new:

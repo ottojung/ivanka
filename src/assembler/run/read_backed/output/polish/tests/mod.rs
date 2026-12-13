@@ -2,6 +2,7 @@ use super::{polish, rc, Reads};
 
 mod controls;
 mod library;
+mod secondary;
 use library::reads;
 
 fn haplotype(len: usize) -> Vec<u8> {

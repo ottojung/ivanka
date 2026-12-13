@@ -15,7 +15,6 @@ pub(in super::super) fn repair_secondary(
             reads,
             original.len(),
             true,
-            false,
         );
         if candidate.len() == 1 && candidate[0].1.len() >= sequence.len() {
             return candidate.pop();
@@ -28,7 +27,6 @@ pub(in super::super) fn repair_secondary(
             &repaired_depth,
             reads,
             original.len(),
-            true,
             true,
         );
         if candidate.len() == 1 && candidate[0].1.len() >= sequence.len() + 256 {

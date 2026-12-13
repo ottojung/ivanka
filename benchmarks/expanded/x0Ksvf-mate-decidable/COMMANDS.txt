@@ -1,0 +1,43 @@
+# Commands for v11 (working directory: the isolated clone)
+# /workspace/uh3ksyOAnGyYnqERuF5mKF-x0Ksvf-jackpot-mechanism-20261213/ivanka
+
+git clone https://github.com/ottojung/ivanka.git ivanka
+git fetch origin --prune
+git checkout -b work/x0Ksvf-mate-decidable-20261213 d6d9fec78b93c6fd1b61ab2746c11527ac2e8f6a
+# code commit a4904ed1 (Rust traces + runner + tests)
+# predeclaration commit 593aa26a: PREDECLARATION-v11.md sha256
+#   d14c5c841bddb119d9e7ab3e1b597e256a5e2926a0da57f7147da88561a380ab
+
+export CARGO_TARGET_DIR=/workspace/uh3ksyOAnGyYnqERuF5mKF-x0Ksvf-jackpot-mechanism-20261213/target
+export CARGO_INCREMENTAL=0
+export CARGO_PROFILE_DEV_DEBUG=0
+cargo build --release --no-default-features
+cp "$CARGO_TARGET_DIR/release/ivanka" "$EV/bin/off"
+cargo build --release --features umi-multimolecule-strand-experiment
+cp "$CARGO_TARGET_DIR/release/ivanka" "$EV/bin/on64"
+cargo build --release --features umi-copy-cap-128
+cp "$CARGO_TARGET_DIR/release/ivanka" "$EV/bin/on128"
+cargo build --release --features umi-copy-trace
+cp "$CARGO_TARGET_DIR/release/ivanka" "$EV/bin/trace"
+
+# EV=/workspace/uh3ksyOAnGyYnqERuF5mKF-x0Ksvf-jackpot-mechanism-20261213/evidence
+# The canonical scorer needs Biopython; installed into an agent-owned target
+# directory, never into the system interpreter:
+python3 -m pip install --target /workspace/uh3ksyOAnGyYnqERuF5mKF-x0Ksvf-jackpot-mechanism-20261213/pydeps biopython==1.88
+
+# Declared limits on the runner process (RLIMIT_AS 4e9, RLIMIT_CPU 2400 s):
+bash -c 'ulimit -v 4000000; ulimit -t 2400; exec timeout 2400 env \
+  PYTHONPATH=benchmarks:.:'"$EV"'/../pydeps \
+  python3 -m benchmarks.expanded.pcr_jackpot_umi_mate_decidable \
+  --data-root '"$EV"'/data --out '"$EV"'/out-v11 \
+  --off-bin '"$EV"'/bin/off --on64-bin '"$EV"'/bin/on64 \
+  --on128-bin '"$EV"'/bin/on128 --trace-bin '"$EV"'/bin/trace'
+
+# Verification
+sha256sum benchmarks/expanded/x0Ksvf-mate-decidable/PREDECLARATION-v11.md
+cd "$EV/out-v11" && sha256sum -c SEAL.sha256
+wc -l runs.jsonl   # 25 unique records, all rc 0
+cargo fmt --all -- --check
+PYTHONPATH=benchmarks:.:'"$EV"'/../pydeps python3 -m unittest \
+  benchmarks.test_pcr_jackpot_umi_mate_decidable
+cargo test --release --features umi-copy-trace

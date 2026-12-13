@@ -1,0 +1,74 @@
+v11 analysis: mate-overlap decidability and internal copy distribution
+target seed 1082, dense jackpot (520 molecules, 20000 pairs, 270-base inserts)
+predeclaration sha256 d14c5c841bddb119d9e7ab3e1b597e256a5e2926a0da57f7147da88561a380ab
+
+VERDICT: GO, mechanism EXT (extension-gate path exchange)
+A1 identity                 PASS
+A2 target regression        PASS  delta(on64) = -1798.472021474293 (rule: <= -100)
+A3 cap not binding          PASS  COPYDIST max = 56 <= 64; seed cap = 0; ext cap = 0;
+                                   on128 digest == on64 digest
+A4 path exchange            PASS  differing, canonical 31-mer sets equal, not
+                                   orientation-equal
+A5 mate-decidability class  NOT SUPPORTED  u(1082) = 0.0148;
+                                   max fresh control u = 0.01605;
+                                   difference = -0.00125 (rule needs >= +0.05)
+A6 extension-gate class     PASS  extension rejections with structural class = 4
+                                   (all single-molecule), cap = 0
+A7 fresh controls           PASS  six dense deltas exactly 0.00; COPYDIST max 56-62
+
+CAP CURVE (target, dense seed 1082)
+arm     score                    delta
+off      8247.986785050589       0
+on64     6449.514763576296     -1798.472021474293
+on128    6449.514763576296     -1798.472021474293
+trace    6449.514763576296     -1798.472021474293
+
+INTERNAL PER-PLACEMENT COPY DISTRIBUTION (COPYDIST, target trace arm)
+entries 20800 placements, maximum copies 56, placements above cap 64: 0
+histogram (copies:count) 20:40, 22:40, 23:40, 24:200, 25:160, 26:200, 27:280,
+28:560, 29:640, 30:480, 31:760, 32:680, 33:1280, 34:800, 35:1480, 36:1360,
+37:1040, 38:1280, 39:1120, 40:960, 41:1320, 42:1080, 43:640, 44:880, 45:760,
+46:960, 47:480, 48:360, 49:320, 50:280, 51:40, 52:160, 55:40, 56:80
+The cap cannot bind anywhere at this seed: the largest placement has 56 copies.
+
+FRESH DENSE CONTROLS (seeds 16000-16005)
+seed   score(off)      delta(on64)   COPYDIST max   insert undecided
+16000  9982.363316     0.00          57             321/20000 = 0.01605
+16001  9952.277207     0.00          59             270/20000 = 0.01350
+16002  9963.820550     0.00          62             283/20000 = 0.01415
+16003  9945.117531     0.00          56             266/20000 = 0.01330
+16004  10000.000000    0.00          56             242/20000 = 0.01210
+16005  9984.439834     0.00          57             233/20000 = 0.01165
+target 1082: 296/20000 = 0.01480 undecided, inside the control range
+                (1.165%-1.605%); mate-overlap decidability is not elevated.
+
+NO-UMI IDENTITY CONTROL (seed 16006, ordinary pcr_jackpot 2000 pairs)
+off = on64 = 468.92831206556696 (byte-identical)
+
+GATE REJECTION TRACES (target trace arm)
+seed solid (reads >= 15): total 705, cap 0, single 685, coord 20, multi 0;
+maximum group copies 56
+extension: total 4, cap 0, single 4, coord 0, multi 0
+No rejected decision is cap-driven; rejections are structural
+(one molecule or one coordinate).
+
+CONTIG-LEVEL DELTA (target)
+OFF:   1 contig, 9572 nt, 9140 truth 31-mers, truth span 503..9642
+ON64:  1 contig, 9602 nt, 9140 truth 31-mers, truth span 503..9642
+Same truth content and same span; ON64 is a cyclic rotation of OFF
+(rotation offset 7368 in OFF+OFF). The score loss is traversal, not loss.
+
+MECHANISM
+H_CAP refuted: internal maximum 56 < cap 64, zero cap-class rejections, caps
+64/128 byte-identical.
+H_MATE refuted: undecided fraction at the target is inside the fresh control
+range.
+H_EXT supported: path exchange with extension-gate structural rejections and
+no cap overflow.
+
+DEVIATION DISCLOSED
+25 arms ran rather than the 24 declared: the per-case arm loop also ran the
+trace arm on the no-UMI identity case. That extra arm is trace = on64 = off
+and enters no A2-A7 observable; A1 holds with or without it (trace = on64 on
+the target and all six dense controls; no-UMI off = on64). No arm was rerun;
+runs.jsonl has 25 unique records, all rc 0.

@@ -635,16 +635,12 @@ def _recover_torn_receipt_index(root, arm):
     return data
 
 
-def recover_preserved_failure(root, arm, prior):
-    """Finish a retry receipt publication interrupted before the canonical write.
+def _preserved_next(root, arm, prior, outcome, confirm=None):
+    """Validate a preserved next attempt without publishing anything.
 
-    A retry writes its attempt receipt before the canonical receipt and index.
-    If the process stops between those writes, the canonical receipt still
-    names the previous attempt, and every later dispatch repeats the same
-    retry. Adopt only an already fully validated FAILED next attempt, and only
-    while the exact prior canonical receipt is unchanged: the preserved bytes
-    become canonical verbatim. A successful attempt keeps its separate
-    post-execution diagnostics path. Anything else returns None unchanged.
+    Read-only by design: plan construction uses it as a scheduling hint, and
+    the adoption path repeats it under the receipt write transaction before
+    trusting any bytes.
     """
     if (not isinstance(prior, dict)
             or prior.get("outcome") != "failure"
@@ -653,32 +649,105 @@ def recover_preserved_failure(root, arm, prior):
     attempt = prior.get("attempt", 1)
     if attempt >= AUTHORIZED_EXTRA_ATTEMPT:
         return None
-    # Plan construction calls this for every arm and almost none has a
-    # preserved next attempt, so keep the common case lock-free. The shape is
-    # rechecked under the receipt transaction before any bytes are read.
     preserved = attempt_path(root, arm, attempt + 1)
     if preserved.is_symlink() or not preserved.is_file():
+        return None
+    blob = preserved.read_bytes()
+    try:
+        data = _verified_receipt_data(root, arm, blob,
+                                      hashlib.sha256(blob).hexdigest())
+    except (MissingRetryHistory, ReceiptIntegrityError, ValueError,
+            KeyError, TypeError):
+        # A preserved attempt that cannot be fully validated is not
+        # adoption evidence; leave the canonical receipt untouched.
+        return None
+    if (data.get("attempt") != attempt + 1
+            or data.get("outcome") != outcome
+            or _json_bytes(data) != blob
+            or (confirm is not None and not confirm(data))):
+        return None
+    return data
+
+
+def _adopt_preserved(root, arm, prior, outcome, confirm=None):
+    """Publish a validated preserved next attempt while the prior is exact.
+
+    A retry writes its attempt receipt before the canonical receipt and
+    index. If the process stops between those writes, the canonical receipt
+    still names the previous attempt and every later dispatch repeats the
+    same retry. Adopt only an already fully validated next attempt of the
+    requested terminal outcome, and only while the exact prior canonical
+    receipt is unchanged: the preserved bytes become canonical verbatim.
+    ``confirm`` runs under the write transaction for evidence that the
+    receipt alone cannot re-establish. Anything else returns None unchanged.
+    """
+    # Plan construction calls this for every arm and almost none has a
+    # preserved next attempt, so keep the common case lock-free. The shape is
+    # revalidated under the receipt transaction before any bytes are trusted.
+    if _preserved_next(root, arm, prior, outcome, confirm) is None:
         return None
     with receipt_transaction(root, write=True):
         if _verify_receipt(root, arm) != prior:
             return None
-        if preserved.is_symlink() or not preserved.is_file():
-            return None
-        blob = preserved.read_bytes()
-        try:
-            data = _verified_receipt_data(root, arm, blob,
-                                          hashlib.sha256(blob).hexdigest())
-        except (MissingRetryHistory, ReceiptIntegrityError, ValueError,
-                KeyError, TypeError):
-            # A preserved attempt that cannot be fully validated is not
-            # adoption evidence; leave the canonical receipt untouched.
-            return None
-        if (data.get("attempt") != attempt + 1
-                or data.get("outcome") != "failure"
-                or _json_bytes(data) != blob):
+        data = _preserved_next(root, arm, prior, outcome, confirm)
+        if data is None:
             return None
         _write_canonical_receipt(root, arm, data)
         return data
+
+
+def recover_preserved_failure(root, arm, prior):
+    """Finish an interrupted failed-retry publication.
+
+    A failed next attempt is terminal evidence on its own: adopting it ends
+    the arm and a later attempt still requires the ordinary retry budget or
+    an explicit authorization.
+    """
+    return _adopt_preserved(root, arm, prior, "failure")
+
+
+def _final_max_matches(root, arm, receipt):
+    final = Path(root) / "outputs" / (arm["tool_id"] + "-" + arm["alias"]) / MAX_ARTIFACT
+    if final.is_symlink() or not final.is_file():
+        return False
+    try:
+        return sha256_file(final) == receipt.get("output_sha256")
+    except OSError:
+        return False
+
+
+def recover_preserved_success(root, arm, prior):
+    """Finish an interrupted successful-retry publication.
+
+    A success cannot be adopted like a failure: the recorded digest must
+    still describe the retained final MAX output, and the caller must run
+    the ordinary post-execution diagnostics and retention because the
+    interrupted writer never reached them. Remap arms have their own
+    receipt publication path.
+    """
+    if arm["tool_id"] == REMAP_TOOL_ID:
+        return None
+    return _adopt_preserved(
+        root, arm, prior, "success",
+        lambda receipt: _final_max_matches(root, arm, receipt))
+
+
+def preserved_success_pending(root, arm, prior):
+    """Whether a preserved success still needs the dispatching posthoc path.
+
+    Plan construction cannot run diagnostics or retention, so it keeps such
+    an arm dispatchable instead of accepting it. This is a read-only hint;
+    execute_arm revalidates under the receipt write transaction and refuses
+    anything that changed.
+    """
+    if arm["tool_id"] == REMAP_TOOL_ID:
+        return False
+    try:
+        return _preserved_next(
+            root, arm, prior, "success",
+            lambda receipt: _final_max_matches(root, arm, receipt)) is not None
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def _receipt_block(exc):
@@ -1350,7 +1419,12 @@ def build_plan(registry, source, root, *, provenance_root=None):
                                     "detail": str(exc)})
                     continue
                 if accepted and not authorized:
-                    accepted_ids.append(receipt_id(arm))
+                    if preserved_success_pending(root, arm, receipt):
+                        # The preserved success still needs the dispatching
+                        # posthoc path, which plan construction cannot run.
+                        pending.append(arm)
+                    else:
+                        accepted_ids.append(receipt_id(arm))
                 else:
                     pending.append(arm)
     plan = {
@@ -1435,7 +1509,8 @@ def resume(plan, root):
             # build_plan reports an unreadable grant as blocked. Never
             # dispatch an arm whose authorization cannot be verified.
             continue
-        if not _receipt_accepted(receipt) or authorized:
+        if (not _receipt_accepted(receipt) or authorized
+                or preserved_success_pending(root, arm, receipt)):
             pending.append(arm)
     return pending
 

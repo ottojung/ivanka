@@ -153,9 +153,8 @@ def peak_ram_observed_mib(receipt):
     return round(value / 1048576, 6)
 
 
-def write_resource(root, arm, receipt):
-    """Publish comparable resource evidence for every terminal arm."""
-    path = Path(root) / "results" / (receipt_id(arm) + "-resource.json")
+def _resource_record(arm, receipt):
+    """Derive the public resource record from the authoritative receipt."""
     record = {
         "schema": "ivanka.px.arm-resource.v1", "tool_id": arm["tool_id"],
         "cohort": arm["cohort"], "alias": arm["alias"],
@@ -172,7 +171,31 @@ def write_resource(root, arm, receipt):
         "measurement_present": receipt.get("peak_rss_bytes") is not None,
     })
     _assert_public(record)
-    return path, _atomic_json(path, record)
+    return record
+
+
+def write_resource(root, arm, receipt):
+    """Publish comparable resource evidence for every terminal arm."""
+    path = Path(root) / "results" / (receipt_id(arm) + "-resource.json")
+    return path, _atomic_json(path, _resource_record(arm, receipt))
+
+
+def ensure_resource(root, arm, receipt):
+    """Reconcile derived resource evidence with the authoritative receipt.
+
+    A runner publishes the resource record just after the canonical receipt,
+    so an interrupted publication can leave the previous attempt's record
+    beside a newer receipt and ingest then refuses the arm as inconsistent.
+    The record is a pure function of the receipt; rewrite it only when the
+    existing regular file differs, and never follow a symbolic link.
+    """
+    path = Path(root) / "results" / (receipt_id(arm) + "-resource.json")
+    record = _resource_record(arm, receipt)
+    expected = _json_bytes(record)
+    if path.is_file() and not path.is_symlink() and path.read_bytes() == expected:
+        return False
+    _atomic_json(path, record)
+    return True
 
 
 def _json_bytes(obj):
@@ -693,6 +716,7 @@ def _adopt_preserved(root, arm, prior, outcome, confirm=None):
         if data is None:
             return None
         _write_canonical_receipt(root, arm, data)
+        ensure_resource(root, arm, data)
         return data
 
 
@@ -1407,6 +1431,10 @@ def build_plan(registry, source, root, *, provenance_root=None):
                         "attempt": adopted.get("attempt")})
                     receipt = adopted
                 accepted = _receipt_accepted(receipt)
+                if accepted and receipt.get("attempt", 1) > 1:
+                    # Repair derived resource evidence left behind by an
+                    # interrupted receipt publication or an earlier adoption.
+                    ensure_resource(root, arm, receipt)
                 try:
                     authorized = accepted and _authorized_retry_available(
                         root, arm, receipt)

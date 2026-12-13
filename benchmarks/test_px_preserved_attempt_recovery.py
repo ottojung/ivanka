@@ -8,6 +8,7 @@ a canonical attempt-1 infrastructure failure and an already valid preserved
 attempt-2 failure.
 """
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -181,6 +182,40 @@ class PreservedAttemptRecoveryTests(unittest.TestCase):
         self.assertNotIn("retry_recovered", plan)
         self.assertEqual((plan["accepted_arms"], plan["pending_arms"]), (0, 1))
         self.assertEqual(sched.verify_receipt(self.root, ARM)["attempt"], 1)
+
+    def resource_path(self):
+        return (self.root / "results"
+                / (sched.receipt_id(ARM) + "-resource.json"))
+
+    def test_adoption_publishes_the_resource_record(self):
+        # The interrupted writer never reached write_resource, so the adopted
+        # receipt would otherwise have no matching resource evidence.
+        self.interrupted_retry()
+        prior = sched.verify_receipt(self.root, ARM)
+        adopted = sched.recover_preserved_failure(self.root, ARM, prior)
+        record = json.loads(self.resource_path().read_bytes())
+        self.assertEqual(record["attempt"], adopted["attempt"])
+        self.assertEqual(record["outcome"], adopted["outcome"])
+        self.assertEqual(record["peak_rss_bytes"], adopted.get("peak_rss_bytes"))
+
+    def test_build_plan_repairs_a_stale_resource_record(self):
+        # An adoption that stopped after the canonical write leaves the
+        # previous attempt's record beside the newer receipt; ingest refuses
+        # that arm, so plan construction reconciles the derived record.
+        self.interrupted_retry()
+        adopted = sched.recover_preserved_failure(
+            self.root, ARM, sched.verify_receipt(self.root, ARM))
+        stale = sched._json_bytes(dict(sched._resource_record(ARM, adopted),
+                                       attempt=1))
+        self.resource_path().write_bytes(stale)
+        plan = build_plan(self.root)
+        self.assertEqual(plan["accepted_arms"], 1)
+        record = json.loads(self.resource_path().read_bytes())
+        self.assertEqual(record["attempt"], 2)
+        # A second plan build finds the record current and writes nothing.
+        before = self.resource_path().read_bytes()
+        build_plan(self.root)
+        self.assertEqual(self.resource_path().read_bytes(), before)
 
 
 class PreservedSuccessRecoveryTests(unittest.TestCase):

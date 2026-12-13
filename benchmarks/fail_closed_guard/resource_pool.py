@@ -194,15 +194,23 @@ def read_budget(root):
 def _parse(path, digest):
     if path.is_symlink() or not path.is_file():
         raise GuardExceeded("parallel_claim_unreadable")
-    row = json.loads(path.read_bytes())
-    if row.get("schema") != SCHEMA or row.get("budget_sha256") != digest:
-        raise GuardExceeded("parallel_claim_unreadable")
-    q = row["request"]
-    request = Request(q["key"], q["priority"], ResourceProfile(**q["profile"]))
-    if path.name != hashlib.sha256(request.key.encode()).hexdigest() + ".json":
-        raise GuardExceeded("parallel_claim_unreadable")
-    if not isinstance(row.get("lease_id"), str) or not row["lease_id"]:
-        raise GuardExceeded("parallel_claim_unreadable")
+    try:
+        row = json.loads(path.read_bytes())
+        if (not isinstance(row, dict) or row.get("schema") != SCHEMA
+                or row.get("budget_sha256") != digest):
+            raise GuardExceeded("parallel_claim_unreadable")
+        q = row["request"]
+        request = Request(q["key"], q["priority"], ResourceProfile(**q["profile"]))
+        if path.name != hashlib.sha256(request.key.encode()).hexdigest() + ".json":
+            raise GuardExceeded("parallel_claim_unreadable")
+        if not isinstance(row.get("lease_id"), str) or not row["lease_id"]:
+            raise GuardExceeded("parallel_claim_unreadable")
+    except GuardExceeded:
+        raise
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        # A damaged claim is an ordinary guard refusal, not an arbitrary
+        # exception that each caller would have to classify separately.
+        raise GuardExceeded("parallel_claim_unreadable") from exc
     return row, request
 
 

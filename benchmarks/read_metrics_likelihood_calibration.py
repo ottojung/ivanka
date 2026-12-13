@@ -103,10 +103,10 @@ def _at_least(left, right):
     return left >= right
 
 
-def _at_most(left, right):
+def _at_most(left, right, tolerance=0.0):
     if left is None or right is None:
         return None
-    return left <= right
+    return left <= right + tolerance
 
 
 def _all(results):
@@ -141,6 +141,8 @@ def _same(name, rows):
                _abundance(control, "cross_fitted_mean_pair_nll")),
         _equal(truth["abundance"]["components"],
                control["abundance"]["components"]),
+        _equal(truth["exact"]["pairs"], control["exact"]["pairs"]),
+        _equal(truth["abundance"]["pairs"], control["abundance"]["pairs"]),
     ])
 
 
@@ -150,22 +152,16 @@ def _invariants(rows):
     Reverse-complement and exact-duplicate controls are equalities because
     the evaluators canonicalise contig orientation and collapse exact
     duplicates.  The fitted NLL is at most the uniform NLL of the same model
-    because the uniform weights are one feasible point of the fit.  The
-    extra-contig uniform NLL is at least the truth uniform NLL because
-    uniform weight is spread over one more component (equal when the extra
-    contig is infeasible for every pair).
+    (within the same 1e-8 tolerance the publication boundary allows) because
+    the uniform weights are one feasible point of the fit.
     """
-    truth = rows["truth"]
     return {
         "reverse_complement_exact": _same("reverse_complement", rows),
         "duplicate_rc_exact": _same("duplicate_rc", rows),
-        "fitted_at_least_uniform": _all([
+        "fitted_not_worse_than_uniform": _all([
             _at_most(_abundance(row, "fitted_mean_pair_nll"),
-                     _abundance(row, "uniform_mean_pair_nll"))
+                     _abundance(row, "uniform_mean_pair_nll"), 1e-8)
             for row in rows.values()]),
-        "extra_contig_uniform_not_better": _at_least(
-            _abundance(rows["extra_random_contig"], "uniform_mean_pair_nll"),
-            _abundance(truth, "uniform_mean_pair_nll")),
     }
 
 
@@ -173,13 +169,19 @@ def _observed(rows):
     """Directional relations recorded, not guaranteed, for this case.
 
     A deletion or substitution usually looks worse than truth, fragmentation
-    usually raises the held-out NLL and dropping a variant usually cannot
-    help.  They are not theorems: a shorter or split assembly can occasionally
-    score better on a finite sample, so the report records the outcome with
-    the raw values instead of treating a reversal as a failure.
+    usually raises the held-out NLL, dropping a variant usually cannot help,
+    and an unrelated extra contig usually cannot help.  They are not theorems:
+    a shorter or split assembly can occasionally score better on a finite
+    sample - and an extra contig that the reads actually came from *will*
+    improve the uniform value, because uniform weight also spreads over its
+    own strong emission - so the report records the outcome with the raw
+    values instead of treating a reversal as a failure.
     """
     truth = rows["truth"]
     observed = {
+        "extra_contig_uniform_not_better": _at_least(
+            _abundance(rows["extra_random_contig"], "uniform_mean_pair_nll"),
+            _abundance(truth, "uniform_mean_pair_nll")),
         "deletion_exact_not_better": _at_least(
             _exact_nll(rows["deletion_10pct"]), _exact_nll(truth)),
         "deletion_fitted_not_better": _at_least(

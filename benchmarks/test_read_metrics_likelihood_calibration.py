@@ -126,14 +126,30 @@ class InvariantTests(unittest.TestCase):
         self.assertIs(calibration._invariants(rows)["duplicate_rc_exact"],
                       False)
 
+    def test_extra_contig_that_explains_the_reads_improves_uniform(self):
+        # The extra-contig relation is an observation, not a guarantee: when
+        # the reads actually came from the extra contig, spreading uniform
+        # weight over it improves the uniform value while every guaranteed
+        # invariant still holds.
+        controls = calibration.controls([TRUTH])
+        extra = controls["extra_random_contig"][-1]
+        reads = read_pairs([extra], count=10)
+        rows = {name: calibration.measure(seqs, reads, CFG)
+                for name, seqs in controls.items()}
+        self.assertIs(
+            calibration._observed(rows)["extra_contig_uniform_not_better"],
+            False)
+        for name, value in calibration._invariants(rows).items():
+            self.assertIs(value, True, name)
+
     def test_no_reads_leaves_relations_unavailable(self):
         rows = {name: calibration.measure(seqs, [], CFG)
                 for name, seqs in calibration.controls([TRUTH]).items()}
         checks = calibration._invariants(rows)
         self.assertIsNone(checks["reverse_complement_exact"])
         self.assertIsNone(checks["duplicate_rc_exact"])
-        self.assertIsNone(checks["extra_contig_uniform_not_better"])
         observed = calibration._observed(rows)
+        self.assertIsNone(observed["extra_contig_uniform_not_better"])
         self.assertIsNone(observed["deletion_exact_not_better"])
         self.assertIsNone(observed["fragmented_held_out_not_better"])
 

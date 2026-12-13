@@ -51,13 +51,17 @@ Guaranteed checks (`checks`), each a boolean or `None` when unavailable:
 |---|---|
 | `reverse_complement_exact` | Contigs are canonicalised; every value and the component count must be identical to truth. |
 | `duplicate_rc_exact` | An exact reverse-complement copy collapses to one component; nothing may change. |
-| `fitted_at_least_uniform` | Uniform weights are one feasible point of the fit, so fitted NLL <= uniform NLL (numerically, <= with tolerance). |
-| `extra_contig_uniform_not_better` | Uniform weight over one more component cannot lower the uniform likelihood; the NLL can only stay equal or rise. |
+| `fitted_not_worse_than_uniform` | Uniform weights are one feasible point of the fit, so fitted NLL <= uniform NLL (within the publication boundary's 1e-8 tolerance). |
 
 Directional observations (`observed`), recorded with the raw values but not
 claimed as theorems: a deletion or substitution usually looks worse, a
-fragmented assembly usually raises the held-out NLL, and dropping a variant
-usually cannot help. A finite sample can reverse any of these, and the report
+fragmented assembly usually raises the held-out NLL, dropping a variant
+usually cannot help, and an unrelated extra contig usually cannot help
+(`extra_contig_uniform_not_better`). That last one is *not* a theorem:
+spreading uniform weight over one more component dilutes, but the extra
+component's own emission can outweigh the dilution - when the reads actually
+came from the extra contig, its uniform value improves (pinned by a test).
+A finite sample can reverse any of these, and the report
 keeps the outcome instead of treating a reversal as a failure. This is
 deliberate: the likelihood measures read support under a documented
 generative model, not base correctness or truth rank.
@@ -92,9 +96,10 @@ model (`k`, `min_q`, `min_pairs`, insert bounds, `max_pairs`,
 The evaluators keep their documented cell and matrix budgets; a run that
 exceeds the exact cell budget refuses explicitly instead of truncating. The
 CLI retains only aggregate values and counts per control: no read names,
-sequences, qualities, paths, sample identities or individual placements.
-The report carries the schema-free calibration name, the case directory
-leaf name, the sampled/original pair counts, the configuration subset and the
+sequences, qualities, paths or individual placements. The report carries the
+schema-free calibration name, the case directory leaf name (the deliberate
+label for the evidence row; no sample or read identity is retained beyond
+it), the sampled/original pair counts, the configuration subset and the
 limitations string. It is analysis evidence, not a proof, and never enters
 the signed publication snapshot.
 
@@ -114,12 +119,12 @@ Four retained synthetic cases were scored at 10 sampled original pairs each
 Observations from those rows, none of them a policy claim:
 
 * Every guaranteed check held on every case: reverse-complement and exact
-  duplicate equality, fitted no worse than uniform, and the extra-contig
-  uniform value no better.
+  duplicate equality, and fitted no worse than uniform.
 * The extra random contig never improved the fitted value (it stayed exactly
   equal, with the extra component given zero weight) while it always worsened
-  the uniform and fixed-prior values. An arbitrary extra contig is therefore
-  not rewarded by the fitted key in these cases.
+  the uniform and fixed-prior values in these cases. That is an observation,
+  not a guarantee - a contig the reads actually came from would improve the
+  uniform value - but an arbitrary unrelated contig is not rewarded here.
 * A 10% internal deletion *improved* the NLL in two cases (`ultradeep-s003`
   19.0790 -> 18.9680 and `equal_strains` 22.7128 -> 22.6018) because the
   removed sequence carried little or no read support and the assembly got

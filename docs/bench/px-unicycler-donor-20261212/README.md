@@ -7,8 +7,10 @@ recipe is a later, unexecuted revision.** The executed donor is
 installed the native tools inside the MiCall venv, which the final adapter
 image's `uv sync --frozen` would prune (see "Adapter-stage constraint"). The
 current recipe therefore installs them on the system Python 3.11 and needs a
-new donor pass. It changes no lineage file and is not wired into
-`build_plans.json`.
+new donor pass; its Unicycler leg was since executed in a chroot of the
+frozen parent (2026-12-13) and reproduced the pinned `cpp_functions.so`
+hash (see [`PREFLIGHT.md`](PREFLIGHT.md)). It changes no lineage file and
+is not wired into `build_plans.json`.
 
 ## Verified source identity
 
@@ -56,7 +58,10 @@ The donor's native smoke does not cover this: it ran in the donor image
 directly, not after the adapter's sync.
 
 The current recipe avoids the pruning by installing both tools outside the
-venv. It has not been built, so its donor identity is not recorded.
+venv. It has not been built as an image, so its donor identity is not
+recorded; the Unicycler install leg was executed in a chroot of the frozen
+parent and reproduced the pinned `cpp_functions.so` hash (see
+[`PREFLIGHT.md`](PREFLIGHT.md)).
 
 ## Window status
 

@@ -39,6 +39,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Callable, Mapping, Sequence
 
+from cgroup_scope import CgroupError, CgroupScope
+
 GIB = 1024 ** 3
 GB = 1_000_000_000
 
@@ -359,11 +361,16 @@ def px_idle(path: Path = PX_GLOBAL_LOCK) -> tuple[bool, str]:
 # Bounded run
 # ---------------------------------------------------------------------------
 
-def _child_setup(address_space: int) -> Callable[[], None]:
+def _child_setup(address_space: int,
+                 cgroup_path: Path | None = None) -> Callable[[], None]:
     def setup() -> None:
         import resource
 
         os.setsid()
+        if cgroup_path is not None:
+            # Charge this child (and only this child) before it execs, so no
+            # allocation of the measured command escapes the kernel limit.
+            (cgroup_path / "cgroup.procs").write_text(str(os.getpid()) + "\n")
         if address_space:
             resource.setrlimit(resource.RLIMIT_AS, (address_space, address_space))
     return setup
@@ -399,16 +406,16 @@ def run_bounded(
     env: Mapping[str, str] | None = None,
     idle_check: Callable[[], tuple[bool, str]] | None = None,
     input_identity: Mapping[str, object] | None = None,
+    cgroup: CgroupScope | None = None,
 ) -> dict:
     """Run one command under the profile; never retries.
 
     On a host only two guards are enforceable: the inherited ``RLIMIT_AS``
-    and the sampled process-tree RSS soft limit.  ``hard_limit`` is recorded
-    policy evidence for the cgroup-enforced pilot; this runner starts no
-    container and cannot program a cgroup.
-
-    Returns the measure record.  Raises RuntimeError if the idle gate
-    refuses, so no measurement can start next to a running PX arm.
+    and the sampled process-tree RSS soft limit.  When ``cgroup`` is given
+    the caller has already created one fresh, empty scope; the child is
+    charged to it before exec, so ``hard_limit`` is also enforced by the
+    kernel and ``memory.peak``/``memory.events`` are recorded.  The scope is
+    removed after the child exits.
     """
     if idle_check is not None:
         idle, reason = idle_check()
@@ -425,7 +432,8 @@ def run_bounded(
             argv,
             cwd=cwd,
             env=dict(env) if env is not None else None,
-            preexec_fn=_child_setup(profile.address_space),
+            preexec_fn=_child_setup(profile.address_space,
+                                    cgroup.path if cgroup is not None else None),
             stdout=stdout_file,
             stderr=subprocess.STDOUT,
         )
@@ -465,10 +473,32 @@ def run_bounded(
         exit_code = child.wait()
         stdout_file.close()
     elapsed = time.monotonic() - started
+    cgroup_record = None
+    cgroup_cleanup_error = None
+    if cgroup is not None:
+        events = cgroup.events()
+        cgroup_record = {
+            "path": str(cgroup.path),
+            "memory_max": cgroup.memory_max,
+            "memory_swap_max": cgroup.memory_swap_max,
+            "memory_peak_bytes": cgroup.peak(),
+            "memory_events": events,
+            "parent_at_start": cgroup.parent,
+        }
+        try:
+            cgroup.close()
+        except CgroupError as exc:
+            # Keep the measurement even when the empty scope cannot be removed;
+            # the populated path is reported after measure.json is durable.
+            cgroup_cleanup_error = str(exc)
+            cgroup_record["cleanup_error"] = cgroup_cleanup_error
     if trip == "soft_limit":
         classification = "soft_limit"
     elif trip == "wall_limit":
         classification = "wall_limit"
+    elif cgroup_record is not None and cgroup_record["memory_events"].get(
+            "oom_kill", 0) > 0:
+        classification = "cgroup_oom"
     elif exit_code == 0:
         classification = "success"
     elif exit_code == -signal.SIGABRT and profile.address_space:
@@ -493,7 +523,17 @@ def run_bounded(
     }
     if input_identity is not None:
         record["input_identity"] = dict(input_identity)
+    if cgroup_record is not None:
+        sampled = record["sampled_tree_peak_rss_bytes"]
+        peak = cgroup_record["memory_peak_bytes"]
+        record["cgroup"] = {
+            **cgroup_record,
+            "sampled_over_cgroup": (
+                round(sampled / peak, 6) if peak else None),
+        }
     (out_dir / "measure.json").write_text(json.dumps(record, indent=2) + "\n")
+    if cgroup_cleanup_error is not None:
+        raise CgroupError(cgroup_cleanup_error)
     return record
 
 
@@ -535,6 +575,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         run.add_argument("--watchdog-wall-ceiling", type=int, default=None,
                          help="refuse to start when the requested wall exceeds "
                               "this operator-owned ceiling")
+        run.add_argument("--cgroup", type=Path,
+                         help="exact fresh child cgroup path to create and remove")
+        run.add_argument("--cgroup-memory-max", type=int,
+                         help="kernel memory.max (default: the hard limit)")
         run.add_argument("--input", type=Path,
                          help="input file whose identity the grant binds")
         run.add_argument("--expected-input-sha256",
@@ -585,12 +629,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error(
                 f"requested wall {profile.wall_seconds}s exceeds the watchdog "
                 f"ceiling {args.watchdog_wall_ceiling}s")
-    record = run_bounded(
-        command, profile, args.out,
-        sampler_interval=args.sampler_interval,
-        idle_check=None if args.no_idle_gate else px_idle,
-        input_identity=identity,
-    )
+    scope = None
+    if args.cgroup is not None:
+        try:
+            scope = CgroupScope(args.cgroup).create(
+                args.cgroup_memory_max or args.hard_limit)
+        except CgroupError as exc:
+            parser.error(str(exc))
+    try:
+        record = run_bounded(
+            command, profile, args.out,
+            sampler_interval=args.sampler_interval,
+            idle_check=None if args.no_idle_gate else px_idle,
+            input_identity=identity,
+            cgroup=scope,
+        )
+    finally:
+        # run_bounded removes the scope on every completed path; this covers
+        # a refusal or an exception before the child was launched.
+        if scope is not None and scope.created:
+            try:
+                scope.close(force_empty=False)
+            except CgroupError:
+                pass
     print(json.dumps(record, indent=2))
     return 0
 

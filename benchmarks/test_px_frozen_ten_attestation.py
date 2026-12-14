@@ -1,6 +1,5 @@
 """The frozen-ten attestation verifier fails closed on every unproven row."""
 import hashlib
-import json
 import subprocess
 import tempfile
 import unittest

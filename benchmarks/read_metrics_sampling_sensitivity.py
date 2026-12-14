@@ -337,6 +337,39 @@ def _check_oracle_row(row, size, cfg):
             raise ValueError("invalid oracle likelihood value")
         if key == "read_supported_continuity_nt" and value < 0:
             raise ValueError("invalid oracle continuity value")
+    # Status must agree with the values it gates, and the shared-k-mer
+    # denominator identities the evaluator builds must hold.
+    likelihood = row["likelihood_status"]
+    seeded_status = row["seeded_likelihood_status"]
+    if size == 0:
+        if (values["oracle_mean_pair_nll"] is not None
+                or values["seeded_mean_pair_nll_upper_bound"] is not None
+                or counts["tolerant_compatible_pairs"] is None
+                or counts["tolerant_ambiguous_pairs"] is None):
+            raise ValueError("empty oracle row is not missing")
+    else:
+        if (likelihood == "measured") != (
+                values["oracle_mean_pair_nll"] is not None):
+            raise ValueError("oracle likelihood value differs from status")
+        if (seeded_status == "measured") != (
+                values["seeded_mean_pair_nll_upper_bound"] is not None):
+            raise ValueError("oracle seeded value differs from status")
+        if ((seeded_status == "budget_exceeded")
+                != (counts["tolerant_compatible_pairs"] is None)
+                or (seeded_status == "budget_exceeded")
+                != (counts["tolerant_ambiguous_pairs"] is None)):
+            raise ValueError("oracle tolerant counts differ from status")
+    if (counts["shared_kmers"] > counts["reliable_kmers"]
+            or counts["shared_kmers"] > counts["assembly_kmers"]
+            or counts["compatible_pairs"] > counts["pairs"]
+            or counts["assembly_kmers_observed_below_threshold"]
+            > counts["assembly_kmers"]):
+        raise ValueError("oracle count identity differs")
+    if counts["tolerant_compatible_pairs"] is not None and (
+            counts["tolerant_compatible_pairs"] > counts["pairs"]
+            or counts["tolerant_ambiguous_pairs"]
+            > counts["tolerant_compatible_pairs"]):
+        raise ValueError("oracle tolerant count identity differs")
 
 
 def validate(report):
@@ -391,6 +424,7 @@ def validate(report):
         if (not isinstance(sampling, dict)
                 or set(sampling) != {"method", "original_pair_count"}
                 or sampling["method"] != "bottom-k"
+                or type(sampling["original_pair_count"]) is not int
                 or sampling["original_pair_count"] != total):
             raise ValueError("invalid sampling-sensitivity sampling record")
     if set(report["families"]) != set(FAMILIES):

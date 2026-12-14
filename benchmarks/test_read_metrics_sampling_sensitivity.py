@@ -433,6 +433,43 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sensitivity.validate(changed)
 
+    def test_oracle_status_and_count_inconsistencies_are_refused(self):
+        result = report([A], reads(A, 4))
+
+        def refresh(changed):
+            changed["summary"]["oracle"] = sensitivity._family_summary(
+                {"oracle": changed["families"]["oracle"]})["oracle"]
+            return changed
+
+        def fake_refusal(changed):
+            changed["families"]["oracle"]["4"]["likelihood_status"] = (
+                "budget_exceeded")
+
+        def inflate_shared(changed):
+            row = changed["families"]["oracle"]["4"]
+            row["counts"]["shared_kmers"] = (
+                row["counts"]["reliable_kmers"] + 1)
+
+        def drop_tolerant(changed):
+            changed["families"]["oracle"]["4"]["counts"][
+                "tolerant_compatible_pairs"] = None
+
+        for mutate in (fake_refusal, inflate_shared, drop_tolerant):
+            with self.subTest(mutation=mutate.__name__):
+                changed = refresh(json.loads(json.dumps(result)))
+                mutate(changed)
+                changed = refresh(changed)
+                with self.assertRaises(ValueError):
+                    sensitivity.validate(changed)
+
+    def test_boolean_sampling_count_is_refused(self):
+        small = report([A], reads(A, 1), sizes=(1,))
+        changed = json.loads(json.dumps(small))
+        changed["sampling"] = {
+            "method": "bottom-k", "original_pair_count": True}
+        with self.assertRaises(ValueError):
+            sensitivity.validate(changed)
+
     def test_requested_sizes_are_recorded_and_checked(self):
         result = report([A], reads(A, 4), sizes=(1, 2, 100))
         self.assertEqual(result["requested_sizes"], [1, 2, 100])

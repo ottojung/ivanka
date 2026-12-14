@@ -171,6 +171,31 @@ class WorkEvidence(unittest.TestCase):
                 load_bundle(root, {**REFS, branch_data.REF: "9" * 40},
                             VERSION, good_panel())
 
+    def test_malformed_bundle_envelope_is_a_handled_value_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "current.json"
+            for body in (None, [], "not an object"):
+                with self.subTest(body=body):
+                    path.write_text(json.dumps(body))
+                    with self.assertRaisesRegex(ValueError, "must be a JSON object"):
+                        load_bundle(folder, REFS, VERSION, None)
+            path.write_text(json.dumps({"schema": "unsupported", **BINDING}))
+            with self.assertRaisesRegex(ValueError, "incompatible work evidence schema"):
+                load_bundle(folder, REFS, VERSION, None)
+
+    def test_stale_bundle_reports_every_mismatched_pin_before_records(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "current.json"
+            for keys in (("snapshot",), ("source",), ("identity",), tuple(BINDING)):
+                with self.subTest(keys=keys):
+                    path.write_text(json.dumps({
+                        "schema": SCHEMA, **BINDING, **dict.fromkeys(keys, "wrong"),
+                        "records": "must not be examined",
+                    }))
+                    expected = "stale work evidence binding: " + ", ".join(keys)
+                    with self.assertRaisesRegex(ValueError, expected + "$"):
+                        load_bundle(folder, REFS, VERSION, None)
+
     def test_missing_provenance_and_conflicting_metric_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

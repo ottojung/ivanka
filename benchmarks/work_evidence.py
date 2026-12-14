@@ -647,11 +647,12 @@ def load_bundle(root, refs, version, panel):
     """
     from benchmarks.workplan import FACTS
     doc = read_json((Path(root) / "current.json").read_bytes())
+    require(isinstance(doc, dict), "work evidence must be a JSON object")
+    require(doc.get("schema") == SCHEMA, "incompatible work evidence schema")
     binding = {"snapshot": refs[branch_data.REF],
                "source": version["source_commit"], "identity": version["identity"]}
-    require(doc.get("schema") == SCHEMA
-            and all(doc.get(k) == v for k, v in binding.items()),
-            "stale or incompatible work evidence")
+    mismatched = [key for key, value in binding.items() if doc.get(key) != value]
+    require(not mismatched, "stale work evidence binding: " + ", ".join(mismatched))
     records = doc.get("records")
     require(isinstance(records, list), "expected evidence records")
     facts, resolutions, noise, supplemental = set(), {}, {}, {}

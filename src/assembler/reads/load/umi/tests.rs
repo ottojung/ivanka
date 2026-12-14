@@ -10,7 +10,7 @@ fn noted(a: &str, b: &str) -> (Vec<String>, bool) {
 fn agreeing_single_tokens_are_valid() {
     let (umis, valid) = noted("@x 1:N:0:1 UB:Z:AAAA", "@x 2:N:0:1 UB:Z:AAAA");
     assert!(valid);
-    assert_eq!(finish(umis, valid), [0]);
+    assert_eq!(finish(umis, valid, &[]), [0]);
 }
 
 #[test]
@@ -21,7 +21,7 @@ fn equal_tokens_share_one_dense_molecule_id() {
         note(&mut umis, &mut valid, &header, &header);
     }
     assert!(valid);
-    assert_eq!(finish(umis, valid), [0, 1, 0]);
+    assert_eq!(finish(umis, valid, &[]), [0, 1, 0]);
 }
 
 #[test]
@@ -34,7 +34,7 @@ fn missing_mismatched_or_duplicate_tokens_invalidate() {
     ] {
         let (umis, valid) = noted(a, b);
         assert!(!valid, "{a} {b}");
-        assert!(finish(umis, valid).is_empty());
+        assert!(finish(umis, valid, &[]).is_empty());
     }
 }
 

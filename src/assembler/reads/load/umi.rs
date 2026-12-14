@@ -1,6 +1,11 @@
 use super::seed_counts as counts;
 use std::collections::HashMap;
 
+#[cfg(feature = "umi-pair-identity-experiment")]
+mod cluster;
+mod identity;
+pub(super) use identity::finish;
+
 /// The single nonempty UB:Z token value in a header, if exactly one is present.
 fn token(header: &str) -> Option<&str> {
     let mut tokens = header
@@ -24,21 +29,6 @@ pub(super) fn note(umis: &mut Vec<String>, valid: &mut bool, first: &str, second
             umis.push(String::new());
         }
     }
-}
-
-/// Keep tokens only when every pair carried a valid one, then compress equal
-/// tokens to dense ids: exact UMI equality is original-molecule identity.
-pub(super) fn finish(umis: Vec<String>, valid: bool) -> Vec<u32> {
-    if !valid {
-        return Vec::new();
-    }
-    let mut ids = HashMap::<&str, u32>::new();
-    umis.iter()
-        .map(|umi| {
-            let next = ids.len() as u32;
-            *ids.entry(umi.as_str()).or_insert(next)
-        })
-        .collect()
 }
 
 /// Seed support for a freshly loaded pair set. Molecule-weighted support

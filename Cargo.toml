@@ -12,6 +12,11 @@ pair-distinctness-experiment = ["guard-u-experiment"]
 independent-fusion-split = []
 phase-variant-append-experiment = []
 umi-molecule-experiment = []
+# Experiment: exact-UMI groups observed on one byte-identical read pair are
+# copies of one original molecule whose UMI acquired an error, so they are
+# merged before molecule support is counted. Declared only as a variant of the
+# coordinate/cap experiment that consumes molecule identity.
+umi-pair-identity-experiment = ["umi-multimolecule-strand-experiment"]
 # Gate-attribution experiment: the seed and extension coordinate gates are
 # independently selectable. The strand experiment keeps both enabled.
 umi-seed-coordinate-gate = ["umi-molecule-experiment"]

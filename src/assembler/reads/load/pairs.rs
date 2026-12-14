@@ -45,5 +45,6 @@ pub(super) fn parse_pairs(
             eprintln!("loaded {} read pairs", pairs);
         }
     }
-    Ok((seqs, pairs, super::umi::finish(umis, umis_valid)))
+    let molecules = super::umi::finish(umis, umis_valid, &seqs);
+    Ok((seqs, pairs, molecules))
 }

@@ -158,8 +158,14 @@ def _journal(root, *, create=False):
             os.fsync(stream.fileno())
     if create:
         resource_pool._sync(Path(root))
+    try:
+        # Decode explicitly: json.loads(bytes) auto-detects UTF-16/32 from a
+        # BOM, so it could accept a row the lease reader refuses as damage.
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise GuardExceeded("journal_unreadable") from exc
     rows = []
-    for line in raw.splitlines():
+    for line in lines:
         if line.strip():
             try:
                 row = json.loads(line)

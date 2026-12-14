@@ -6,7 +6,10 @@ attestation pending.** The committed donor recipe built
 `2f20c908…`, manifest `sha256:322049b5…`). This directory is still not a
 benchmark image, receipt or pilot: `frozen_tadpole_lineage.json` keeps
 `donor_image_id` and `final_image_sha256` null, and the final adapter image
-from that donor and adapter `3fd7f695` has not been built.
+from that donor and adapter `3fd7f695` has not been built. The donor's tool
+distribution was smoke-tested on 2026-12-14 (one 585 bp contig,
+`sha256:96cadfad…`); [`donor-attestation.json`](donor-attestation.json)
+records the verified identity and the smoke.
 
 ## Verified source identity
 
@@ -76,17 +79,42 @@ Then render the committed adapter plan with
 `benchmarks/exploratory_builds/plan.py`), build it, and capture
 `podman image inspect` for the final tag.
 
-## Why it has not run
+## Native smoke
 
-The shared `.global-worker.lock` is held by the live PX supervisor, P1
-runners and, at the time of writing, an Unicycler donor build; the
-standalone launcher takes `LOCK_EX` for `--mode build`, the parallel slot is
-pilot-only, and this agent holds no build/donor/window authorization. The
-source inputs and the recipe are ready; the exclusive window is the
-blocker.
+The executed donor was checked without a build, benchmark arm or registry
+entry: under a shared (non-exclusive) `flock` on `.global-worker.lock`,
+`podman run --rm --network=none --memory=2000000000` ran the fixed adapter
+argv (`tadpole.sh in=R1,R2 out=… mode=contig k=62`) on 120 paired 100 bp
+reads from a 600 bp deterministic random genome (seed 20261214; no
+reference, truth or score). It exited 0 and wrote one 585 bp contig,
+`sha256:96cadfad…`. The donor reports OpenJDK 17.0.21.1, the pinned
+`tadpole.sh` `2653ea21…`, and both `networks/` and `resources/`. This is a
+tool smoke, not a qualification measurement.
+
+## Remaining window work
+
+The donor exists. A bounded exclusive guarded build window (plus build-mode
+registry authority, or supervisor dispatch under an armed watchdog) is
+still required to:
+
+1. render the committed plan with
+   `ASSEMBLER_TOOL_IMAGE=sha256:322049b5…` and
+   `TOOL_IMAGE_ID=2f20c908…`, then build the free tag
+   `localhost/ivanka-exploratory-tadpole:3fd7f695c378`;
+2. record `final_image_sha256` and attest it in
+   `frozen_tadpole_lineage.json`;
+3. run one physical and one synthetic canary, then migrate the registry.
+
+The plan template already carries the exact recipe, hash guards and baseline;
+`assembler_bench.exploratory_builds.cli render` with those two values
+validates it. The live PX supervisor holds `.global-worker.lock` shared and
+the standalone launcher takes `LOCK_EX` for `--mode build`, so an agent
+cannot self-grant the window.
 
 ## Non-claims
 
-No image, container, canary, arm, registry, receipt, lineage, lock, STOP,
-lease or frozen-MiCall state was created or changed by preparing this
-recipe. No donor exists yet. All PX arms remain NONQUALIFYING.
+The donor build and native smoke created no final adapter image, canary,
+arm, registry entry, receipt, lineage field, STOP, lease or frozen-MiCall
+change. `frozen_tadpole_lineage.json` still keeps `donor_image_id` and
+`final_image_sha256` null until the final image exists. All PX arms remain
+NONQUALIFYING.

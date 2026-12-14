@@ -135,6 +135,52 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(supervisor._run_arm.call_count, 1)
             checkpoint.assert_not_called()
 
+    def test_post_receipt_error_keeps_dispatching_peers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "state").mkdir()
+            resource_pool.initialize(
+                root, Budget(10, 10*GIB, 1, 1, 10, 4_000_000_000))
+            arms = [{"tool_id": "opaque", "alias": f"PX-R{i:03d}",
+                     "cohort": "physical"} for i in range(1, 3)]
+            plan = {"tools": ["opaque"],
+                    "expected_counts": {"physical": 2, "synthetic": 0},
+                    "remap_all_ids": []}
+            supervisor = MagicMock()
+            supervisor.root = root
+            supervisor.registry = root / "registry.json"
+            supervisor.remap_runner = None
+            supervisor._stopped.return_value = False
+            calls, published = [], {}
+
+            def run(arm, _plan, completed, **kwargs):
+                calls.append(arm["alias"])
+                if arm["alias"] == "PX-R001":
+                    # The container finished and its terminal receipt is
+                    # canonical; a post-publication diagnostic then failed.
+                    published[sched.receipt_id(arm)] = {
+                        "outcome": "success", "attempt": 1}
+                    raise ModuleNotFoundError("No module named 'Bio'")
+                completed.append(sched.receipt_id(arm))
+
+            supervisor._run_arm.side_effect = run
+
+            def verify(_root, arm):
+                return published.get(sched.receipt_id(arm))
+
+            with patch.object(parallel.sup.terminal_recovery, "consume_records"), \
+                 patch.object(parallel.sup, "eligibility_fingerprint", return_value="pin"), \
+                 patch.object(sched, "build_plan", return_value=plan), \
+                 patch.object(sched, "resume", return_value=arms), \
+                 patch.object(sched, "verify_receipt", side_effect=verify), \
+                 patch.object(parallel.sup, "verify_handoff", return_value=True), \
+                 patch.object(sched, "write_checkpoint"):
+                result = parallel.start_parallel(supervisor)
+            self.assertEqual(calls, ["PX-R001", "PX-R002"])
+            self.assertEqual(result["status"], "advanced")
+            self.assertEqual(result["completed"],
+                             [sched.receipt_id(a) for a in arms])
+
     def test_existing_boundary_refuses_new_work_before_plan_or_retry(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

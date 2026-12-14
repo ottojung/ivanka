@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from assembler_bench import adapter_branch_refs
-from exploratory_builds import cli, plan
+from exploratory_builds import audit_pinned_recipes, cli, plan
 
 
 CLINICAL_MASTER = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
@@ -1007,6 +1007,46 @@ class TestRenderCommandLine(unittest.TestCase):
                       "--adapter-checkout", str(_REPO),
                       "--registry-path", str(plan.REGISTRY)])
         self.assertEqual(out.getvalue(), "")
+
+
+class TestPinnedRecipeAudit(unittest.TestCase):
+    """The operator audit checks each pin against the source it guards."""
+
+    def test_each_recorded_field_is_checked_against_its_guarded_source(self):
+        recipe = {"adapter_commands_sha256": "a" * 64,
+                  "adapter_dispatch_sha256": "b" * 64,
+                  "adapter_denovo_sha256": None}
+        blobs = {"micall/core/benchmark_assembler.py": "a" * 64,
+                 "micall/tests/test_benchmark_assembler.py": "b" * 64}
+        seen = []
+
+        def read(commit, path):
+            seen.append((commit, path))
+            return blobs[path]
+
+        self.assertEqual(
+            audit_pinned_recipes.audit_recipe("tool", recipe, "c" * 40, read),
+            [])
+        self.assertEqual(seen, [
+            ("c" * 40, "micall/core/benchmark_assembler.py"),
+            ("c" * 40, "micall/tests/test_benchmark_assembler.py")])
+
+        recipe["adapter_dispatch_sha256"] = "d" * 64
+        self.assertEqual(
+            audit_pinned_recipes.audit_recipe("tool", recipe, "c" * 40, read),
+            ["tool adapter_dispatch_sha256 expected %s got %s"
+             % ("d" * 64, "b" * 64)])
+
+    def test_committed_audit_fields_all_have_a_guarded_source(self):
+        document = json.loads((_REPO / "benchmarks" / "exploratory_builds"
+                               / "recipe_audit.json").read_text())
+        recorded = {name for recipe in document["recipes"].values()
+                    for name, value in recipe.items()
+                    if name.startswith("adapter_") and value is not None}
+        self.assertTrue(recorded)
+        self.assertLessEqual(
+            recorded,
+            {name for name, _ in audit_pinned_recipes.AUDITED_SOURCES})
 
 
 if __name__ == "__main__":

@@ -58,6 +58,7 @@ class ParallelBudgetShapeTests(unittest.TestCase):
                                                 if k != "threads"}},
             "impossible budget": {"schema": resource_pool.BUDGET_SCHEMA,
                                   "budget": {**valid, "core_slots": 0}},
+            "deeply nested json": b"[" * 50000,
         }
         for label, document in damaged.items():
             with self.subTest(label):

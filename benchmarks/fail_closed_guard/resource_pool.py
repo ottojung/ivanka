@@ -222,7 +222,7 @@ def read_budget(root):
         return Budget(**row["budget"]), hashlib.sha256(raw).hexdigest()
     except GuardExceeded:
         raise
-    except (ValueError, TypeError, KeyError) as exc:
+    except (ValueError, TypeError, KeyError, RecursionError) as exc:
         raise GuardExceeded("parallel_budget_unreadable") from exc
 
 

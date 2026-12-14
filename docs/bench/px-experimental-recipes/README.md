@@ -33,6 +33,12 @@ The recipes fix or document the exact blockers found in guarded attempts:
   physical canary plan that pins Minia's thread count for a byte-checkable
   output.
 
+- [Ray frozen-8458f9e5 OCI build admission request](ray-frozen-8458f9e5/README.md):
+  exact adapter/sibling-source/donor inputs, the rendered build argv with a
+  read-only launcher preflight, the current arm-free-window blocker, and a
+  minimal physical canary plan that records two-rank nondeterminism instead
+  of asserting a byte hash.
+
 - [SOAPdenovo2 singleton-k-mer experiment](soapdenovo2-singleton-kmer/README.md): a
   source-only native parameter candidate motivated by retained failure-stage evidence.
 - [SAVAGE streaming and paired-input orientation](savage-stream-orientation/README.md):

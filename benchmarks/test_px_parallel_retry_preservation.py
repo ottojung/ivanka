@@ -1,7 +1,9 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import MagicMock,patch
 
@@ -550,3 +552,142 @@ class TerminalEvidenceRetryTests(unittest.TestCase):
             (output/"terminal_evidence.json.sha256").write_text(digest+"\n")
             self.assertFalse(self.prepare(root,arm,receipt)[0])
             self.assertTrue(output.is_dir())
+
+
+class AlreadyPreservedAttemptTests(unittest.TestCase):
+    """An exact audit plus its archive prove the attempt was preserved."""
+
+    def make_root(self, tmp):
+        root=Path(tmp).resolve()
+        (root/"state/parallel-claims").mkdir(parents=True)
+        (root/"receipts").mkdir()
+        arm={"tool_id":"opaque","cohort":"physical","alias":"PX-R001"}
+        receipt={"outcome":"failure","failure_reason":"identity_lost","attempt":1}
+        path=p.sched.receipt_path(root,arm)
+        path.write_text(json.dumps(receipt))
+        output=root/"outputs/opaque-PX-R001"
+        output.mkdir(parents=True)
+        archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+        archive.mkdir(parents=True)
+        (archive/"terminal_evidence.json").write_text("{}")
+        old=time.time()-1000
+        for item in [archive,*archive.rglob("*")]:
+            os.utime(item,(old,old))
+        request=Request(p.request_key(arm),PX,
+                        ResourceProfile(10,4_000_000_000,True))
+        key=hashlib.sha256(request.key.encode()).hexdigest()
+        audits=root/"state/parallel-retry-preservation"
+        audits.mkdir(parents=True)
+        cid="a"*64
+        audit={"schema":"ivanka.px.parallel-retry-preservation.v1",
+               "receipt_id":p.sched.receipt_id(arm),"attempt":1,
+               "receipt_sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+               "container_id":cid,"released_lease":"b"*64}
+        marker=audits/(key+".attempt-001.json")
+        marker.write_text(json.dumps(audit))
+        return root,arm,receipt,path,output,archive,request,cid,marker,audit
+
+    def prepare(self, root, arm, receipt, request, cid, *, dead=True):
+        sup=MagicMock(root=root,registry=root/"registry")
+        sup._stopped.return_value=False
+        with patch.object(p.sched,"verify_receipt",return_value=receipt), \
+             patch.object(p.sup,"eligibility_fingerprint",return_value="pin"), \
+             patch.object(retention,"_reports",return_value={}), \
+             patch.object(retention,"_leases",return_value={}), \
+             patch.object(retention,"_bound_report",
+                          return_value=(cid,{"released_lease":"b"*64})), \
+             patch.object(px_retention,"_observed_dead",return_value=dead), \
+             patch("benchmarks.migrate_scratch_archives._active_fds",
+                   return_value=None), \
+             resource_pool.locked(root/".global-worker.lock",shared=True):
+            return p.prepare_parallel_retry(
+                sup,arm,receipt,request,"pin"), sup
+
+    def test_later_output_beside_exact_audit_is_quarantined(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            payload=b"later attempt output"
+            (output/"result.bin").write_bytes(payload)
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertTrue(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertFalse(output.exists())
+            manifests=list((root/"state/parallel-unrecorded-attempts")
+                           .glob("*.attempt-002.*.json"))
+            self.assertEqual(len(manifests),1)
+            record=json.loads(manifests[0].read_text())
+            self.assertEqual(record["preserved_attempt"],1)
+            self.assertEqual(record["unrecorded_attempt"],2)
+            self.assertEqual(record["entries"],
+                             [["result.bin","file",len(payload),
+                               hashlib.sha256(payload).hexdigest()]])
+            target=manifests[0].with_suffix("")
+            self.assertEqual((target/"result.bin").read_bytes(),payload)
+            self.assertEqual(json.loads(marker.read_text()),audit)
+            self.assertEqual(json.loads(path.read_text()),receipt)
+
+    def test_output_entry_older_than_archive_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            stale=output/"stale.bin"
+            stale.write_bytes(b"cannot be the later attempt")
+            old=time.time()-2000
+            os.utime(stale,(old,old))
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertTrue(stale.is_file())
+            self.assertFalse((root/"state/parallel-unrecorded-attempts").exists())
+
+    def test_symlink_in_later_output_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            (output/"link").symlink_to(archive/"terminal_evidence.json")
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertTrue((output/"link").is_symlink())
+
+    def test_unreadable_directory_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            hidden=output/"sub"
+            hidden.mkdir()
+            (hidden/"hidden.bin").write_bytes(b"hidden")
+            os.chmod(hidden,0)
+            try:
+                preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            finally:
+                if hidden.exists():
+                    os.chmod(hidden,0o755)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertTrue((hidden/"hidden.bin").is_file())
+
+    def test_preserved_next_receipt_blocks_quarantine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            (output/"result.bin").write_bytes(b"later attempt output")
+            nxt=root/"receipts/attempts/opaque-physical-PX-R001.attempt-002.json"
+            nxt.parent.mkdir(parents=True)
+            nxt.write_text("{}")
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertTrue((output/"result.bin").is_file())
+
+    def test_conflicting_readable_audit_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            marker.write_text(json.dumps(dict(audit,container_id="c"*64)))
+            (output/"result.bin").write_bytes(b"later attempt output")
+            preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertTrue((output/"result.bin").is_file())

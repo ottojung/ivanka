@@ -8,6 +8,7 @@ import hashlib
 import logging
 import os
 from itertools import islice
+from pathlib import Path
 
 from benchmarks.kernel_accounting.profile import ResourceProfile
 from fail_closed_guard import parallel_recovery_sweep, parallel_stale_stop, resource_pool
@@ -143,6 +144,85 @@ def _terminal_evidence_proof(root, arm, prior):
         output / "terminal_evidence.json"), "launcher_container_id": cid}
 
 
+UNRECORDED_ATTEMPT_SCHEMA = "ivanka.px.unrecorded-attempt.v1"
+
+
+def _tree_entries(path):
+    """Every entry below ``path``, refusing a directory that cannot be listed.
+
+    ``Path.rglob`` silently skips an unreadable directory, which would let
+    unchecked entries bypass the quarantine manifest and its refusals.
+    """
+    entries = []
+    for entry in os.scandir(path):
+        child = Path(entry.path)
+        entries.append(child)
+        if entry.is_dir(follow_symlinks=False):
+            entries.extend(_tree_entries(child))
+    return entries
+
+
+def _quarantine_unrecorded_attempt(root, arm, attempt, audit, archive, output):
+    """Preserve a later attempt's unrecorded output before retrying.
+
+    The exact preservation audit and its archive prove attempt ``attempt`` was
+    already archived, so the canonical output cannot hold that attempt's
+    bytes: every entry is strictly younger than the archive. It belongs to a
+    later dispatch that stopped before publishing any receipt. The caller
+    holds the arm lock, so that dispatch cannot still be writing. Move the
+    output byte for byte into a digest-named quarantine with a manifest;
+    any symlink, special file, unreadable entry or older entry refuses.
+    """
+    base = root / "state" / "parallel-unrecorded-attempts"
+    if base.is_symlink() or (base.exists() and not base.is_dir()):
+        return False
+    next_attempt = sched.attempt_path(root, arm, attempt + 1)
+    if next_attempt.exists() or next_attempt.is_symlink():
+        # A preserved next receipt may describe this output; never separate it.
+        return False
+    floor = archive.lstat().st_mtime
+    for path in _tree_entries(archive):
+        floor = max(floor, path.lstat().st_mtime)
+    entries = []
+    for path in sorted(_tree_entries(output)):
+        relative = path.relative_to(output).as_posix()
+        if path.is_symlink() or path.lstat().st_mtime <= floor:
+            return False
+        if path.is_dir():
+            entries.append([relative, "dir", None, None])
+        elif path.is_file():
+            entries.append([relative, "file", path.stat().st_size,
+                            sched.sha256_file(path)])
+        else:
+            return False
+    record = {
+        "schema": UNRECORDED_ATTEMPT_SCHEMA,
+        "receipt_id": sched.receipt_id(arm),
+        "preserved_attempt": attempt,
+        "unrecorded_attempt": attempt + 1,
+        "preserved_archive": archive.name,
+        "preservation_audit_sha256": hashlib.sha256(
+            sched._json_bytes(audit)).hexdigest(),
+        "entries": entries,
+    }
+    digest = hashlib.sha256(sched._json_bytes(record)).hexdigest()
+    key = hashlib.sha256(("px:" + sched.receipt_id(arm)).encode()).hexdigest()
+    stem = f"{key}.attempt-{attempt + 1:03d}.{digest}"
+    manifest, target = base / (stem + ".json"), base / stem
+    if target.exists() or target.is_symlink():
+        return False
+    base.mkdir(exist_ok=True)
+    if base.resolve() != base:
+        return False
+    if manifest.exists():
+        if manifest.read_bytes() != sched._json_bytes(record):
+            return False
+    else:
+        sched._atomic_json(manifest, record)
+    output.rename(target)
+    return True
+
+
 def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     """Preserve one closed infrastructure attempt under its exact arm lock.
 
@@ -232,6 +312,7 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                                +f".attempt-{attempt:03d}.json")
             if marker.is_symlink():
                 return False
+            marker_exact = False
             if marker.exists():
                 try:
                     current = retention._read(marker)
@@ -250,10 +331,18 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                 else:
                     if current != audit:
                         return False
+                    marker_exact = True
             if not marker.exists():
                 resource_pool._create(marker,audit)
             if not unchanged() or not container_absent():
                 return False
+            if (marker_exact and archive.is_dir() and output.is_dir()
+                    and any(output.iterdir())):
+                # The audited attempt is already archived. The remaining
+                # output is a later, receipt-less dispatch; preserve it
+                # separately instead of refusing this arm forever.
+                return _quarantine_unrecorded_attempt(
+                    root, arm, attempt, audit, archive, output)
             supervisor._preserve_attempt(arm,attempt)
             return True
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,GuardExceeded):

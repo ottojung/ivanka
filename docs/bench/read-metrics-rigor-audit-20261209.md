@@ -467,3 +467,29 @@ reads, absent artifacts, tampered rows and summaries, and the CLI aggregate;
 see [the abundance sensitivity contract](read-metrics-abundance-sensitivity.md).
 Whether to change the sample bound remains a Founder policy decision.
 Synthetic fixtures only, no cohort rerun.
+
+## Follow-up: molecule-identity sensitivity (2026-12-14)
+
+The recorded policy item "duplicate-molecule identity" (note 8) now has
+decision evidence. `benchmarks/read_metrics_duplicate_identity.py` re-reads
+one shared original-pair sample with the evaluators' exact adapter policy and
+compares the production byte-identical (sequence and qualities) molecule rule
+with sequence-only identity and a substitution ladder (`0, 1, 2`, at most
+eight entries and four substitutions), using deterministic union-find with a
+bounded comparison budget. Per row it reports the molecule total, component
+size histogram, merged production components, multi-member pairs, largest
+component, and read k-mer observed/reliable totals with reliable words gained
+and lost against production.
+
+No identity rule was chosen or changed: all three support evaluators still
+count byte-identical trimmed pairs, and no gate, ranking, default or
+qualification policy moved. On five retained synthetic cases at 1,000 pairs,
+`pcr_jackpot-s007` fell from 1,000 production molecules to 266 (sequence
+only), 107 (one substitution) and 56 (two), losing 292 reliable k-mer words at
+two substitutions; the other four samples had no near-duplicate pairs and all
+rows agreed exactly. The reports are not proofs and never enter the signed
+snapshot. Deterministic fixtures cover the identity cases, missingness,
+ladder bounds and tampered reports; see
+[the identity contract](read-metrics-duplicate-identity.md). Which identity
+rule to keep remains a Founder policy decision. Synthetic fixtures and five
+bounded samples only, no cohort rerun.

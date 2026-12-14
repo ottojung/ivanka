@@ -8,6 +8,7 @@ license = "AGPL-3.0-only"
 default = ["independent-fusion-split"]
 rescue-pair-replacement = []
 u-shadow-experiment = []
+seed-extension-consolidation-experiment = ["u-shadow-experiment"]
 guard-u-experiment = []
 pair-distinctness-experiment = ["guard-u-experiment"]
 independent-fusion-split = []

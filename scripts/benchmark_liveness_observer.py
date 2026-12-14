@@ -225,6 +225,52 @@ def latest(lines, prefix):
                  if line.startswith(prefix)), None)
 
 
+def px_cohort_progress(document, prior, now):
+    """Track ordinary PX terminal-index coverage separately by cohort.
+
+    The index is a scheduling observation, not independent receipt
+    verification or a signed publication. A changed digest may mean a retry;
+    only a new high-water count advances the distinct-arm clock.
+    Remap has its own receipt registry and is not counted here.
+    """
+    from benchmarks.assembler_bench import exploratory_policy, px_cohort_scheduler as sched
+
+    if document.get("schema") != sched.INDEX_SCHEMA:
+        return None  # older generic observer inputs have no canonical roster
+    grouped = {cohort: {} for cohort in sched.COHORTS}
+    for key, digest in document["entries"].items():
+        match = (re.fullmatch(r"(.+)-(physical|synthetic)-PX-([RH])([0-9]{3})", key)
+                 if isinstance(key, str) else None)
+        if not match or not isinstance(digest, str) or not sched.SHA256.fullmatch(digest):
+            raise ValueError("invalid canonical PX index entry")
+        tool, cohort, prefix, number = match.groups()
+        if (tool not in exploratory_policy.EXPERIMENTAL
+                or prefix != ("R" if cohort == "physical" else "H")
+                or not 1 <= int(number) <= sched.EXPECTED_COUNTS[cohort]):
+            raise ValueError("PX index entry outside ordinary roster")
+        grouped[cohort][key] = digest
+    result = {}
+    for cohort, entries in grouped.items():
+        old = prior_mapping(prior.get(cohort))
+        count = len(entries)
+        expected = len(exploratory_policy.EXPERIMENTAL) * sched.EXPECTED_COUNTS[cohort]
+        high = prior_int(old, "high_water", -1)
+        if not -1 <= high <= expected:
+            high = -1
+        digest = hashlib.sha256(json.dumps(entries, sort_keys=True,
+                                            separators=(",", ":")).encode()).hexdigest()
+        result[cohort] = {
+            "indexed_arms": count, "expected_arms": expected,
+            "high_water": max(count, high),
+            "index_sha256": digest,
+            "last_new_arm_epoch": now if count > high else prior_epoch(
+                old, now, "last_new_arm_epoch"),
+            "last_receipt_change_epoch": now if digest != old.get("index_sha256")
+            else prior_epoch(old, now, "last_receipt_change_epoch"),
+        }
+    return result
+
+
 def publication_observation(lines):
     """Pair markers in order; never attach old counts to a newer snapshot."""
     pending = None
@@ -534,12 +580,15 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         gaps = progress_gaps(prior, now, changed, PX_STALE, "entries_before",
                              prior.get("observed_index_entries"),
                              "entries_after", len(entries))
+        cohorts = px_cohort_progress(document, prior_mapping(prior.get("cohorts")), now)
         observations["px"] = {
             "observed_index_entries": len(entries), "index_sha256": digest,
             "last_change_epoch": now if changed else prior_epoch(prior, now),
             "progress_gaps": gaps,
             "last_gap_seconds": gaps[-1]["seconds"] if gaps else 0,
         }
+        if cohorts is not None:
+            observations["px"]["cohorts"] = cohorts
     except (OSError, ValueError, KeyError) as exc:
         errors.append(f"receipt_index: {type(exc).__name__}")
         carried = carried_section(previous, "px")
@@ -641,6 +690,17 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             continue
         if age >= limit:
             warnings.append(kind + "_no_observed_progress")
+    px = observations.get("px", {})
+    for cohort, state in prior_mapping(px.get("cohorts")).items():
+        if not isinstance(state, dict):
+            continue
+        age = max(0, now - prior_epoch(state, now, "last_new_arm_epoch"))
+        state["no_new_arm_seconds"] = age
+        state["receipt_unchanged_seconds"] = max(
+            0, now - prior_epoch(state, now, "last_receipt_change_epoch"))
+        if (not px.get("unavailable") and state.get("indexed_arms", 0) < state.get("expected_arms", 0)
+                and age >= PX_STALE):
+            warnings.append(f"px_{cohort}_no_new_indexed_arm")
     publication = observations.get("publication", {})
     metrics = observations.get("metrics", {})
     if "metric_coverage_last_change_epoch" in publication:

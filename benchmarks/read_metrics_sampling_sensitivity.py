@@ -370,6 +370,33 @@ def _check_oracle_row(row, size, cfg):
             or counts["tolerant_ambiguous_pairs"]
             > counts["tolerant_compatible_pairs"]):
         raise ValueError("oracle tolerant count identity differs")
+    # The fractions are exact ratios of the counts above; the continuity
+    # average and the likelihoods cannot be re-derived from counts and are
+    # range-checked only.
+    def ratio(numerator, denominator):
+        return numerator / denominator if denominator else None
+
+    expected_fractions = {
+        "read_kmer_recall": ratio(counts["shared_kmers"],
+                                  counts["reliable_kmers"]),
+        "read_kmer_precision": (
+            counts["shared_kmers"] / counts["assembly_kmers"]
+            if counts["assembly_kmers"] and counts["reliable_kmers"]
+            else None),
+        "exact_paired_read_consistency": ratio(counts["compatible_pairs"],
+                                               counts["pairs"]),
+        "paired_read_consistency": (
+            counts["tolerant_compatible_pairs"] / counts["pairs"]
+            if counts["pairs"]
+            and counts["tolerant_compatible_pairs"] is not None else None),
+        "paired_read_ambiguity": (
+            counts["tolerant_ambiguous_pairs"] / counts["pairs"]
+            if counts["pairs"]
+            and counts["tolerant_ambiguous_pairs"] is not None else None),
+    }
+    for key, expected in expected_fractions.items():
+        if values[key] != expected:
+            raise ValueError("oracle fraction differs from its counts")
 
 
 def validate(report):

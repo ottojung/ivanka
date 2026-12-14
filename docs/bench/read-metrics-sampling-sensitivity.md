@@ -112,8 +112,9 @@ Missing is never zero, at every size:
   them fail-closed: complete field set, canonical configuration, sample
   denominator, status/value/gap consistency for the exact row (including
   cell accounting and measured-vs-refused consistency), and status/value
-  consistency plus count identities and ranges for the oracle row. The
-  summary is recomputed from the rows and must match exactly.
+  consistency, count identities, fraction-from-count derivation and ranges
+  for the oracle row. The summary is recomputed from the rows and must
+  match exactly.
 * These are analysis reports, not proofs: they carry no stage identity,
   source or seal binding, and never enter the signed publication snapshot.
   The optional `sampling` record names only the bottom-k method and the

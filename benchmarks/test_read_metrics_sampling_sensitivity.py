@@ -454,7 +454,12 @@ class ValidationTests(unittest.TestCase):
             changed["families"]["oracle"]["4"]["counts"][
                 "tolerant_compatible_pairs"] = None
 
-        for mutate in (fake_refusal, inflate_shared, drop_tolerant):
+        def fake_fraction(changed):
+            changed["families"]["oracle"]["4"]["values"][
+                "read_kmer_recall"] = 0.5
+
+        for mutate in (fake_refusal, inflate_shared, drop_tolerant,
+                       fake_fraction):
             with self.subTest(mutation=mutate.__name__):
                 changed = refresh(json.loads(json.dumps(result)))
                 mutate(changed)

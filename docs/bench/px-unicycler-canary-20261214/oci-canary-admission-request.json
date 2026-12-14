@@ -86,7 +86,7 @@
   },
   "at_utc": "2026-12-14T14:35:00Z",
   "canary_command": {
-    "case_selection": "First canonical alias in original manifest order for each cohort; not selected by score, truth, contig content or prior outcome.",
+    "case_selection": "Physical: the first canonical case whose receipt verifies as a failure on the image being replaced, so the replacement has a prior observation to improve on. Synthetic: the first canonical case with no receipt and no attempt record, so 'first untouched' is true when recorded. Both are re-derived from the frozen cohort and the live pool at admission time by assembler_bench.px_canary; never selected by score, truth or contig content.",
     "launcher": "assembler_bench.exploratory_runtime.cli",
     "launcher_injected_before_spawn": [
       "--cidfile {cidfile}",
@@ -141,15 +141,20 @@
           "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
           "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"
         },
+        "prior_receipt_sha256": "82ab1450491a54a60714b121abfb8fcbe7d2e007340123e8dcecec5d8f79981f",
+        "selection": "prior_failed_physical",
         "source_id": "101802AMIDI-MidHCV_S94"
       },
       "synthetic": {
-        "alias": "PX-H001",
+        "alias": "PX-H413",
+        "derived_at_utc": "2026-12-14T18:30:00Z",
         "input_sha256": {
-          "R1": "084adbf4c98453694f96984f5b999aa2659d5c31f9c90a3b852d2eca33b9e3d6",
-          "R2": "ba1d5a2d890cd76b777691434c1aff1d87308990a11ec5fb6c516007d1182c96"
+          "R1": "03e3b127e7a95bec729376e61084ffcbd0fcba741ca8f7490f208f74b7c87aff",
+          "R2": "9bd59519053234fde09dcdcf7999726ec9be550faea6e5ab15364cf96a9a20b6"
         },
-        "source_id": "adapter_tails-s000"
+        "note": "observational only: re-derived from the live pool at admission; a later touched case is replaced, not reused.",
+        "selection": "first_untouched_synthetic",
+        "source_id": "strand_bias-s012"
       }
     }
   },
@@ -197,7 +202,7 @@
     "This request grants no promotion and changes no frozen MiCall source, image or evidence."
   ],
   "nonqualifying": true,
-  "purpose": "Run the two planned canaries for the already-attested Unicycler adapter image once admitted, then migrate the private pilot registry row from the historical Debian-SPAdes pilot image to this upstream-SPAdes identity with genuine two-cohort pilot evidence.",
+  "purpose": "Run the two planned canaries for the already-attested Unicycler adapter image once admitted, recording canary execution evidence. Registry migration still requires separate px_candidate_pilots records verified by px_candidate_admission.",
   "qualifying": false,
   "repository": {
     "main_head": "620dc5c189ed0cdcebd2201be4b1a3098fb0bfbd",
@@ -206,5 +211,5 @@
   "requested_tool": "unicycler",
   "requested_tool_name": "Unicycler",
   "schema": "ivanka.px.canary-admission-request.v1",
-  "single_next_action": "Parent V9roZ0y80gjXs7WrOCgNbH-moral must provide one bounded arm-free exclusive worker window (canonical STOP drain plus a named PX-B window grant), or dispatch these exact canaries through the armed PX supervisor; under that window run the two raw argv templates, record both launcher receipts, then migrate the unicycler registry row to final image ID 865b3924 with manifest sha256:1259ca8e and the resulting two-cohort pilot receipt."
+  "single_next_action": "Parent V9roZ0y80gjXs7WrOCgNbH-moral must provide one bounded arm-free exclusive worker window (canonical STOP drain plus a named PX-B window grant), or dispatch these exact canaries through the armed PX supervisor; under that window run the two raw argv templates via assembler_bench.px_canary with the attested image ID 865b3924 and manifest sha256:1259ca8e, then stage the separate two-cohort pilot records required for registry migration."
 }

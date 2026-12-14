@@ -1,0 +1,312 @@
+"""PX canary plans bind the attested image and render one guarded argv."""
+import copy
+import hashlib
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from assembler_bench import px_canary
+
+_REPO = Path(__file__).resolve().parent.parent
+CANARY = _REPO / "benchmarks/exploratory_builds/frozen_unicycler_canary_plan.json"
+LINEAGE = _REPO / "benchmarks/exploratory_builds/frozen_unicycler_lineage.json"
+
+
+class FakeCase:
+    def __init__(self, alias, cohort, directory):
+        self.alias, self.cohort, self.source_id = alias, cohort, "source-" + alias
+        folder = Path(directory) / alias
+        folder.mkdir(parents=True, exist_ok=True)
+        self.r1 = folder / "R1.fastq.gz"
+        self.r2 = folder / "R2.fastq.gz"
+        self.r1.write_bytes(("mate one " + alias).encode())
+        self.r2.write_bytes(("mate two " + alias).encode())
+
+    def input_hashes(self):
+        return {"R1": px_canary._sha256(self.r1), "R2": px_canary._sha256(self.r2)}
+
+    def public(self):
+        return {"alias": self.alias, "cohort": self.cohort,
+                "input_sha256": self.input_hashes()}
+
+
+class FakeSource:
+    def __init__(self, cases):
+        self._cases = cases
+
+    def cases(self, cohort):
+        return list(self._cases[cohort])
+
+
+class TestCanaryPlan(unittest.TestCase):
+    def setUp(self):
+        self.plan = px_canary.load_plan(CANARY, lineage_path=LINEAGE)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cases = {
+            "physical": FakeCase("PX-R001", "physical", self.tmp.name),
+            "synthetic": FakeCase("PX-H001", "synthetic", self.tmp.name),
+        }
+
+    def test_real_plan_binds_the_frozen_lineage(self):
+        self.assertEqual(px_canary.tool_name(self.plan), "unicycler")
+        lineage = json.loads(LINEAGE.read_text())
+        self.assertEqual(self.plan["final_image_id"],
+                         lineage["attested_build"]["final_image_id"])
+
+    def test_lineage_drift_is_rejected(self):
+        lineage = json.loads(LINEAGE.read_text())
+        lineage["attested_build"]["final_image_id"] = "0" * 64
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(lineage, handle)
+            handle.flush()
+            with self.assertRaises(px_canary.CanaryError):
+                px_canary.load_plan(CANARY, lineage_path=handle.name)
+
+    def test_structural_guard_refusals(self):
+        for field, value in (("reserve_bytes", 1),
+                             ("qualifying", True),
+                             ("canaries", {"physical": 2, "synthetic": 1}),
+                             ("max_sampled_process_tree_rss_bytes", 1)):
+            document = copy.deepcopy(self.plan)
+            document[field] = value
+            with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+                json.dump(document, handle)
+                handle.flush()
+                with self.subTest(field=field):
+                    with self.assertRaises(px_canary.CanaryError):
+                        px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+
+    def test_no_available_space_field_may_return(self):
+        document = copy.deepcopy(self.plan)
+        document["min_workspace_free_bytes"] = 0
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+            json.dump(document, handle)
+            handle.flush()
+            with self.assertRaises(px_canary.CanaryError):
+                px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+
+    def test_case_selection_needs_the_pool_binding(self):
+        with self.assertRaises(TypeError):
+            px_canary.select_cases(  # noqa: B018 - missing required bindings
+                FakeSource({cohort: [case] for cohort, case in self.cases.items()}))
+
+    def test_contract_selection_prefers_a_verifiable_prior_failure(self):
+        root = Path(self.tmp.name) / "pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        physical = [FakeCase("PX-R%03d" % i, "physical", self.tmp.name)
+                    for i in (1, 2, 3, 4)]
+        synthetic = [FakeCase("PX-H%03d" % i, "synthetic", self.tmp.name)
+                     for i in (1, 2, 3)]
+        (root / "receipts" / "unicycler-synthetic-PX-H001.json").write_text("{}")
+        (root / "receipts" / "attempts"
+         / "unicycler-synthetic-PX-H002.attempt-001.json").write_text("{}")
+        by_alias = {case.alias: case for case in physical}
+        source_commit, adapter_commit = "c" * 40, "d" * 40
+
+        def verify(_root, arm):
+            case = by_alias[arm["alias"]]
+            base = dict(outcome="failure", image_sha256="a" * 64,
+                        source_commit=source_commit,
+                        adapter_commit=adapter_commit,
+                        input_sha256=case.input_hashes())
+            if case.alias == "PX-R001":
+                return dict(base, image_sha256="b" * 64)
+            if case.alias == "PX-R002":
+                swollen = dict(case.input_hashes())
+                swollen["R1"] = "0" * 64
+                return dict(base, input_sha256=swollen)
+            if case.alias == "PX-R003":
+                return dict(base, adapter_commit="e" * 40)
+            return base
+
+        with mock.patch.object(px_canary, "_arm",
+                               side_effect=lambda _r, _t, case: {"alias": case.alias}), \
+                mock.patch.object(px_canary.sched, "verify_receipt",
+                                  side_effect=verify):
+            selected = px_canary.select_cases(
+                FakeSource({"physical": physical, "synthetic": synthetic}),
+                root=root, tool="unicycler", prior_image="a" * 64,
+                source_commit=source_commit, adapter_commit=adapter_commit)
+        self.assertEqual(selected["physical"].alias, "PX-R004")
+        self.assertEqual(selected["synthetic"].alias, "PX-H003")
+
+    def test_selection_evidence_names_the_prior_receipt(self):
+        root = Path(self.tmp.name) / "pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        receipt = root / "receipts" / "unicycler-physical-PX-R001.json"
+        receipt.write_text('{"prior": true}')
+        evidence = px_canary.selection_evidence(
+            self.cases, root=root, tool="unicycler", prior_image="a" * 64)
+        self.assertEqual(evidence["physical"]["selection"],
+                         "prior_failed_physical")
+        self.assertEqual(evidence["physical"]["original_failed_receipt_sha256"],
+                         px_canary._sha256(receipt))
+        self.assertEqual(evidence["physical"]["original_image_sha256"],
+                         "a" * 64)
+        self.assertEqual(evidence["synthetic"]["selection"],
+                         "first_untouched_synthetic")
+        self.assertIsNone(evidence["synthetic"]
+                          ["original_failed_receipt_sha256"])
+        self.assertIsNone(evidence["synthetic"]["original_image_sha256"])
+
+    def test_contract_selection_fails_closed_without_a_prior_failure(self):
+        root = Path(self.tmp.name) / "empty-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        with mock.patch.object(px_canary, "_arm", return_value=None):
+            with self.assertRaises(px_canary.CanaryError):
+                px_canary.select_cases(
+                    FakeSource({"physical": [self.cases["physical"]],
+                                "synthetic": [self.cases["synthetic"]]}),
+                    root=root, tool="unicycler", prior_image="a" * 64,
+                    source_commit="c" * 40, adapter_commit="d" * 40)
+
+    def test_render_is_the_guarded_foreground_command(self):
+        argv = px_canary.render(self.plan, self.cases["physical"],
+                                self.tmp.name,
+                                container_name="px-unicycler-fixture")
+        self.assertEqual(argv[:8], ["podman", "run", "--rm", "--pull=never",
+                                    "--userns=host", "--cpus=2", "--name",
+                                    "px-unicycler-fixture"])
+        self.assertEqual(argv.count(self.plan["final_image_id"]), 1)
+        self.assertEqual(argv[-4:], ["/results", "--denovo", "--keep_scratch",
+                                     "--all_projects"])
+        self.assertEqual(argv[argv.index("--entrypoint") + 1],
+                         "/opt/venv/bin/python")
+        for flag in ("--cidfile", "--memory", "--network", "--net", "-m"):
+            self.assertFalse(any(token == flag or token.startswith(flag + "=")
+                                 for token in argv))
+        self.assertTrue(argv[argv.index("-v") + 1].endswith(":/reads:ro"))
+        self.assertTrue(argv[argv.index("-v", argv.index("-v") + 1) + 1]
+                        .endswith(":/results:rw"))
+
+    def test_render_refuses_a_flag_the_launcher_must_own(self):
+        document = copy.deepcopy(self.plan)
+        document["forbidden_podman_flags"].append("--timeout")
+        with self.assertRaises(px_canary.CanaryError):
+            px_canary.render(document, self.cases["physical"], self.tmp.name)
+
+    def test_render_refuses_predeclared_native_flags(self):
+        document = copy.deepcopy(self.plan)
+        document["required_native_flags"].append("--rm")
+        with self.assertRaises(px_canary.CanaryError):
+            px_canary.render(document, self.cases["physical"], self.tmp.name)
+
+    def test_image_identity_requires_the_attested_digest(self):
+        good = mock.Mock(stdout=self.plan["final_image_id"] + " sha256:"
+                         + self.plan["final_image_sha256"] + "\n")
+        with mock.patch.object(px_canary.subprocess, "run", return_value=good):
+            identity = px_canary.image_identity(self.plan, "/dev/null")
+        self.assertEqual(identity["image_digest"],
+                         "sha256:" + self.plan["final_image_sha256"])
+        bad = mock.Mock(stdout=self.plan["final_image_id"] + " sha256:" + "0" * 64)
+        with mock.patch.object(px_canary.subprocess, "run", return_value=bad):
+            with self.assertRaises(px_canary.CanaryError):
+                px_canary.image_identity(self.plan, "/dev/null")
+        missing = subprocess.CalledProcessError(
+            125, ["podman"], stderr="image not known")
+        with mock.patch.object(px_canary.subprocess, "run",
+                               side_effect=missing):
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "not inspectable"):
+                px_canary.image_identity(self.plan, "/dev/null")
+        truncated = mock.Mock(stdout=self.plan["final_image_id"])
+        with mock.patch.object(px_canary.subprocess, "run",
+                               return_value=truncated):
+            with self.assertRaises(px_canary.CanaryError):
+                px_canary.image_identity(self.plan, "/dev/null")
+
+    def _admission(self, results, operate, evidence):
+        baseline = Path(self.tmp.name) / "baseline.json"
+        baseline.write_text(json.dumps({"root": self.tmp.name}))
+        binding = ("a" * 64, "c" * 40, "d" * 40)
+        with mock.patch.object(px_canary, "_prior_binding",
+                               return_value=binding), \
+                mock.patch.object(px_canary, "select_cases",
+                                  return_value=self.cases), \
+                mock.patch.object(px_canary, "selection_evidence",
+                                  return_value=evidence):
+            return px_canary.admission(
+                self.plan, "registry", baseline,
+                FakeSource({cohort: [case] for cohort, case
+                            in self.cases.items()}), results,
+                lineage_path=LINEAGE, operate=operate,
+                container_names={"physical": "px-p", "synthetic": "px-s"})
+
+    @staticmethod
+    def _evidence():
+        return {
+            "physical": {"selection": "prior_failed_physical",
+                         "original_failed_receipt_sha256": "1" * 64,
+                         "original_image_sha256": "a" * 64},
+            "synthetic": {"selection": "first_untouched_synthetic",
+                          "original_failed_receipt_sha256": None,
+                          "original_image_sha256": None},
+        }
+
+    def test_admission_writes_no_receipt_when_the_launcher_refuses(self):
+        results = Path(self.tmp.name) / "refused"
+
+        def refuse(*args, **kwargs):
+            raise BlockingIOError(11, "Resource temporarily unavailable")
+
+        with self.assertRaises(BlockingIOError):
+            self._admission(results, refuse, self._evidence())
+        self.assertFalse((results / "results-physical"
+                          / "canary-receipt.json").exists())
+
+    def test_admission_writes_no_receipt_for_a_failed_launcher_state(self):
+        results = Path(self.tmp.name) / "failed-state"
+        states = iter(({"status": "finished"}, {"status": "failed"}))
+
+        def operate(*args, **kwargs):
+            return next(states)
+
+        with self.assertRaises(px_canary.CanaryError):
+            self._admission(results, operate, self._evidence())
+        for cohort in ("physical", "synthetic"):
+            self.assertFalse((results / ("results-" + cohort)
+                              / "canary-receipt.json").exists())
+
+    def test_admission_records_both_cohorts(self):
+        seen = []
+
+        def operate(registry, baseline, tool, mode, argv, reserve):
+            seen.append((tool, mode, list(argv)))
+            return {"status": "finished", "peak_rss": 1}
+
+        results = Path(self.tmp.name) / "admitted"
+        evidence = self._evidence()
+        receipts = self._admission(results, operate, evidence)
+        self.assertEqual([tool for tool, _, _ in seen],
+                         ["unicycler", "unicycler"])
+        self.assertEqual({mode for _, mode, _ in seen}, {"pilot"})
+        self.assertEqual(set(receipts), {"physical", "synthetic"})
+        for cohort in receipts:
+            record = json.loads((results / ("results-" + cohort)
+                                 / "canary-receipt.json").read_text())
+            hashes = self.cases[cohort].input_hashes()
+            self.assertFalse(record["qualifying"])
+            self.assertFalse(record["grants_promotion"])
+            self.assertFalse(record["pilot_registry_compatible"])
+            self.assertEqual(record["image_id"], self.plan["final_image_id"])
+            self.assertEqual(record["read_sha256"], hashes)
+            self.assertEqual(record["source_input_sha256"], hashlib.sha256(
+                json.dumps(hashes, sort_keys=True).encode()).hexdigest())
+            self.assertEqual(record["selection"],
+                             evidence[cohort]["selection"])
+            self.assertEqual(record["selection_evidence"], evidence[cohort])
+            self.assertEqual(record["original_failed_receipt_sha256"],
+                             evidence[cohort]["original_failed_receipt_sha256"])
+            self.assertEqual(record["original_image_sha256"],
+                             evidence[cohort]["original_image_sha256"])
+            self.assertEqual(record["raw_argv_sha256"], hashlib.sha256(
+                repr(record["argv"]).encode()).hexdigest())
+            self.assertNotIn("argv_sha256", record)
+
+
+if __name__ == "__main__":
+    unittest.main()

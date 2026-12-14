@@ -1,0 +1,433 @@
+"""Render and, only when admitted, execute the bounded PX image canaries.
+
+A canary is plan-only evidence until an exclusive guarded worker window (or
+an armed supervisor dispatch) admits it. This module never takes the global
+worker lock by itself: execution is delegated to
+``exploratory_runtime.launch.operate``, which refuses with
+``BlockingIOError`` while the shared pool holds the lock and creates nothing
+on that path. The module binds a committed canary plan to its frozen lineage,
+selects cases under the same contract a later registry migration verifies (a
+prior failed physical case and the first untouched synthetic case), renders
+the exact guarded Podman argv and records the launcher state that an admitted
+run returns. A canary receipt is execution evidence, not a
+``px_candidate_pilots`` record: registry migration still requires the pilot
+records and staging that mechanism verifies.
+
+No registry, lineage, receipt-index or frozen-MiCall state is written here.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import secrets
+import subprocess
+from pathlib import Path
+
+from . import exploratory_policy
+from . import px_cohort_scheduler as sched
+from .exploratory_runtime import launch, pilot
+from .px_execution import TIMER, assert_reference_blind
+
+SCHEMA = "ivanka.exploratory.frozen-unicycler-canary.v1"
+COHORTS = ("physical", "synthetic")
+ALIAS = re.compile(r"PX-[RH][0-9]{3}\Z")
+TAG = re.compile(r"localhost/ivanka-exploratory-([a-z0-9-]+):[A-Za-z0-9._-]+\Z")
+SHA64 = re.compile(r"[a-f0-9]{64}\Z")
+COMMIT = re.compile(r"[a-f0-9]{40}\Z")
+DIGEST = re.compile(r"sha256:[a-f0-9]{64}\Z")
+RAM_LIMIT = pilot.RAM_LIMIT
+
+
+class CanaryError(ValueError):
+    """The canary plan, its lineage or the local image store disagree."""
+
+
+def _sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def tool_name(plan):
+    """Derive the exploratory tool id from the attested image tag."""
+    match = TAG.fullmatch(plan.get("image_tag", ""))
+    if match is None:
+        raise CanaryError("canary image tag is not a PX exploratory tag")
+    return match.group(1)
+
+
+def _require(condition, message):
+    if not condition:
+        raise CanaryError(message)
+
+
+def load_plan(path, *, lineage_path):
+    """Read one canary plan and bind every identity to its frozen lineage."""
+    plan = json.loads(Path(path).read_text())
+    _require(plan.get("schema") == SCHEMA, "unexpected canary schema")
+    _require(plan.get("launcher") == "assembler_bench.exploratory_runtime.cli",
+             "canary launcher is not the bounded exploratory CLI")
+    _require(plan.get("mode") == "pilot",
+             "a canary is a bounded pilot, not a build")
+    _require(plan.get("reserve_bytes") == 0,
+             "Intent 018: a canary has no available-space reserve gate")
+    _require("min_workspace_free_bytes" not in plan,
+             "Intent 018: no free-space admission field may return")
+    _require(plan.get("qualifying") is False,
+             "PX canaries are nonqualifying by construction")
+    _require(plan.get("hidden_evidence_free") is True,
+             "canary must not consume truth or hidden evidence")
+    _require(plan.get("canaries") == {"physical": 1, "synthetic": 1},
+             "exactly one canary per cohort is the bounded plan")
+    _require(plan.get("max_sampled_process_tree_rss_bytes") == RAM_LIMIT,
+             "canary RSS bound differs from the fixed PX policy")
+    for field in ("final_image_id", "donor_image_id",
+                  "spades_core_sha256", "cpp_functions_sha256",
+                  "final_image_sha256"):
+        _require(SHA64.fullmatch(plan.get(field) or ""),
+                 "canary %s is not a 64-hex identity" % field)
+    _require(DIGEST.fullmatch(plan.get("donor_image_sha256") or ""),
+             "canary donor_image_sha256 is not a sha256 digest")
+    _require(isinstance(plan.get("max_wall_seconds"), int)
+             and plan["max_wall_seconds"] > 0, "invalid canary wall bound")
+    _require(plan.get("forbidden_cidfile_prefix") == "--cidfile",
+             "the launcher must own the CID file")
+    _require(isinstance(plan.get("forbidden_podman_flags"), list)
+             and set(pilot.FORBIDDEN) <= set(plan["forbidden_podman_flags"]),
+             "canary does not forbid every unguarded Podman flag")
+    _require(set(plan.get("required_native_flags") or ()) ==
+             {"--cidfile", "--memory=%d" % RAM_LIMIT, "--network=none"},
+             "canary does not require exactly the launcher-injected flags")
+    _bind_lineage(plan, json.loads(Path(lineage_path).read_text()))
+    return plan
+
+
+def _bind_lineage(plan, lineage):
+    attested = lineage.get("attested_build") or {}
+    _require(plan.get("image_tag") == attested.get("final_image_tag"),
+             "canary image tag drifted from the lineage")
+    _require(plan["final_image_sha256"] == lineage.get("final_image_sha256"),
+             "canary final image digest drifted from the lineage")
+    _require(plan["final_image_id"] == attested.get("final_image_id"),
+             "canary final image id drifted from the lineage")
+    for field in ("donor_image_id", "spades_core_sha256",
+                  "cpp_functions_sha256"):
+        _require(plan[field] == lineage.get(field),
+                 "canary %s drifted from the lineage" % field)
+    _require(plan["donor_image_sha256"] ==
+             attested.get("donor_image_sha256"),
+             "canary donor digest drifted from the lineage")
+    _require(plan.get("lineage_commit") == lineage.get("adapter_commit"),
+             "canary names a different adapter commit")
+    _require(plan.get("donor_evidence_commit") ==
+             lineage.get("donor_evidence_commit"),
+             "canary names different donor evidence")
+
+
+def select_cases(source, *, root, tool, prior_image, source_commit,
+                 adapter_commit):
+    """Select the two canary cases under the replacement contract.
+
+    The physical canary is the first canonical case with a verifiable *failed*
+    receipt on the image, source and adapter being replaced, bound to that
+    case's exact read-pair hashes. The synthetic canary is the first canonical
+    case with no receipt and no attempt record at all, so the "first
+    untouched" claim is true when it is recorded.
+
+    ``CohortSource`` stores cases in sorted source-identity order and assigns
+    canonical one-based aliases in that same order, so iteration is never
+    ordered by score, truth or prior outcome.
+    """
+    selected = {}
+    for cohort in COHORTS:
+        cases = source.cases(cohort)
+        _require(bool(cases), "frozen %s cohort is empty" % cohort)
+        if cohort == "physical":
+            case = _prior_failure_case(cases, root, tool, prior_image,
+                                       source_commit, adapter_commit)
+        else:
+            case = _untouched_case(cases, root, tool)
+        _require(case.cohort == cohort and ALIAS.fullmatch(case.alias),
+                 "selected %s case is not a canonical PX case" % cohort)
+        selected[cohort] = case
+    return selected
+
+
+def _arm(root, tool, case):
+    return sched.arm_from_receipt(
+        root, sched.receipt_id(dict(tool_id=tool, cohort=case.cohort,
+                                    alias=case.alias)))
+
+
+def _prior_failure_case(cases, root, tool, prior_image, source_commit,
+                        adapter_commit):
+    for case in cases:
+        arm = _arm(root, tool, case)
+        if arm is None:
+            continue
+        try:
+            receipt = sched.verify_receipt(root, arm)
+        except Exception:
+            # An unproven retry history is not a usable prior observation.
+            continue
+        if (isinstance(receipt, dict)
+                and receipt.get("outcome") == "failure"
+                and receipt.get("image_sha256") == prior_image
+                and receipt.get("source_commit") == source_commit
+                and receipt.get("adapter_commit") == adapter_commit
+                and receipt.get("input_sha256") == case.input_hashes()):
+            return case
+    raise CanaryError("no verifiable prior physical failure for " + tool)
+
+
+def _attempts(root, tool, case):
+    receipts = Path(root) / "receipts"
+    stem = "%s-%s-%s" % (tool, case.cohort, case.alias)
+    return (receipts / (stem + ".json"),
+            receipts / "attempts" / stem)
+
+
+def _untouched_case(cases, root, tool):
+    for case in cases:
+        receipt, attempts = _attempts(root, tool, case)
+        if not receipt.exists() and not any(attempts.parent.glob(
+                attempts.name + ".attempt-*.json")):
+            return case
+    raise CanaryError("no untouched synthetic case for " + tool)
+
+
+def selection_evidence(selected, *, root, tool, prior_image):
+    """The recorded reason for each selected case, never inferred later."""
+    evidence = {}
+    for cohort, case in selected.items():
+        receipt, _ = _attempts(root, tool, case)
+        record = {"alias": case.alias, "source_id": case.source_id,
+                  "selection": "first_untouched_synthetic",
+                  "original_failed_receipt_sha256": None,
+                  "original_image_sha256": None}
+        if cohort == "physical":
+            record["selection"] = "prior_failed_physical"
+            record["original_failed_receipt_sha256"] = sched.sha256_file(receipt)
+            record["original_image_sha256"] = prior_image
+        evidence[cohort] = record
+    return evidence
+
+
+def _forbidden(token, flags):
+    return any(str(token) == flag or str(token).startswith(flag + "=")
+               for flag in flags)
+
+
+def render(plan, case, results_dir, *, container_name=None, cpus=2,
+           timer=TIMER):
+    """Build the exact raw Podman argv the bounded launcher will guard."""
+    tool = tool_name(plan)
+    name = container_name or ("px-" + tool + "-" + secrets.token_hex(8))
+    reads = Path(case.r1).resolve().parent
+    _require(reads == Path(case.r2).resolve().parent,
+             "paired reads must share one read-only mount")
+    results = Path(results_dir).resolve()
+    _require(results.is_dir(), "results directory must exist before rendering")
+    argv = [
+        "podman", "run", "--rm", "--pull=never", "--userns=host",
+        "--cpus=%d" % cpus,
+        "--name", name, "--timeout", str(plan["max_wall_seconds"]),
+        "-v", "%s:/reads:ro" % reads,
+        "-v", "%s:/results:rw" % results,
+        "-v", "%s:/ivanka-timer.py:ro" % Path(timer).resolve(),
+        "--entrypoint", "/opt/venv/bin/python", plan["final_image_id"],
+        "/ivanka-timer.py", "/results/timing.json",
+        "micall", "analyze", "sample",
+        "/reads/" + Path(case.r1).name, "/reads/" + Path(case.r2).name,
+        "/results", "--denovo", "--keep_scratch", "--all_projects",
+    ]
+    _assert_guarded(plan, argv)
+    return argv
+
+
+def _assert_guarded(plan, argv):
+    _require(argv[:2] == ["podman", "run"], "canary is not a foreground run")
+    _require(argv.count("--rm") == 1, "raw canary keeps exactly one --rm")
+    _require(not any(token in ("--detach", "-d") for token in argv),
+             "detached canaries are inadmissible")
+    forbidden = list(plan["forbidden_podman_flags"])
+    _require(not any(_forbidden(token, forbidden) for token in argv[2:]),
+             "raw canary carries a flag the launcher must own")
+    _require(not any(_forbidden(token, [plan["forbidden_cidfile_prefix"]])
+                     for token in argv[2:]),
+             "raw canary carries a CID file")
+    _require(not any(token in argv for token in plan["required_native_flags"]),
+             "launcher-injected flags must not be predeclared")
+    _require(argv.count(plan["final_image_id"]) == 1,
+             "the attested image id must appear exactly once")
+    assert_reference_blind(argv)
+
+
+def image_identity(plan, storage_conf, *, podman="podman", env=None,
+                   timeout=60):
+    """Read-only local-store identity check; never starts a container."""
+    environment = {**(env or os.environ),
+                   "CONTAINERS_STORAGE_CONF": str(Path(storage_conf).resolve())}
+    try:
+        result = subprocess.run(
+            [podman, "image", "inspect", "--format", "{{.Id}} {{.Digest}}",
+             plan["final_image_id"]],
+            env=environment, check=True, text=True, capture_output=True,
+            timeout=timeout)
+    except subprocess.SubprocessError as exc:
+        detail = (getattr(exc, "stderr", None) or getattr(exc, "stdout", None)
+                  or str(exc)).strip().splitlines()
+        raise CanaryError("attested image is not inspectable in the pinned "
+                          "store" + (": " + detail[0] if detail else "")) from exc
+    fields = result.stdout.split()
+    _require(len(fields) == 2, "image inspect did not return id and digest")
+    _require(fields[0] == plan["final_image_id"],
+             "local image id differs from the canary plan")
+    _require(fields[1] == "sha256:" + plan["final_image_sha256"],
+             "local image digest differs from the canary plan")
+    return {"image_id": fields[0], "image_digest": fields[1]}
+
+
+def admission(plan, registry, baseline, source, results_root, *,
+              lineage_path, operate=launch.operate, container_names=None,
+              timer=TIMER):
+    """Run the planned canaries through the bounded launcher.
+
+    Case selection follows the later registry-migration contract using the
+    live pool root and the image, source and adapter currently pinned for the
+    tool. The launcher owns the exclusive worker lock and every guard. A
+    refusal (for example while the shared pool holds the lock) happens before
+    any CID file, lease, claim, container or receipt is created. The pair of
+    canary records is written only after both launcher states report
+    ``finished``, so a failed or refused run leaves no canary receipt behind.
+    The records are canary evidence, not pilot-registry records.
+    """
+    _bind_lineage(plan, json.loads(Path(lineage_path).read_text()))
+    tool = tool_name(plan)
+    root = Path(json.loads(Path(baseline).read_text())["root"])
+    prior_image, source_commit, adapter_commit = _prior_binding(registry, tool)
+    cases = select_cases(source, root=root, tool=tool,
+                         prior_image=prior_image,
+                         source_commit=source_commit,
+                         adapter_commit=adapter_commit)
+    rationale = selection_evidence(cases, root=root, tool=tool,
+                                   prior_image=prior_image)
+    pending = []
+    for cohort in COHORTS:
+        results = Path(results_root) / ("results-" + cohort)
+        results.mkdir(parents=True, exist_ok=True)
+        argv = render(plan, cases[cohort], results,
+                      container_name=(container_names or {}).get(cohort),
+                      timer=timer)
+        state = operate(registry, baseline, tool, "pilot", argv, 0)
+        _require(isinstance(state, dict)
+                 and state.get("status") == "finished",
+                 "%s canary did not finish" % cohort)
+        hashes = cases[cohort].input_hashes()
+        evidence = rationale[cohort]
+        record = {
+            "schema": "ivanka.px.canary-receipt.v1",
+            "cohort": cohort,
+            "alias": cases[cohort].alias,
+            "source_id": cases[cohort].source_id,
+            "read_sha256": hashes,
+            "source_input_sha256": hashlib.sha256(json.dumps(
+                hashes, sort_keys=True).encode()).hexdigest(),
+            "selection": evidence["selection"],
+            "selection_evidence": evidence,
+            "original_failed_receipt_sha256":
+                evidence["original_failed_receipt_sha256"],
+            "original_image_sha256": evidence["original_image_sha256"],
+            "image_id": plan["final_image_id"],
+            "image_digest": "sha256:" + plan["final_image_sha256"],
+            "plan_sha256": _sha256_of(plan),
+            "argv": argv,
+            "raw_argv_sha256": hashlib.sha256(
+                repr(argv).encode()).hexdigest(),
+            "launcher_state": state,
+            "pilot_registry_compatible": False,
+            "qualifying": False,
+            "grants_promotion": False,
+        }
+        pending.append((results / "canary-receipt.json", record))
+    receipts = {}
+    for path, record in pending:
+        path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        receipts[record["cohort"]] = record
+    return receipts
+
+
+def _prior_binding(registry, tool):
+    data = exploratory_policy.checked(registry)
+    row = next((item for item in data["candidates"]
+                if item["id"] == tool), None)
+    _require(row is not None, "tool is not in the live pilot registry")
+    image = row.get("image_sha256") or ""
+    source_commit = row.get("source_commit") or ""
+    adapter_commit = (data.get("adapter_branch_commits") or {}).get(tool) or ""
+    _require(SHA64.fullmatch(image), "live registry image is not a 64-hex digest")
+    _require(COMMIT.fullmatch(source_commit),
+             "live registry source commit is not a 40-hex commit")
+    _require(COMMIT.fullmatch(adapter_commit),
+             "live registry adapter commit is not a 40-hex commit")
+    return image, source_commit, adapter_commit
+
+
+def _sha256_of(plan):
+    canonical = json.dumps(plan, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    check = sub.add_parser("check", help="validate the plan, lineage and cases")
+    check.add_argument("--plan", type=Path, required=True)
+    check.add_argument("--lineage", type=Path, required=True)
+    check.add_argument("--storage-conf", type=Path)
+    check.add_argument("--root", type=Path, required=True,
+                       help="live pool root for contract case selection")
+    check.add_argument("--registry", type=Path, required=True,
+                       help="live pilot registry naming the image to replace")
+    run = sub.add_parser("run", help="execute through the bounded launcher")
+    run.add_argument("--plan", type=Path, required=True)
+    run.add_argument("--lineage", type=Path, required=True)
+    run.add_argument("--registry", type=Path, required=True)
+    run.add_argument("--baseline", type=Path, required=True)
+    run.add_argument("--results", type=Path, required=True)
+    run.add_argument("--storage-conf", type=Path)
+    args = parser.parse_args(argv)
+    plan = load_plan(args.plan, lineage_path=args.lineage)
+    identity = None
+    if args.storage_conf is not None:
+        identity = image_identity(plan, args.storage_conf)
+    if args.command == "check":
+        from .px_execution import load_cohort
+        prior_image, source_commit, adapter_commit = _prior_binding(
+            args.registry, tool_name(plan))
+        cases = select_cases(load_cohort(), root=args.root,
+                             tool=tool_name(plan), prior_image=prior_image,
+                             source_commit=source_commit,
+                             adapter_commit=adapter_commit)
+        rationale = selection_evidence(cases, root=args.root,
+                                       tool=tool_name(plan),
+                                       prior_image=prior_image)
+        report = {"tool": tool_name(plan), "image": identity,
+                  "cases": {cohort: case.public()
+                            for cohort, case in cases.items()},
+                  "case_selection": rationale,
+                  "admissible": False,
+                  "remaining_admission": plan.get("remaining_admission")}
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0
+    from .px_execution import load_cohort
+    receipts = admission(plan, args.registry, args.baseline,
+                         load_cohort(), args.results,
+                         lineage_path=args.lineage)
+    print(json.dumps({cohort: receipt["launcher_state"]["status"]
+                      for cohort, receipt in receipts.items()},
+                     sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

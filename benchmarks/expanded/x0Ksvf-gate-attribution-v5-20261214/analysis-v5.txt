@@ -1,0 +1,53 @@
+v5 dense gate-attribution panel (sealed outputs, truth post hoc)
+predeclaration 2eb06f1187e7715481c2d56cc10d9da5962dd7cedb139e5c3e6436c1f99fd5dd
+arms 108 ok True unique True
+
+seed  capb  t31_off  t31_on   t31_us   t31_ue   L_on     L_us     L_ue     d_on      d_circ    trace_max  attribution
+22000    F  0.998958 0.998541 0.998958 0.998541 0.000417 0.000000 0.000417    -12.45    -10.37        58  EXT
+22001    F  0.995845 0.992730 0.995845 0.992730 0.003116 0.000000 0.003116    -31.06    -31.06        62  EXT
+22002    F  0.999689 0.995959 0.999689 0.995959 0.003731 0.000000 0.003731    -37.19    -37.19        58  EXT
+22003    F  0.995933 0.994891 0.995933 0.994891 0.001043 0.000000 0.001043    -10.38     -7.26        57  EXT
+22004    F  0.994692 0.989489 0.994692 0.989489 0.005203 0.000000 0.005203    -51.87    -50.84        56  EXT
+22005    F  0.992951 0.992537 0.992951 0.992537 0.000415 0.000000 0.000415     -4.13     -5.17        60  EXT
+22006    F  0.995547 0.993061 0.995547 0.993061 0.002486 0.000000 0.002486    -24.78    -23.75        60  EXT
+22007    F  0.999061 0.993740 0.999061 0.993740 0.005321 0.000000 0.005321    -57.11    -56.07        55  EXT
+22008    F  0.995323 0.994907 0.995323 0.994907 0.000416 0.000000 0.000416     -4.14     -3.11        58  EXT
+22009    F  0.947462 0.995830 0.947462 0.995830 -0.048369 0.000000 -0.048369    549.04    177.48        56  NONE
+22010    F  0.992956 0.990885 0.992956 0.990885 0.002072 0.000000 0.002072    -22.71    -19.62        58  EXT
+22011    F  0.998229 0.996040 0.998229 0.996040 0.002188 0.000000 0.002188    -21.79    -21.79        59  EXT
+22012    F  0.997927 0.993676 0.997927 0.993676 0.004250 0.000000 0.004250    -42.37    -43.41        54  EXT
+22013    F  0.998964 0.995029 0.998964 0.995029 0.003935 0.000000 0.003935    -39.23    -38.20        60  EXT
+22014    F  0.998029 0.993048 0.998029 0.993048 0.004980 0.000000 0.004980    -49.65    -50.68        56  EXT
+22015    F  0.998025 0.997401 0.998025 0.997401 0.000624 0.000000 0.000624     -6.22     -7.25        57  EXT
+
+trace reason counts per case
+  22000: {'EXTDEC:single': 1936, 'SEEDDEC:single': 38167}
+  22001: {'EXTDEC:single': 1513, 'SEEDDEC:single': 39349}
+  22002: {'EXTDEC:single': 1063, 'SEEDDEC:single': 40577}
+  22003: {'EXTDEC:single': 1292, 'SEEDDEC:single': 40219}
+  22004: {'EXTDEC:single': 1051, 'SEEDDEC:single': 39401}
+  22005: {'EXTDEC:single': 1436, 'SEEDDEC:single': 39458}
+  22006: {'EXTDEC:single': 1599, 'SEEDDEC:single': 41121}
+  22007: {'EXTDEC:single': 1742, 'SEEDDEC:single': 40128}
+  22008: {'EXTDEC:single': 1975, 'SEEDDEC:single': 40486}
+  22009: {'EXTDEC:single': 1467, 'SEEDDEC:single': 41194}
+  22010: {'EXTDEC:single': 1069, 'SEEDDEC:single': 39849}
+  22011: {'EXTDEC:single': 1507, 'SEEDDEC:single': 39782}
+  22012: {'EXTDEC:single': 1586, 'SEEDDEC:single': 38561}
+  22013: {'EXTDEC:single': 1344, 'SEEDDEC:single': 39942}
+  22014: {'EXTDEC:single': 1637, 'SEEDDEC:single': 39315}
+  22015: {'EXTDEC:single': 1371, 'SEEDDEC:single': 39913}
+
+controls
+  independent 22016: d_on64 9971.01 t31 0.000000 -> 0.997092
+  independent 22017: d_on64 9962.86 t31 0.000000 -> 0.997616
+  clonal 22018: d_on64 -155.42 t31 0.012478 -> 0.000000
+  clonal 22019: d_on64 -155.62 t31 0.012488 -> 0.000000
+  noumi 22020: d_on64 0.00 t31 0.034826 -> 0.034826
+  noumi 22021: d_on64 0.00 t31 0.031133 -> 0.031133
+
+truth-losing 15/16  eligible 15  attribution {'BOTH': 0, 'EXT': 15, 'INTERACTION': 0, 'SEED': 0}
+clonal mean d_on64 -155.52  independent mean d_on64 9966.93
+metric controls {"case": "pcr_jackpot-jackpot-m520-s22000", "delete_2000_3000": {"d_circ": -2075.9414877061936, "d_lin": -2075.9414877061936}, "rotate_third": {"d_circ": 0.0, "d_lin": -3329.1835252619567, "offset": 3209}}
+gates {"G1_integrity": true, "G2_metric_controls": true, "G3_power": true, "G4_attribution": true, "G5_controls": true}
+verdict GO-M-EXT  go True

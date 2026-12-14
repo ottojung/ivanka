@@ -1,0 +1,11 @@
+== seed 1082: truth 9686 nt / 9643 31-mers; off 9572 nt; on64 9602 nt
+   off: truth31 0.947838 missing 503
+   on64: truth31 0.947838 missing 503
+   missing sets identical: True
+   => same recovered truth content; score difference is linearization/representation
+== seed 18059: truth 9696 nt / 9651 31-mers; off 9166 nt; on64 9598 nt
+   off: truth31 0.946638 missing 515
+   on64: truth31 0.948088 missing 501
+   missing sets identical: False
+   delete: off[0:2830] (2830) -> on[0:0] (0)
+   insert: off[9166:9166] (0) -> on[6336:9598] (3262)

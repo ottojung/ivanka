@@ -40,6 +40,9 @@ RAY_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
                          / "oci-admission-request.json")
 UNICYCLER_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
                         / "frozen_unicycler_canary_plan.json")
+UNICYCLER_CANARY_ADMISSION_REQUEST = (
+    _REPO / "docs" / "bench" / "px-unicycler-canary-20261214"
+    / "oci-canary-admission-request.json")
 FROZEN_TEN_ATTESTATION = (_REPO / "benchmarks" / "assembler_bench"
                          / "px_frozen_ten_attestation.json")
 DONOR_ARG = re.compile(r"^ARG ([A-Z0-9_]+)=(.*)$", re.MULTILINE)
@@ -512,6 +515,92 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # Identifying the candidate image is not admission or measurement.
         self.assertFalse(canary["pilot_registry_names_this_image"])
         self.assertFalse(canary["qualifying"])
+
+    def test_unicycler_canary_admission_request_binds_the_attested_image(self):
+        # The canary request is plan-only. Bind its image identities and exact
+        # guarded argv shape to the lineage and canary plan so a later window
+        # cannot silently run the historical Debian-SPAdes pilot image.
+        request = json.loads(UNICYCLER_CANARY_ADMISSION_REQUEST.read_text())
+        lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
+        canary = json.loads(UNICYCLER_CANARY_PLAN.read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(request["schema"],
+                         "ivanka.px.canary-admission-request.v1")
+        self.assertEqual(request["requested_tool"], "unicycler")
+        self.assertEqual(request["host"], "marceline-dev")
+        self.assertTrue(request["nonqualifying"])
+        self.assertFalse(request["qualifying"])
+        self.assertFalse(request["grants_promotion"])
+        inputs = request["digest_inputs"]
+        self.assertEqual(
+            inputs["canary_plan_sha256"],
+            hashlib.sha256(UNICYCLER_CANARY_PLAN.read_bytes()).hexdigest())
+        self.assertEqual(
+            inputs["lineage_sha256"],
+            hashlib.sha256(plan.FROZEN_LINEAGE["unicycler"].read_bytes())
+            .hexdigest())
+        self.assertEqual(inputs["adapter_commit"], lineage["adapter_commit"])
+        self.assertEqual(inputs["donor_image_id"], lineage["donor_image_id"])
+        self.assertEqual(inputs["donor_image_digest"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(inputs["final_image_id"],
+                         attested["final_image_id"])
+        self.assertEqual(inputs["final_image_digest"],
+                         "sha256:" + lineage["final_image_sha256"])
+        self.assertEqual(inputs["spades_core_sha256"],
+                         lineage["spades_core_sha256"])
+        self.assertEqual(inputs["cpp_functions_sha256"],
+                         lineage["cpp_functions_sha256"])
+        verified = request["independent_image_verification"]
+        self.assertTrue(verified["final_image_present"])
+        self.assertTrue(verified["donor_image_present"])
+        self.assertTrue(verified["donor_layers_are_exact_suffix_of_final"])
+        self.assertEqual(verified["final_image_size_bytes"],
+                         attested["final_image_size"])
+        self.assertEqual(verified["in_image_sha256"]["/opt/spades/bin/spades-core"],
+                         lineage["spades_core_sha256"])
+        self.assertEqual(verified["in_image_sha256"]["/opt/spades/bin/spades.py"],
+                         attested["spades_py_sha256"])
+        self.assertEqual(
+            verified["in_image_sha256"]["unicycler/cpp_functions.so"],
+            lineage["cpp_functions_sha256"])
+
+        command = request["canary_command"]
+        self.assertEqual(command["mode"], "pilot")
+        self.assertEqual(command["resource_bounds"]["reserve_bytes"], 0)
+        self.assertEqual(command["resource_bounds"]["max_wall_seconds"],
+                         canary["max_wall_seconds"])
+        self.assertEqual(
+            command["resource_bounds"]["max_sampled_process_tree_rss_bytes"],
+            canary["max_sampled_process_tree_rss_bytes"])
+        argv = command["raw_argv_template"]
+        self.assertEqual(argv[:7], ["podman", "run", "--rm", "--pull=never",
+                                    "--userns=host", "--cpus=2", "--name"])
+        self.assertEqual(argv.count("{final_image_id}"), 1)
+        self.assertEqual(argv[argv.index("{final_image_id}") + 1:],
+                         ["/ivanka-timer.py", "/results/timing.json",
+                          "micall", "analyze", "sample",
+                          "/reads/{r1_name}", "/reads/{r2_name}", "/results",
+                          "--denovo", "--keep_scratch", "--all_projects"])
+        # The launcher owns the CID file, memory cap and network isolation.
+        for injected in ("--cidfile", "--memory", "--network", "--net"):
+            self.assertFalse(any(token == injected or
+                                 token.startswith(injected + "=")
+                                 for token in argv))
+        for case in command["verified_cases"].values():
+            self.assertRegex(case["alias"], r"\APX-[RH][0-9]{3}\Z")
+            for digest in case["input_sha256"].values():
+                self.assertRegex(digest, r"\A[a-f0-9]{64}\Z")
+
+        attempt = request["admission_attempt"]
+        self.assertTrue(attempt["attempted"])
+        self.assertFalse(attempt["executed"])
+        self.assertIn("BlockingIOError", attempt["exception"])
+        self.assertIn("launch.py:28", attempt["location"])
+        self.assertTrue(attempt["side_effects"].startswith("none"))
+        self.assertTrue(request["single_next_action"].strip())
+        self.assertIsNone(plan.FORBIDDEN.search(
+            UNICYCLER_CANARY_ADMISSION_REQUEST.read_text()))
 
     def test_frozen_pin_baseline_and_recipe_args_drift_is_rejected(self):
         def pin(document, tool):

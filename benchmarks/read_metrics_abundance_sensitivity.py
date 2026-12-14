@@ -140,12 +140,14 @@ def evaluate(contigs, ranked_pairs, original_pair_count, cfg=Config(),
     sampling.  The production sample size is always evaluated.  Missing is
     never zero: an unavailable value stays ``None`` at every size.  A
     calculation refused by the matrix budget raises instead of producing a
-    row.
+    row.  ``folds`` is the publication boundary's pinned five-fold split or
+    one (no cross-fit), because the boundary refuses any other fold count.
     """
     if type(matrix_entries) is not int or matrix_entries < 1:
         raise ValueError("invalid abundance matrix budget")
-    if type(folds) is not int or folds < 1:
-        raise ValueError("invalid abundance fold count")
+    if folds not in (1, abundance.DEFAULT_FOLDS) or type(folds) is not int:
+        raise ValueError(
+            "abundance folds must be the pinned five-fold split or one")
     ranked_pairs = list(ranked_pairs)
     contigs = list(contigs)
     if type(original_pair_count) is not int or original_pair_count < 0:
@@ -230,9 +232,9 @@ def validate(report):
     except ValueError as error:
         raise ValueError("invalid abundance-sensitivity requested ladder") from error
     if (not isinstance(sizes, list) or not sizes
+            or any(type(size) is not int for size in sizes)
             or sizes != sorted(set(sizes))
-            or any(type(size) is not int or not 0 <= size <= available
-                   for size in sizes)
+            or any(not 0 <= size <= available for size in sizes)
             or sizes[-1] != available
             or tuple(sizes) != effective
             or type(report["production_size"]) is not int
@@ -288,9 +290,21 @@ def validate(report):
                                       or not math.isfinite(value) or value < 0):
                 raise ValueError("invalid abundance-sensitivity value")
         components.add(raw.get("components"))
+        feasible = raw.get("feasible_pair_counts")
+        if (not isinstance(feasible, list)
+                or len(feasible) != raw.get("components")
+                or any(type(item) is not int or not 0 <= item <= size
+                       for item in feasible)
+                or raw.get("components_with_feasible_pair")
+                != sum(1 for item in feasible if item > 0)
+                or raw.get("always_infeasible_components")
+                != sum(1 for item in feasible if item == 0)):
+            raise ValueError(
+                "abundance-sensitivity feasible pair counts differ")
         values_by_size[size] = mapped["values"]
     if len(components) != 1:
-        raise ValueError("abundance-sensitivity rows use different assemblies")
+        raise ValueError(
+            "abundance-sensitivity rows have different component counts")
     if any(report["rows"][str(size)]["raw"].get("matrix_entries")
            != size * next(iter(components)) for size in sizes):
         raise ValueError("abundance-sensitivity matrix size differs")

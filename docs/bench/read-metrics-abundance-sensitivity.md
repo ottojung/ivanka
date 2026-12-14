@@ -57,8 +57,10 @@ combined into a composite.
 
 The abundance family has no `min_pairs` reliability threshold: one sampled
 pair is enough for a defined mean, and the cross-fit needs at least two pairs
-to form folds. The report records the sampled and original pair counts and
-the configuration fields that affect the model.
+to form folds. The publication boundary pins the five-fold split, so the
+module accepts only that split or one (no cross-fit). The report records the
+sampled and original pair counts and the configuration fields that affect
+the model.
 
 ## Provenance, version and configuration
 
@@ -133,6 +135,31 @@ PYTHONPATH=.:benchmarks python3 -m benchmarks.read_metrics_abundance_sensitivity
   --assembly /path/to/assembly.fasta \
   --reads1 /path/to/R1.fastq.gz --reads2 /path/to/R2.fastq.gz \
   --max-pairs 10 --sizes 2,5,10
+```
+
+The retained-case pilot table was produced by this exact script against
+`/workspace/ivanka-synthetic-abundance15-464-20261117`, using the case
+`hidden-truth/haplotypes.fasta` as the fixed assembly, the common original
+pair sample, `matrix_entries=10**6` and five folds:
+
+```python
+from dataclasses import replace
+from benchmarks import read_metrics_abundance_sensitivity as s
+from benchmarks.read_metrics_oracle import Config, bounded_fasta, original_pair_sample
+root = '/workspace/ivanka-synthetic-abundance15-464-20261117'
+cfg = replace(Config(), max_pairs=10)
+for case in ('ultradeep-s003', 'equal_strains-s000', 'low_depth-s007',
+             'tandem_repeat-s003'):
+    base = f'{root}/{case}'
+    contigs = list(bounded_fasta(base + '/hidden-truth/haplotypes.fasta',
+                                 cfg.max_assembly_bases))
+    pairs, total = original_pair_sample(base + '/reads/R1.fastq.gz',
+                                        base + '/reads/R2.fastq.gz',
+                                        cfg.max_pairs)
+    rep = s.evaluate(contigs, pairs, total, cfg, sizes=(2, 5, 10),
+                     matrix_entries=10**6, folds=5)
+    s.validate(rep)
+    print(case, rep['rows'][str(10)]['mapped'])
 ```
 
 Run the focused tests with:

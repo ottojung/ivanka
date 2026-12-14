@@ -96,11 +96,18 @@ class SizeLadderTests(unittest.TestCase):
 
     def test_invalid_bounds_are_rejected(self):
         for kwargs in ({"matrix_entries": 0}, {"matrix_entries": True},
-                       {"folds": 0}, {"folds": True}):
+                       {"folds": 0}, {"folds": True}, {"folds": 2},
+                       {"folds": 3}, {"folds": 8}):
             with self.subTest(kwargs=kwargs):
                 with self.assertRaises(ValueError):
                     sensitivity.evaluate([A], reads(A, 2), 2, CFG, (1, 2),
                                          **kwargs)
+        # One fold disables the cross-fit; the pinned five-fold split is the
+        # default.  The publication boundary refuses every other count.
+        for folds in (1, 5):
+            result = sensitivity.evaluate(
+                [A], reads(A, 2), 2, CFG, (1, 2), 10 ** 6, folds)
+            sensitivity.validate(result)
 
 
 class FounderCaseTests(unittest.TestCase):
@@ -250,6 +257,19 @@ class ValidationTests(unittest.TestCase):
     def test_tampered_pair_denominator_is_refused(self):
         result = report([A], reads(A, 4))
         result["rows"]["4"]["raw"]["pairs"] = 3
+        with self.assertRaises(ValueError):
+            sensitivity.validate(result)
+
+    def test_tampered_feasible_pair_counts_are_refused(self):
+        result = report([A], reads(A, 4))
+        row = result["rows"]["4"]
+        row["raw"]["feasible_pair_counts"][0] = row["raw"]["pairs"] + 1
+        with self.assertRaises(ValueError):
+            sensitivity.validate(result)
+
+    def test_malformed_size_entry_is_refused_as_value_error(self):
+        result = report([A], reads(A, 4))
+        result["sizes"] = [[]]
         with self.assertRaises(ValueError):
             sensitivity.validate(result)
 

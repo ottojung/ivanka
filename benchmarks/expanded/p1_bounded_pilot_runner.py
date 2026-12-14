@@ -469,7 +469,7 @@ PARALLEL_GUARD_DIGESTS = {
     'fail_closed_guard/teardown.py': 'ccead4431bec33bc0c83d509c4b0367e056c027cffbe5ad7bdfdb78fba842be7',
     'fail_closed_guard/resource_pool.py': '15b5500cad481a0b6726b2de2ded2b2710acaa96d1e97f704db455301c658966',
     'fail_closed_guard/resource_budget.py': '1dce75149d4a5dfe31212c92cc9eb9286f2f443ec46a93328a11581a5ca93dfd',
-    'fail_closed_guard/parallel_spawn_permit.py': '496ed7a077ca78e601627d4959e8258a24a4e285d6756e9bd097cd70fbd500bf',
+    'fail_closed_guard/parallel_spawn_permit.py': '418da84459a103054d397ff139b2e5fd1a6126f06dc661a7e67555e33d35c438',
     'fail_closed_guard/parallel_p1_reservation.py': 'bcb34a0ad232be0a7b439f891bfa37508be18909036159b6383f41681716bcec',
     'fail_closed_guard/parallel_recovery.py': '8e2140cea2a90063be3ac0803e2ac049b19525f385b7b23aad0249725054ecb1',
     'kernel_accounting/profile.py': '690784c9766e43397b796e805b949f3d84c119de26da34a0ec9d9424f339e7b4',

@@ -35,15 +35,22 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
     );
 }
 
-/// Append oriented joins of the two leading selected contigs within `cap`.
-pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize) {
+/// Append oriented joins of the two leading selected contigs within `cap`,
+/// then complete every entry from read overhangs.
+pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, _reads: &Reads) {
     repeat_join::pair_join::augment(entries, cap);
+    #[cfg(feature = "terminal-polish-experiment")]
+    polish(entries, _reads);
 }
 
-/// Final bounded output shaping: repeat-collapsed joins first, then the
-/// optional read-backed terminal polish of the dominant contig.
-pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads) {
+/// Final bounded output shaping: repeat-collapsed joins after the
+/// ordinary append, and the optional read-backed terminal completion last
+/// so every emitted entry, including the joins, is completed in place.
+pub(super) fn finish(entries: &mut Vec<Entry>) {
     trim_repeat(entries);
-    #[cfg(feature = "terminal-polish-experiment")]
+}
+
+#[cfg(feature = "terminal-polish-experiment")]
+pub(super) fn complete(entries: &mut [Entry], reads: &Reads) {
     polish(entries, reads);
 }

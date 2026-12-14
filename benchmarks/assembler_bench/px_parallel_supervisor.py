@@ -482,9 +482,31 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                 progressed = False
                 for req, kind, value in results:
                     if kind == "error":
-                        logging.error("parallel PX arm failed outside terminal contract: %s: %r",
-                                      req.key, value)
-                        draining, status = True, "error"
+                        arm = pending.get(req.key)
+                        try:
+                            receipt = (sched.verify_receipt(root, arm)
+                                       if arm is not None else None)
+                        except (OSError, ValueError, RuntimeError,
+                                KeyError, TypeError):
+                            receipt = None
+                        if (receipt is not None
+                                and sched._receipt_accepted(receipt)):
+                            # A terminal receipt is the authority for
+                            # completion. Diagnostics or retention after its
+                            # publication may fail without invalidating the
+                            # arm or starving unrelated pending peers; keep
+                            # the raw error in the log for maintenance.
+                            logging.warning(
+                                "parallel PX arm completed with post-publication "
+                                "error: %s: %r", req.key, value)
+                            pending.pop(req.key, None)
+                            completed.append(sched.receipt_id(arm))
+                            progressed = True
+                        else:
+                            logging.error(
+                                "parallel PX arm failed outside terminal contract: %s: %r",
+                                req.key, value)
+                            draining, status = True, "error"
                     elif kind == "deferred":
                         deferred.add(req.key)
                         logging.info("parallel PX deferred %s: %s", req.key, value)

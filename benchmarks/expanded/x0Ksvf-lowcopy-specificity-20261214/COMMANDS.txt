@@ -1,0 +1,41 @@
+# Commands for the low-copy specificity audit (issue x0Ksvf...cunning)
+
+Host: marceline-dev (hostname verified).
+Repository: https://github.com/ottojung/ivanka.git
+Isolated clone: /workspace/ip6ShKGcpVgiFQanL8sm2O-x0Ksvf-lowcopy-20261214/ivanka
+Evidence root: /workspace/ip6ShKGcpVgiFQanL8sm2O-x0Ksvf-lowcopy-20261214/evidence
+Base: 656ea3af (newest x0Ksvf experiment tip); origin/main c0d7af06 at fetch.
+Branch: work/x0Ksvf-lowcopy-specificity-20261214
+
+# Clone and base (no shared checkout edited)
+mkdir -p /workspace/ip6ShKGcpVgiFQanL8sm2O-x0Ksvf-lowcopy-20261214
+git clone /workspace/LLXPfRzJ-x0Ksvf-jackpot-v5-20261214/ivanka <root>/ivanka
+git remote set-url origin https://github.com/ottojung/ivanka.git
+git fetch origin main && git checkout main && git reset --hard origin/main
+git checkout -b work/x0Ksvf-lowcopy-specificity-20261214 656ea3af
+
+# Binaries (release, locked, isolated target, no incremental)
+export CARGO_TARGET_DIR=/workspace/ip6ShKGcpVgiFQanL8sm2O-x0Ksvf-lowcopy-20261214/target
+export CARGO_INCREMENTAL=0
+cargo build --release --locked
+cargo build --release --locked --features umi-multimolecule-strand-experiment
+cargo build --release --locked --features umi-extension-singleton-coordinate
+cargo build --release --locked --features umi-decision-trace
+cargo build --release --locked --features "umi-decision-trace umi-extension-singleton-coordinate"
+# sha256: off 19de0dd4... current 6be6a9dc... relaxed cff0a0fe...
+#         trace 5d3dcc02... relaxed-trace 39262aac...
+
+# Predeclaration (hashed and pushed BEFORE any declared case)
+sha256sum benchmarks/expanded/x0Ksvf-lowcopy-specificity-20261214/PREDECLARATION.md
+# b88d2e79eb75daadaf5baa06dd5d1f5b07b55e3138f5ef947a95ecd2a1f80aca
+git commit -S ... && git push origin work/x0Ksvf-lowcopy-specificity-20261214
+# board POST returned: Skrynia POST Antonina v3:XMEHOrQL... failed (507)
+
+# Cases and arms (78 declared arms, no retry)
+python3 evidence/scripts/run_lowcopy.py prepare
+python3 evidence/scripts/run_lowcopy.py run
+python3 evidence/scripts/run_lowcopy.py seal
+python3 evidence/scripts/run_lowcopy.py score
+
+# Analysis (post hoc, after sealing)
+python3 evidence/scripts/analyze_lowcopy.py

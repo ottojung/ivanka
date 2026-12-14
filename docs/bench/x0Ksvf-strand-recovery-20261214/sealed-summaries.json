@@ -1,0 +1,37 @@
+{
+ "provenance": "extracted from the durable 8dGA agent log by the P1 owner; the original summary.json files are absent from this host",
+ "v1": {
+  "arms_ok": true,
+  "go": false,
+  "identity_ok": true,
+  "per_pool_mean_delta": {
+   "clonal": -155.20802052053187,
+   "coordinate-collision": 0.0,
+   "independent": 0.0,
+   "independent-dense": 1480.0028513658838,
+   "jackpot": -23.307047521082872,
+   "jackpot-dense": 467.1475189060396,
+   "umi-collision": -155.20802052053187,
+   "umi-error": -6.64619037786496
+  },
+  "reasons": [
+   "jackpot-not-suppressed"
+  ]
+ },
+ "v2": {
+  "arms_ok": true,
+  "go": true,
+  "identity_ok": true,
+  "per_pool_mean_delta": {
+   "clonal": -155.34253604707658,
+   "coordinate-collision": -155.34253604707658,
+   "independent": 0.0,
+   "independent-dense": 1410.0951359799008,
+   "jackpot": -345.1266377162144,
+   "jackpot-dense": 0.0,
+   "umi-collision": -163.50315780873458,
+   "umi-error": -155.34253604707658
+  },
+  "reasons": []
+ }
+}

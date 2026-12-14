@@ -1,0 +1,39 @@
+Host marceline-dev. Repository https://github.com/ottojung/ivanka.git.
+Isolated clone /workspace/nfnOajFUWlf2go4d76uUbW-choice-x0Ksvf-20261214/ivanka
+at origin/main 43011e4bb79d5b3972c469c34b174700f289d6c0. No shared checkout edited.
+
+## Recover the sealed predeclaration (original path absent)
+
+python3 evidence/scripts/recover_predeclaration.py
+# recovered sha256 9438052e00daf02ca4197b40ef2f67112996c76cff7005cd051a8e962a70aa53
+# equals the board-posted hash from 2026-12-11T14:29Z
+
+## Verify the sealed branch and commits
+
+git fetch origin work/x0Ksvf-strand-invariant-20261211
+git log --format='%H %G? %aN <%aE> %s' d3fb50a5..origin/work/x0Ksvf-strand-invariant-20261211
+verify-otto-commit --repo . 27c85831
+# 27c85831aa17 OK: agent-8dGA3CI7EeUSQcrWoiYRfY-sold <...@antonina.local>
+
+## Re-derive the sealed v1/v2 decisions from the durable record (no arms)
+
+python3 evidence/scripts/verify_sealed_decisions.py
+# v1 NO-GO ['jackpot-not-suppressed'], v2 GO [] - both match the sealed summaries
+
+## In-memory fixture validation at the sealed tip (no case runs)
+
+git worktree add --detach ../ivanka-sealed-strand 27c85831
+export CARGO_TARGET_DIR=/workspace/nfnOajFUWlf2go4d76uUbW-choice-x0Ksvf-20261214/target
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo fmt --all -- --check
+cargo test --locked --all-targets --features umi-multimolecule-strand-experiment
+# 230 + 51 + 13 + 6 passed, 0 failed
+PYTHONPATH=benchmarks python3 -m pytest -q \
+  benchmarks/test_pcr_jackpot_umi_strand.py benchmarks/test_pcr_jackpot_umi_molecule.py
+# 15 passed
+
+## Not run
+
+No case generation and no assembler arm. The sealed v1 matrix (seeds 1008-1023)
+was already executed on 2026-12-11 (NO-GO) and superseded by v2 (seeds
+1024-1039, GO); the issue's no-repeat rule forbids rerunning it.

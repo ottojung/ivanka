@@ -1,0 +1,14 @@
+sealed v1 predeclaration sha256: 9438052e00daf02ca4197b40ef2f67112996c76cff7005cd051a8e962a70aa53
+source: durable Antonina agent log /home/lubko/.local/state/antonina/agents/8dGA3CI7EeUSQcrWoiYRfY-sold/output.log
+
+v1: seeds 1008-1023
+  sealed:  go=False reasons=['jackpot-not-suppressed'] pooled_safe_mean=485.126045
+  derived: go=False reasons=['jackpot-not-suppressed'] pooled_safe_mean=485.126050
+  pooled mean recomputed from per-pool means matches sealed: True
+  decision matches sealed: True
+
+v2: seeds 1024-1039
+  sealed:  go=True reasons=[] pooled_safe_mean=313.688150
+  derived: go=True reasons=[] pooled_safe_mean=313.688150
+  pooled mean recomputed from per-pool means matches sealed: True
+  decision matches sealed: True

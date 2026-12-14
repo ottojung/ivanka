@@ -18,6 +18,8 @@ def render(report, selected=()):
     provenance = report.get("provenance", {})
     selection = provenance.get("candidate_selection", {})
     status = []
+    if report.get("evidence_authentication") != "signed_public_snapshot_and_shared_private_records":
+        status.append("Evidence not authenticated — not release proof")
     if provenance.get("errors"):
         status.append("Provenance errors — do not treat as verified")
     if selection.get("target_provisional"):

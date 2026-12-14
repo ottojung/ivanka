@@ -56,6 +56,19 @@ def sha(path):
 
 
 PODMAN_INSPECT_TIMEOUT = 60
+# Podman 5.8 returns 255 when its own --timeout stops a container (measured on
+# marceline-dev). MiCall's in-container timer writes its JSON even for a
+# nonzero MiCall exit, so a missing timing file near the deadline identifies
+# the external container deadline instead of a MiCall error.
+PODMAN_TIMEOUT_EXIT_CODE = 255
+PODMAN_TIMEOUT_WALL_SLACK_SECONDS = 5
+
+
+def podman_deadline_kill(exitcode, container_wall_seconds, timeout, timing_exists):
+    """Whether Podman's --timeout, not MiCall, ended this container."""
+    return (exitcode == PODMAN_TIMEOUT_EXIT_CODE
+            and not timing_exists
+            and container_wall_seconds >= timeout - PODMAN_TIMEOUT_WALL_SLACK_SECONDS)
 
 
 def podman_inspect_output(args):
@@ -710,6 +723,12 @@ def run_arm(row, arm, image, reference, timeout, invocation, all_projects=False)
                 continue
             break
     container_wall_seconds = round(time.monotonic()-start, 2)
+    podman_timeout_kill = podman_deadline_kill(
+        exitcode, container_wall_seconds, timeout, timing_file.exists())
+    if podman_timeout_kill:
+        # Normalize the external deadline to the harness timeout code so the
+        # sample is classified as sample_timeout, not a MiCall failure.
+        exitcode = 124
     # Analyze stderr AFTER measuring the whole-container wall clock.
     # Diagnostics must not consume any of the frozen 1800-second allowance.
     if exitcode or start_retries:
@@ -741,6 +760,9 @@ def run_arm(row, arm, image, reference, timeout, invocation, all_projects=False)
         "image_id": recorded_image_id(image), "image": image,
         "artifact_dir": str(folder.resolve()),
     }
+    if podman_timeout_kill:
+        result["podman_timeout_kill"] = True
+        result["podman_raw_exit_code"] = PODMAN_TIMEOUT_EXIT_CODE
     if podman_attempts:
         result["kernel_accounting"] = podman_attempts[-1]["kernel_accounting"]
     # A nonzero container exit is never scientifically qualified, even if

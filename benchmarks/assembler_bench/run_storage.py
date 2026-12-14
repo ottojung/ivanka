@@ -65,6 +65,34 @@ def atomic_write(target,payload):
         temp.unlink(missing_ok=True)
 
 
+def install(site, source):
+    """Atomically install an already encoded snapshot file.
+
+    The caller has established that the logical content changed; this avoids
+    re-serializing the document merely to write it into the checkout. The
+    source must use the checkout's current representation.
+    """
+    target=path(site,missing_ok=True)
+    source=Path(source)
+    if source.name!=target.name:
+        raise ValueError("snapshot representation differs")
+    if target.is_symlink():
+        raise ValueError("unsafe run snapshot destination")
+    fd,tmp=tempfile.mkstemp(prefix="."+target.name+".",suffix=".pending",
+                           dir=target.parent)
+    temp=Path(tmp)
+    try:
+        with os.fdopen(fd,"wb") as out, source.open("rb") as stream:
+            os.fchmod(out.fileno(),0o644)
+            _copy(stream,out)
+            out.flush()
+            os.fsync(out.fileno())
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
+    return True
+
+
 def write_bytes(site,payload):
     target=path(site,missing_ok=True)
     if target.is_file() and read_bytes(site)==payload:

@@ -83,7 +83,12 @@ def events(root):
     for line in lines:
         if not line.strip():
             continue
-        event = json.loads(line)
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError) as exc:
+            # A torn write or a nested foreign record is journal damage, not
+            # a decoder crash each caller would have to classify separately.
+            raise GuardExceeded("journal_unreadable") from exc
         if not isinstance(event, dict) or event.get("schema") != SCHEMA:
             raise GuardExceeded("journal_unreadable")
         table.append(event)

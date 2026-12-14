@@ -103,6 +103,16 @@ class LeaseReaderRevalidationTests(unittest.TestCase):
         with self.assertRaises(GuardExceeded):
             lease.events(self.root)
 
+    def test_damaged_json_line_is_one_guard_refusal(self):
+        """Torn or deeply nested JSON is journal damage, not a raw decoder."""
+        for raw in (b'{"schema": "ivanka.worker-lease.v1"\n',
+                    b"[" * 50000 + b"\n"):
+            with self.subTest(prefix=raw[:24]):
+                self.journal.write_bytes(raw)
+                with self.assertRaises(GuardExceeded) as raised:
+                    lease.events(self.root)
+                self.assertEqual(raised.exception.reason, "journal_unreadable")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 from . import lease
+from .errors import GuardExceeded
 
 SCHEMA = "ivanka.observable-memory-guard.v1"
 DEFAULT_LOG = Path("/workspace/micall-frozen-seven-20261117/cap-4gb-memory-violations.jsonl")
@@ -149,7 +150,7 @@ def attributed_resource_event(root, ident, log_path, *, path=None, argv=None,
         return None
     try:
         journal = lease.events(root)
-    except (OSError, ValueError):
+    except (OSError, ValueError, GuardExceeded):
         return None
     mine = [event for event in journal if event.get("lease") == str(ident)]
     starts = [event["at_utc"] for event in mine

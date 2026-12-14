@@ -1,0 +1,88 @@
+# Commands for the v5 mixture-width cap-headroom matrix
+# Agent wLef0lnVX4A98e3KY9coAp-quand, host marceline-dev (hostname verified).
+# Verified repository remote: git@github.com:ottojung/ivanka.git.
+# All commands below ran on marceline-dev.
+
+## Repository identity and base
+hostname    # marceline-dev
+mkdir -p /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214
+cd /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214
+git clone git@github.com:ottojung/ivanka.git ivanka
+cd ivanka
+git fetch origin --prune
+# origin/main bd930572; AGENTS.md 75d6965d and Intent 021 9205af50 read at origin/main
+git checkout -b work/wLef0lnVX-x0Ksvf-v5-mixture-20261214 origin/work/Gm1mQp2M-x0Ksvf-b2-loss-20261214
+# durable tip 0602ced1; origin/main ancestor d3fb50a5
+git -c core.hooksPath=/dev/null cherry-pick --gpg-sign 5a4c6bd3   # d1d6d131 mixture pool + width runner
+git -c core.hooksPath=/dev/null cherry-pick --gpg-sign 284dfc1a   # 3f466a4d record predeclaration hash at runtime
+# edits: SEEDS 21260-21267, PREDECLARATION path -> PREDECLARATION-v5-width-mixture.md
+
+## Unit tests and format (before the predeclaration hash)
+cd /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214/ivanka
+PYTHONPATH=.:benchmarks python3 -m unittest benchmarks.test_pcr_jackpot_umi_cap_width benchmarks.test_pcr_jackpot_umi   # 16 tests OK
+cargo fmt --all -- --check   # rc 0
+
+## Predeclaration (hash before any declared case or arm)
+sha256sum benchmarks/expanded/PREDECLARATION-v5-width-mixture.md
+# 163dd84b9484953d1c9e4266a44dbad7af938da5d83e8360f9b22909ef4245d5
+
+## Board post attempt (failed, Skrynia HTTP 507)
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author wLef0lnVX4A98e3KY9coAp-quand --body "$(cat evidence/board-prereg.txt)"
+# antonina board: Skrynia POST Antonina v3:SsgvFYsQ21DTpFXb2egZEt82Hi7hnbspT9mA4QvpnJw failed (507)
+
+## Durable pre-arm record
+git add benchmarks/expanded/pcr_jackpot_umi_cap_width.py benchmarks/expanded/PREDECLARATION-v5-width-mixture.md
+git -c core.hooksPath=/dev/null commit -S -m 'Predeclare v5 mixture-width cap-headroom matrix ...'
+# d4bd2a23 (Otto-signed; verify-otto-commit OK; contributor trailer present)
+git -c core.hooksPath=/dev/null push -u origin work/wLef0lnVX-x0Ksvf-v5-mixture-20261214
+git ls-remote origin refs/heads/work/wLef0lnVX-x0Ksvf-v5-mixture-20261214
+# d4bd2a2350ad32534bfbed74b9bbb5856d1ad021 refs/heads/work/wLef0lnVX-x0Ksvf-v5-mixture-20261214
+
+## Binaries (release, locked), built on this host
+export CARGO_TARGET_DIR="$(antonina agent cache --id wLef0lnVX4A98e3KY9coAp-quand --init)"
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo build --release --locked                                              # off 19de0dd4
+cargo build --release --locked --features umi-copy-cap-16                   # on16 40b1f456
+cargo build --release --locked --features umi-multimolecule-strand-experiment  # on64 f95e23b4 (cap 64 default)
+cargo build --release --locked --features umi-copy-cap-96                   # on96 c20d81c2
+cargo build --release --locked --features umi-copy-cap-128                  # on128 81fc90ef
+cp "$CARGO_TARGET_DIR/release/ivanka" ../evidence/bin/ivanka-<arm>
+# base from a detached worktree of d3fb50a5 with its own target dir:
+git worktree add --detach ../ivanka-base d3fb50a5
+cd ../ivanka-base && CARGO_TARGET_DIR=.../target-base cargo build --release --locked   # base d94d9f55
+
+## Private scoring environment (Biopython 1.88, numpy 2.5.4)
+cp -a /workspace/rU50OKcG-x0Ksvf-cont-20261213/venv ./venv
+./venv/bin/python -c 'import Bio, numpy; print(Bio.__version__, numpy.__version__)'   # 1.88 2.5.4
+
+## The sealed matrix (after the hash and push)
+cd /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214/ivanka
+PYTHONPATH=.:benchmarks /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214/venv/bin/python \
+  -m benchmarks.expanded.pcr_jackpot_umi_cap_width \
+  --data-root /tmp/opencode/wLef0lnVX-x0Ksvf-v5-data \
+  --out /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214/evidence/out \
+  --base-bin .../evidence/bin/ivanka-base --off-bin .../evidence/bin/ivanka-off \
+  --on-bin-16 .../ivanka-on16 --on-bin-64 .../ivanka-on64 \
+  --on-bin-96 .../ivanka-on96 --on-bin-128 .../ivanka-on128
+# First launch SIGKILLed after all 129 arm records were written and sealed.
+# Independent re-verification before resume: 129/129 unique keys, all rc 0,
+# 129/129 output digests match, SEAL 129/129 sha256sum -c rc 0.
+# The identical command resumed from those records with zero arms repeated:
+# {"arms_ok": true, "cap_mean_delta": {"16": 35.888661072766126,
+#  "64": 35.888661072766126, "96": 48.057999130875714,
+#  "128": 48.057999130875714}, "go": false, "identity_ok": true,
+#  "per_pool_mean_delta": {"amplified-only": -647.2836034419214,
+#  "independent-1040": 49.07614236579616, "independent-780": 2523.6162235381917,
+#  "mixture-1040": 22.39773187905621, "mixture-520": 952.7963226879699,
+#  "mixture-780": 35.888661072766126},
+#  "reasons": ["mixture-width-not-improved"]}
+
+## Seal verification (before truth was opened by the scorer, re-verified after)
+cd /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214/evidence/out
+sha256sum -c SEAL.sha256   # 129/129 OK
+
+## Evidence bundle
+du -sb /tmp/opencode/wLef0lnVX-x0Ksvf-v5-data   # 84068878 bytes, 248 files (regenerable case data; digests kept in case-manifests.json)
+cd /workspace/wLef0lnVX4A98e3KY9coAp-quand-x0Ksvf-v5-20261214/evidence
+sha256sum -c SHA256SUMS

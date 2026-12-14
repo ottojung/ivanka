@@ -14,12 +14,36 @@ from assembler_bench.exploratory_policy import checked
 HERE = Path(__file__).resolve().parent
 REGISTRY = HERE.parent / "assembler_bench" / "exploratory_candidates.json"
 
+# Each audited field names the MiCall source it guards. The mapping follows
+# the committed recipes rather than the tool: the frozen comparison adapters
+# guard the benchmark adapter and its focused test, while the first-wave
+# adapters guard the benchmark adapter and the denovo bridge.
+AUDITED_SOURCES = (
+    ("adapter_commands_sha256", "micall/core/benchmark_assembler.py"),
+    ("adapter_dispatch_sha256", "micall/tests/test_benchmark_assembler.py"),
+    ("adapter_denovo_sha256", "micall/core/denovo.py"),
+)
+
 
 def git_blob(checkout, commit, path):
     result = subprocess.run(
         ["git", "-C", str(checkout), "show", commit + ":" + path],
         check=True, capture_output=True, timeout=60)
     return hashlib.sha256(result.stdout).hexdigest()
+
+
+def audit_recipe(tool, recipe, commit, read_blob):
+    """Recompute every recorded adapter hash for one pinned recipe."""
+    failures = []
+    for name, filename in AUDITED_SOURCES:
+        expected = recipe.get(name)
+        if expected is None:
+            continue
+        actual = read_blob(commit, filename)
+        if actual != expected:
+            failures.append("%s %s expected %s got %s"
+                            % (tool, name, expected, actual))
+    return failures
 
 
 def main():
@@ -34,17 +58,16 @@ def main():
     failures = []
     for tool, recipe in sorted(audit["recipes"].items()):
         commit = registry["adapter_branch_commits"][tool]
-        for name, filename in (
-                ("adapter_commands_sha256", "micall/core/assembler_commands.py"),
-                ("adapter_dispatch_sha256", "micall/core/assembler_dispatch.py")):
-            actual = git_blob(args.fork_checkout, commit, filename)
-            if actual != recipe[name]:
-                failures.append("%s %s expected %s got %s"
-                                % (tool, name, recipe[name], actual))
-        print("%s adapter args OK at %s" % (tool, commit[:12]))
+        failures.extend(audit_recipe(
+            tool, recipe, commit,
+            lambda pinned, path: git_blob(args.fork_checkout, pinned, path)))
+        print("%s adapter args checked at %s" % (tool, commit[:12]))
     if args.binary is not None:
         digest = hashlib.sha256(args.binary.read_bytes()).hexdigest()
         expected = audit["recipes"][args.binary_tool]["attested_binary_sha256"]
+        if expected is None:
+            raise SystemExit("no attested binary digest for "
+                             + args.binary_tool)
         if digest != expected:
             failures.append("binary digest %s != %s" % (digest, expected))
         else:

@@ -22,6 +22,7 @@ at most MAX_SAMPLE, and the shared scanner retains at most one string
 Each bound applies to one frame or value, never to the whole document.
 """
 import argparse
+import contextlib
 import gzip
 import hashlib
 import io
@@ -168,12 +169,13 @@ def expand_runs(document):
     return document
 
 
-def encode_runs(value, document):
-    """Return a deduplicated runs payload with byte-identical expansion.
+def _encode_runs_to(value, document, sink):
+    """Write a deduplicated runs payload to ``sink``; return (bytes, sha256).
 
     None means the frame must stay literal (v1): the original bytes are not
     canonical, a combined row is not exactly derivable, or the order is not
-    the documented lexicographic one.
+    the documented lexicographic one. The transport is emitted in bounded
+    canonical fragments so it never has to be one resident byte string.
     """
     if not isinstance(document, dict) or not isinstance(document.get("runs"), list):
         return None
@@ -206,29 +208,48 @@ def encode_runs(value, document):
             changed = True
     if not changed:
         return None
-    transport = canonical(document)
+    hasher = hashlib.sha256()
+    length = 0
+    for chunk in _canonical_chunks(document):
+        sink.write(chunk)
+        hasher.update(chunk)
+        length += len(chunk)
+    sink.write(b"\n")
+    hasher.update(b"\n")
+    length += 1
     # Expanding the same document in place proves the exact inverse: the
     # final canonical bytes must equal the original payload.
     if not _canonical_matches(value, expand_runs(document)):
         return None
-    return transport
+    return length, hasher.hexdigest()
 
 
-def _validate_assets(files, *, retain_runs=False):
+def encode_runs(value, document):
+    """Return a deduplicated runs payload with byte-identical expansion."""
+    output = io.BytesIO()
+    result = _encode_runs_to(value, document, output)
+    return None if result is None else output.getvalue()
+
+
+def _validate_assets(files):
     if set(files) != set(ASSETS):
         raise ValueError("incomplete public assets")
     entries = {}
-    runs = None
     for name in ASSETS:
         value = files[name]
         if not isinstance(value, bytes) or not value:
             raise ValueError("invalid asset bytes: " + name)
-        parsed = json.loads(value.decode("utf-8"))
-        if retain_runs and name == "runs.json":
-            runs = parsed
-        del parsed
+        if name == "runs.json":
+            try:
+                branch_stream.validate(io.BytesIO(value))
+            except branch_stream.StreamError:
+                # An unusual but valid value may exceed a per-value scanner
+                # bound; the materializing parser preserves the old outcome.
+                json.loads(value.decode("utf-8"))
+        else:
+            json.loads(value.decode("utf-8"))
         entries[name] = {"bytes": len(value), "sha256": digest(value)}
-    return entries, runs
+    return entries
 
 
 def pack(files, *, stage=0):
@@ -240,37 +261,57 @@ def pack(files, *, stage=0):
     """
     if stage not in (0, TRANSPORT_STAGE):
         raise ValueError("unsupported transport stage")
-    entries, document = _validate_assets(files, retain_runs=stage == TRANSPORT_STAGE)
-    payloads, transport = files, None
-    if stage == TRANSPORT_STAGE:
-        transport = encode_runs(files["runs.json"], document)
-        del document
-        if transport is not None:
-            if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
-                raise ValueError("benchmark snapshot exceeds logical asset limit")
-            entries["runs.json"].update(
-                {"transport_bytes": len(transport),
-                 "transport_sha256": digest(transport),
-                 "encoding": COMBINED_ENCODING})
-            payloads = {name: transport if name == "runs.json" else files[name]
-                        for name in ASSETS}
-    header_document = ({"schema": SCHEMA, "assets": entries} if transport is None else
-                       {"schema": SCHEMA_V2, "stage": TRANSPORT_STAGE,
-                        "assets": entries})
-    header = json.dumps(header_document, separators=(",", ":")).encode() + b"\n"
-    if len(header) + sum(len(payloads[name]) for name in ASSETS) > MAX_DECODED:
-        raise ValueError("benchmark snapshot exceeds decoded limit")
-    # Compress the already validated assets in order without allocating a
-    # second copy of the entire logical snapshot.
-    output = io.BytesIO()
-    with gzip.GzipFile(fileobj=output, mode="wb", compresslevel=4, mtime=0) as stream:
-        stream.write(header)
-        for name in ASSETS:
-            stream.write(payloads[name])
-    frame = output.getvalue()
-    if len(frame) > MAX_COMPRESSED:
-        raise ValueError("snapshot exceeds GitHub raw file size budget")
-    return frame
+    entries = _validate_assets(files)
+    transport = None
+    spool = tempfile.TemporaryFile() if stage == TRANSPORT_STAGE else None
+    try:
+        if stage == TRANSPORT_STAGE:
+            runs = files["runs.json"]
+            result = _encode_runs_stream(
+                lambda: contextlib.nullcontext(io.BytesIO(runs)), spool)
+            if result is _MATERIALIZE:
+                spool.seek(0)
+                spool.truncate()
+                document = json.loads(runs.decode("utf-8"))
+                materialized = _encode_runs_to(runs, document, spool)
+                del document
+                result = (len(runs), digest(runs), materialized)
+            logical, logical_sha, materialized = result
+            if (entries["runs.json"]["bytes"] != logical
+                    or entries["runs.json"]["sha256"] != logical_sha):
+                raise ValueError("run snapshot changed during transport")
+            if materialized is not None:
+                if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
+                    raise ValueError("benchmark snapshot exceeds logical asset limit")
+                entries["runs.json"].update(
+                    {"transport_bytes": materialized[0],
+                     "transport_sha256": materialized[1],
+                     "encoding": COMBINED_ENCODING})
+                transport = materialized
+        header_document = ({"schema": SCHEMA, "assets": entries} if transport is None else
+                           {"schema": SCHEMA_V2, "stage": TRANSPORT_STAGE,
+                            "assets": entries})
+        header = json.dumps(header_document, separators=(",", ":")).encode() + b"\n"
+        stored = sum(transport[0] if name == "runs.json" and transport is not None
+                     else entries[name]["bytes"] for name in ASSETS)
+        if len(header) + stored > MAX_DECODED:
+            raise ValueError("benchmark snapshot exceeds decoded limit")
+
+        def payloads(name):
+            if name == "runs.json" and transport is not None:
+                spool.seek(0)
+                while True:
+                    chunk = spool.read(1 << 20)
+                    if not chunk:
+                        return
+                    yield chunk
+            else:
+                yield files[name]
+
+        return _frame(header, payloads)
+    finally:
+        if spool is not None:
+            spool.close()
 
 
 def _read(stream, count, remaining, name):
@@ -487,17 +528,24 @@ def _stream_asset_entries(site, *, skip=()):
 
 
 def _frame(header, payloads):
-    """Compress a header and the ordered asset payloads into one frame."""
-    output = io.BytesIO()
-    with gzip.GzipFile(fileobj=output, mode="wb", compresslevel=4, mtime=0) as stream:
-        stream.write(header)
-        for name in ASSETS:
-            for chunk in payloads(name):
-                stream.write(chunk)
-    frame = output.getvalue()
-    if len(frame) > MAX_COMPRESSED:
-        raise ValueError("snapshot exceeds GitHub raw file size budget")
-    return frame
+    """Compress a header and the ordered asset payloads into one frame.
+
+    The compressor writes to a private file, so growing the frame does not
+    retain a second resizable copy beside the returned bytes. ``filename=""``
+    keeps the gzip header free of the temporary file's name.
+    """
+    with tempfile.TemporaryFile() as output:
+        with gzip.GzipFile(filename="", fileobj=output, mode="wb",
+                           compresslevel=4, mtime=0) as stream:
+            stream.write(header)
+            for name in ASSETS:
+                for chunk in payloads(name):
+                    stream.write(chunk)
+        length = output.tell()
+        if length > MAX_COMPRESSED:
+            raise ValueError("snapshot exceeds GitHub raw file size budget")
+        output.seek(0)
+        return output.read()
 
 
 def prepare(site, *, stage=0):
@@ -512,44 +560,63 @@ def prepare(site, *, stage=0):
         raise ValueError("unsupported transport stage")
     entries = {}
     transport = None
-    if stage == TRANSPORT_STAGE:
-        # The v2 dedup decision needs the whole parsed runs document, so that
-        # one asset is materialized; every other asset stays streamed.
-        runs = run_storage.read_bytes(site)
-        document = json.loads(runs)
-        entries["runs.json"] = {"bytes": len(runs), "sha256": digest(runs)}
-        transport = encode_runs(runs, document)
-        del document, runs
-        if transport is not None:
-            if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
-                raise ValueError("benchmark snapshot exceeds logical asset limit")
-            entries["runs.json"].update(
-                {"transport_bytes": len(transport),
-                 "transport_sha256": digest(transport),
-                 "encoding": COMBINED_ENCODING})
-    entries.update(_stream_asset_entries(
-        site, skip=("runs.json",) if stage == TRANSPORT_STAGE else ()))
-    header_document = ({"schema": SCHEMA, "assets": entries} if transport is None else
-                       {"schema": SCHEMA_V2, "stage": TRANSPORT_STAGE,
-                        "assets": entries})
-    header = json.dumps(header_document, separators=(",", ":")).encode() + b"\n"
-    stored = sum(len(transport) if name == "runs.json" and transport is not None
-                 else entries[name]["bytes"] for name in ASSETS)
-    if len(header) + stored > MAX_DECODED:
-        raise ValueError("benchmark snapshot exceeds decoded limit")
+    spool = tempfile.TemporaryFile() if stage == TRANSPORT_STAGE else None
+    try:
+        if stage == TRANSPORT_STAGE:
+            def open_runs():
+                return run_storage.logical_stream(_asset_target(site, "runs.json"))
 
-    def payloads(name):
-        if name == "runs.json" and transport is not None:
-            yield transport
-            return
-        with run_storage.logical_stream(_asset_target(site, name)) as source:
-            while True:
-                chunk = source.read(1 << 20)
-                if not chunk:
-                    return
-                yield chunk
+            result = _encode_runs_stream(open_runs, spool)
+            if result is _MATERIALIZE:
+                spool.seek(0)
+                spool.truncate()
+                runs = run_storage.read_bytes(site)
+                document = json.loads(runs)
+                materialized = _encode_runs_to(runs, document, spool)
+                del document
+                result = (len(runs), digest(runs), materialized)
+                del runs
+            logical, logical_sha, materialized = result
+            entries["runs.json"] = {"bytes": logical, "sha256": logical_sha}
+            if materialized is not None:
+                if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
+                    raise ValueError("benchmark snapshot exceeds logical asset limit")
+                entries["runs.json"].update(
+                    {"transport_bytes": materialized[0],
+                     "transport_sha256": materialized[1],
+                     "encoding": COMBINED_ENCODING})
+                transport = materialized
+        entries.update(_stream_asset_entries(
+            site, skip=("runs.json",) if stage == TRANSPORT_STAGE else ()))
+        header_document = ({"schema": SCHEMA, "assets": entries} if transport is None else
+                           {"schema": SCHEMA_V2, "stage": TRANSPORT_STAGE,
+                            "assets": entries})
+        header = json.dumps(header_document, separators=(",", ":")).encode() + b"\n"
+        stored = sum(transport[0] if name == "runs.json" and transport is not None
+                     else entries[name]["bytes"] for name in ASSETS)
+        if len(header) + stored > MAX_DECODED:
+            raise ValueError("benchmark snapshot exceeds decoded limit")
 
-    return _frame(header, payloads)
+        def payloads(name):
+            if name == "runs.json" and transport is not None:
+                spool.seek(0)
+                while True:
+                    chunk = spool.read(1 << 20)
+                    if not chunk:
+                        return
+                    yield chunk
+                return
+            with run_storage.logical_stream(_asset_target(site, name)) as source:
+                while True:
+                    chunk = source.read(1 << 20)
+                    if not chunk:
+                        return
+                    yield chunk
+
+        return _frame(header, payloads)
+    finally:
+        if spool is not None:
+            spool.close()
 
 
 class _Fallback(Exception):
@@ -722,6 +789,196 @@ def _emit_expanded(stream, sink, spool):
     _walk_object(stream, sink, visit)
     sink.write(b"\n")
     stream.finish()
+
+
+# The bounded transport decision could not be completed; the caller must use
+# the exact materializing encoder to preserve the historical outcome.
+_MATERIALIZE = object()
+
+
+def _derivable_samples(stream, spool):
+    """Whether one combined samples array is exactly the documented refs list."""
+    stream.expect("[")
+    derivable = True
+    previous = None
+    first = True
+    while stream.peek() != "]":
+        if not first:
+            stream.expect(",")
+        first = False
+        sample = stream.read_value(MAX_SAMPLE)
+        if not isinstance(sample, dict) or not isinstance(sample.get("alias"), str):
+            derivable = False
+            continue
+        alias = sample["alias"]
+        if previous is not None and alias <= previous:
+            derivable = False
+        previous = alias
+        try:
+            origin = spool.get(alias)
+        except KeyError:
+            derivable = False
+            continue
+        if {**origin, "alias": alias,
+            "family": origin.get("family", "physical")} != sample:
+            derivable = False
+    stream.expect("]")
+    return derivable
+
+
+def _transport_decisions(stream, spool):
+    """One convertibility flag per combined run, without retaining rows."""
+    decisions = []
+
+    def visit(key, stream, sink):
+        if key != "runs":
+            stream.copy_value(sink)
+            return
+
+        def run(stream, sink):
+            cohort = [None]
+            has_samples = [False]
+
+            def run_key(key, stream, sink):
+                if key == "cohort":
+                    cohort[0] = stream.read_value(1024)
+                    sink.write(json.dumps(cohort[0]).encode())
+                elif key == "samples" and cohort[0] == "combined":
+                    has_samples[0] = True
+                    decisions.append(_derivable_samples(stream, spool))
+                elif key == "samples":
+                    if cohort[0] is None:
+                        raise _Fallback()
+                    has_samples[0] = True
+                    stream.copy_value(sink)
+                else:
+                    stream.copy_value(sink)
+
+            _walk_object(stream, sink, run_key)
+            # The materialized encoder rejects a combined run without a
+            # samples list, so the bounded decision must defer to it.
+            if cohort[0] == "combined" and not has_samples[0]:
+                raise _Fallback()
+
+        _walk_array(stream, sink, run)
+
+    _walk_object(stream, branch_stream.NullSink(), visit)
+    stream.finish()
+    return decisions
+
+
+def _emit_transport(stream, sink, decisions):
+    """Write the deduplicated document, replacing only proven combined lists."""
+    flags = iter(decisions)
+
+    def visit(key, stream, sink):
+        if key != "runs":
+            stream.copy_value(sink)
+            return
+
+        def run(stream, sink):
+            cohort = [None]
+
+            def run_key(key, stream, sink):
+                if key == "cohort":
+                    cohort[0] = stream.read_value(1024)
+                    sink.write(json.dumps(cohort[0]).encode())
+                elif key == "samples" and cohort[0] == "combined":
+                    if next(flags):
+                        stream.expect("[")
+                        sink.write(b"[")
+                        first = True
+                        while stream.peek() != "]":
+                            if not first:
+                                stream.expect(",")
+                                sink.write(b",")
+                            first = False
+                            sample = stream.read_value(MAX_SAMPLE)
+                            sink.write(json.dumps(sample["alias"]).encode())
+                        stream.expect("]")
+                        sink.write(b"]")
+                    else:
+                        stream.copy_value(sink)
+                elif key == "samples":
+                    if cohort[0] is None:
+                        raise _Fallback()
+                    stream.copy_value(sink)
+                else:
+                    stream.copy_value(sink)
+
+            _walk_object(stream, sink, run_key)
+
+        _walk_array(stream, sink, run)
+
+    _walk_object(stream, sink, visit)
+    stream.finish()
+
+
+class _HashSink:
+    """Discard bytes while recording their exact length and SHA-256."""
+
+    def __init__(self):
+        self.length = 0
+        self._digest = hashlib.sha256()
+
+    def write(self, payload):
+        self.length += len(payload)
+        self._digest.update(payload)
+
+    def hexdigest(self):
+        return self._digest.hexdigest()
+
+
+def _encode_runs_stream(open_source, sink):
+    """Bounded equivalent of `_encode_runs_to` for a re-readable source.
+
+    Returns (logical bytes, logical sha256, transport or None), where
+    transport is (bytes, sha256); `_MATERIALIZE` asks the caller to run the
+    exact materializing encoder. The fast path proves its result by expanding
+    the emitted transport with the same scanner used for signed restores and
+    comparing the logical length and digest with the original source.
+    """
+    with tempfile.TemporaryDirectory(prefix="ivanka-runs-") as directory:
+        spool = _SampleSpool(Path(directory) / "samples")
+        try:
+            with open_source() as source:
+                reader = _DigestingReader(source)
+                try:
+                    _spool_sources(branch_stream.JSONStream(reader), spool)
+                except (ValueError, _Fallback):
+                    return _MATERIALIZE
+                logical, logical_sha = reader.length, reader.hexdigest()
+            with open_source() as source:
+                try:
+                    decisions = _transport_decisions(
+                        branch_stream.JSONStream(source), spool)
+                except (ValueError, _Fallback):
+                    return _MATERIALIZE
+            transport = _DigestSink(sink)
+            with open_source() as source:
+                try:
+                    _emit_transport(branch_stream.JSONStream(source),
+                                    transport, decisions)
+                except (ValueError, _Fallback):
+                    return _MATERIALIZE
+            transport.write(b"\n")
+            if not any(decisions):
+                # The materialized encoder returns the literal form before it
+                # inspects the inverse, so do not reject anything it accepts.
+                return logical, logical_sha, None
+            expanded = _HashSink()
+            sink.seek(0)
+            try:
+                _emit_expanded(branch_stream.JSONStream(sink), expanded, spool)
+            except (ValueError, _Fallback):
+                # The materializing path reproduces the exact historical
+                # acceptance or error for this unusual document.
+                return _MATERIALIZE
+            if expanded.length != logical or expanded.hexdigest() != logical_sha:
+                return _MATERIALIZE
+            return logical, logical_sha, (transport.length, transport.hexdigest())
+        finally:
+            spool.close()
 
 
 class _DigestSink:
@@ -1005,6 +1262,12 @@ class Branch:
 
 
 def stage(branch, source, destination, prior):
+    """Stage a signed snapshot as one transaction.
+
+    The complete site is assembled in a private sibling directory and only
+    installed after restore and validation succeed, so an interruption never
+    leaves a half-staged destination for the caller to mistake for usable.
+    """
     from .site_build import validate_public_site
     source, destination, prior = Path(source), Path(destination), Path(prior)
     if destination.exists() or prior.exists():
@@ -1013,23 +1276,45 @@ def stage(branch, source, destination, prior):
     frame = branch.read(sha)
     if frame is None:
         raise ValueError("data branch absent; explicit validated bootstrap required")
-    shutil.copytree(source, destination, ignore=shutil.ignore_patterns("data"))
-    restore(frame, destination)
-    del frame
-    validate_public_site(destination)
-    # The restored signed view is valid for the prior snapshot only. A
-    # disposable staging transaction regenerates it after all joins.
-    evidence_path=destination/"data/assembler-evidence.json"
-    evidence=json.loads(evidence_path.read_bytes())
-    if isinstance(evidence.get("mixture_alignment"),dict) and "canonical" in evidence["mixture_alignment"]:
-        del evidence["mixture_alignment"]["canonical"]
-        from .version_publication import encode
-        run_storage.atomic_write(evidence_path,encode(evidence))
-    if isinstance(evidence.get("raw_alignment"),dict) and "canonical" in evidence["raw_alignment"]:
-        del evidence["raw_alignment"]["canonical"]
-        from .version_publication import encode
-        run_storage.atomic_write(evidence_path,encode(evidence))
-    prior.write_text((sha or "absent")+"\n")
+    pending = None
+    try:
+        with tempfile.TemporaryDirectory(prefix=".ivanka-stage-",
+                                         dir=destination.parent) as directory:
+            work = Path(directory) / "site"
+            shutil.copytree(source, work, ignore=shutil.ignore_patterns("data"))
+            restore(frame, work)
+            del frame
+            validate_public_site(work)
+            # The restored signed view is valid for the prior snapshot only. A
+            # disposable staging transaction regenerates it after all joins.
+            evidence_path=work/"data/assembler-evidence.json"
+            evidence=json.loads(evidence_path.read_bytes())
+            if isinstance(evidence.get("mixture_alignment"),dict) and "canonical" in evidence["mixture_alignment"]:
+                del evidence["mixture_alignment"]["canonical"]
+                from .version_publication import encode
+                run_storage.atomic_write(evidence_path,encode(evidence))
+            if isinstance(evidence.get("raw_alignment"),dict) and "canonical" in evidence["raw_alignment"]:
+                del evidence["raw_alignment"]["canonical"]
+                from .version_publication import encode
+                run_storage.atomic_write(evidence_path,encode(evidence))
+            # The prior marker is committed with the staged tree, never before it.
+            fd, name = tempfile.mkstemp(prefix="." + prior.name + ".",
+                                       suffix=".pending", dir=prior.parent)
+            pending = Path(name)
+            with os.fdopen(fd, "w") as stream:
+                stream.write((sha or "absent") + "\n")
+            if destination.exists() or prior.exists():
+                raise ValueError("staging destination already exists")
+            os.replace(work, destination)
+            try:
+                os.replace(pending, prior)
+            except BaseException:
+                shutil.rmtree(destination, ignore_errors=True)
+                raise
+            pending = None
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
 
 
 def publish_with_coverage(branch,frame,expected):

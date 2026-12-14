@@ -90,10 +90,59 @@ class BranchDataTests(unittest.TestCase):
         branch.read.return_value=branch_data.pack(self.files)
         with patch.object(site_build,"validate_public_site") as validate:
             branch_data.stage(branch,src,dest,prior)
-            validate.assert_called_once_with(dest)
+            validate.assert_called_once()
+        staged = validate.call_args.args[0]
+        # Validation happens on the private transaction tree before the one
+        # atomic install, so the public destination never carries a partial copy.
+        self.assertEqual(staged.name, "site")
+        self.assertEqual(staged.parent.parent, dest.parent)
         self.assertEqual(prior.read_text().strip(),"a"*40)
         self.assertFalse((src/"data").exists())
         self.assertEqual(gzip.decompress((dest/"data/runs.json.gz").read_bytes()),self.files["runs.json"])
+
+    def test_stage_failure_leaves_no_partial_destination_or_prior(self):
+        src = self.root/"stage-source"
+        shutil.copytree(SITE, src, ignore=shutil.ignore_patterns("data"))
+        branch = Mock()
+        branch.tip.return_value = "a"*40
+        branch.read.return_value = branch_data.pack(self.files)
+
+        def attempt(dest, prior, patcher):
+            with patcher:
+                with self.assertRaises((OSError, ValueError)):
+                    branch_data.stage(branch, src, dest, prior)
+            self.assertFalse(dest.exists())
+            self.assertFalse(prior.exists())
+            leftovers = [path.name for path in self.root.iterdir()
+                         if path.name.startswith(".ivanka-stage-")
+                         or path.name.endswith(".pending")]
+            self.assertEqual(leftovers, [])
+
+        attempt(self.root/"stage-restore", self.root/"prior-restore",
+                patch.object(branch_data, "restore",
+                             side_effect=OSError("injected restore failure")))
+        attempt(self.root/"stage-validate", self.root/"prior-validate",
+                patch.object(site_build, "validate_public_site",
+                             side_effect=ValueError("injected validation failure")))
+
+        dest, prior = self.root/"stage-prior", self.root/"prior-marker"
+        real_replace = branch_data.os.replace
+
+        def fail_prior(source, target):
+            if Path(target) == prior:
+                raise OSError("injected prior install failure")
+            return real_replace(source, target)
+
+        with patch.object(site_build, "validate_public_site"):
+            with patch.object(branch_data.os, "replace", side_effect=fail_prior):
+                with self.assertRaisesRegex(OSError, "prior install"):
+                    branch_data.stage(branch, src, dest, prior)
+            self.assertFalse(dest.exists())
+            self.assertFalse(prior.exists())
+            # A clean retry still succeeds after each failed transaction.
+            branch_data.stage(branch, src, dest, prior)
+        self.assertEqual(prior.read_text().strip(), "a"*40)
+        self.assertTrue((dest/"data/runs.json.gz").is_file())
 
     def test_refuses_stale_or_unchanged_publication(self):
         repo=self.root/"repo"
@@ -181,11 +230,20 @@ class BranchDataTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "trailing"):
                     branch_data.unpack_report(gzip.compress(gzip.decompress(frame) + b"x"))
 
-    def test_v2_pack_parses_each_asset_once(self):
+    def test_v2_pack_never_parses_a_whole_asset(self):
         files = self.runs_files(self.public_document())
-        with patch.object(branch_data.json, "loads", wraps=json.loads) as loads:
+        largest = []
+        real_loads = json.loads
+
+        def tracked(value, *args, **kwargs):
+            largest.append(len(value))
+            return real_loads(value, *args, **kwargs)
+
+        with patch.object(branch_data.json, "loads", side_effect=tracked):
             frame = branch_data.pack(files, stage=1)
-            self.assertEqual(loads.call_count, len(branch_data.ASSETS))
+        # The transport decision decodes bounded fragments and single sample
+        # rows; it never materializes the complete runs document.
+        self.assertLess(max(largest), len(files["runs.json"]))
         self.assertEqual(branch_data.unpack(frame), files)
 
     def test_v2_pack_rejects_unreadable_logical_asset(self):
@@ -272,6 +330,70 @@ class BranchDataTests(unittest.TestCase):
             # resident; every other asset is streamed in bounded chunks.
             self.assertLessEqual(Live.peak, 1)
             self.assertEqual(frame, branch_data.pack(self.files, stage=stage))
+
+    def test_prepare_and_pack_do_not_materialize_the_transport(self):
+        files = self.runs_files(self.public_document())
+        expected_pack = branch_data.pack(files, stage=1)
+        with patch.object(branch_data, "canonical",
+                          side_effect=AssertionError("materialized transport")), \
+             patch.object(branch_data, "_encode_runs_to",
+                          side_effect=AssertionError("materialized transport")):
+            self.assertEqual(branch_data.pack(files, stage=1), expected_pack)
+        site = self.root / "transport-site"
+        (site / "data").mkdir(parents=True)
+        for name, value in files.items():
+            (site / "data" / name).write_bytes(value)
+        from assembler_bench import public_vocabulary
+        with patch.object(site_build, "validate_public_site"), \
+             patch.object(public_vocabulary, "scan_tree", return_value={}):
+            expected_prepare = branch_data.prepare(site, stage=1)
+        self.assertEqual(expected_prepare, expected_pack)
+        with patch.object(branch_data, "canonical",
+                          side_effect=AssertionError("materialized transport")), \
+             patch.object(branch_data, "_encode_runs_to",
+                          side_effect=AssertionError("materialized transport")), \
+             patch.object(site_build, "validate_public_site"), \
+             patch.object(public_vocabulary, "scan_tree", return_value={}):
+            self.assertEqual(branch_data.prepare(site, stage=1), expected_prepare)
+
+    def test_transport_spool_failure_publishes_no_frame(self):
+        files = self.runs_files(self.public_document())
+        real = tempfile.TemporaryFile
+        created = []
+
+        class Failing:
+            def __init__(self, inner):
+                self.inner = inner
+                self.written = 0
+
+            def write(self, data):
+                if self.written + len(data) > 8:
+                    raise OSError("injected spool failure")
+                self.written += len(data)
+                return self.inner.write(data)
+
+            def __getattr__(self, name):
+                return getattr(self.inner, name)
+
+        def factory():
+            inner = real()
+            created.append(inner)
+            return Failing(inner)
+
+        site = self.root / "spool-site"
+        (site / "data").mkdir(parents=True)
+        for name, value in files.items():
+            (site / "data" / name).write_bytes(value)
+        from assembler_bench import public_vocabulary
+        with patch.object(branch_data.tempfile, "TemporaryFile", side_effect=factory):
+            with self.assertRaisesRegex(OSError, "spool failure"):
+                branch_data.pack(files, stage=1)
+            with patch.object(site_build, "validate_public_site"), \
+                 patch.object(public_vocabulary, "scan_tree", return_value={}):
+                with self.assertRaisesRegex(OSError, "spool failure"):
+                    branch_data.prepare(site, stage=1)
+        self.assertTrue(created)
+        self.assertTrue(all(inner.closed for inner in created))
 
     def test_prepare_matches_pack_for_literal_and_transported_assets(self):
         files = self.runs_files(self.public_document())
@@ -719,6 +841,79 @@ async function request(url,opts) {
         self.assertEqual(by_cohort["real"]["roster"], real_roster)
         self.assertEqual(by_cohort["combined"]["roster"], combined_roster)
         self.assertEqual(branch_data.unpack(frame), files)
+
+    def test_streaming_transport_matches_materialized_outcomes(self):
+        base = self.public_document()
+
+        def edited(change):
+            document = json.loads(json.dumps(base))
+            change(document)
+            return document
+
+        def append_literal(document):
+            row = json.loads(json.dumps(document["runs"][2]))
+            row["samples"][0]["score"]["ivanka"] = 0.5
+            document["runs"].append(row)
+
+        def unknown_reference(document):
+            document["runs"][2]["samples"][0] = "R-NOPE"
+
+        def unknown_reference_after_convertible(document):
+            row = json.loads(json.dumps(document["runs"][2]))
+            row["samples"][0] = "R-NOPE"
+            document["runs"].append(row)
+
+        def known_string_reference(document):
+            document["runs"][2]["samples"][0] = "R-R001"
+
+        def duplicate_source(document):
+            document["runs"][1]["samples"].append(
+                dict(document["runs"][1]["samples"][0]))
+
+        def missing_combined_samples(document):
+            document["runs"][2].pop("samples")
+
+        def scalar_combined_samples(document):
+            document["runs"][2]["samples"] = 7
+
+        cases = {
+            "public": base,
+            "reversed": self.public_document(order="reversed"),
+            "literal-row": edited(append_literal),
+            "unknown-reference": edited(unknown_reference),
+            "unknown-after-convertible": edited(unknown_reference_after_convertible),
+            "known-string-reference": edited(known_string_reference),
+            "duplicate-source": edited(duplicate_source),
+            "missing-combined-samples": edited(missing_combined_samples),
+            "scalar-combined-samples": edited(scalar_combined_samples),
+            "empty-combined": self.public_document(combined_override=[]),
+            "no-combined": {"runs": [{"cohort": "real", "samples": [
+                self.sample("R001")]}]},
+            "no-runs": {"schema": "x"},
+        }
+        for label, document in cases.items():
+            with self.subTest(label=label):
+                files = self.runs_files(document)
+
+                def outcome(files=files):
+                    try:
+                        return ("ok", branch_data.pack(files, stage=1))
+                    except Exception as error:
+                        return ("error", type(error), str(error))
+
+                with patch.object(branch_data, "_encode_runs_stream",
+                                  return_value=branch_data._MATERIALIZE):
+                    expected = outcome()
+                self.assertEqual(outcome(), expected)
+
+        # Non-canonical input falls back rather than guessing an inverse.
+        files = self.runs_files(base)
+        files["runs.json"] = json.dumps(
+            json.loads(files["runs.json"]), indent=1).encode()
+        with patch.object(branch_data, "_encode_runs_stream",
+                          return_value=branch_data._MATERIALIZE):
+            expected = branch_data.pack(files, stage=1)
+        self.assertEqual(branch_data.pack(files, stage=1), expected)
 
     def test_v2_order_only_differences(self):
         # Reversing each source cohort cannot change the derived combined order.

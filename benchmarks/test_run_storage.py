@@ -130,6 +130,43 @@ class RunStorageTests(unittest.TestCase):
             self.assertNotEqual(run_storage.canonical_sha256({**document, "x": 1}),
                                 expected)
 
+    def test_install_reuses_encoded_snapshot_without_serializing(self):
+        from unittest.mock import patch
+        source = Path(self.tmp.name) / "staged" / "data"
+        source.mkdir(parents=True)
+        staged = source / "runs.json"
+        staged.write_bytes(self.raw)
+        with patch.object(run_storage.json, "dumps",
+                          side_effect=AssertionError("serialized")), \
+             patch.object(run_storage.json, "dump",
+                          side_effect=AssertionError("serialized")):
+            self.assertTrue(run_storage.install(self.site, staged))
+        self.assertEqual(self.plain.read_bytes(), self.raw)
+        self.assertEqual(list((self.site / "data").glob("*.pending")), [])
+
+    def test_install_requires_the_checkout_representation(self):
+        run_storage.migrate(self.site)
+        source = Path(self.tmp.name) / "staged" / "data"
+        source.mkdir(parents=True)
+        plain = source / "runs.json"
+        plain.write_bytes(self.raw)
+        with self.assertRaisesRegex(ValueError, "representation differs"):
+            run_storage.install(self.site, plain)
+        compressed = source / "runs.json.gz"
+        compressed.write_bytes(run_storage.encode(self.raw, compressed))
+        self.assertTrue(run_storage.install(self.site, compressed))
+        self.assertEqual(run_storage.read_bytes(self.site), self.raw)
+
+    def test_install_refuses_symlink_destination(self):
+        source = Path(self.tmp.name) / "staged" / "data"
+        source.mkdir(parents=True)
+        staged = source / "runs.json"
+        staged.write_bytes(self.raw)
+        self.plain.unlink()
+        self.plain.symlink_to(staged)
+        with self.assertRaises(ValueError):
+            run_storage.install(self.site, staged)
+
     def test_write_json_creates_plain_when_absent(self):
         import json
         empty = Path(self.tmp.name) / "empty"

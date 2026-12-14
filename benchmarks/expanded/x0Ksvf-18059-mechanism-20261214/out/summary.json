@@ -1,0 +1,198 @@
+{
+  "arms": 17,
+  "arms_ok": true,
+  "attribution": "UNDETERMINED",
+  "binary_sha256": {
+    "off": "19de0dd4febbdebbd0c82bd30a4ea6a8c02b289cff794800c7cf35515226c70a",
+    "on128": "91f91959f2da00a338f2cddfd0cc0675194179bb49a593aab7a5d3603fd89525",
+    "on16": "fa92f2ce8e7b56b5675632e97e8cd394cbf1e0e04e095790ee64b954d4bff9c2",
+    "on64": "07b6ffe9205ff6a6be014e4d3f8a397576bad955967306f996c587b022a2fcdd",
+    "trace": "e313646669c9f3d30464ed156b10ce76100f2ae15990a5f48337b280a894fda4",
+    "ue": "5d8dad01aa1523c680a478fe51acff5c7c83554714389f7133d9114787538d64",
+    "us": "86ee7468eaed05af18cd07671a195f22323332c9b7fb1a098929f5c8bee133b9"
+  },
+  "duplication_note": {},
+  "gates": {
+    "G0_panel": true,
+    "G1_integrity": true,
+    "G2_target_reproduces": true,
+    "G3_metric_controls": false,
+    "G4_zero_control": true,
+    "G5_attribution": false
+  },
+  "go": false,
+  "metric_controls": {
+    "delete_2000_3000": {
+      "d_circ": -2063.7376237623757,
+      "d_lin": -2063.7376237623757
+    },
+    "rotate_third": {
+      "d_circ": 91.79042904290509,
+      "d_lin": -3044.5544554455437,
+      "offset": 3055
+    }
+  },
+  "noumi_off_equals_on64": true,
+  "panel_checks": {
+    "1083": {
+      "expected": {
+        "hidden-truth/haplotypes.fasta": "bc1ad8bcb4312bf6dcf4173295ad59bff7ef73fef57e9436ff568d203315447d",
+        "reads/R1.fastq.gz": "b0e3fc36b9f21fb49610c0ba9059b57a15139666a3f30545eca6124f4b236a9c",
+        "reads/R2.fastq.gz": "8b4359b5d99506edd71f9bd80155e657c55111142b5a39441bc2b850868e5c1a"
+      },
+      "match": true,
+      "observed": {
+        "hidden-truth/haplotypes.fasta": "bc1ad8bcb4312bf6dcf4173295ad59bff7ef73fef57e9436ff568d203315447d",
+        "reads/R1.fastq.gz": "b0e3fc36b9f21fb49610c0ba9059b57a15139666a3f30545eca6124f4b236a9c",
+        "reads/R2.fastq.gz": "8b4359b5d99506edd71f9bd80155e657c55111142b5a39441bc2b850868e5c1a"
+      }
+    },
+    "18032": {
+      "expected": {
+        "hidden-truth/haplotypes.fasta": "af40cf13df8c40411d5890c3258ea7a3aa3e51495fdc22d36ab8dd21e3f5eccf",
+        "reads/R1.fastq.gz": "f07016fa358cfa72f5811072417a290d38647e889085d23abe3e9ad54c07a2f8",
+        "reads/R2.fastq.gz": "929bfd9282f758076b4dcb6127646f551caa46c5587044ff34693d68d10c6451"
+      },
+      "match": true,
+      "observed": {
+        "hidden-truth/haplotypes.fasta": "af40cf13df8c40411d5890c3258ea7a3aa3e51495fdc22d36ab8dd21e3f5eccf",
+        "reads/R1.fastq.gz": "f07016fa358cfa72f5811072417a290d38647e889085d23abe3e9ad54c07a2f8",
+        "reads/R2.fastq.gz": "929bfd9282f758076b4dcb6127646f551caa46c5587044ff34693d68d10c6451"
+      }
+    },
+    "18059": {
+      "expected": {
+        "hidden-truth/haplotypes.fasta": "dad339daeac6b9240af9328d566080ab46b5012fbb1a5af6cadb04da2f999bda",
+        "hidden-truth/molecule-labels.json": "ac8fd68e9e52b270bb09a1b3278d34c6a1c027675157df4145b9938b0b53fe39",
+        "reads/R1.fastq.gz": "29fe15c0503aaa89eeeea4d1fc9e3f201a4510ba3f24d2951b87279a5e7876a0",
+        "reads/R2.fastq.gz": "6eafe7b5a6472a18d27b5749c10da7614a2894bfd3fffa491d38f14a8ae9c855"
+      },
+      "match": true,
+      "observed": {
+        "hidden-truth/haplotypes.fasta": "dad339daeac6b9240af9328d566080ab46b5012fbb1a5af6cadb04da2f999bda",
+        "hidden-truth/molecule-labels.json": "ac8fd68e9e52b270bb09a1b3278d34c6a1c027675157df4145b9938b0b53fe39",
+        "reads/R1.fastq.gz": "29fe15c0503aaa89eeeea4d1fc9e3f201a4510ba3f24d2951b87279a5e7876a0",
+        "reads/R2.fastq.gz": "6eafe7b5a6472a18d27b5749c10da7614a2894bfd3fffa491d38f14a8ae9c855"
+      }
+    }
+  },
+  "predeclaration_sha256": "0669ec6121c7b4c1f6c27e829fa697ffc1d61bb3be583a8b4876ae3bab8b0347",
+  "reasons": [
+    "G3_metric_controls",
+    "G5_attribution"
+  ],
+  "representation_control": {
+    "case": "pcr_jackpot-jackpot-m520-s18032",
+    "d_circ_off": 0.0,
+    "d_circ_on64": 234.4556909729381,
+    "d_circ_ue": 234.4556909729381,
+    "d_circ_us": -34.08386696963498,
+    "d_lin_off": 0.0,
+    "d_lin_on64": 2412.724643668663,
+    "d_lin_ue": 2412.724643668663,
+    "d_lin_us": 1972.7329064242922,
+    "score_off": 7509.81202230944,
+    "score_on64": 9922.536665978103,
+    "score_ue": 9922.536665978103,
+    "score_us": 9482.544928733732,
+    "seed": 18032,
+    "structure": {
+      "duplication_length": 0,
+      "rotation": 1963,
+      "rotation_match": 7237,
+      "structure": "EXCHANGE",
+      "tail_in_off_at": 64,
+      "tail_length": 2370
+    },
+    "truth31_off": 0.947816163502438,
+    "truth31_on64": 0.9935677974893661,
+    "truth31_ue": 0.9935677974893661,
+    "truth31_us": 0.947816163502438,
+    "truth_length": 9682
+  },
+  "seal_file": "evidence/out/SEAL.sha256",
+  "seal_ok": true,
+  "source_tip": "360fa1e0fef36cadf5f4c895a8b37429220cbd90",
+  "target": {
+    "cap16_equal_off": false,
+    "cap_bound": false,
+    "case": "pcr_jackpot-jackpot-m520-s18059",
+    "d_circ_off": 0.0,
+    "d_circ_on128": 261.96369636963755,
+    "d_circ_on16": -9661.716171617161,
+    "d_circ_on64": 261.96369636963755,
+    "d_circ_trace": 261.96369636963755,
+    "d_circ_ue": 261.96369636963755,
+    "d_circ_us": 317.6567656765674,
+    "d_lin_off": 0.0,
+    "d_lin_on128": 483.7046204620474,
+    "d_lin_on16": -9438.943894389438,
+    "d_lin_on64": 483.7046204620474,
+    "d_lin_trace": 483.7046204620474,
+    "d_lin_ue": 483.7046204620474,
+    "d_lin_us": 540.4290429042903,
+    "score_off": 9438.943894389438,
+    "score_on128": 9922.648514851486,
+    "score_on16": 0.0,
+    "score_on64": 9922.648514851486,
+    "score_trace": 9922.648514851486,
+    "score_ue": 9922.648514851486,
+    "score_us": 9979.372937293729,
+    "seed": 18059,
+    "structure": {
+      "duplication_length": 0,
+      "rotation": 5573,
+      "rotation_match": 7,
+      "structure": "EXCHANGE",
+      "tail_in_off_at": -1,
+      "tail_length": 9614
+    },
+    "trace": {
+      "by_gate_reason": {
+        "EXTDEC:single": 1644,
+        "SEEDDEC:single": 40228
+      },
+      "maxcopies": 57,
+      "records": 41872
+    },
+    "truth31_off": 0.9466376541291058,
+    "truth31_on128": 0.9935757952543778,
+    "truth31_on16": 0.0,
+    "truth31_on64": 0.9935757952543778,
+    "truth31_trace": 0.9935757952543778,
+    "truth31_ue": 0.9935757952543778,
+    "truth31_us": 0.994922805926847,
+    "truth_length": 9696
+  },
+  "unique_records": true,
+  "verdict": "NO-GO",
+  "zero_control": {
+    "case": "pcr_jackpot-jackpot-m520-s1083",
+    "d_circ_off": 0.0,
+    "d_circ_on64": -4.129671691101976,
+    "d_circ_ue": -4.129671691101976,
+    "d_circ_us": 0.0,
+    "d_lin_off": 0.0,
+    "d_lin_on64": -4.129671691101976,
+    "d_lin_ue": -4.129671691101976,
+    "d_lin_us": 0.0,
+    "score_off": 9880.239520958085,
+    "score_on64": 9876.109849266983,
+    "score_ue": 9876.109849266983,
+    "score_us": 9880.239520958085,
+    "seed": 1083,
+    "structure": {
+      "duplication_length": 0,
+      "rotation": 1,
+      "rotation_match": 9566,
+      "structure": "EXCHANGE",
+      "tail_in_off_at": null,
+      "tail_length": 0
+    },
+    "truth31_off": 0.9879842552309923,
+    "truth31_on64": 0.9875699192044748,
+    "truth31_ue": 0.9875699192044748,
+    "truth31_us": 0.9879842552309923,
+    "truth_length": 9686
+  }
+}

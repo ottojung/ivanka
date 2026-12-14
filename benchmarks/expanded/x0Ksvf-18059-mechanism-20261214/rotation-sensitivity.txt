@@ -1,0 +1,22 @@
+Rotation sensitivity of the doubled-contig score on the sealed 18059 OFF contig
+(fixed source 360fa1e0, canonical single-truth score_panel, truth opened post hoc).
+
+contig length 9166; base doubled-contig score 9661.716171617161
+
+offset  fraction  d_circ
+     0     0.000       0.000
+  1145     0.125      91.790
+  1527     0.167      91.790
+  2291     0.250      91.790
+  3055     0.333      91.790
+  4583     0.500      91.790
+  6110     0.667      91.790
+  6874     0.750      91.790
+  8020     0.875      91.790
+
+Every non-zero rotation gives exactly +91.790, so the doubled-contig score is
+not exactly origin-invariant on this contig. The predeclared G3 rotation bound
+was |d_circ| <= 1e-6; it fails by 91.790. The 1000 nt deletion control passes
+(d_circ -2063.74 <= -900), so the metric still detects real content loss.
+This is the measured reason the predeclared +/-50 attribution bounds cannot
+determine the gate attribution (G5) on this case.

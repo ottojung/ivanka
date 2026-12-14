@@ -1,0 +1,62 @@
+# Commands for the seed-18059 dense-jackpot mechanism isolation
+# Agent WLrFRYSLzHYhHNvR05X0eA-suffering, marceline-dev, 2026-12-14 UTC.
+# All paths are under /workspace/WLrFRYSLzHYhHNvR05X0eA-suffering-x0Ksvf-18059-20261214.
+
+## Host and repository
+hostname                                  # marceline-dev
+git clone https://github.com/ottojung/ivanka.git ivanka
+cd ivanka
+git fetch origin main                     # b0acd35edbd213938fa21320c58fe9c71506bac6
+git show origin/main:AGENTS.md             # read
+git show origin/main:docs/intents/021-alignment-ram-qualification.md  # read
+git worktree add ../arms 360fa1e0fef36cadf5f4c895a8b37429220cbd90
+# Fixed source work/x0Ksvf-gate-attribution-v5-20261214 @ 360fa1e0;
+# no source change in this study.
+
+## Predeclaration (hashed and pushed BEFORE any declared case or arm)
+cd ../arms
+git checkout -b work/x0Ksvf-18059-mechanism-20261214
+mkdir -p benchmarks/expanded/x0Ksvf-18059-mechanism-20261214
+cp ../evidence/PREDECLARATION-18059.md ../evidence/PREDECLARATION-18059.sha256 \
+   benchmarks/expanded/x0Ksvf-18059-mechanism-20261214/
+sha256sum benchmarks/expanded/x0Ksvf-18059-mechanism-20261214/PREDECLARATION-18059.md
+# 0669ec6121c7b4c1f6c27e829fa697ffc1d61bb3be583a8b4876ae3bab8b0347
+git add benchmarks/expanded/x0Ksvf-18059-mechanism-20261214
+git commit -S -m "Predeclare the seed-18059 dense-jackpot mechanism isolation"
+git push git@github.com:ottojung/ivanka.git \
+   HEAD:refs/heads/work/x0Ksvf-18059-mechanism-20261214
+# branch tip 03d47368; remote tip verified with git ls-remote.
+
+## Board POST (failed, disclosed)
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-WLrFRYSLzHYhHNvR05X0eA-suffering \
+  --body "$(cat ../evidence/board-prereg.txt)"
+# -> Skrynia POST Antonina v3:... failed (507)
+# Board reads work; the pushed predeclaration is the durable pre-arm record.
+
+## Binaries (release, locked, CARGO_TARGET_DIR outside the repository)
+export CARGO_TARGET_DIR=/workspace/WLrFRYSLzHYhHNvR05X0eA-suffering-x0Ksvf-18059-20261214/target
+export CARGO_INCREMENTAL=0
+cargo build --release --locked                                  # off   19de0dd4
+cargo build --release --locked --features umi-multimolecule-strand-experiment  # on64 07b6ffe9
+cargo build --release --locked --features umi-seed-coordinate-gate             # us   86ee7468
+cargo build --release --locked --features umi-extension-coordinate-gate        # ue   5d8dad01
+cargo build --release --locked --features umi-copy-cap-128                     # on128 91f91959
+cargo build --release --locked --features umi-copy-cap-16                      # on16 fa92f2ce
+cargo build --release --locked --features umi-decision-trace                   # trace e3136466
+# each copied to ../evidence/bin/ivanka-<arm>
+
+## Declared matrix (17 arms)
+python3 evidence/scripts/run_18059.py \
+    --data-root evidence/data --out evidence/out --bin-dir evidence/bin
+# Phases: regenerate and verify the pinned dense cases against their recorded
+# manifest digests -> run the declared arms with an empty environment and
+# reads-only argv -> sha256-seal every output (SEAL.sha256, sha256sum -c) ->
+# only then open truth and score with benchmarks.raw_multitruth_alignment.
+
+## Rotation-sensitivity descriptive analysis
+# (see evidence/rotation-sensitivity.txt; no new arm, sealed OFF contig only)
+
+## Verification
+cd evidence/out && sha256sum -c SEAL.sha256
+cd .. && sha256sum -c SHA256SUMS

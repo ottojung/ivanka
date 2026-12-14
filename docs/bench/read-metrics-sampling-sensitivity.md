@@ -35,7 +35,9 @@ unchanged evaluators with `Config.max_pairs = S`:
 | `exact` | `read_metrics_exact_factorized.evaluate` | exact fixed-prior pair marginal with the seeded bound and the truncation gap |
 
 The abundance mixture is a separate fitted model family with its own
-publication path and is deliberately not included. The paired version 3
+publication path and is deliberately not included; it has its own bounded
+ladder in [the abundance sensitivity contract](read-metrics-abundance-sensitivity.md).
+The paired version 3
 revision is a refinement of the same physical-placement identity; the
 production default is version 2, so version 2 is the row here.
 

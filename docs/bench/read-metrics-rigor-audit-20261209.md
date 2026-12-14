@@ -437,3 +437,33 @@ mixed-sample refusal and the CLI aggregate; see
 [the sensitivity contract](read-metrics-sampling-sensitivity.md). Whether to
 keep, lower, raise or split the sample bound remains a Founder policy
 decision. Synthetic fixtures only, no cohort rerun.
+
+## Follow-up: original-pair sample-size sensitivity of the abundance likelihood (2026-12-14)
+
+The recorded policy item "sampling uncertainty" had decision evidence for the
+oracle, k-mer, continuity, paired-consistency and exact fixed-prior families,
+but the abundance mixture was explicitly excluded from that ladder. It now
+has its own bounded report, `benchmarks/read_metrics_abundance_sensitivity.py`:
+the unchanged abundance evaluator is re-run on nested prefixes of one
+deterministic bottom-k original-pair sample at an explicit ladder of sample
+sizes (default `100, 250, 500, 1000`, at most 32, production always included),
+and every row is read through the ordinary publication boundary. Per value
+(fitted, cross-fitted, uniform) it reports the exact outcome at every size,
+the distinct available outcomes, stability, the production outcome, missing
+sizes and every consecutive change. Missing stays `None`; a matrix-budget
+refusal aborts the ladder instead of inventing a zero row.
+
+No sample size was chosen or changed: production remains at most 1,000
+original pairs and no gate, ranking, default or qualification policy moved.
+The reports are not proofs and never enter the signed snapshot. A four-case
+retained pilot at 2, 5 and 10 pairs recorded every value as sample-size
+dependent, with the cross-fitted value the least stable (a two-pair,
+two-fold outlier of 305.87 nats/pair on `equal_strains-s000` while the
+in-sample value stayed at 17.05). The ladder is one nested sample, so it
+claims no confidence interval. Deterministic fixtures cover the twelve
+requested cases plus ladder bounds, incomplete samples, low depth,
+missing-versus-zero, no reads, duplicates, reverse complements, unmapped
+reads, absent artifacts, tampered rows and summaries, and the CLI aggregate;
+see [the abundance sensitivity contract](read-metrics-abundance-sensitivity.md).
+Whether to change the sample bound remains a Founder policy decision.
+Synthetic fixtures only, no cohort rerun.

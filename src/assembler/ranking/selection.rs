@@ -43,11 +43,9 @@ pub(crate) fn select_supported_contigs_with_kmers(
             !is_seed && valid > 0 && !unauditable && (shared * 20 >= valid * 19 || short_shadow);
         let unexplained =
             super::pair_shadow::unexplained(redundant, consult, &seq, &retained, read_seqs);
-        #[cfg(feature = "u-shadow-experiment")]
-        if redundant && consult {
-            eprintln!("IVANKA_SHADOW len={} unexplained={unexplained}", seq.len());
-        }
         if redundant && unexplained == 0 {
+            #[cfg(feature = "suppression-classify-diagnostic")]
+            super::classify::suppressed(&seq, support, &retained, read_seqs);
             super::report::duplicate(snv, seq, support, &mut variants, &mut duplicates);
             continue;
         }

@@ -5,6 +5,8 @@ use super::{ranking, reads::K};
 
 mod alternatives;
 mod cap;
+#[cfg(feature = "suppression-classify-diagnostic")]
+mod classify;
 mod coverage;
 mod end_snv;
 mod end_snv_negatives;

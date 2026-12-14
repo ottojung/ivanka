@@ -388,3 +388,24 @@ summaries, mixed-sample refusal and the CLI aggregate; see
 [the sensitivity contract](read-metrics-minimum-support.md). Whether to keep,
 lower, raise or split the threshold remains a Founder policy decision.
 Synthetic fixtures only, no cohort rerun.
+
+## Follow-up: k-mer count-layer strata resolved by v3 (2026-12-14)
+
+Note 7's two count-layer observations are addressed by the current version 3
+k-mer support revision (`read-metrics-kmer-support-v3`,
+`benchmarks/read_metrics_kmer_support.py`, proof wrapper
+`benchmarks/assembler_bench/kmer_support.py`):
+
+* with sampled pairs but no usable read k-mer, the proof-level assembly
+  support strata are `None` (unavailable), never all-absent; retained version
+  2 proofs keep their historical all-absent strata and remain valid under the
+  version 2 schema;
+* `assembly_contigs` and `assembly_short_contigs` are explicit counts, so a
+  short-only assembly (`assembly_kmers = 0`, every contig shorter than `k`) is
+  visible and distinct from an empty assembly.
+
+The evaluator fixtures `test_no_usable_read_strata_unavailable_not_absent`
+and `test_short_contigs_visible_not_empty` pin both behaviours. This records
+an already-merged revision; it changes no metric value, threshold, gate,
+ranking, default or qualification policy. Retained version 2 evidence keeps
+its original meaning.

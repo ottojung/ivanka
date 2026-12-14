@@ -34,6 +34,29 @@ bounded arm-free exclusive worker window (a canonical STOP drain plus a named
 PX-B window grant), or dispatch these exact canaries through the armed PX
 supervisor. The request is not an admission and grants no promotion.
 
+## Final-image native smoke (2026-12-14)
+
+The attested final image was smoke-tested without admission: under a shared
+`flock` on the live `.global-worker.lock` (the armed supervisor holds shared
+locks; exclusive was BUSY and no STOP or boundary claim existed), a
+no-network 4 GB container ran the fixed adapter argv on the first 2000 paired
+reads of the physical canary case PX-R001 (`101802AMIDI-MidHCV_S94`, R1
+`680e9daf…`, R2 `95717103…`):
+
+```sh
+unicycler -1 /reads/R1.fastq -2 /reads/R2.fastq -o /results/unicycler -t 2
+```
+
+It exited 0 in 41 s and produced one 1,231 bp contig; `assembly.fasta`
+sha256 `fd9c30d05d5a27b96ea8e13e24dd1abe6aa14f133af45e157ee527c7cd538ff4`
+is byte-identical to the donor smoke recorded in the donor README. Inside the
+image, `unicycler --version` is v0.5.1, `spades.py --version` is v3.15.5,
+`spades-core` is `c3cb44db…`, `spades.py` is `66626872…`, `cpp_functions.so`
+is `293f8406…`, and the installed adapter
+`/opt/venv/lib/python3.12/site-packages/micall/core/benchmark_assembler.py`
+is `3848b444…` (the frozen pin). This is a tool smoke, not a canary or a
+benchmark arm: no lease, receipt, registry or pool state was written.
+
 ## Executable canary
 
 `assembler_bench.px_canary` derives this packet from the committed plan and

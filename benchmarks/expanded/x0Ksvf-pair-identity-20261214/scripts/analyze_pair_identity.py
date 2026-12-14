@@ -112,7 +112,7 @@ def corrected(pair_ids, dense, origins, merges):
             origins.get(exact, set()))
     false_merges = {cid: sorted(names)
                     for cid, names in merged_origins.items() if len(names) > 1}
-    return corrected_pair_ids, merged_origins, false_merges
+    return corrected_pair_ids, merged_origins, false_merges, roots
 
 
 def verify_merges(merges, derived, dense):
@@ -159,7 +159,7 @@ def fraction(row):
 
 def summarize():
     specs = {case_name(spec["pool"], spec["molecules"], spec["seed"]): spec
-             for spec in SOURCES.values()}
+             for _, spec in SOURCES}
     summary = json.loads((OUT / "summary.json").read_text())
     rows = {}
     for variant, source, transform in panel():
@@ -172,6 +172,7 @@ def summarize():
                "corrected": {"same": 0, "cross": 0, "mixed": 0,
                              "ambiguous": 0},
                "merges": 0, "merges_verified": 0, "false_merges": {},
+               "multi_umi_origins": 0, "fully_merged_origins": 0,
                "relaxed_trace_single_coordinate": None}
         for arm in ("trace", "corrected-trace"):
             log = EVIDENCE / "logs" / arm / f"{variant}.log"
@@ -181,11 +182,20 @@ def summarize():
                 target, id_origins = "uncorrected", origins
             else:
                 merges = parse_merges(log)
-                _, merged_origins, false_merges = corrected(
+                _, merged_origins, false_merges, roots = corrected(
                     pair_ids, dense, origins, merges)
                 row["merges"] = len(merges)
                 row["merges_verified"] = verify_merges(merges, derived, dense)
                 row["false_merges"] = false_merges
+                by_origin = {}
+                for exact, names in origins.items():
+                    for name in names:
+                        by_origin.setdefault(name, set()).add(exact)
+                multi = {name: ids for name, ids in by_origin.items() if len(ids) > 1}
+                row["multi_umi_origins"] = len(multi)
+                row["fully_merged_origins"] = sum(
+                    1 for ids in multi.values()
+                    if len({roots[exact] for exact in ids}) == 1)
                 target, id_origins = "corrected", merged_origins
             for record in parse_log(log):
                 if record["reason"] != "single-coordinate":

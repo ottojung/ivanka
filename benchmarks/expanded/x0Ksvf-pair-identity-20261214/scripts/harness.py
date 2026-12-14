@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import resource
 import subprocess
 import sys
@@ -15,7 +16,8 @@ import time
 from pathlib import Path
 
 EVIDENCE = Path(__file__).resolve().parents[1]
-HARNESS = EVIDENCE.parent / "ivanka"
+HARNESS = Path(os.environ.get("IVANKA_SOURCE",
+                             EVIDENCE.parent / "ivanka")).resolve()
 DATA = EVIDENCE.parent / "data"
 OUT = EVIDENCE / "out"
 LOGS = EVIDENCE / "logs"

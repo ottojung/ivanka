@@ -1,0 +1,46 @@
+Commands for x0Ksvf pair-identity experiment (agent AxDQVxWIeQPro6swc5LCVR-taverns, marceline-dev)
+Recorded from the actual run. Paths are absolute; the assembler always ran with an empty environment
+and reads-only argv (--reads1/--reads2/--output).
+
+hostname
+git clone git@github.com:ottojung/ivanka.git /workspace/AxDQVxWIeQPro6swc5LCVR-taverns-x0Ksvf-dedup-20261214/ivanka
+git -C .../ivanka fetch origin
+git -C .../ivanka worktree add -b work/x0Ksvf-umi-error-aware-20261214 ../wt-error-aware origin/work/x0Ksvf-lowcopy-specificity-20261214
+sha256sum AGENTS.md docs/intents/021-alignment-ram-qualification.md   # 552756a8..., 9205af50...
+antonina agent cache --id AxDQVxWIeQPro6swc5LCVR-taverns --init
+
+Builds (CARGO_TARGET_DIR=<registered cache>, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0):
+cargo build --release --locked
+cargo build --release --locked --features umi-multimolecule-strand-experiment
+cargo build --release --locked --features umi-extension-singleton-coordinate
+cargo build --release --locked --features umi-extension-singleton-coordinate,umi-pair-identity-experiment
+cargo build --release --locked --features umi-decision-trace
+cargo build --release --locked --features umi-decision-trace,umi-pair-identity-experiment
+cargo build --release --locked --features umi-extension-singleton-coordinate,umi-decision-trace
+
+Tests and lint:
+cargo fmt --all -- --check
+cargo test --locked --all-targets
+cargo test --locked --all-targets --features umi-multimolecule-strand-experiment
+cargo test --locked --all-targets --features umi-pair-identity-experiment
+LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu cargo clippy --locked --all-targets --features umi-pair-identity-experiment -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu cargo clippy --locked --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+ruff check --select E4,E9,F,B006,B018,B023 benchmarks/expanded/x0Ksvf-pair-identity-20261214/scripts/
+
+Predeclaration (hashed before any declared case or arm):
+sha256sum PREDECLARATION.md   # 90818f5d124d30ae4822cce4f491e781a11cde074b633788284beb5f20e3bb7b
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-AxDQVxWIeQPro6swc5LCVR-taverns --body '<preregistration>'
+  # -> Skrynia POST failed (507), recorded in evidence/board-post-prereg.out
+git commit -S ...   # 85a738a3, Otto-signed, pushed; ls-remote tip 85a738a3 matches
+
+Experiment (from the evidence root, IVANKA_SOURCE=<pair-identity worktree>):
+python3 scripts/run_pair_identity.py prepare
+python3 scripts/run_pair_identity.py run       # 102 arms, empty env, reads-only argv
+python3 scripts/run_pair_identity.py seal      # all outputs hashed before truth
+(cd out && sha256sum -c SEAL.sha256)            # rc 0 before truth was opened
+python3 scripts/run_pair_identity.py score     # truth opened post hoc
+python3 scripts/analyze_pair_identity.py       # replay UMIMERGE, origin join
+
+Canonical checks:
+PYTHONPATH=benchmarks python3 -m benchmarks.run_canonical_suite   # 2316 tests, 1 known host-compression failure
+python3 benchmarks/reference_isolation.py                        # PASS

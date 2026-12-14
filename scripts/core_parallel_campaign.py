@@ -7,6 +7,7 @@ This launcher is deliberately separate from scientific scoring/readback.
 """
 import argparse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack, contextmanager
 import errno
 import hashlib
 import json
@@ -821,6 +822,46 @@ def retry_authorization(a, cases):
                                  no_spawn=no_spawn, inspect_absent=inspect_absent)
 
 
+class CampaignCaseUnavailable(RuntimeError):
+    """A cooperating ordinary campaign cannot reserve its whole roster."""
+
+    def __init__(self, case):
+        self.case = case
+        super().__init__(f"ordinary candidate campaign case unavailable: {case}")
+
+
+@contextmanager
+def ordinary_campaign_cases(a, cases):
+    """Reserve a cooperating armed original-input campaign until it drains.
+
+    This is ordinary scheduling coordination, not spawn authority. The same
+    image and case must not appear in two simultaneous original-input
+    campaigns, even if the first has finished that particular case but its
+    remaining cases or terminal publication are still in flight. Check-only
+    and calibrated experiments retain their existing independent paths.
+    Locks do not replace terminal evidence or authorize any retry; all
+    existing resource-pool and receipt checks still apply.
+    """
+    from benchmarks.fail_closed_guard.errors import GuardExceeded
+
+    if not a.armed or a.calibration_plan is not None or a.calibration_rival is not None:
+        yield
+        return
+    root = a.lease_root / "state" / "ordinary-core-case-locks"
+    root.mkdir(parents=True, exist_ok=True)
+    if root.is_symlink() or root.resolve() != root.absolute():
+        raise CampaignCaseUnavailable("lock-directory")
+    with ExitStack() as stack:
+        for case in sorted(cases):
+            key = hashlib.sha256(f"{a.image}:{case}".encode()).hexdigest()
+            try:
+                stack.enter_context(resource_pool.locked(root / (key + ".lock"),
+                                                        blocking=False))
+            except (GuardExceeded, OSError) as exc:
+                raise CampaignCaseUnavailable(case) from exc
+        yield
+
+
 def finalize_controller_summary(out, rows):
     """Publish once; a write error is unresolved infrastructure, never an outcome."""
     try:
@@ -942,6 +983,18 @@ def main(argv=None):
                 or order["ordered_cases"] != cases
                 or order["qualification_claim"] is not False):
             p.error("risk ordering does not bind exact requested physical roster")
+    try:
+        with ordinary_campaign_cases(a, cases):
+            return execute_campaign(a, cases, contract, budget)
+    except CampaignCaseUnavailable as exc:
+        print("CAMPAIGN_CASE_UNAVAILABLE", json.dumps({
+            "case": exc.case, "candidate_image": a.image,
+            "status": "not_launched", "qualification_claim": False,
+        }, sort_keys=True), file=sys.stderr, flush=True)
+        return 2
+
+
+def execute_campaign(a, cases, contract, budget):
     a.out.mkdir(mode=0o700)
     resource_pool._create(a.out / "campaign.json", {
         "schema": "ivanka.core.parallel-campaign.v1", "owner": a.owner,

@@ -11,6 +11,66 @@ from scripts import core_parallel_campaign as campaign
 
 
 class CampaignTests(unittest.TestCase):
+    def test_ordinary_case_reservations_cover_whole_campaign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = SimpleNamespace(lease_root=root, image="a"*64, armed=True,
+                                   calibration_plan=None, calibration_rival=None)
+            with campaign.ordinary_campaign_cases(args, ["H275", "H276"]):
+                # An overlap on the second sorted case rolls back the first.
+                with self.assertRaises(campaign.CampaignCaseUnavailable) as err:
+                    with campaign.ordinary_campaign_cases(args, ["H274", "H275"]):
+                        self.fail("overlapping campaign was admitted")
+                self.assertEqual(err.exception.case, "H275")
+                with campaign.ordinary_campaign_cases(args, ["H274", "H277"]):
+                    pass
+                other = SimpleNamespace(**{**vars(args), "image": "b"*64})
+                with campaign.ordinary_campaign_cases(other, ["H275"]):
+                    pass
+                # Check-only preparation and calibration don't reserve the
+                # ordinary canonical input identity.
+                for changes in ({"armed": False}, {"calibration_plan": root/"plan"}):
+                    other = SimpleNamespace(**{**vars(args), **changes})
+                    with campaign.ordinary_campaign_cases(other, ["H275"]):
+                        pass
+            # When the entire owner has exited, a different operator may
+            # inspect its terminal evidence and decide whether work remains.
+            with campaign.ordinary_campaign_cases(args, ["H275", "H276"]):
+                pass
+
+    def test_campaign_overlap_refuses_before_registration_and_output(self):
+        from unittest.mock import patch
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runner = root/"runner.py"
+            runner.write_text("pass")
+            receipt = root/"receipt.json"
+            receipt.write_text("{}")
+            args = SimpleNamespace(lease_root=root, image="a"*64, armed=True,
+                                   calibration_plan=None, calibration_rival=None)
+            out = root/"overlap"
+            argv = ["--runner", str(runner), "--runner-sha256", campaign.sha(runner),
+                    "--image", args.image, "--commit", "b"*40,
+                    "--receipt", str(receipt), "--receipt-sha256", campaign.sha(receipt),
+                    "--cases", "H275,H276", "--owner", "other", "--out", str(out),
+                    "--lease-root", str(root), "--priority", "1", "--armed",
+                    "--register-core-version"]
+            with campaign.ordinary_campaign_cases(args, ["H275"]):
+                with (patch.object(campaign.runner, "parallel_contract", return_value={}),
+                      patch.object(campaign.resource_pool, "read_budget",
+                                   return_value=(SimpleNamespace(core_slots=3), "pin")),
+                      patch.object(campaign, "register_core_version") as register,
+                      patch.object(campaign, "issue_grant") as issue,
+                      contextlib.redirect_stderr(io.StringIO()) as errors):
+                    self.assertEqual(campaign.main(argv), 2)
+                self.assertIn("CAMPAIGN_CASE_UNAVAILABLE", errors.getvalue())
+                self.assertIn("H275", errors.getvalue())
+                self.assertFalse(out.exists())
+                register.assert_not_called()
+                issue.assert_not_called()
+
     def test_relative_output_refused_before_registration_or_grant(self):
         import contextlib
         import io

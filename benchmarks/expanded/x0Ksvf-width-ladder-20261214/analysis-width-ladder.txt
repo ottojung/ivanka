@@ -1,0 +1,42 @@
+# Width-ladder analysis (literal G1-G3 from PREDECLARATION.md)
+
+G1 integrity: 159/159 planned arms, unique rc-0 records with outputs, SEAL
+159/159 `sha256sum -c` rc 0; ON128 == ON64 on 50/50 ladder cases; trace ==
+ON64 on 5/5 traced cases; no-UMI OFF == ON64 on 2/2 identity cases.
+COPYDIST by ladder point (exactly one line each): M=520 entries=20320
+maxcopies=1 over=0; M=620 entries=24480 maxcopies=1 over=0; M=720
+entries=28400 maxcopies=1 over=0; M=820 entries=32120 maxcopies=1 over=0;
+M=1040 entries=41000 maxcopies=1 over=0. Thus the cap cannot bind anywhere on
+this panel and does not explain any delta.
+-> PASS
+
+G2 endpoints: M=520 HEADROOM (mean delta +9902.69, mean OFF truth31 0.0000,
+mean ON64 truth31 0.9905); M=1040 SATURATED (mean delta +39.62, mean OFF
+truth31 0.9914).
+-> PASS
+
+G3 boundary shape: mean OFF truth31 by M = 0.0000, 0.2945, 0.6915, 0.9924,
+0.9914; monotone non-decreasing within the 0.02 tolerance. Classes by M:
+520 HEADROOM, 620 HEADROOM, 720 HEADROOM, 820 SATURATED, 1040 SATURATED. No
+HEADROOM point follows a SATURATED point. Boundary bracket (last HEADROOM,
+first SATURATED after it) = (720, 820).
+-> PASS
+
+VERDICT: GO {"G1": true, "G2": true, "G3": true}, no named reason.
+
+Per-point summary:
+
+| M | class | mean delta | min | max | positive/10 | OFF truth31 | ON64 truth31 | ON128 mean delta |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 520 | HEADROOM | +9902.69 | +9770.72 | +9947.03 | 10 | 0.0000 | 0.9905 | +9902.69 |
+| 620 | HEADROOM | +6968.96 | +56.02 | +9977.18 | 10 | 0.2945 | 0.9916 | +6968.96 |
+| 720 | HEADROOM | +3015.13 | -33.04 | +9945.28 | 9 | 0.6915 | 0.9928 | +3015.13 |
+| 820 | SATURATED | +36.83 | +22.71 | +65.41 | 10 | 0.9924 | 0.9961 | +36.83 |
+| 1040 | SATURATED | +39.62 | +11.36 | +74.38 | 10 | 0.9914 | 0.9953 | +39.62 |
+
+Descriptive: the transition is per-seed bimodal rather than a smooth coverage
+curve. At M=620 four of ten OFF outputs are empty; at M=720 five of ten are
+empty while the other five already assemble at truth31 0.985-0.991. At M=820
+every OFF output assembles. The HEADROOM class at 720 is the mean over that
+mixture, exactly as predeclared; it is not evidence that every M=720 seed has
+headroom.

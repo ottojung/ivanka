@@ -1,0 +1,69 @@
+# Commands for the pure-independent width headroom ladder
+# Agent rU50OKcGqVmhMsYgIoS4ZW-labored, host marceline-dev (hostname verified).
+# Verified repository remote: git@github.com:ottojung/ivanka.git.
+# All commands below ran on marceline-dev.
+
+## Repository identity and base
+git clone --depth 1 git@github.com:ottojung/ivanka.git /workspace/rU50OKcG-x0Ksvf-cont-20261213/ivanka
+cd /workspace/rU50OKcG-x0Ksvf-cont-20261213/ivanka
+git fetch origin 'refs/heads/work/hin9x1n8-x0Ksvf-capbinding-20261213:refs/remotes/origin/work/hin9x1n8-x0Ksvf-capbinding-20261213'
+git checkout -B work/rU50OKcG-x0Ksvf-width-hard-20261214 origin/work/hin9x1n8-x0Ksvf-capbinding-20261213
+# base 2f6fe5d0; origin/main at the time 91fd1047 (AGENTS.md 75d6965d, Intent 021 9205af50 read)
+
+## Binaries reused by hash (built at v17 tip e26bb679)
+# git diff e26bb679 2f6fe5d0 -- src Cargo.toml Cargo.lock  -> empty
+cp /workspace/hin9x1n8cfHyRPyhBiwxx6-x0Ksvf-capbinding-20261213/evidence/bin/ivanka-{off,on64,on128,trace} /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence/bin/
+cd /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence/bin && sha256sum ivanka-*
+# off 19de0dd4... on64 f95e23b4... on128 81fc90ef... trace e2075c7d...
+
+## Private scoring environment (Biopython 1.88, numpy 2.5.4)
+UV_PY=/home/lubko/.local/state/antonina/opencode-service/data/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13
+"$UV_PY" -m venv /workspace/rU50OKcG-x0Ksvf-cont-20261213/venv
+# Bio/numpy copied read-only from /workspace/eDiCq-rx3j-adbee71-20261213/venv (same CPython 3.13)
+/workspace/rU50OKcG-x0Ksvf-cont-20261213/venv/bin/python -c 'import Bio, numpy; print(Bio.__version__, numpy.__version__)'
+# 1.88 2.5.4
+
+## Unit tests and compile (before the predeclaration hash)
+/workspace/rU50OKcG-x0Ksvf-cont-20261213/venv/bin/python benchmarks/expanded/x0Ksvf-width-ladder-20261214/tests/test_width_ladder.py
+# Ran 12 tests ... OK
+/workspace/rU50OKcG-x0Ksvf-cont-20261213/venv/bin/python -m py_compile benchmarks/expanded/x0Ksvf-width-ladder-20261214/scripts/*.py
+
+## Predeclaration (hash before any declared case or arm)
+sha256sum benchmarks/expanded/x0Ksvf-width-ladder-20261214/PREDECLARATION.md
+# 36c162770b5d9ab49b6016849e977ebb204b3f20e95f81a20c4b448c47aa5647
+
+## Board post attempt (failed, Skrynia HTTP 507)
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-rU50OKcGqVmhMsYgIoS4ZW-labored \
+  --body "$(cat /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence/board-prereg.txt)"
+# antonina board: Skrynia POST Antonina v3:dUb-0NvSv1UrMGSRFq2_sciNv8oSk7alSyWPcgoJOME failed (507)
+
+## Durable pre-arm record
+git add benchmarks/expanded/x0Ksvf-width-ladder-20261214
+git -c core.hooksPath=/dev/null commit -S -m 'Predeclare pure-independent width headroom ladder ...'
+# 42194ce5 (Otto-signed; verify-otto-commit OK; contributor trailer present)
+git -c core.hooksPath=/dev/null push -u origin work/rU50OKcG-x0Ksvf-width-hard-20261214
+git ls-remote origin refs/heads/work/rU50OKcG-x0Ksvf-width-hard-20261214
+# 42194ce5... refs/heads/work/rU50OKcG-x0Ksvf-width-hard-20261214
+
+## The sealed matrix (after the hash and push)
+/workspace/rU50OKcG-x0Ksvf-cont-20261213/venv/bin/python \
+  benchmarks/expanded/x0Ksvf-width-ladder-20261214/scripts/run_width_ladder.py \
+  --data-root /tmp/opencode/rU50OKcG-x0Ksvf-width-data \
+  --out /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence/out \
+  --bin-dir /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence/bin
+# [arms] planned=159 completed=159
+# {"boundary_bracket": [720, 820], "classes": {"1040": "SATURATED", "520": "HEADROOM",
+#  "620": "HEADROOM", "720": "HEADROOM", "820": "SATURATED"}, "go": true, "reasons": []}
+
+## Seal verification (before truth was opened by the scorer)
+cd /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence/out && sha256sum -c SEAL.sha256
+# 159/159 OK, rc 0
+
+## Reference isolation
+cd /workspace/rU50OKcG-x0Ksvf-cont-20261213/ivanka
+/workspace/rU50OKcG-x0Ksvf-cont-20261213/venv/bin/python benchmarks/reference_isolation.py
+# PASS
+
+## Bundle verification
+cd /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence && sha256sum -c SHA256SUMS

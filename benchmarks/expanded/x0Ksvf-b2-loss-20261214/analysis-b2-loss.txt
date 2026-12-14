@@ -1,0 +1,56 @@
+B2 dense-jackpot loss-versus-exchange analysis (post hoc, sealed outputs only)
+Agent Gm1mQp2Mr8YFBfRdH65Obk-brains; predeclaration sha256
+2871f52a2f6adad8112bf96f2cf367dc2c9cfbeabc3eb50f68d4039b2d727124.
+Seal verified 100/100 rc0 before truth was opened; canonical score_panel unchanged.
+
+VERDICT: NO-GO. Reasons: G3-unrecovered-cap-loss, G5-cap128-loses-truth,
+G7-dense-regression-with-evidence-loss. G1 integrity PASS, G2 power PASS,
+G4 PASS, G6 PASS (dense mean -25.60 >= -50), G8 PASS (+811.05).
+
+Classes over 24 cases: CAP-LOSS-RECOVERED 2, CAP-LOSS-UNRECOVERED 12,
+EXCHANGE 10, NEUTRAL 0, ABOVE-128 0.
+
+DENSE (19000-19011, 20000 pairs): all 12 CAP-LOSS-UNRECOVERED, but every
+loss is small and the cap does not bind: COPYDIST maxcopies 54-62, over=0,
+zero reason=cap rejections, ON128 byte-identical to ON64 on all 12
+(cap_identity 12/12). Lost truth 31-mers 3,36,23,21,19,7,10,51,9,26,39,26
+of ~9.7k (truth fraction loss <= 0.0053); gained 0 in all 12; deltas
+-3.10..-52.65 (mean -25.60); OFF truth31 0.9876-1.0000 (saturated panel).
+So the dense B2 mean survives G6, but one case (19007, -52.65) crosses the
+-50 regression line with lost > 0, which fails G7 literally. Descriptively
+these are coordinate-path exchanges at a saturated panel, not cap
+truncation: raising the cap changes nothing on any dense case.
+
+DEEP (19012-19023, 40000 pairs): cap 64 binds broadly in all 12
+(maxcopies 99-111, over 18400-19280, reason=cap 77258-80093), so G2 power
+passes. Two cases are catastrophic cap truncation exactly as in the
+cap-binding experiment's seed 17130: 19012 ON64 empty (truth31 0.0000,
+delta -9972.12) recovered by ON128 (0.9953, delta -18.59); 19016 same
+pattern (0.0000 -> 0.9926, -9940.83 -> -14.53). The other ten are EXCHANGE
+with delta64 exactly 0.00 and identical truth recovery/lost/gained, while
+ON128 is slightly worse (delta128 -11.42..-114.97). One exchange crosses
+the truth-harm margin: 19017 truth128 0.9742 vs truth64 0.9857 (-0.0115),
+which fails G5 literally; 19020 has harm_score only (-55.63).
+
+Deep mean delta -1659.41 is carried entirely by the two empty-ON64 cases;
+the other ten deep deltas are exactly 0.00. No case improved truth over OFF.
+
+Predictions: P1 confirmed; P2 confirmed; P3 confirmed (2 recovered);
+P4 confirmed (harm_score on 19017, 19020); P5 confirmed (no ABOVE-128,
+max 111); P6 confirmed (-25.60 >= -50); P7 falsified (12/12 dense
+CAP-LOSS-UNRECOVERED under the literal lost>0 definition).
+
+Falsifiers: H-CAP not falsified (2 recovered). H-EXCHANGE not falsified
+(all non-improvement exchanges keep support 1.0; lost=0 on all exchanges).
+H-CAP128-TRUTH-SAFE falsified by 19017. H-B2-NOT-LOSS falsified by 19007
+under the literal rule.
+
+Interpretation (descriptive; verdict unchanged): the literal NO-GO is
+driven by (a) twelve tiny dense losses at a non-binding cap, (b) one
+marginal deep truth-harm at cap 128 (-0.0115), and (c) one dense delta at
+-52.65. The substantive findings are that deep cap-64 truncation is real
+and catastrophic in 2/12 fresh cases and recovered by cap 128, that cap
+128 is not truth-monotone deep, and that dense OFF is saturated so dense
+deltas measure exchange, not headroom. A future predeclaration that wants
+a loss clause should scope "loss" to a net truth decrease above a declared
+margin and separate cap-non-binding cases by identity before classifying.

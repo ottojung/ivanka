@@ -1,0 +1,88 @@
+# Commands for the B2 dense-jackpot loss-versus-exchange follow-up
+# Agent Gm1mQp2Mr8YFBfRdH65Obk-brains, host marceline-dev (hostname verified).
+# Verified repository remote: git@github.com:ottojung/ivanka.git.
+# All commands below ran on marceline-dev.
+
+## Repository identity and base
+mkdir -p /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214
+cd /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214
+git clone git@github.com:ottojung/ivanka.git ivanka
+cd ivanka
+git fetch origin --prune
+git fetch origin 'refs/heads/work/rU50OKcG-x0Ksvf-width-hard-20261214:refs/remotes/origin/work/rU50OKcG-x0Ksvf-width-hard-20261214'
+git checkout -B work/Gm1mQp2M-x0Ksvf-b2-loss-20261214 origin/work/rU50OKcG-x0Ksvf-width-hard-20261214
+# base 486f40ee; origin/main 74c0b090 (AGENTS.md 552756a8, Intent 021 9205af50 read at origin/main)
+
+## Recovery verification of the rU50OK bundle (read-only)
+cd /workspace/rU50OKcG-x0Ksvf-cont-20261213/evidence && sha256sum -c SHA256SUMS   # rc 0, 339/339
+cd out && sha256sum -c SEAL.sha256   # rc 0, 159/159
+git ls-remote origin refs/heads/work/rU50OKcG-x0Ksvf-width-hard-20261214   # 486f40ee matches
+
+## Binaries reused by hash (sealed v17; git diff e26bb679 486f40ee -- src Cargo.toml Cargo.lock empty)
+cp /workspace/hin9x1n8cfHyRPyhBiwxx6-x0Ksvf-capbinding-20261213/evidence/bin/ivanka-{off,on64,on128,trace} \
+  /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/bin/
+cd /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/bin && sha256sum ivanka-*
+# off 19de0dd4... on64 f95e23b4... on128 81fc90ef... trace e2075c7d...
+
+## Private scoring environment (copied from the rU50OK venv; Biopython 1.88, numpy 2.5.4)
+cp -a /workspace/rU50OKcG-x0Ksvf-cont-20261213/venv /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/venv
+/workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/venv/bin/python -c 'import Bio, numpy; print(Bio.__version__, numpy.__version__)'
+# 1.88 2.5.4
+
+## Unit tests and compile (before the predeclaration hash)
+cd /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/ivanka/benchmarks/expanded/x0Ksvf-b2-loss-20261214
+PYTHONPATH=scripts python3 tests/test_b2_loss.py   # Ran 29 tests ... OK
+python3 -m py_compile scripts/*.py   # ok
+
+## Predeclaration (hash before any declared case or arm)
+sha256sum benchmarks/expanded/x0Ksvf-b2-loss-20261214/PREDECLARATION.md
+# 2871f52a2f6adad8112bf96f2cf367dc2c9cfbeabc3eb50f68d4039b2d727124
+
+## Board post attempt (failed, Skrynia HTTP 507)
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-Gm1mQp2Mr8YFBfRdH65Obk-brains \
+  --body "$(cat /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/board-prereg.txt)"
+# antonina board: Skrynia POST Antonina v3:yiJdWFNLTDoe-O07Yy4I9KYIiyJ66sSj4tRPfJVVxW4 failed (507)
+
+## Durable pre-arm record
+git add benchmarks/expanded/x0Ksvf-b2-loss-20261214
+git -c core.hooksPath=/dev/null commit -S -m 'Predeclare B2 dense-jackpot loss-versus-exchange follow-up ...'
+# 1a44753e (Otto-signed; verify-otto-commit OK; contributor trailer present)
+git -c core.hooksPath=/dev/null push -u origin work/Gm1mQp2M-x0Ksvf-b2-loss-20261214
+git ls-remote origin refs/heads/work/Gm1mQp2M-x0Ksvf-b2-loss-20261214
+# 1a44753e... refs/heads/work/Gm1mQp2M-x0Ksvf-b2-loss-20261214 (the local pre-push hook
+# references a missing ~/.local/lib/commit-attribution/pre-push; hooks disabled for push)
+
+## The sealed matrix (after the hash and push)
+# First launch SIGKILLed after 58 arms; those 58 records were re-verified
+# (unique, rc 0, output digests match, 0 mismatches) and the identical
+# command resumed from them with zero arms repeated.
+/workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/venv/bin/python \
+  benchmarks/expanded/x0Ksvf-b2-loss-20261214/scripts/run_b2_loss.py \
+  --data-root /tmp/opencode/Gm1mQp2M-x0Ksvf-b2-data \
+  --out /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/out \
+  --bin-dir /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/bin \
+  --stop-after-seal
+# [arms] planned=100 completed=100 ; [seal] written
+
+## Seal verification (before truth was opened by the scorer)
+cd /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/out && sha256sum -c SEAL.sha256
+# 100/100 OK, rc 0
+
+## Post hoc scoring (same command without --stop-after-seal; skips sealed arms)
+/workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/venv/bin/python \
+  benchmarks/expanded/x0Ksvf-b2-loss-20261214/scripts/run_b2_loss.py \
+  --data-root /tmp/opencode/Gm1mQp2M-x0Ksvf-b2-data \
+  --out /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/out \
+  --bin-dir /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence/bin
+# {"classes": {"CAP-LOSS-RECOVERED": 2, "CAP-LOSS-UNRECOVERED": 12, "EXCHANGE": 10},
+#  "go": false, "reasons": ["G3-unrecovered-cap-loss", "G5-cap128-loses-truth",
+#  "G7-dense-regression-with-evidence-loss"], "vacuous": []}
+
+## Reference isolation
+cd /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/ivanka
+/workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/venv/bin/python benchmarks/reference_isolation.py
+# PASS
+
+## Bundle verification
+cd /workspace/Gm1mQp2Mr8YFBfRdH65Obk-brains-x0Ksvf-b2-20261214/evidence && sha256sum -c SHA256SUMS

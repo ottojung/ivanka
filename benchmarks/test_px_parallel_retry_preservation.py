@@ -116,6 +116,88 @@ class ExactParallelRetryTests(unittest.TestCase):
             self.assertEqual(audit["receipt_id"],"opaque-physical-PX-R001")
             self.assertEqual(audit["container_id"],"a"*64)
 
+    def test_unreadable_marker_with_preserved_archive_and_empty_output(self):
+        # Live shape: the previous attempt is already archived and the
+        # canonical output is an empty directory, so preservation is a
+        # no-op; an interrupted marker write must not wedge the arm.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"state/parallel-claims").mkdir(parents=True)
+            (root/"receipts").mkdir()
+            arm={"tool_id":"opaque","cohort":"physical","alias":"PX-R001"}
+            receipt={"outcome":"failure","failure_reason":"identity_lost",
+                     "attempt":1}
+            path=p.sched.receipt_path(root,arm)
+            path.write_text(json.dumps(receipt))
+            output=root/"outputs/opaque-PX-R001"
+            output.mkdir(parents=True)
+            archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+            archive.mkdir(parents=True)
+            (archive/"terminal_evidence.json").write_text("{}")
+            request=Request(p.request_key(arm),PX,
+                            ResourceProfile(10,4_000_000_000,True))
+            sup=MagicMock(root=root,registry=root/"registry")
+            sup._stopped.return_value=False
+            sup._preserve_attempt.side_effect=lambda _arm,_attempt: None
+            audits=root/"state/parallel-retry-preservation"
+            audits.mkdir(parents=True)
+            key=hashlib.sha256(request.key.encode()).hexdigest()
+            marker=audits/(key+".attempt-001.json")
+            marker.write_bytes(b"")  # interrupted pre-atomic write
+            with patch.object(p.sched,"verify_receipt",return_value=receipt), \
+                 patch.object(p.sup,"eligibility_fingerprint",return_value="pin"), \
+                 patch.object(retention,"_reports",return_value={}), \
+                 patch.object(retention,"_leases",return_value={}), \
+                 patch.object(retention,"_bound_report",return_value=("a"*64,{"released_lease":"b"*64})), \
+                 patch.object(px_retention,"_observed_dead",return_value=True), \
+                 patch("benchmarks.migrate_scratch_archives._active_fds",return_value=None), \
+                 resource_pool.locked(root/".global-worker.lock",shared=True):
+                self.assertTrue(p.prepare_parallel_retry(
+                    sup,arm,receipt,request,"pin"))
+            sup._preserve_attempt.assert_called_once_with(arm,1)
+            self.assertEqual(json.loads(marker.read_text())["container_id"],
+                             "a"*64)
+
+    def test_unreadable_marker_with_preserved_archive_and_pending_output(self):
+        # The canonical output has real bytes while its attempt archive
+        # already exists: preservation is ambiguous and stays refused.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"state/parallel-claims").mkdir(parents=True)
+            (root/"receipts").mkdir()
+            arm={"tool_id":"opaque","cohort":"physical","alias":"PX-R001"}
+            receipt={"outcome":"failure","failure_reason":"identity_lost",
+                     "attempt":1}
+            path=p.sched.receipt_path(root,arm)
+            path.write_text(json.dumps(receipt))
+            output=root/"outputs/opaque-PX-R001"
+            output.mkdir(parents=True)
+            (output/"pending.bin").write_bytes(b"unrecorded attempt output")
+            archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+            archive.mkdir(parents=True)
+            (archive/"terminal_evidence.json").write_text("{}")
+            request=Request(p.request_key(arm),PX,
+                            ResourceProfile(10,4_000_000_000,True))
+            sup=MagicMock(root=root,registry=root/"registry")
+            sup._stopped.return_value=False
+            audits=root/"state/parallel-retry-preservation"
+            audits.mkdir(parents=True)
+            key=hashlib.sha256(request.key.encode()).hexdigest()
+            marker=audits/(key+".attempt-001.json")
+            marker.write_bytes(b"")
+            with patch.object(p.sched,"verify_receipt",return_value=receipt), \
+                 patch.object(p.sup,"eligibility_fingerprint",return_value="pin"), \
+                 patch.object(retention,"_reports",return_value={}), \
+                 patch.object(retention,"_leases",return_value={}), \
+                 patch.object(retention,"_bound_report",return_value=("a"*64,{"released_lease":"b"*64})), \
+                 patch.object(px_retention,"_observed_dead",return_value=True), \
+                 patch("benchmarks.migrate_scratch_archives._active_fds",return_value=None), \
+                 resource_pool.locked(root/".global-worker.lock",shared=True):
+                self.assertFalse(p.prepare_parallel_retry(
+                    sup,arm,receipt,request,"pin"))
+            sup._preserve_attempt.assert_not_called()
+            self.assertEqual(marker.read_bytes(),b"")
+
     def test_legacy_reconciled_attempt_without_bound_cid(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()
@@ -236,6 +318,44 @@ class WatchdogEvidenceRetryBindingTests(unittest.TestCase):
                                                          release,state="reconciled",
                                                          reason="proven_absent"))]},
                                         allow_watchdog_failed=True)
+
+    def test_watchdog_fail_closed_binds_only_for_retry_preservation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            cid="1"*64
+            log=root/"run-example.log"
+            log.write_bytes(b"terminal launcher log")
+            digest=hashlib.sha256(log.read_bytes()).hexdigest()
+            record=dict(tool_id="fermi-lite",outcome="failure",
+                        failure_reason="watchdog_fail_closed",
+                        runner_receipt_sha256=digest)
+            absence=dict(pilot_container_id=cid,fresh_absence_check=True)
+            report=dict(tool="fermi-lite",mode="pilot",status="failed",
+                        reason="watchdog_fail_closed",bound_cid=cid,
+                        pilot_cleanup=absence,
+                        guard_result=dict(cid=cid,teardown=dict(
+                            cid=cid,container_removed=True,
+                            fresh_absence_check=True)))
+            path=log.with_suffix(".json")
+            path.write_text(json.dumps(report))
+            active=dict(state="active",owner="example",cid=cid)
+            release=dict(state="released",owner="example",cid=cid,proof=absence)
+            leases={"example": [("active",active),("released",release)]}
+            reports={digest: [(path,report)]}
+            # Storage deletion keeps its narrower watchdog rule.
+            with self.assertRaisesRegex(ValueError,"terminal CID"):
+                retention._bound_report(root,record,reports,leases,
+                                        allow_watchdog_failed=True)
+            bound,binding=retention._bound_report(
+                root,record,reports,leases,allow_watchdog_failed=True,
+                allow_watchdog_retry_reasons=True)
+            self.assertEqual(bound,cid)
+            self.assertIn("released_lease",binding)
+            bad=dict(report,bound_cid="2"*64)
+            with self.assertRaisesRegex(ValueError,"terminal CID"):
+                retention._bound_report(root,record,{digest: [(path,bad)]},
+                                        leases,allow_watchdog_failed=True,
+                                        allow_watchdog_retry_reasons=True)
 
     def test_reconciled_lease_retry_requires_exact_cid_proof(self):
         with tempfile.TemporaryDirectory() as tmp:

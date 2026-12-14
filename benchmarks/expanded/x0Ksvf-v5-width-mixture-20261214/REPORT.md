@@ -200,6 +200,8 @@ independent pools the maximum is exactly 1.
 - Focused Python tests 16/16 OK
   (`benchmarks.test_pcr_jackpot_umi_cap_width`, `benchmarks.test_pcr_jackpot_umi`);
   `cargo fmt --all -- --check` rc 0.
+- Canonical Rust suite 221+51+13+6 passed, 0 failed
+  (`logs/cargo-test-default.log`, rc 0).
 - 129/129 unique arms rc 0; SEAL 129/129 `sha256sum -c` rc 0; I1 3/3, I2 2/2.
 - Six binary hashes recorded; OFF/ON64/ON128 equal the sealed v17 hashes.
 - Bundle `SHA256SUMS` verified after writing.

@@ -6,7 +6,10 @@ attestation pending.** The committed donor recipe built
 `2f20c908…`, manifest `sha256:322049b5…`). This directory is still not a
 benchmark image, receipt or pilot: `frozen_tadpole_lineage.json` keeps
 `donor_image_id` and `final_image_sha256` null, and the final adapter image
-from that donor and adapter `3fd7f695` has not been built.
+from that donor and adapter `3fd7f695` has not been built. The full donor
+identity, the exact rendered final-image argv and the gated canary plan are in
+[`oci-admission-request.json`](oci-admission-request.json); that packet is a
+request for the parent-owned exclusive window, not an admission.
 
 ## Verified source identity
 

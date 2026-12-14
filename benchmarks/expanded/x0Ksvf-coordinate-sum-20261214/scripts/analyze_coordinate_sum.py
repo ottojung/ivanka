@@ -22,7 +22,7 @@ from harness import LOGS, OUT, dense_molecule_umis, read_fastq, umi_of  # noqa: 
 from run_coordinate_sum import panel  # noqa: E402
 
 RECORD = re.compile(
-    r"^EXTALL accepted=(?P<accepted>True|False) cap=(?P<cap>\d+) "
+    r"^EXTALL accepted=(?P<accepted>true|false) cap=(?P<cap>\d+) "
     r"entries=(?P<entries>\d+) molecules=(?P<molecules>\d+) "
     r"coordinates=(?P<coordinates>\d+) maxcopies=(?P<maxcopies>\d+) "
     r"over=(?P<over>\d+) groups=(?P<groups>.*)$")
@@ -49,7 +49,7 @@ def parse_log(path):
             if item:
                 molecule, at, copies = item.split(":")
                 groups.append((int(molecule), int(at), int(copies)))
-        records.append({"accepted": match.group("accepted") == "True",
+        records.append({"accepted": match.group("accepted") == "true",
                         "groups": groups})
     return records
 
@@ -103,6 +103,26 @@ def new_pairs(groups, id_origins):
     return counter
 
 
+def rejection(groups, id_origins):
+    """Reason for a current rejection plus origin pairs at one shared coordinate."""
+    eligible = [group for group in groups if group[2] <= COPY_CAP]
+    if not eligible:
+        return "cap", empty()
+    coordinates = {at for _m, at, _c in eligible}
+    molecules = {molecule for molecule, _at, _c in eligible}
+    if len(molecules) < 2:
+        return "single-molecule", empty()
+    if len(coordinates) >= 2:
+        return "single-coordinate", empty()
+    counter = empty()
+    for index, (molecule, _at, _c) in enumerate(eligible):
+        for other, _there, _count in eligible[index + 1:]:
+            if molecule != other:
+                classify(id_origins.get(molecule, set()),
+                         id_origins.get(other, set()), counter)
+    return "single-coordinate", counter
+
+
 def current_pairs(groups, id_origins):
     counter = {"same": 0, "cross": 0, "ambiguous": 0}
     eligible = [group for group in groups if group[2] <= COPY_CAP]
@@ -137,11 +157,18 @@ def summarize():
         log = LOGS / "trace-all" / f"{variant}.log"
         row = {"records": 0, "accepted": 0, "rejected": 0,
                "new_records": 0, "lost_records": 0,
-               "new": empty(), "lost": empty(), "current": empty()}
+               "new": empty(), "lost": empty(), "current": empty(),
+               "rejected_reasons": {"cap": 0, "single-molecule": 0,
+                                    "single-coordinate": 0},
+               "single_coordinate": empty()}
         for record in parse_log(log):
             row["records"] += 1
             row["accepted" if record["accepted"] else "rejected"] += 1
             counterfactual = coordsum_accepts(record["groups"])
+            if not record["accepted"]:
+                reason, pairs = rejection(record["groups"], id_origins)
+                row["rejected_reasons"][reason] += 1
+                add(row["single_coordinate"], pairs)
             if not record["accepted"] and counterfactual:
                 row["new_records"] += 1
                 add(row["new"], new_pairs(record["groups"], id_origins))

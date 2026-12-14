@@ -119,8 +119,10 @@ def panel():
     declared = []
     for name, spec in SOURCES:
         source = DATA / case_name(spec["pool"], spec["molecules"], spec["seed"])
-        declared.append((f"{name}-exact", source, "exact", name))
-        declared.append((f"{name}-error10", source, "error10", name))
+        for variant, transform in ((f"{name}-exact", "exact"),
+                                   (f"{name}-error10", "error10")):
+            declared.append((variant, DATA / f"{source.name}--{variant}",
+                             transform, name))
     declared.append(("no-umi-raw", DATA / f"pcr_jackpot-s{NOUMI[1]['seed']:03d}",
                      None, "no-umi"))
     return declared
@@ -134,28 +136,33 @@ def prepare():
     source, manifest = ensure_noumi()
     manifests[source.name] = fingerprint(source / "manifest.json")
     transform_stats = {}
-    for variant, source, transform, _name in panel():
-        if transform is None:
-            continue
-        destination = DATA / f"{source.name}--{variant}"
-        exact, error, stats = variant_umis(source)
-        new_umis = exact if transform == "exact" else error
-        label_case(
-            source, destination, new_umis, transform.upper(), f"{variant}: {transform}",
-            {"transform_variant": variant, "transform_kind": transform,
-             "declared_error_rate": ERROR_RATE if transform == "error10" else 0.0,
-             "transform_fallbacks": stats["fallbacks"]})
-        verify_label_case(source, destination, transform.upper())
-        if transform == "exact":
-            for relative in ("reads/R1.fastq.gz", "reads/R2.fastq.gz"):
-                if (fingerprint(source / relative)
-                        != fingerprint(destination / relative)):
-                    raise ValueError(f"identity transform changed {relative}")
-        transform_stats[variant] = {
-            **stats, "pairs": len(new_umis), "distinct_umis": len(set(new_umis)),
-            "dense_umis": len(dense_molecule_umis(
-                read_fastq(destination / "reads" / "R1.fastq.gz")))}
-        manifests[destination.name] = fingerprint(destination / "manifest.json")
+    for name, spec in SOURCES:
+        source = DATA / case_name(spec["pool"], spec["molecules"], spec["seed"])
+        for variant, transform in ((f"{name}-exact", "exact"),
+                                   (f"{name}-error10", "error10")):
+            destination = DATA / f"{source.name}--{variant}"
+            exact, error, stats = variant_umis(source)
+            new_umis = exact if transform == "exact" else error
+            label_case(
+                source, destination, new_umis, transform.upper(),
+                f"{variant}: {transform}",
+                {"transform_variant": variant, "transform_kind": transform,
+                 "declared_error_rate": (ERROR_RATE if transform == "error10"
+                                         else 0.0),
+                 "transform_fallbacks": stats["fallbacks"]})
+            verify_label_case(source, destination, transform.upper())
+            if transform == "exact":
+                for relative in ("reads/R1.fastq.gz", "reads/R2.fastq.gz"):
+                    if (fingerprint(source / relative)
+                            != fingerprint(destination / relative)):
+                        raise ValueError(f"identity transform changed {relative}")
+            transform_stats[variant] = {
+                **stats, "pairs": len(new_umis),
+                "distinct_umis": len(set(new_umis)),
+                "dense_umis": len(dense_molecule_umis(
+                    read_fastq(destination / "reads" / "R1.fastq.gz")))}
+            manifests[destination.name] = fingerprint(
+                destination / "manifest.json")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "case-manifests.json").write_text(
         json.dumps(manifests, indent=2, sort_keys=True) + "\n")

@@ -409,3 +409,31 @@ and `test_short_contigs_visible_not_empty` pin both behaviours. This records
 an already-merged revision; it changes no metric value, threshold, gate,
 ranking, default or qualification policy. Retained version 2 evidence keeps
 its original meaning.
+
+## Follow-up: original-pair sample-size sensitivity (2026-12-14)
+
+The recorded policy item "sampling uncertainty" now has decision evidence.
+`benchmarks/read_metrics_sampling_sensitivity.py` re-runs the unchanged
+oracle, k-mer version 3, continuity version 3, paired-consistency version 2
+and exact fixed-prior likelihood evaluators on nested prefixes of one
+deterministic bottom-k original-pair sample at an explicit ladder of sample
+sizes (default `100, 250, 500, 1000`, at most 32 after the production size is
+included and always including it). Per family and value it reports the exact
+outcome at every size, the distinct available outcomes, stability, the
+production outcome, missing sizes and every consecutive change. It validates
+each row through its owning evaluator and recomputes the summary from the
+rows.
+
+No sample size was chosen or changed: production remains at most 1,000
+original pairs, the signed snapshot still carries exactly one policy-bound
+value per metric, and no gate, ranking, default or qualification policy
+moved. The reports are not proofs and never enter the signed snapshot. The
+ladder is one nested sample, not independent replicates, so it claims no
+confidence interval. Deterministic fixtures cover the twelve requested cases
+plus ladder bounds, production inclusion and clamping, nested-prefix
+verification, incomplete-sample refusal, persistent missingness, measured
+zero versus missing, exact budget refusal, tampered rows and summaries,
+mixed-sample refusal and the CLI aggregate; see
+[the sensitivity contract](read-metrics-sampling-sensitivity.md). Whether to
+keep, lower, raise or split the sample bound remains a Founder policy
+decision. Synthetic fixtures only, no cohort rerun.

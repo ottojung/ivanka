@@ -697,6 +697,34 @@ class TestFrozenBuildLineages(unittest.TestCase):
             self.assertRegex(case["alias"], r"\APX-[RH][0-9]{3}\Z")
             for digest in case["input_sha256"].values():
                 self.assertRegex(digest, r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(command["verified_cases"]["physical"]["selection"],
+                         "prior_failed_physical")
+        self.assertEqual(command["verified_cases"]["synthetic"]["selection"],
+                         "first_untouched_synthetic")
+        self.assertEqual(command["verified_cases"]["physical"]["alias"],
+                         "PX-R001")
+        self.assertEqual(command["verified_cases"]["physical"]["source_id"],
+                         "101802AMIDI-MidHCV_S94")
+        self.assertEqual(
+            command["verified_cases"]["physical"]["input_sha256"],
+            {"R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+             "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"})
+        self.assertEqual(
+            command["verified_cases"]["physical"]["prior_receipt_sha256"],
+            "82ab1450491a54a60714b121abfb8fcbe7d2e007340123e8dcecec5d8f79981f")
+        self.assertEqual(command["verified_cases"]["synthetic"]["alias"],
+                         "PX-H413")
+        self.assertEqual(command["verified_cases"]["synthetic"]["source_id"],
+                         "strand_bias-s012")
+        self.assertEqual(
+            command["verified_cases"]["synthetic"]["input_sha256"],
+            {"R1": "03e3b127e7a95bec729376e61084ffcbd0fcba741ca8f7490f208f74b7c87aff",
+             "R2": "9bd59519053234fde09dcdcf7999726ec9be550faea6e5ab15364cf96a9a20b6"})
+        self.assertIn("observational", command["verified_cases"]["synthetic"]
+                      ["note"])
+        self.assertIn("re-derived", command["case_selection"])
+        self.assertNotIn("not selected by score, truth, contig content or prior outcome",
+                         command["case_selection"])
 
         attempt = request["admission_attempt"]
         self.assertTrue(attempt["attempted"])

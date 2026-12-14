@@ -10,7 +10,12 @@ named by the private pilot registry, so no pilot can be admitted for it.
 `oci-canary-admission-request.json` records:
 
 - the exact derived canary argv for one physical and one synthetic case,
-  built from the frozen cohort with the ordinary PX launcher;
+  built from the frozen cohort with the ordinary PX launcher. Case selection
+  follows the replacement contract, not manifest order: the physical case is
+  the first canonical one with a verifiable failed receipt on the image being
+  replaced, and the synthetic case is the first canonical one with no receipt
+  or attempt record. Both are re-derived from the live pool at admission time
+  by `assembler_bench.px_canary`; the recorded synthetic case is observational;
 - the image identities independently re-derived from the OCI layer store
   (`spades-core` `c3cb44db…`, `spades.py` `66626872…`, Unicycler
   `cpp_functions.so` `293f8406…`; the donor's 35 layers are an exact prefix
@@ -28,6 +33,32 @@ That action is parent-owned: V9roZ0y80gjXs7WrOCgNbH-moral must provide one
 bounded arm-free exclusive worker window (a canonical STOP drain plus a named
 PX-B window grant), or dispatch these exact canaries through the armed PX
 supervisor. The request is not an admission and grants no promotion.
+
+## Executable canary
+
+`assembler_bench.px_canary` derives this packet from the committed plan and
+the live pool instead of reconstructing it by hand:
+
+```sh
+PYTHONPATH=benchmarks python3 -m assembler_bench.px_canary check \
+  --plan benchmarks/exploratory_builds/frozen_unicycler_canary_plan.json \
+  --lineage benchmarks/exploratory_builds/frozen_unicycler_lineage.json \
+  --storage-conf /workspace/ivanka-exploratory-ten-20261121/storage.conf \
+  --root /workspace/ivanka-exploratory-ten-20261121 \
+  --registry /workspace/ivanka-exploratory-ten-20261121/private-frozen-ten-pilot-registry-20gib-20261124.json
+```
+
+`check` is read-only: it binds the plan to the lineage, verifies the attested
+image id and digest in the dedicated store, and prints the two cases under the
+replacement contract (prior failed physical, first untouched synthetic).
+`run` takes the same plan plus `--registry`, `--baseline` and `--results` and
+delegates each case to `exploratory_runtime.launch.operate`, which owns the
+exclusive worker lock and every guard. Without an admitted window it refuses
+at the lock and writes no canary receipt; with one it records the launcher
+state, raw argv digest, case hashes and selection reason per cohort. A
+canary receipt is execution evidence, not a `px_candidate_pilots` record:
+registry migration still requires the pilot records and staging that
+mechanism verifies.
 
 Non-claims: no benchmark arm ran for this image, no pilot, handoff, registry
 entry or canary receipt was written, the image is not a benchmark image, and

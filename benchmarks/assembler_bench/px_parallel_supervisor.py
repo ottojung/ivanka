@@ -264,6 +264,10 @@ def _preservation_identity(root, arm, prior, request):
         return None, lease, False, proof
     except (OSError, ValueError, RuntimeError, KeyError, TypeError):
         pass
+    if arm.get("tool_id") == sched.REMAP_TOOL_ID:
+        # Remap arms mount their own attempt directory at /results and have a
+        # separate receipt publication path; the store invariant is PX-only.
+        raise ValueError("remap arm has no PX store identity")
     matches = arm_store_containers(root, arm)
     if matches is None:
         raise ValueError("arm container inventory is unavailable")

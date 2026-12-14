@@ -169,6 +169,7 @@ def arm_store_containers(root, arm):
                                  timeout=45).stdout
             info = json.loads(raw)
             if (not isinstance(info, list) or len(info) != len(chunk)
+                    or any(not isinstance(item, dict) for item in info)
                     or {item.get("Id") for item in info} != set(chunk)):
                 return None
             for item in info:

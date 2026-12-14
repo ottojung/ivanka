@@ -76,6 +76,10 @@ class ArmStoreInventoryTests(unittest.TestCase):
                 self.assertIsNone(px_retention.arm_store_containers(root, ARM))
             with self.inventory([CID]), patch(
                     "assembler_bench.px_retention.subprocess.run",
+                    return_value=self.inspect(["not-a-container"])):
+                self.assertIsNone(px_retention.arm_store_containers(root, ARM))
+            with self.inventory([CID]), patch(
+                    "assembler_bench.px_retention.subprocess.run",
                     side_effect=subprocess.SubprocessError("podman failed")):
                 self.assertIsNone(px_retention.arm_store_containers(root, ARM))
 

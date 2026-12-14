@@ -2,13 +2,18 @@
 
 Status: **source/provenance audit only; no pin or registry change**. No MiCall
 change, OCI build, pilot, registry/receipt/STOP/lease mutation, or frozen-seven
-change was made. Board issue: `Ko9Dluh1TsVNXWSNw5VuZp-ostermann`.
+change was made. Board issue: `Ko9Dluh1TsVNXWSNw5VuZp-ostermann`. Reconciled
+against Ivanka `origin/main` `78cc04b0` on 2026-12-14 (section 8); the pin and
+the registry are still unchanged.
 
 Context was read at Ivanka `origin/main`
 `a23857ebd988573d70b9c414d98434d6c1887171` on 2026-12-11, including
 `AGENTS.md`, the binding 2026-12-01 founder decision on the issue,
 [Intent 021](../intents/021-alignment-ram-qualification.md),
-[frozen MiCall base](frozen-micall-base.md), and Intents 011/016.
+[frozen MiCall base](frozen-micall-base.md), and Intents 011/016. A
+2026-12-14 reconciliation at `origin/main`
+`78cc04b0f8d449cb563f36cf65b961f9b11a2f1b` re-derived every ref and hash
+below without changing the conclusion (section 8).
 
 ## 1. Re-derived MiCall refs (2026-12-11)
 
@@ -77,7 +82,8 @@ overlay, while its **MiCall adapter is still the pre-fix pin**. The
 packaging over a preserved local base, not the committed hash-guarded
 `Containerfile.assembler-bench`; no donor image id is attested.
 
-Scan of the receipt root on 2026-12-11:
+Scan of the receipt root on 2026-12-11 (counts are as of that date; the
+2026-12-14 rescan is in section 8.4):
 
 - 486 IDBA-UD case receipts exist; **all 486** reference image `25787095`
   and adapter `ea51b503`.
@@ -160,3 +166,103 @@ Owner: founder/coordinator. Either
   not consumable through the adapter pin.
 
 Neither action is available to this agent without that decision.
+
+## 8. Reconciliation at main `78cc04b0` (2026-12-14)
+
+Re-read at Ivanka `origin/main`
+`78cc04b0f8d449cb563f36cf65b961f9b11a2f1b` on 2026-12-14, including
+`AGENTS.md`, the binding 2026-12-01 founder decision, Intent 021,
+[frozen MiCall base](frozen-micall-base.md), and Intents 011/016. Nothing
+below changes a pin, the registry, MiCall or a receipt.
+
+### 8.1 MiCall refs are unchanged
+
+`git ls-remote` and the anonymous GitHub API on 2026-12-14:
+
+| Ref | Commit |
+| --- | --- |
+| `master` (clinical base) | `8458f9e5d34c39a6694b1fb6a40e055d7ce89553` |
+| `bench/assembler-idba-ud-frozen-8458f9e5` (frozen comparison pin) | `ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9` |
+| `bench/assembler-idba-ud-failclosed-Ko9Dluh1TsVNXWSNw5VuZp-20261206` (repair head) | `0849c22f82b18a27a8279040645068165dc34930` |
+| `bench/assembler-idba-ud-conservative-fix-Ko9Dluh1TsVNXWSNw5VuZp-20261129` (merged bench tip) | `0929af1eeb297f30c9775d084dfc7e89abbd5598` |
+
+PR 25 is still `closed, draft, merged=true` at `0929af1e` into bench base
+`be49ff8a` (head `0849c22f`, 5 commits, 14 files, +3766/-1016); `master` is
+still `8458f9e5`. Re-derived ancestry: `ea51b503^` is `8458f9e5`; the pin is
+7 commits from `0849c22f` and 9 from `0929af1e`; `0849c22f..0929af1e` differs
+only in `.github/workflows/build-and-test.yml` (+8). The source hashes are
+unchanged: adapter `fb38bfde…` at `ea51b503`, `e12f36c7…` at `0849c22f` and
+`0929af1e`; denovo `7cfac4f3…` and `Containerfile.assembler-bench`
+`413e3d63…` at all three.
+
+### 8.2 Ivanka main still consumes `ea51b503`
+
+`git diff a23857e..78cc04b0` over the IDBA-UD pin records is empty (only the
+SKESA and Unicycler pins moved in that range). At `78cc04b0`:
+`exploratory_candidates.json` `adapter_branch_commits.idba-ud` is
+`ea51b503…`; `adapter_branch_refs.json` maps `ea51b503…` to
+`bench/assembler-idba-ud-frozen-8458f9e5`; `build_plans.json` records
+`adapter_commit ea51b503…`, `image_tag
+localhost/ivanka-exploratory-idba-ud:ea51b5030edf` and
+`MICALL_ADAPTER_SHA256=fb38bfde…`; `frozen_idba-ud_lineage.json` and
+`px_frozen_ten_attestation.json` record `adapter_commit ea51b503…` with
+`adapter_parent 8458f9e5…`; `recipe_audit.json` records
+`adapter_commands_sha256 fb38bfde…`; `raw_csv_contract.py` maps images
+`25787095…` and `36ae5c23…` to `ea51b503…`.
+
+### 8.3 The exact replacement source is `0849c22f`, proposed but unmerged
+
+The reviewed repair head is `0849c22f` (adapter `e12f36c7…`). It is already
+implemented as an exploratory pin advance on pushed, Otto-signed branches,
+none merged and none with a PR:
+
+| Branch | Tip | Base |
+| --- | --- | --- |
+| `audit/idba-ud-adapter-pin-20261212` | `09dcbe712431f0222e5571ce4dd838b686ef4cc1` | `b20054bae4054446a9025906dd89232c29bc981b` |
+| `audit/idba-ud-adapter-pin-20261213` | `1e196875fba01bd3baaae099d0d099fba81a1d68` | `fde6726526002591c022858deb9fac4c2e497fe2` |
+| `audit/idba-ud-adapter-pin-20261213-Y4Y6` | `f0bfd9e03990a28eeee740e33d277485b3220495` (includes `ea52d35705db23d6c162ef2db5105639ef84a0b9`) | `c89468b3351529945b0038c8e2e7575690cb67aa` |
+
+`1e196875fba0…` sets `adapter_branch_commits.idba-ud` to `0849c22f…` and
+adds `docs/bench/px-idba-ud-adapter-pin-admissibility-20261212.md`, which
+deliberately keeps `px_frozen_ten_attestation.json` at `ea51b503…` because
+that verifier requires the pin's parent to be `8458f9e5…`. `f0bfd9e0…` adds
+`docs/bench/px-idba-ud-canary-0849c22f-20261213.md`, recording a bounded
+local canary image
+`6ba04fc0c1077127795d0610d14b5611b8db0a7bf5fb43bb404bf91526507388` that,
+with in-image adapter `e12f36c7…` and patched `idba_ud` `edf3d1fb…`, exits 0
+on the nonclinical invalid-insert fixture and fails closed with the
+invalid-insert diagnostic, while the frozen-parent negative control with
+adapter `fb38bfde…` and baseline `idba_ud` `cf59219b…` SIGSEGVs on the same
+fixture. That is provenance for the replacement, not a benchmark arm.
+Because those bases predate `78cc04b0`, any integration must rebase the
+pin-advance commit first. This audit changes no pin.
+
+### 8.4 Live registry and receipts re-checked
+
+The live registry
+`/workspace/ivanka-exploratory-ten-20261121/private-frozen-ten-pilot-registry-20gib-20261124.json`
+is still `sha256 57091afd…`, with the IDBA-UD row `status=pilot`,
+`image_sha256=25787095…` and adapter `ea51b503…`. On read-only copies, the
+unmodified registry passes `exploratory_policy.checked()`; changing only
+`adapter_branch_commits.idba-ud` to `0849c22f` or `0929af1e` still fails
+closed with `ValueError: no source-bound image proof: idba-ud` (reproduced
+2026-12-14 from `78cc04b0`).
+
+A read-only rescan of the receipt root on 2026-12-14 finds 595
+`idba-ud-*.json` case receipts (486 on 2026-12-11): all 595 carry image
+`25787095…` and adapter `ea51b503…`. Outcomes are 583 `success` and 12
+`failure` (3 `wall_limit`, 4 `observed_rss_limit`, 2
+`inspection_unavailable`, 1 `measurement_unavailable`, 1 `identity_lost`,
+1 `error`); no invalid-insert or SIGSEGV failure is recorded. A grep of the
+receipt root for `e12f36c7`, `0849c22f` or `0929af1e` returns 0 hits, and the
+three IDBA-UD image receipts all carry adapter `ea51b503…`.
+
+### 8.5 Conclusion
+
+The pin consumed by Ivanka main and the live registry is still `ea51b503…`
+and has not moved; it remains the structurally required frozen-comparison
+pin (`adapter_parent = 8458f9e5…`). It is still obsolete as a consumer of
+the scaffolding repair. The exact replacement source is `0849c22f…`
+(adapter `e12f36c7…`), already proposed on the unmerged branches above;
+consuming it still requires a new attested image and matching image
+receipt, and no pin is changed by this audit.

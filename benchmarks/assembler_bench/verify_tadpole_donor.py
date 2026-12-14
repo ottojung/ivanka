@@ -61,17 +61,22 @@ def class_manifest(root: Path) -> tuple[str, int]:
     return digest.hexdigest(), len(paths)
 
 
-def parse_package_versions(text: str) -> dict[str, str]:
-    """Parse ``package=version`` lines, as written by dpkg-query."""
-    packages: dict[str, str] = {}
+def parse_package_versions(text: str) -> dict[str, str | None]:
+    """Parse ``package=version`` lines, as written by dpkg-query.
+
+    ``dpkg-query -W`` also prints a known package that is not installed with
+    an empty version. Keep that as an explicit absence instead of dropping
+    the line, so a comparison cannot mistake it for an installed package.
+    """
+    packages: dict[str, str | None] = {}
     for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
         name, separator, version = line.partition("=")
-        if not separator or not name or not version:
+        if not separator or not name:
             raise ValueError(f"malformed package line: {line!r}")
-        packages[name] = version
+        packages[name] = version or None
     return packages
 
 

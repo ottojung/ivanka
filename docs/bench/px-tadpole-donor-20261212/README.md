@@ -62,6 +62,23 @@ compare the recorded `/opt/jre-packages.txt` with this identity: a
 difference is a recorded environment deviation, not silent equality, and
 the JRE major must stay 17.
 
+### Executed donor JRE record (2026-12-14)
+
+The executed donor's `/opt/jre-packages.txt` (sha256
+`acdea26448ee6f701d44d3f98850715aa9df549e9ce7eed5ff43cd069789f280`)
+records `default-jre-headless=2:1.17-74` and
+`openjdk-17-jre-headless=17.0.21.1+2-1~deb12u1`, equal to the measured pilot
+identity, plus empty versions for known-but-uninstalled packages. Its
+`dpkg-query` patterns (`default-jre*`, `openjdk-*`) do not record
+`ca-certificates-java` or `java-common`, so
+`verify_tadpole_donor --jre-packages` reports exactly those two
+record-scope gaps. They are not version drift: the donor layer's
+`/var/lib/dpkg/status` records both installed
+(`ca-certificates-java 20230710~deb12u1`, `java-common 0.74`), the same
+versions as the pilot identity. The JRE major remains 17. The record was
+read from the donor's overlay layers without starting a container or
+changing the image store.
+
 ## Offline pin verification
 
 `benchmarks/assembler_bench/verify_tadpole_donor.py` cross-checks the donor

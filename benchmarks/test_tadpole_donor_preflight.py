@@ -68,6 +68,30 @@ def test_jre_package_comparison_detects_drift(tmp_path):
                    for check in verify.check_jre_packages(packages, JRE_IDENTITY))
 
 
+def test_jre_package_record_reads_an_empty_version_as_absent(tmp_path):
+    # dpkg-query -W prints a known-but-uninstalled package as "name=".
+    # That is an explicit absence, not a crash and not an installed package.
+    packages = tmp_path / "jre-packages.txt"
+    expected = json.loads(JRE_IDENTITY.read_text())["packages"]
+    packages.write_text("".join(f"{name}={version}\n"
+                                for name, version in expected.items())
+                        + "default-jre=\n")
+    assert all(check["ok"]
+               for check in verify.check_jre_packages(packages, JRE_IDENTITY))
+
+
+def test_jre_package_record_absence_fails_an_expected_package(tmp_path):
+    packages = tmp_path / "jre-packages.txt"
+    expected = json.loads(JRE_IDENTITY.read_text())["packages"]
+    missing = sorted(expected)[0]
+    packages.write_text(
+        "".join(f"{name}={version}\n" for name, version in expected.items()
+                if name != missing) + f"{missing}=\n")
+    assert [check["check"] for check in
+            verify.check_jre_packages(packages, JRE_IDENTITY)
+            if not check["ok"]] == [f"jre package {missing}"]
+
+
 def test_archive_mode_with_synthetic_tree(tmp_path):
     root = tmp_path / "BBTools-synthetic"
     (root / "current").mkdir(parents=True)

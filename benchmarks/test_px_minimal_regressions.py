@@ -163,6 +163,52 @@ class PxMinimalRegressions(unittest.TestCase):
         self.assertIn("runs", merged)
         self.assertEqual(result["assemblers"][0]["id"], "ivanka")
 
+    def test_reconcile_case_supersedes_without_json_roundtrip(self):
+        from assembler_bench import px_cohort_ingest as ingest
+        existing = {"cohort": "synthetic", "canonical_alias": "H001",
+                    "score": 1,
+                    "diagnostics": {"depth": [1, 2, {"ok": True}]}}
+        case = {"cohort": "synthetic", "canonical_alias": "H001", "score": 2}
+        expected = [json.loads(json.dumps(existing))]
+        cases = [existing]
+        with patch.object(ingest, "_authorized_supersession",
+                          return_value=True), \
+             patch.object(ingest.json, "dumps",
+                          side_effect=AssertionError("case row round-tripped")):
+            self.assertTrue(ingest.reconcile_case(
+                cases, case, Path("/nonexistent"), {}))
+        self.assertEqual(cases[0]["score"], 2)
+        self.assertEqual(cases[0]["superseded"], expected)
+        self.assertIsNot(cases[0]["superseded"][0], existing)
+
+    def test_identity_asset_is_written_without_materialized_string(self):
+        from assembler_bench import container_image_identity
+        from assembler_bench import px_cohort_ingest as ingest
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = Path(tmp) / "site"
+            (staged / "data").mkdir(parents=True)
+            target = staged / "data/container-image-ids.json"
+            target.write_text('{"identities": {}}\n')
+            preflight = Path(tmp) / "preflight.json"
+            preflight.write_text('{"images": []}\n')
+            registry = Path(tmp) / "registry.json"
+            registry.write_text("{}")
+            receipts = Path(tmp) / "receipts"
+            receipts.mkdir()
+            updated = {"identities": {"ivanka": "a" * 64}, "schema": "x"}
+            expected = (json.dumps(updated, sort_keys=True,
+                                   separators=(",", ":")) + "\n").encode()
+            with patch.object(container_image_identity, "refresh",
+                              return_value=updated), \
+                 patch.object(ingest.json, "dumps",
+                              side_effect=AssertionError("materialized")):
+                count = ingest.stage_identity_asset(
+                    staged, registry_path=registry,
+                    preflight_path=preflight, receipts_dir=receipts,
+                    measured=set())
+            self.assertEqual(count, 1)
+            self.assertEqual(target.read_bytes(), expected)
+
     def test_aggregate_catchup_serves_laggard_first(self):
         plan = {"tools": ["minia", "skesa"],
                 "expected_counts": {"physical": 2, "synthetic": 2}}

@@ -586,7 +586,9 @@ def reconcile_case(cases, case, root, receipt, *, assembler=None):
                     return True
             return failed.extend(existing, case)
         superseding = dict(case)
-        superseding["superseded"] = [json.loads(json.dumps(existing))]
+        # Deep-copy the preserved row instead of serializing and reparsing it;
+        # the row is already JSON-shaped, so the logical value is identical.
+        superseding["superseded"] = [copy.deepcopy(existing)]
         cases[index] = superseding
         return True
     cases.append(case)
@@ -985,6 +987,7 @@ def stage_identity_asset(staged, *, registry_path, preflight_path, receipts_dir,
                          measured):
     """Import source-proven actual IDs into a staged site, without live access."""
     from .container_image_identity import refresh
+    from . import run_storage
     source = Path(preflight_path)
     current = _load(staged / "data/container-image-ids.json")
     # One exact read: the parsed inventory and its digest must be the same
@@ -995,8 +998,8 @@ def stage_identity_asset(staged, *, registry_path, preflight_path, receipts_dir,
                       inventory_sha256=hashlib.sha256(raw).hexdigest(),
                       registry=_load(registry_path), receipts=Path(receipts_dir),
                       measured=measured)
-    (staged / "data/container-image-ids.json").write_text(
-        json.dumps(updated, sort_keys=True, separators=(",", ":")) + "\n")
+    run_storage.write_json_file(
+        staged / "data/container-image-ids.json", updated)
     return len(updated["identities"])
 
 

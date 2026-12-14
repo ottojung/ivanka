@@ -651,6 +651,23 @@ class AlreadyPreservedAttemptTests(unittest.TestCase):
             sup._preserve_attempt.assert_not_called()
             self.assertTrue((output/"link").is_symlink())
 
+    def test_unreadable_directory_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (root,arm,receipt,path,output,archive,request,cid,
+             marker,audit)=self.make_root(tmp)
+            hidden=output/"sub"
+            hidden.mkdir()
+            (hidden/"hidden.bin").write_bytes(b"hidden")
+            os.chmod(hidden,0)
+            try:
+                preserved,sup=self.prepare(root,arm,receipt,request,cid)
+            finally:
+                if hidden.exists():
+                    os.chmod(hidden,0o755)
+            self.assertFalse(preserved)
+            sup._preserve_attempt.assert_not_called()
+            self.assertTrue((hidden/"hidden.bin").is_file())
+
     def test_preserved_next_receipt_blocks_quarantine(self):
         with tempfile.TemporaryDirectory() as tmp:
             (root,arm,receipt,path,output,archive,request,cid,

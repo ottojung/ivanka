@@ -8,6 +8,7 @@ import hashlib
 import logging
 import os
 from itertools import islice
+from pathlib import Path
 
 from benchmarks.kernel_accounting.profile import ResourceProfile
 from fail_closed_guard import parallel_recovery_sweep, parallel_stale_stop, resource_pool
@@ -146,6 +147,21 @@ def _terminal_evidence_proof(root, arm, prior):
 UNRECORDED_ATTEMPT_SCHEMA = "ivanka.px.unrecorded-attempt.v1"
 
 
+def _tree_entries(path):
+    """Every entry below ``path``, refusing a directory that cannot be listed.
+
+    ``Path.rglob`` silently skips an unreadable directory, which would let
+    unchecked entries bypass the quarantine manifest and its refusals.
+    """
+    entries = []
+    for entry in os.scandir(path):
+        child = Path(entry.path)
+        entries.append(child)
+        if entry.is_dir(follow_symlinks=False):
+            entries.extend(_tree_entries(child))
+    return entries
+
+
 def _quarantine_unrecorded_attempt(root, arm, attempt, audit, archive, output):
     """Preserve a later attempt's unrecorded output before retrying.
 
@@ -165,10 +181,10 @@ def _quarantine_unrecorded_attempt(root, arm, attempt, audit, archive, output):
         # A preserved next receipt may describe this output; never separate it.
         return False
     floor = archive.lstat().st_mtime
-    for path in archive.rglob("*"):
+    for path in _tree_entries(archive):
         floor = max(floor, path.lstat().st_mtime)
     entries = []
-    for path in sorted(output.rglob("*")):
+    for path in sorted(_tree_entries(output)):
         relative = path.relative_to(output).as_posix()
         if path.is_symlink() or path.lstat().st_mtime <= floor:
             return False

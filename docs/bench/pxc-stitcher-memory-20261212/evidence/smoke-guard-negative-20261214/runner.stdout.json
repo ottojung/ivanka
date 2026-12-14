@@ -1,0 +1,21 @@
+{
+  "argv_sha256": "c16bdb5e2626b5ba2471f97f1c40add9c809cdb178980a51d4bcd046d7df3759",
+  "profile": {
+    "hard_limit": 1000000000,
+    "soft_limit": 20000000,
+    "address_space": 0,
+    "wall_seconds": 120
+  },
+  "classification": "soft_limit",
+  "exit_code": -15,
+  "elapsed_seconds": 4.164,
+  "samples": 8,
+  "sampler_interval_seconds": 0.02,
+  "sampled_tree_peak_rss_bytes": 26566656,
+  "sampled_tree_peak_vsz_bytes": 92073984,
+  "max_tree_processes": 1,
+  "child_ru_maxrss_bytes": 26566656,
+  "watchdog_wall_clamp_seconds": 2400,
+  "effective_watchdog_wall_seconds": 120,
+  "wall_clamped_by_watchdog": false
+}

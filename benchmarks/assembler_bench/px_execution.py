@@ -114,6 +114,24 @@ def load_cohort(root=PHYSICAL_ROOT, synthetic_root=SYNTHETIC_ROOT):
     )
 
 
+def cohort_ready():
+    """Check the frozen read pairs exist before handing off to a supervisor.
+
+    Plan construction later re-reads and hashes every attested input. Readiness
+    only needs the exact case lists to load: one missing read pair already
+    aborts every supervisor start before it can plan an arm, and the service
+    loop then restarts it without bound. Do not hash the whole cohort on every
+    retry.
+    """
+    try:
+        load_physical()
+        load_synthetic()
+    except (OSError, ValueError) as exc:
+        logging.warning("PX frozen input cohort is unavailable: %s", exc)
+        return False
+    return True
+
+
 def _reads_mount(case):
     reads = Path(case.r1).resolve().parent
     if reads != Path(case.r2).resolve().parent:
@@ -594,6 +612,8 @@ def main():
         data = exploratory_policy.checked(args.registry)
         baseline = checked_baseline(args.root, data)
         if baseline is None:
+            return 1
+        if not cohort_ready():
             return 1
         if args.check_admission:
             try:

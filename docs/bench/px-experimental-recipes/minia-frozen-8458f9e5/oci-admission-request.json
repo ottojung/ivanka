@@ -1,0 +1,253 @@
+{
+ "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
+ "admission_snapshot": {
+  "active_leases": [
+   "penguin-1797236285477488745",
+   "savage-denovo-1797236464770825458",
+   "skesa-1797236660781247728"
+  ],
+  "arm_free_boundary": false,
+  "at_utc": "2026-12-14T08:37Z",
+  "budget_active_job": null,
+  "build_mode_watchdog": "unsupported while armed",
+  "canonical_stop": "absent",
+  "global_worker_lock": ".global-worker.lock non-blocking LOCK_EX probe BLOCKED (errno 11)",
+  "lock_holders": "FLOCK ADVISORY READ held by live PX supervisor pid 929212 (--supervise --armed --parallel, started 2026-12-14T07:35:38Z)",
+  "p1_boundary_claim": "absent",
+  "stop_sentinels": "non-canonical STOP.<token> sentinels present and unreconciled",
+  "watchdog_armed": true,
+  "watchdog_supported_modes": [
+   "pilot",
+   "copy_overlay"
+  ]
+ },
+ "at_utc": "2026-12-14T08:37Z",
+ "attempted": false,
+ "digest_inputs": {
+  "adapter_benchmark_assembler_sha256": "bb6c492f43d6e6a1ac182efdc3c255a98505eeac6273d9a7af6ca7b54ba7fee2",
+  "adapter_branch": "bench/assembler-minia-frozen-8458f9e5",
+  "adapter_commit": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
+  "adapter_containerfile_sha256": "022e39303cbb45f98143fd198708daa6afda38cb690eb697f69d8a63772ba42c",
+  "adapter_denovo_sha256": "bc89e6f1e6241df7b328e973292961104065f9349c07b5665758f58f6501ef41",
+  "adapter_parent": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_test_sha256": "d65048eb061650a10a79966c5945b41aa4dfb1aa331e02bbb787e195c53d39bb",
+  "budget_baseline_path": "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+  "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
+  "build_plans_sha256": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
+  "dependency_donors_doc_sha256": "f7f5b2f7a4c4b6dad347ed15f7f5d66ea70556d9524a36c92b0906653dfb0ce1",
+  "donor_build_log_sha256": "ffcbf027a311a16ad2104de57e5ab1557e961ab074dd4ba3a345d53eac081829",
+  "donor_image_digest": "sha256:d218919d19ac1e053e15905a222a1f05ae085d6f7e0e0e620817bd06913df08e",
+  "donor_image_id": "d218919d19ac1e053e15905a222a1f05ae085d6f7e0e0e620817bd06913df08e",
+  "donor_image_lookup_check": "podman image exists sha256:<donor id> = true (read-only, 2026-12-14)",
+  "donor_image_receipt_sha256": "32058af051e079eb65c387090370fc223a94ead5b9c2fdc69f127a79479a56cf",
+  "donor_image_tag": "localhost/ivanka-exploratory-minia:frozen-8458f9e5",
+  "donor_provenance_sha256": "91f4f725bd0821f6babbb78dd3d5a6a25aa080dca8e0c26335dda92b87b7a35b",
+  "existing_pilot_image_is_committed_recipe": false,
+  "existing_pilot_image_sha256": "d218919d19ac1e053e15905a222a1f05ae085d6f7e0e0e620817bd06913df08e",
+  "frozen_minia_lineage_sha256": "11d637775d12025111b636d9f40da25aaeb0df95fd3d3a3249474fdc4f22b95d",
+  "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+  "ivanka_commit": "7ea97607751fa0e4cfc9bd5d3297dc1820968f65",
+  "live_pilot_registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+  "micall_base_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "native_binary_path": "/workspace/ivanka-exploratory-ten-20261121/native/minia-image/minia",
+  "native_binary_sha256": "7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023",
+  "px_frozen_ten_attestation_sha256": "bd4c0a14ca9d67ef73768b4823bcd4ff7fe2eb0a02188ffdd27fa5e6aab56d76",
+  "recipe_audit_sha256": "d291083ac59c094394c075e2dad9ba399c09cb7fdb1cfcbf113809cdc64516d4",
+  "registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
+  "source_commit": "7b7239c69ecc63534a20fc0d0c2de30f0f67e31c",
+  "source_license": "AGPL-3.0",
+  "source_license_path": "LICENSE",
+  "target_tag": "localhost/ivanka-exploratory-minia:ff75f0f2dca4",
+  "target_tag_absence_check": "podman image exists localhost/ivanka-exploratory-minia:ff75f0f2dca4 = false (read-only, 2026-12-14); parent must re-check immediately before build"
+ },
+ "expected_receipt": {
+  "acceptance": [
+   "verify_image_receipt() field checks pass",
+   "in-image /usr/local/bin/minia equals 7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023",
+   "registry promotion is a separate parent-owned step"
+  ],
+  "recommended_fields": {
+   "adapter_branch": "bench/assembler-minia-frozen-8458f9e5",
+   "adapter_commands_sha256": "bb6c492f43d6e6a1ac182efdc3c255a98505eeac6273d9a7af6ca7b54ba7fee2",
+   "denovo_bridge_sha256": "bc89e6f1e6241df7b328e973292961104065f9349c07b5665758f58f6501ef41",
+   "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+   "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+   "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "image_tag": "localhost/ivanka-exploratory-minia:ff75f0f2dca4",
+   "promotion": "image-pinned only; nonqualifying",
+   "qualifying": false,
+   "seven_way_psi_release_inclusion": false
+  },
+  "required_fields": {
+   "adapter_commit": "ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
+   "benchmark": false,
+   "image_sha256": "<actual new podman image Id; never predeclared>",
+   "native_binary_sha256": "7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023",
+   "pilot": false,
+   "source_commit": "7b7239c69ecc63534a20fc0d0c2de30f0f67e31c",
+   "tool_id": "minia"
+  },
+  "schema": "ivanka.exploratory.image.receipt.v1"
+ },
+ "front": "PX-A nonqualifying assembler-bench adapter",
+ "grants_promotion": false,
+ "host": "marceline-dev",
+ "issue": "ufDFoYy9z1HfmToVwZNCyg-quickly",
+ "minimal_physical_canary": {
+  "adapter_e2e_command_sketch": [
+   "# inside the built image; /canary-out/work is an empty writable dir",
+   "/opt/venv/bin/python - <<'PY'",
+   "from pathlib import Path",
+   "from micall.utils.work_dir import WorkDir",
+   "from micall.core.benchmark_assembler import assemble",
+   "with WorkDir.using(Path('/canary-out/work')):",
+   "    out = assemble(Path('/canary/R1.fastq'), Path('/canary/R2.fastq'), None)",
+   "n = sum(1 for line in out.read_text().splitlines() if line.startswith('>'))",
+   "assert n == 16, n",
+   "print(out, n)",
+   "PY"
+  ],
+  "command_sketch": [
+   "podman run --rm --network=none --cpus=2 --memory=4g \\",
+   "  -v <canary-dir>:/canary:ro -v <canary-out>:/canary-out:rw \\",
+   "  --entrypoint /bin/sh localhost/ivanka-exploratory-minia:ff75f0f2dca4 -c \\",
+   "  'set -eu;",
+   "   test $(sha256sum /usr/local/bin/minia | cut -d\" \" -f1) = 7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023;",
+   "   /usr/local/bin/minia -in /canary/both_mates.fastq -kmer-size 31 \\",
+   "     -abundance-min 3 -out /canary-out/minia -nb-cores 1;",
+   "   test $(sha256sum /canary-out/minia.contigs.fa | cut -d\" \" -f1) = ce0a18458c4b1ed08fe6e52af9cbd289532cc36846af5a1bce6ee11cdb9ed9ef'"
+  ],
+  "determinism": {
+   "affinity_1_cpu_run": "1890a2c151c0be98709a03b7622e3f61d50d176b79400d58c9b888c898f02136",
+   "consequence": "the canary asserts a byte hash only with -nb-cores 1; the unmodified adapter does not pin cores, so its end-to-end check asserts rc 0 and 16 contigs, not a byte hash",
+   "default_cores_runs": [
+    "8c5ffd130f73a5072e2e5d5b411bd96eda92ad0f70627ec0062252a863c0865f",
+    "55a0e146222afb5cba4f165319127159155401cd1ce5c34686d4b70cd278cf92"
+   ],
+   "finding": "Minia output depends on usable thread count",
+   "nb_cores_1_runs": [
+    "ce0a18458c4b1ed08fe6e52af9cbd289532cc36846af5a1bce6ee11cdb9ed9ef (identical in 4 runs, 16 contigs, 2653 B)"
+   ]
+  },
+  "executed": false,
+  "expected": {
+   "adapter_e2e": "rc 0, 16 contigs (byte hash not asserted: no core pin)",
+   "contigs": 16,
+   "contigs_bytes": 2653,
+   "contigs_fa_sha256_nb_cores_1": "ce0a18458c4b1ed08fe6e52af9cbd289532cc36846af5a1bce6ee11cdb9ed9ef",
+   "direct_tool_rc": 0,
+   "in_image_binary_sha256": "7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023"
+  },
+  "gate": [
+   "parent admission receipt for the canary is recorded on the board",
+   "exclusive .global-worker.lock held by exactly the canary process",
+   "lease.require_clear; no canonical STOP; no P1_BOUNDARY_CLAIM; WATCHDOG_ARMED unset",
+   "budget-baseline.json active_job is null"
+  ],
+  "gated_on_parent_global_admission_receipt": true,
+  "input": {
+   "interleaved_both_mates_sha256": "99c95ea18579a4c30315701a2797476f6896ffd52677e3ae79bd228141c82ef5",
+   "note": "R1/R2 hashes equal the recorded IDBA-UD packet subset, independently re-derived here",
+   "pairs": 2000,
+   "r1_sha256": "69cf30fcbab8522c3bbc13c7daa6f8722c43819fb505c55988d775d75e68c009",
+   "r2_sha256": "970b3263eda634a95f7c694a37ea035c0a7ee4637431c4eae096833e4a680d47",
+   "sample": "101802AMIDI-MidHCV_S94",
+   "source": "first 2000 original Illumina pair sets of R001"
+  },
+  "no_reference_or_truth_input": true,
+  "no_score": true,
+  "not_a_benchmark": true,
+  "plan_only": true,
+  "qualifying": false,
+  "resource_bounds": {
+   "measured_host_max_rss_kbytes": 75408,
+   "measured_host_reference_seconds": 0.53,
+   "rss_bytes_max": 4000000000,
+   "wall_seconds_max": 2400
+  }
+ },
+ "nonqualifying": true,
+ "not_attempted": [
+  "OCI build",
+  "container run in the dedicated store",
+  "registry promotion",
+  "global worker lock acquisition",
+  "canary execution",
+  "MiCall edit"
+ ],
+ "owner_agent": "agent-CwIUa1mZdZDM2N55hhhqQw-conveying",
+ "preconditions": [
+  "parent global admission receipt recorded for this issue/tool/request (arm-free window)",
+  "genuine arm-free boundary; supervisor stopped",
+  ".global-worker.lock LOCK_EX held by exactly this build process (no second global worker)",
+  "lease.require_clear: no active lease/claim/owned container",
+  "canonical STOP absent; STOP.<token> sentinels reconciled; P1_BOUNDARY_CLAIM absent",
+  "WATCHDOG_ARMED unset (require_supported_mode('build'); the watchdog supports only pilot/copy_overlay)",
+  "budget-baseline.json active_job is null",
+  "registry row status is source-pinned (main checkout registry, not the live pilot registry)",
+  "podman build --pull=never exits 0 and the new image is inspected"
+ ],
+ "registry_advancement": {
+  "allowed": false,
+  "reason": "exploratory_policy.checked() accepts image-pinned/pilot only with a source-bound image receipt whose image_sha256, adapter_commit and source_commit match the row. No image built from the committed recipe exists; the live pilot receipt attests the simple-COPY image d218919d (exact_committed_recipe_match=false). Copying that receipt into the source registry would encode a false claim, so no registry entry is proposed."
+ },
+ "relocatable_tokens": {
+  "adapter_checkout": "/tmp/opencode/CwIUa1mZdZDM2N55hhhqQw-conveying-ufDF-20261214/micall-minia",
+  "registry": "/tmp/opencode/CwIUa1mZdZDM2N55hhhqQw-conveying-ufDF-20261214/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+  "rule": "Only these paths may be relocated; every digest-bearing token must stay byte-identical."
+ },
+ "render": {
+  "prepare_preflight": {
+   "live_registry_status_pilot": "REFUSED (not an admissible bounded nonqualifying job)",
+   "source_registry_status_source_pinned": "PASS"
+  },
+  "resolved_command": [
+   "python",
+   "-m",
+   "assembler_bench.exploratory_runtime.cli",
+   "--registry",
+   "/tmp/opencode/CwIUa1mZdZDM2N55hhhqQw-conveying-ufDF-20261214/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+   "--baseline",
+   "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+   "--tool",
+   "minia",
+   "--mode",
+   "build",
+   "--",
+   "podman",
+   "build",
+   "--pull=never",
+   "--file",
+   "/tmp/opencode/CwIUa1mZdZDM2N55hhhqQw-conveying-ufDF-20261214/micall-minia/Containerfile.assembler-bench",
+   "--tag",
+   "localhost/ivanka-exploratory-minia:ff75f0f2dca4",
+   "--build-arg",
+   "ASSEMBLER_TOOL_IMAGE=sha256:d218919d19ac1e053e15905a222a1f05ae085d6f7e0e0e620817bd06913df08e",
+   "--build-arg",
+   "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "--build-arg",
+   "MICALL_SOURCE_COMMIT=ff75f0f2dca4b8b26dd8520638e4981d02484fbe",
+   "--build-arg",
+   "TOOL_IMAGE_ID=d218919d19ac1e053e15905a222a1f05ae085d6f7e0e0e620817bd06913df08e",
+   "--build-arg",
+   "MICALL_ADAPTER_SHA256=bb6c492f43d6e6a1ac182efdc3c255a98505eeac6273d9a7af6ca7b54ba7fee2",
+   "--build-arg",
+   "MICALL_DENOVO_SHA256=bc89e6f1e6241df7b328e973292961104065f9349c07b5665758f58f6501ef41",
+   "--build-arg",
+   "CONTAINERFILE_SHA256=022e39303cbb45f98143fd198708daa6afda38cb690eb697f69d8a63772ba42c",
+   "--build-arg",
+   "DEPENDENCY_DONORS_SHA256=f7f5b2f7a4c4b6dad347ed15f7f5d66ea70556d9524a36c92b0906653dfb0ce1",
+   "--build-arg",
+   "TOOL_BINARY_SHA256=7903bad733d0a57f4c74b74823810581b15b0031d37c8125d283b7829d7c4023",
+   "/tmp/opencode/CwIUa1mZdZDM2N55hhhqQw-conveying-ufDF-20261214/micall-minia"
+  ]
+ },
+ "requested_tool": "minia",
+ "schema": "ivanka.px-a.oci-build-admission-request.v2",
+ "unused_build_args": {
+  "CONTAINERFILE_SHA256": "022e39303cbb45f98143fd198708daa6afda38cb690eb697f69d8a63772ba42c",
+  "DEPENDENCY_DONORS_SHA256": "f7f5b2f7a4c4b6dad347ed15f7f5d66ea70556d9524a36c92b0906653dfb0ce1",
+  "note": "recipe_audit records these in the rendered argv, but the pinned Containerfile.assembler-bench declares neither as ARG and consumes neither. They are provenance records, not enforced hash guards; podman reports them as unused build args. The enforced in-recipe guards are MICALL_ADAPTER_SHA256, MICALL_DENOVO_SHA256 and TOOL_BINARY_SHA256."
+ }
+}

@@ -26,6 +26,13 @@ The recipes fix or document the exact blockers found in guarded attempts:
   build/behavioral evidence, the exact OCI-build admission packet and one
   minimal physical canary plan gated on the parent-owned admission window.
 
+- [Minia frozen-8458f9e5 OCI build admission request](minia-frozen-8458f9e5/README.md):
+  exact adapter/donor/recipe inputs for the committed hash-guarded
+  `Containerfile.assembler-bench`, the rendered build argv with a read-only
+  launcher preflight, the current arm-free-window blocker, and a minimal
+  physical canary plan that pins Minia's thread count for a byte-checkable
+  output.
+
 - [SOAPdenovo2 singleton-k-mer experiment](soapdenovo2-singleton-kmer/README.md): a
   source-only native parameter candidate motivated by retained failure-stage evidence.
 - [SAVAGE streaming and paired-input orientation](savage-stream-orientation/README.md):

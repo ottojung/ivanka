@@ -42,8 +42,10 @@ pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize) {
 
 /// Final bounded output shaping: repeat-collapsed joins first, then the
 /// optional read-backed terminal polish of the dominant contig.
-pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads) {
+pub(super) fn finish(entries: &mut Vec<Entry>, reads: &Reads, cap: usize) {
     trim_repeat(entries);
+    #[cfg(feature = "terminal-redundancy-alternate-experiment")]
+    repeat_join::alternate::append(entries, reads, cap);
     #[cfg(feature = "terminal-polish-experiment")]
     polish(entries, reads);
 }

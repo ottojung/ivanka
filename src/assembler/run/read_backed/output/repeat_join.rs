@@ -16,7 +16,11 @@
 //! trimmed.
 pub(super) use super::rc;
 use super::Entry;
+#[cfg(feature = "terminal-redundancy-alternate-experiment")]
+use super::{Reads, K};
 
+#[cfg(feature = "terminal-redundancy-alternate-experiment")]
+pub(super) mod alternate;
 #[cfg(test)]
 mod helpers;
 mod overlap;

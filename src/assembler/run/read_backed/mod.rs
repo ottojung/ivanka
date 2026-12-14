@@ -47,7 +47,7 @@ pub(super) fn write(
         late_phase_variants.into_iter().map(|(s, _)| s).collect(),
         max,
     );
-    output::finish(&mut selected, reads);
+    output::finish(&mut selected, reads, max);
     output::augment(&mut selected, max);
     output::write(path, &selected)?;
     Ok(selected.len())

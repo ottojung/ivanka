@@ -1,0 +1,24 @@
+# Review verification commands, 2026-12-14, agent lJcexo0ua7UsLpUFjkX8y0-grows.
+# Host marceline-dev. Isolated clone; no shared checkout edited.
+
+# 1. Branch identity and signatures
+git ls-remote https://github.com/ottojung/ivanka.git refs/heads/work/x0Ksvf-cap-boundary-20261211
+# -> b78b17df4952137f083ee7e81e422a1f4582ceee
+verify-otto-commit --repo . 65475961 2b064719 b78b17df
+
+# 2. Evidence bundle (durable copy in the workspace mount backup)
+cd /workspace-old/mount-backup/workspace/ekQ7GrZpTFKQcKvR1YKcNu-glances-x0Ksvf-cap-boundary-20261211/evidence
+sha256sum -c SHA256SUMS                      # 1348/1348 OK
+(cd out-v4 && sha256sum -c SEAL.sha256)      # 655/655 OK
+sha256sum PREDECLARATION-v4.md               # a8b86889...
+
+# 3. Independent re-derivations (this directory)
+python3 verify_runs.py <evidence>
+python3 verify_v4.py <evidence>/out-v4/summary.json
+
+# 4. Source validation at b78b17df
+cargo fmt --all -- --check
+cargo test --locked --all-targets
+cargo test --locked --features umi-copy-cap-16 cap_16
+cargo test --locked --features umi-copy-cap-96 cap_96
+PYTHONPATH=benchmarks python3 -m unittest benchmarks.test_pcr_jackpot_umi_cap_boundary -v

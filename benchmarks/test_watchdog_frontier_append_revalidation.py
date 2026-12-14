@@ -16,6 +16,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fail_closed_guard import lease, watchdog, watchdog_frontier
 from fail_closed_guard.errors import GuardExceeded
@@ -112,6 +113,59 @@ class FrontierAppendRevalidationTests(unittest.TestCase):
         lease.append(self.root, self.lease_event(frontier))
         self.assertEqual(watchdog.read_evidence_for_lease(self.root, "legacy"),
                          [self.suffix])
+
+    def test_torn_tail_between_cursor_and_append_never_binds(self):
+        # A crashed watchdog append leaves a partial final line after an
+        # otherwise valid cursor. read_bound refuses any journal that does not
+        # end at a line boundary, so binding the frontier would durably strand
+        # the lease; the append must fail closed instead.
+        clean = canonical(event("old-worker", 1000.0)).encode() + b"\n"
+        self.journal.write_bytes(clean)
+        frontier = watchdog_frontier.cursor(self.root)
+        partial = canonical(event("crash-worker", 1010.0)).encode()[:-7]
+        with self.journal.open("ab") as stream:
+            stream.write(partial)
+        with self.assertRaises(GuardExceeded) as raised:
+            lease.append(self.root, self.lease_event(frontier))
+        self.assertEqual(raised.exception.reason, "journal_unreadable")
+        self.assertEqual(lease.events(self.root), [])
+
+    def test_complete_tail_between_cursor_and_append_still_binds(self):
+        # A complete later observation is ordinary post-frontier evidence;
+        # only an unfinished final line makes the journal unreadable.
+        clean = canonical(event("old-worker", 1000.0)).encode() + b"\n"
+        self.journal.write_bytes(clean)
+        frontier = watchdog_frontier.cursor(self.root)
+        later = event("later-worker", 1010.0)
+        with self.journal.open("ab") as stream:
+            stream.write(canonical(later).encode() + b"\n")
+        lease.append(self.root, self.lease_event(frontier))
+        self.assertEqual(watchdog.read_evidence_for_lease(self.root, "legacy"),
+                         [event("old-worker", 1000.0), later])
+
+    def test_disappearing_journal_between_cursor_and_append_never_binds(self):
+        # The bound bytes are gone from the path, so the frontier can never be
+        # read back; do not record it as durable authority.
+        self.journal.write_bytes(canonical(event("old-worker", 1000.0)).encode()
+                                 + b"\n")
+        frontier = watchdog_frontier.cursor(self.root)
+        self.journal.unlink()
+        with self.assertRaises(GuardExceeded):
+            lease.append(self.root, self.lease_event(frontier))
+        self.assertEqual(lease.events(self.root), [])
+
+    def test_binding_retries_are_bounded_on_an_unstable_path(self):
+        # Every retry sees a different inode at the path; the snapshot reader
+        # gives up with journal_replaced instead of spinning forever.
+        self.journal.write_bytes(canonical(event("old-worker", 1000.0)).encode()
+                                 + b"\n")
+        frontier = watchdog_frontier.cursor(self.root)
+        with patch.object(watchdog_frontier, "_path_identity",
+                          return_value=(0, 0)):
+            with self.assertRaises(GuardExceeded) as raised:
+                lease.append(self.root, self.lease_event(frontier))
+        self.assertEqual(raised.exception.reason, "journal_replaced")
+        self.assertEqual(lease.events(self.root), [])
 
 
 if __name__ == "__main__":

@@ -226,6 +226,58 @@ def _quarantine_unrecorded_attempt(root, arm, attempt, audit, archive, output):
     return True
 
 
+def _preservation_identity(root, arm, prior, request):
+    """Exact identity or absence proof for one closed failed attempt.
+
+    Returns ``(container_id, legacy_lease_id, store_absence, proof)``. The
+    ordinary proofs bind a launcher report, a terminal seal or an archived
+    interrupted retirement. When all are unavailable the pinned container
+    inventory is still authoritative: the runner mounts the canonical arm
+    output at /results, so a container from this arm is exactly one whose
+    mount source is that directory. No matching container is a verifiable
+    absence, not a guess from an unrelated empty store.
+    """
+    from . import px_attempt_retention as retention
+    from .px_retention import _observed_dead, arm_store_containers
+
+    try:
+        cid, proof = retention._bound_report(
+            root, prior, retention._reports(root), retention._leases(root),
+            allow_watchdog_failed=True,
+            allow_watchdog_retry_reasons=True,
+            # Retry-only: the caller holds this arm's lock and rechecks
+            # absence after the marker, so a launcher cleanup lost to a
+            # storage failure or a reconciled lease can still be bound
+            # by a fresh exact-CID probe. Retention never gets this.
+            retry_absence=lambda value: _observed_dead(root, value))
+        return cid, None, False, proof
+    except ValueError:
+        pass
+    try:
+        cid, proof = _terminal_evidence_proof(root, arm, prior)
+        return cid, None, False, proof
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError,
+            AttributeError):
+        pass
+    try:
+        lease, proof = _legacy_reconciled_proof(root, arm, prior, request)
+        return None, lease, False, proof
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        pass
+    matches = arm_store_containers(root, arm)
+    if matches is None:
+        raise ValueError("arm container inventory is unavailable")
+    if len(matches) > 1:
+        raise ValueError("multiple containers mount the arm output")
+    if matches:
+        cid = matches[0]
+        if not _observed_dead(root, cid):
+            raise ValueError("arm container is present")
+        return cid, None, False, {"store_arm_container": cid}
+    return None, None, True, {"store_arm_absence":
+                              "no-container-mounts-arm-output"}
+
+
 def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     """Preserve one closed infrastructure attempt under its exact arm lock.
 
@@ -237,7 +289,7 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     Unavailable proof falls back to the existing exclusive idle boundary.
     """
     from . import px_attempt_retention as retention, px_retry_authorization as authz
-    from .px_retention import _observed_dead, arm_output_dir
+    from .px_retention import _observed_dead, arm_output_dir, arm_store_containers
     from benchmarks.migrate_scratch_archives import _active_fds
 
     root = supervisor.root
@@ -257,32 +309,12 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                         and sched.verify_receipt(root,arm)==prior)
             if not unchanged():
                 return False
-            legacy_lease = None
-            try:
-                cid, proof = retention._bound_report(
-                    root, prior, retention._reports(root), retention._leases(root),
-                    allow_watchdog_failed=True,
-                    allow_watchdog_retry_reasons=True,
-                    # Retry-only: the caller holds this arm's lock and rechecks
-                    # absence after the marker, so a launcher cleanup lost to a
-                    # storage failure or a reconciled lease can still be bound
-                    # by a fresh exact-CID probe. Retention never gets this.
-                    retry_absence=lambda value: _observed_dead(root, value))
-            except ValueError:
-                legacy_lease = None
-                try:
-                    cid, proof = _terminal_evidence_proof(root, arm, prior)
-                except (OSError, ValueError, RuntimeError, KeyError, TypeError,
-                        AttributeError):
-                    # A never-bound legacy attempt has no CID or released
-                    # lease for the bound path to name. Its archived
-                    # retirement plus reconciled journal close is the exact
-                    # substitute proof.
-                    legacy_lease, proof = _legacy_reconciled_proof(
-                        root, arm, prior, request)
-                    cid = None
+            cid, legacy_lease, store_absence, proof = _preservation_identity(
+                root, arm, prior, request)
 
             def container_absent():
+                if store_absence:
+                    return arm_store_containers(root, arm) == []
                 if cid is not None:
                     return _observed_dead(root, cid)
                 cidfile = root / ("pilot-" + legacy_lease + ".cid")

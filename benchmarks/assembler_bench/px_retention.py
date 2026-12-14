@@ -143,6 +143,51 @@ def _observed_dead(root, cid):
         return False
 
 
+def arm_store_containers(root, arm):
+    """Exact containers in the pinned store that mount this arm's output.
+
+    The supervised runner bind-mounts the canonical per-arm output directory
+    at ``/results``, so a container belonging to this arm carries that exact
+    source path. Other arms, even of the same assembler, mount other
+    directories. Return None when the store or its inventory cannot be
+    queried authoritatively; otherwise return the sorted matching IDs.
+    """
+    from benchmarks.clean_run import SharedStore
+    try:
+        root = Path(root).resolve()
+        store = SharedStore(root)
+        ids = sorted(store._fresh_listing())
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("CONTAINERS_")}
+        env["CONTAINERS_STORAGE_CONF"] = str(root / "storage.conf")
+        output = arm_output_dir(root, arm).resolve()
+        matches = []
+        for offset in range(0, len(ids), 100):
+            chunk = ids[offset:offset + 100]
+            raw = subprocess.run(["podman", "inspect", *chunk], env=env,
+                                 check=True, capture_output=True, text=True,
+                                 timeout=45).stdout
+            info = json.loads(raw)
+            if (not isinstance(info, list) or len(info) != len(chunk)
+                    or {item.get("Id") for item in info} != set(chunk)):
+                return None
+            for item in info:
+                mounts = item.get("Mounts")
+                if not isinstance(mounts, list):
+                    return None
+                for mount in mounts:
+                    source = mount.get("Source") if isinstance(mount, dict) else None
+                    if not isinstance(source, str) or not source.startswith("/"):
+                        return None
+                    if Path(source).resolve() == output:
+                        matches.append(item["Id"])
+                        break
+        return sorted(matches)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError,
+            json.JSONDecodeError):
+        return None
+
+
 def superseded_seal_attempt(root, arm, attempt, document):
     """The earlier attempt this seal exactly preserves, or None.
 

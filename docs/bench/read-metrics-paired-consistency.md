@@ -165,6 +165,19 @@ enumerated, which is at least the sum of the placement buckets. The
 difference is the number of mirrored duplicates collapsed; it is exact when
 the bucket cap is not reached and a lower bound when it is.
 
+The count also has construction bounds. One physical placement has at most
+one representation per strand, so a molecule contributes at least one
+representation per counted placement and at most two, and counting stops at
+the bucket cap of nine placements. Equivalently, a bucket of one placement
+carries 1-2 representations, two placements 2-4, three or four 3-8, five to
+eight 5-16, and the top bucket 9-18. `benchmarks/read_metrics_paired_representation.py`
+checks these bounds at the publication projection and at the stage-policy
+snapshot, because the version 3 evaluator is pinned by its proof family's
+science digest and its own validator cannot be tightened for retained proofs.
+A genuine report always satisfies them; an impossible representation count
+is refused rather than published. This changes no value, schema, proof or
+qualification policy.
+
 What changes and what does not:
 
 * `joint_placement_fraction` and `mate_concordant_fraction` are unchanged:

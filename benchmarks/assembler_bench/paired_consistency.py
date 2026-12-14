@@ -15,6 +15,7 @@ from benchmarks import read_metrics_paired_consistency_v3 as evaluator_v3
 from benchmarks import read_metrics_paired_index as indexed
 from benchmarks import read_metrics_paired_index_v3 as indexed_v3
 from benchmarks import read_metrics_paired_refinement as refinement
+from benchmarks import read_metrics_paired_representation as representation
 from benchmarks.read_metrics_oracle import Config
 
 from . import read_metrics_archive_publication as archive
@@ -187,6 +188,9 @@ def validate_v3(proof, base, stage):
                            "config": binding["config"],
                            "status": proof["status"], "counts": counts,
                            "values": values})
+    problems = representation.representation_violations(counts)
+    if problems:
+        require(False, f"paired v3 support proof {problems[0]}")
     require(counts["pairs"] == proof["pairs"],
             "paired v3 support proof denominator differs")
     return values

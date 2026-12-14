@@ -6,7 +6,9 @@ post hoc raw alignment scoring. The assembler never receives a truth, label,
 seed, audit or cap argument: cap variants are separate default-off builds of
 the same source. This is benchmark analysis of an experiment feature, not an
 integrated MiCall panel. The sealed v4 harness is reused unchanged; the only
-generator addition is the amplification-ladder mixture pool.
+generator addition is the amplification-ladder mixture pool. This is the v5
+execution of the never-run width-v1 design on fresh seeds; the binding B1-B5
+rule is unchanged.
 """
 import argparse
 import hashlib
@@ -26,7 +28,7 @@ from .synthetic import (
 CAPS = (16, 64, 96, 128)
 PRIMARY_CAP = 64
 PRIMARY_CAPS = CAPS
-SEEDS = tuple(range(2048, 2056))
+SEEDS = tuple(range(21260, 21268))
 AMPLIFIED_PAIRS = (UMI_MIXTURE_STRATUM_MOLECULES * sum(UMI_MIXTURE_LADDER))
 AMPLIFIED_MOLECULES = UMI_MIXTURE_STRATUM_MOLECULES * len(UMI_MIXTURE_LADDER)
 WIDTHS = (520, 780, 1040)
@@ -54,7 +56,7 @@ POOLS = {
 PRIMARY_POOL = f"mixture-{PRIMARY_WIDTH}"
 OTHER_POOLS = tuple(pool for pool in POOLS if pool != PRIMARY_POOL)
 IDENTITY_POOLS = (PRIMARY_POOL, "independent-1040", "amplified-only")
-PREDECLARATION = Path(__file__).with_name("PREDECLARATION-width-v1.md")
+PREDECLARATION = Path(__file__).with_name("PREDECLARATION-v5-width-mixture.md")
 
 
 def case_name(pool, seed):
@@ -254,7 +256,7 @@ def main():
     go, reasons = decide_width(deltas, identity_ok, arms_ok)
     summary = {
         "schema": "ivanka.pcr-jackpot-umi-cap-width-native.summary.v1",
-        "mode": PCR_JACKPOT_UMI_MODE, "experiment_rule": "cap-width-v1",
+        "mode": PCR_JACKPOT_UMI_MODE, "experiment_rule": "cap-width-v5",
         "primary_cap": PRIMARY_CAP, "primary_pool": PRIMARY_POOL,
         "caps": list(CAPS), "seeds": list(SEEDS),
         "widths": list(WIDTHS),

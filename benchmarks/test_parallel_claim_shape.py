@@ -9,6 +9,7 @@ crash instead of the documented ``parallel_claim_unreadable`` refusal. These
 tests pin the shared parser so every consumer classifies the same damage the
 same way.
 """
+import json
 import os
 import tempfile
 import unittest
@@ -92,6 +93,25 @@ class ParallelClaimShapeTests(unittest.TestCase):
                     self.root, self.request, self.ident, "owner",
                     readiness=lambda: {"ready": True, "identity_bound": True}):
                 self.fail("admission accepted a claim without a controller")
+        self.assertEqual(raised.exception.reason, "parallel_claim_unreadable")
+
+    def raw_claim(self, raw):
+        path = resource_pool._path(self.root, self.request.key)
+        path.write_bytes(raw)
+
+    def test_oversized_claim_is_refused_before_parsing(self):
+        """A claim is a small canonical record; padding never makes it one."""
+        row = json.dumps(self.claim(), sort_keys=True).encode()
+        self.raw_claim(b" " * (1 << 20) + row)
+        with self.assertRaises(GuardExceeded) as raised:
+            resource_pool.active_claims(self.root, self.digest)
+        self.assertEqual(raised.exception.reason, "parallel_claim_unreadable")
+
+    def test_deeply_nested_claim_is_one_guard_refusal(self):
+        """Decoder depth is damage, not a RecursionError escaping admission."""
+        self.raw_claim(b"[" * 50000)
+        with self.assertRaises(GuardExceeded) as raised:
+            resource_pool.active_claims(self.root, self.digest)
         self.assertEqual(raised.exception.reason, "parallel_claim_unreadable")
 
 

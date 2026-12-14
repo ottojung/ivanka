@@ -25,9 +25,11 @@ from benchmarks.kernel_accounting.profile import ResourceProfile
 
 SCHEMA = "ivanka.benchmark.parallel-claim.v1"
 BUDGET_SCHEMA = "ivanka.benchmark.parallel-budget.v1"
-# The budget is a tiny immutable record. A bounded read keeps a foreign or
-# damaged file from turning admission into an unbounded allocation.
+# The budget and each claim are tiny immutable records. A bounded read keeps
+# a foreign or damaged file from turning admission into an unbounded
+# allocation.
 BUDGET_LIMIT = 1 << 16
+CLAIM_LIMIT = 1 << 16
 
 
 def canonical(row):
@@ -248,11 +250,37 @@ def claim_identity(row):
     return owner, lease_owner
 
 
-def _parse(path, digest):
-    if path.is_symlink() or not path.is_file():
-        raise GuardExceeded("parallel_claim_unreadable")
+def _claim_bytes(path):
+    """Read one claim from the exact regular inode named by ``path``.
+
+    Every entry in the claim roster is authoritative, so a symlink, special
+    file, oversized record or inode replacement must become one guard
+    refusal instead of being followed, blocking or silently substituted.
+    """
+    path = Path(path)
     try:
-        row = json.loads(path.read_bytes())
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW |
+                     getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > CLAIM_LIMIT:
+                raise GuardExceeded("parallel_claim_unreadable")
+            raw = stream.read(CLAIM_LIMIT + 1)
+            named = path.lstat()
+            if (not stat.S_ISREG(named.st_mode) or len(raw) != info.st_size
+                    or (named.st_dev, named.st_ino, named.st_size)
+                    != (info.st_dev, info.st_ino, info.st_size)):
+                raise GuardExceeded("parallel_claim_unreadable")
+    except GuardExceeded:
+        raise
+    except OSError as exc:
+        raise GuardExceeded("parallel_claim_unreadable") from exc
+    return raw
+
+
+def _parse(path, digest):
+    try:
+        row = json.loads(_claim_bytes(path))
         if (not isinstance(row, dict) or row.get("schema") != SCHEMA
                 or row.get("budget_sha256") != digest):
             raise GuardExceeded("parallel_claim_unreadable")
@@ -265,7 +293,7 @@ def _parse(path, digest):
         claim_identity(row)
     except GuardExceeded:
         raise
-    except (OSError, ValueError, TypeError, KeyError) as exc:
+    except (ValueError, TypeError, KeyError, RecursionError) as exc:
         # A damaged claim is an ordinary guard refusal, not an arbitrary
         # exception that each caller would have to classify separately.
         raise GuardExceeded("parallel_claim_unreadable") from exc

@@ -14,6 +14,7 @@ from benchmarks import read_metrics_kmer_support as kmer_support
 from benchmarks import read_metrics_paired_consistency as paired_consistency
 from benchmarks import read_metrics_paired_consistency_v3 as paired_consistency_v3
 from benchmarks import read_metrics_paired_refinement as paired_refinement
+from benchmarks import read_metrics_paired_representation as paired_representation
 from benchmarks.read_metrics_oracle import Config, evaluate
 
 PRODUCTION_POLICY_VERSION = "read-metrics-production-v1"
@@ -418,6 +419,9 @@ def _require_support_count_contract(report, family):
                 counts["placed_pairs"] + counts["same_strand_only_pairs"]
                 + counts["insert_incompatible_pairs"]):
             raise ValueError("paired mate concordance differs from its classes")
+        problems = paired_representation.representation_violations(counts)
+        if problems:
+            raise ValueError(problems[0])
     else:
         raise ValueError("unknown support count family")
 

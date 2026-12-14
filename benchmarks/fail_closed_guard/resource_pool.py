@@ -261,16 +261,18 @@ def _claim_bytes(path):
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW |
                      getattr(os, "O_NONBLOCK", 0))
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
+        try:
+            info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_size > CLAIM_LIMIT:
                 raise GuardExceeded("parallel_claim_unreadable")
-            raw = stream.read(CLAIM_LIMIT + 1)
+            raw = os.pread(fd, CLAIM_LIMIT + 1, 0)
             named = path.lstat()
             if (not stat.S_ISREG(named.st_mode) or len(raw) != info.st_size
                     or (named.st_dev, named.st_ino, named.st_size)
                     != (info.st_dev, info.st_ino, info.st_size)):
                 raise GuardExceeded("parallel_claim_unreadable")
+        finally:
+            os.close(fd)
     except GuardExceeded:
         raise
     except OSError as exc:

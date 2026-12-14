@@ -114,6 +114,17 @@ class ParallelClaimShapeTests(unittest.TestCase):
             resource_pool.active_claims(self.root, self.digest)
         self.assertEqual(raised.exception.reason, "parallel_claim_unreadable")
 
+    def test_non_regular_entry_is_refused_without_leaking_descriptors(self):
+        """Refusal must close the descriptor; status retries cannot exhaust it."""
+        resource_pool._path(self.root, self.request.key).mkdir()
+        before = len(os.listdir("/proc/self/fd"))
+        for _ in range(20):
+            with self.assertRaises(GuardExceeded) as raised:
+                resource_pool.active_claims(self.root, self.digest)
+            self.assertEqual(raised.exception.reason,
+                             "parallel_claim_unreadable")
+        self.assertEqual(len(os.listdir("/proc/self/fd")), before)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,9 +1,17 @@
-use super::phase::block;
-use super::{probe, rc, HashSet};
+use super::{phase::block, probe, rc, HashSet};
+#[cfg(any(
+    feature = "dual-phase-branch-experiment",
+    feature = "late-fork-append-experiment"
+))]
+mod extra;
+#[cfg(feature = "late-fork-append-experiment")]
+pub(super) use extra::collect_late;
 
 pub(super) struct Fork {
     pub(super) seq: Vec<u8>,
     pub(super) blocked: HashSet<u32>,
+    #[cfg(feature = "dual-phase-branch-experiment")]
+    pub(super) sibling: Option<(Vec<u8>, HashSet<u32>)>,
 }
 
 /// Every credible fork retained during one primary walk: the first fork
@@ -33,28 +41,17 @@ pub(super) fn fork(seq: &[u8], proposal: &probe::Probe) -> Option<Fork> {
         alt.extend_from_slice(seq);
         (alt, block(proposal.left_refs(), f.at, f.base), f.support)
     });
-    let (seq, blocked, _) = match (right, left) {
+    let (alt, blocked, _) = match (right, left) {
         (Some(a), Some(b)) if a.2 >= b.2 => a,
         (Some(_), Some(b)) => b,
         (a, b) => a.or(b)?,
     };
-    Some(Fork { seq, blocked })
-}
-
-/// Retain later credible forks, spaced by snapshot length, so the caller can
-/// grow alternates whose first divergence is downstream of the first fork.
-#[cfg(feature = "late-fork-append-experiment")]
-pub(super) fn collect_late(forks: &mut ForkSet, seq: &[u8], proposal: &probe::Probe) {
-    if proposal.right_fork.is_none() && proposal.left_fork.is_none() {
-        return;
-    }
-    let Some(f) = fork(seq, proposal) else {
-        return;
-    };
-    if forks.first.is_none() {
-        forks.last_len = f.seq.len();
-        forks.first = Some(f);
-        return;
-    }
-    super::phase::retain_late(forks, f);
+    #[cfg(feature = "dual-phase-branch-experiment")]
+    let sibling = extra::sibling(seq, proposal);
+    Some(Fork {
+        seq: alt,
+        blocked,
+        #[cfg(feature = "dual-phase-branch-experiment")]
+        sibling,
+    })
 }

@@ -5,20 +5,9 @@ pub(crate) struct Extension {
     pub(crate) seq: Vec<u8>,
     pub(crate) support: usize,
     pub(crate) alternate: Option<(Vec<u8>, usize)>,
+    #[cfg(feature = "dual-phase-branch-experiment")]
+    pub(crate) sibling: Option<(Vec<u8>, usize)>,
     pub(crate) late_alternates: Vec<(Vec<u8>, usize)>,
-}
-
-/// Grow a contig from the same paired reads until coverage, length, or
-/// cycle constraints stop it. Supporting-read IDs are deduplicated across
-/// extension rounds; they are not evidence of independent molecules.
-pub(crate) fn extend(
-    seq: Vec<u8>,
-    reads: &Reads,
-    min_cov: usize,
-    min_ratio: usize,
-) -> (Vec<u8>, usize) {
-    let done = extend_forked(seq, reads, min_cov, min_ratio);
-    (done.seq, done.support)
 }
 
 /// Also grow one phase-preserving alternative. The branch inherits the reads
@@ -36,9 +25,17 @@ pub(crate) fn extend_forked(
         late_forks,
         support,
     } = grow(seq, reads, min_cov, min_ratio, None);
-    let alternate = fork.map(|f| {
-        let alt: Walk = grow(f.seq, reads, min_cov, min_ratio, Some(f.blocked));
+    let advance = |seq, blocked| grow(seq, reads, min_cov, min_ratio, Some(blocked));
+    let alternate = fork.as_ref().map(|f| {
+        let alt = advance(f.seq.clone(), f.blocked.clone());
         (alt.seq, alt.support)
+    });
+    #[cfg(feature = "dual-phase-branch-experiment")]
+    let sibling = fork.as_ref().and_then(|f| {
+        let (seq, blocked) = f.sibling.as_ref()?;
+        let sib = advance(seq.clone(), blocked.clone());
+        eprintln!("IVANKA_DUAL_BRANCH len={}", sib.seq.len());
+        Some((sib.seq, sib.support))
     });
     let mut late_alternates = Vec::new();
     for f in late_forks {
@@ -50,6 +47,8 @@ pub(crate) fn extend_forked(
         seq,
         support,
         alternate,
+        #[cfg(feature = "dual-phase-branch-experiment")]
+        sibling,
         late_alternates,
     }
 }

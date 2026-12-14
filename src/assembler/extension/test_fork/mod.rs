@@ -1,5 +1,7 @@
 use super::extend_forked;
 use super::test_fork_library::mixed_reads;
+#[cfg(feature = "dual-phase-branch-experiment")]
+mod sibling;
 
 fn haplotypes(len: usize, sites: &[usize]) -> (Vec<u8>, Vec<u8>) {
     let mut x = 0x2545F4914F6CDD1D_u64;

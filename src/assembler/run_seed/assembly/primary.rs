@@ -27,13 +27,13 @@ pub(super) fn assemble_primary(
         attempted_seeds.insert(seed);
         let grown = extend_forked(seedseq, &reads, 4, 1);
         alternates.extend(grown.alternate);
+        #[cfg(feature = "dual-phase-branch-experiment")]
+        alternates.extend(grown.sibling);
         late_phase_variants.extend(grown.late_alternates);
         let (seq, support) = (grown.seq, grown.support);
         if !seq.is_empty() {
             eprintln!(
-                "candidate {} coverage {} produced {} nt",
-                attempted,
-                count,
+                "candidate {attempted} coverage {count} produced {} nt",
                 seq.len()
             );
             // Do not merge contigs, merely suppress exact contained duplicates.
@@ -42,16 +42,14 @@ pub(super) fn assemble_primary(
                 supporting_counts.push(support);
             }
         }
-        if attempted.is_multiple_of(20) {
-            eprintln!("tried {} seeds, accepted {}", attempted, contigs.len());
-        }
     }
     // One phase-preserving alternative represents a minority haplotype;
     // more would crowd the bounded downstream ranking panel.
+    let primary = contigs.iter().max_by_key(|c| c.len());
+    let best = primary.and_then(|p| alternative(&alternates, p));
     super::variants::collect(&alternates, contigs, phase_variants);
     super::late::collect_late(contigs, phase_variants, late_phase_variants);
-    let primary = contigs.iter().max_by_key(|c| c.len());
-    if let Some((seq, support)) = primary.and_then(|p| alternative(&alternates, p)) {
+    if let Some((seq, support)) = best {
         contigs.push(seq);
         supporting_counts.push(support);
     }

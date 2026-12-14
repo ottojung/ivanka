@@ -16,4 +16,17 @@ mod test_fork;
 #[cfg(test)]
 mod test_fork_library;
 mod update;
-pub(super) use grow::{extend, extend_forked};
+pub(super) use grow::extend_forked;
+
+/// Grow a contig from the same paired reads until coverage, length, or cycle
+/// constraints stop it. Supporting-read IDs are deduplicated across extension
+/// rounds; they are not evidence of independent molecules.
+pub(super) fn extend(
+    seq: Vec<u8>,
+    reads: &Reads,
+    min_cov: usize,
+    min_ratio: usize,
+) -> (Vec<u8>, usize) {
+    let done = extend_forked(seq, reads, min_cov, min_ratio);
+    (done.seq, done.support)
+}

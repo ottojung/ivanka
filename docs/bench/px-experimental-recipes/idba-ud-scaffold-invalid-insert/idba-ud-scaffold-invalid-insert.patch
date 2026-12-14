@@ -1,0 +1,58 @@
+--- a/src/release/idba_ud.cpp
++++ b/src/release/idba_ud.cpp
+@@ -134,7 +134,7 @@
+ void LocalAssembly(int kmer_size, int new_kmer_size);
+ void Iterate(int kmer_size, int new_kmer_size);
+ void Scaffold(int kmer_size, int min_contig);
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file);
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file);
+ 
+ int main(int argc, char *argv[])
+@@ -517,11 +517,19 @@
+             read_files.push_back(option.extra_read_files[i]);
+     }
+ 
++    vector<bool> valid_library(read_files.size(), false);
+     for (int level = 0; level < (int)read_files.size(); ++level)
+-        AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
++        valid_library[level] = AddPairs(level, scaffold_graph, read_files[level], option.align_file(option.maxk) + FormatString("-%d", level));
+ 
+     for (int level = 0; level < (int)read_files.size(); ++level)
+     {
++        if (!valid_library[level])
++        {
++            cout << "error: library level " << level << " has an invalid insert distance; "
++                 << "skipping scaffolding for this level (fail closed, no scaffold produced)" << endl;
++            continue;
++        }
++
+         scaffold_graph.BuildEdges();
+         scaffold_graph.FilterEdges(option.min_pairs, scaffold_graph.sd(level) * 4);
+         scaffold_graph.ParseEdges();
+@@ -542,7 +550,7 @@
+     }
+ }
+ 
+-void AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
++bool AddPairs(int level, ScaffoldGraph &scaffold_graph, const string &read_file, const string &align_file)
+ {
+     ShortReadLibrary short_read_library;
+     ReadLibrary(read_file, short_read_library);
+@@ -553,7 +561,7 @@
+     if (median < 0 || median != median || sd != sd || sd > 2*median)
+     {
+         cout << "invalid insert distance" << endl;
+-        return;
++        return false;
+     }
+ 
+     deque<Sequence> contigs;
+@@ -635,6 +643,7 @@
+     }
+ 
+     scaffold_graph.set_library_info(level, read_length, mean_coverage, median, sd);
++    return true;
+ }
+ 
+ void AlignReads(const string &contig_file, ShortReadLibrary &library, const string &align_file)

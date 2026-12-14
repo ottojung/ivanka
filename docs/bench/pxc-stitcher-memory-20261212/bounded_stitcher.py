@@ -115,6 +115,30 @@ def _ceil_mul(value: int, numerator: int, denominator: int) -> int:
     return -(-value * numerator // denominator)
 
 
+def _ceil_1p1_seconds(stage0_seconds: float) -> int:
+    """ceil(1.1 * S0) without truncating S0 first.
+
+    The recorded wall time has at most millisecond precision, so convert it
+    to integer milliseconds and do the arithmetic exactly; ``int(S0)`` would
+    silently drop the fraction and under-set the wall by up to one second.
+    """
+    if stage0_seconds < 0:
+        raise ValueError("stage0_seconds must be non-negative")
+    millis = int(round(stage0_seconds * 1000))
+    return _ceil_mul(millis, 11, 10_000)
+
+
+def pilot_wall_seconds(stage0_seconds: float) -> int:
+    """Pilot wall allowance from one measured Stage-0 wall time.
+
+    Covers 1.1x the measured stitcher plus the downstream reserve, and never
+    less than the ordinary one-hour default.  This is the single definition
+    shared by the profile rule and the design-check evaluators, so a check
+    cannot drift from the arithmetic it claims to validate.
+    """
+    return max(3600, _ceil_1p1_seconds(stage0_seconds) + DOWNSTREAM_RESERVE_SECONDS)
+
+
 def derive_profile(
     peak_rss: int,
     peak_vsz: int | None = None,
@@ -139,7 +163,7 @@ def derive_profile(
         if stage0_seconds is None:
             raise ValueError("corrected rule needs the Stage-0 wall time")
         hard = min(10 * GB, max(8 * GB, _ceil_mul(peak_rss, 5, 4)))
-        wall = max(3600, _ceil_mul(int(stage0_seconds), 11, 10) + DOWNSTREAM_RESERVE_SECONDS)
+        wall = pilot_wall_seconds(stage0_seconds)
     else:
         raise ValueError(f"unknown rule {rule!r}")
     soft = hard * 9 // 10
@@ -341,6 +365,7 @@ def run_bounded(
     env: Mapping[str, str] | None = None,
     idle_check: Callable[[], tuple[bool, str]] | None = None,
     input_identity: Mapping[str, object] | None = None,
+    require_realizable_wall: bool = False,
 ) -> dict:
     """Run one command under the profile; never retries.
 
@@ -349,9 +374,19 @@ def run_bounded(
     policy evidence for the cgroup-enforced pilot; this runner starts no
     container and cannot program a cgroup.
 
+    ``require_realizable_wall`` is for pilot profiles: it refuses a wall the
+    benchmark watchdog would silently clamp (see ``realizable_wall_seconds``).
+    Stage-0 host measurements may legitimately exceed the clamp because the
+    watchdog does not supervise them, so the check is opt-in.
+
     Returns the measure record.  Raises RuntimeError if the idle gate
     refuses, so no measurement can start next to a running PX arm.
     """
+    if require_realizable_wall and profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS:
+        raise ValueError(
+            f"requested wall {profile.wall_seconds} s exceeds the watchdog clamp "
+            f"{WATCHDOG_WALL_CLAMP_SECONDS} s; the pilot would be cut short"
+        )
     if idle_check is not None:
         idle, reason = idle_check()
         if not idle:
@@ -432,6 +467,14 @@ def run_bounded(
         "sampled_tree_peak_vsz_bytes": peak_vsz,
         "max_tree_processes": peak_tree,
         "child_ru_maxrss_bytes": usage.ru_maxrss * 1024,
+        # The runner enforces the requested wall, but a benchmark pilot is
+        # additionally clamped by the watchdog.  Record both so a measure
+        # record can never overstate the wall a pilot would really receive.
+        "watchdog_wall_clamp_seconds": WATCHDOG_WALL_CLAMP_SECONDS,
+        "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(),
+        "wall_clamped_by_watchdog": (
+            profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS
+        ),
     }
     if input_identity is not None:
         record["input_identity"] = dict(input_identity)
@@ -471,6 +514,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                          default=STAGE0_WALL_SECONDS if stage0 else DEFAULT_WALL_SECONDS)
         run.add_argument("--sampler-interval", type=float, default=0.02)
         run.add_argument("--no-idle-gate", action="store_true")
+        run.add_argument("--require-realizable-wall", action="store_true",
+                         help="refuse a wall the benchmark watchdog would clamp")
         run.add_argument("--input", type=Path,
                          help="input file whose identity the grant binds")
         run.add_argument("--expected-input-sha256",
@@ -512,12 +557,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
     profile = Profile(args.hard_limit, args.soft_limit,
                       args.address_space, args.wall_seconds)
-    record = run_bounded(
-        command, profile, args.out,
-        sampler_interval=args.sampler_interval,
-        idle_check=None if args.no_idle_gate else px_idle,
-        input_identity=identity,
-    )
+    try:
+        record = run_bounded(
+            command, profile, args.out,
+            sampler_interval=args.sampler_interval,
+            idle_check=None if args.no_idle_gate else px_idle,
+            input_identity=identity,
+            require_realizable_wall=args.require_realizable_wall,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     print(json.dumps(record, indent=2))
     return 0
 

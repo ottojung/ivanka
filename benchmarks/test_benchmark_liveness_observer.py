@@ -35,6 +35,55 @@ class ObserverTests(unittest.TestCase):
             self.assertFalse(final["qualification_claim"])
             self.assertTrue(final["backlog_attention_needed"])
 
+    def test_px_cohort_clocks_do_not_hide_stalls_or_count_rewrites_as_new(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            doc = {"schema": "ivanka.px.case.receipt-index.v1", "entries": {
+                "ray-physical-PX-R001": "a" * 64,
+                "ray-synthetic-PX-H001": "b" * 64,
+            }}
+            def write_index():
+                index.write_text(json.dumps(doc))
+            write_index()
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            first = observer.collect(index, publisher, worker, {}, 0)
+            physical = first["px"]["cohorts"]["physical"]
+            self.assertEqual((physical["indexed_arms"], physical["expected_arms"]), (1, 1980))
+            self.assertEqual(first["px"]["cohorts"]["synthetic"]["expected_arms"], 4640)
+            doc["entries"]["ray-physical-PX-R002"] = "c" * 64
+            write_index()
+            later = observer.collect(index, publisher, worker, first, 3601)
+            self.assertIn("px_synthetic_no_new_indexed_arm", later["warnings"])
+            self.assertNotIn("px_physical_no_new_indexed_arm", later["warnings"])
+            self.assertNotIn("px_no_observed_progress", later["warnings"])
+            # A retry may change the receipt; it does not fill another arm.
+            doc["entries"]["ray-synthetic-PX-H001"] = "d" * 64
+            write_index()
+            retry = observer.collect(index, publisher, worker, later, 3602)
+            synthetic = retry["px"]["cohorts"]["synthetic"]
+            self.assertEqual(synthetic["last_new_arm_epoch"], 0)
+            self.assertEqual(synthetic["last_receipt_change_epoch"], 3602)
+            self.assertIn("px_synthetic_no_new_indexed_arm", retry["warnings"])
+            # An index regression followed by restoration is not new coverage.
+            del doc["entries"]["ray-physical-PX-R002"]
+            write_index()
+            regressed = observer.collect(index, publisher, worker, retry, 3603)
+            doc["entries"]["ray-physical-PX-R002"] = "c" * 64
+            write_index()
+            restored = observer.collect(index, publisher, worker, regressed, 3604)
+            self.assertEqual(restored["px"]["cohorts"]["physical"]["last_new_arm_epoch"], 3601)
+            # A malformed cohort alias is not counted or silently accepted.
+            doc["entries"]["ray-synthetic-PX-R003"] = "e" * 64
+            write_index()
+            invalid = observer.collect(index, publisher, worker, restored, 3605)
+            self.assertIn("receipt_index: ValueError", invalid["errors"])
+            self.assertTrue(invalid["px"]["unavailable"])
+            self.assertEqual(invalid["px"]["cohorts"]["physical"]["high_water"], 2)
+
     def test_backlog_attention_is_fail_visible(self):
         attention = observer.backlog_attention_needed
         self.assertTrue(attention({"queued": 11}))

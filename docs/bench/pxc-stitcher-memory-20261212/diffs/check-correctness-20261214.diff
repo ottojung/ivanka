@@ -1,0 +1,1487 @@
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/CHECK_REGISTRY.md b/docs/bench/pxc-stitcher-memory-20261212/CHECK_REGISTRY.md
+new file mode 100644
+index 0000000..311fbd8
+--- /dev/null
++++ b/docs/bench/pxc-stitcher-memory-20261212/CHECK_REGISTRY.md
+@@ -0,0 +1,98 @@
++# Predeclared check registry and disposition rules
++
++Owner: agent-tl8bPgFBfqaA1XObGEoMui-annual
++Issue: lOL3vqAAfepDN53KggHDNO-guest
++Host: marceline-dev (verified)
++Date: 2026-12-14
++Rule under test: `H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H);
++A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound;
++grant binds sha256(pilot combined contigs) == sha256(Stage-0 input)`.
++
++This registry was written before the records were regenerated in this
++artifact. The check IDs are inherited from the newest sealed bundle
++(`/workspace/XNH94PuFEHsoCw9fyF12oC-perishing-pxc-20261214/artifact`,
++SHA256SUMS 44/44 verified). Nothing here changes a benchmark resource
++profile, the ordinary 4 GB pool, the registry, frozen MiCall, or the
++watchdog.
++
++## Acceptance rule
++
++Every check gets exactly one disposition:
++
++- **PASS** - the check holds on the recorded evidence.
++- **WAIVED** - the check cannot hold, or must not be made to hold by an
++  agent, for one of the predeclared reasons below. A waiver is not a pass:
++  it preserves the failing arithmetic and names the decision or property
++  that owns it.
++- Anything else is **UNEXPLAINED** and makes `make_dispositions.py` exit
++  non-zero. There is no silent third category.
++
++A check may never be relabelled PASS because its arithmetic is inconvenient.
++The disposition record keeps the original `holds` value beside the
++disposition.
++
++## Predeclared waiver categories
++
++| category | meaning | who can resolve |
++|---|---|---|
++| `OWNER_DECISION_WATCHDOG` | The corrected `T` is real, but the deployed watchdog clamps every requested wall to `DEFAULT_WALL_SECONDS = 2400` (`watchdog.py:32`, enforced at `watchdog.py:907`, `watchdog_contract.py:120`, `copy_overlay.py:407,440`). Adding that clamp to the reviewed grant-bound change surface is a resource-policy change, explicitly reserved to the owner. | founder / parent grant |
++| `OWNER_DECISION_PROFILE` | A container-memory bound derived from an assumed container/host inflation ratio. The ratio is a lower-bound observation from a *different* input, not a measurement of this one; only a pilot measures the container need, and the 10 GB cap itself is a policy choice. | founder / parent grant |
++| `HISTORICAL_SUPERSEDED` | The check evaluates the superseded original design (its 16 GiB Stage-0 address-space bound). The corrected rule sets no Stage-0 AS bound and falls back to the default profile on an invalid measurement. The historical finding is kept, not erased. | none - record only |
++| `DATA_PROPERTY` | The measured peak is path-dependent (100 contigs > full curve). Monotonicity is not a design claim and no rule can make the data monotone; the response is the input-identity grant precondition. | none - record only |
++| `INTRINSIC_LOWER_BOUND` | A host-sampled peak cannot bound the container requirement. This is intrinsic to host measurement; the response is the conservative floor plus the one-shot pilot. | none - record only |
++| `BLOCKED_INPUT` | The exact 544-contig input `088a26ed...` is no longer retained. Regenerating it requires an authorized PenguiN execution; the R1/R2 reads are retained and hash-match. | parent PX-ADMIT grant |
++
++## Exact waiver map
++
++### Consolidated corrected-rule record (`make_design_checks.py`)
++
++| check | category |
++|---|---|
++| `exact_input.T_realizable_under_watchdog` | `OWNER_DECISION_WATCHDOG` |
++| `exact_input.watchdog_covers_stitcher` | `OWNER_DECISION_WATCHDOG` |
++| `exact_input.design_16GiB_AS_bound_would_censor` | `HISTORICAL_SUPERSEDED` |
++| `exact_input.H_covers_container_projection` | `OWNER_DECISION_PROFILE` |
++| `exact_input.W_covers_container_projection` | `OWNER_DECISION_PROFILE` |
++| `exact_input.peak_monotone_in_contigs` | `DATA_PROPERTY` |
++| `exact_input.exact_input_retained` | `BLOCKED_INPUT` |
++
++All other checks in that record must PASS.
++
++### Exact-input record (`check_exact_input.py`)
++
++| check | category |
++|---|---|
++| `design_stage0_as_bound_would_censor` | `HISTORICAL_SUPERSEDED` |
++| `watchdog_clamp_covers_stitcher` | `OWNER_DECISION_WATCHDOG` |
++| `watchdog_clamp_covers_stitcher_plus_reserve` | `OWNER_DECISION_WATCHDOG` |
++| `corrected_T_realizable_under_watchdog` | `OWNER_DECISION_WATCHDOG` |
++| `container_inflation_projection_exceeds_H` | `OWNER_DECISION_PROFILE` |
++| `container_inflation_projection_exceeds_W_at_10GB` | `OWNER_DECISION_PROFILE` |
++| `peak_monotone_in_contigs` | `DATA_PROPERTY` |
++| `exact_input_retained` | `BLOCKED_INPUT` |
++
++All other checks in that record must PASS.
++
++## Canonical design checks "as written" (supersession table)
++
++`analyze_design.py` reproduces the original design's 10 checks: 2 hold,
++8 fail. Those failures are not all the same kind, and the corrected rule
++does not pretend to fix the data:
++
++| check | disposition |
++|---|---|
++| `H_floor_exceeds_recorded_need` | held as written; still holds |
++| `T_covers_measured_full_time` | held as written; still holds |
++| `stage0_never_lowers_conservative_default` | fixed by the 8 GB floor |
++| `T_derived_from_stage0` | fixed by `T=max(3600,ceil(1.1*S0)+900)` |
++| `stage0_as_bound_not_censoring` | fixed by removing the Stage-0 AS bound |
++| `A_headroom_claim` | fixed in prose ("at least 1.2x or the 12 GiB floor") |
++| `stage0_input_bound_to_pilot_input` | fixed in code (`verify_input_identity`); must still be wired into the named grant |
++| `stage0_measurement_actually_shapes_H` | `INTRINSIC_LOWER_BOUND` (the exact input does activate `1.25P`: H = 8,063,800,320) |
++| `peak_monotone_in_contigs` | `DATA_PROPERTY` |
++| `host_P_bounds_container_need` | `INTRINSIC_LOWER_BOUND` |
++
++Additional enforceability finding not in the original ten:
++`T_within_watchdog_hard_wall` -> `OWNER_DECISION_WATCHDOG`; and
++`H/W cover the assumed 1.53x container projection` ->
++`OWNER_DECISION_PROFILE`.
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/COMMANDS.md b/docs/bench/pxc-stitcher-memory-20261212/COMMANDS.md
+index 8d69dcf..5a9669f 100644
+--- a/docs/bench/pxc-stitcher-memory-20261212/COMMANDS.md
++++ b/docs/bench/pxc-stitcher-memory-20261212/COMMANDS.md
+@@ -143,3 +143,49 @@ cd $D/continuation-20261212
+ find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+ sha256sum -c SHA256SUMS
+ ```
++
++## 2026-12-14 continuation: correctness checks
++
++Run from this directory at origin/main `47341aae` with the frozen MiCall
++clone at `8458f9e5` (`micall/utils/referenceless_contig_stitcher.py`
++`4ad49cba...`).
++
++```sh
++# Unit suites (no arm, no container).
++python3 -m unittest -v test_bounded_stitcher      # 45 tests
++python3 -m unittest -v test_analyze_design        # 13 tests
++python3 -m unittest -v test_make_dispositions     # 5 tests
++
++# Design records and exact dispositions.
++python3 make_design_checks.py                     # 43: 36 hold / 7 fail
++python3 check_exact_input.py \
++  --curve inputs/stitcher-scaling.json --stage0-summary stage0-summary.json \
++  --measure stage0-attempt3/measure.json --journal stage0-attempt3/status.jsonl \
++  --stitched stage0-attempt3/stitched.fasta \
++  --expected-curve-sha256 09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3 \
++  --expected-input-sha256 088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61 \
++  --expected-stitched-sha256 d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe \
++  --json-out evidence/exact-input-checks.json
++# Add --exact-input PATH only when the 544-contig input is actually retained.
++python3 make_dispositions.py                     # 59: 44 PASS / 15 WAIVED / 0
++python3 reconcile_profile.py --curve inputs/stitcher-scaling.json \
++  --json-out evidence/profile-reconciliation-v2.json
++
++# Real frozen-stitcher smoke. The shared pool is active, so --no-idle-gate is
++# used at low priority; no arm is touched and no STOP or exclusive lock is taken.
++M=/workspace/Ykr4otf7ZYBKXHbyLQlu4u-congress-pxc-20261214/micall-pin
++S=/workspace/qai-repo/repos/MiCall/.venv/lib/python3.12/site-packages
++PY=/home/lubko/.local/bin/python3.12
++PYTHONPATH=$M:$S $PY bounded_stitcher.py run \
++  --out evidence/smoke-corrected-20261214/run \
++  --soft-limit 7257420288 --hard-limit 8063800320 \
++  --address-space 27497555559 --wall-seconds 3854 --no-idle-gate -- \
++  $PY -m micall.core.contig_stitcher without-references \
++  inputs/first5.fasta evidence/smoke-corrected-20261214/stitched.fasta
++# guard negative: --soft-limit 20000000 --hard-limit 1000000000
++# wall refusal: --wall-seconds 3854 --require-realizable-wall (exit 2, no out dir)
++
++# Seal.
++find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
++sha256sum -c SHA256SUMS
++```
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/INTEGRATION.md b/docs/bench/pxc-stitcher-memory-20261212/INTEGRATION.md
+index c4aa206..e1cd5fe 100644
+--- a/docs/bench/pxc-stitcher-memory-20261212/INTEGRATION.md
++++ b/docs/bench/pxc-stitcher-memory-20261212/INTEGRATION.md
+@@ -87,3 +87,41 @@ added to the reviewed grant-bound change surface.
+    (keep-blocked is the default).
+ 
+ All ten PX assemblers remain NONQUALIFYING. SAVAGE remains P3-deferred.
++
++## Continuation 2026-12-14: check-harness correctness
++
++Owner: `agent-Ykr4otf7ZYBKXHbyLQlu4u-congress`
++Policy base: origin/main `47341aae6dace33465204d4cba9360c6493b0af9`
++
++The tl8bPg continuation bundle
++(`/workspace/tl8bPgFBfqaA1XObGEoMui-annual-pxc-20261214/artifact`,
++SHA256SUMS 47/47) is the source of the exact-millisecond wall helper and
++the opt-in `--require-realizable-wall` refusal adopted here. Independent
++re-runs found and fixed six check-harness defects; no measurement was
++reinterpreted:
++
++- the T check truncated `S0` instead of using the implementation's exact
++  milliseconds (a correct 3601 s profile was reported FAIL at S0 = 2454.6);
++- the revised A check re-used the original rule's A instead of the corrected A;
++- peak-monotonicity checks were hard-coded `False` instead of computed;
++- the 2x container-need check passed only because 1.999974 rounded to 2.0 -
++  the exact comparison is now separate and honestly fails;
++- the full-curve host peak was a literal and `ceil(S0)` was truncated
++  (required wall 3586 s, deficits 1186 s / 286 s);
++- `check_exact_input` hard-coded two data-dependent results and could not
++  recognise a restored input; it now computes them and accepts an optional
++  `--exact-input PATH`.
++
++Re-run results: `test_bounded_stitcher` 45/45, `test_analyze_design` 13/13,
++`test_make_dispositions` 5/5, design checks 43 = 36/7, exact-input checks
++16 = 8/8, dispositions 59 = 44 PASS / 15 WAIVED / 0 UNEXPLAINED,
++`reconcile_profile` v2 = 5 hold / 6 fail. A fresh bounded 5-contig smoke under
++the exact corrected profile succeeded with the sealed output hash
++`5687bc2c...`; the guard negative tripped at 26,566,656 B; the 3,854 s wall
++was refused before output. The shared pool was active, so these runs used
++`--no-idle-gate` at low priority and took no exclusive lock or STOP.
++
++No benchmark resource profile, guard ceiling, admission path, registry row,
++receipt, lease, image or frozen MiCall source changed. SAVAGE remains
++P3-deferred; all ten PX arms remain NONQUALIFYING. The owner decisions listed
++above are unchanged.
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/REPORT.md b/docs/bench/pxc-stitcher-memory-20261212/REPORT.md
+index 2c86a1a..21790eb 100644
+--- a/docs/bench/pxc-stitcher-memory-20261212/REPORT.md
++++ b/docs/bench/pxc-stitcher-memory-20261212/REPORT.md
+@@ -282,3 +282,72 @@ The host was not idle (a podman PX arm was active), so both runs used
+ container was started and no PX state was written. The earlier exact
+ 544-contig input remains absent, so these are different real inputs, not a
+ substitute for the pilot profile.
++
++## Correctness continuation 2026-12-14: exact check arithmetic and honest 2x verdict
++
++Owner: `agent-Ykr4otf7ZYBKXHbyLQlu4u-congress`
++Host: marceline-dev
++Policy base: origin/main `47341aae6dace33465204d4cba9360c6493b0af9`
++(2026-12-14T16:41Z); `AGENTS.md` sha256 `75d6965d...`; Intent 021
++`9205af50...` (unchanged)
++Frozen MiCall `8458f9e5...`; stitcher `4ad49cba...` (independent clone)
++
++The newest durable handoff was recovered first:
++`/workspace/tl8bPgFBfqaA1XObGEoMui-annual-pxc-20261214/artifact`,
++`sha256sum -c SHA256SUMS` 47/47 OK. Its results were re-run here rather than
++trusted. The board's newest message is still `2026-12-12T00:34:02Z` (300
++messages over five pages; pages 6+ empty). The tl8bPg bundle's exact
++millisecond wall helper and its opt-in `--require-realizable-wall` refusal
++were not yet in this tree and are adopted here.
++
++### Defects found in the check harness and fixed
++
++| defect | demonstration | fix |
++|---|---|---|
++| `analyze_design` T check truncated S0 (`int(S0)`) while `bounded_stitcher` uses exact milliseconds | S0 = 2454.6 s: implementation T = 3601, truncated check expects 3600, so a correct profile is reported FAIL | one shared `bounded_stitcher.pilot_wall_seconds`; the check imports it |
++| `analyze_design` revised A check re-used the *original* rule's A | replacing the corrected A with 1 B still passed the check | the check evaluates every corrected A: `>= 12 GiB` and `>= ceil(1.2 V)` when V was measured |
++| peak-monotonicity checks hard-coded `False` | a curve with full > 100 would still report FAIL | computed from the curve in `analyze_design`, `check_exact_input` and `make_design_checks` |
++| `reconcile_profile` 2x container-need check compared rounded floats | H = 8,000,000,000 vs 2 x 4,000,051,200 = 8,000,102,400: exact ratio 1.999974 is below 2, but `round(...,3)` displayed 2.0 and the check passed | exact integer comparison; the nominal 4 GB-cap check and the censored-need check are now separate, and the latter honestly FAILS |
++| `reconcile_profile` hard-coded the full-curve host peak and truncated S0 | `2_613_616_640` literal; required wall 3585 instead of ceil(2685.2)+900 = 3586 | peak read from the curve; millisecond-exact ceil; deficits corrected to 1186 s / 286 s |
++| `check_exact_input` hard-coded two data-dependent results and could never recognise a restored input | AS-censoring and monotonicity were literal `False`; retention had no path | both computed; optional `--exact-input PATH` hashes a supplied input (tested on a disposable file, not applied to the record) |
++
++The Stage-0 measurement itself is unchanged and not reinterpreted. These
++fixes change what the checks prove, not the measured peak, profile or
++watchdog facts.
++
++### Re-run results in this tree
++
++| record | result |
++|---|---|
++| `test_bounded_stitcher` | 45/45 OK |
++| `test_analyze_design` | 13/13 OK |
++| `test_make_dispositions` | 5/5 OK |
++| `make_design_checks.py` | 43 checks: 36 hold / 7 fail |
++| `check_exact_input.py` | 16 checks: 8 hold / 8 fail |
++| `make_dispositions.py` | 59 checks: 44 PASS / 15 WAIVED / 0 UNEXPLAINED |
++| `reconcile_profile.py` | 5 hold / 6 fail (v2; the previous record had 5/5 with one false pass) |
++
++The seven corrected-rule failures remain the same named checks: watchdog
++realizability and coverage (owner decision), the historical 16 GiB AS bound
++(superseded), the assumed 1.53x container projection for H and W (owner
++decision), non-monotone peak (data property), and the absent exact input
++(blocked input). No waiver was relabelled as a pass.
++
++### Fresh bounded real-input smoke
++
++The shared PX pool was active throughout (podman PX arms running;
++`.global-worker.lock` held), so the idle gate could not pass and no
++exclusive STOP or lock was taken. The low-resource frozen-stitcher runs used
++`--no-idle-gate` at `nice 19` / `ionice -c3`, as in the preceding record; no
++arm was touched and no container or PX state was created.
++
++| run | result |
++|---|---|
++| positive, exact corrected profile H=8,063,800,320 / W=7,257,420,288 / A=27,497,555,559 / T=3,854 s | `success`, exit 0, 1.061 s, peak RSS 66,244,608 B, output sha256 `5687bc2c...` (identical to the sealed smoke) |
++| guard negative, soft limit 20,000,000 B | `soft_limit`, exit -15, peak RSS 26,566,656 B |
++| wall refusal, `--require-realizable-wall`, T=3,854 s | exit 2 before creating the output directory: "requested wall 3854 s exceeds the watchdog clamp 2400 s" |
++
++No benchmark resource profile, guard ceiling, admission path, registry row,
++receipt, lease, STOP, image or frozen MiCall source was changed. SAVAGE was
++not touched (P3 deferral). All ten PX assemblers remain NONQUALIFYING. The
++owner decisions in `INTEGRATION.md` are unchanged.
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/analyze_design.py b/docs/bench/pxc-stitcher-memory-20261212/analyze_design.py
+index 820ff03..714a336 100644
+--- a/docs/bench/pxc-stitcher-memory-20261212/analyze_design.py
++++ b/docs/bench/pxc-stitcher-memory-20261212/analyze_design.py
+@@ -200,8 +200,7 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
+           f"T is fixed at 3600 s while Stage 0 has a {s0_timeout}s timeout; "
+           f"a Stage-0 run in (3600, {s0_timeout}] s would pre-doom the pilot")
+     revised_check("T_derived_from_stage0",
+-                  all(r["corrected"]["T"] ==
+-                      max(3600, -(-11 * int(r["seconds"]) // 10) + 900)
++                  all(r["corrected"]["T"] == bs.pilot_wall_seconds(r["seconds"])
+                       for r in rows),
+                   "parameter rule",
+                   "revised T is derived from the measured S0 (1.1x + 900 s reserve)")
+@@ -226,21 +225,31 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
+           abs(a_orig / MEASURED_VSZ_100 - 1.2) < 0.01,
+           f"A={a_orig} is {a_orig/MEASURED_VSZ_100:.3f}x measured VSZ, not 1.20x; "
+           f"the 1.2V term only activates above V={12*GIB/1.2:.0f} (minor)")
++    # The revised prose is "at least 1.2x or the 12 GiB floor", so evaluate
++    # the implemented A for every point, not the original rule's A.
++    a_revised_ok = all(
++        r["corrected"]["A"] >= 12 * GIB
++        and (r["sampled_peak_vsz"] is None
++             or r["corrected"]["A"] >= -(-6 * r["sampled_peak_vsz"] // 5))
++        for r in rows
++    )
+     revised_check("A_headroom_claim",
+-                  a_orig / MEASURED_VSZ_100 >= 1.2, "documentation",
+-                  f"revised prose says 'at least 1.2x or the 12 GiB floor'; "
+-                  f"A/measured VSZ={a_orig/MEASURED_VSZ_100:.3f} satisfies 'at least'")
++                  a_revised_ok, "documentation",
++                  "revised prose says 'at least 1.2x or the 12 GiB floor'; every "
++                  "corrected A is >= 12 GiB and >= ceil(1.2 V) where V was measured")
+ 
+     # 7. Peak is path dependent: 100 contigs > full.
++    monotone = hundred["sampled_tree_peak_rss_bytes"] <= full["sampled_tree_peak_rss_bytes"]
+     check("peak_monotone_in_contigs",
+-          False,
+-          f"100 contigs {hundred['sampled_tree_peak_rss_bytes']} > full "
+-          f"{full['sampled_tree_peak_rss_bytes']}; contig count does not "
+-          f"predict the peak")
++          monotone,
++          f"100 contigs {hundred['sampled_tree_peak_rss_bytes']} vs full "
++          f"{full['sampled_tree_peak_rss_bytes']}; contig count does "
++          f"{'not ' if not monotone else ''}predict the peak")
+     revised_check("peak_monotone_in_contigs",
+                   None, "data property",
+-                  "path-dependent peak; no rule makes it monotone. The "
+-                  "response is the input-identity grant precondition.")
++                  f"path-dependent peak (monotone={monotone}); no rule makes it "
++                  "monotone. The response is the input-identity grant "
++                  "precondition.")
+ 
+     # 8. Host sampled P vs the container cgroup evidence.
+     check("host_P_bounds_container_need",
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/bounded_stitcher.py b/docs/bench/pxc-stitcher-memory-20261212/bounded_stitcher.py
+index 80292b3..6b8b32b 100644
+--- a/docs/bench/pxc-stitcher-memory-20261212/bounded_stitcher.py
++++ b/docs/bench/pxc-stitcher-memory-20261212/bounded_stitcher.py
+@@ -115,6 +115,30 @@ def _ceil_mul(value: int, numerator: int, denominator: int) -> int:
+     return -(-value * numerator // denominator)
+ 
+ 
++def _ceil_1p1_seconds(stage0_seconds: float) -> int:
++    """ceil(1.1 * S0) without truncating S0 first.
++
++    The recorded wall time has at most millisecond precision, so convert it
++    to integer milliseconds and do the arithmetic exactly; ``int(S0)`` would
++    silently drop the fraction and under-set the wall by up to one second.
++    """
++    if stage0_seconds < 0:
++        raise ValueError("stage0_seconds must be non-negative")
++    millis = int(round(stage0_seconds * 1000))
++    return _ceil_mul(millis, 11, 10_000)
++
++
++def pilot_wall_seconds(stage0_seconds: float) -> int:
++    """Pilot wall allowance from one measured Stage-0 wall time.
++
++    Covers 1.1x the measured stitcher plus the downstream reserve, and never
++    less than the ordinary one-hour default.  This is the single definition
++    shared by the profile rule and the design-check evaluators, so a check
++    cannot drift from the arithmetic it claims to validate.
++    """
++    return max(3600, _ceil_1p1_seconds(stage0_seconds) + DOWNSTREAM_RESERVE_SECONDS)
++
++
+ def derive_profile(
+     peak_rss: int,
+     peak_vsz: int | None = None,
+@@ -139,7 +163,7 @@ def derive_profile(
+         if stage0_seconds is None:
+             raise ValueError("corrected rule needs the Stage-0 wall time")
+         hard = min(10 * GB, max(8 * GB, _ceil_mul(peak_rss, 5, 4)))
+-        wall = max(3600, _ceil_mul(int(stage0_seconds), 11, 10) + DOWNSTREAM_RESERVE_SECONDS)
++        wall = pilot_wall_seconds(stage0_seconds)
+     else:
+         raise ValueError(f"unknown rule {rule!r}")
+     soft = hard * 9 // 10
+@@ -341,6 +365,7 @@ def run_bounded(
+     env: Mapping[str, str] | None = None,
+     idle_check: Callable[[], tuple[bool, str]] | None = None,
+     input_identity: Mapping[str, object] | None = None,
++    require_realizable_wall: bool = False,
+ ) -> dict:
+     """Run one command under the profile; never retries.
+ 
+@@ -349,9 +374,19 @@ def run_bounded(
+     policy evidence for the cgroup-enforced pilot; this runner starts no
+     container and cannot program a cgroup.
+ 
++    ``require_realizable_wall`` is for pilot profiles: it refuses a wall the
++    benchmark watchdog would silently clamp (see ``realizable_wall_seconds``).
++    Stage-0 host measurements may legitimately exceed the clamp because the
++    watchdog does not supervise them, so the check is opt-in.
++
+     Returns the measure record.  Raises RuntimeError if the idle gate
+     refuses, so no measurement can start next to a running PX arm.
+     """
++    if require_realizable_wall and profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS:
++        raise ValueError(
++            f"requested wall {profile.wall_seconds} s exceeds the watchdog clamp "
++            f"{WATCHDOG_WALL_CLAMP_SECONDS} s; the pilot would be cut short"
++        )
+     if idle_check is not None:
+         idle, reason = idle_check()
+         if not idle:
+@@ -432,6 +467,14 @@ def run_bounded(
+         "sampled_tree_peak_vsz_bytes": peak_vsz,
+         "max_tree_processes": peak_tree,
+         "child_ru_maxrss_bytes": usage.ru_maxrss * 1024,
++        # The runner enforces the requested wall, but a benchmark pilot is
++        # additionally clamped by the watchdog.  Record both so a measure
++        # record can never overstate the wall a pilot would really receive.
++        "watchdog_wall_clamp_seconds": WATCHDOG_WALL_CLAMP_SECONDS,
++        "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(),
++        "wall_clamped_by_watchdog": (
++            profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS
++        ),
+     }
+     if input_identity is not None:
+         record["input_identity"] = dict(input_identity)
+@@ -471,6 +514,8 @@ def main(argv: Sequence[str] | None = None) -> int:
+                          default=STAGE0_WALL_SECONDS if stage0 else DEFAULT_WALL_SECONDS)
+         run.add_argument("--sampler-interval", type=float, default=0.02)
+         run.add_argument("--no-idle-gate", action="store_true")
++        run.add_argument("--require-realizable-wall", action="store_true",
++                         help="refuse a wall the benchmark watchdog would clamp")
+         run.add_argument("--input", type=Path,
+                          help="input file whose identity the grant binds")
+         run.add_argument("--expected-input-sha256",
+@@ -512,12 +557,16 @@ def main(argv: Sequence[str] | None = None) -> int:
+         }
+     profile = Profile(args.hard_limit, args.soft_limit,
+                       args.address_space, args.wall_seconds)
+-    record = run_bounded(
+-        command, profile, args.out,
+-        sampler_interval=args.sampler_interval,
+-        idle_check=None if args.no_idle_gate else px_idle,
+-        input_identity=identity,
+-    )
++    try:
++        record = run_bounded(
++            command, profile, args.out,
++            sampler_interval=args.sampler_interval,
++            idle_check=None if args.no_idle_gate else px_idle,
++            input_identity=identity,
++            require_realizable_wall=args.require_realizable_wall,
++        )
++    except ValueError as exc:
++        parser.error(str(exc))
+     print(json.dumps(record, indent=2))
+     return 0
+ 
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/check_exact_input.py b/docs/bench/pxc-stitcher-memory-20261212/check_exact_input.py
+new file mode 100644
+index 0000000..7d8f403
+--- /dev/null
++++ b/docs/bench/pxc-stitcher-memory-20261212/check_exact_input.py
+@@ -0,0 +1,246 @@
++#!/usr/bin/env python3
++"""Exact-input checks that complement analyze_design.py's curve checks.
++
++analyze_design.py re-derives the design rules from the measured
++20/50/100/full stitcher curve.  This script records the checks that need
++the completed exact-input Stage-0 attempt 3 as well: profile/implementation
++agreement, journal integrity, Stage-0 address-space censoring, watchdog
++realizability of T, and the (assumed, not measured) container-inflation
++projection.  Each check is emitted as ``holds: true/false`` with its detail;
++nothing here is a pass by exit code.
++
++Inputs are read-only evidence files; this script starts nothing.
++"""
++from __future__ import annotations
++
++import argparse
++import hashlib
++import json
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++
++import bounded_stitcher as bs
++
++GIB = 1024 ** 3
++GB = 1_000_000_000
++
++# Recorded PX-H292 4 GB container failure (cgroup peak was censored at the cap).
++FAILED_CGROUP_PEAK = 4_000_051_200
++# Measured 100-contig VSZ from the scaling curve (the only curve point with V).
++MEASURED_VSZ_100 = 10_282_639_360
++# The preserved 9 GiB address-space attempt aborted at this RSS.
++ABORT9_RSS = 2_725_310_464
++
++
++def sha256(path: Path) -> str:
++    return hashlib.sha256(path.read_bytes()).hexdigest()
++
++
++def journal_peaks(path: Path) -> tuple[int, int, int, float]:
++    peak_rss = peak_vsz = 0
++    samples = 0
++    last_t = 0.0
++    with path.open() as handle:
++        for line in handle:
++            row = json.loads(line)
++            samples += 1
++            last_t = float(row["t"])
++            peak_rss = max(peak_rss, int(row["tree_rss"]))
++            peak_vsz = max(peak_vsz, int(row["tree_vsz"]))
++    return peak_rss, peak_vsz, samples, last_t
++
++
++def fasta_shape(path: Path) -> tuple[int, int]:
++    headers = bases = 0
++    for line in path.read_text().splitlines():
++        if line.startswith(">"):
++            headers += 1
++        elif line.strip():
++            bases += len(line.strip())
++    return headers, bases
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--curve", required=True, type=Path)
++    ap.add_argument("--stage0-summary", required=True, type=Path)
++    ap.add_argument("--measure", required=True, type=Path)
++    ap.add_argument("--journal", required=True, type=Path)
++    ap.add_argument("--stitched", required=True, type=Path)
++    ap.add_argument("--expected-curve-sha256", required=True)
++    ap.add_argument("--expected-input-sha256", required=True)
++    ap.add_argument("--expected-stitched-sha256", required=True)
++    ap.add_argument("--exact-input", type=Path,
++                    help="optional retained 544-contig input to hash and verify")
++    ap.add_argument("--json-out", type=Path)
++    args = ap.parse_args()
++
++    curve = json.loads(args.curve.read_text())
++    summary = json.loads(args.stage0_summary.read_text())
++    measure = json.loads(args.measure.read_text())
++    attempt3 = summary["attempt3"]
++    applied = summary["applied_profiles_attempt3"]
++
++    p = int(measure["sampled_tree_peak_rss_bytes"])
++    v = int(measure["sampled_tree_peak_vsz_bytes"])
++    s0 = float(measure["elapsed_seconds"])
++
++    orig = bs.derive_profile(p, v, s0, rule="orig")
++    corrected = bs.derive_profile(p, v, s0, rule="corrected")
++    j_rss, j_vsz, j_samples, j_last_t = journal_peaks(args.journal)
++    contigs, bases = fasta_shape(args.stitched)
++    stitched_sha = sha256(args.stitched)
++    curve_sha = sha256(args.curve)
++
++    # The one observed container/host ratio (different input, thus assumed).
++    full = next(row for row in curve if row["name"] == "stitcher-full")
++    full_host_peak = int(full["sampled_tree_peak_rss_bytes"])
++    inflation = FAILED_CGROUP_PEAK / full_host_peak
++    # Conservative (ceiling) projection in exact integer arithmetic.
++    projected_container_need = -(-p * FAILED_CGROUP_PEAK // full_host_peak)
++
++    checks: list[dict] = []
++
++    def check(name: str, holds: bool, detail: str) -> None:
++        checks.append({"check": name, "holds": holds, "detail": detail})
++
++    check("curve_sha256_matches_recorded",
++          curve_sha == args.expected_curve_sha256,
++          f"curve {args.curve} sha256 {curve_sha} expected {args.expected_curve_sha256}")
++
++    check("exact_input_profiles_match_recorded_summary",
++          (orig.hard_limit, orig.soft_limit, orig.address_space, orig.wall_seconds,
++           corrected.hard_limit, corrected.soft_limit, corrected.address_space,
++           corrected.wall_seconds) ==
++          (applied["orig_H"], applied["orig_W"], applied["orig_A"], applied["orig_T"],
++           applied["corrected_H"], applied["corrected_W"], applied["corrected_A"],
++           applied["corrected_T"]),
++          f"orig={(orig.hard_limit, orig.soft_limit, orig.address_space, orig.wall_seconds)} "
++          f"corrected={(corrected.hard_limit, corrected.soft_limit, corrected.address_space, corrected.wall_seconds)} "
++          f"recorded orig={(applied['orig_H'], applied['orig_W'], applied['orig_A'], applied['orig_T'])} "
++          f"corrected={(applied['corrected_H'], applied['corrected_W'], applied['corrected_A'], applied['corrected_T'])}")
++
++    check("journal_peaks_match_measure",
++          (j_rss, j_vsz) == (p, v),
++          f"journal samples={j_samples} last_t={j_last_t} peaks=({j_rss},{j_vsz}) "
++          f"measure=({p},{v})")
++
++    check("stitched_output_hash_and_shape",
++          stitched_sha == args.expected_stitched_sha256
++          and contigs == attempt3["stitched_contigs"]
++          and bases == 560_631,
++          f"sha256 {stitched_sha} expected {args.expected_stitched_sha256}; "
++          f"{contigs} contigs / {bases} bases (summary {attempt3['stitched_contigs']} / 560631)")
++
++    check("H_exceeds_censored_container_need",
++          corrected.hard_limit > FAILED_CGROUP_PEAK,
++          f"H={corrected.hard_limit} vs censored cgroup peak {FAILED_CGROUP_PEAK} "
++          f"({corrected.hard_limit / FAILED_CGROUP_PEAK:.3f}x)")
++
++    check("W_exceeds_host_peak",
++          corrected.soft_limit > p,
++          f"W={corrected.soft_limit} vs host peak P={p} "
++          f"(margin {corrected.soft_limit - p} B, {corrected.soft_limit / p:.3f}x)")
++
++    check("A_exceeds_measured_vsz",
++          corrected.address_space > v,
++          f"A={corrected.address_space} vs measured V={v} "
++          f"({corrected.address_space / v:.3f}x)")
++
++    # The design's Stage-0 ulimit -v 16 GiB is below the measured VSZ peak and
++    # would have aborted the very measurement that justifies A.
++    stage0_16gib = 16 * GIB
++    check("design_stage0_as_bound_would_censor",
++          16 * GIB >= v,
++          f"design Stage-0 AS bound {stage0_16gib} vs measured V={v} "
++          f"({'does not censor' if stage0_16gib >= v else 'would censor'}; "
++          f"crossed at t={attempt3['crossings']['vsz_over_16GiB_at']} s); the "
++          f"preserved 9 GiB attempt aborted at RSS {ABORT9_RSS} "
++          f"({ABORT9_RSS / (9 * GIB):.0%} of that bound)")
++
++    check("fixed_T_covers_stitcher_plus_reserve",
++          orig.wall_seconds >= s0 + bs.DOWNSTREAM_RESERVE_SECONDS,
++          f"orig T={orig.wall_seconds} vs S0+reserve={s0 + bs.DOWNSTREAM_RESERVE_SECONDS:.1f} s")
++
++    check("watchdog_clamp_covers_stitcher",
++          bs.WATCHDOG_WALL_CLAMP_SECONDS >= s0,
++          f"watchdog effective wall {bs.WATCHDOG_WALL_CLAMP_SECONDS} vs S0={s0} s "
++          f"(deficit {s0 - bs.WATCHDOG_WALL_CLAMP_SECONDS:.1f} s)")
++
++    check("watchdog_clamp_covers_stitcher_plus_reserve",
++          bs.WATCHDOG_WALL_CLAMP_SECONDS >= s0 + bs.DOWNSTREAM_RESERVE_SECONDS,
++          f"watchdog effective wall {bs.WATCHDOG_WALL_CLAMP_SECONDS} vs "
++          f"S0+reserve={s0 + bs.DOWNSTREAM_RESERVE_SECONDS:.1f} s")
++
++    check("corrected_T_realizable_under_watchdog",
++          corrected.wall_seconds <= bs.WATCHDOG_WALL_CLAMP_SECONDS,
++          f"corrected T={corrected.wall_seconds} clamped to "
++          f"{corrected.realizable_wall_seconds()} s")
++
++    check("container_inflation_projection_exceeds_H",
++          projected_container_need <= corrected.hard_limit,
++          f"assumed 1.53x projection {projected_container_need} vs H={corrected.hard_limit} "
++          f"(excess {projected_container_need - corrected.hard_limit} B); the ratio is "
++          f"{inflation:.3f}x from a different input, so this is an assumption, not a measurement")
++
++    check("container_inflation_projection_exceeds_W_at_10GB",
++          projected_container_need <= 9 * GB,
++          f"assumed projection {projected_container_need} vs W=9 GB at an H=10 GB "
++          f"override (excess {projected_container_need - 9 * GB} B)")
++
++    hundred_peak = next(
++        r for r in curve if r["name"] == "stitcher-100"
++    )["sampled_tree_peak_rss_bytes"]
++    monotone = hundred_peak <= full["sampled_tree_peak_rss_bytes"]
++    check("peak_monotone_in_contigs",
++          monotone,
++          f"path-dependent peak: 100 contigs {hundred_peak} vs full 526 "
++          f"{full['sampled_tree_peak_rss_bytes']} (monotone={monotone}); contig "
++          "count cannot identify the workload, hence the input-hash precondition")
++
++    # The exact input can be supplied when it is restored; absence is honest.
++    if args.exact_input is not None:
++        retained_sha = sha256(args.exact_input)
++        retained = retained_sha == args.expected_input_sha256
++        retained_detail = (
++            f"supplied input {args.exact_input} sha256 {retained_sha} vs expected "
++            f"{args.expected_input_sha256} ({'match' if retained else 'MISMATCH'})")
++    else:
++        retained = False
++        retained_detail = (
++            f"the 544-contig input {args.expected_input_sha256} is not present on "
++            "this host and none was supplied; a fresh Stage-0/pilot must "
++            "regenerate it and verify the hash first")
++    check("exact_input_retained", retained, retained_detail)
++
++    result = {
++        "measure": {
++            "peak_rss": p,
++            "peak_vsz": v,
++            "stage0_seconds": s0,
++            "exit_code": measure["exit_code"],
++            "classification": measure["classification"],
++        },
++        "orig_profile": orig.as_dict(),
++        "corrected_profile": corrected.as_dict(),
++        "watchdog_wall_clamp_seconds": bs.WATCHDOG_WALL_CLAMP_SECONDS,
++        "container_inflation_ratio_assumed": round(inflation, 6),
++        "projected_container_need_bytes_assumed": projected_container_need,
++        "checks": checks,
++        "counts": {
++            "hold": sum(c["holds"] for c in checks),
++            "fail": sum(not c["holds"] for c in checks),
++            "total": len(checks),
++        },
++    }
++    text = json.dumps(result, indent=2)
++    print(text)
++    if args.json_out:
++        args.json_out.write_text(text + "\n")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/make_design_checks.py b/docs/bench/pxc-stitcher-memory-20261212/make_design_checks.py
+new file mode 100644
+index 0000000..633f541
+--- /dev/null
++++ b/docs/bench/pxc-stitcher-memory-20261212/make_design_checks.py
+@@ -0,0 +1,258 @@
++#!/usr/bin/env python3
++"""Consolidated corrected-rule validation record.
++
++Produces ``evidence/design-checks.json``: every check as HOLD/FAIL with the
++exact integer arithmetic, for
++
++* the measured 20/50/100/full stitcher curve (``inputs/stitcher-scaling.json``,
++  sha256 ``09706d46...``), and
++* the completed exact-input Stage-0 attempt 3
++  (``stage0-attempt3/measure.json`` + ``stage0-attempt3/status.jsonl``):
++  P = 6,451,040,256 B, V = 22,914,629,632 B, S0 = 2,685.2 s.
++
++The canonical design checks come from ``analyze_design.analyze`` (the same
++function that writes ``evidence/design-checks-canonical.json``); the
++corrected-rule arithmetic reuses ``bounded_stitcher.derive_profile`` so the
++record cannot drift from the implementation.
++"""
++from __future__ import annotations
++
++import hashlib
++import json
++from pathlib import Path
++
++import analyze_design
++import bounded_stitcher as bs
++
++HERE = Path(__file__).resolve().parent
++CURVE = HERE / "inputs" / "stitcher-scaling.json"
++ATTEMPT3 = HERE / "stage0-attempt3"
++OUT = HERE / "evidence" / "design-checks.json"
++
++EXPECTED_CURVE_SHA256 = "09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3"
++FOUR_GB = 4_000_000_000
++CGROUP_PEAK = 4_000_051_200
++CONTAINER_RATIO_NUM, CONTAINER_RATIO_DEN = 4_000_051_200, 2_613_616_640
++STAGE0_16GIB = 16 * 1024 ** 3
++WATCHDOG = bs.WATCHDOG_WALL_CLAMP_SECONDS
++
++
++def sha256(path: Path) -> str:
++    return hashlib.sha256(path.read_bytes()).hexdigest()
++
++
++def ceil_div(num: int, den: int) -> int:
++    return -(-num // den)
++
++
++def ceil_1p1_ms(millis: int) -> int:
++    return ceil_div(millis * 11, 10_000)
++
++
++def journal_peaks(path: Path) -> tuple[int, int, int, float]:
++    peak_rss = peak_vsz = samples = 0
++    last_t = 0.0
++    with path.open() as handle:
++        for line in handle:
++            row = json.loads(line)
++            peak_rss = max(peak_rss, row["tree_rss"])
++            peak_vsz = max(peak_vsz, row["tree_vsz"])
++            last_t = row["t"]
++            samples += 1
++    return peak_rss, peak_vsz, samples, last_t
++
++
++def check(name: str, holds: bool, arithmetic: str, *, note: str | None = None) -> dict:
++    row = {"check": name, "holds": bool(holds), "arithmetic": arithmetic}
++    if note:
++        row["note"] = note
++    return row
++
++
++def curve_checks(curve: list[dict]) -> list[dict]:
++    rows = []
++    for point in curve:
++        p = point["sampled_tree_peak_rss_bytes"]
++        v = point.get("sampled_tree_peak_vsz_bytes")
++        s0 = point["elapsed_seconds"]
++        millis = int(round(s0 * 1000))
++        profile = bs.derive_profile(p, v, s0, rule="corrected")
++        h, w, a, t = profile.hard_limit, profile.soft_limit, profile.address_space, profile.wall_seconds
++        c125 = ceil_div(p * 5, 4)
++        t_need = ceil_1p1_ms(millis) + bs.DOWNSTREAM_RESERVE_SECONDS
++        prefix = f"curve[{point['name']}]"
++        rows.append(check(
++            f"{prefix}.corrected_H_never_below_8GB_floor",
++            h >= 8 * bs.GB,
++            f"H=min(10,000,000,000,max(8,000,000,000,ceil(1.25*{p})))"
++            f"=min(10,000,000,000,max(8,000,000,000,{c125}))={h}; H-8,000,000,000={h - 8 * bs.GB}",
++        ))
++        rows.append(check(
++            f"{prefix}.corrected_H_at_least_2x_4GB_cap",
++            h >= 2 * FOUR_GB,
++            f"H={h} vs 2*4,000,000,000={2 * FOUR_GB}; excess={h - 2 * FOUR_GB}",
++            note=(f"against the recorded cgroup peak {CGROUP_PEAK} the exact ratio is "
++                  f"{h / CGROUP_PEAK:.6f}x ({h - 2 * CGROUP_PEAK} B vs 2x)"),
++        ))
++        rows.append(check(
++            f"{prefix}.corrected_W_above_recorded_peak",
++            w >= p,
++            f"W=floor(0.9*{h})={w} vs P={p}; margin={w - p}",
++        ))
++        if v:
++            c12v = ceil_div(v * 6, 5)
++            rows.append(check(
++                f"{prefix}.corrected_A_covers_measured_vsz",
++                a >= v,
++                f"A=max(12,884,901,888,ceil(1.2*{v}))=max(12,884,901,888,{c12v})={a} vs V={v};"
++                f" ratio={a / v:.4f}x",
++            ))
++        rows.append(check(
++            f"{prefix}.corrected_T_covers_stitcher_plus_reserve",
++            t >= t_need,
++            f"T=max(3600,ceil(1.1*{s0})+900)=max(3600,{ceil_1p1_ms(millis)}+900)"
++            f"=max(3600,{t_need})={t} vs S0+900={millis / 1000 + 900:.1f}s",
++        ))
++        rows.append(check(
++            f"{prefix}.watchdog_effective_T_covers_measured_wall",
++            min(t, WATCHDOG) >= millis / 1000,
++            f"min(T={t},watchdog={WATCHDOG})={min(t, WATCHDOG)} vs S0={s0}s",
++        ))
++    return rows
++
++
++def exact_input_checks(curve: list[dict]) -> tuple[list[dict], dict]:
++    measure = json.loads((ATTEMPT3 / "measure.json").read_text())
++    p = measure["sampled_tree_peak_rss_bytes"]
++    v = measure["sampled_tree_peak_vsz_bytes"]
++    s0 = measure["elapsed_seconds"]
++    millis = int(round(s0 * 1000))
++    jp, jv, samples, last_t = journal_peaks(ATTEMPT3 / "status.jsonl")
++    profile = bs.derive_profile(p, v, s0, rule="corrected")
++    h, w, a, t = profile.hard_limit, profile.soft_limit, profile.address_space, profile.wall_seconds
++    c125 = ceil_div(p * 5, 4)
++    c12v = ceil_div(v * 6, 5)
++    t_need = ceil_1p1_ms(millis) + bs.DOWNSTREAM_RESERVE_SECONDS
++    projection = ceil_div(p * CONTAINER_RATIO_NUM, CONTAINER_RATIO_DEN)
++    hundred_peak = next(
++        row["sampled_tree_peak_rss_bytes"] for row in curve
++        if row["name"] == "stitcher-100"
++    )
++    full_peak = next(
++        row["sampled_tree_peak_rss_bytes"] for row in curve
++        if row["name"] == "stitcher-full"
++    )
++    rows = [
++        check("exact_input.journal_peak_rss_matches_measure", jp == p,
++              f"journal({samples} samples) max tree_rss={jp} == measure={p} == ru_maxrss="
++              f"{measure['child_ru_maxrss_bytes']}"),
++        check("exact_input.journal_peak_vsz_matches_measure", jv == v,
++              f"journal max tree_vsz={jv} == measure={v}"),
++        check("exact_input.stage0_completed_success",
++              measure["exit_code"] == 0 and measure["classification"] == "success",
++              f"exit_code={measure['exit_code']} classification={measure['classification']}"
++              f" elapsed={s0}s last_t={last_t}s"),
++        check("exact_input.H_is_exactly_1.25P", h == c125,
++              f"ceil(1.25*{p})=ceil({p}*5/4)={c125} (P divisible by 4); H={h}; H/P={h / p:.6f}x"),
++        check("exact_input.H_under_10GB_cap", c125 <= 10 * bs.GB,
++              f"{c125} <= 10,000,000,000; cap headroom={10 * bs.GB - c125} B"),
++        check("exact_input.H_at_least_2x_4GB_cap", h >= 2 * FOUR_GB,
++              f"H={h} vs 2*4,000,000,000={2 * FOUR_GB}; excess={h - 2 * FOUR_GB} B"
++              f" ({h / CGROUP_PEAK:.6f}x the recorded cgroup peak {CGROUP_PEAK})"),
++        check("exact_input.W_exceeds_host_peak", w > p,
++              f"W=floor(0.9*{h})={w} vs P={p}; margin={w - p} B; W/P={w / p:.6f}x",
++              note=("THIN: 806,380,032 B over the host peak is only 1.125x; the one observed "
++                    f"container/host inflation is {CONTAINER_RATIO_NUM / CONTAINER_RATIO_DEN:.5f}x "
++                    "(different input)")),
++        check("exact_input.A_covers_measured_vsz", a >= v,
++              f"A=max(12,884,901,888,ceil(1.2*{v}))=max(12,884,901,888,{c12v})={a} vs V={v};"
++              f" A/V={a / v:.9f}x"),
++        check("exact_input.T_covers_stitcher_plus_reserve", t == t_need,
++              f"ceil(1.1*{millis}ms)=ceil({millis * 11}/10000)={ceil_1p1_ms(millis)};"
++              f" +900={t_need}; max(3600,{t_need})={t}"),
++        check("exact_input.T_realizable_under_watchdog", min(t, WATCHDOG) >= t,
++              f"min(T={t},watchdog={WATCHDOG})={min(t, WATCHDOG)}; shortfall={t - WATCHDOG} s"),
++        check("exact_input.watchdog_covers_stitcher", WATCHDOG >= millis / 1000,
++              f"watchdog={WATCHDOG} vs S0={s0}s; deficit={millis / 1000 - WATCHDOG:.1f} s"),
++        check("exact_input.design_16GiB_AS_bound_would_censor", STAGE0_16GIB >= v,
++              f"design Stage-0 AS bound={STAGE0_16GIB} vs measured V={v};"
++              f" shortfall={v - STAGE0_16GIB} B (V crossed 16GiB at t=2115 s)"),
++        check("exact_input.H_covers_container_projection", h >= projection,
++              f"projection=ceil({p}*{CONTAINER_RATIO_NUM}/{CONTAINER_RATIO_DEN})={projection};"
++              f" H={h}; shortfall={projection - h} B",
++              note="the 1.53x container/host ratio is an assumption from a different input"),
++        check("exact_input.W_covers_container_projection", w >= projection,
++              f"projection={projection}; W={w}; shortfall={projection - w} B"),
++        check("exact_input.peak_monotone_in_contigs", hundred_peak <= full_peak,
++              f"100 contigs {hundred_peak} B vs 526 contigs {full_peak} B "
++              f"(monotone={hundred_peak <= full_peak}); contig count cannot "
++              "identify the workload, hence the input-hash precondition"),
++        check("exact_input.exact_input_retained", False,
++              "the 544-contig input sha256 088a26ed... is not present on this host"
++              " (the R1/R2 reads 48aef198/5a7f0cd1 ARE retained and hash-match);"
++              " a fresh Stage-0/pilot must regenerate the contigs and verify the hash first"),
++        check("exact_input.peak_below_8GB_stop", p <= 8 * bs.GB,
++              f"P={p} <= 8,000,000,000; headroom to stop={8 * bs.GB - p} B"),
++    ]
++    info = {
++        "P_bytes": p, "V_bytes": v, "S0_seconds": s0, "S0_millis": millis,
++        "journal_samples": samples,
++        "profile_corrected": profile.as_dict(),
++        "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(),
++        "container_projection_bytes": projection,
++        "ratios": {"H_over_P": 1.25, "W_over_P": w / p, "A_over_V": a / v,
++                   "T_over_S0": t / s0},
++    }
++    return rows, info
++
++
++def main() -> int:
++    curve_sha = sha256(CURVE)
++    if curve_sha != EXPECTED_CURVE_SHA256:
++        raise SystemExit(f"curve sha256 mismatch: {curve_sha}")
++    curve = analyze_design.load_curve(CURVE)
++    canonical = analyze_design.analyze(curve, curve_source=str(CURVE), curve_sha256=curve_sha)
++    rows = curve_checks(curve)
++    exact_rows, exact_info = exact_input_checks(curve)
++    all_rows = rows + exact_rows
++    hold = sum(1 for r in all_rows if r["holds"])
++    result = {
++        "generated_by": "make_design_checks.py",
++        "rule": ("H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); "
++                 "A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)"),
++        "curve": {
++            "source": str(CURVE),
++            "sha256": curve_sha,
++            "canonical_checks": canonical["checks"],
++            "canonical_counts": {
++                "hold": sum(1 for c in canonical["checks"] if c["holds"]),
++                "fail": sum(1 for c in canonical["checks"] if not c["holds"]),
++            },
++            "canonical_revised_checks": canonical["revised_checks"],
++            "canonical_verdict": canonical["verdict"],
++            "corrected_rule_rows": rows,
++        },
++        "exact_input": {
++            "source": "stage0-attempt3/ (measure.json + status.jsonl)",
++            "measurement": exact_info,
++            "corrected_rule_rows": exact_rows,
++        },
++        "summary": {
++            "corrected_rule_checks": {"hold": hold, "fail": len(all_rows) - hold,
++                                      "total": len(all_rows)},
++            "canonical_design_checks_as_written": {
++                "hold": sum(1 for c in canonical["checks"] if c["holds"]),
++                "fail": sum(1 for c in canonical["checks"] if not c["holds"]),
++            },
++        },
++    }
++    OUT.write_text(json.dumps(result, indent=2) + "\n")
++    print(json.dumps(result["summary"], indent=2))
++    for r in all_rows:
++        if not r["holds"]:
++            print("FAIL", r["check"], "|", r["arithmetic"][:160])
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/make_dispositions.py b/docs/bench/pxc-stitcher-memory-20261212/make_dispositions.py
+new file mode 100644
+index 0000000..4897c22
+--- /dev/null
++++ b/docs/bench/pxc-stitcher-memory-20261212/make_dispositions.py
+@@ -0,0 +1,161 @@
++#!/usr/bin/env python3
++"""Apply the predeclared CHECK_REGISTRY.md waivers to the regenerated records.
++
++Every check in the two acceptance records gets exactly one disposition:
++PASS when it holds, WAIVED when its exact check name is in WAIVER_MAP.
++Anything else is UNEXPLAINED and makes this script exit non-zero.
++
++The waiver map is exact and must be fully used: a waiver whose check is not
++present, or a failing check with no waiver, is an error. No check is ever
++turned into a pass.
++"""
++from __future__ import annotations
++
++import hashlib
++import json
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++EVIDENCE = HERE / "evidence"
++DESIGN = EVIDENCE / "design-checks.json"
++EXACT = EVIDENCE / "exact-input-checks.json"
++OUT = EVIDENCE / "check-dispositions.json"
++OUT_DISPOSED = EVIDENCE / "design-checks-disposed.json"
++
++# Exact check name -> waiver category.  Categories and their owners are
++# defined in CHECK_REGISTRY.md; this table must match it.
++WAIVER_MAP = {
++    # Consolidated corrected-rule record.
++    "exact_input.T_realizable_under_watchdog": "OWNER_DECISION_WATCHDOG",
++    "exact_input.watchdog_covers_stitcher": "OWNER_DECISION_WATCHDOG",
++    "exact_input.design_16GiB_AS_bound_would_censor": "HISTORICAL_SUPERSEDED",
++    "exact_input.H_covers_container_projection": "OWNER_DECISION_PROFILE",
++    "exact_input.W_covers_container_projection": "OWNER_DECISION_PROFILE",
++    "exact_input.peak_monotone_in_contigs": "DATA_PROPERTY",
++    "exact_input.exact_input_retained": "BLOCKED_INPUT",
++    # Exact-input record.
++    "design_stage0_as_bound_would_censor": "HISTORICAL_SUPERSEDED",
++    "watchdog_clamp_covers_stitcher": "OWNER_DECISION_WATCHDOG",
++    "watchdog_clamp_covers_stitcher_plus_reserve": "OWNER_DECISION_WATCHDOG",
++    "corrected_T_realizable_under_watchdog": "OWNER_DECISION_WATCHDOG",
++    "container_inflation_projection_exceeds_H": "OWNER_DECISION_PROFILE",
++    "container_inflation_projection_exceeds_W_at_10GB": "OWNER_DECISION_PROFILE",
++    "peak_monotone_in_contigs": "DATA_PROPERTY",
++    "exact_input_retained": "BLOCKED_INPUT",
++}
++
++CATEGORY_OWNER = {
++    "OWNER_DECISION_WATCHDOG": "founder / parent grant (watchdog wall ceiling)",
++    "OWNER_DECISION_PROFILE": "founder / parent grant (pilot memory profile)",
++    "HISTORICAL_SUPERSEDED": "none - historical finding",
++    "DATA_PROPERTY": "none - data property",
++    "INTRINSIC_LOWER_BOUND": "none - host measurement limit",
++    "BLOCKED_INPUT": "parent PX-ADMIT grant (regenerate exact input)",
++}
++
++
++def sha256(path: Path) -> str:
++    return hashlib.sha256(path.read_bytes()).hexdigest()
++
++
++def dispose(entries, waiver_map):
++    """Dispose (source, entry) pairs as PASS or WAIVED; reject the rest.
++
++    Returns (rows, used_waivers).  Raises ValueError for an unexplained
++    failure or an unused waiver, so the registry cannot silently rot.
++    """
++    rows = []
++    used = set()
++    for source, entry in entries:
++        name = entry["check"]
++        holds = bool(entry["holds"])
++        if holds:
++            disposition, category = "PASS", None
++        elif name in waiver_map:
++            disposition, category = "WAIVED", waiver_map[name]
++            used.add(name)
++        else:
++            disposition, category = "UNEXPLAINED", None
++        rows.append({
++            "source": source,
++            "check": name,
++            "holds": holds,
++            "disposition": disposition,
++            "category": category,
++            "owner": CATEGORY_OWNER.get(category) if category else None,
++        })
++    unused = sorted(set(waiver_map) - used)
++    if unused:
++        raise ValueError(f"unused waiver(s): {unused}")
++    unexplained = [r["check"] for r in rows if r["disposition"] == "UNEXPLAINED"]
++    if unexplained:
++        raise ValueError(f"unexplained failing check(s): {unexplained}")
++    return rows, used
++
++
++def main() -> int:
++    design = json.loads(DESIGN.read_text())
++    exact = json.loads(EXACT.read_text())
++    sources = {
++        "design_checks": {
++            "path": str(DESIGN.relative_to(HERE)),
++            "sha256": sha256(DESIGN),
++            "checks": (design["curve"]["corrected_rule_rows"]
++                       + design["exact_input"]["corrected_rule_rows"]),
++        },
++        "exact_input_checks": {
++            "path": str(EXACT.relative_to(HERE)),
++            "sha256": sha256(EXACT),
++            "checks": exact["checks"],
++        },
++    }
++
++    rows = []
++    entries = []
++    for source, payload in sources.items():
++        entries.extend((source, entry) for entry in payload["checks"])
++    rows, _ = dispose(entries, WAIVER_MAP)
++    unexplained = [r["check"] for r in rows if r["disposition"] == "UNEXPLAINED"]
++
++    by_category: dict[str, int] = {}
++    for row in rows:
++        if row["category"]:
++            by_category[row["category"]] = by_category.get(row["category"], 0) + 1
++    canonical = design["curve"]["canonical_checks"]
++    result = {
++        "generated_by": "make_dispositions.py",
++        "registry": "CHECK_REGISTRY.md",
++        "registry_sha256": sha256(HERE / "CHECK_REGISTRY.md"),
++        "rule": design["rule"],
++        "sources": {k: {"path": v["path"], "sha256": v["sha256"]}
++                    for k, v in sources.items()},
++        "summary": {
++            "total": len(rows),
++            "pass": sum(r["disposition"] == "PASS" for r in rows),
++            "waived": sum(r["disposition"] == "WAIVED" for r in rows),
++            "unexplained": len(unexplained),
++            "by_category": dict(sorted(by_category.items())),
++        },
++        "canonical_as_written": {
++            "hold": sum(bool(c["holds"]) for c in canonical),
++            "fail": sum(not c["holds"] for c in canonical),
++            "note": "original design checks; see CHECK_REGISTRY.md supersession table",
++        },
++        "dispositions": rows,
++    }
++    OUT.write_text(json.dumps(result, indent=2) + "\n")
++    OUT_DISPOSED.write_text(json.dumps({
++        "generated_by": "make_dispositions.py",
++        "registry": result["registry"],
++        "registry_sha256": result["registry_sha256"],
++        "rule": result["rule"],
++        "sources": result["sources"],
++        "summary": result["summary"],
++        "checks": result["dispositions"],
++    }, indent=2) + "\n")
++    print(json.dumps(result["summary"], indent=2))
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/reconcile_profile.py b/docs/bench/pxc-stitcher-memory-20261212/reconcile_profile.py
+index 318509c..34bdcd7 100644
+--- a/docs/bench/pxc-stitcher-memory-20261212/reconcile_profile.py
++++ b/docs/bench/pxc-stitcher-memory-20261212/reconcile_profile.py
+@@ -110,6 +110,10 @@ def main() -> int:
+         )
+         for row in curve
+     ]
++    full_host_peak = next(
++        int(row["sampled_tree_peak_rss_bytes"])
++        for row in curve if row["name"] == "stitcher-full"
++    )
+     exact = profile_row(
+         EXACT_INPUT["name"],
+         EXACT_INPUT["contigs"],
+@@ -123,7 +127,10 @@ def main() -> int:
+     # every requested wall to 2400 s unless that clamp is changed.
+     requested = exact["corrected"]["wall_seconds"]
+     s0 = EXACT_INPUT["elapsed_seconds"]
+-    required_wall = int(-(-int(s0) // 1)) + RESERVE  # measured stitcher + reserve
++    # ceil(S0) + reserve: S0 has millisecond precision, so truncating it
++    # would understate the wall the stitcher itself needs.
++    s0_millis = int(round(s0 * 1000))
++    required_wall = -(-s0_millis // 1000) + RESERVE
+     effective = min(requested, WATCHDOG_WALL_CLAMP)
+     watchdog = {
+         "requested_wall_seconds": requested,
+@@ -134,15 +141,16 @@ def main() -> int:
+         "downstream_reserve_seconds": RESERVE,
+         "required_wall_seconds": required_wall,
+         "deficit_seconds": max(0, required_wall - effective),
+-        "stitcher_deficit_seconds": max(0, int(-(-int(s0) // 1)) - effective),
++        "stitcher_deficit_seconds": max(0, -(-s0_millis // 1000) - effective),
+         "measured_over_effective_wall": round(s0 / effective, 3),
+     }
+ 
+     # If the historical container/host ratio observed on the failed arm is
+     # applied to the exact host peak, what H would that imply?  This is an
+     # assumption, not a measurement: the two were different inputs.
+-    inflation = FAILED_CGROUP_PEAK / 2_613_616_640  # full-curve host peak
+-    implied_container_need = int(-(-EXACT_INPUT["sampled_peak_rss"] * 1000 // 1000 * inflation // 1))
++    inflation = FAILED_CGROUP_PEAK / full_host_peak
++    implied_container_need = -(-EXACT_INPUT["sampled_peak_rss"] * FAILED_CGROUP_PEAK
++                               // full_host_peak)
+     inflation_row = {
+         "observed_container_over_host": round(inflation, 3),
+         "assumption": "container need scales like the failed arm's cgroup peak "
+@@ -165,15 +173,27 @@ def main() -> int:
+         + str(sorted({r["corrected"]["hard_limit"] for r in rows})),
+     )
+     check(
+-        "corrected_H_at_least_2x_known_container_need",
+-        all(r["corrected_H_over_known_need"] >= 2.0 for r in rows),
+-        f"corrected H/known need = {[r['corrected_H_over_known_need'] for r in rows]} "
+-        f"(known need > {FAILED_CGROUP_PEAK} B)",
++        "corrected_H_at_least_2x_nominal_4GB_cap",
++        all(r["corrected"]["hard_limit"] >= 2 * 4_000_000_000 for r in rows),
++        f"corrected H at every curve point: "
++        f"{sorted({r['corrected']['hard_limit'] for r in rows})} vs nominal "
++        f"2*4,000,000,000 = {2 * 4_000_000_000}",
++    )
++    # The recorded cgroup peak is 4,000,051,200 B (> the nominal cap), so the
++    # exact 2x statement is false even though the rounded ratio displays 2.00.
++    check(
++        "corrected_H_at_least_2x_censored_container_need",
++        all(r["corrected"]["hard_limit"] >= 2 * FAILED_CGROUP_PEAK for r in rows),
++        f"corrected H={sorted({r['corrected']['hard_limit'] for r in rows})} vs "
++        f"2*{FAILED_CGROUP_PEAK} = {2 * FAILED_CGROUP_PEAK}; exact ratio "
++        f"{min(r['corrected']['hard_limit'] for r in rows) / FAILED_CGROUP_PEAK:.6f}x",
+     )
+     check(
+         "orig_H_at_least_2x_known_container_need",
+-        all(r["orig_H_over_known_need"] >= 2.0 for r in rows),
+-        f"orig H/known need = {[r['orig_H_over_known_need'] for r in rows]}",
++        all(r["orig"]["hard_limit"] >= 2 * FAILED_CGROUP_PEAK for r in rows),
++        f"orig H at every curve point: "
++        f"{sorted({r['orig']['hard_limit'] for r in rows})} vs "
++        f"2*{FAILED_CGROUP_PEAK} = {2 * FAILED_CGROUP_PEAK}",
+     )
+     check(
+         "exact_input_corrected_W_covers_observed_host_peak",
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/test_analyze_design.py b/docs/bench/pxc-stitcher-memory-20261212/test_analyze_design.py
+index c3f5eb1..0d816dd 100755
+--- a/docs/bench/pxc-stitcher-memory-20261212/test_analyze_design.py
++++ b/docs/bench/pxc-stitcher-memory-20261212/test_analyze_design.py
+@@ -2,10 +2,12 @@
+ """Focused tests for analyze_design's original-vs-revised check evaluation."""
+ from __future__ import annotations
+ 
++import copy
+ import json
+ import sys
+ import unittest
+ from pathlib import Path
++from unittest import mock
+ 
+ HERE = Path(__file__).resolve().parent
+ sys.path.insert(0, str(HERE))
+@@ -115,6 +117,37 @@ class AnalyzeDesignTests(unittest.TestCase):
+         self.assertEqual(set(verdict["classified_not_proved"]), INTRINSIC)
+         self.assertEqual(verdict["still_failing"], [])
+ 
++    def test_T_check_uses_exact_millisecond_arithmetic(self):
++        # S0 = 2454.6 s: exact 1.1x is 2700.06 -> ceil 2701 -> T 3601.
++        # Truncating first (int(S0)=2454 -> 2699.4 -> ceil 2700) gives 3600,
++        # so the old check falsely failed a correct profile.
++        curve = copy.deepcopy(CURVE)
++        point = next(r for r in curve if r["name"] == "stitcher-50")
++        point["elapsed_seconds"] = 2454.6
++        result = ad.analyze(curve)
++        row = next(r for r in result["rows"] if r["name"] == "stitcher-50")
++        self.assertEqual(row["corrected"]["T"], 3601)
++        revised = {c["check"]: c for c in result["revised_checks"]}
++        self.assertIs(revised["T_derived_from_stage0"]["holds"], True)
++
++    def test_A_check_evaluates_the_corrected_A_not_the_original(self):
++        # A corrected profile whose A is implausibly small must fail the
++        # revised A check; the old check passed it because it re-used the
++        # original rule's 12 GiB A.
++        bogus = bs.Profile(8 * 10 ** 9, 72 * 10 ** 8, 1, 3600)
++        with mock.patch.object(ad.bs, "derive_profile", return_value=bogus):
++            result = ad.analyze(CURVE)
++        revised = {c["check"]: c for c in result["revised_checks"]}
++        self.assertIs(revised["A_headroom_claim"]["holds"], False)
++
++    def test_peak_monotone_check_is_computed_from_the_data(self):
++        curve = copy.deepcopy(CURVE)
++        full = next(r for r in curve if r["name"] == "stitcher-full")
++        full["sampled_tree_peak_rss_bytes"] = 4_000_000_000
++        result = ad.analyze(curve)
++        orig = {c["check"]: c["holds"] for c in result["checks"]}
++        self.assertIs(orig["peak_monotone_in_contigs"], True)
++
+     def test_output_is_json_serialisable(self):
+         json.dumps(self.result)
+ 
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/test_bounded_stitcher.py b/docs/bench/pxc-stitcher-memory-20261212/test_bounded_stitcher.py
+index 28b1383..339c90c 100644
+--- a/docs/bench/pxc-stitcher-memory-20261212/test_bounded_stitcher.py
++++ b/docs/bench/pxc-stitcher-memory-20261212/test_bounded_stitcher.py
+@@ -2,7 +2,9 @@
+ """Focused tests for bounded_stitcher (no third-party dependencies)."""
+ from __future__ import annotations
+ 
++import contextlib
+ import hashlib
++import io
+ import json
+ import os
+ import subprocess
+@@ -57,6 +59,59 @@ class DeriveProfileTests(unittest.TestCase):
+         with self.assertRaises(ValueError):
+             bs.derive_profile(2_613_616_640, rule="corrected")
+ 
++    def test_corrected_wall_ceils_the_fraction_instead_of_truncating(self):
++        # S0 = 2685.91 s: 1.1 * S0 = 2954.501 s, ceil = 2955, + 900 = 3855.
++        # Truncating S0 first (int(2685.91) = 2685 -> 2954 -> 3854) would
++        # under-set the wall by one second.
++        p = bs.derive_profile(6_451_040_256, 22_914_629_632, 2685.91,
++                              rule="corrected")
++        self.assertEqual(p.wall_seconds, 3855)
++
++    def test_corrected_wall_is_exact_on_millisecond_boundaries(self):
++        # S0 = 2685.2 s exactly: 2953.72 s -> ceil 2954 -> 3854 (unchanged).
++        self.assertEqual(
++            bs.derive_profile(6_451_040_256, 22_914_629_632, 2685.2,
++                              rule="corrected").wall_seconds,
++            3854,
++        )
++        # S0 = 2454.5 s: exactly 2700 s -> 3600 after the max().
++        self.assertEqual(
++            bs.derive_profile(2_613_616_640, stage0_seconds=2454.5,
++                              rule="corrected").wall_seconds,
++            3600,
++        )
++        # S0 = 2454.6 s: 2700.06 s -> ceil 2701 -> 3601.
++        self.assertEqual(
++            bs.derive_profile(2_613_616_640, stage0_seconds=2454.6,
++                              rule="corrected").wall_seconds,
++            3601,
++        )
++
++    def test_corrected_wall_rejects_negative_stage0_time(self):
++        with self.assertRaises(ValueError):
++            bs.derive_profile(2_613_616_640, stage0_seconds=-1.0,
++                              rule="corrected")
++
++    def test_pilot_wall_helper_is_the_single_definition(self):
++        # The design-check evaluator imports this helper, so it must be the
++        # exact arithmetic derive_profile applies, not a truncated copy.
++        for s0 in (0.0, 65.582, 1960.79, 2454.5, 2454.6, 2455.5, 2685.2, 5000.0):
++            with self.subTest(stage0_seconds=s0):
++                self.assertEqual(
++                    bs.pilot_wall_seconds(s0),
++                    max(3600, bs._ceil_1p1_seconds(s0)
++                        + bs.DOWNSTREAM_RESERVE_SECONDS),
++                )
++                self.assertEqual(
++                    bs.pilot_wall_seconds(s0),
++                    bs.derive_profile(2_613_616_640, stage0_seconds=s0,
++                                      rule="corrected").wall_seconds,
++                )
++        self.assertEqual(bs.pilot_wall_seconds(2454.6), 3601)
++        self.assertEqual(bs.pilot_wall_seconds(2685.2), 3854)
++        with self.assertRaises(ValueError):
++            bs.pilot_wall_seconds(-0.001)
++
+     def test_address_space_uses_measured_vsz(self):
+         v = 10_282_639_360  # measured 100-contig VSZ
+         p = bs.derive_profile(2_901_581_824, v, rule="orig")
+@@ -72,6 +127,22 @@ class DeriveProfileTests(unittest.TestCase):
+         with self.assertRaises(ValueError):
+             bs.derive_profile(8_000_000_001, rule="orig")
+ 
++    def test_corrected_rule_without_vsz_keeps_12GiB_address_space(self):
++        # Uncovered rule: an absent VSZ must fall back to the 12 GiB floor,
++        # never to a zero or partial address-space bound.
++        profile = bs.derive_profile(6_451_040_256, None, 2685.2, rule="corrected")
++        self.assertEqual(profile.address_space, 12 * GIB)
++
++    def test_soft_limit_is_exact_floor_of_90_percent(self):
++        # Uncovered rule: W = floor(0.9 H) on an H that is not divisible by 10.
++        peak = 6_451_040_257
++        hard = -(-peak * 5 // 4)  # ceil(1.25 P) = 8,063,800,322
++        self.assertEqual(hard, 8_063_800_322)
++        profile = bs.derive_profile(peak, 22_914_629_632, 2685.2, rule="corrected")
++        self.assertEqual(profile.hard_limit, hard)
++        self.assertEqual(profile.soft_limit, hard * 9 // 10)  # 7,257,420,289
++        self.assertLess(profile.soft_limit, hard * 9 / 10)
++
+ 
+ class WatchdogWallTests(unittest.TestCase):
+     def test_requested_wall_above_clamp_is_not_realizable(self):
+@@ -105,6 +176,19 @@ class WatchdogWallTests(unittest.TestCase):
+         self.assertEqual(profile.wall_seconds, 3854)
+         self.assertEqual(profile.realizable_wall_seconds(), 2400)
+ 
++    def test_cli_derive_reports_effective_watchdog_wall(self):
++        out = io.StringIO()
++        with contextlib.redirect_stdout(out):
++            rc = bs.main([
++                "derive", "--peak-rss", "6451040256", "--peak-vsz", "22914629632",
++                "--stage0-seconds", "2685.2",
++            ])
++        self.assertEqual(rc, 0)
++        payload = json.loads(out.getvalue())
++        self.assertEqual(payload["watchdog_wall_clamp_seconds"], 2400)
++        self.assertEqual(payload["effective_watchdog_wall_seconds"], 2400)
++        self.assertTrue(payload["wall_clamped_by_watchdog"])
++
+ 
+ class DefaultProfileTests(unittest.TestCase):
+     def test_default_profile_is_exactly_the_conservative_defaults(self):
+@@ -255,6 +339,50 @@ class RunBoundedTests(unittest.TestCase):
+         self.assertEqual(record["classification"], "wall_limit")
+         self.assertLess(record["elapsed_seconds"], 10)
+ 
++    def test_measure_records_clamped_watchdog_wall(self):
++        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
++                                self.profile(wall=3854), self.dir / "clamped",
++                                sampler_interval=0.01, idle_check=self.idle)
++        self.assertEqual(record["watchdog_wall_clamp_seconds"], 2400)
++        self.assertEqual(record["effective_watchdog_wall_seconds"], 2400)
++        self.assertTrue(record["wall_clamped_by_watchdog"])
++        on_disk = json.loads((self.dir / "clamped" / "measure.json").read_text())
++        self.assertEqual(on_disk["effective_watchdog_wall_seconds"], 2400)
++
++    def test_measure_records_unclamped_watchdog_wall(self):
++        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
++                                self.profile(wall=20), self.dir / "unclamped",
++                                sampler_interval=0.01, idle_check=self.idle)
++        self.assertEqual(record["effective_watchdog_wall_seconds"], 20)
++        self.assertFalse(record["wall_clamped_by_watchdog"])
++
++    def test_require_realizable_wall_refuses_before_start(self):
++        out = self.dir / "refused"
++        with self.assertRaises(ValueError):
++            bs.run_bounded([sys.executable, "-c", "print(1)"],
++                           self.profile(wall=3854), out,
++                           idle_check=self.idle, require_realizable_wall=True)
++        self.assertFalse(out.exists())
++
++    def test_require_realizable_wall_allows_exact_clamp(self):
++        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
++                                self.profile(wall=2400), self.dir / "at-clamp",
++                                sampler_interval=0.01, idle_check=self.idle,
++                                require_realizable_wall=True)
++        self.assertEqual(record["classification"], "success")
++        self.assertFalse(record["wall_clamped_by_watchdog"])
++
++    def test_cli_require_realizable_wall_refuses_before_creating_output(self):
++        out = self.dir / "cli-refused"
++        with self.assertRaises(SystemExit) as raised:
++            bs.main([
++                "run", "--out", str(out), "--no-idle-gate",
++                "--wall-seconds", "3854", "--require-realizable-wall",
++                "--", sys.executable, "-c", "print(1)",
++            ])
++        self.assertNotEqual(raised.exception.code, 0)
++        self.assertFalse(out.exists())
++
+     def test_address_space_rlimit(self):
+         code = "x=bytearray(1024*1024*1024)\nprint(len(x))\n"
+         record = bs.run_bounded([sys.executable, "-c", code],
+diff --git a/docs/bench/pxc-stitcher-memory-20261212/test_make_dispositions.py b/docs/bench/pxc-stitcher-memory-20261212/test_make_dispositions.py
+new file mode 100644
+index 0000000..01bbfd5
+--- /dev/null
++++ b/docs/bench/pxc-stitcher-memory-20261212/test_make_dispositions.py
+@@ -0,0 +1,39 @@
++"""Focused tests for the predeclared check-disposition acceptance rule."""
++import unittest
++
++from make_dispositions import dispose
++
++
++def entry(name, holds):
++    return {"check": name, "holds": holds}
++
++
++class DisposeTest(unittest.TestCase):
++    def test_holding_check_is_pass(self):
++        rows, used = dispose([("src", entry("a", True))], {})
++        self.assertEqual(rows[0]["disposition"], "PASS")
++        self.assertEqual(used, set())
++
++    def test_exact_waiver_is_applied_and_not_a_pass(self):
++        rows, used = dispose([("src", entry("a", False))], {"a": "DATA_PROPERTY"})
++        self.assertEqual(rows[0]["disposition"], "WAIVED")
++        self.assertEqual(rows[0]["category"], "DATA_PROPERTY")
++        self.assertFalse(rows[0]["holds"])
++        self.assertEqual(used, {"a"})
++
++    def test_unexplained_failure_is_fatal(self):
++        with self.assertRaisesRegex(ValueError, "unexplained"):
++            dispose([("src", entry("a", False))], {})
++
++    def test_unused_waiver_is_fatal(self):
++        with self.assertRaisesRegex(ValueError, "unused waiver"):
++            dispose([("src", entry("a", True))], {"b": "DATA_PROPERTY"})
++
++    def test_waiver_names_are_exact_not_prefixes(self):
++        # A prefix does not match, so the waiver is reported as unused.
++        with self.assertRaisesRegex(ValueError, "unused waiver"):
++            dispose([("src", entry("a.suffix", False))], {"a": "DATA_PROPERTY"})
++
++
++if __name__ == "__main__":
++    unittest.main()

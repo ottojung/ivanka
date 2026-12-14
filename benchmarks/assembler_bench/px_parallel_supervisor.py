@@ -8,6 +8,7 @@ import hashlib
 import logging
 import os
 from itertools import islice
+from pathlib import Path
 
 from benchmarks.kernel_accounting.profile import ResourceProfile
 from fail_closed_guard import parallel_recovery_sweep, parallel_stale_stop, resource_pool
@@ -27,6 +28,9 @@ PRELAUNCH = frozenset((
 ))
 
 
+RETRY_PRESERVATION_DEFERRED = "retry preservation needs exact arm proof or idle boundary"
+
+
 def request_key(arm):
     # Opaque canonical output identity, not an assembler preference.
     return "px:" + sched.receipt_id(arm)
@@ -34,7 +38,8 @@ def request_key(arm):
 
 def maintenance_requested(supervisor):
     """Respect the existing pool boundary without cancelling live work."""
-    return supervisor._stopped() or (supervisor.root / "P1_BOUNDARY_CLAIM").exists()
+    return (supervisor._stopped()
+            or resource_pool.boundary_present(supervisor.root / "P1_BOUNDARY_CLAIM"))
 
 
 def _legacy_reconciled_proof(root, arm, prior, request):
@@ -108,6 +113,119 @@ def _legacy_reconciled_proof(root, arm, prior, request):
                       "legacy_method": REASON}
 
 
+def _terminal_evidence_proof(root, arm, prior):
+    """Bind a retry to the launcher CID sealed in its terminal evidence.
+
+    A launcher report can be missing or ambiguous, but the arm's sealed
+    terminal record still names its launcher container beside the exact
+    canonical receipt and launcher-log digests. Require that whole binding,
+    the immutable sidecar, and a fresh exact-CID absence proof; a changed,
+    unsealed or foreign seal refuses so the caller keeps its other proofs.
+    """
+    from benchmarks.retained_artifacts import sealed_document
+    from . import px_attempt_retention as retention
+    from .px_retention import _observed_dead, arm_output_dir
+
+    runner = prior.get("runner_receipt_sha256")
+    if not isinstance(runner, str) or not sched.SHA256.fullmatch(runner):
+        raise ValueError("retry has no launcher log digest")
+    output = arm_output_dir(root, arm)
+    if output.is_symlink() or not output.is_dir():
+        raise ValueError("terminal evidence output is unavailable")
+    evidence = sealed_document(output / "terminal_evidence.json")
+    sources = evidence["source_hashes"]
+    cid = evidence.get("launcher_container_id")
+    if (not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)
+            or sources.get("launcher_container_id") != cid
+            or sources.get("receipt") != retention._sha(sched.receipt_path(root, arm))
+            or sources.get("launcher_log") != runner
+            or evidence.get("failure") != prior):
+        raise ValueError("terminal evidence does not bind the retry receipt")
+    if not _observed_dead(root, cid):
+        raise ValueError("terminal launcher container is present")
+    return cid, {"terminal_evidence": retention._sha(
+        output / "terminal_evidence.json"), "launcher_container_id": cid}
+
+
+UNRECORDED_ATTEMPT_SCHEMA = "ivanka.px.unrecorded-attempt.v1"
+
+
+def _tree_entries(path):
+    """Every entry below ``path``, refusing a directory that cannot be listed.
+
+    ``Path.rglob`` silently skips an unreadable directory, which would let
+    unchecked entries bypass the quarantine manifest and its refusals.
+    """
+    entries = []
+    for entry in os.scandir(path):
+        child = Path(entry.path)
+        entries.append(child)
+        if entry.is_dir(follow_symlinks=False):
+            entries.extend(_tree_entries(child))
+    return entries
+
+
+def _quarantine_unrecorded_attempt(root, arm, attempt, audit, archive, output):
+    """Preserve a later attempt's unrecorded output before retrying.
+
+    The exact preservation audit and its archive prove attempt ``attempt`` was
+    already archived, so the canonical output cannot hold that attempt's
+    bytes: every entry is strictly younger than the archive. It belongs to a
+    later dispatch that stopped before publishing any receipt. The caller
+    holds the arm lock, so that dispatch cannot still be writing. Move the
+    output byte for byte into a digest-named quarantine with a manifest;
+    any symlink, special file, unreadable entry or older entry refuses.
+    """
+    base = root / "state" / "parallel-unrecorded-attempts"
+    if base.is_symlink() or (base.exists() and not base.is_dir()):
+        return False
+    next_attempt = sched.attempt_path(root, arm, attempt + 1)
+    if next_attempt.exists() or next_attempt.is_symlink():
+        # A preserved next receipt may describe this output; never separate it.
+        return False
+    floor = archive.lstat().st_mtime
+    for path in _tree_entries(archive):
+        floor = max(floor, path.lstat().st_mtime)
+    entries = []
+    for path in sorted(_tree_entries(output)):
+        relative = path.relative_to(output).as_posix()
+        if path.is_symlink() or path.lstat().st_mtime <= floor:
+            return False
+        if path.is_dir():
+            entries.append([relative, "dir", None, None])
+        elif path.is_file():
+            entries.append([relative, "file", path.stat().st_size,
+                            sched.sha256_file(path)])
+        else:
+            return False
+    record = {
+        "schema": UNRECORDED_ATTEMPT_SCHEMA,
+        "receipt_id": sched.receipt_id(arm),
+        "preserved_attempt": attempt,
+        "unrecorded_attempt": attempt + 1,
+        "preserved_archive": archive.name,
+        "preservation_audit_sha256": hashlib.sha256(
+            sched._json_bytes(audit)).hexdigest(),
+        "entries": entries,
+    }
+    digest = hashlib.sha256(sched._json_bytes(record)).hexdigest()
+    key = hashlib.sha256(("px:" + sched.receipt_id(arm)).encode()).hexdigest()
+    stem = f"{key}.attempt-{attempt + 1:03d}.{digest}"
+    manifest, target = base / (stem + ".json"), base / stem
+    if target.exists() or target.is_symlink():
+        return False
+    base.mkdir(exist_ok=True)
+    if base.resolve() != base:
+        return False
+    if manifest.exists():
+        if manifest.read_bytes() != sched._json_bytes(record):
+            return False
+    else:
+        sched._atomic_json(manifest, record)
+    output.rename(target)
+    return True
+
+
 def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
     """Preserve one closed infrastructure attempt under its exact arm lock.
 
@@ -144,18 +262,25 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                 cid, proof = retention._bound_report(
                     root, prior, retention._reports(root), retention._leases(root),
                     allow_watchdog_failed=True,
+                    allow_watchdog_retry_reasons=True,
                     # Retry-only: the caller holds this arm's lock and rechecks
                     # absence after the marker, so a launcher cleanup lost to a
                     # storage failure or a reconciled lease can still be bound
                     # by a fresh exact-CID probe. Retention never gets this.
                     retry_absence=lambda value: _observed_dead(root, value))
             except ValueError:
-                # A never-bound legacy attempt has no CID or released lease
-                # for the bound path to name. Its archived retirement plus
-                # reconciled journal close is the exact substitute proof.
-                legacy_lease, proof = _legacy_reconciled_proof(
-                    root, arm, prior, request)
-                cid = None
+                legacy_lease = None
+                try:
+                    cid, proof = _terminal_evidence_proof(root, arm, prior)
+                except (OSError, ValueError, RuntimeError, KeyError, TypeError,
+                        AttributeError):
+                    # A never-bound legacy attempt has no CID or released
+                    # lease for the bound path to name. Its archived
+                    # retirement plus reconciled journal close is the exact
+                    # substitute proof.
+                    legacy_lease, proof = _legacy_reconciled_proof(
+                        root, arm, prior, request)
+                    cid = None
 
             def container_absent():
                 if cid is not None:
@@ -190,27 +315,37 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                                +f".attempt-{attempt:03d}.json")
             if marker.is_symlink():
                 return False
+            marker_exact = False
             if marker.exists():
                 try:
                     current = retention._read(marker)
                 except ValueError:
                     # An interrupted pre-atomic write can leave an unreadable
-                    # marker that would otherwise wedge this arm forever. The
-                    # canonical output still present with no attempt archive
-                    # proves preservation never completed; replace it only
-                    # under this exact arm lock. A readable conflicting audit
-                    # remains a refusal.
-                    if (archive.exists() or not output.is_dir()
-                            or not any(output.iterdir())):
+                    # marker that would otherwise wedge this arm forever.
+                    # Replace it only under this exact arm lock when the
+                    # preservation step is provably a no-op or a plain move:
+                    # an existing archive beside a non-empty canonical output
+                    # is the one ambiguous shape and stays refused. A readable
+                    # conflicting audit remains a refusal.
+                    if (archive.exists() and output.is_dir()
+                            and any(output.iterdir())):
                         return False
                     marker.unlink()
                 else:
                     if current != audit:
                         return False
+                    marker_exact = True
             if not marker.exists():
                 resource_pool._create(marker,audit)
             if not unchanged() or not container_absent():
                 return False
+            if (marker_exact and archive.is_dir() and output.is_dir()
+                    and any(output.iterdir())):
+                # The audited attempt is already archived. The remaining
+                # output is a later, receipt-less dispatch; preserve it
+                # separately instead of refusing this arm forever.
+                return _quarantine_unrecorded_attempt(
+                    root, arm, attempt, audit, archive, output)
             supervisor._preserve_attempt(arm,attempt)
             return True
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,GuardExceeded):
@@ -240,12 +375,22 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                 adopted = sched.recover_preserved_failure(root, arm, prior)
                 if adopted is not None:
                     prior = adopted
+                else:
+                    adopted = sched.recover_preserved_success(root, arm, prior)
+                    if adopted is not None:
+                        # The receipt is canonical now, but the interrupted
+                        # writer never ran the ordinary posthoc diagnostics
+                        # and retention; complete them before reporting the
+                        # arm finished.
+                        case = supervisor.source.case(arm["cohort"], arm["alias"])
+                        supervisor._posthoc(arm, case, adopted)
+                        return "finished"
                 if (sched._receipt_accepted(prior)
                         and not sched._authorized_retry_available(root,arm,prior)):
                     return "already"
                 if (not prepare_parallel_retry(supervisor,arm,prior,request,fingerprint)
                         and not supervisor._prepare_retry(arm,prior,prior.get("attempt",1))):
-                    raise Deferred("retry preservation needs exact arm proof or idle boundary")
+                    raise Deferred(RETRY_PRESERVATION_DEFERRED)
             with resource_pool.locked(root / ".global-worker.lock",
                                       shared=True, blocking=False):
                 if sup.eligibility_fingerprint(root, supervisor.registry) != fingerprint:
@@ -395,6 +540,14 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         profile = ResourceProfile(budget.threads, budget.arm_memory_bytes, True)
         completed, deferred, retry_deferred = [], set(), set()
         draining, status = False, "advanced"
+        # This is only a scheduling hint. execute_arm still independently
+        # verifies receipts and every admission/teardown prerequisite.
+        first_attempts = {
+            key for key, arm in pending.items()
+            if arm["tool_id"] == sched.REMAP_TOOL_ID
+            or not os.path.lexists(sched.receipt_path(root, arm))
+        }
+        initial_fill = True
 
         def execute(req):
             return execute_arm(supervisor, pending[req.key], plan, req, fingerprint)
@@ -413,10 +566,24 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                     unavailable = deferred | set(dispatch.inflight)
                     queue = (a for a in sup.balanced_pending(plan, list(pending.values()))
                              if request_key(a) not in unavailable)
+                    if initial_fill:
+                        # Fill the first batch with ordinary work before
+                        # paying historical retry-preservation costs. Keep
+                        # the neutral catch-up order within each class.
+                        fresh, fallback = [], []
+                        for arm in queue:
+                            if request_key(arm) in first_attempts:
+                                fresh.append(arm)
+                                if len(fresh) == slots:
+                                    break
+                            elif len(fallback) < slots:
+                                fallback.append(arm)
+                        queue = iter(fresh + fallback)
                     chosen = dispatch.dispatch(
                         Request(request_key(a), PX, profile)
                         for a in islice(queue, slots))
                     if chosen:
+                        initial_fill = False
                         logging.info("parallel PX dispatch %s", [r.key for r in chosen])
                 if not dispatch.inflight:
                     if draining or not pending:
@@ -431,11 +598,39 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                 progressed = False
                 for req, kind, value in results:
                     if kind == "error":
-                        logging.error("parallel PX arm failed outside terminal contract: %s: %r",
-                                      req.key, value)
-                        draining, status = True, "error"
+                        arm = pending.get(req.key)
+                        try:
+                            receipt = (sched.verify_receipt(root, arm)
+                                       if arm is not None else None)
+                        except (OSError, ValueError, RuntimeError,
+                                KeyError, TypeError):
+                            receipt = None
+                        if (receipt is not None
+                                and sched._receipt_accepted(receipt)):
+                            # A terminal receipt is the authority for
+                            # completion. Diagnostics or retention after its
+                            # publication may fail without invalidating the
+                            # arm or starving unrelated pending peers; keep
+                            # the raw error in the log for maintenance.
+                            logging.warning(
+                                "parallel PX arm completed with post-publication "
+                                "error: %s: %r", req.key, value)
+                            pending.pop(req.key, None)
+                            completed.append(sched.receipt_id(arm))
+                            progressed = True
+                        else:
+                            logging.error(
+                                "parallel PX arm failed outside terminal contract: %s: %r",
+                                req.key, value)
+                            draining, status = True, "error"
                     elif kind == "deferred":
                         deferred.add(req.key)
+                        if value == RETRY_PRESERVATION_DEFERRED:
+                            # An unrelated terminal receipt proves neither
+                            # the exact arm's history nor an exclusive idle
+                            # boundary. Reconsider on the next drained pass,
+                            # not after every peer completion.
+                            retry_deferred.add(req.key)
                         logging.info("parallel PX deferred %s: %s", req.key, value)
                     elif value == "retry":
                         # The worker has released its arm lock. Attempt to

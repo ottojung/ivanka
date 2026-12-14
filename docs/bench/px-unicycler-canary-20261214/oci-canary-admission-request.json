@@ -1,0 +1,215 @@
+{
+  "admission_attempt": {
+    "at_utc": "2026-12-14T14:21:40Z",
+    "attempted": true,
+    "cause": "The live armed PX supervisor holds shared FLOCK READ locks on the one global worker lock; no STOP, boundary claim or idle boundary exists.",
+    "equivalent_cli_prefix": [
+      "python",
+      "-m",
+      "assembler_bench.exploratory_runtime.cli",
+      "--registry",
+      "{registry}",
+      "--baseline",
+      "{baseline}",
+      "--tool",
+      "unicycler",
+      "--mode",
+      "pilot",
+      "--"
+    ],
+    "exact_invocation": "python3 attempt_admission.py, which calls assembler_bench.exploratory_runtime.launch.operate(private_pilot_registry, budget_baseline, 'unicycler', 'pilot', raw_argv, 0)",
+    "exact_raw_argv": [
+      "podman",
+      "run",
+      "--rm",
+      "--pull=never",
+      "--userns=host",
+      "--cpus=2",
+      "--name",
+      "px-unicycler-9f7d7b9cfd91cf97",
+      "--timeout",
+      "2400",
+      "-v",
+      "/workspace/denovo-example-io-1/samples/101802AMIDI-MidHCV_S94:/reads:ro",
+      "-v",
+      "/tmp/opencode/torn-canary/results-physical:/results:rw",
+      "-v",
+      "/workspace/micall-frozen-seven-20261117/service-runtime/px-source-8f159cc-final-retention/benchmarks/inside_container_timing.py:/ivanka-timer.py:ro",
+      "--entrypoint",
+      "/opt/venv/bin/python",
+      "865b392466ab70814368c27bcc6ebec4db2b89497f80f833b3645b4df8529da3",
+      "/ivanka-timer.py",
+      "/results/timing.json",
+      "micall",
+      "analyze",
+      "sample",
+      "/reads/101802AMIDI-MidHCV_S94_L001_R1_001.fastq.gz",
+      "/reads/101802AMIDI-MidHCV_S94_L001_R2_001.fastq.gz",
+      "/results",
+      "--denovo",
+      "--keep_scratch",
+      "--all_projects"
+    ],
+    "exception": "BlockingIOError(11, 'Resource temporarily unavailable')",
+    "exception_type": "BlockingIOError",
+    "executed": false,
+    "location": "benchmarks/assembler_bench/exploratory_runtime/launch.py:28 in _exclusive: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+    "side_effects": "none: the lock acquisition precedes every cidfile, lease, claim, container, temp directory and receipt, so nothing was created or changed"
+  },
+  "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
+  "admission_snapshot": {
+    "active_parallel_claims": 2,
+    "at_utc": "2026-12-14T14:21:40Z",
+    "authorizations": "39 JSON files, 30 non-dispatch grants, newest 2026-12-08T01:58:56Z; none names a build, donor, SPAdes, canary or exclusive window",
+    "canonical_stop": "absent",
+    "global_worker_lock": {
+      "holder": "live armed PX supervisor pid 2371771 (python3 -m assembler_bench.px_execution --supervise --armed --parallel), started 2026-12-14T12:18:19Z",
+      "inode": 6343237,
+      "observed_flock": "5 shared READ entries by the holder at snapshot; shared probe OK; non-blocking LOCK_EX BUSY",
+      "path": "{root}/.global-worker.lock"
+    },
+    "idle_boundary_probe": "57,912 non-blocking LOCK_EX probes at 2 ms spacing over 120 s: the exclusive lock was never acquirable",
+    "p1_boundary_claim": "absent",
+    "parallel_budget": {
+      "arm_memory_bytes": 4000000000,
+      "background_slots": 3,
+      "core_slots": 3,
+      "threads": 10
+    },
+    "parallel_budget_sha256": "8e88d2e46a187d7f31a25691bec56f5ef96dd315a94b637fb64d779e7e7423a1",
+    "pilot_registry": {
+      "names_requested_image": false,
+      "sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+      "unicycler_image_sha256": "7eded2788631859bb0fbe6b6f84f3d28e12d0546e0b11dd5a019b72e1ec4c411",
+      "unicycler_status": "pilot"
+    }
+  },
+  "at_utc": "2026-12-14T14:35:00Z",
+  "canary_command": {
+    "case_selection": "Physical: the first canonical case whose receipt verifies as a failure on the image being replaced, so the replacement has a prior observation to improve on. Synthetic: the first canonical case with no receipt and no attempt record, so 'first untouched' is true when recorded. Both are re-derived from the frozen cohort and the live pool at admission time by assembler_bench.px_canary; never selected by score, truth or contig content.",
+    "launcher": "assembler_bench.exploratory_runtime.cli",
+    "launcher_injected_before_spawn": [
+      "--cidfile {cidfile}",
+      "--memory=4000000000",
+      "--network=none"
+    ],
+    "launcher_removes": [
+      "--rm"
+    ],
+    "mode": "pilot",
+    "raw_argv_template": [
+      "podman",
+      "run",
+      "--rm",
+      "--pull=never",
+      "--userns=host",
+      "--cpus=2",
+      "--name",
+      "{container_name}",
+      "--timeout",
+      "2400",
+      "-v",
+      "{reads_dir}:/reads:ro",
+      "-v",
+      "{results_dir}:/results:rw",
+      "-v",
+      "{timer}:/ivanka-timer.py:ro",
+      "--entrypoint",
+      "/opt/venv/bin/python",
+      "{final_image_id}",
+      "/ivanka-timer.py",
+      "/results/timing.json",
+      "micall",
+      "analyze",
+      "sample",
+      "/reads/{r1_name}",
+      "/reads/{r2_name}",
+      "/results",
+      "--denovo",
+      "--keep_scratch",
+      "--all_projects"
+    ],
+    "resource_bounds": {
+      "max_sampled_process_tree_rss_bytes": 4000000000,
+      "max_wall_seconds": 2400,
+      "reserve_bytes": 0
+    },
+    "verified_cases": {
+      "physical": {
+        "alias": "PX-R001",
+        "input_sha256": {
+          "R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+          "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"
+        },
+        "prior_receipt_sha256": "82ab1450491a54a60714b121abfb8fcbe7d2e007340123e8dcecec5d8f79981f",
+        "selection": "prior_failed_physical",
+        "source_id": "101802AMIDI-MidHCV_S94"
+      },
+      "synthetic": {
+        "alias": "PX-H413",
+        "derived_at_utc": "2026-12-14T18:30:00Z",
+        "input_sha256": {
+          "R1": "03e3b127e7a95bec729376e61084ffcbd0fcba741ca8f7490f208f74b7c87aff",
+          "R2": "9bd59519053234fde09dcdcf7999726ec9be550faea6e5ab15364cf96a9a20b6"
+        },
+        "note": "observational only: re-derived from the live pool at admission; a later touched case is replaced, not reused.",
+        "selection": "first_untouched_synthetic",
+        "source_id": "strand_bias-s012"
+      }
+    }
+  },
+  "digest_inputs": {
+    "adapter_commit": "5ad7874fe193043fa378063efc123018bff546da",
+    "canary_plan_path": "benchmarks/exploratory_builds/frozen_unicycler_canary_plan.json",
+    "canary_plan_sha256": "0754eac134ce555cbea555acda8bd768f9d5935525e3a0af2ce1ab1943644d94",
+    "cpp_functions_sha256": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668",
+    "donor_image_digest": "sha256:871c90d2df4fce89b3afb53d73331faa14f62139052198f783237d86283d48c5",
+    "donor_image_id": "12ae8f120ff98bce3f9006b86da34886435a1f1ffa37ff9c00b1bb9337b8fbf4",
+    "final_image_digest": "sha256:1259ca8e1c5e2dfbe1cf3145ab857ab43c0b49a63e9c06737f0ae4a3a97ed710",
+    "final_image_id": "865b392466ab70814368c27bcc6ebec4db2b89497f80f833b3645b4df8529da3",
+    "lineage_path": "benchmarks/exploratory_builds/frozen_unicycler_lineage.json",
+    "lineage_sha256": "38c86a57dbcac278e0a7684ef1705a3d8a5893c16ee8585db7177b57633a00e2",
+    "physical_manifest_sha256": "4478ed222b4ace8f6b1c7eaa66d338ba14c4962c00b298089f8af48837169192",
+    "public_source_registry_path": "benchmarks/assembler_bench/exploratory_candidates.json",
+    "public_source_registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
+    "spades_core_sha256": "c3cb44dbff142b52ea96ed8e476a66bdae2b7dbffd3bd312a49efc03d3d26e45",
+    "spades_py_sha256": "6662687222f6d9a345a167fb4107a10e60ca4b06f28cbc93d2362dcc676acbfa",
+    "synthetic_cohort_sha256": "90990f6109553347d37f7754cde63398a4dce57c388f90c2ce4b648530bfdfe4"
+  },
+  "front": "PX-B nonqualifying assembler-bench adapter",
+  "grants_promotion": false,
+  "host": "marceline-dev",
+  "independent_image_verification": {
+    "donor_image_present": true,
+    "donor_layers_are_exact_prefix_of_final": true,
+    "final_image_present": true,
+    "final_image_size_bytes": 4376791630,
+    "in_image_sha256": {
+      "/opt/spades/bin/spades-core": "c3cb44dbff142b52ea96ed8e476a66bdae2b7dbffd3bd312a49efc03d3d26e45",
+      "/opt/spades/bin/spades.py": "6662687222f6d9a345a167fb4107a10e60ca4b06f28cbc93d2362dcc676acbfa",
+      "unicycler/cpp_functions.so": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668"
+    },
+    "layer_counts": {
+      "donor": 35,
+      "final": 40
+    },
+    "method": "read-only OCI layer inspection with the dedicated storage config; no container was created or run"
+  },
+  "non_claims": [
+    "No benchmark arm was executed for this image.",
+    "No pilot receipt, handoff, registry entry or canary receipt was created.",
+    "The image is not a benchmark image; all PX arms remain nonqualifying.",
+    "This request grants no promotion and changes no frozen MiCall source, image or evidence."
+  ],
+  "nonqualifying": true,
+  "purpose": "Run the two planned canaries for the already-attested Unicycler adapter image once admitted, recording canary execution evidence. Registry migration still requires separate px_candidate_pilots records verified by px_candidate_admission.",
+  "qualifying": false,
+  "repository": {
+    "main_head": "620dc5c189ed0cdcebd2201be4b1a3098fb0bfbd",
+    "remote": "https://github.com/ottojung/ivanka.git"
+  },
+  "requested_tool": "unicycler",
+  "requested_tool_name": "Unicycler",
+  "schema": "ivanka.px.canary-admission-request.v1",
+  "single_next_action": "Parent V9roZ0y80gjXs7WrOCgNbH-moral must provide one bounded arm-free exclusive worker window (canonical STOP drain plus a named PX-B window grant), or dispatch these exact canaries through the armed PX supervisor; under that window run the two raw argv templates via assembler_bench.px_canary with the attested image ID 865b3924 and manifest sha256:1259ca8e, then stage the separate two-cohort pilot records required for registry migration."
+}

@@ -1,0 +1,508 @@
+{
+  "generated_by": "make_dispositions.py",
+  "registry": "CHECK_REGISTRY.md",
+  "registry_sha256": "e4b918916f202ad62a17367f1b5b94a0d4cc6b4894ff071d77014a48f024c2f4",
+  "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)",
+  "sources": {
+    "design_checks": {
+      "path": "evidence/design-checks.json",
+      "sha256": "a4fa0cf5e384249f218af2cf3c08d12bcf972bc540c19d3fe57a0493eec4964b"
+    },
+    "exact_input_checks": {
+      "path": "evidence/exact-input-checks.json",
+      "sha256": "0269f91fbf7d86fac16c904ff61f369f4c10db1050c803e5c96741651abcafa6"
+    }
+  },
+  "summary": {
+    "total": 59,
+    "pass": 44,
+    "waived": 15,
+    "unexplained": 0,
+    "by_category": {
+      "BLOCKED_INPUT": 2,
+      "DATA_PROPERTY": 2,
+      "HISTORICAL_SUPERSEDED": 2,
+      "OWNER_DECISION_PROFILE": 4,
+      "OWNER_DECISION_WATCHDOG": 5
+    }
+  },
+  "canonical_as_written": {
+    "hold": 2,
+    "fail": 8,
+    "note": "original design checks; see CHECK_REGISTRY.md supersession table"
+  },
+  "dispositions": [
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-20].corrected_H_never_below_8GB_floor",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-20].corrected_H_at_least_2x_4GB_cap",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-20].corrected_W_above_recorded_peak",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-20].corrected_T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-20].watchdog_effective_T_covers_measured_wall",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-50].corrected_H_never_below_8GB_floor",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-50].corrected_H_at_least_2x_4GB_cap",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-50].corrected_W_above_recorded_peak",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-50].corrected_T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-50].watchdog_effective_T_covers_measured_wall",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100-abort9g].corrected_H_never_below_8GB_floor",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100-abort9g].corrected_H_at_least_2x_4GB_cap",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100-abort9g].corrected_W_above_recorded_peak",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100-abort9g].corrected_T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100-abort9g].watchdog_effective_T_covers_measured_wall",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100].corrected_H_never_below_8GB_floor",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100].corrected_H_at_least_2x_4GB_cap",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100].corrected_W_above_recorded_peak",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100].corrected_A_covers_measured_vsz",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100].corrected_T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-100].watchdog_effective_T_covers_measured_wall",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-full].corrected_H_never_below_8GB_floor",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-full].corrected_H_at_least_2x_4GB_cap",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-full].corrected_W_above_recorded_peak",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-full].corrected_T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "curve[stitcher-full].watchdog_effective_T_covers_measured_wall",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.journal_peak_rss_matches_measure",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.journal_peak_vsz_matches_measure",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.stage0_completed_success",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.H_is_exactly_1.25P",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.H_under_10GB_cap",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.H_at_least_2x_4GB_cap",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.W_exceeds_host_peak",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.A_covers_measured_vsz",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.T_realizable_under_watchdog",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_WATCHDOG",
+      "owner": "founder / parent grant (watchdog wall ceiling)"
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.watchdog_covers_stitcher",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_WATCHDOG",
+      "owner": "founder / parent grant (watchdog wall ceiling)"
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.design_16GiB_AS_bound_would_censor",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "HISTORICAL_SUPERSEDED",
+      "owner": "none - historical finding"
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.H_covers_container_projection",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_PROFILE",
+      "owner": "founder / parent grant (pilot memory profile)"
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.W_covers_container_projection",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_PROFILE",
+      "owner": "founder / parent grant (pilot memory profile)"
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.peak_monotone_in_contigs",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "DATA_PROPERTY",
+      "owner": "none - data property"
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.exact_input_retained",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "BLOCKED_INPUT",
+      "owner": "parent PX-ADMIT grant (regenerate exact input)"
+    },
+    {
+      "source": "design_checks",
+      "check": "exact_input.peak_below_8GB_stop",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "curve_sha256_matches_recorded",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "exact_input_profiles_match_recorded_summary",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "journal_peaks_match_measure",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "stitched_output_hash_and_shape",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "H_exceeds_censored_container_need",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "W_exceeds_host_peak",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "A_exceeds_measured_vsz",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "design_stage0_as_bound_would_censor",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "HISTORICAL_SUPERSEDED",
+      "owner": "none - historical finding"
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "fixed_T_covers_stitcher_plus_reserve",
+      "holds": true,
+      "disposition": "PASS",
+      "category": null,
+      "owner": null
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "watchdog_clamp_covers_stitcher",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_WATCHDOG",
+      "owner": "founder / parent grant (watchdog wall ceiling)"
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "watchdog_clamp_covers_stitcher_plus_reserve",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_WATCHDOG",
+      "owner": "founder / parent grant (watchdog wall ceiling)"
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "corrected_T_realizable_under_watchdog",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_WATCHDOG",
+      "owner": "founder / parent grant (watchdog wall ceiling)"
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "container_inflation_projection_exceeds_H",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_PROFILE",
+      "owner": "founder / parent grant (pilot memory profile)"
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "container_inflation_projection_exceeds_W_at_10GB",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "OWNER_DECISION_PROFILE",
+      "owner": "founder / parent grant (pilot memory profile)"
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "peak_monotone_in_contigs",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "DATA_PROPERTY",
+      "owner": "none - data property"
+    },
+    {
+      "source": "exact_input_checks",
+      "check": "exact_input_retained",
+      "holds": false,
+      "disposition": "WAIVED",
+      "category": "BLOCKED_INPUT",
+      "owner": "parent PX-ADMIT grant (regenerate exact input)"
+    }
+  ]
+}

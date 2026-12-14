@@ -3,9 +3,9 @@
   "scope": "source-only; no OCI build, no pilot, no live slot, no frozen-data write",
   "adapter_repo": "https://github.com/ottojung/MiCall.git",
   "clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
-  "adapter_branch": "bench/assembler-skesa-zero-contig-20261123",
-  "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
-  "adapter_parent": "17a0efa0dcfbbbb0e8b3871d7ec7104aa87f92b0",
+  "adapter_branch": "bench/assembler-skesa-vector-retry-20261213",
+  "adapter_commit": "bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+  "adapter_parent": "2fb3cd5af8769f834635b21187738cf90565c349",
   "recipe": "Containerfile.assembler-bench",
   "tool_source_repo": "https://github.com/ncbi/SKESA",
   "tool_source_commit": "34c872e7fd61c758d0d3917acd76507a43edfc64",
@@ -20,10 +20,11 @@
   "final_image_sha256": null,
   "staged_file_sha256": {
     "Containerfile.assembler-bench": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
-    "DEPENDENCY-DONORS.md": "1b0db050585bd9df5ddef690bacf9a3201e57d3b4bec6dd204a6cf57ef49cb1f",
-    "benchmark_assembler.py": "3a6061f8eece3207ed40422d2edf1d9f751eabc87a9866d2674f9d1f9848a5bb",
+    "DEPENDENCY-DONORS.md": "d659801d0f0f5306dffacbf069b36612ffa1390c27bef41087662b4b4de260fa",
+    "benchmark_assembler.py": "cd1c6780e5b40fc4d1e9a66194d349c980fdbeef8dad00d4711393eea7294195",
     "denovo.py": "c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
-    "test_benchmark_assembler.py": "0c2ad60927efc5b9aa6ac354e0ef8067fa4bf95420a55fcb73b5d75f4ff6e068"
+    "test_benchmark_assembler.py": "0c2ad60927efc5b9aa6ac354e0ef8067fa4bf95420a55fcb73b5d75f4ff6e068",
+    "test_skesa_vector_fallback.py": "81f927f5e7bf69f1ca9d36a9af1a6f5862792ae8ff913fcb0f4c83f5b8bb9d5a"
   },
   "existing_image_evidence": {
     "image_sha256": "ed0770eec1d6e7ca9318a447e4f7fbe1cd12b98ea38b50ec766893b8d388392e",
@@ -39,5 +40,12 @@
     "common_baseline": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
     "recipe": "Dockerfile.assembler-bench",
     "status": "distinct-donor-lineage-not-the-frozen-comparison"
+  },
+  "adapter_repair_lineage": {
+    "frozen_pin": "2fb3cd5af8769f834635b21187738cf90565c349",
+    "vector_retry_head": "bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+    "merge_base_with_clinical_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+    "scope": "nonqualifying PX source record; the retry head is a descendant of the pilot-bound frozen adapter, not a replacement of the frozen-ten attestation",
+    "promotion": "blocked: the live registry skesa row is pilot/image-bound to adapter 2fb3cd5a (image ed0770ee), so a pin advance without a new image receipt fails closed in exploratory_policy.checked(); consuming this pin in an image, pilot or registry row needs coordinator admission and a worker lock"
   }
 }

@@ -92,6 +92,21 @@ class ReadEvidenceReplaceInterleaveTests(unittest.TestCase):
         with self.assertRaises(GuardExceeded):
             watchdog.read_evidence(self.root)
 
+    def test_non_utf8_journal_bytes_are_one_guard_refusal(self):
+        """The journal is UTF-8; foreign bytes are damage, not a decoder crash."""
+        self.journal.write_bytes(
+            b'{"schema": "ivanka.watchdog-evidence.v1", "note": "\xff"}\n')
+        with self.assertRaises(GuardExceeded) as raised:
+            watchdog.read_evidence(self.root)
+        self.assertEqual(raised.exception.reason, "journal_unreadable")
+
+    def test_utf8_journal_text_is_decoded_exactly(self):
+        """Explicit UTF-8 must not reject a valid non-ASCII record."""
+        row = event("worker-\u00e9", 1000.0)
+        self.journal.write_bytes(
+            (json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n").encode())
+        self.assertEqual(watchdog.read_evidence(self.root), [row])
+
 
 if __name__ == "__main__":
     unittest.main()

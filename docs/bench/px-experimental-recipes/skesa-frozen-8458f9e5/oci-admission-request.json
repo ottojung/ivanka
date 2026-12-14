@@ -1,0 +1,263 @@
+{
+ "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
+ "admission_snapshot": {
+  "arm_free_boundary": false,
+  "at_utc": "2026-12-14T17:08:04Z",
+  "budget_active_job": null,
+  "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
+  "canonical_stop": "absent",
+  "exclusive_probe": "BLOCKED errno 11 (Resource temporarily unavailable)",
+  "host": "marceline-dev",
+  "lock_holders": "FLOCK ADVISORY READ held six times by live PX supervisor pid 2371771 (python3 -m assembler_bench.px_execution --supervise --armed --parallel), WATCHDOG_ARMED=1 in its environment",
+  "lock_inode": 6343237,
+  "lock_path": "/workspace/ivanka-exploratory-ten-20261121/.global-worker.lock",
+  "p1_boundary_claim": "absent",
+  "stop_token_entries": 70,
+  "watchdog": "pid 1477, WATCHDOG_ARMED=1; supported modes pilot/copy_overlay only, so build mode is unsupported while armed"
+ },
+ "at_utc": "2026-12-14T17:15Z",
+ "attempted": false,
+ "digest_inputs": {
+  "adapter_benchmark_assembler_sha256": "cd1c6780e5b40fc4d1e9a66194d349c980fdbeef8dad00d4711393eea7294195",
+  "adapter_branch": "bench/assembler-skesa-vector-retry-20261213",
+  "adapter_commit": "bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+  "adapter_common_baseline": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "adapter_containerfile_sha256": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
+  "adapter_denovo_sha256": "c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
+  "adapter_parent": "2fb3cd5af8769f834635b21187738cf90565c349",
+  "adapter_test_benchmark_assembler_sha256": "0c2ad60927efc5b9aa6ac354e0ef8067fa4bf95420a55fcb73b5d75f4ff6e068",
+  "adapter_test_skesa_vector_fallback_sha256": "81f927f5e7bf69f1ca9d36a9af1a6f5862792ae8ff913fcb0f4c83f5b8bb9d5a",
+  "budget_baseline_path": "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+  "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
+  "build_plans_sha256": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
+  "dependency_donors_doc_sha256": "d659801d0f0f5306dffacbf069b36612ffa1390c27bef41087662b4b4de260fa",
+  "donor_build_log_sha256": "328d44d9005c8d16b94508ed671194f1b73a483a8315aa7bd9a302ce336932db",
+  "donor_image_digest": "sha256:ed0770eec1d6e7ca9318a447e4f7fbe1cd12b98ea38b50ec766893b8d388392e",
+  "donor_image_id": "ed0770eec1d6e7ca9318a447e4f7fbe1cd12b98ea38b50ec766893b8d388392e",
+  "donor_image_lookup_check": "podman image exists sha256:ed0770ee... = true (read-only, 2026-12-14T17:07Z)",
+  "donor_image_receipt_sha256": "752b2a6d2dee4cf4a86ea722adc49b9dbd14f5a5aedb6bb193b4650dc2d063be",
+  "donor_image_tag": "localhost/ivanka-exploratory-skesa:frozen-8458f9e5-zero-contig",
+  "existing_pilot_image_is_committed_recipe": false,
+  "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+  "frozen_skesa_lineage_sha256": "8fa87fc0c9efcf092724904bbc6888a17aa74cfdcc1e9c43fb9bba930b816cb7",
+  "ivanka_commit": "47341aa",
+  "live_pilot_registry_path": "/workspace/ivanka-exploratory-ten-20261121/private-frozen-ten-pilot-registry-20gib-20261124.json",
+  "live_pilot_registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+  "native_binary_path": "/workspace/ivanka-exploratory-ten-20261121/skesa-context/skesa",
+  "native_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
+  "px_frozen_ten_attestation_sha256": "bd4c0a14ca9d67ef73768b4823bcd4ff7fe2eb0a02188ffdd27fa5e6aab56d76",
+  "recipe_audit_sha256": "d291083ac59c094394c075e2dad9ba399c09cb7fdb1cfcbf113809cdc64516d4",
+  "registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
+  "source_commit": "34c872e7fd61c758d0d3917acd76507a43edfc64",
+  "source_license": "NCBI public domain (US Government Work) with bundled third-party exceptions (LICENSE at the pin)",
+  "source_pin_recheck": "git ls-remote https://github.com/ncbi/SKESA.git HEAD = 34c872e7 (2026-12-14)",
+  "source_repo": "https://github.com/ncbi/SKESA",
+  "target_tag": "localhost/ivanka-exploratory-skesa:bb724833fea0",
+  "target_tag_absence_check": "podman image exists localhost/ivanka-exploratory-skesa:bb724833fea0 = false (read-only, 2026-12-14T17:07Z); parent must re-check immediately before build"
+ },
+ "expected_receipt": {
+  "acceptance": [
+   "verify_image_receipt() field checks pass",
+   "in-image /usr/local/bin/skesa equals d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
+   "registry promotion is a separate parent-owned step"
+  ],
+  "recommended_fields": {
+   "adapter_branch": "bench/assembler-skesa-vector-retry-20261213",
+   "adapter_commands_sha256": "cd1c6780e5b40fc4d1e9a66194d349c980fdbeef8dad00d4711393eea7294195",
+   "denovo_bridge_sha256": "c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
+   "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+   "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+   "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "image_tag": "localhost/ivanka-exploratory-skesa:bb724833fea0",
+   "promotion": "image-pinned only; nonqualifying",
+   "qualifying": false,
+   "seven_way_psi_release_inclusion": false
+  },
+  "required_fields": {
+   "adapter_commit": "bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+   "benchmark": false,
+   "image_sha256": "<actual new podman image Id; never predeclared>",
+   "native_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
+   "pilot": false,
+   "source_commit": "34c872e7fd61c758d0d3917acd76507a43edfc64",
+   "tool_id": "skesa"
+  },
+  "schema": "ivanka.exploratory.image.receipt.v1"
+ },
+ "front": "PX-A nonqualifying assembler-bench adapter",
+ "grants_promotion": false,
+ "host": "marceline-dev",
+ "issue": "ufDFoYy9z1HfmToVwZNCyg-quickly",
+ "minimal_physical_canary": {
+  "adapter_runner_sha256": "recorded in the evidence bundle as canary.py / canary-r154.py",
+  "cases": [
+   {
+    "expected_in_image": {
+     "adapter_output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "adapter_rc": 0,
+     "in_image_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c"
+    },
+    "input": {
+     "interleaved_both_mates_sha256": "99c95ea18579a4c30315701a2797476f6896ffd52677e3ae79bd228141c82ef5",
+     "pairs": 2000,
+     "r1_sha256": "69cf30fcbab8522c3bbc13c7daa6f8722c43819fb505c55988d775d75e68c009",
+     "r2_sha256": "970b3263eda634a95f7c694a37ea035c0a7ee4637431c4eae096833e4a680d47",
+     "source": "first 2000 original Illumina pair sets of R001 (preserved subset)"
+    },
+    "measured_host_side": {
+     "adapter_contigs": 0,
+     "adapter_output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "adapter_rc": 0,
+     "adapter_runs": 2,
+     "raw_skesa_default_min_contig": "rc 0, 0-byte FASTA (all 25 graph contigs are shorter than the default 200 bp output threshold)",
+     "raw_skesa_min_contig_1": "rc 0, 25 contigs, 3940 B (same graph; confirms the empty output is the length filter, not a failure)"
+    },
+    "name": "zero_contig_case"
+   },
+   {
+    "expected_in_image": {
+     "adapter_contigs": 1,
+     "adapter_output_sha256": "ef38aac8225cb61da93fc9d2b6ac24c00cbc8dac03d3bfc3b6ebd2826d79ee74",
+     "adapter_rc": 0
+    },
+    "input": {
+     "r1_sha256": "d7b5c4897def3f14a9d6b124b7f572e92a158427be957379bc4dacdeeb0b1d95",
+     "r2_sha256": "d263567c6c71b79905c6149f6a5d3bba4a40e8d6942534cb0d09b9e040089b4e",
+     "source": "PX-R154 E102376-V3-1-V3LOOP_S7 original Illumina pairs"
+    },
+    "measured_host_side": {
+     "adapter_contigs": 1,
+     "adapter_output_bytes": 283,
+     "adapter_output_sha256": "ef38aac8225cb61da93fc9d2b6ac24c00cbc8dac03d3bfc3b6ebd2826d79ee74",
+     "adapter_rc": 0,
+     "adapter_runs": 2,
+     "deterministic_across_two_runs": true,
+     "retry_lines": [
+      "RETRY: Reads are too short for selected minimal kmer length",
+      "RETRY: rerunning with --vector_percent 1.0"
+     ]
+    },
+    "name": "vector_retry_case"
+   }
+  ],
+  "command_sketch": [
+   "podman run --rm --network=none --cpus=2 --memory=4g \\",
+   "  -v <canary-dir>:/canary:ro -v <canary-out>:/canary-out:rw \\",
+   "  --entrypoint /bin/sh localhost/ivanka-exploratory-skesa:bb724833fea0 -c \\",
+   "  'set -eu;",
+   "   test $(sha256sum /usr/local/bin/skesa | cut -d\" \" -f1) = d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c;",
+   "   /opt/venv/bin/python /canary/run_adapter.py /canary/R1.fastq /canary/R2.fastq /canary-out/work'"
+  ],
+  "executed": false,
+  "executed_host_side": true,
+  "gate": [
+   "parent admission receipt for the canary is recorded on the board",
+   "exclusive .global-worker.lock held by exactly the canary process",
+   "lease.require_clear; no canonical STOP; no P1_BOUNDARY_CLAIM; WATCHDOG_ARMED unset",
+   "budget-baseline.json active_job is null"
+  ],
+  "gated_on_parent_global_admission_receipt": true,
+  "no_reference_or_truth_input": true,
+  "no_score": true,
+  "not_a_benchmark": true,
+  "plan_only": true,
+  "qualifying": false,
+  "resource_bounds": {
+   "measured_host_max_rss_kib_vector_retry_case": 21684,
+   "measured_host_max_rss_kib_zero_contig_case": 22184,
+   "measured_host_reference_seconds_vector_retry_case": 0.16,
+   "measured_host_reference_seconds_zero_contig_case": 0.5,
+   "rss_bytes_max": 4000000000,
+   "wall_seconds_max": 2400
+  }
+ },
+ "nonqualifying": true,
+ "not_attempted": [
+  "OCI build",
+  "container run in the dedicated store",
+  "registry promotion or registry write",
+  "global worker lock acquisition (a read-only LOCK_EX probe was made and refused)",
+  "canary execution inside an image",
+  "MiCall edit"
+ ],
+ "owner_agent": "agent-JjzgOYomcnXbdZUngt6vC3-outfit",
+ "preconditions": [
+  "parent global admission receipt recorded for this issue/tool/request (arm-free window)",
+  "genuine arm-free boundary; PX supervisor stopped",
+  ".global-worker.lock LOCK_EX held by exactly this build process (no second global worker)",
+  "lease.require_clear: no active lease, claim or owned container",
+  "canonical STOP absent; STOP.<token> sentinels reconciled; P1_BOUNDARY_CLAIM absent",
+  "WATCHDOG_ARMED unset (require_supported_mode('build'); the watchdog supports only pilot/copy_overlay)",
+  "budget-baseline.json active_job is null",
+  "registry row status is source-pinned (main-checkout registry, not the live pilot registry)",
+  "adapter checkout at bb724833 clean; Containerfile sha256 701e0e8c equals recipe_audit",
+  "donor image sha256:ed0770ee resolves and its in-image /usr/local/bin/skesa is d7d97a95 (the Containerfile hard-guards this)",
+  "target tag localhost/ivanka-exploratory-skesa:bb724833fea0 is absent before build",
+  "abort on a real ENOSPC (Intent 018: no free-space admission gate)",
+  "podman build --pull=never exits 0 and the new image is inspected"
+ ],
+ "registry_advancement": {
+  "allowed": false,
+  "reason": "exploratory_policy.checked() accepts image-pinned/pilot only with a source-bound image receipt whose image_sha256, adapter_commit and source_commit match the row. No image built from the committed recipe exists for bb724833; the live pilot receipt attests the simple-COPY image ed0770ee at adapter 2fb3cd5a. A pin-only advance is refused with 'no source-bound image proof: skesa', so no registry entry is proposed."
+ },
+ "relocatable_tokens": {
+  "adapter_checkout": "/tmp/opencode/ufDF-own/micall",
+  "registry": "/tmp/opencode/ufDF-own/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+  "rule": "Only these paths may be relocated; every digest-bearing token must stay byte-identical."
+ },
+ "render": {
+  "prepare_preflight": {
+   "live_registry_status_pilot": "REFUSED (ValueError: not an admissible bounded nonqualifying job)",
+   "source_registry_status_source_pinned": "PASS"
+  },
+  "resolved_command": [
+   "python",
+   "-m",
+   "assembler_bench.exploratory_runtime.cli",
+   "--registry",
+   "/tmp/opencode/ufDF-own/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+   "--baseline",
+   "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+   "--tool",
+   "skesa",
+   "--mode",
+   "build",
+   "--",
+   "podman",
+   "build",
+   "--pull=never",
+   "--file",
+   "/tmp/opencode/ufDF-own/micall/Containerfile.assembler-bench",
+   "--tag",
+   "localhost/ivanka-exploratory-skesa:bb724833fea0",
+   "--build-arg",
+   "ASSEMBLER_TOOL_IMAGE=sha256:ed0770eec1d6e7ca9318a447e4f7fbe1cd12b98ea38b50ec766893b8d388392e",
+   "--build-arg",
+   "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "--build-arg",
+   "MICALL_SOURCE_COMMIT=bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+   "--build-arg",
+   "TOOL_IMAGE_ID=ed0770eec1d6e7ca9318a447e4f7fbe1cd12b98ea38b50ec766893b8d388392e",
+   "--build-arg",
+   "MICALL_ADAPTER_SHA256=cd1c6780e5b40fc4d1e9a66194d349c980fdbeef8dad00d4711393eea7294195",
+   "--build-arg",
+   "MICALL_DENOVO_SHA256=c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
+   "--build-arg",
+   "CONTAINERFILE_SHA256=701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
+   "--build-arg",
+   "DEPENDENCY_DONORS_SHA256=d659801d0f0f5306dffacbf069b36612ffa1390c27bef41087662b4b4de260fa",
+   "--build-arg",
+   "TOOL_BINARY_SHA256=d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
+   "/tmp/opencode/ufDF-own/micall"
+  ]
+ },
+ "requested_tool": "skesa",
+ "schema": "ivanka.px-a.oci-build-admission-request.v2",
+ "unused_build_args": {
+  "CONTAINERFILE_SHA256": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
+  "DEPENDENCY_DONORS_SHA256": "d659801d0f0f5306dffacbf069b36612ffa1390c27bef41087662b4b4de260fa",
+  "note": "recipe_audit records these in the rendered argv, but the pinned Containerfile.assembler-bench declares neither as ARG and consumes neither. They are provenance records, not enforced hash guards; podman reports them as unused build args. The enforced in-recipe guards are MICALL_ADAPTER_SHA256, MICALL_DENOVO_SHA256 and TOOL_BINARY_SHA256."
+ },
+ "why_this_tool": "SKESA was the only PX-A assembler without a committed OCI-build admission packet; its adapter pin advanced to the vector-retry head bb724833 (merged f564e77) and its plan is source-pinned with a null image."
+}

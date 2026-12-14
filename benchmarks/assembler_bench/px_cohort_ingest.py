@@ -7,10 +7,12 @@ is never presented as the in-container runtime metric.
 """
 import argparse
 import copy
+import errno
 import hashlib
 import json
 import logging
 import math
+import os
 import re
 import tempfile
 import shutil
@@ -586,7 +588,9 @@ def reconcile_case(cases, case, root, receipt, *, assembler=None):
                     return True
             return failed.extend(existing, case)
         superseding = dict(case)
-        superseding["superseded"] = [json.loads(json.dumps(existing))]
+        # Deep-copy the preserved row instead of serializing and reparsing it;
+        # the row is already JSON-shaped, so the logical value is identical.
+        superseding["superseded"] = [copy.deepcopy(existing)]
         cases[index] = superseding
         return True
     cases.append(case)
@@ -985,6 +989,7 @@ def stage_identity_asset(staged, *, registry_path, preflight_path, receipts_dir,
                          measured):
     """Import source-proven actual IDs into a staged site, without live access."""
     from .container_image_identity import refresh
+    from . import run_storage
     source = Path(preflight_path)
     current = _load(staged / "data/container-image-ids.json")
     # One exact read: the parsed inventory and its digest must be the same
@@ -995,8 +1000,8 @@ def stage_identity_asset(staged, *, registry_path, preflight_path, receipts_dir,
                       inventory_sha256=hashlib.sha256(raw).hexdigest(),
                       registry=_load(registry_path), receipts=Path(receipts_dir),
                       measured=measured)
-    (staged / "data/container-image-ids.json").write_text(
-        json.dumps(updated, sort_keys=True, separators=(",", ":")) + "\n")
+    run_storage.write_json_file(
+        staged / "data/container-image-ids.json", updated)
     return len(updated["identities"])
 
 
@@ -1015,6 +1020,26 @@ def _replace_changed_json(source, destination):
     shutil.copyfile(source, pending)
     pending.replace(destination)
     return True
+
+
+def _stage_site(site, staged):
+    """Copy the site tree, sharing unchanged file data where the filesystem allows.
+
+    Publication rewrites only a handful of assets. A full byte copy of the
+    live snapshot is therefore wasted work and disk. Hard links keep one
+    physical copy; every writer in this module replaces its target atomically,
+    so the source tree is never modified through the staged name. Filesystems
+    without hard links fall back to an ordinary copy.
+    """
+    def share(source, destination):
+        try:
+            os.link(source, destination)
+        except OSError as exc:
+            if exc.errno not in (errno.EXDEV, errno.EPERM, errno.EMLINK,
+                                errno.ENOTSUP, errno.EOPNOTSUPP):
+                raise
+            shutil.copy2(source, destination)
+    shutil.copytree(site, staged, copy_function=share)
 
 
 def publish(site, root, real_data, registry_path=None, handoff_dir=None,
@@ -1041,12 +1066,13 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
     # Stream both comparisons instead of materializing a serialized copy of
     # each full snapshot; canonical content, not Python equality (True == 1),
     # is the identity the install already uses.
-    if (run_storage.canonical_sha256(merged) != report_digest
-            or run_storage.canonical_sha256(updated) != evidence_digest):
+    merged_changed = run_storage.canonical_sha256(merged) != report_digest
+    evidence_changed = run_storage.canonical_sha256(updated) != evidence_digest
+    if merged_changed or evidence_changed:
         merged["published_at"] = datetime.now(timezone.utc).isoformat()
     with tempfile.TemporaryDirectory(prefix="px-ingest-") as scratch:
         staged = Path(scratch) / "bench"
-        shutil.copytree(site, staged)
+        _stage_site(site, staged)
         # The catalog may have gained a scoped RAM diagnostic in the source
         # while the site still carries the previous generated snapshot.
         from .current_runs import blank_mapping
@@ -1068,21 +1094,30 @@ def publish(site, root, real_data, registry_path=None, handoff_dir=None,
         validate_public_site(staged)
         for name in assets:
             _replace_changed_json(staged / "data" / name, site / "data" / name)
-        _install_snapshot(site, merged, report_digest)
+        _install_snapshot(site, merged, report_digest, staged=staged,
+                          changed=merged_changed or evidence_changed)
     return updated, merged, added
 
 
-def _install_snapshot(site, merged, report_digest):
+def _install_snapshot(site, merged, report_digest, *, staged=None, changed=None):
     """Install the validated snapshot only when its canonical content changed.
 
     replace_json re-reads and re-serializes both full snapshots beside the
     live documents, which is the PX ingestion memory peak this avoids. A
     formatting-only difference stays untouched, exactly as replace_json
     preserved it.
+
+    When the caller already knows the outcome and has the validated staged
+    file, install those exact bytes instead of serializing the merged report
+    a second time.
     """
     from . import run_storage
-    if run_storage.canonical_sha256(merged) == report_digest:
+    if changed is None:
+        changed = run_storage.canonical_sha256(merged) != report_digest
+    if not changed:
         return False
+    if staged is not None:
+        return run_storage.install(site, run_storage.path(staged))
     return run_storage.write_json(site, merged)
 
 

@@ -5,10 +5,11 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from benchmarks import read_metrics_oracle
 from benchmarks.read_metrics_kmer_support import (
     COUNTS, SCHEMA, VALUES, evaluate, validate,
 )
-from benchmarks.read_metrics_oracle import Config, bounded_fasta, rc
+from benchmarks.read_metrics_oracle import ADAPTERS, Config, bounded_fasta, rc
 
 QUAL = "I"
 
@@ -323,6 +324,119 @@ class KmerSupportTests(unittest.TestCase):
             with self.subTest(mutate=mutate):
                 with self.assertRaises(ValueError):
                     validate(broken)
+
+
+class KmerSupportOracleCrossCheckTests(unittest.TestCase):
+    """Anchor the molecule revision to the frozen v1 public k-mer oracle.
+
+    Version 3 changes the unit of read support (one exact-duplicate collapsed
+    molecule instead of one read record) and stratifies assembly words, but
+    keeps the v1 k-mer windows, quality threshold, canonical strand handling
+    and assembly set. With no exact duplicate pairs the two implementations
+    must therefore agree exactly on every shared count and fraction. This
+    pins those semantics to the independently frozen v1 implementation
+    instead of re-deriving them from this module's helpers.
+    """
+
+    CONFIGS = (
+        Config(k=5, min_q=15, min_pairs=1, max_pairs=64,
+               max_assembly_bases=4096, adapter_trim_min=0),
+        Config(k=7, min_q=10, min_pairs=2, max_pairs=64,
+               max_assembly_bases=4096, adapter_trim_min=12),
+    )
+
+    def sample(self, seed, adapters, count=12):
+        rng = random.Random(seed)
+        truth = "".join(rng.choice("ACGT") for _ in range(90))
+        pairs = []
+        for _ in range(count):
+            length = rng.randint(8, 30)
+            start = rng.randint(0, len(truth) - length)
+            fragment = list(truth[start:start + length])
+            for index in range(len(fragment)):
+                if rng.random() < 0.05:
+                    fragment[index] = rng.choice("ACGTN")
+            fragment = "".join(fragment)
+            left, right = fragment[:length // 2], rc(fragment[length // 2:])
+
+            def quality(seq):
+                return "".join(chr(33 + rng.choice((2, 10, 15, 25, 40)))
+                               for _ in seq)
+
+            left, right = (left, quality(left)), (right, quality(right))
+            if adapters and rng.random() < 0.5:
+                adapter = rng.choice(ADAPTERS)
+                left = (left[0] + adapter, left[1] + "I" * len(adapter))
+            pairs.append((left, right))
+        return truth, pairs
+
+    def test_shared_counts_and_fractions_match_the_v1_oracle(self):
+        for index, cfg in enumerate(self.CONFIGS):
+            truth, pairs = self.sample(20261214 + index,
+                                       adapters=bool(cfg.adapter_trim_min))
+            for contigs in ([truth], [truth, truth[10:40]], [], ["N" * 30],
+                            [truth[:4]]):
+                with self.subTest(config=index, contigs=contigs):
+                    v1 = read_metrics_oracle.evaluate(contigs, pairs, cfg)
+                    v3 = evaluate(contigs, pairs, cfg)
+                    validate(v3)
+                    self.assertEqual(v3["counts"]["duplicate_pairs"], 0)
+                    self.assertEqual(v3["values"]["molecule_kmer_recall"],
+                                     v1["values"]["read_kmer_recall"])
+                    self.assertEqual(v3["values"]["molecule_kmer_precision"],
+                                     v1["values"]["read_kmer_precision"])
+                    for old, new in (("reliable_kmers", "reliable_read_kmers"),
+                                     ("assembly_kmers", "assembly_kmers"),
+                                     ("shared_kmers", "shared_kmers"),
+                                     ("pairs", "pairs"),
+                                     ("adapter_trimmed_mates",
+                                      "adapter_trimmed_mates")):
+                        self.assertEqual(v1["counts"][old], v3["counts"][new])
+                    if v3["counts"]["observed_read_kmers"]:
+                        self.assertEqual(
+                            v1["counts"]["assembly_kmers_observed_below_threshold"],
+                            v3["counts"]["assembly_kmers_low_depth"])
+                    else:
+                        # v1 has no unavailable stratum; v3 refuses to call
+                        # missing read evidence absent.
+                        self.assertEqual(
+                            v1["counts"]["assembly_kmers_observed_below_threshold"],
+                            0)
+                        self.assertIsNone(v3["counts"]["assembly_kmers_low_depth"])
+
+    def test_duplicate_pairs_leave_the_molecule_report_unchanged(self):
+        cfg = replace(self.CONFIGS[0], min_pairs=2)
+        truth, pairs = self.sample(7, adapters=False, count=20)
+        plain = evaluate([truth], pairs, cfg)
+        duplicated = evaluate([truth], pairs + pairs, cfg)
+        self.assertEqual(duplicated["counts"]["duplicate_pairs"], len(pairs))
+        self.assertEqual(duplicated["counts"]["pairs"],
+                         plain["counts"]["pairs"] + len(pairs))
+        self.assertEqual(duplicated["counts"]["distinct_molecules"],
+                         plain["counts"]["distinct_molecules"])
+        self.assertEqual(duplicated["values"], plain["values"])
+        for key in COUNTS:
+            if key not in ("pairs", "duplicate_pairs"):
+                self.assertEqual(duplicated["counts"][key],
+                                 plain["counts"][key])
+        # The frozen v1 oracle counts every read record, so the duplicated
+        # observations widen its reliable set while the molecule report never
+        # gains support from them: its precision is an upper bound.
+        v1_plain = read_metrics_oracle.evaluate([truth], pairs, cfg)
+        v1_duplicated = read_metrics_oracle.evaluate(
+            [truth], pairs + pairs, cfg)
+        self.assertGreater(v1_duplicated["counts"]["reliable_kmers"],
+                           v1_plain["counts"]["reliable_kmers"])
+        self.assertGreater(v1_duplicated["counts"]["reliable_kmers"],
+                           duplicated["counts"]["reliable_read_kmers"])
+        if duplicated["values"]["molecule_kmer_precision"] is None:
+            self.assertIsNotNone(v1_duplicated["values"]["read_kmer_precision"])
+        else:
+            self.assertGreaterEqual(
+                v1_duplicated["values"]["read_kmer_precision"],
+                duplicated["values"]["molecule_kmer_precision"])
+        self.assertEqual(v1_duplicated["counts"]["assembly_kmers"],
+                         duplicated["counts"]["assembly_kmers"])
 
 
 if __name__ == "__main__":

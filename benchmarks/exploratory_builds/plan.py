@@ -66,7 +66,7 @@ RESERVE_BYTES = 0
 # de-novo-only adapter, so every branch name stays explicit rather than being
 # derived from the candidate id.
 ADAPTER_BRANCHES = {
-    "skesa": "bench/assembler-skesa-zero-contig-20261123",
+    "skesa": "bench/assembler-skesa-vector-retry-20261213",
     "idba-ud": "bench/assembler-idba-ud-frozen-8458f9e5",
     "minia": "bench/assembler-minia-frozen-8458f9e5",
     "ray": "bench/assembler-ray-frozen-8458f9e5",

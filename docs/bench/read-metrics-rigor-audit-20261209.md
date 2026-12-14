@@ -338,6 +338,35 @@ The lock is test-only evidence. It adds no gate, threshold, ranking, default,
 composite, MiCall artifact or qualification-policy change, and it is not a
 cohort run.
 
+## Follow-up: shared v2/v3 paired-consistency refinement predicate (2026-12-12)
+
+The stage-policy readback and the publication projection both claimed to
+check the same refinement relation for a stage carrying version 2 and
+version 3 paired-consistency evidence, but the predicates had drifted. The
+snapshot check compared only the distinct-molecule denominator, the
+placed/mate classes, the unique/ambiguous direction and the joint/mate
+fractions; the publication check additionally required the sampled-pair
+count. Neither compared the ambiguity classification or the unplaced reason
+classes, so two reports from different samples that happened to agree on the
+shared denominator and joint classes could be combined. One deterministic
+case is a duplicated placed pair (version 2, two sampled pairs) against the
+same molecule once (version 3, one pair): every compared value agreed and the
+stage readback accepted it. Another is one ambiguous-base pair against one
+pair with no mate occurrences: both revisions report zero placed, mate,
+unique and ambiguous pairs, but different reason classes and ambiguity
+counts.
+
+The relation now lives once in `benchmarks/read_metrics_paired_refinement.py`
+and is called by both boundaries: every version-invariant count (sampled
+pairs, distinct molecules, duplicates, adapter trims, ambiguous pair bases,
+placed pairs, mate-concordant pairs and the five unplaced reason classes)
+and the joint/mate fractions must be equal, with unique placements only
+rising and ambiguous only falling. `benchmarks/test_paired_consistency_v3_refinement.py`
+pins both layers against the accepted mirrored-representation collapse and
+against a mutation of every shared count, both directions, and both shared
+values. This is validation plus test evidence; the evaluator files are
+untouched, so retained proofs keep their pinned science identity. No gate,
+threshold, ranking, default, composite or qualification policy changed.
 ## Follow-up: minimum-support threshold sensitivity (2026-12-13)
 
 The recorded policy item "minimum-support thresholds" now has decision
@@ -358,4 +387,83 @@ persistent unavailability, measured zero versus missing, tampered rows and
 summaries, mixed-sample refusal and the CLI aggregate; see
 [the sensitivity contract](read-metrics-minimum-support.md). Whether to keep,
 lower, raise or split the threshold remains a Founder policy decision.
+Synthetic fixtures only, no cohort rerun.
+
+## Follow-up: k-mer count-layer strata resolved by v3 (2026-12-14)
+
+Note 7's two count-layer observations are addressed by the current version 3
+k-mer support revision (`read-metrics-kmer-support-v3`,
+`benchmarks/read_metrics_kmer_support.py`, proof wrapper
+`benchmarks/assembler_bench/kmer_support.py`):
+
+* with sampled pairs but no usable read k-mer, the proof-level assembly
+  support strata are `None` (unavailable), never all-absent; retained version
+  2 proofs keep their historical all-absent strata and remain valid under the
+  version 2 schema;
+* `assembly_contigs` and `assembly_short_contigs` are explicit counts, so a
+  short-only assembly (`assembly_kmers = 0`, every contig shorter than `k`) is
+  visible and distinct from an empty assembly.
+
+The evaluator fixtures `test_no_usable_read_strata_unavailable_not_absent`
+and `test_short_contigs_visible_not_empty` pin both behaviours. This records
+an already-merged revision; it changes no metric value, threshold, gate,
+ranking, default or qualification policy. Retained version 2 evidence keeps
+its original meaning.
+
+## Follow-up: original-pair sample-size sensitivity (2026-12-14)
+
+The recorded policy item "sampling uncertainty" now has decision evidence.
+`benchmarks/read_metrics_sampling_sensitivity.py` re-runs the unchanged
+oracle, k-mer version 3, continuity version 3, paired-consistency version 2
+and exact fixed-prior likelihood evaluators on nested prefixes of one
+deterministic bottom-k original-pair sample at an explicit ladder of sample
+sizes (default `100, 250, 500, 1000`, at most 32 after the production size is
+included and always including it). Per family and value it reports the exact
+outcome at every size, the distinct available outcomes, stability, the
+production outcome, missing sizes and every consecutive change. It validates
+each row through its owning evaluator and recomputes the summary from the
+rows.
+
+No sample size was chosen or changed: production remains at most 1,000
+original pairs, the signed snapshot still carries exactly one policy-bound
+value per metric, and no gate, ranking, default or qualification policy
+moved. The reports are not proofs and never enter the signed snapshot. The
+ladder is one nested sample, not independent replicates, so it claims no
+confidence interval. Deterministic fixtures cover the twelve requested cases
+plus ladder bounds, production inclusion and clamping, nested-prefix
+verification, incomplete-sample refusal, persistent missingness, measured
+zero versus missing, exact budget refusal, tampered rows and summaries,
+mixed-sample refusal and the CLI aggregate; see
+[the sensitivity contract](read-metrics-sampling-sensitivity.md). Whether to
+keep, lower, raise or split the sample bound remains a Founder policy
+decision. Synthetic fixtures only, no cohort rerun.
+
+## Follow-up: original-pair sample-size sensitivity of the abundance likelihood (2026-12-14)
+
+The recorded policy item "sampling uncertainty" had decision evidence for the
+oracle, k-mer, continuity, paired-consistency and exact fixed-prior families,
+but the abundance mixture was explicitly excluded from that ladder. It now
+has its own bounded report, `benchmarks/read_metrics_abundance_sensitivity.py`:
+the unchanged abundance evaluator is re-run on nested prefixes of one
+deterministic bottom-k original-pair sample at an explicit ladder of sample
+sizes (default `100, 250, 500, 1000`, at most 32, production always included),
+and every row is read through the ordinary publication boundary. Per value
+(fitted, cross-fitted, uniform) it reports the exact outcome at every size,
+the distinct available outcomes, stability, the production outcome, missing
+sizes and every consecutive change. Missing stays `None`; a matrix-budget
+refusal aborts the ladder instead of inventing a zero row.
+
+No sample size was chosen or changed: production remains at most 1,000
+original pairs and no gate, ranking, default or qualification policy moved.
+The reports are not proofs and never enter the signed snapshot. A four-case
+retained pilot at 2, 5 and 10 pairs recorded every value as sample-size
+dependent, with the cross-fitted value the least stable (a two-pair,
+two-fold outlier of 305.87 nats/pair on `equal_strains-s000` while the
+in-sample value stayed at 17.05). The ladder is one nested sample, so it
+claims no confidence interval. Deterministic fixtures cover the twelve
+requested cases plus ladder bounds, incomplete samples, low depth,
+missing-versus-zero, no reads, duplicates, reverse complements, unmapped
+reads, absent artifacts, tampered rows and summaries, and the CLI aggregate;
+see [the abundance sensitivity contract](read-metrics-abundance-sensitivity.md).
+Whether to change the sample bound remains a Founder policy decision.
 Synthetic fixtures only, no cohort rerun.

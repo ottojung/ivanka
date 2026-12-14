@@ -138,6 +138,65 @@ class WorkEvidence(unittest.TestCase):
         self.assertFalse(report["synthetic_qualified"])
         self.assertNotIn("alignment_floor", report["scopes"]["physical"])
 
+    def test_floor_triage_binds_exact_threshold_and_keeps_alternates_separate(self):
+        from benchmarks.work_evidence import synthetic_floor_triage
+        def make_panel(score, *, status="success", rival_change=False):
+            arms = good_arms(hybrid_alignment=800)
+            if status != "success":
+                arms["ivanka"] = {"status": status}
+            elif score is None:
+                del arms["ivanka"]["metrics"]["hybrid_alignment"]
+            else:
+                arms["ivanka"]["metrics"]["hybrid_alignment"] = score
+            if rival_change:
+                arms["iva"]["metrics"]["hybrid_alignment"] = 999
+            return panel(synthetic=("s",), rows=(row("s", arms),))
+
+        selected_panel = make_panel(800)
+        chosen = profile(VERSION, selected_panel)
+        def alternate(c, p):
+            return ({**VERSION, "identity": c * 64, "source_commit": c * 40}, p)
+        entries = [(VERSION, selected_panel),
+                   alternate("5", make_panel(950)),
+                   alternate("6", make_panel(949)),
+                   alternate("7", make_panel(None)),
+                   alternate("8", make_panel(None, status="missing")),
+                   alternate("9", make_panel(None, status="failed")),
+                   alternate("a", make_panel(1500, rival_change=True))]
+        report = synthetic_floor_triage(entries, chosen, selected_panel)
+        self.assertFalse(report["qualification_claim"])
+        self.assertEqual(report["cases_with_alternate_meeting_floor"], 1)
+        case, = report["cases"]
+        self.assertEqual((case["actual"], case["required"], case["shortfall"]),
+                         ("800", "950", "150"))
+        self.assertEqual(case["alternate_count"], 6)
+        self.assertEqual(case["alternate_meets_floor_count"], 1)
+        self.assertEqual([(m["identity"], m["score"], m["meets_selected_floor"])
+                          for m in case["alternate_measurements"]],
+                         [("5" * 64, "950", True), ("6" * 64, "949", False)])
+        self.assertEqual(case["alternate_unavailable"], {
+            "failed_attempt": 1, "incompatible_rivals": 1,
+            "missing_alignment": 1, "missing_attempt": 1})
+        self.assertFalse(chosen["synthetic_qualified"])
+
+    def test_live_selection_reports_current_qa0_deficits_without_reselecting(self):
+        selected_panel = panel(synthetic=("s",), rows=(
+            row("s", good_arms(hybrid_alignment=800)),))
+        alternative_panel = panel(synthetic=("s",), rows=(
+            row("s", good_arms(hybrid_alignment=1100)),))
+        other = {**VERSION, "identity": "6" * 64, "container_image_id": "6" * 64}
+        evidence = {"image_versions": [VERSION, other]}
+        with patch("benchmarks.work_evidence.panel_from_snapshot",
+                   side_effect=lambda r, e, v: selected_panel if v == VERSION
+                   else alternative_panel):
+            version, _, result = qualification_selection(
+                {}, evidence, campaign={"identity": IMAGE})
+        self.assertEqual(version, VERSION)
+        self.assertFalse(result["selected"]["synthetic_qualified"])
+        triage = result["synthetic_floor_triage"]
+        self.assertEqual(triage["selected_identity"], IMAGE)
+        self.assertEqual(triage["cases_with_alternate_meeting_floor"], 1)
+
     def test_profile_explicit_alignment_status_without_observations(self):
         p = panel(synthetic=("s",), rows=(row("s", {}),))
         report = profile(VERSION, p)
@@ -170,6 +229,31 @@ class WorkEvidence(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "stale"):
                 load_bundle(root, {**REFS, branch_data.REF: "9" * 40},
                             VERSION, good_panel())
+
+    def test_malformed_bundle_envelope_is_a_handled_value_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "current.json"
+            for body in (None, [], "not an object"):
+                with self.subTest(body=body):
+                    path.write_text(json.dumps(body))
+                    with self.assertRaisesRegex(ValueError, "must be a JSON object"):
+                        load_bundle(folder, REFS, VERSION, None)
+            path.write_text(json.dumps({"schema": "unsupported", **BINDING}))
+            with self.assertRaisesRegex(ValueError, "incompatible work evidence schema"):
+                load_bundle(folder, REFS, VERSION, None)
+
+    def test_stale_bundle_reports_every_mismatched_pin_before_records(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "current.json"
+            for keys in (("snapshot",), ("source",), ("identity",), tuple(BINDING)):
+                with self.subTest(keys=keys):
+                    path.write_text(json.dumps({
+                        "schema": SCHEMA, **BINDING, **dict.fromkeys(keys, "wrong"),
+                        "records": "must not be examined",
+                    }))
+                    expected = "stale work evidence binding: " + ", ".join(keys)
+                    with self.assertRaisesRegex(ValueError, expected + "$"):
+                        load_bundle(folder, REFS, VERSION, None)
 
     def test_missing_provenance_and_conflicting_metric_rejected(self):
         with tempfile.TemporaryDirectory() as folder:

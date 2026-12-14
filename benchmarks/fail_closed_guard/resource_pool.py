@@ -25,6 +25,11 @@ from benchmarks.kernel_accounting.profile import ResourceProfile
 
 SCHEMA = "ivanka.benchmark.parallel-claim.v1"
 BUDGET_SCHEMA = "ivanka.benchmark.parallel-budget.v1"
+# The budget and each claim are tiny immutable records. A bounded read keeps
+# a foreign or damaged file from turning admission into an unbounded
+# allocation.
+BUDGET_LIMIT = 1 << 16
+CLAIM_LIMIT = 1 << 16
 
 
 def canonical(row):
@@ -181,28 +186,119 @@ def initialize(root, budget):
 
 
 def read_budget(root):
+    """Read the exact durable budget, refusing every damaged shape once.
+
+    Admission, recovery, retirement and the PX supervisor all bind capacity
+    to this one record. A truncated, replaced or hand-edited file must become
+    one guard refusal here, not a raw JSONDecodeError/KeyError/TypeError
+    escaping from whichever caller happened to read it first. The returned
+    digest is over exactly the bytes that were validated, so every claim
+    published under it names the same record.
+    """
     path = budget_path(root)
     if path.is_symlink() or not path.is_file():
         raise GuardExceeded("parallel_budget_unavailable")
-    raw = path.read_bytes()
-    row = json.loads(raw)
-    if row.get("schema") != BUDGET_SCHEMA:
-        raise GuardExceeded("invalid_config")
-    return Budget(**row["budget"]), hashlib.sha256(raw).hexdigest()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW |
+                     getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > BUDGET_LIMIT:
+                raise GuardExceeded("parallel_budget_unreadable")
+            raw = stream.read(BUDGET_LIMIT + 1)
+            named = path.lstat()
+            if (not stat.S_ISREG(named.st_mode) or len(raw) != info.st_size
+                    or (named.st_dev, named.st_ino, named.st_size)
+                    != (info.st_dev, info.st_ino, info.st_size)):
+                raise GuardExceeded("parallel_budget_unreadable")
+    except GuardExceeded:
+        raise
+    except OSError as exc:
+        raise GuardExceeded("parallel_budget_unavailable") from exc
+    try:
+        row = json.loads(raw)
+        if not isinstance(row, dict):
+            raise GuardExceeded("parallel_budget_unreadable")
+        if row.get("schema") != BUDGET_SCHEMA:
+            raise GuardExceeded("invalid_config")
+        return Budget(**row["budget"]), hashlib.sha256(raw).hexdigest()
+    except GuardExceeded:
+        raise
+    except (ValueError, TypeError, KeyError, RecursionError) as exc:
+        raise GuardExceeded("parallel_budget_unreadable") from exc
+
+
+def claim_identity(row):
+    """The controller and owner every claim consumer must be able to trust.
+
+    A claim that carries the right schema can still omit or mistype these
+    fields. Without them no consumer can decide whether the arm is live, dead
+    or foreign, so a raw KeyError/TypeError would escape as an unclassified
+    crash. Refuse the exact record instead of guessing any part of it.
+    """
+    owner = row.get("controller")
+    lease_owner = row.get("lease_owner")
+    if (not isinstance(owner, dict)
+            or type(owner.get("pid")) is not int or owner["pid"] <= 0
+            or not isinstance(owner.get("fingerprint"), list)
+            or len(owner["fingerprint"]) != 2
+            or not all(type(value) is int for value in owner["fingerprint"])
+            or not isinstance(owner.get("cmdline_sha"), str)
+            or not owner["cmdline_sha"]
+            or not isinstance(lease_owner, str) or not lease_owner):
+        raise GuardExceeded("parallel_claim_unreadable")
+    return owner, lease_owner
+
+
+def _claim_bytes(path):
+    """Read one claim from the exact regular inode named by ``path``.
+
+    Every entry in the claim roster is authoritative, so a symlink, special
+    file, oversized record or inode replacement must become one guard
+    refusal instead of being followed, blocking or silently substituted.
+    """
+    path = Path(path)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW |
+                     getattr(os, "O_NONBLOCK", 0))
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > CLAIM_LIMIT:
+                raise GuardExceeded("parallel_claim_unreadable")
+            raw = os.pread(fd, CLAIM_LIMIT + 1, 0)
+            named = path.lstat()
+            if (not stat.S_ISREG(named.st_mode) or len(raw) != info.st_size
+                    or (named.st_dev, named.st_ino, named.st_size)
+                    != (info.st_dev, info.st_ino, info.st_size)):
+                raise GuardExceeded("parallel_claim_unreadable")
+        finally:
+            os.close(fd)
+    except GuardExceeded:
+        raise
+    except OSError as exc:
+        raise GuardExceeded("parallel_claim_unreadable") from exc
+    return raw
 
 
 def _parse(path, digest):
-    if path.is_symlink() or not path.is_file():
-        raise GuardExceeded("parallel_claim_unreadable")
-    row = json.loads(path.read_bytes())
-    if row.get("schema") != SCHEMA or row.get("budget_sha256") != digest:
-        raise GuardExceeded("parallel_claim_unreadable")
-    q = row["request"]
-    request = Request(q["key"], q["priority"], ResourceProfile(**q["profile"]))
-    if path.name != hashlib.sha256(request.key.encode()).hexdigest() + ".json":
-        raise GuardExceeded("parallel_claim_unreadable")
-    if not isinstance(row.get("lease_id"), str) or not row["lease_id"]:
-        raise GuardExceeded("parallel_claim_unreadable")
+    try:
+        row = json.loads(_claim_bytes(path))
+        if (not isinstance(row, dict) or row.get("schema") != SCHEMA
+                or row.get("budget_sha256") != digest):
+            raise GuardExceeded("parallel_claim_unreadable")
+        q = row["request"]
+        request = Request(q["key"], q["priority"], ResourceProfile(**q["profile"]))
+        if path.name != hashlib.sha256(request.key.encode()).hexdigest() + ".json":
+            raise GuardExceeded("parallel_claim_unreadable")
+        if not isinstance(row.get("lease_id"), str) or not row["lease_id"]:
+            raise GuardExceeded("parallel_claim_unreadable")
+        claim_identity(row)
+    except GuardExceeded:
+        raise
+    except (ValueError, TypeError, KeyError, RecursionError) as exc:
+        # A damaged claim is an ordinary guard refusal, not an arbitrary
+        # exception that each caller would have to classify separately.
+        raise GuardExceeded("parallel_claim_unreadable") from exc
     return row, request
 
 
@@ -223,12 +319,12 @@ def active_claims(root, digest, *, snapshot=None, new_ident=None):
         known.add(ident)
         # A claim is never inferred dead from PID alone. A dead controller
         # leaves its claim in place until an exact recovery transaction.
-        owner = row["controller"]
+        owner, lease_owner = claim_identity(row)
         if heartbeat.identity(owner["pid"], table) != owner:
             raise GuardExceeded("parallel_peer_identity_lost")
         event = current.get(ident)
         if event is not None and event.get("state") not in lease.CLOSED:
-            if (lease._owner_of(event) != row["lease_owner"]
+            if (lease._owner_of(event) != lease_owner
                     or event.get("mode") != "pilot"):
                 raise GuardExceeded("parallel_peer_identity_lost")
             beat = watchdog.read_heartbeat(

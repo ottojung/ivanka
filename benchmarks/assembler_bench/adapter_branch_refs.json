@@ -9,6 +9,13 @@
       "id": "tadpole",
       "method": "git ls-remote --heads; exact adapter commit equality",
       "observed_utc": "2026-11-24T20:17:56Z"
+    },
+    {
+      "commit": "df3f960eca9c1bff03cc8e1d067e6220bbe948b9",
+      "branch": "bench/unicycler-verbosity-20261213",
+      "id": "unicycler",
+      "method": "git ls-remote --heads; exact adapter commit equality",
+      "observed_utc": "2026-12-14T12:13:09Z"
     }
   ],
   "pins": {
@@ -84,6 +91,12 @@
       "branch": "bench/assembler-fermi-lite",
       "id": "fermi-lite"
     },
+    "bb724833fea0fd31706c3a9a9a34abc0549b7db6": {
+      "branch": "bench/assembler-skesa-vector-retry-20261213",
+      "id": "skesa",
+      "method": "git ls-remote --heads; exact adapter commit equality",
+      "observed_utc": "2026-12-14T07:05:53Z"
+    },
     "baaaa082c1c1eb62b203baf80b14031facde4b40": {
       "branch": "bench/minimal-8458f9e5-tadpole-20261123",
       "id": "tadpole"
@@ -95,6 +108,10 @@
     "dcf57bf112d185fc0c9f2744da6ea79c1c22225b": {
       "branch": "bench/assembler-skesa",
       "id": "skesa"
+    },
+    "df3f960eca9c1bff03cc8e1d067e6220bbe948b9": {
+      "branch": "bench/unicycler-verbosity-20261213",
+      "id": "unicycler"
     },
     "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9": {
       "branch": "bench/assembler-idba-ud-frozen-8458f9e5",

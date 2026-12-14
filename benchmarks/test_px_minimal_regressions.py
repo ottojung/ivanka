@@ -84,6 +84,105 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertEqual(run_storage.read(site), second)
             self.assertFalse((site / "data/runs.json").exists())
 
+    def test_publish_stages_without_a_full_copy_and_reuses_staged_snapshot(self):
+        from assembler_bench import px_cohort_ingest as ingest, run_storage, site_build
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            (site / "data").mkdir(parents=True)
+            evidence = {"schema": "evidence"}
+            report = {"runs": [{"id": "run", "expected_sample_count": 0,
+                                "tools": []}], "published_at": "old"}
+            (site / "data/assembler-evidence.json").write_text(
+                json.dumps(evidence))
+            (site / "data/mapping-diagnostics.json").write_text("{}")
+            run_storage.write_json(site, report)
+            staged_paths = []
+
+            def stage(source, staged):
+                self.assertEqual(source, site)
+                (staged / "data").mkdir(parents=True)
+                (staged / "data/assembler-evidence.json").write_text(
+                    json.dumps(evidence))
+                (staged / "data/mapping-diagnostics.json").write_text("{}")
+                run_storage.write_json(staged, report)
+                staged_paths.append(staged)
+
+            with patch.object(ingest, "_load", return_value=evidence), \
+                 patch.object(run_storage, "read", return_value=report), \
+                 patch.object(ingest, "ingest",
+                              return_value=(evidence, report, [], [])), \
+                 patch.object(ingest, "validate_publication"), \
+                 patch.object(site_build, "validate_public_site"), \
+                 patch.object(ingest, "_stage_site", side_effect=stage), \
+                 patch.object(ingest, "_install_snapshot",
+                              return_value=False) as install:
+                ingest.publish(site, Path(tmp) / "root", Path(tmp) / "real")
+            install.assert_called_once()
+            self.assertIs(install.call_args.args[1], report)
+            self.assertEqual(install.call_args.kwargs["staged"],
+                             staged_paths[0])
+            self.assertFalse(install.call_args.kwargs["changed"])
+
+    def test_stage_site_shares_files_and_never_mutates_source(self):
+        from assembler_bench import px_cohort_ingest as ingest, run_storage
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            (site / "data").mkdir(parents=True)
+            (site / "index.html").write_text("frontend")
+            snapshot = site / "data/runs.json"
+            snapshot.write_text('{"runs":[{"score":1}]}\n')
+            staged = Path(tmp) / "staged"
+            ingest._stage_site(site, staged)
+            self.assertEqual((staged / "data/runs.json").read_text(),
+                             snapshot.read_text())
+            # A hard link shares the inode; the publication writer replaces
+            # the staged name atomically instead of editing through it.
+            self.assertEqual((staged / "data/runs.json").stat().st_ino,
+                             snapshot.stat().st_ino)
+            run_storage.write_json_file(staged / "data/runs.json",
+                                        {"runs": [{"score": 2}]})
+            self.assertEqual(snapshot.read_text(), '{"runs":[{"score":1}]}\n')
+
+    def test_stage_site_falls_back_when_links_are_unavailable(self):
+        from assembler_bench import px_cohort_ingest as ingest
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            (site / "data").mkdir(parents=True)
+            snapshot = site / "data/runs.json"
+            snapshot.write_text("snapshot")
+            staged = Path(tmp) / "staged"
+            with patch.object(ingest.os, "link",
+                              side_effect=OSError(18, "cross-device")):
+                ingest._stage_site(site, staged)
+            self.assertEqual((staged / "data/runs.json").read_text(),
+                             "snapshot")
+            self.assertNotEqual((staged / "data/runs.json").stat().st_ino,
+                                snapshot.stat().st_ino)
+
+    def test_snapshot_install_reuses_staged_bytes_without_reserializing(self):
+        from assembler_bench import px_cohort_ingest as ingest, run_storage
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            (site / "data").mkdir(parents=True)
+            target = site / "data/runs.json"
+            target.write_text('{"runs":[]}\n')
+            staged = Path(tmp) / "staged"
+            (staged / "data").mkdir(parents=True)
+            source = staged / "data/runs.json"
+            payload = '{"runs":[{"alias":"R001"}]}\n'
+            source.write_text(payload)
+            document = {"runs": [{"alias": "R001"}]}
+            with patch.object(run_storage, "canonical_sha256",
+                              side_effect=AssertionError("reserialized")), \
+                 patch.object(run_storage, "write_json",
+                              side_effect=AssertionError("reserialized")):
+                self.assertTrue(ingest._install_snapshot(
+                    site, document, "old", staged=staged, changed=True))
+            self.assertEqual(target.read_text(), payload)
+            self.assertFalse(ingest._install_snapshot(
+                site, document, "old", staged=staged, changed=False))
+            self.assertEqual(target.read_text(), payload)
+
     def test_ingest_asset_install_does_not_serialize_snapshots(self):
         from assembler_bench import px_cohort_ingest as ingest
         with tempfile.TemporaryDirectory() as tmp:
@@ -162,6 +261,52 @@ class PxMinimalRegressions(unittest.TestCase):
         self.assertEqual(added, [])
         self.assertIn("runs", merged)
         self.assertEqual(result["assemblers"][0]["id"], "ivanka")
+
+    def test_reconcile_case_supersedes_without_json_roundtrip(self):
+        from assembler_bench import px_cohort_ingest as ingest
+        existing = {"cohort": "synthetic", "canonical_alias": "H001",
+                    "score": 1,
+                    "diagnostics": {"depth": [1, 2, {"ok": True}]}}
+        case = {"cohort": "synthetic", "canonical_alias": "H001", "score": 2}
+        expected = [json.loads(json.dumps(existing))]
+        cases = [existing]
+        with patch.object(ingest, "_authorized_supersession",
+                          return_value=True), \
+             patch.object(ingest.json, "dumps",
+                          side_effect=AssertionError("case row round-tripped")):
+            self.assertTrue(ingest.reconcile_case(
+                cases, case, Path("/nonexistent"), {}))
+        self.assertEqual(cases[0]["score"], 2)
+        self.assertEqual(cases[0]["superseded"], expected)
+        self.assertIsNot(cases[0]["superseded"][0], existing)
+
+    def test_identity_asset_is_written_without_materialized_string(self):
+        from assembler_bench import container_image_identity
+        from assembler_bench import px_cohort_ingest as ingest
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = Path(tmp) / "site"
+            (staged / "data").mkdir(parents=True)
+            target = staged / "data/container-image-ids.json"
+            target.write_text('{"identities": {}}\n')
+            preflight = Path(tmp) / "preflight.json"
+            preflight.write_text('{"images": []}\n')
+            registry = Path(tmp) / "registry.json"
+            registry.write_text("{}")
+            receipts = Path(tmp) / "receipts"
+            receipts.mkdir()
+            updated = {"identities": {"ivanka": "a" * 64}, "schema": "x"}
+            expected = (json.dumps(updated, sort_keys=True,
+                                   separators=(",", ":")) + "\n").encode()
+            with patch.object(container_image_identity, "refresh",
+                              return_value=updated), \
+                 patch.object(ingest.json, "dumps",
+                              side_effect=AssertionError("materialized")):
+                count = ingest.stage_identity_asset(
+                    staged, registry_path=registry,
+                    preflight_path=preflight, receipts_dir=receipts,
+                    measured=set())
+            self.assertEqual(count, 1)
+            self.assertEqual(target.read_bytes(), expected)
 
     def test_aggregate_catchup_serves_laggard_first(self):
         plan = {"tools": ["minia", "skesa"],

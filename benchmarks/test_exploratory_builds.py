@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from assembler_bench import adapter_branch_refs
-from exploratory_builds import cli, plan
+from exploratory_builds import audit_pinned_recipes, cli, plan
 
 
 CLINICAL_MASTER = "8458f9e5d34c39a6694b1fb6a40e055d7ce89553"
@@ -29,14 +29,34 @@ DONOR_RECIPE = (_REPO / "docs" / "bench" / "px-unicycler-donor-20261212"
                 / "Containerfile.donor-spades-896694ce")
 TADPOLE_DONOR_RECIPE = (_REPO / "docs" / "bench" / "px-tadpole-donor-20261212"
                         / "Containerfile.donor-bbtools")
+TADPOLE_ADMISSION_REQUEST = (_REPO / "docs" / "bench"
+                             / "px-tadpole-donor-20261212"
+                             / "oci-admission-request.json")
+MINIA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
+                           / "minia-frozen-8458f9e5"
+                           / "oci-admission-request.json")
+RAY_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
+                         / "ray-frozen-8458f9e5"
+                         / "oci-admission-request.json")
+SKESA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
+                           / "skesa-frozen-8458f9e5"
+                           / "oci-admission-request.json")
+TADPOLE_DONOR_ATTESTATION = (_REPO / "docs" / "bench"
+                             / "px-tadpole-donor-20261212"
+                             / "donor-attestation.json")
+UNICYCLER_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
+                        / "frozen_unicycler_canary_plan.json")
+UNICYCLER_CANARY_ADMISSION_REQUEST = (
+    _REPO / "docs" / "bench" / "px-unicycler-canary-20261214"
+    / "oci-canary-admission-request.json")
 FROZEN_TEN_ATTESTATION = (_REPO / "benchmarks" / "assembler_bench"
                          / "px_frozen_ten_attestation.json")
 DONOR_ARG = re.compile(r"^ARG ([A-Z0-9_]+)=(.*)$", re.MULTILINE)
 EXPECTED = {
     "skesa": {
-        "branch": "bench/assembler-skesa-zero-contig-20261123",
-        "commit": "2fb3cd5af8769f834635b21187738cf90565c349",
-        "parent": "17a0efa0dcfbbbb0e8b3871d7ec7104aa87f92b0",
+        "branch": "bench/assembler-skesa-vector-retry-20261213",
+        "commit": "bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+        "parent": "2fb3cd5af8769f834635b21187738cf90565c349",
         "hash_args": {
             "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
             "MICALL_DENOVO_SHA256": "denovo.py",
@@ -210,8 +230,23 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 for arg, staged_name in expected["hash_args"].items():
                     with self.subTest(arg=arg):
                         self.assertEqual(args[arg], staged[staged_name])
-                self.assertIsNone(lineage["donor_image_id"])
-                self.assertIsNone(lineage["final_image_sha256"])
+                if tool == "unicycler":
+                    # The attested donor/adapter build is the only frozen
+                    # tool whose lineage names concrete image identities.
+                    attested = lineage["attested_build"]
+                    self.assertRegex(lineage["donor_image_id"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertRegex(lineage["final_image_sha256"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertNotEqual(lineage["donor_image_id"],
+                                        attested["final_image_id"])
+                    self.assertEqual(attested["adapter_commit"],
+                                     expected["commit"])
+                    self.assertEqual(attested["donor_spades_core_sha256"],
+                                     lineage["spades_core_sha256"])
+                else:
+                    self.assertIsNone(lineage["donor_image_id"])
+                    self.assertIsNone(lineage["final_image_sha256"])
                 self.assertEqual(lineage["tool_source_repo"],
                                  self.rows[tool]["tool_source_repo"])
                 self.assertEqual(lineage["tool_source_commit"],
@@ -223,7 +258,8 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # records so an edit cannot silently build a different tool pair.
         lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
         attestation = json.loads(FROZEN_TEN_ATTESTATION.read_text())
-        args = dict(DONOR_ARG.findall(DONOR_RECIPE.read_text()))
+        text = DONOR_RECIPE.read_text()
+        args = dict(DONOR_ARG.findall(text))
         self.assertEqual(args["MICALL_PARENT_IMAGE"],
                          attestation["frozen_parent_image_sha256"])
         self.assertEqual(args["SPADES_ARCHIVE_SHA256"],
@@ -232,12 +268,22 @@ class TestFrozenBuildLineages(unittest.TestCase):
                          lineage["spades_source_commit"])
         self.assertEqual(args["UNICYCLER_SOURCE_COMMIT"],
                          lineage["tool_source_commit"])
+        self.assertEqual(args["UNICYCLER_ARCHIVE_SHA256"],
+                         lineage["tool_archive_sha256"])
         self.assertEqual(args["UNICYCLER_CPP_SHA256"],
                          lineage["cpp_functions_sha256"])
-        # The core hash is an output of the pinned-source build, so the
-        # recipe must not pre-claim one while the lineage has no attestation.
+        # Both sources are content addressed; a live clone would make the
+        # donor depend on network state rather than the pinned inputs.
+        self.assertNotIn("git clone", text)
+        self.assertIn("COPY spades-v3.15.5.tar.gz", text)
+        self.assertIn("COPY unicycler-1429301e.tar.gz", text)
+        self.assertIn("unicycler-%s.tar.gz"
+                      % lineage["tool_source_commit"][:8], text)
+        # The core hash is an output of the pinned-source build: the recipe
+        # keeps an empty default and the lineage records only the attested
+        # value from the executed donor.
         self.assertEqual(args["SPADES_CORE_SHA256"], "")
-        self.assertIsNone(lineage["spades_core_sha256"])
+        self.assertRegex(lineage["spades_core_sha256"], r"\A[0-9a-f]{64}\Z")
         # The adapter image syncs the MiCall venv, which removes packages
         # outside its lockfile. Keep both native tools on the system Python
         # (which still ships distutils) rather than in that venv.
@@ -274,6 +320,245 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # A preparation artifact must not quietly become a build plan.
         self.assertNotIn("px-tadpole-donor", plan.PLANS.read_text())
 
+    def test_tadpole_admission_request_binds_the_plan_and_donor(self):
+        # The request is plan-only, but its exact argv and donor identity must
+        # not drift from the committed plan or silently name the old pilot.
+        request = json.loads(TADPOLE_ADMISSION_REQUEST.read_text())
+        row = self.rows["tadpole"]
+        lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
+        self.assertEqual(request["requested_tool"], "tadpole")
+        self.assertFalse(request["attempted"])
+        self.assertEqual(request["host"], "marceline-dev")
+        self.assertTrue(request["nonqualifying"])
+        self.assertFalse(request["grants_promotion"])
+        donor = request["digest_inputs"]
+        self.assertRegex(donor["donor_image_digest"],
+                         r"\Asha256:[a-f0-9]{64}\Z")
+        self.assertRegex(donor["donor_image_id"], r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(donor["target_tag"], row["image_tag"])
+        # The measured pilot is the Debian-SPAdes image; a request that named
+        # it as donor would rebuild the wrong tool pair.
+        self.assertNotEqual(donor["donor_image_id"],
+                            lineage["existing_image_evidence"]["image_sha256"])
+        # A donor identity in the packet is not an attested final lineage.
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        tokens = request["relocatable_tokens"]
+        command = plan.render(
+            self.document, "tadpole", None, None,
+            tokens["adapter_checkout"], tokens["registry"],
+            {"ASSEMBLER_TOOL_IMAGE": donor["donor_image_digest"],
+             "TOOL_IMAGE_ID": donor["donor_image_id"]})
+        self.assertEqual(request["render"]["resolved_command"], command)
+        self.assertNotIn("TOOL_BINARY_SHA256", " ".join(command))
+        canary = request["minimal_physical_canary"]
+        self.assertTrue(canary["plan_only"])
+        self.assertFalse(canary["executed"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["gated_on_parent_global_admission_receipt"])
+        policy = json.loads(plan.REGISTRY.read_text())["policy"]
+        self.assertEqual(canary["resource_bounds"]["rss_bytes_max"],
+                         policy["max_sampled_process_tree_rss_bytes"])
+        self.assertEqual(canary["resource_bounds"]["wall_seconds_max"],
+                         policy["max_container_wall_seconds"])
+        # The same no-reference rule that guards the plan guards this packet.
+        self.assertIsNone(plan.FORBIDDEN.search(
+            TADPOLE_ADMISSION_REQUEST.read_text()))
+
+    def test_minia_admission_request_binds_the_plan_and_donor(self):
+        # The request is plan-only, but its exact argv and donor identity must
+        # not drift from the committed plan.
+        request = json.loads(MINIA_ADMISSION_REQUEST.read_text())
+        row = self.rows["minia"]
+        lineage = json.loads(plan.FROZEN_LINEAGE["minia"].read_text())
+        self.assertEqual(request["requested_tool"], "minia")
+        self.assertFalse(request["attempted"])
+        self.assertEqual(request["host"], "marceline-dev")
+        self.assertTrue(request["nonqualifying"])
+        self.assertFalse(request["grants_promotion"])
+        donor = request["digest_inputs"]
+        self.assertRegex(donor["donor_image_digest"],
+                         r"\Asha256:[a-f0-9]{64}\Z")
+        self.assertRegex(donor["donor_image_id"], r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(donor["target_tag"], row["image_tag"])
+        # The only local donor is the existing frozen image. Naming it in a
+        # packet must not turn it into an attested final lineage.
+        self.assertEqual(donor["donor_image_id"],
+                         lineage["existing_image_evidence"]["image_sha256"])
+        self.assertFalse(donor["existing_pilot_image_is_committed_recipe"])
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        tokens = request["relocatable_tokens"]
+        command = plan.render(
+            self.document, "minia", None, donor["native_binary_sha256"],
+            tokens["adapter_checkout"], tokens["registry"],
+            {"ASSEMBLER_TOOL_IMAGE": donor["donor_image_digest"],
+             "TOOL_IMAGE_ID": donor["donor_image_id"]})
+        self.assertEqual(request["render"]["resolved_command"], command)
+        self.assertIn("TOOL_BINARY_SHA256=" + donor["native_binary_sha256"],
+                      command)
+        canary = request["minimal_physical_canary"]
+        self.assertTrue(canary["plan_only"])
+        self.assertFalse(canary["executed"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["gated_on_parent_global_admission_receipt"])
+        policy = json.loads(plan.REGISTRY.read_text())["policy"]
+        self.assertEqual(canary["resource_bounds"]["rss_bytes_max"],
+                         policy["max_sampled_process_tree_rss_bytes"])
+        self.assertEqual(canary["resource_bounds"]["wall_seconds_max"],
+                         policy["max_container_wall_seconds"])
+        # No registry entry may be proposed without a committed-recipe image.
+        self.assertFalse(request["registry_advancement"]["allowed"])
+        # The same no-reference rule that guards the plan guards this packet.
+        self.assertIsNone(plan.FORBIDDEN.search(
+            MINIA_ADMISSION_REQUEST.read_text()))
+
+    def test_ray_admission_request_binds_the_plan_and_donor(self):
+        # The request is plan-only, but its exact argv and donor identity must
+        # not drift from the committed plan.
+        request = json.loads(RAY_ADMISSION_REQUEST.read_text())
+        row = self.rows["ray"]
+        lineage = json.loads(plan.FROZEN_LINEAGE["ray"].read_text())
+        self.assertEqual(request["requested_tool"], "ray")
+        self.assertFalse(request["attempted"])
+        self.assertEqual(request["host"], "marceline-dev")
+        self.assertTrue(request["nonqualifying"])
+        self.assertFalse(request["grants_promotion"])
+        donor = request["digest_inputs"]
+        self.assertRegex(donor["donor_image_digest"],
+                         r"\Asha256:[a-f0-9]{64}\Z")
+        self.assertRegex(donor["donor_image_id"], r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(donor["target_tag"], row["image_tag"])
+        # The only local donor is the existing frozen image. Naming it in a
+        # packet must not turn it into an attested final lineage.
+        self.assertEqual(donor["donor_image_id"],
+                         lineage["existing_image_evidence"]["image_sha256"])
+        self.assertFalse(donor["existing_pilot_image_is_committed_recipe"])
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        tokens = request["relocatable_tokens"]
+        command = plan.render(
+            self.document, "ray", None, donor["native_binary_sha256"],
+            tokens["adapter_checkout"], tokens["registry"],
+            {"ASSEMBLER_TOOL_IMAGE": donor["donor_image_digest"],
+             "TOOL_IMAGE_ID": donor["donor_image_id"]})
+        self.assertEqual(request["render"]["resolved_command"], command)
+        self.assertIn("TOOL_BINARY_SHA256=" + donor["native_binary_sha256"],
+                      command)
+        canary = request["minimal_physical_canary"]
+        self.assertTrue(canary["plan_only"])
+        self.assertFalse(canary["executed"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["gated_on_parent_global_admission_receipt"])
+        policy = json.loads(plan.REGISTRY.read_text())["policy"]
+        self.assertEqual(canary["resource_bounds"]["rss_bytes_max"],
+                         policy["max_sampled_process_tree_rss_bytes"])
+        self.assertEqual(canary["resource_bounds"]["wall_seconds_max"],
+                         policy["max_container_wall_seconds"])
+        # No registry entry may be proposed without a committed-recipe image.
+        self.assertFalse(request["registry_advancement"]["allowed"])
+        # The same no-reference rule that guards the plan guards this packet.
+        self.assertIsNone(plan.FORBIDDEN.search(
+            RAY_ADMISSION_REQUEST.read_text()))
+
+    def test_skesa_admission_request_binds_the_plan_and_donor(self):
+        # The request is plan-only, but its exact argv and donor identity must
+        # not drift from the committed plan.
+        request = json.loads(SKESA_ADMISSION_REQUEST.read_text())
+        row = self.rows["skesa"]
+        lineage = json.loads(plan.FROZEN_LINEAGE["skesa"].read_text())
+        self.assertEqual(request["requested_tool"], "skesa")
+        self.assertFalse(request["attempted"])
+        self.assertEqual(request["host"], "marceline-dev")
+        self.assertTrue(request["nonqualifying"])
+        self.assertFalse(request["grants_promotion"])
+        donor = request["digest_inputs"]
+        self.assertRegex(donor["donor_image_digest"],
+                         r"\Asha256:[a-f0-9]{64}\Z")
+        self.assertRegex(donor["donor_image_id"], r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(donor["target_tag"], row["image_tag"])
+        # The only local donor is the existing frozen image. Naming it in a
+        # packet must not turn it into an attested final lineage.
+        self.assertEqual(donor["donor_image_id"],
+                         lineage["existing_image_evidence"]["image_sha256"])
+        self.assertFalse(donor["existing_pilot_image_is_committed_recipe"])
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        tokens = request["relocatable_tokens"]
+        command = plan.render(
+            self.document, "skesa", None, donor["native_binary_sha256"],
+            tokens["adapter_checkout"], tokens["registry"],
+            {"ASSEMBLER_TOOL_IMAGE": donor["donor_image_digest"],
+             "TOOL_IMAGE_ID": donor["donor_image_id"]})
+        self.assertEqual(request["render"]["resolved_command"], command)
+        self.assertIn("TOOL_BINARY_SHA256=" + donor["native_binary_sha256"],
+                      command)
+        canary = request["minimal_physical_canary"]
+        self.assertTrue(canary["plan_only"])
+        self.assertFalse(canary["executed"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["gated_on_parent_global_admission_receipt"])
+        cases = {case["name"]: case for case in canary["cases"]}
+        self.assertEqual(set(cases), {"zero_contig_case", "vector_retry_case"})
+        # A legitimate zero-contig SKESA run is an empty FASTA, and the
+        # vector-retry case must record the bounded retry it exercises.
+        self.assertEqual(
+            cases["zero_contig_case"]["expected_in_image"]["adapter_output_sha256"],
+            hashlib.sha256(b"").hexdigest())
+        self.assertEqual(
+            cases["vector_retry_case"]["measured_host_side"]["adapter_contigs"], 1)
+        self.assertTrue(
+            cases["vector_retry_case"]["measured_host_side"]["retry_lines"])
+        policy = json.loads(plan.REGISTRY.read_text())["policy"]
+        self.assertEqual(canary["resource_bounds"]["rss_bytes_max"],
+                         policy["max_sampled_process_tree_rss_bytes"])
+        self.assertEqual(canary["resource_bounds"]["wall_seconds_max"],
+                         policy["max_container_wall_seconds"])
+        # No registry entry may be proposed without a committed-recipe image.
+        self.assertFalse(request["registry_advancement"]["allowed"])
+        # The same no-reference rule that guards the plan guards this packet.
+        self.assertIsNone(plan.FORBIDDEN.search(
+            SKESA_ADMISSION_REQUEST.read_text()))
+
+    def test_tadpole_donor_attestation_binds_the_verified_image(self):
+        # The donor was built and smoke-tested before the final adapter
+        # image. Bind its recorded identity to the pinned inputs so an edit
+        # cannot claim a different tool distribution, and keep the unbuilt
+        # final image explicitly null rather than promoting the donor.
+        lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
+        parent = json.loads(FROZEN_TEN_ATTESTATION.read_text())
+        recipe = dict(DONOR_ARG.findall(TADPOLE_DONOR_RECIPE.read_text()))
+        record = json.loads(TADPOLE_DONOR_ATTESTATION.read_text())
+        self.assertEqual(record["schema"],
+                         "ivanka.exploratory.tadpole-donor-attestation.v1")
+        self.assertEqual(record["tool_source_repo"],
+                         lineage["tool_source_repo"])
+        self.assertEqual(record["tool_source_commit"],
+                         lineage["tool_source_commit"])
+        self.assertEqual(record["tool_archive_sha256"],
+                         lineage["tool_archive_sha256"])
+        self.assertEqual(record["tool_script_sha256"],
+                         lineage["tool_script_sha256"])
+        self.assertEqual(record["class_manifest_sha256"],
+                         recipe["BBTOOLS_CLASS_MANIFEST_SHA256"])
+        self.assertEqual(record["frozen_parent_image_id"],
+                         parent["frozen_parent_image_sha256"])
+        self.assertRegex(record["donor_image_id"], r"\A[0-9a-f]{64}\Z")
+        self.assertRegex(record["donor_image_sha256"],
+                         r"\Asha256:[0-9a-f]{64}\Z")
+        self.assertNotEqual(record["donor_image_id"],
+                            record["donor_image_sha256"].removeprefix("sha256:"))
+        smoke = record["native_smoke"]
+        self.assertEqual(smoke["exit_status"], 0)
+        self.assertEqual(smoke["contigs"], 1)
+        self.assertEqual(smoke["longest_contig_bp"], 585)
+        self.assertRegex(smoke["output_sha256"], r"\A[0-9a-f]{64}\Z")
+        self.assertIsNone(record["final_adapter_image"]["final_image_sha256"])
+        # The attestation is evidence about a donor, not a lineage claim
+        # about a final image that has not been built.
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+
     def test_frozen_lineage_records_preserve_existing_image_evidence(self):
         for tool in EXPECTED:
             with self.subTest(tool=tool):
@@ -295,8 +580,161 @@ class TestFrozenBuildLineages(unittest.TestCase):
                         with self.subTest(field=field):
                             self.assertRegex(evidence[field],
                                              r"\A[a-f0-9]{64}\Z")
-                self.assertIsNone(lineage["donor_image_id"])
-                self.assertIsNone(lineage["final_image_sha256"])
+                if tool == "unicycler":
+                    # The attested build names a donor and a final image;
+                    # the historical pilot evidence above stays untouched.
+                    self.assertRegex(lineage["donor_image_id"],
+                                     r"\A[0-9a-f]{64}\Z")
+                    self.assertRegex(lineage["final_image_sha256"],
+                                     r"\A[0-9a-f]{64}\Z")
+                else:
+                    self.assertIsNone(lineage["donor_image_id"])
+                    self.assertIsNone(lineage["final_image_sha256"])
+
+    def test_unicycler_canary_plan_binds_the_attested_image(self):
+        # The canary plan is what a future admitted pilot reads for its image
+        # and guard bounds. Bind every identity to the lineage so a stale tag
+        # or digest cannot silently run the old Debian-SPAdes pilot image.
+        canary = json.loads(UNICYCLER_CANARY_PLAN.read_text())
+        lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(canary["lineage_commit"], lineage["adapter_commit"])
+        self.assertEqual(canary["donor_evidence_commit"],
+                         lineage["donor_evidence_commit"])
+        self.assertEqual(canary["image_tag"], attested["final_image_tag"])
+        self.assertEqual(canary["final_image_sha256"],
+                         lineage["final_image_sha256"])
+        self.assertEqual(canary["final_image_id"], attested["final_image_id"])
+        self.assertEqual(canary["donor_image_id"],
+                         lineage["donor_image_id"])
+        self.assertEqual(canary["donor_image_sha256"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(canary["spades_core_sha256"],
+                         lineage["spades_core_sha256"])
+        self.assertEqual(canary["cpp_functions_sha256"],
+                         lineage["cpp_functions_sha256"])
+        # Founder Intent 018: the canary is not an available-space gate.
+        self.assertEqual(canary["reserve_bytes"], 0)
+        self.assertNotIn("min_workspace_free_bytes", canary)
+        # Identifying the candidate image is not admission or measurement.
+        self.assertFalse(canary["pilot_registry_names_this_image"])
+        self.assertFalse(canary["qualifying"])
+
+    def test_unicycler_canary_admission_request_binds_the_attested_image(self):
+        # The canary request is plan-only. Bind its image identities and exact
+        # guarded argv shape to the lineage and canary plan so a later window
+        # cannot silently run the historical Debian-SPAdes pilot image.
+        request = json.loads(UNICYCLER_CANARY_ADMISSION_REQUEST.read_text())
+        lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
+        canary = json.loads(UNICYCLER_CANARY_PLAN.read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(request["schema"],
+                         "ivanka.px.canary-admission-request.v1")
+        self.assertEqual(request["requested_tool"], "unicycler")
+        self.assertEqual(request["host"], "marceline-dev")
+        self.assertTrue(request["nonqualifying"])
+        self.assertFalse(request["qualifying"])
+        self.assertFalse(request["grants_promotion"])
+        inputs = request["digest_inputs"]
+        self.assertEqual(
+            inputs["canary_plan_sha256"],
+            hashlib.sha256(UNICYCLER_CANARY_PLAN.read_bytes()).hexdigest())
+        self.assertEqual(
+            inputs["lineage_sha256"],
+            hashlib.sha256(plan.FROZEN_LINEAGE["unicycler"].read_bytes())
+            .hexdigest())
+        self.assertEqual(inputs["adapter_commit"], lineage["adapter_commit"])
+        self.assertEqual(inputs["donor_image_id"], lineage["donor_image_id"])
+        self.assertEqual(inputs["donor_image_digest"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(inputs["final_image_id"],
+                         attested["final_image_id"])
+        self.assertEqual(inputs["final_image_digest"],
+                         "sha256:" + lineage["final_image_sha256"])
+        self.assertEqual(inputs["spades_core_sha256"],
+                         lineage["spades_core_sha256"])
+        self.assertEqual(inputs["cpp_functions_sha256"],
+                         lineage["cpp_functions_sha256"])
+        verified = request["independent_image_verification"]
+        self.assertTrue(verified["final_image_present"])
+        self.assertTrue(verified["donor_image_present"])
+        self.assertTrue(verified["donor_layers_are_exact_prefix_of_final"])
+        self.assertNotIn("donor_layers_are_exact_suffix_of_final", verified)
+        self.assertEqual(verified["layer_counts"], {"donor": 35, "final": 40})
+        self.assertEqual(verified["final_image_size_bytes"],
+                         attested["final_image_size"])
+        self.assertEqual(verified["in_image_sha256"]["/opt/spades/bin/spades-core"],
+                         lineage["spades_core_sha256"])
+        self.assertEqual(verified["in_image_sha256"]["/opt/spades/bin/spades.py"],
+                         attested["spades_py_sha256"])
+        self.assertEqual(
+            verified["in_image_sha256"]["unicycler/cpp_functions.so"],
+            lineage["cpp_functions_sha256"])
+
+        command = request["canary_command"]
+        self.assertEqual(command["mode"], "pilot")
+        self.assertEqual(command["resource_bounds"]["reserve_bytes"], 0)
+        self.assertEqual(command["resource_bounds"]["max_wall_seconds"],
+                         canary["max_wall_seconds"])
+        self.assertEqual(
+            command["resource_bounds"]["max_sampled_process_tree_rss_bytes"],
+            canary["max_sampled_process_tree_rss_bytes"])
+        argv = command["raw_argv_template"]
+        self.assertEqual(argv[:7], ["podman", "run", "--rm", "--pull=never",
+                                    "--userns=host", "--cpus=2", "--name"])
+        self.assertEqual(argv.count("{final_image_id}"), 1)
+        self.assertEqual(argv[argv.index("{final_image_id}") + 1:],
+                         ["/ivanka-timer.py", "/results/timing.json",
+                          "micall", "analyze", "sample",
+                          "/reads/{r1_name}", "/reads/{r2_name}", "/results",
+                          "--denovo", "--keep_scratch", "--all_projects"])
+        # The launcher owns the CID file, memory cap and network isolation.
+        for injected in ("--cidfile", "--memory", "--network", "--net"):
+            self.assertFalse(any(token == injected or
+                                 token.startswith(injected + "=")
+                                 for token in argv))
+        for case in command["verified_cases"].values():
+            self.assertRegex(case["alias"], r"\APX-[RH][0-9]{3}\Z")
+            for digest in case["input_sha256"].values():
+                self.assertRegex(digest, r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(command["verified_cases"]["physical"]["selection"],
+                         "prior_failed_physical")
+        self.assertEqual(command["verified_cases"]["synthetic"]["selection"],
+                         "first_untouched_synthetic")
+        self.assertEqual(command["verified_cases"]["physical"]["alias"],
+                         "PX-R001")
+        self.assertEqual(command["verified_cases"]["physical"]["source_id"],
+                         "101802AMIDI-MidHCV_S94")
+        self.assertEqual(
+            command["verified_cases"]["physical"]["input_sha256"],
+            {"R1": "680e9daf815205f166731de6b986bce3a67a1f4a83fee5dffce6b0bb7dd41862",
+             "R2": "95717103a1462813a1e05bda79b75e82f165976c62b8fd7d178cb69ca39f468f"})
+        self.assertEqual(
+            command["verified_cases"]["physical"]["prior_receipt_sha256"],
+            "82ab1450491a54a60714b121abfb8fcbe7d2e007340123e8dcecec5d8f79981f")
+        self.assertEqual(command["verified_cases"]["synthetic"]["alias"],
+                         "PX-H413")
+        self.assertEqual(command["verified_cases"]["synthetic"]["source_id"],
+                         "strand_bias-s012")
+        self.assertEqual(
+            command["verified_cases"]["synthetic"]["input_sha256"],
+            {"R1": "03e3b127e7a95bec729376e61084ffcbd0fcba741ca8f7490f208f74b7c87aff",
+             "R2": "9bd59519053234fde09dcdcf7999726ec9be550faea6e5ab15364cf96a9a20b6"})
+        self.assertIn("observational", command["verified_cases"]["synthetic"]
+                      ["note"])
+        self.assertIn("re-derived", command["case_selection"])
+        self.assertNotIn("not selected by score, truth, contig content or prior outcome",
+                         command["case_selection"])
+
+        attempt = request["admission_attempt"]
+        self.assertTrue(attempt["attempted"])
+        self.assertFalse(attempt["executed"])
+        self.assertIn("BlockingIOError", attempt["exception"])
+        self.assertIn("launch.py:28", attempt["location"])
+        self.assertTrue(attempt["side_effects"].startswith("none"))
+        self.assertTrue(request["single_next_action"].strip())
+        self.assertIsNone(plan.FORBIDDEN.search(
+            UNICYCLER_CANARY_ADMISSION_REQUEST.read_text()))
 
     def test_frozen_pin_baseline_and_recipe_args_drift_is_rejected(self):
         def pin(document, tool):
@@ -569,6 +1007,46 @@ class TestRenderCommandLine(unittest.TestCase):
                       "--adapter-checkout", str(_REPO),
                       "--registry-path", str(plan.REGISTRY)])
         self.assertEqual(out.getvalue(), "")
+
+
+class TestPinnedRecipeAudit(unittest.TestCase):
+    """The operator audit checks each pin against the source it guards."""
+
+    def test_each_recorded_field_is_checked_against_its_guarded_source(self):
+        recipe = {"adapter_commands_sha256": "a" * 64,
+                  "adapter_dispatch_sha256": "b" * 64,
+                  "adapter_denovo_sha256": None}
+        blobs = {"micall/core/benchmark_assembler.py": "a" * 64,
+                 "micall/tests/test_benchmark_assembler.py": "b" * 64}
+        seen = []
+
+        def read(commit, path):
+            seen.append((commit, path))
+            return blobs[path]
+
+        self.assertEqual(
+            audit_pinned_recipes.audit_recipe("tool", recipe, "c" * 40, read),
+            [])
+        self.assertEqual(seen, [
+            ("c" * 40, "micall/core/benchmark_assembler.py"),
+            ("c" * 40, "micall/tests/test_benchmark_assembler.py")])
+
+        recipe["adapter_dispatch_sha256"] = "d" * 64
+        self.assertEqual(
+            audit_pinned_recipes.audit_recipe("tool", recipe, "c" * 40, read),
+            ["tool adapter_dispatch_sha256 expected %s got %s"
+             % ("d" * 64, "b" * 64)])
+
+    def test_committed_audit_fields_all_have_a_guarded_source(self):
+        document = json.loads((_REPO / "benchmarks" / "exploratory_builds"
+                               / "recipe_audit.json").read_text())
+        recorded = {name for recipe in document["recipes"].values()
+                    for name, value in recipe.items()
+                    if name.startswith("adapter_") and value is not None}
+        self.assertTrue(recorded)
+        self.assertLessEqual(
+            recorded,
+            {name for name, _ in audit_pinned_recipes.AUDITED_SOURCES})
 
 
 if __name__ == "__main__":

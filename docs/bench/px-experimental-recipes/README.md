@@ -21,6 +21,30 @@ The recipes fix or document the exact blockers found in guarded attempts:
 - `native-requirements.json`: exact adapter/source pins, license evidence and
   native build requirements for SOAPdenovo2, Unicycler, PenguiN and SAVAGE.
 
+- [IDBA-UD kMax512 review and admission request](idba-ud-kmax512/README.md):
+  upstream-prescribed `kMaxShortSequence` 128 -> 512 patch with independent
+  build/behavioral evidence, the exact OCI-build admission packet and one
+  minimal physical canary plan gated on the parent-owned admission window.
+
+- [Minia frozen-8458f9e5 OCI build admission request](minia-frozen-8458f9e5/README.md):
+  exact adapter/donor/recipe inputs for the committed hash-guarded
+  `Containerfile.assembler-bench`, the rendered build argv with a read-only
+  launcher preflight, the current arm-free-window blocker, and a minimal
+  physical canary plan that pins Minia's thread count for a byte-checkable
+  output.
+
+- [SKESA frozen-8458f9e5 OCI build admission request](skesa-frozen-8458f9e5/README.md):
+  exact adapter/donor/recipe inputs for the vector-retry pin `bb724833`, the
+  rendered build argv with a read-only launcher preflight, the current
+  arm-free-window blocker, and a minimal physical canary plan that records
+  both the legitimate zero-contig result and the bounded vector-retry path.
+
+- [Ray frozen-8458f9e5 OCI build admission request](ray-frozen-8458f9e5/README.md):
+  exact adapter/sibling-source/donor inputs, the rendered build argv with a
+  read-only launcher preflight, the current arm-free-window blocker, and a
+  minimal physical canary plan that records two-rank nondeterminism instead
+  of asserting a byte hash.
+
 - [SOAPdenovo2 singleton-k-mer experiment](soapdenovo2-singleton-kmer/README.md): a
   source-only native parameter candidate motivated by retained failure-stage evidence.
 - [SAVAGE streaming and paired-input orientation](savage-stream-orientation/README.md):

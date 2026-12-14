@@ -2,7 +2,9 @@
 """Focused tests for bounded_stitcher (no third-party dependencies)."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -57,6 +59,59 @@ class DeriveProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bs.derive_profile(2_613_616_640, rule="corrected")
 
+    def test_corrected_wall_ceils_the_fraction_instead_of_truncating(self):
+        # S0 = 2685.91 s: 1.1 * S0 = 2954.501 s, ceil = 2955, + 900 = 3855.
+        # Truncating S0 first (int(2685.91) = 2685 -> 2954 -> 3854) would
+        # under-set the wall by one second.
+        p = bs.derive_profile(6_451_040_256, 22_914_629_632, 2685.91,
+                              rule="corrected")
+        self.assertEqual(p.wall_seconds, 3855)
+
+    def test_corrected_wall_is_exact_on_millisecond_boundaries(self):
+        # S0 = 2685.2 s exactly: 2953.72 s -> ceil 2954 -> 3854 (unchanged).
+        self.assertEqual(
+            bs.derive_profile(6_451_040_256, 22_914_629_632, 2685.2,
+                              rule="corrected").wall_seconds,
+            3854,
+        )
+        # S0 = 2454.5 s: exactly 2700 s -> 3600 after the max().
+        self.assertEqual(
+            bs.derive_profile(2_613_616_640, stage0_seconds=2454.5,
+                              rule="corrected").wall_seconds,
+            3600,
+        )
+        # S0 = 2454.6 s: 2700.06 s -> ceil 2701 -> 3601.
+        self.assertEqual(
+            bs.derive_profile(2_613_616_640, stage0_seconds=2454.6,
+                              rule="corrected").wall_seconds,
+            3601,
+        )
+
+    def test_corrected_wall_rejects_negative_stage0_time(self):
+        with self.assertRaises(ValueError):
+            bs.derive_profile(2_613_616_640, stage0_seconds=-1.0,
+                              rule="corrected")
+
+    def test_pilot_wall_helper_is_the_single_definition(self):
+        # The design-check evaluator imports this helper, so it must be the
+        # exact arithmetic derive_profile applies, not a truncated copy.
+        for s0 in (0.0, 65.582, 1960.79, 2454.5, 2454.6, 2455.5, 2685.2, 5000.0):
+            with self.subTest(stage0_seconds=s0):
+                self.assertEqual(
+                    bs.pilot_wall_seconds(s0),
+                    max(3600, bs._ceil_1p1_seconds(s0)
+                        + bs.DOWNSTREAM_RESERVE_SECONDS),
+                )
+                self.assertEqual(
+                    bs.pilot_wall_seconds(s0),
+                    bs.derive_profile(2_613_616_640, stage0_seconds=s0,
+                                      rule="corrected").wall_seconds,
+                )
+        self.assertEqual(bs.pilot_wall_seconds(2454.6), 3601)
+        self.assertEqual(bs.pilot_wall_seconds(2685.2), 3854)
+        with self.assertRaises(ValueError):
+            bs.pilot_wall_seconds(-0.001)
+
     def test_address_space_uses_measured_vsz(self):
         v = 10_282_639_360  # measured 100-contig VSZ
         p = bs.derive_profile(2_901_581_824, v, rule="orig")
@@ -71,6 +126,22 @@ class DeriveProfileTests(unittest.TestCase):
     def test_peak_above_eight_gb_requests_no_pilot(self):
         with self.assertRaises(ValueError):
             bs.derive_profile(8_000_000_001, rule="orig")
+
+    def test_corrected_rule_without_vsz_keeps_12GiB_address_space(self):
+        # Uncovered rule: an absent VSZ must fall back to the 12 GiB floor,
+        # never to a zero or partial address-space bound.
+        profile = bs.derive_profile(6_451_040_256, None, 2685.2, rule="corrected")
+        self.assertEqual(profile.address_space, 12 * GIB)
+
+    def test_soft_limit_is_exact_floor_of_90_percent(self):
+        # Uncovered rule: W = floor(0.9 H) on an H that is not divisible by 10.
+        peak = 6_451_040_257
+        hard = -(-peak * 5 // 4)  # ceil(1.25 P) = 8,063,800,322
+        self.assertEqual(hard, 8_063_800_322)
+        profile = bs.derive_profile(peak, 22_914_629_632, 2685.2, rule="corrected")
+        self.assertEqual(profile.hard_limit, hard)
+        self.assertEqual(profile.soft_limit, hard * 9 // 10)  # 7,257,420,289
+        self.assertLess(profile.soft_limit, hard * 9 / 10)
 
 
 class WatchdogWallTests(unittest.TestCase):
@@ -104,6 +175,19 @@ class WatchdogWallTests(unittest.TestCase):
         self.assertEqual(profile.address_space, 27_497_555_559)
         self.assertEqual(profile.wall_seconds, 3854)
         self.assertEqual(profile.realizable_wall_seconds(), 2400)
+
+    def test_cli_derive_reports_effective_watchdog_wall(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = bs.main([
+                "derive", "--peak-rss", "6451040256", "--peak-vsz", "22914629632",
+                "--stage0-seconds", "2685.2",
+            ])
+        self.assertEqual(rc, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["watchdog_wall_clamp_seconds"], 2400)
+        self.assertEqual(payload["effective_watchdog_wall_seconds"], 2400)
+        self.assertTrue(payload["wall_clamped_by_watchdog"])
 
 
 class DefaultProfileTests(unittest.TestCase):
@@ -254,6 +338,50 @@ class RunBoundedTests(unittest.TestCase):
                                 sampler_interval=0.01, idle_check=self.idle)
         self.assertEqual(record["classification"], "wall_limit")
         self.assertLess(record["elapsed_seconds"], 10)
+
+    def test_measure_records_clamped_watchdog_wall(self):
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                self.profile(wall=3854), self.dir / "clamped",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["watchdog_wall_clamp_seconds"], 2400)
+        self.assertEqual(record["effective_watchdog_wall_seconds"], 2400)
+        self.assertTrue(record["wall_clamped_by_watchdog"])
+        on_disk = json.loads((self.dir / "clamped" / "measure.json").read_text())
+        self.assertEqual(on_disk["effective_watchdog_wall_seconds"], 2400)
+
+    def test_measure_records_unclamped_watchdog_wall(self):
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                self.profile(wall=20), self.dir / "unclamped",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["effective_watchdog_wall_seconds"], 20)
+        self.assertFalse(record["wall_clamped_by_watchdog"])
+
+    def test_require_realizable_wall_refuses_before_start(self):
+        out = self.dir / "refused"
+        with self.assertRaises(ValueError):
+            bs.run_bounded([sys.executable, "-c", "print(1)"],
+                           self.profile(wall=3854), out,
+                           idle_check=self.idle, require_realizable_wall=True)
+        self.assertFalse(out.exists())
+
+    def test_require_realizable_wall_allows_exact_clamp(self):
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                self.profile(wall=2400), self.dir / "at-clamp",
+                                sampler_interval=0.01, idle_check=self.idle,
+                                require_realizable_wall=True)
+        self.assertEqual(record["classification"], "success")
+        self.assertFalse(record["wall_clamped_by_watchdog"])
+
+    def test_cli_require_realizable_wall_refuses_before_creating_output(self):
+        out = self.dir / "cli-refused"
+        with self.assertRaises(SystemExit) as raised:
+            bs.main([
+                "run", "--out", str(out), "--no-idle-gate",
+                "--wall-seconds", "3854", "--require-realizable-wall",
+                "--", sys.executable, "-c", "print(1)",
+            ])
+        self.assertNotEqual(raised.exception.code, 0)
+        self.assertFalse(out.exists())
 
     def test_address_space_rlimit(self):
         code = "x=bytearray(1024*1024*1024)\nprint(len(x))\n"

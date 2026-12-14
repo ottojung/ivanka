@@ -25,6 +25,12 @@ NAMESPACE = "ivanka.parallel.spawn-permit-namespace.v1"
 SCHEMA = "ivanka.parallel.spawn-permit.v1"
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 TOKEN = re.compile(r"[0-9a-f]{32}\Z")
+# Namespace, capability and heartbeat records are tiny. A bounded read keeps
+# a foreign or damaged file from turning admission into an unbounded
+# allocation. Replacement is rare; a bounded retry fails closed instead of
+# spinning when the path never stabilizes.
+RECORD_LIMIT = 1 << 20
+REPLACE_RETRIES = 8
 
 
 def require(ok):
@@ -36,8 +42,69 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def _read_record(path):
+    """Read one bounded durable record from the inode currently at ``path``.
+
+    The namespace, observer capability and controller heartbeat are read on
+    the authoritative admission path and are republished by an atomic
+    replace (the capability on every advertise). A reader that opened a
+    superseded inode must not report its stale bytes afterwards, and a
+    foreign special file or oversized record must not block or allocate
+    without bound. Bracket the read with the path identity and retry on the
+    current inode; every damaged shape becomes one guard refusal.
+    """
+    path = Path(path)
+    for attempt in range(REPLACE_RETRIES + 1):
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC |
+                         getattr(os, "O_NONBLOCK", 0))
+        except OSError as exc:
+            raise GuardExceeded("parallel_spawn_authority_unavailable") from exc
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > RECORD_LIMIT:
+                raise GuardExceeded("parallel_spawn_authority_unavailable")
+            raw = os.pread(fd, RECORD_LIMIT + 1, 0)
+            named = path.lstat()
+        except OSError as exc:
+            raise GuardExceeded("parallel_spawn_authority_unavailable") from exc
+        finally:
+            os.close(fd)
+        if (stat.S_ISREG(named.st_mode) and len(raw) == info.st_size
+                and (named.st_dev, named.st_ino, named.st_size)
+                == (info.st_dev, info.st_ino, info.st_size)):
+            return raw
+        if attempt == REPLACE_RETRIES:
+            raise GuardExceeded("parallel_spawn_authority_unavailable")
+    raise GuardExceeded("parallel_spawn_authority_unavailable")
+
+
+def _parse_record(raw):
+    """One JSON object, with foreign bytes/depth classified as a refusal."""
+    try:
+        row = json.loads(raw)
+    except (ValueError, RecursionError) as exc:
+        raise GuardExceeded("parallel_spawn_authority_unavailable") from exc
+    require(isinstance(row, dict))
+    return row
+
+
 def directory(root):
     return Path(root) / "state" / "parallel-spawn-permits"
+
+
+def _namespace_staging(entry):
+    """True for one never-published ``_create`` temporary of namespace.json.
+
+    ``_create`` writes and fsyncs a temporary, then publishes it only with the
+    no-replace hard link. A crash before that link therefore leaves a
+    ``.pending`` regular file with no authority. The namespace emptiness proof
+    must not mistake it for an existing claim or permit, while any other entry
+    (including a symlink with the same name) still refuses.
+    """
+    return (entry.name.startswith(".namespace.json.")
+            and entry.name.endswith(".pending")
+            and entry.is_file() and not entry.is_symlink())
 
 
 def _namespace(root, *, create=False):
@@ -53,13 +120,14 @@ def _namespace(root, *, create=False):
     if create and not target.exists() and not target.is_symlink():
         # A missing namespace identity cannot be silently reconstructed for
         # an existing claim; any prior claim will bind a different nonce.
-        require(not any(base.iterdir()))
+        # Dead staging temporaries were never published, so they carry no
+        # claim identity and must not block the retry forever.
+        require(all(_namespace_staging(entry) for entry in base.iterdir()))
         resource_pool._create(target, {"schema": NAMESPACE, "nonce": secrets.token_hex(16)})
-    require(target.is_file() and not target.is_symlink())
-    raw = target.read_bytes()
-    doc = json.loads(raw)
-    require(set(doc) == {"schema", "nonce"} and doc["schema"] == NAMESPACE
-            and isinstance(doc["nonce"], str) and TOKEN.fullmatch(doc["nonce"]))
+    raw = _read_record(target)
+    doc = _parse_record(raw)
+    require(set(doc) == {"schema", "nonce"} and doc.get("schema") == NAMESPACE
+            and isinstance(doc.get("nonce"), str) and TOKEN.fullmatch(doc["nonce"]))
     info = base.stat()
     if create:
         resource_pool._sync(base)
@@ -80,17 +148,31 @@ def _journal(root, *, create=False):
         info = os.fstat(stream.fileno())
         require(stat.S_ISREG(info.st_mode))
         raw = stream.read()
-        after = path.lstat()
+        try:
+            after = path.lstat()
+        except OSError as exc:
+            raise GuardExceeded("journal_unavailable") from exc
         require((after.st_dev, after.st_ino) == (info.st_dev, info.st_ino)
                 and stat.S_ISREG(after.st_mode) and (not raw or raw.endswith(b"\n")))
         if create:
             os.fsync(stream.fileno())
     if create:
         resource_pool._sync(Path(root))
+    try:
+        # Decode explicitly: json.loads(bytes) auto-detects UTF-16/32 from a
+        # BOM, so it could accept a row the lease reader refuses as damage.
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise GuardExceeded("journal_unreadable") from exc
     rows = []
-    for line in raw.splitlines():
+    for line in lines:
         if line.strip():
-            row = json.loads(line)
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError) as exc:
+                # The journal is UTF-8 JSON. Foreign bytes or a nested record
+                # are journal damage, not an unclassified decoder crash.
+                raise GuardExceeded("journal_unreadable") from exc
             require(isinstance(row, dict) and row.get("schema") == lease.SCHEMA)
             rows.append(row)
     return {"device": info.st_dev, "inode": info.st_ino, "bytes": len(raw),
@@ -198,9 +280,8 @@ def unbound_heartbeat(root, claim, *, required):
     if absent(target):
         require(not required)
         return None
-    require(target.is_file() and not target.is_symlink())
-    raw = target.read_bytes()
-    beat = json.loads(raw)
+    raw = _read_record(target)
+    beat = _parse_record(raw)
     controller = claim["controller"]
     require(beat.get("schema") == heartbeat.SCHEMA
             and beat.get("lease") == claim["lease_id"] and beat.get("cid") is None
@@ -270,18 +351,24 @@ def advertise_capability(root, *, storage_conf, graphroot, env):
 def require_capability(root, storage_sha, graphroot, *, snapshot, controller_pid_ns=None):
     """Old, dead, different-store, or different-source watchdogs refuse recovery."""
     path = capability_path(root)
-    require(path.is_file() and not path.is_symlink())
-    raw = path.read_bytes()
-    row = json.loads(raw)
+    raw = _read_record(path)
+    row = _parse_record(raw)
     require(row.get("schema") == CAPABILITY and row.get("storage_sha256") == storage_sha
             and row.get("graphroot") == str(graphroot) and row.get("sources") == _source_identity())
-    owner = row["controller"]
+    owner = row.get("controller")
+    require(isinstance(owner, dict)
+            and set(owner) == {"pid", "fingerprint", "cmdline_sha"}
+            and type(owner.get("pid")) is int and owner["pid"] > 0
+            and isinstance(owner.get("fingerprint"), list)
+            and len(owner["fingerprint"]) == 2
+            and all(type(value) is int for value in owner["fingerprint"])
+            and isinstance(owner.get("cmdline_sha"), str) and owner["cmdline_sha"])
     if controller_pid_ns is not None:
         require(type(controller_pid_ns) is int and controller_pid_ns > 0
                 and owner["fingerprint"][1] == controller_pid_ns
                 and Path("/proc/self/ns/pid").stat().st_ino == controller_pid_ns)
     require(heartbeat.identity(owner["pid"], snapshot()) == owner
-            and path.read_bytes() == raw)
+            and _read_record(path) == raw)
     return digest(raw)
 
 
@@ -304,19 +391,19 @@ def require_live_capability(root, *, snapshot, controller_pid_ns):
     result = require_capability(root, storage_sha, graphroot,
                                 snapshot=snapshot, controller_pid_ns=controller_pid_ns)
     path = capability_path(root)
-    require(path.is_file() and not path.is_symlink())
-    raw = path.read_bytes()
+    raw = _read_record(path)
     # Do not authenticate a second observer using the first observer's digest.
     require(digest(raw) == result)
-    owner = json.loads(raw)["controller"]
+    owner = _parse_record(raw).get("controller")
+    require(isinstance(owner, dict))
     keys = ("pid", "fingerprint", "cmdline_sha")
-    require(all(owner[k] == alive.get(k) for k in keys))
+    require(all(owner.get(k) == alive.get(k) for k in keys))
     # A normal ALIVE refresh by the same observer is fine. Withdrawal,
     # replacement, or a changed store while checking capability is not.
     current = heartbeat.read_alive(root, snapshot=snapshot)
     require(current.get("graphroot") == graphroot
-            and all(owner[k] == current.get(k) for k in keys)
-            and path.is_file() and not path.is_symlink() and path.read_bytes() == raw
+            and all(owner.get(k) == current.get(k) for k in keys)
+            and _read_record(path) == raw
             and conf.is_file() and not conf.is_symlink()
             and digest(conf.read_bytes()) == storage_sha)
     return result

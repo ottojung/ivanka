@@ -165,6 +165,19 @@ enumerated, which is at least the sum of the placement buckets. The
 difference is the number of mirrored duplicates collapsed; it is exact when
 the bucket cap is not reached and a lower bound when it is.
 
+The count also has construction bounds. One physical placement has at most
+one representation per strand, so a molecule contributes at least one
+representation per counted placement and at most two, and counting stops at
+the bucket cap of nine placements. Equivalently, a bucket of one placement
+carries 1-2 representations, two placements 2-4, three or four 3-8, five to
+eight 5-16, and the top bucket 9-18. `benchmarks/read_metrics_paired_representation.py`
+checks these bounds at the publication projection and at the stage-policy
+snapshot, because the version 3 evaluator is pinned by its proof family's
+science digest and its own validator cannot be tightened for retained proofs.
+A genuine report always satisfies them; an impossible representation count
+is refused rather than published. This changes no value, schema, proof or
+qualification policy.
+
 What changes and what does not:
 
 * `joint_placement_fraction` and `mate_concordant_fraction` are unchanged:
@@ -421,7 +434,14 @@ as before. A version 3 cache projects version 3 proofs under the separate
 `paired_consistency_v3_evidence` slot with `{stage}_v3_<key>` diagnostics
 (the four fractions plus `v3_placement_representations`); both slots may
 coexist on one row, and a stage present in both must satisfy the same
-refinement relation the stage-policy readback checks. The publisher accepts
+refinement relation the stage-policy readback checks. That relation is one
+shared predicate (`benchmarks/read_metrics_paired_refinement.py`): the
+sampled pairs, molecule identity, ambiguity classification, placed-pair and
+mate-concordant classes, every unplaced reason class and the joint/mate
+fractions must be identical, and version 3 unique placements may only rise
+while ambiguous placements may only fall. The unique/ambiguous counts,
+their multiplicity buckets and the representation count are the only counts
+allowed to move. The publisher accepts
 the version 3 cache explicitly (`--paired-consistency-v3-cache`) and refuses
 to change or drop previously verified version 3 evidence, exactly as for
 version 2. The website catalogue carries the ten version 3 keys
@@ -431,3 +451,55 @@ predating them keep validating as the pre-v3 vintage. No gate, threshold,
 default, composite or qualification policy changed.
 
 Missing evidence is `None`, never zero.
+
+## Bounded pilot: retained version 2 versus recomputed version 3 (2026-12-13)
+
+No benchmark arm was executed or rerun. Four retained arms were recomputed
+through the ordinary `read_support_service` backfill path with
+`--paired-revision v3`, a fresh isolated cache and the common original paired
+reads already bound by the existing stage proofs. The worker reads every group
+twice and writes a proof only when the two independent readings agree. The
+production configuration applies (insert 100-800 nt bounded by the longer
+trimmed mate, no minimum support beyond one distinct molecule); every stage
+used the frozen 1,000-pair bottom-k sample and 1,000 distinct molecules with no
+exact duplicate pair. Both covered and uncovered final stages are compared for
+each arm:
+
+| Cohort | Arm | Tool | Stages | Joint / mate-concordant | Unique | Ambiguous | `placement_representations` |
+|---|---|---|---|---|---:|---:|---:|
+| real | R001 | Ivanka | covered, uncovered | .018 / .018 | .018 | 0 | 18 |
+| synthetic | H001 | Ivanka | covered, uncovered | .748 / .748 | .748 | 0 | 748 |
+| synthetic | H044 | Ivanka | covered | .983 / .983 | .983 | 0 | 983 |
+| synthetic | H044 | Ivanka | uncovered | 1.0 / 1.0 | .982 | .018 | 1018 |
+| synthetic | H012 | ray | covered | .783 / .783 | .06 | .723 | 1506 |
+| synthetic | H012 | ray | uncovered | .798 / .798 | .063 | .735 | 1533 |
+
+The H044 uncovered stage and both H012 stages carry non-zero ambiguous
+placements, so the pilot does cover the retained ambiguity buckets, and
+`placement_representations` reproduces `placements_1 + 2*placements_2 + ...`
+exactly (H012 covered 60 + 2*723 = 1506; H012 uncovered 63 + 2*735 = 1533;
+H044 uncovered 982 + 2*18 = 1018). Across all eight stage comparisons every
+shared count and every value is exactly equal between the retained version 2
+proof and the fresh version 3 proof; the only version 3 addition is
+`placement_representations`, and no pair moved between buckets on these arms.
+The documented mirrored-representation collapse is therefore exercised by the
+deterministic fixtures, not by these four retained arms.
+
+The production version 2 cache was read only; the fresh version 3 cache is
+isolated. Both proofs are validated by their own proof family, and the
+comparison (`benchmarks/assembler_bench/paired_consistency_pilot.py`, fixtures
+`benchmarks/test_paired_consistency_pilot.py`) applies the same refinement
+relation as the stage-policy readback: equal pair and distinct-molecule
+denominators, equal placed and mate-concordant classes, version 3 unique no
+lower and ambiguous no higher, and equal joint and mate-concordant fractions.
+A stage absent from either cache is reported as incomplete with per-revision
+presence flags, never as a numeric zero. The comparator emits aggregate counts
+and values only, with no read, sequence, quality, path or individual
+placement.
+
+These are four retained arms on one host, not cohort behavior. The bottom-k
+sample is deterministic but finite, so the equal values inherit its sampling
+variance; equal v2/v3 values on these arms do not establish that the
+refinement never moves a real value. No PX arm was measured, no full cohort was
+rerun, and no gate, threshold, ranking, default, composite, MiCall artifact or
+qualification policy changed.

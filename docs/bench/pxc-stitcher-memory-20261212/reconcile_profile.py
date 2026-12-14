@@ -110,6 +110,10 @@ def main() -> int:
         )
         for row in curve
     ]
+    full_host_peak = next(
+        int(row["sampled_tree_peak_rss_bytes"])
+        for row in curve if row["name"] == "stitcher-full"
+    )
     exact = profile_row(
         EXACT_INPUT["name"],
         EXACT_INPUT["contigs"],
@@ -123,7 +127,10 @@ def main() -> int:
     # every requested wall to 2400 s unless that clamp is changed.
     requested = exact["corrected"]["wall_seconds"]
     s0 = EXACT_INPUT["elapsed_seconds"]
-    required_wall = int(-(-int(s0) // 1)) + RESERVE  # measured stitcher + reserve
+    # ceil(S0) + reserve: S0 has millisecond precision, so truncating it
+    # would understate the wall the stitcher itself needs.
+    s0_millis = int(round(s0 * 1000))
+    required_wall = -(-s0_millis // 1000) + RESERVE
     effective = min(requested, WATCHDOG_WALL_CLAMP)
     watchdog = {
         "requested_wall_seconds": requested,
@@ -134,15 +141,16 @@ def main() -> int:
         "downstream_reserve_seconds": RESERVE,
         "required_wall_seconds": required_wall,
         "deficit_seconds": max(0, required_wall - effective),
-        "stitcher_deficit_seconds": max(0, int(-(-int(s0) // 1)) - effective),
+        "stitcher_deficit_seconds": max(0, -(-s0_millis // 1000) - effective),
         "measured_over_effective_wall": round(s0 / effective, 3),
     }
 
     # If the historical container/host ratio observed on the failed arm is
     # applied to the exact host peak, what H would that imply?  This is an
     # assumption, not a measurement: the two were different inputs.
-    inflation = FAILED_CGROUP_PEAK / 2_613_616_640  # full-curve host peak
-    implied_container_need = int(-(-EXACT_INPUT["sampled_peak_rss"] * 1000 // 1000 * inflation // 1))
+    inflation = FAILED_CGROUP_PEAK / full_host_peak
+    implied_container_need = -(-EXACT_INPUT["sampled_peak_rss"] * FAILED_CGROUP_PEAK
+                               // full_host_peak)
     inflation_row = {
         "observed_container_over_host": round(inflation, 3),
         "assumption": "container need scales like the failed arm's cgroup peak "
@@ -165,15 +173,27 @@ def main() -> int:
         + str(sorted({r["corrected"]["hard_limit"] for r in rows})),
     )
     check(
-        "corrected_H_at_least_2x_known_container_need",
-        all(r["corrected_H_over_known_need"] >= 2.0 for r in rows),
-        f"corrected H/known need = {[r['corrected_H_over_known_need'] for r in rows]} "
-        f"(known need > {FAILED_CGROUP_PEAK} B)",
+        "corrected_H_at_least_2x_nominal_4GB_cap",
+        all(r["corrected"]["hard_limit"] >= 2 * 4_000_000_000 for r in rows),
+        f"corrected H at every curve point: "
+        f"{sorted({r['corrected']['hard_limit'] for r in rows})} vs nominal "
+        f"2*4,000,000,000 = {2 * 4_000_000_000}",
+    )
+    # The recorded cgroup peak is 4,000,051,200 B (> the nominal cap), so the
+    # exact 2x statement is false even though the rounded ratio displays 2.00.
+    check(
+        "corrected_H_at_least_2x_censored_container_need",
+        all(r["corrected"]["hard_limit"] >= 2 * FAILED_CGROUP_PEAK for r in rows),
+        f"corrected H={sorted({r['corrected']['hard_limit'] for r in rows})} vs "
+        f"2*{FAILED_CGROUP_PEAK} = {2 * FAILED_CGROUP_PEAK}; exact ratio "
+        f"{min(r['corrected']['hard_limit'] for r in rows) / FAILED_CGROUP_PEAK:.6f}x",
     )
     check(
         "orig_H_at_least_2x_known_container_need",
-        all(r["orig_H_over_known_need"] >= 2.0 for r in rows),
-        f"orig H/known need = {[r['orig_H_over_known_need'] for r in rows]}",
+        all(r["orig"]["hard_limit"] >= 2 * FAILED_CGROUP_PEAK for r in rows),
+        f"orig H at every curve point: "
+        f"{sorted({r['orig']['hard_limit'] for r in rows})} vs "
+        f"2*{FAILED_CGROUP_PEAK} = {2 * FAILED_CGROUP_PEAK}",
     )
     check(
         "exact_input_corrected_W_covers_observed_host_peak",

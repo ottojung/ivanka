@@ -23,14 +23,20 @@ pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
     64
 };
 
+#[cfg(feature = "umi-extension-coordinate-gate")]
 mod gate;
 #[cfg(feature = "umi-decision-trace")]
 mod trace;
 
-use gate::gate;
-
 pub(super) fn admissible(placements: &mut [(u32, u64)]) -> bool {
-    let accepted = gate(placements);
+    #[cfg(feature = "umi-extension-coordinate-gate")]
+    let accepted = gate::gate(placements);
+    #[cfg(not(feature = "umi-extension-coordinate-gate"))]
+    let accepted = {
+        // Inert without the extension gate; the seed gate has its own test.
+        let _ = placements;
+        true
+    };
     #[cfg(feature = "umi-decision-trace")]
     if !accepted {
         trace::record(placements);
@@ -40,3 +46,15 @@ pub(super) fn admissible(placements: &mut [(u32, u64)]) -> bool {
 
 #[cfg(all(test, feature = "umi-extension-coordinate-gate"))]
 mod tests;
+
+#[cfg(all(
+    test,
+    feature = "umi-seed-coordinate-gate",
+    not(feature = "umi-extension-coordinate-gate")
+))]
+mod seed_only_tests {
+    #[test]
+    fn extension_admissibility_is_inert_without_the_extension_gate() {
+        assert!(super::admissible(&mut [(1, 10), (2, 10)]));
+    }
+}

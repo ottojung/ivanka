@@ -25,6 +25,9 @@ from benchmarks.kernel_accounting.profile import ResourceProfile
 
 SCHEMA = "ivanka.benchmark.parallel-claim.v1"
 BUDGET_SCHEMA = "ivanka.benchmark.parallel-budget.v1"
+# The budget is a tiny immutable record. A bounded read keeps a foreign or
+# damaged file from turning admission into an unbounded allocation.
+BUDGET_LIMIT = 1 << 16
 
 
 def canonical(row):
@@ -181,14 +184,46 @@ def initialize(root, budget):
 
 
 def read_budget(root):
+    """Read the exact durable budget, refusing every damaged shape once.
+
+    Admission, recovery, retirement and the PX supervisor all bind capacity
+    to this one record. A truncated, replaced or hand-edited file must become
+    one guard refusal here, not a raw JSONDecodeError/KeyError/TypeError
+    escaping from whichever caller happened to read it first. The returned
+    digest is over exactly the bytes that were validated, so every claim
+    published under it names the same record.
+    """
     path = budget_path(root)
     if path.is_symlink() or not path.is_file():
         raise GuardExceeded("parallel_budget_unavailable")
-    raw = path.read_bytes()
-    row = json.loads(raw)
-    if row.get("schema") != BUDGET_SCHEMA:
-        raise GuardExceeded("invalid_config")
-    return Budget(**row["budget"]), hashlib.sha256(raw).hexdigest()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW |
+                     getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > BUDGET_LIMIT:
+                raise GuardExceeded("parallel_budget_unreadable")
+            raw = stream.read(BUDGET_LIMIT + 1)
+            named = path.lstat()
+            if (not stat.S_ISREG(named.st_mode) or len(raw) != info.st_size
+                    or (named.st_dev, named.st_ino, named.st_size)
+                    != (info.st_dev, info.st_ino, info.st_size)):
+                raise GuardExceeded("parallel_budget_unreadable")
+    except GuardExceeded:
+        raise
+    except OSError as exc:
+        raise GuardExceeded("parallel_budget_unavailable") from exc
+    try:
+        row = json.loads(raw)
+        if not isinstance(row, dict):
+            raise GuardExceeded("parallel_budget_unreadable")
+        if row.get("schema") != BUDGET_SCHEMA:
+            raise GuardExceeded("invalid_config")
+        return Budget(**row["budget"]), hashlib.sha256(raw).hexdigest()
+    except GuardExceeded:
+        raise
+    except (ValueError, TypeError, KeyError) as exc:
+        raise GuardExceeded("parallel_budget_unreadable") from exc
 
 
 def claim_identity(row):

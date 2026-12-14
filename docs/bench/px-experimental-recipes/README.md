@@ -33,6 +33,12 @@ The recipes fix or document the exact blockers found in guarded attempts:
   physical canary plan that pins Minia's thread count for a byte-checkable
   output.
 
+- [SKESA frozen-8458f9e5 OCI build admission request](skesa-frozen-8458f9e5/README.md):
+  exact adapter/donor/recipe inputs for the vector-retry pin `bb724833`, the
+  rendered build argv with a read-only launcher preflight, the current
+  arm-free-window blocker, and a minimal physical canary plan that records
+  both the legitimate zero-contig result and the bounded vector-retry path.
+
 - [Ray frozen-8458f9e5 OCI build admission request](ray-frozen-8458f9e5/README.md):
   exact adapter/sibling-source/donor inputs, the rendered build argv with a
   read-only launcher preflight, the current arm-free-window blocker, and a

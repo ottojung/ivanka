@@ -38,6 +38,9 @@ MINIA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
 RAY_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
                          / "ray-frozen-8458f9e5"
                          / "oci-admission-request.json")
+SKESA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
+                           / "skesa-frozen-8458f9e5"
+                           / "oci-admission-request.json")
 TADPOLE_DONOR_ATTESTATION = (_REPO / "docs" / "bench"
                              / "px-tadpole-donor-20261212"
                              / "donor-attestation.json")
@@ -457,6 +460,65 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # The same no-reference rule that guards the plan guards this packet.
         self.assertIsNone(plan.FORBIDDEN.search(
             RAY_ADMISSION_REQUEST.read_text()))
+
+    def test_skesa_admission_request_binds_the_plan_and_donor(self):
+        # The request is plan-only, but its exact argv and donor identity must
+        # not drift from the committed plan.
+        request = json.loads(SKESA_ADMISSION_REQUEST.read_text())
+        row = self.rows["skesa"]
+        lineage = json.loads(plan.FROZEN_LINEAGE["skesa"].read_text())
+        self.assertEqual(request["requested_tool"], "skesa")
+        self.assertFalse(request["attempted"])
+        self.assertEqual(request["host"], "marceline-dev")
+        self.assertTrue(request["nonqualifying"])
+        self.assertFalse(request["grants_promotion"])
+        donor = request["digest_inputs"]
+        self.assertRegex(donor["donor_image_digest"],
+                         r"\Asha256:[a-f0-9]{64}\Z")
+        self.assertRegex(donor["donor_image_id"], r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(donor["target_tag"], row["image_tag"])
+        # The only local donor is the existing frozen image. Naming it in a
+        # packet must not turn it into an attested final lineage.
+        self.assertEqual(donor["donor_image_id"],
+                         lineage["existing_image_evidence"]["image_sha256"])
+        self.assertFalse(donor["existing_pilot_image_is_committed_recipe"])
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        tokens = request["relocatable_tokens"]
+        command = plan.render(
+            self.document, "skesa", None, donor["native_binary_sha256"],
+            tokens["adapter_checkout"], tokens["registry"],
+            {"ASSEMBLER_TOOL_IMAGE": donor["donor_image_digest"],
+             "TOOL_IMAGE_ID": donor["donor_image_id"]})
+        self.assertEqual(request["render"]["resolved_command"], command)
+        self.assertIn("TOOL_BINARY_SHA256=" + donor["native_binary_sha256"],
+                      command)
+        canary = request["minimal_physical_canary"]
+        self.assertTrue(canary["plan_only"])
+        self.assertFalse(canary["executed"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["gated_on_parent_global_admission_receipt"])
+        cases = {case["name"]: case for case in canary["cases"]}
+        self.assertEqual(set(cases), {"zero_contig_case", "vector_retry_case"})
+        # A legitimate zero-contig SKESA run is an empty FASTA, and the
+        # vector-retry case must record the bounded retry it exercises.
+        self.assertEqual(
+            cases["zero_contig_case"]["expected_in_image"]["adapter_output_sha256"],
+            hashlib.sha256(b"").hexdigest())
+        self.assertEqual(
+            cases["vector_retry_case"]["measured_host_side"]["adapter_contigs"], 1)
+        self.assertTrue(
+            cases["vector_retry_case"]["measured_host_side"]["retry_lines"])
+        policy = json.loads(plan.REGISTRY.read_text())["policy"]
+        self.assertEqual(canary["resource_bounds"]["rss_bytes_max"],
+                         policy["max_sampled_process_tree_rss_bytes"])
+        self.assertEqual(canary["resource_bounds"]["wall_seconds_max"],
+                         policy["max_container_wall_seconds"])
+        # No registry entry may be proposed without a committed-recipe image.
+        self.assertFalse(request["registry_advancement"]["allowed"])
+        # The same no-reference rule that guards the plan guards this packet.
+        self.assertIsNone(plan.FORBIDDEN.search(
+            SKESA_ADMISSION_REQUEST.read_text()))
 
     def test_tadpole_donor_attestation_binds_the_verified_image(self):
         # The donor was built and smoke-tested before the final adapter

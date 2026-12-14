@@ -220,6 +220,17 @@ arms may finish naturally. Update the plan explicitly if the evidence
 changes. The bridge is development evidence, never a qualification or
 generalization certificate.
 
+For measured P1 floor failures, the live selection's
+`synthetic_floor_triage` lists current QA0 shortfalls (including the
+worst-rival bound), compatible alternate exact-version measurements, and
+missing/failed/incompatible alternative counts. It uses the same admitted
+cohort and current rival observations for every version, including
+replacement inputs. The threshold is the selected candidate's actual QA0
+threshold, not the historical original-input 90%-of-best diagnostic.
+An alternate that meets a case's floor is a development lead only; do
+not splice per-sample results, reselect the campaign automatically, or
+infer qualification from these measurements.
+
 After the bridge, compare biological performance before execution cost:
 do not choose an inferior candidate just because it has more runs. The
 coordinator records one exact source/image and expected manifest as the

@@ -192,6 +192,78 @@ def matched_candidate_comparison(left, right):
     return axes
 
 
+def synthetic_floor_triage(entries, selected, panel):
+    """Explain measured QA0 deficits using compatible alternate observations.
+
+    All entries must be projected from one signed frame and the same adopted
+    cohort (as in qualification_selection). Do not pool candidates, replace a
+    measurement, choose a target, or change the actual QA0 threshold.
+    """
+    from collections import Counter
+    from benchmarks.qualification_dsl import RIVALS, exact_fraction_from_text
+
+    metric = "hybrid_alignment"
+    selected_rows = {r.id: r for r in panel.select(Synthetic)}
+    alternatives = [(v, {r.id: r for r in p.select(Synthetic)})
+                    for v, p in entries if v["identity"] != selected["identity"]]
+    violations = selected["scopes"]["synthetic"]["alignment_floor"]["violations"]
+
+    def rival_signature(row):
+        return tuple((tool, row.arms.get(tool, {}).get("status", "missing"),
+                      row.value(metric, tool)) for tool in RIVALS)
+
+    result = []
+    for violation in violations:
+        name = violation["sample"]
+        row = selected_rows[name]
+        actual = row.value(metric, "ivanka")
+        required = exact_fraction_from_text(violation["required"])
+        require(actual == exact_fraction_from_text(violation["actual"])
+                and actual < required, "QA0 deficit does not bind selected row")
+        signature = rival_signature(row)
+        measurements, unavailable = [], Counter()
+        for version, rows in alternatives:
+            other = rows.get(name)
+            if other is None or rival_signature(other) != signature:
+                unavailable["incompatible_rivals"] += 1
+                continue
+            status = other.arms.get("ivanka", {}).get("status", "missing")
+            score = other.value(metric, "ivanka")
+            if score is None:
+                reason = {"missing": "missing_attempt", "failed": "failed_attempt",
+                          "success": "missing_alignment"}[status]
+                unavailable[reason] += 1
+                continue
+            measurements.append({
+                "identity": version["identity"], "source": version["source_commit"],
+                "score": exact_fraction_text(score),
+                "delta": exact_fraction_text(score - actual),
+                "meets_selected_floor": score >= required,
+            })
+        measurements.sort(key=lambda m: (not m["meets_selected_floor"],
+                                         -exact_fraction_from_text(m["score"]),
+                                         m["identity"]))
+        result.append({
+            **violation, "shortfall": exact_fraction_text(required - actual),
+            "rival_scores": {tool: exact_fraction_text(value)
+                             for tool, _, value in signature if value is not None},
+            "alternate_measurements": measurements,
+            "alternate_unavailable": dict(sorted(unavailable.items())),
+            "alternate_count": len(alternatives),
+            "alternate_meets_floor_count": sum(m["meets_selected_floor"]
+                                               for m in measurements),
+        })
+    result.sort(key=lambda r: (-exact_fraction_from_text(r["shortfall"]), r["sample"]))
+    return {
+        "kind": "measured_qa0_deficits_only",
+        "selected_identity": selected["identity"],
+        "qualification_claim": False,
+        "cases_with_alternate_meeting_floor": sum(
+            r["alternate_meets_floor_count"] > 0 for r in result),
+        "cases": result,
+    }
+
+
 def _bridge_samples(rows, metric, limit=12):
     """Deterministic quantile panel based on rival difficulty, not pilot wins.
 
@@ -360,6 +432,7 @@ def qualification_selection(report, evidence, *, identity=None, anchor_identity=
                                 r["joint_alignment_obligations_satisfied"] for r in profiles),
                             "scope_leaders": scope_leaders,
                             "candidates": profiles, "matched_comparisons": comparisons,
+                            "synthetic_floor_triage": synthetic_floor_triage(entries, selected, panel),
                             "bridge_plan": bridge}
 
 

@@ -459,6 +459,22 @@ class PermitRecoveryTests(unittest.TestCase):
             permit._journal(self.root)
         self.assertEqual(raised.exception.reason, "journal_unreadable")
 
+    def test_utf16_lease_journal_is_refused_by_both_readers(self):
+        # json.loads(bytes) auto-detects a UTF-16 BOM, but the lease journal
+        # is UTF-8 by contract. One authoritative reader must not accept a
+        # row that the other classifies as journal damage.
+        row = {"schema": lease.SCHEMA, "lease": "utf16", "owner": "utf16",
+               "state": "active", "mode": "pilot", "cid": CID, "pid": None,
+               "at_utc": 1000.0}
+        lease.path(self.root).write_bytes(
+            json.dumps(row, sort_keys=True).encode("utf-16") + b"\n")
+        with self.assertRaises(GuardExceeded) as lease_error:
+            lease.events(self.root)
+        self.assertEqual(lease_error.exception.reason, "journal_unreadable")
+        with self.assertRaises(GuardExceeded) as permit_error:
+            permit._journal(self.root)
+        self.assertEqual(permit_error.exception.reason, "journal_unreadable")
+
     def test_late_cidfile_and_heartbeat_bind_refused(self):
         self.acquire()
         self.cidfile.write_text(CID+"\n")

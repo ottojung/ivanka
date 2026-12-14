@@ -179,6 +179,7 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                 cid, proof = retention._bound_report(
                     root, prior, retention._reports(root), retention._leases(root),
                     allow_watchdog_failed=True,
+                    allow_watchdog_retry_reasons=True,
                     # Retry-only: the caller holds this arm's lock and rechecks
                     # absence after the marker, so a launcher cleanup lost to a
                     # storage failure or a reconciled lease can still be bound
@@ -236,13 +237,14 @@ def prepare_parallel_retry(supervisor, arm, prior, request, fingerprint):
                     current = retention._read(marker)
                 except ValueError:
                     # An interrupted pre-atomic write can leave an unreadable
-                    # marker that would otherwise wedge this arm forever. The
-                    # canonical output still present with no attempt archive
-                    # proves preservation never completed; replace it only
-                    # under this exact arm lock. A readable conflicting audit
-                    # remains a refusal.
-                    if (archive.exists() or not output.is_dir()
-                            or not any(output.iterdir())):
+                    # marker that would otherwise wedge this arm forever.
+                    # Replace it only under this exact arm lock when the
+                    # preservation step is provably a no-op or a plain move:
+                    # an existing archive beside a non-empty canonical output
+                    # is the one ambiguous shape and stays refused. A readable
+                    # conflicting audit remains a refusal.
+                    if (archive.exists() and output.is_dir()
+                            and any(output.iterdir())):
                         return False
                     marker.unlink()
                 else:

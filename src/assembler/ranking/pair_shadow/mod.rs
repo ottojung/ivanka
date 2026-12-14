@@ -28,7 +28,9 @@ pub(crate) fn unexplained(
     let _ = (redundant, union_shadow, seq, retained, read_seqs);
     #[cfg(feature = "u-shadow-experiment")]
     if redundant && union_shadow {
-        return count_unexplained(seq, retained, read_seqs.unwrap_or(&[]));
+        let unexplained = count_unexplained(seq, retained, read_seqs.unwrap_or(&[]));
+        eprintln!("IVANKA_SHADOW len={} unexplained={unexplained}", seq.len());
+        return unexplained;
     }
     0
 }

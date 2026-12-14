@@ -30,17 +30,33 @@ pub(super) fn keep_unauditable_haplotype(
             })
 }
 
+// An exact duplicate adds no sequence: the identical contig is already
+// retained. This is a minimality property, independent of read support.
+#[cfg(feature = "exact-duplicate-minimality-experiment")]
+pub(super) const EXACT_MINIMALITY: bool = true;
+#[cfg(not(feature = "exact-duplicate-minimality-experiment"))]
+pub(super) const EXACT_MINIMALITY: bool = false;
+
 pub(super) fn evaluate(
     seq: &[u8],
     support: usize,
     retained: &[Vec<u8>],
     retained_support: &[usize],
     sampled: &HashMap<u64, u32>,
-) -> (usize, usize, bool, bool, bool, bool) {
+) -> (usize, usize, bool, bool, bool, bool, bool) {
     let (valid, shared, short_shadow, union_shadow) = redundancy::overlap(seq, retained);
+    let exact = retained.iter().any(|prior| prior == seq);
     let snv =
         redundancy::is_supported_alternative(seq, support, retained, retained_support, sampled);
     let unauditable =
         keep_unauditable_haplotype(seq, support, snv, retained, retained_support, sampled);
-    (valid, shared, short_shadow, snv, unauditable, union_shadow)
+    (
+        valid,
+        shared,
+        short_shadow,
+        snv,
+        unauditable,
+        union_shadow,
+        exact,
+    )
 }

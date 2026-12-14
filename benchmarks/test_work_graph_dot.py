@@ -12,7 +12,8 @@ def example():
         "A": node(done=True),
         "B": node(ready=True, launch=("A",)),
         "C": node(dependencies=("A", "B")),
-    }}, "provenance": {"snapshot": "snapshot-id", "identity": "candidate-id",
+    }}, "evidence_authentication": "signed_public_snapshot_and_shared_private_records",
+        "provenance": {"snapshot": "snapshot-id", "identity": "candidate-id",
                       "main_head": "main-id", "errors": [],
                       "candidate_selection": {"target_provisional": True,
                                               "inspection_only": True}}}
@@ -36,6 +37,17 @@ class WorkGraphDotTests(unittest.TestCase):
         for value in ("snapshot-id", "candidate-id", "main-id", "Provisional target",
                       "Inspection only", "Provenance errors", "not a live scheduling authority"):
             self.assertIn(value, dot)
+
+    def test_unverified_report_cannot_look_like_release_proof(self):
+        data = example()
+        data["results"]["nodes"]["Release"] = data["results"]["nodes"]["A"]
+        for authentication in (None, "not_performed_by_this_evaluator"):
+            with self.subTest(authentication=authentication):
+                data["evidence_authentication"] = authentication
+                dot = render(data)
+                self.assertIn("Evidence not authenticated — not release proof", dot)
+                self.assertIn('Release\\nCompleted', dot)
+        self.assertNotIn("Evidence not authenticated", render(example()))
 
     def test_unknown_names_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "existing graph nodes"):

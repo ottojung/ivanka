@@ -41,11 +41,16 @@ production default is version 2, so version 2 is the row here.
 
 * Default ladder: `100, 250, 500, 1000`. Positive integers, strictly
   increasing, at most 32 entries **after** the production size is included.
-  Requested sizes are clamped to the available sample and the production
-  size `min(Config.max_pairs, original pairs)` is always evaluated, so the
+  The requested ladder is recorded as `requested_sizes`; requested sizes are
+  clamped to the available sample and the production size
+  `min(Config.max_pairs, original pairs)` is always evaluated, so the
   current policy point is never missing from the evidence.
-* Every row is a complete evaluator report: its own schema, policy,
-  configuration, counts and values.
+* Every row is a complete evaluator report for its family: the k-mer,
+  continuity and paired rows carry schema, policy, configuration, counts and
+  values; the frozen v1 oracle row carries schema, configuration, counts and
+  values but no policy; the exact row carries schema, configuration, pair
+  counts, cell accounting and statuses but no policy and no `counts`
+  mapping.
 * Per family and value the summary records `by_size` (one outcome per size),
   `distinct` (sorted unique available outcomes), `measured` (at least one
   available outcome), `stable` (at most one distinct outcome),
@@ -63,13 +68,18 @@ size is better.
 
 Each row keeps its documented evaluator denominator. The pair denominator is
 the nested bottom-k original-pair prefix, never an assembler-selected subset,
-and every family in one row scores the identical prefix. The k-mer and
-continuity families additionally count distinct molecules and distinct
-k-mers; the paired family counts distinct molecules; the exact likelihood
-counts feasible fragments per pair. A row's `counts["pairs"]` (or exact
-`pairs`) must equal the ladder size, and each row's configuration must equal
-the production configuration with only `max_pairs` replaced by that size
-(`1` for the zero-pair row, because the configuration requires a positive
+and every family in one row scores the identical prefix. The validator checks
+that identity across families at each size: sampled pairs, distinct
+molecules, duplicate pairs and adapter-trimmed mates (sample-only counts)
+must agree wherever a family reports them, as must the distinct assembly
+k-mer denominator across the oracle, k-mer and continuity rows; distinct
+molecules and adapter trims are also non-decreasing across sizes, as nested
+prefixes require. The k-mer and continuity families additionally count
+distinct k-mers; the paired family counts distinct molecules; the exact
+likelihood counts feasible fragments per pair. A row's `counts["pairs"]` (or
+exact `pairs`) must equal the ladder size, and each row's configuration must
+equal the production configuration with only `max_pairs` replaced by that
+size (`1` for the zero-pair row, because the configuration requires a positive
 bound).
 
 ## Missing, empty and ambiguous cases
@@ -96,9 +106,14 @@ Missing is never zero, at every size:
   `sampling-sensitivity-diagnostic-v1`, `qualification_claim: false`.
 * The configuration is the canonical `Config`; `validate` re-derives it, so a
   non-canonical or mistyped field is refused.
-* Rows are revalidated by the owning evaluator under its own schema and
-  policy (the oracle has no public validator; its row is shape-checked); the
-  summary is recomputed from the rows and must match exactly.
+* The k-mer, continuity and paired rows are revalidated by their owning
+  evaluators under their own schema and policy. The oracle and exact rows
+  have no public validator in their modules, so this module shape-checks
+  them fail-closed: complete field set, canonical configuration, sample
+  denominator, status/value/gap consistency for the exact row (including
+  cell accounting and measured-vs-refused consistency), and count/value
+  ranges for the oracle row. The summary is recomputed from the rows and
+  must match exactly.
 * These are analysis reports, not proofs: they carry no stage identity,
   source or seal binding, and never enter the signed publication snapshot.
   The optional `sampling` record names only the bottom-k method and the
@@ -145,11 +160,14 @@ reaches the threshold, distinct from an absent sample), reverse complement
 (exact invariance), unmapped reads (kept in the denominator with a measured
 fraction), and absent artifacts versus empty assemblies versus no reads
 versus an exact budget refusal. It also pins nested-sample prefixes from real
-FASTQ, ladder validation and the 32-entry cap, production-size inclusion and
-clamping, incomplete-sample refusal, missing excluded from the distinct set,
-measured zero versus missing, JSON round-trip validation, tampered rows,
-configs and summaries, mixed-sample refusal, the policy description, privacy
-of the aggregate, and the CLI aggregate.
+FASTQ, ladder validation and the 32-entry cap (including the post-production
+union), production-size inclusion, requested-ladder recording and clamping,
+incomplete-sample refusal, missing excluded from the distinct set, measured
+zero versus missing, JSON round-trip validation, tampered rows, configs and
+summaries, mixed-sample refusal (including a same-configuration different
+sample), exact-row status/gap/cell-accounting refusal, boolean ladder
+metadata refusal, the policy description, privacy of the aggregate, and the
+CLI aggregate.
 
 Run `PYTHONPATH=. python -m pytest
 benchmarks/test_read_metrics_sampling_sensitivity.py -q`. No cohort arm was

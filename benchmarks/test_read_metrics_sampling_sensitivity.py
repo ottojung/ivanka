@@ -69,6 +69,11 @@ class SizeLadderTests(unittest.TestCase):
             sensitivity._sizes(
                 tuple(range(1, sensitivity.MAX_SIZES + 2)),
                 sensitivity.MAX_SIZES, sensitivity.MAX_SIZES)
+        # The cap applies after the production size joins the ladder: 32
+        # requested sizes omitting production would evaluate 33 rows.
+        with self.assertRaises(ValueError):
+            sensitivity._sizes(tuple(range(4, 4 + sensitivity.MAX_SIZES)),
+                               3, 100)
 
     def test_invalid_ladders_are_rejected(self):
         for ladder in ((), (1, 1, 2), (2, 1), (0, 1), (True,), ("1",)):
@@ -128,8 +133,7 @@ class FounderCaseTests(unittest.TestCase):
     def test_perfect_sequence_recall_is_one_at_every_size(self):
         result = report([A], reads(A, 4))
         for value in values(result, "kmer", "molecule_kmer_recall").values():
-            if value is not None:
-                self.assertEqual(value, 1.0)
+            self.assertEqual(value, 1.0)
 
     def test_substitutions_never_improve(self):
         damaged = A[:10] + ("G" if A[10] != "G" else "T") + A[11:]
@@ -287,6 +291,16 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(recall["changes"], [
             change for change in recall["changes"]
             if change["from_value"] != change["to_value"]])
+        # Both kinds occur in this family: recall is stable at one while
+        # precision moves with the sample size.
+        self.assertTrue(recall["stable"])
+        self.assertTrue(
+            result["summary"]["kmer"]["molecule_kmer_precision"]
+            ["sample_size_dependent"])
+        self.assertTrue(any(entry["stable"] for entry
+                            in result["summary"]["kmer"].values()))
+        self.assertTrue(any(entry["sample_size_dependent"] for entry
+                            in result["summary"]["kmer"].values()))
 
     def test_missing_values_are_excluded_from_distinct(self):
         summary = sensitivity._summary(
@@ -360,6 +374,73 @@ class ValidationTests(unittest.TestCase):
         mixed["families"]["kmer"]["1"] = other["families"]["kmer"]["1"]
         with self.assertRaises(ValueError):
             sensitivity.validate(mixed)
+
+    def test_mixed_sample_with_same_config_is_refused(self):
+        # Same configuration, sizes and pair counts, but a different sample:
+        # four distinct molecules against one molecule repeated four times.
+        # Only the cross-family sample identity can refuse this mix.
+        cfg = replace(CFG, max_pairs=4)
+        distinct = report([A], reads(A, 4), cfg=cfg, sizes=(1, 2, 4))
+        duplicated = report([A], reads(A, 1) * 4, cfg=cfg, sizes=(1, 2, 4))
+        self.assertEqual(
+            duplicated["families"]["kmer"]["4"]["counts"]["distinct_molecules"],
+            1)
+        self.assertEqual(
+            distinct["families"]["paired"]["4"]["counts"]["distinct_molecules"],
+            4)
+        mixed = json.loads(json.dumps(distinct))
+        mixed["families"]["kmer"] = duplicated["families"]["kmer"]
+        mixed["summary"]["kmer"] = duplicated["summary"]["kmer"]
+        with self.assertRaises(ValueError):
+            sensitivity.validate(mixed)
+
+    def test_exact_row_inconsistencies_are_refused(self):
+        result = report([A], reads(A, 4))
+
+        def refresh(changed):
+            changed["summary"]["exact"] = sensitivity._family_summary(
+                {"exact": changed["families"]["exact"]})["exact"]
+            return changed
+
+        def drop_max_gap(changed):
+            del changed["families"]["exact"]["4"]["max_pair_seed_truncation_gap"]
+
+        def inflate_cells(changed):
+            changed["families"]["exact"]["4"]["charged_cells"] = 10**18
+
+        def drop_mean_gap(changed):
+            changed["families"]["exact"]["4"]["mean_seed_truncation_gap"] = None
+
+        def seeded_no_reads(changed):
+            row = changed["families"]["exact"]["4"]
+            row["seeded_status"] = "no_reads"
+            row["seeded_mean_pair_nll_upper_bound"] = None
+
+        for mutate in (drop_max_gap, inflate_cells, drop_mean_gap,
+                       seeded_no_reads):
+            with self.subTest(mutation=mutate.__name__):
+                changed = refresh(json.loads(json.dumps(result)))
+                mutate(changed)
+                changed = refresh(changed)
+                with self.assertRaises(ValueError):
+                    sensitivity.validate(changed)
+
+    def test_boolean_production_size_is_refused(self):
+        small = report([A], reads(A, 1), sizes=(1,))
+        self.assertEqual(small["available_pairs"], 1)
+        changed = json.loads(json.dumps(small))
+        changed["production_size"] = True
+        with self.assertRaises(ValueError):
+            sensitivity.validate(changed)
+
+    def test_requested_sizes_are_recorded_and_checked(self):
+        result = report([A], reads(A, 4), sizes=(1, 2, 100))
+        self.assertEqual(result["requested_sizes"], [1, 2, 100])
+        self.assertEqual(result["sizes"], [1, 2, 4])
+        changed = json.loads(json.dumps(result))
+        changed["requested_sizes"] = [2, 4]
+        with self.assertRaises(ValueError):
+            sensitivity.validate(changed)
 
     def test_sampling_record_is_optional_and_checked(self):
         with_sampling = json.loads(json.dumps(self.result))

@@ -17,6 +17,7 @@ policy, every gate, ranking and qualification policy are unchanged.
 import argparse
 from dataclasses import asdict, replace
 import json
+import math
 
 from benchmarks import read_metrics_continuity as continuity
 from benchmarks import read_metrics_exact_factorized as exact
@@ -43,6 +44,37 @@ EXACT_VALUES = (
     "seeded_mean_pair_nll_upper_bound",
     "mean_seed_truncation_gap",
 )
+EXACT_ROW_KEYS = {
+    "schema", "config", "pairs", "components", "cell_budget",
+    "charged_cells", "exact_status", "seeded_status",
+    "exact_mean_pair_nll", "seeded_mean_pair_nll_upper_bound",
+    "mean_seed_truncation_gap", "max_pair_seed_truncation_gap",
+    "qualification_claim",
+}
+ORACLE_ROW_KEYS = {
+    "schema", "config", "counts", "values",
+    "seeded_likelihood_status", "likelihood_status",
+}
+ORACLE_COUNT_KEYS = {
+    "pairs", "compatible_pairs", "adapter_trimmed_mates",
+    "reliable_kmers", "assembly_kmers", "shared_kmers",
+    "reliable_links", "assembly_kmers_observed_below_threshold",
+    "tolerant_compatible_pairs", "tolerant_ambiguous_pairs",
+}
+ORACLE_VALUE_KEYS = {
+    "read_kmer_recall", "read_kmer_precision",
+    "read_supported_continuity_nt", "exact_paired_read_consistency",
+    "paired_read_consistency", "paired_read_ambiguity",
+    "oracle_mean_pair_nll", "seeded_mean_pair_nll_upper_bound",
+}
+ORACLE_FRACTION_KEYS = {
+    "read_kmer_recall", "read_kmer_precision",
+    "exact_paired_read_consistency", "paired_read_consistency",
+    "paired_read_ambiguity",
+}
+ORACLE_NLL_KEYS = {
+    "oracle_mean_pair_nll", "seeded_mean_pair_nll_upper_bound",
+}
 FAMILIES = tuple(name for name, _ in SUPPORT_FAMILIES) + (EXACT_FAMILY,)
 LIMITATIONS = (
     "the ladder is analysis metadata, not a metric identity: one signed "
@@ -69,8 +101,8 @@ def _sizes(sizes, production, available):
     The production sample size (``min(Config.max_pairs, original pairs)``) is
     always included so the current policy point is never missing from the
     evidence.  Requested sizes are clamped to the available sample because a
-    smaller library cannot supply more pairs; this is recorded in the report
-    rather than silently dropping the row.
+    smaller library cannot supply more pairs; the requested ladder is
+    recorded in the report alongside the effective ladder that is evaluated.
     """
     if type(production) is not int or production < 1:
         raise ValueError("production sample size must be a positive integer")
@@ -188,6 +220,7 @@ def evaluate(contigs, ranked_pairs, original_pair_count, cfg=Config(),
         "policy": POLICY,
         "qualification_claim": False,
         "config": asdict(cfg),
+        "requested_sizes": list(sizes),
         "sizes": list(ladder),
         "production_size": production,
         "available_pairs": len(ranked_pairs),
@@ -199,14 +232,23 @@ def evaluate(contigs, ranked_pairs, original_pair_count, cfg=Config(),
 
 
 def _check_exact_row(row, size, cfg):
-    if not isinstance(row, dict):
+    """Shape-check one exact row; the evaluator has no public validator.
+
+    The row must carry the evaluator's complete field set with internally
+    consistent statuses, values, gaps and cell accounting.  This is a
+    structural check only: it does not recompute any likelihood.
+    """
+    if not isinstance(row, dict) or set(row) != EXACT_ROW_KEYS:
         raise ValueError("invalid exact likelihood row")
     if row.get("schema") != exact.SCHEMA:
         raise ValueError("invalid exact likelihood row")
     if row.get("config") != asdict(replace(cfg, max_pairs=max(1, size))):
         raise ValueError("exact likelihood row configuration differs")
-    if row.get("pairs") != size:
+    if type(row.get("pairs")) is not int or row["pairs"] != size:
         raise ValueError("exact likelihood row denominator differs")
+    for key in ("components", "cell_budget", "charged_cells"):
+        if type(row.get(key)) is not int or row[key] < 0:
+            raise ValueError("invalid exact likelihood accounting")
     status = row.get("exact_status")
     if status not in ("measured", "budget_exceeded", "no_reads"):
         raise ValueError("invalid exact likelihood status")
@@ -214,41 +256,95 @@ def _check_exact_row(row, size, cfg):
     if seeded not in ("measured", "budget_exceeded", "no_reads",
                       "not_requested"):
         raise ValueError("invalid seeded likelihood status")
-    for key in EXACT_VALUES:
+    for key in EXACT_VALUES + ("max_pair_seed_truncation_gap",):
         value = row.get(key)
         if value is not None and (type(value) not in (float, int)
-                                 or not 0 <= value):
+                                 or not math.isfinite(value) or value < 0):
             raise ValueError("invalid exact likelihood value")
-    exact_value = row.get("exact_mean_pair_nll")
-    seeded_value = row.get("seeded_mean_pair_nll_upper_bound")
-    gap = row.get("mean_seed_truncation_gap")
+    exact_value = row["exact_mean_pair_nll"]
+    seeded_value = row["seeded_mean_pair_nll_upper_bound"]
+    gap = row["mean_seed_truncation_gap"]
+    max_gap = row["max_pair_seed_truncation_gap"]
+    both_measured = status == "measured" and seeded == "measured"
     if size == 0:
-        if (status != "no_reads"
-                or seeded not in ("no_reads", "not_requested")
+        if (status != "no_reads" or seeded != "no_reads"
                 or exact_value is not None or seeded_value is not None
-                or gap is not None):
+                or gap is not None or max_gap is not None):
             raise ValueError("empty exact likelihood row is not missing")
     else:
-        if status == "no_reads":
+        # evaluate() is always called with the seeded comparison requested,
+        # so a nonempty row is measured or budget-refused, never no_reads
+        # or not_requested.
+        if status not in ("measured", "budget_exceeded"):
             raise ValueError("exact likelihood row status differs")
+        if seeded not in ("measured", "budget_exceeded"):
+            raise ValueError("seeded likelihood row status differs")
         if (status == "measured") != (exact_value is not None):
             raise ValueError("exact likelihood value differs from status")
-        if seeded == "not_requested":
-            if seeded_value is not None:
-                raise ValueError("unrequested seeded likelihood has a value")
-        elif (seeded == "measured") != (seeded_value is not None):
+        if (seeded == "measured") != (seeded_value is not None):
             raise ValueError("seeded likelihood value differs from status")
-        if gap is not None and (status != "measured" or seeded != "measured"):
+        if both_measured:
+            if gap is None or max_gap is None:
+                raise ValueError("measured likelihoods lack truncation gap")
+            if seeded_value < exact_value - 1e-8:
+                raise ValueError("seeded bound is below the exact marginal")
+            if gap > max_gap + 1e-9 + 1e-9 * max_gap:
+                raise ValueError("max truncation gap below its mean")
+        elif gap is not None or max_gap is not None:
             raise ValueError("truncation gap requires both measured values")
+        if status == "measured" and row["charged_cells"] > row["cell_budget"]:
+            raise ValueError("measured exact row exceeds its cell budget")
+        if status == "budget_exceeded" and (
+                row["charged_cells"] <= row["cell_budget"]):
+            raise ValueError("budget refusal did not exceed its cell budget")
     if row.get("qualification_claim") is not False:
         raise ValueError("exact likelihood row claims qualification")
+
+
+def _check_oracle_row(row, size, cfg):
+    """Shape-check one frozen v1 oracle row; it has no public validator."""
+    if not isinstance(row, dict) or set(row) != ORACLE_ROW_KEYS:
+        raise ValueError("invalid oracle row")
+    if row.get("schema") != "read-metrics-oracle-v1":
+        raise ValueError("invalid oracle row")
+    if row.get("config") != asdict(replace(cfg, max_pairs=max(1, size))):
+        raise ValueError("oracle row configuration differs")
+    counts, values = row.get("counts"), row.get("values")
+    if (not isinstance(counts, dict) or set(counts) != ORACLE_COUNT_KEYS
+            or not isinstance(values, dict)
+            or set(values) != ORACLE_VALUE_KEYS):
+        raise ValueError("invalid oracle row")
+    if type(counts["pairs"]) is not int or counts["pairs"] != size:
+        raise ValueError("oracle row denominator differs")
+    for key, value in counts.items():
+        if key == "pairs":
+            continue
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("invalid oracle count")
+    for key in ("seeded_likelihood_status", "likelihood_status"):
+        if row.get(key) not in ("measured", "budget_exceeded", "no_reads"):
+            raise ValueError("invalid oracle likelihood status")
+        if (row[key] == "no_reads") != (size == 0):
+            raise ValueError("oracle likelihood status differs from sample")
+    for key, value in values.items():
+        if value is None:
+            continue
+        if type(value) not in (float, int) or not math.isfinite(value):
+            raise ValueError("invalid oracle value")
+        if key in ORACLE_FRACTION_KEYS and not 0 <= value <= 1:
+            raise ValueError("invalid oracle fraction")
+        if key in ORACLE_NLL_KEYS and value < 0:
+            raise ValueError("invalid oracle likelihood value")
+        if key == "read_supported_continuity_nt" and value < 0:
+            raise ValueError("invalid oracle continuity value")
 
 
 def validate(report):
     """Recheck schema, ladder, every row and the recomputed summary."""
     base = {"schema", "policy", "qualification_claim", "config",
-            "sizes", "production_size", "available_pairs",
-            "original_pair_count", "families", "summary", "limitations"}
+            "requested_sizes", "sizes", "production_size",
+            "available_pairs", "original_pair_count", "families",
+            "summary", "limitations"}
     if (not isinstance(report, dict) or set(report) not in (
             base, base | {"sampling"})
             or report.get("qualification_claim") is not False
@@ -271,11 +367,23 @@ def validate(report):
             or available != min(cfg.max_pairs, total)):
         raise ValueError("invalid sampling-sensitivity sample counts")
     sizes = report["sizes"]
+    requested = report["requested_sizes"]
+    if (not isinstance(requested, list) or not requested
+            or any(type(size) is not int or size < 1 for size in requested)
+            or any(left >= right for left, right
+                   in zip(requested, requested[1:]))):
+        raise ValueError("invalid sampling-sensitivity requested ladder")
+    try:
+        effective = _sizes(requested, cfg.max_pairs, available)
+    except ValueError as error:
+        raise ValueError("invalid sampling-sensitivity requested ladder") from error
     if (not isinstance(sizes, list) or not sizes
             or sizes != sorted(set(sizes))
             or any(type(size) is not int or not 0 <= size <= available
                    for size in sizes)
             or sizes[-1] != available
+            or tuple(sizes) != effective
+            or type(report["production_size"]) is not int
             or report["production_size"] != available):
         raise ValueError("invalid sampling-sensitivity ladder")
     if "sampling" in report:
@@ -289,6 +397,9 @@ def validate(report):
         raise ValueError("invalid sampling-sensitivity families")
     if set(report["summary"]) != set(FAMILIES):
         raise ValueError("invalid sampling-sensitivity summaries")
+    molecule_identities = {size: set() for size in sizes}
+    trim_identities = {size: set() for size in sizes}
+    assembly_identities = {size: set() for size in sizes}
     for name, module in SUPPORT_FAMILIES:
         rows = report["families"][name]
         if not isinstance(rows, dict) or set(rows) != {
@@ -297,7 +408,9 @@ def validate(report):
         revisions = set()
         for size in sizes:
             row = rows[str(size)]
-            if name != "oracle":
+            if name == "oracle":
+                _check_oracle_row(row, size, cfg)
+            else:
                 module.validate(row)
             revisions.add((row.get("schema"), row.get("policy")))
             expected = asdict(replace(cfg, max_pairs=max(1, size)))
@@ -305,11 +418,40 @@ def validate(report):
                 raise ValueError("sampling-sensitivity row configuration differs")
             if row["counts"]["pairs"] != size:
                 raise ValueError("sampling-sensitivity row denominator differs")
+            # Every family at one size must score the identical nested
+            # prefix: same sampled pairs, same distinct molecules and
+            # adapter trims (sample-only counts), and the same distinct
+            # assembly k-mer denominator.  A family swapped in from a
+            # different sample with the same configuration and pair count
+            # is refused here, not only by its own evaluator.
+            trim_identities[size].add(row["counts"]["adapter_trimmed_mates"])
+            if "assembly_kmers" in row["counts"]:
+                assembly_identities[size].add(row["counts"]["assembly_kmers"])
+            if "distinct_molecules" in row["counts"]:
+                molecule_identities[size].add((
+                    row["counts"]["pairs"],
+                    row["counts"]["distinct_molecules"],
+                    row["counts"]["duplicate_pairs"],
+                    row["counts"]["adapter_trimmed_mates"],
+                ))
         if len(revisions) != 1:
             raise ValueError("sampling-sensitivity rows mix report revisions")
         if (report["summary"].get(name)
                 != _family_summary({name: rows})[name]):
             raise ValueError("sampling-sensitivity summary differs from rows")
+    for size in sizes:
+        if (len(molecule_identities[size]) != 1
+                or len(trim_identities[size]) != 1
+                or len(assembly_identities[size]) != 1):
+            raise ValueError(
+                "sampling-sensitivity families use different samples")
+    # Nested prefixes grow monotonically: distinct molecules and adapter
+    # trims never fall as the sample size rises.
+    for field in ("distinct_molecules", "adapter_trimmed_mates"):
+        series = [report["families"]["kmer"][str(size)]["counts"][field]
+                  for size in sizes]
+        if any(right < left for left, right in zip(series, series[1:])):
+            raise ValueError("sampling-sensitivity prefixes are not nested")
     rows = report["families"][EXACT_FAMILY]
     if not isinstance(rows, dict) or set(rows) != {str(size) for size in sizes}:
         raise ValueError("invalid exact likelihood rows")
@@ -344,6 +486,7 @@ def describe_sampling_sensitivity_policy():
             "default": list(SIZES),
             "maximum": MAX_SIZES,
             "production_always_evaluated": True,
+            "requested_recorded": True,
             "clamped_to_available_pairs": True,
         },
         "summary": (

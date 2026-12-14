@@ -1,0 +1,59 @@
+# Commands for the cap-64 dense-jackpot contig-linearization discriminator
+# Agent jHSOjYa3YlYm0Tl1npSBKO-leakage, marceline-dev, 2026-12-14 UTC.
+# All paths are under /workspace/jHSOjYa3-x0Ksvf-jackpot-20261214.
+
+## Host and repository
+hostname                                  # marceline-dev
+git clone https://github.com/ottojung/ivanka.git ivanka
+cd ivanka
+git fetch origin work/x0Ksvf-cap-boundary-20261211
+git checkout -b work/x0Ksvf-jackpot-representation-20261214 \
+    b78b17df4952137f083ee7e81e422a1f4582ceee
+git fetch origin main                     # f5aed9fdffcaa33b6e71a0d79a389e53aa41fbee
+# Read AGENTS.md and docs/intents/021-alignment-ram-qualification.md at
+# origin/main (Intent 021 unchanged vs the base; AGENTS.md adds only
+# unrelated P0/RAM-floor sections).
+
+## Predeclaration (hashed and pushed BEFORE any declared case or arm)
+mkdir -p benchmarks/expanded/x0Ksvf-jackpot-representation-20261214
+cp ../evidence/PREDECLARATION.md ../evidence/PREDECLARATION.sha256 \
+   benchmarks/expanded/x0Ksvf-jackpot-representation-20261214/
+sha256sum benchmarks/expanded/x0Ksvf-jackpot-representation-20261214/PREDECLARATION.md
+# c8b0c812b9790e6d436067fb184232d2df1996bef38fabcc12de85b0537da7f9
+git add benchmarks/expanded/x0Ksvf-jackpot-representation-20261214
+git commit -S -m "Predeclare the dense-jackpot contig-linearization discriminator"
+git push git@github.com:ottojung/ivanka.git \
+   HEAD:refs/heads/work/x0Ksvf-jackpot-representation-20261214
+# branch tip 0cdd20d7434804508c6cfeb3b28b75873ba5f9b6, remote tip matches.
+# Board POST of the predeclaration failed with Skrynia HTTP 507
+# (evidence/board-post-prereg.out); board reads work.
+
+## Binaries (release, CARGO_TARGET_DIR outside the repository)
+export CARGO_TARGET_DIR=/workspace/jHSOjYa3-x0Ksvf-jackpot-20261214/target
+export CARGO_INCREMENTAL=0
+cargo build --release --locked
+cp $CARGO_TARGET_DIR/release/ivanka ../evidence/bin/ivanka-off
+cargo build --release --locked --features umi-multimolecule-strand-experiment
+cp $CARGO_TARGET_DIR/release/ivanka ../evidence/bin/ivanka-on64
+cargo build --release --locked --features umi-copy-cap-16
+cp $CARGO_TARGET_DIR/release/ivanka ../evidence/bin/ivanka-on16
+cargo build --release --locked --features umi-copy-cap-128
+cp $CARGO_TARGET_DIR/release/ivanka ../evidence/bin/ivanka-on128
+sha256sum ../evidence/bin/*
+# off   0e73a87b...  (matches the sealed mJaq OFF binary)
+# on64  420771c3...  (matches the sealed mJaq ON64 binary)
+# on128 5ad9799e...  (matches the sealed mJaq ON128 binary)
+# on16  2e746b88...
+
+## Declared run (143 arms: off/on64 on 64 fresh dense seeds 18000-18063 plus
+## consumed 1082/1083; on128 on 1082/1083; on16 on 1082 and 18000-18007)
+PYTHONPATH=$PWD/ivanka:$PWD/ivanka/benchmarks \
+python3 evidence/scripts/run_representation.py \
+    --data-root evidence/data --out evidence/out --bin-dir evidence/bin
+# Phases: generate/verify cases -> run arms with an empty environment and
+# reads-only argv -> seal every output by sha256 -> only then open truth and
+# score with benchmarks.raw_multitruth_alignment.score_panel.
+
+## Verification
+cd evidence/out && sha256sum -c SEAL.sha256
+cd .. && sha256sum -c SHA256SUMS

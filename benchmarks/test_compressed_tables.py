@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from benchmarks import compressed_tables as codec
+from benchmarks import retained_artifacts as retention
 
 BLOCK = 1 << 16
 
@@ -133,6 +134,32 @@ class CompressedTableReadTests(unittest.TestCase):
             codec.compress_table(table)
             with codec.open_table(table) as stream:
                 self.assertEqual(stream.read(), text.decode())
+
+
+class RetentionContentHashTests(unittest.TestCase):
+    def test_compressed_table_hashes_through_shared_codec(self):
+        """Retention sees logical bytes without its own zstd decoder."""
+        content = _content(BLOCK + 333)
+        with tempfile.TemporaryDirectory() as td:
+            table = Path(td) / "genome_coverage.csv"
+            table.write_bytes(content)
+            codec.compress_table(table)
+            compressed = table.with_name(table.name + codec.ZST_SUFFIX)
+            expected = hashlib.sha256(content).hexdigest()
+            self.assertEqual(retention._shared_zstd_sha256(compressed),
+                             expected)
+            self.assertEqual(retention.content_sha256(compressed), expected)
+
+    def test_changed_compressed_table_is_refused_by_retention(self):
+        content = _content(BLOCK)
+        with tempfile.TemporaryDirectory() as td:
+            table = Path(td) / "nuc.csv"
+            table.write_bytes(content)
+            codec.compress_table(table)
+            compressed = table.with_name(table.name + codec.ZST_SUFFIX)
+            compressed.write_bytes(compressed.read_bytes() + b"trailing")
+            with self.assertRaises(retention.RetentionGateError):
+                retention.content_sha256(compressed)
 
 
 if __name__ == "__main__":

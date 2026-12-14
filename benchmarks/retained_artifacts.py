@@ -171,6 +171,30 @@ def _logical_stream(path):
     return path.open("rb")
 
 
+def _shared_zstd_sha256(path):
+    """Logical digest through the compression workfront's shared codec.
+
+    The codec owns the zstd reader and its proof-sidecar contract, and can use
+    either the optional backports.zstd module or its explicit zstd CLI backend.
+    Retention must not carry a private decoder, so a compressed table with a
+    proof sidecar is verified here even when the module is absent from the
+    runtime. A table without a sidecar returns None so the caller keeps the
+    existing fail-closed stream path.
+    """
+    try:
+        from benchmarks import compressed_tables as codec
+    except ImportError:
+        import compressed_tables as codec
+    logical = Path(path).with_name(logical_name(path.name))
+    try:
+        digest, _ = codec.logical_digest(logical)
+    except codec.MissingProof:
+        return None
+    except codec.TableError as exc:
+        raise RetentionGateError(str(exc)) from exc
+    return digest
+
+
 def content_sha256(path):
     """SHA-256 of the logical (uncompressed) content of a retained table.
 
@@ -181,6 +205,10 @@ def content_sha256(path):
     if (Path(path.name).suffix.lower() in COMPRESSED_SUFFIXES
             and CONTENT_HASHER is not None):
         return CONTENT_HASHER(path)
+    if Path(path.name).suffix.lower() == ".zst":
+        digest = _shared_zstd_sha256(path)
+        if digest is not None:
+            return digest
     hasher = hashlib.sha256()
     with _logical_stream(path) as stream:
         for chunk in iter(lambda: stream.read(1048576), b""):

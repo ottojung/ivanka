@@ -1,0 +1,213 @@
+{
+ "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
+ "admission_snapshot": {
+  "at_utc": "2026-12-14T08:17Z",
+  "authorizations": "40 per-arm grants, newest 2026-12-11T01:16Z; none names a build, donor, SPAdes or window",
+  "budget_active_job": null,
+  "build_mode_watchdog": "unsupported while armed",
+  "canonical_stop": "absent",
+  "global_worker_lock": "held shared: 6 FLOCK READ entries by pid 929212 (armed parallel supervisor, WATCHDOG_ARMED=1) and 1 by pid 1428427 (runner.py); non-blocking LOCK_EX probe BLOCKED",
+  "p1_boundary_claim": "absent",
+  "px_b_admission_token": "none",
+  "watchdog_armed": true,
+  "watchdog_supported_modes": [
+   "pilot",
+   "copy_overlay"
+  ]
+ },
+ "at_utc": "2026-12-14T08:20Z",
+ "attempted": false,
+ "digest_inputs": {
+  "adapter_branch": "bench/minimal-8458f9e5-tadpole-headers-20261124",
+  "adapter_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
+  "adapter_hash_args": {
+   "BENCHMARK_ASSEMBLER_SHA256": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+   "BENCHMARK_TEST_SHA256": "8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644",
+   "CONTAINERFILE_SHA256": "2b2bacd918f482b204cdb563e7f1c6120974f71fc37e9da5008072558bdbbe8e",
+   "DEPENDENCY_DONORS_SHA256": "3103d0a5c7af4101076e9de731ae296adae39deb330015677db81fc5f33dc371"
+  },
+  "budget_baseline_sha256": "e482773a20157b8585783bd6c3a9f3c5f351470805474d94c361454e47e28698",
+  "build_plans_sha256": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
+  "donor_created_utc": "2026-12-13 21:54:05.888759742 +0000 UTC",
+  "donor_image_digest": "sha256:322049b56d9ea6fb0d7f2973916bb2e4c2c3abb011ebb9fdbfde5cfd84f07a61",
+  "donor_image_id": "2f20c908b01303adbded6cb605389e8bedb8aceca7dec3a5fb03e00698e5671d",
+  "donor_image_size": 3905534804,
+  "donor_recipe_sha256": "550752a43df27917856f41f34e981af3f3b902fda64c391a7c1bb1fbbac0f3f2",
+  "donor_tag": "localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de",
+  "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+  "ivanka_commit": "f564e77cb68641eacb4832a54ca6b95543aee696",
+  "live_pilot_registry_sha256": "57091afdad30603a71997846bdc9f72eccf9866a8a4c935cd6985c94fbc4b639",
+  "micall_base_commit": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+  "recipe_audit_sha256": "d291083ac59c094394c075e2dad9ba399c09cb7fdb1cfcbf113809cdc64516d4",
+  "registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
+  "source_archive_sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+  "source_commit": "fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
+  "tadpole_script_sha256": "2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1",
+  "target_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+  "target_tag_absence_check": "podman image inspect -> 'image not known' on 2026-12-14T08:17Z; must be re-checked immediately before the build"
+ },
+ "expected_receipt": {
+  "acceptance": [
+   "verify_image_receipt() field checks pass",
+   "in-image /opt/BBTools/tadpole.sh sha256 equals 2653ea21...",
+   "in-image /opt/BBTools/resources and /opt/BBTools/networks both exist",
+   "registry promotion is a separate parent-owned step"
+  ],
+  "recommended_fields": {
+   "adapter_commands_sha256": "906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+   "denovo_bridge_sha256": "1dd29e4aea4b7c2c8cbbd0356452365f29c99bddbaf7f18b735d7924f6ae03e9",
+   "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+   "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
+   "frozen_upstream_master": "8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "image_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+   "promotion": "image-pinned only; nonqualifying",
+   "qualifying": false,
+   "seven_way_psi_release_inclusion": false
+  },
+  "required_fields": {
+   "adapter_commit": "3fd7f695c378875fd7b3b80ca263601a66476c2f",
+   "benchmark": false,
+   "image_sha256": "<actual new podman image Id; never predeclared>",
+   "native_binary_sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+   "pilot": false,
+   "source_commit": "fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
+   "tool_id": "tadpole"
+  },
+  "schema": "ivanka.exploratory.image.receipt.v1"
+ },
+ "front": "PX-B nonqualifying assembler-bench adapter",
+ "grants_promotion": false,
+ "host": "marceline-dev",
+ "issue": "OHrwMcIaEYpYiKgEcvVZra-bases",
+ "minimal_physical_canary": {
+  "acceptance": [
+   "container rc 0, or a genuine assembler failure preserved as failure",
+   "contigs.fa is FASTA, or legitimately empty for zero contigs",
+   "no reference or evaluator input mounted or passed",
+   "sampled process-tree RSS <= 4000000000 bytes and wall <= 2400 s",
+   "terminal record and cleanup of hashed scratch only"
+  ],
+  "canaries": {
+   "physical": 1,
+   "synthetic": 1
+  },
+  "executed": false,
+  "forbidden_cidfile_prefix": "--cidfile",
+  "forbidden_podman_flags": [
+   "-m",
+   "--memory-swap",
+   "--net",
+   "--network",
+   "--cgroups",
+   "--cgroupns",
+   "--privileged"
+  ],
+  "gate": [
+   "parent admission receipt for the canary is recorded on the board",
+   "exclusive .global-worker.lock held by exactly the canary process (or supervisor dispatch of an armed pilot)",
+   "lease.require_clear; no canonical STOP; no P1_BOUNDARY_CLAIM; WATCHDOG_ARMED unset for a standalone run",
+   "budget-baseline.json active_job is null",
+   "the registry used by the launcher names this exact image"
+  ],
+  "gated_on_parent_global_admission_receipt": true,
+  "input": {
+   "no_reference_or_truth_input": true,
+   "note": "physical and synthetic cases are selected by the slot coordinator, not by this packet",
+   "source": "frozen input manifest selected by the named slot coordinator; no generated, promoted or score-selected inputs"
+  },
+  "not_a_benchmark": true,
+  "pilot_registry_names_this_image": false,
+  "plan_only": true,
+  "qualifying": false,
+  "required_native_flags": [
+   "--cidfile",
+   "--memory=4000000000",
+   "--network=none"
+  ],
+  "resource_bounds": {
+   "rss_bytes_max": 4000000000,
+   "wall_seconds_max": 2400
+  }
+ },
+ "nonqualifying": true,
+ "not_attempted": [
+  "OCI build",
+  "container run",
+  "canary execution",
+  "registry promotion",
+  "global worker lock acquisition",
+  "lineage write"
+ ],
+ "owner_agent": "agent-qYIpw9ibRA2oQS1oD6Nkj6-india",
+ "preconditions": [
+  "parent global admission receipt recorded for this issue/tool/request (arm-free window)",
+  "genuine arm-free boundary; supervisor stopped",
+  ".global-worker.lock LOCK_EX held by exactly this build process (no second global worker)",
+  "lease.require_clear: no active lease/claim/owned container",
+  "canonical STOP absent; STOP.<token> sentinels reconciled; P1_BOUNDARY_CLAIM absent",
+  "WATCHDOG_ARMED unset (require_supported_mode('build') rejects it: the watchdog supports only pilot/copy_overlay)",
+  "budget-baseline.json active_job is null",
+  "the build runs against the source registry row status source-pinned (build-mode registry authority), not the live pilot registry row status pilot",
+  "podman build --pull=never exits 0 and the new image is inspected; real I/O errors abort (Intent 018: no space gate)"
+ ],
+ "registry_request": {
+  "live_registry": "no change: px_registry_migration admits only pilot/benchmarked rows and requires a granted STOP boundary plus the exclusive lock; an image-pinned tool without a pilot is not admitted",
+  "next_owner": "parent/owner",
+  "repo_registry": "no change: every candidate stays source-pinned; a build plan is a template independent of registry state"
+ },
+ "relocatable_tokens": {
+  "adapter_checkout": "/tmp/opencode/qYIpw9ibRA2oQS1oD6Nkj6-india-PXB-20261214/ivanka",
+  "registry": "/tmp/opencode/qYIpw9ibRA2oQS1oD6Nkj6-india-PXB-20261214/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+  "rule": "Only these paths may be relocated; every digest-bearing token must stay byte-identical."
+ },
+ "render": {
+  "command_equals_plan_render": true,
+  "ivanka_commit": "f564e77cb68641eacb4832a54ca6b95543aee696",
+  "prepare_preflight": {
+   "live_pilot_registry_status_pilot": "REFUSED (not an admissible bounded nonqualifying job)",
+   "note": "setup.prepare() is read-only and checks no worker lock; launch.operate() takes LOCK_EX afterwards for a standalone build",
+   "source_registry_status_source_pinned": "PASS"
+  },
+  "resolved_command": [
+   "python",
+   "-m",
+   "assembler_bench.exploratory_runtime.cli",
+   "--registry",
+   "/tmp/opencode/qYIpw9ibRA2oQS1oD6Nkj6-india-PXB-20261214/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+   "--baseline",
+   "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
+   "--tool",
+   "tadpole",
+   "--mode",
+   "build",
+   "--",
+   "podman",
+   "build",
+   "--pull=never",
+   "--file",
+   "/tmp/opencode/qYIpw9ibRA2oQS1oD6Nkj6-india-PXB-20261214/ivanka/Containerfile.assembler-bench",
+   "--tag",
+   "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+   "--build-arg",
+   "ASSEMBLER_TOOL_IMAGE=sha256:322049b56d9ea6fb0d7f2973916bb2e4c2c3abb011ebb9fdbfde5cfd84f07a61",
+   "--build-arg",
+   "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
+   "--build-arg",
+   "MICALL_SOURCE_COMMIT=3fd7f695c378875fd7b3b80ca263601a66476c2f",
+   "--build-arg",
+   "TOOL_IMAGE_ID=2f20c908b01303adbded6cb605389e8bedb8aceca7dec3a5fb03e00698e5671d",
+   "--build-arg",
+   "BENCHMARK_ASSEMBLER_SHA256=906d9ccde8671a28593140ac65be38d88685458f54d9c78857ce58ccc30a34f3",
+   "--build-arg",
+   "BENCHMARK_TEST_SHA256=8570b5edecb6c429f77afef0ae0f96145f2727201bbc7b7c2a2c82e25b915644",
+   "--build-arg",
+   "CONTAINERFILE_SHA256=2b2bacd918f482b204cdb563e7f1c6120974f71fc37e9da5008072558bdbbe8e",
+   "--build-arg",
+   "DEPENDENCY_DONORS_SHA256=3103d0a5c7af4101076e9de731ae296adae39deb330015677db81fc5f33dc371",
+   "/tmp/opencode/qYIpw9ibRA2oQS1oD6Nkj6-india-PXB-20261214/ivanka"
+  ]
+ },
+ "requested_tool": "tadpole",
+ "schema": "ivanka.px-b.oci-build-admission-request.v1"
+}

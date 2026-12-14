@@ -19,20 +19,23 @@ pub(in super::super) fn append(
     reads: &Reads,
     stats: &Statistics,
     primary: usize,
-) {
+) -> Vec<Vec<u8>> {
     if contigs.len() < 2 || contigs.len() > 16 || output.len() != 1 {
-        return;
+        return Vec::new();
     }
     let eligible = choice::eligible_paths(contigs, stats, primary);
     report::eligibility(contigs, stats, &eligible, primary);
     if eligible.iter().filter(|&&yes| yes).count() < 2 {
-        return;
+        return Vec::new();
     }
     let masks = evidence::masks(contigs, reads, &eligible, Some((primary, &output[0].1)));
     report::support(&masks, &eligible, primary);
     if !choice::primary_supported(&masks, primary) {
         choice::replace(output, contigs, stats, &eligible, primary, &masks);
-        return;
+        #[cfg(feature = "novel-path-append-experiment")]
+        return choice::collect_novel(output, contigs, &eligible, primary, &masks);
+        #[cfg(not(feature = "novel-path-append-experiment"))]
+        return Vec::new();
     }
     let additional = single::choose(
         contigs,
@@ -44,4 +47,5 @@ pub(in super::super) fn append(
         &masks,
     );
     single::emit(output, contigs, additional, reads, stats);
+    Vec::new()
 }

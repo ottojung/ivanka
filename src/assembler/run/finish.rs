@@ -31,12 +31,15 @@ pub(super) fn write(
     } = prepared;
     let pool = reservoir::prepare(standard, &contigs, &support);
     let extra = (residual, rescue);
-    let (mut contigs, audit) = sequence::select(contigs, support, max, protected, &reads, extra);
+    let selected_max = reservoir::selected_max(max, skip_matching_seeds.is_some());
+    let (mut contigs, audit) =
+        sequence::select(contigs, support, selected_max, protected, &reads, extra);
     let count = reservoir::finish(
         out,
         &mut contigs,
         &reads,
         max,
+        selected_max,
         protected,
         standard,
         skip_matching_seeds,

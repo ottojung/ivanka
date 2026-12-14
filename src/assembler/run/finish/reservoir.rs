@@ -9,6 +9,21 @@ fn duplicate(a: &HashSet<u64>, b: &HashSet<u64>) -> bool {
     common * 100 >= a.len() * 95 && common * 100 >= b.len() * 95
 }
 
+/// With seeded emission the residual pass is otherwise unreachable and seeded
+/// retention fills every slot, so reserve a bounded number of slots for it.
+/// The reservation is active only with the default-off feature.
+pub(super) fn selected_max(max: usize, seeded: bool) -> usize {
+    #[cfg(feature = "residual-fragment-seeded-emission")]
+    {
+        max - if seeded { 4.min(max / 2) } else { 0 }
+    }
+    #[cfg(not(feature = "residual-fragment-seeded-emission"))]
+    {
+        let _ = seeded;
+        max
+    }
+}
+
 pub(super) fn prepare(standard: bool, seqs: &[Vec<u8>], counts: &[usize]) -> Vec<Vec<u8>> {
     if !standard {
         return Vec::new();

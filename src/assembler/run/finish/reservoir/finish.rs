@@ -5,6 +5,7 @@ pub(in super::super) fn finish(
     contigs: &mut Vec<Vec<u8>>,
     reads: &Reads,
     max: usize,
+    retain_max: usize,
     protected: usize,
     standard: bool,
     seeds: Option<&str>,
@@ -13,7 +14,11 @@ pub(in super::super) fn finish(
     late_phase_variants: Vec<(Vec<u8>, usize)>,
     mas: bool,
 ) -> Result<usize, Box<dyn std::error::Error>> {
-    native_fragments::retain_seeded(contigs, reads, max, seeds, protected, mas)?;
+    native_fragments::retain_seeded(contigs, reads, retain_max, seeds, protected, mas)?;
+    #[cfg(feature = "residual-fragment-seeded-emission")]
+    if seeds.is_some() {
+        native_fragments::residual_sequences(contigs, reads, max);
+    }
     Ok(write_results::write(
         out,
         contigs,

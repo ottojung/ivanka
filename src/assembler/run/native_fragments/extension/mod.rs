@@ -4,9 +4,13 @@ pub(super) mod evidence;
 mod mas_tests;
 #[cfg(feature = "residual-fragment-emission")]
 mod residual;
+#[cfg(feature = "residual-fragment-seeded-emission")]
+mod seeded;
 use super::{rc, represent, rolling_canonical_kmers, Reads};
 #[cfg(feature = "residual-fragment-emission")]
 pub(crate) use residual::residual;
+#[cfg(feature = "residual-fragment-seeded-emission")]
+pub(crate) use seeded::residual_sequences;
 use std::collections::HashSet;
 
 /// Check an unambiguous original-pair/direct-read witness and local support

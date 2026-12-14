@@ -13,6 +13,9 @@ mod tests;
 pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, Reads};
 #[cfg(feature = "residual-fragment-emission")]
 pub(crate) use extension::residual;
+#[cfg(feature = "residual-fragment-seeded-emission")]
+pub(crate) use extension::residual_sequences;
+
 pub(crate) use select::retain;
 
 /// Preserve the existing seeded-only activation of native fragment recovery.

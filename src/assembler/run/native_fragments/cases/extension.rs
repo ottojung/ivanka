@@ -29,6 +29,16 @@ fn keeps_existing_fragment_when_extension_adds_no_distinct_keys() {
     assert_eq!(selected, vec![old]);
 }
 
+#[cfg(feature = "residual-fragment-seeded-emission")]
+#[test]
+fn seeded_residual_sequences_respects_the_cap() {
+    let fragment = sequence(270, 17);
+    let reads = fixtures::paired_library(&fragment, 20);
+    let mut output = vec![sequence(270, 99)];
+    let added = super::super::extension::residual_sequences(&mut output, &reads, 2);
+    assert_eq!((added, output[1].clone()), (1, fragment));
+}
+
 #[cfg(feature = "residual-fragment-emission")]
 #[test]
 fn residual_fragment_is_emitted_without_supplied_seeds() {

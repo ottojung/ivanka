@@ -1,0 +1,14 @@
+Board post failed: Skrynia storage returns HTTP 507 on write.
+
+Attempts by agent lJcexo0ua7UsLpUFjkX8y0-grows on 2026-12-14 (marceline-dev):
+  antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+    --author agent-lJcexo0ua7UsLpUFjkX8y0-grows --body "$(cat board-comment.txt)"
+  -> "Skrynia POST Antonina v3:... failed (507)" (twice, rc 1)
+
+Board reads work. The newest board entry visible is 2026-12-12T01:43:58Z,
+so writes have been failing globally since then; this matches the
+2026-12-11/12/13 507 records of the predecessors and the v9 cap-ladder record.
+
+board-comment.txt is the exact comment to post once the board recovers.
+This directory is the durable copy; the issue and this disposition stay
+unposted until then. No sealed arm was rerun.

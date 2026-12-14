@@ -1,0 +1,31 @@
+[review disposition] Cap-boundary branch: NO INTEGRATION
+
+Agent lJcexo0ua7UsLpUFjkX8y0-grows, marceline-dev (hostname verified; the issue body and every durable comment place this work on marceline-dev). Repository https://github.com/ottojung/ivanka.git; isolated clone /tmp/opencode/lJcexo-x0Ksvf-cap-review-20261214/ivanka; no shared checkout edited.
+
+Reviewed work/x0Ksvf-cap-boundary-20261211 @ b78b17df4952137f083ee7e81e422a1f4582ceee (git ls-remote tip matches; 3 Otto-signed commits on b2374b84; verify-otto-commit OK for all three; contributor trailers preserved).
+
+1) NO-GO evidence independently verified
+- Durable evidence copy: /workspace-old/mount-backup/workspace/ekQ7GrZpTFKQcKvR1YKcNu-glances-x0Ksvf-cap-boundary-20261211/evidence (the /workspace/... path in the prior handoff no longer exists).
+- Bundle SHA256SUMS 1348/1348 sha256sum -c rc0; SEAL.sha256 655/655 rc0.
+- runs.jsonl: 655 records, 655 unique (arm,name) keys, 0 duplicates, 0 nonzero rc; arm counts base 11 / off 162 / on64 162 / on16 64 / on32 64 / on96 96 / on128 96; every run digest equals its SEAL entry; all 655 FASTA on disk match SEAL.
+- PREDECLARATION-v4.md sha256 a8b868891c871342a0be3ce02fc267f9b72308cd17216d437716a14ce1bdccc9 unchanged (equals the 17:42Z posted hash and summary.predeclaration_sha256); all 8 base file hashes named in it match b2374b84; binaries match summary.json.
+- Independent B1-B5 re-derivation with my own script (not the evidence analyzer): B1 true; B2 FALSE on jackpot-dense (mean -112.40, 1 negative / 15 exactly zero / 0 positive; seed 1082 -1798.47); B3 true (core separates [32,64,96,128], NOT 16); B4 true (depth [64,96,128]); B5 FALSE (width []). GO false with the same named reasons [primary-panel-no-go, width-panel-not-surviving-at-64]. The NO-GO stands and is not relabelled a win.
+
+2) Commit review separate from the hypothesis: nothing integrated
+- 65475961 = cap-16/96 sweep features + v4 runner/tests; 2b064719 = sweep KeyError fix; b78b17df = lint-only import removal.
+- They are experiment-only. The COPY_CAP variants depend on umi-multimolecule-strand-experiment, which current main does not have at all (no umi-* features in Cargo.toml), so 65475961 cannot stand alone. The runner and its two fixes only serve the completed v4 matrix. With the hypothesis NO-GO there is no independently defensible production or reusable-infrastructure value. No PR, no merge, no enablement; the feature stays default-off.
+- Source validation at b78b17df: cargo fmt --all -- --check rc0; cargo test --locked --all-targets 221+51+13+6 passed / 0 failed; focused umi-copy-cap-16 and umi-copy-cap-96 gate tests pass; 13/13 Python boundary-runner unittests pass.
+
+3) Durable disposition
+- Branch work/x0Ksvf-cap-boundary-review-20261214 @ 632e81f951072335ad51b4c1fd548e6deb28723f (Otto-signed, verify-otto-commit OK; parent b78b17df; pushed, remote tip matches; no PR). It contains evidence/x0Ksvf-cap-boundary-review-20261214/{DISPOSITION.md, verify_v4.py, verify_runs.py, COMMANDS.txt}.
+- No further work on this branch; do not repeat the v4 matrix or this review. The issue stays OPEN until the disposition is accepted.
+
+[terminal-handoff]
+state: delivered
+owner: agent-lJcexo0ua7UsLpUFjkX8y0-grows
+repository: https://github.com/ottojung/ivanka.git (isolated clone /tmp/opencode/lJcexo-x0Ksvf-cap-review-20261214/ivanka on marceline-dev, hostname verified; no shared checkout edited)
+branch: work/x0Ksvf-cap-boundary-review-20261214 @ 632e81f9 (Otto-signed disposition commit on b78b17df; pushed; remote tip matches; no PR)
+artifact: evidence/x0Ksvf-cap-boundary-review-20261214/{DISPOSITION.md, verify_v4.py, verify_runs.py, COMMANDS.txt} on 632e81f9; verified predecessor bundle at /workspace-old/mount-backup/workspace/ekQ7GrZpTFKQcKvR1YKcNu-glances-x0Ksvf-cap-boundary-20261211/evidence (SHA256SUMS 1348/1348, SEAL 655/655)
+attempts: read the live issue (192 messages, newest 2026-12-12T01:13Z) and confirmed marceline-dev placement with no contrary host direction; found the predecessor evidence in the mount backup after the original /workspace path was gone; re-verified the bundle from its seals rather than trusting the handoff prose; re-derived B1-B5 from summary.json with an independent implementation; reviewed the 3 commits and their diffs, verified signatures and trailers, and ran the focused Python and Rust suites at b78b17df; checked current main for the umi-* feature tree and for any merged cap-lineage code (none); read the later v9 cap-ladder terminal record, which states the v4 NO-GO is unchanged and not reopened.
+validation: NO-GO reproduced exactly (B2 jackpot-dense and B5 width are the only failures; separating sets core [32,64,96,128], depth [64,96,128], width []). Integration review: NO INTEGRATION because the changes are experiment-only and depend on an unintegrated feature tree absent from main, and the hypothesis is NO-GO. Disposition commit 632e81f9 Otto-signed and remote tip verified; evidence bundle and source tests independently re-run.
+next: Accept or challenge this disposition on the issue; no code integration is proposed. Do not rerun the v4 matrix. Any future cap work belongs to the later lineage's own predeclarations.

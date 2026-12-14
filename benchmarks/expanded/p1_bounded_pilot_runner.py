@@ -428,7 +428,7 @@ GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "7395fbff6ca5ed97ffa4f1e96b3ce0e63eaf117e70759c6493e3790b12761dd1"),
-    "lease": ("fail_closed_guard/lease.py", "16c6d82ad9f669b8d105a25616273b3c45e6ecd6547b90a149ffa4617e2f1c84"),
+    "lease": ("fail_closed_guard/lease.py", "0d2e1c011c0f20fed043bfd86d6f6c34ad98118cc4f6a12a834a10fb66872329"),
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "d54c8f3c648b80fbfabc7b5da1611525a8379a70a81d98088993ed231e5d4790"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",

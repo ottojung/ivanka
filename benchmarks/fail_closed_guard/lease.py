@@ -44,7 +44,20 @@ def append(root, event):
     """Append a fsynced observation; never rewrite prior journal bytes."""
     from . import journal_append
     payload = (json.dumps(event, sort_keys=True, default=str) + "\n").encode()
-    journal_append.append(path(root), payload)
+    bound = event.get("watchdog_acquisition_frontier")
+    if bound is None:
+        journal_append.append(path(root), payload)
+        return
+    # A frontier is valid only for the journal bytes it was read from, and
+    # cursor() has already released their shared flock. Re-prove it against the
+    # journal at the path while holding that flock, and keep holding it until
+    # the binding line is durable: quarantine or any other replacement cannot
+    # slip in between, so a lease is never bound to a frontier that no later
+    # readback can validate. The bounded retry and fail-closed errors live in
+    # the snapshot reader.
+    from . import watchdog_frontier
+    with watchdog_frontier.held_bound(root, bound):
+        journal_append.append(path(root), payload)
 
 
 def events(root):

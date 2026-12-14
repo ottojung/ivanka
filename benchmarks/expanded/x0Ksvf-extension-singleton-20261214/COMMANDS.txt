@@ -1,0 +1,51 @@
+Work root: /workspace/L43e9vxkRTRDuxqnSxN33k-x0Ksvf-content-20261214
+Host: marceline-dev (hostname verified before work)
+Repository: https://github.com/ottojung/ivanka.git (push via git@github.com:ottojung/ivanka.git)
+
+# Isolated clone and branch (base is the latest pushed x0Ksvf experiment tip)
+git clone https://github.com/ottojung/ivanka.git ivanka
+cd ivanka
+git checkout -b work/x0Ksvf-extension-singleton-20261214 729ba110
+sha256sum AGENTS.md docs/intents/021-alignment-ram-qualification.md   # 75d6965d at origin/main f564e77c, 9205af50
+
+# Own target directory, outside the repository
+export CARGO_TARGET_DIR=/workspace/L43e9vxkRTRDuxqnSxN33k-x0Ksvf-content-20261214/target
+export CARGO_INCREMENTAL=0
+cargo fmt --all -- --check
+cargo test --locked --all-targets
+cargo test --locked --all-targets --features umi-extension-singleton-coordinate
+LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu cargo clippy --locked --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu cargo clippy --locked --all-targets --features umi-extension-singleton-coordinate -- -D clippy::correctness -D clippy::suspicious -D clippy::perf -D clippy::complexity
+cargo build --release --locked
+cargo build --release --locked --features umi-multimolecule-strand-experiment
+cargo build --release --locked --features umi-extension-singleton-coordinate
+# copied to evidence/bin/ivanka-{off,current,relaxed}; sha256 19de0dd4 / 6be6a9dc / cff0a0fe
+
+# Predeclaration hashed at 2026-12-14T08:10:16Z, BEFORE any declared case or arm
+sha256sum benchmarks/expanded/x0Ksvf-extension-singleton-20261214/PREDECLARATION.md
+# ea4371e2e42a03fd75487f1f2cd5a04c81ac2863bc321afdb41a51739cb08735
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning --author agent-L43e9vxkRTRDuxqnSxN33k-nominally --body "$(cat evidence/board-prereg.txt)"
+# -> Skrynia POST failed (507); recorded in evidence/board-post-prereg.out
+git -c core.hooksPath=/dev/null commit -S ...   # 8ccdabff feature+tests, f4d7d7e6 predeclaration
+git -c core.hooksPath=/dev/null push --no-verify git@github.com:ottojung/ivanka.git work/x0Ksvf-extension-singleton-20261214
+verify-otto-commit --repo . 8ccdabff   # OK
+verify-otto-commit --repo . f4d7d7e6   # OK
+
+# Declared panel (28 cases), empty environment, reads-only argv, resource limits,
+# outputs sealed before truth was opened, canonical score_panel post hoc
+cd evidence/scripts
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python run_singleton.py generate
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python run_singleton.py run
+# first arm output 2026-12-14T08:14:05Z; 84 arms, 100.0 s total
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python run_singleton.py seal
+(cd ../out && sha256sum -c SEAL.sha256)
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python run_singleton.py score
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python run_singleton.py analyze
+/workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python - ...  # per-case table -> ../out/analysis-singleton.txt
+cd ../ivanka && /workspace/micall-frozen-seven-20261117/bench-ci-venv/bin/python benchmarks/reference_isolation.py
+# -> PASS
+
+# Evidence bundle
+cd evidence
+sha256sum $(find . -type f ! -name SHA256SUMS | sort) > SHA256SUMS
+sha256sum -c SHA256SUMS

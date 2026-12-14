@@ -11,7 +11,13 @@ fn one_molecule_never_qualifies_even_at_many_placements() {
 fn two_molecules_at_one_placement_do_not_qualify() {
     let overhangs = [b"ACGT".to_vec(), b"ACGT".to_vec()];
     let (seq, _) = choose_extension_molecules(&overhangs, &[0, 1], 2, 1, 100);
-    assert!(seq.is_empty());
+    if cfg!(feature = "umi-extension-singleton-coordinate") {
+        // Two distinct singleton molecules at one coordinate are independent
+        // evidence under the singleton-coordinate experiment.
+        assert_eq!(seq, b"ACGT");
+    } else {
+        assert!(seq.is_empty());
+    }
 }
 
 #[test]

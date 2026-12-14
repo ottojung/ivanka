@@ -1,0 +1,136 @@
+{
+ "V2_prior_reproduced": true,
+ "V3_off_identical": true,
+ "arms": 13,
+ "arms_ok": true,
+ "binary_sha256": {
+  "02aa0a2e-on64": "f95e23b46de524164dfdfffb24a220a3331bdf8279b5702f899dccc928ed55d4",
+  "360fa1e0-off": "19de0dd4febbdebbd0c82bd30a4ea6a8c02b289cff794800c7cf35515226c70a",
+  "360fa1e0-on64": "07b6ffe9205ff6a6be014e4d3f8a397576bad955967306f996c587b022a2fcdd",
+  "532702ca-off": "de9c579b1e6616696e9a25b05a385e66ee3966306745baed54f8b668c7b6d85d",
+  "532702ca-on64": "b71f9729f6dd72ec323f16658e91bceaae1f81263f9d53f9590cffe1cdfea87a",
+  "b78b17df-off": "0e73a87b0f774f334adc0ef7941aeab4ea1731097681d463911f425707e7228e",
+  "b78b17df-on64": "420771c3620070f0ab0f3547648d822097262e4d7e62eec95ef21f5a5b56bfa1",
+  "c8b48215-on64": "07b6ffe9205ff6a6be014e4d3f8a397576bad955967306f996c587b022a2fcdd",
+  "e6077b08-on64": "2d2a195d9f1f976e12a53ec76505189da2f6dafa952ac3225eb404211b426aa3"
+ },
+ "commits": [
+  "b78b17df",
+  "532702ca",
+  "e6077b08",
+  "02aa0a2e",
+  "c8b48215",
+  "360fa1e0"
+ ],
+ "distinct_arms": 13,
+ "first_transition": "532702ca",
+ "off_checks": {
+  "360fa1e0": {
+   "equals_b78b17df": true,
+   "output_sha256": "b3fae01aa462ea95ce8ede673163969296c3cadbf751a47b19dba8d41eff8c0a",
+   "score": 9438.943894389438,
+   "truth31": 0.9466376541291058
+  },
+  "532702ca": {
+   "equals_b78b17df": true,
+   "output_sha256": "b3fae01aa462ea95ce8ede673163969296c3cadbf751a47b19dba8d41eff8c0a",
+   "score": 9438.943894389438,
+   "truth31": 0.9466376541291058
+  },
+  "b78b17df": {
+   "equals_b78b17df": true,
+   "output_sha256": "b3fae01aa462ea95ce8ede673163969296c3cadbf751a47b19dba8d41eff8c0a",
+   "score": 9438.943894389438,
+   "truth31": 0.9466376541291058
+  }
+ },
+ "predeclaration_sha256": "cc896a3c6526260fbaf573341e43132c5821e9e0132476f7a6ea6801abc24e84",
+ "seal_ok": true,
+ "target": {
+  "02aa0a2e": {
+   "case": "pcr_jackpot-jackpot-m520-s18059",
+   "commit": "02aa0a2e",
+   "contigs": 1,
+   "d_circ": 261.96369636963755,
+   "d_lin": 483.7046204620474,
+   "max_contig": 9621,
+   "output_sha256": "4619de32414acb48c06de09d300a52375c7e4f3204d6574dc5ca6bb899cb1b9a",
+   "score": 9922.648514851486,
+   "truth31": 0.9935757952543778
+  },
+  "360fa1e0": {
+   "case": "pcr_jackpot-jackpot-m520-s18059",
+   "commit": "360fa1e0",
+   "contigs": 1,
+   "d_circ": 261.96369636963755,
+   "d_lin": 483.7046204620474,
+   "max_contig": 9621,
+   "output_sha256": "4619de32414acb48c06de09d300a52375c7e4f3204d6574dc5ca6bb899cb1b9a",
+   "score": 9922.648514851486,
+   "truth31": 0.9935757952543778
+  },
+  "532702ca": {
+   "case": "pcr_jackpot-jackpot-m520-s18059",
+   "commit": "532702ca",
+   "contigs": 1,
+   "d_circ": 261.96369636963755,
+   "d_lin": 483.7046204620474,
+   "max_contig": 9621,
+   "output_sha256": "4619de32414acb48c06de09d300a52375c7e4f3204d6574dc5ca6bb899cb1b9a",
+   "score": 9922.648514851486,
+   "truth31": 0.9935757952543778
+  },
+  "b78b17df": {
+   "case": "pcr_jackpot-jackpot-m520-s18059",
+   "commit": "b78b17df",
+   "contigs": 1,
+   "d_circ": -337.25247524752376,
+   "d_lin": -2794.966996699669,
+   "max_contig": 9598,
+   "output_sha256": "4417f356680159cdcf2a4e1978fe1c1cc02a7255b35f67266b3c77532597ceb7",
+   "score": 6643.976897689769,
+   "truth31": 0.9480882810071495
+  },
+  "c8b48215": {
+   "case": "pcr_jackpot-jackpot-m520-s18059",
+   "commit": "c8b48215",
+   "contigs": 1,
+   "d_circ": 261.96369636963755,
+   "d_lin": 483.7046204620474,
+   "max_contig": 9621,
+   "output_sha256": "4619de32414acb48c06de09d300a52375c7e4f3204d6574dc5ca6bb899cb1b9a",
+   "score": 9922.648514851486,
+   "truth31": 0.9935757952543778
+  },
+  "e6077b08": {
+   "case": "pcr_jackpot-jackpot-m520-s18059",
+   "commit": "e6077b08",
+   "contigs": 1,
+   "d_circ": 261.96369636963755,
+   "d_lin": 483.7046204620474,
+   "max_contig": 9621,
+   "output_sha256": "4619de32414acb48c06de09d300a52375c7e4f3204d6574dc5ca6bb899cb1b9a",
+   "score": 9922.648514851486,
+   "truth31": 0.9935757952543778
+  }
+ },
+ "transitions": [
+  "532702ca"
+ ],
+ "unique_records": true,
+ "verdict": "BISECTED",
+ "zero_control": {
+  "360fa1e0": {
+   "off_score": 9880.239520958085,
+   "off_truth31": 0.9879842552309923,
+   "on64_score": 9876.109849266983,
+   "on64_truth31": 0.9875699192044748
+  },
+  "b78b17df": {
+   "off_score": 9880.239520958085,
+   "off_truth31": 0.9879842552309923,
+   "on64_score": 9880.239520958085,
+   "on64_truth31": 0.9879842552309923
+  }
+ }
+}

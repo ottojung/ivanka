@@ -1,0 +1,80 @@
+# Commands for the 18059 ON64 source bisection
+# Agent 3pk6FRXtH91v8xmwgAfXDq-gasped, marceline-dev, 2026-12-14 UTC.
+# Root: /workspace/3pk6FRXtH91v8xmwgAfXDq-gasped-x0Ksvf-source-bisect-20261214
+
+## Host and repository
+hostname                        # marceline-dev
+git clone https://github.com/ottojung/ivanka.git ivanka
+cd ivanka
+git fetch origin main           # b0acd35edbd213938fa21320c58fe9c71506bac6
+git show origin/main:AGENTS.md   # read (sha256 75d6965d...)
+git show origin/main:docs/intents/021-alignment-ram-qualification.md  # read (9205af50...)
+git worktree add --detach ../arms/b78b17df b78b17df
+git worktree add --detach ../arms/532702ca 532702ca
+git worktree add --detach ../arms/e6077b08 e6077b08
+git worktree add --detach ../arms/02aa0a2e 02aa0a2e
+git worktree add --detach ../arms/c8b48215 c8b48215
+git worktree add --detach ../arms/360fa1e0 360fa1e0
+
+## Predeclaration (hashed, committed and pushed BEFORE any case or arm)
+sha256sum evidence/PREDECLARATION-bisect.md
+# cc896a3c6526260fbaf573341e43132c5821e9e0132476f7a6ea6801abc24e84
+cd ivanka
+git checkout -b work/x0Ksvf-18059-source-bisect-20261214 360fa1e0
+mkdir -p benchmarks/expanded/x0Ksvf-18059-source-bisect-20261214
+cp ../evidence/PREDECLARATION-bisect.md ../evidence/PREDECLARATION-bisect.sha256 \
+   benchmarks/expanded/x0Ksvf-18059-source-bisect-20261214/
+git add benchmarks/expanded/x0Ksvf-18059-source-bisect-20261214
+git commit -S -m "Predeclare the seed-18059 ON64 source bisection" \
+  -m "Co-authored-by: SubQ Savant 1.4 Free <agent-3pk6FRXtH91v8xmwgAfXDq-gasped@antonina.local>"
+git push git@github.com:ottojung/ivanka.git \
+   HEAD:refs/heads/work/x0Ksvf-18059-source-bisect-20261214
+git ls-remote git@github.com:ottojung/ivanka.git \
+   refs/heads/work/x0Ksvf-18059-source-bisect-20261214   # 031a41195e1b...
+git checkout main
+
+## Board POST (failed, disclosed)
+antonina board comment --id x0KsvfS2hPqfj2ZTQlaQW7-cunning \
+  --author agent-3pk6FRXtH91v8xmwgAfXDq-gasped \
+  --body "$(cat evidence/board-prereg.txt)"
+# -> Skrynia POST Antonina v3:... failed (507)
+
+## Fixed cases (generated once from 360fa1e0, pinned digests verified)
+python3 evidence/scripts/generate_cases.py data > evidence/logs-generate.json
+# 18059 R1 29fe15c0..., R2 6eafe7b5..., truth dad339da..., molecule-labels ac8fd68e...
+# 1083  R1 b0e3fc36..., R2 8b4359b5..., truth bc1ad8bc...
+
+## Builds (attempt 2: one isolated target directory per commit/arm)
+# ON64 = --features umi-multimolecule-strand-experiment; OFF = no features.
+# Example, repeated for every declared commit/arm with its own CARGO_TARGET_DIR:
+cd arms/532702ca
+CARGO_TARGET_DIR=$PWD/../../target-clean-5327 CARGO_INCREMENTAL=0 \
+  cargo build --release --locked --features umi-multimolecule-strand-experiment
+sha256sum ../../target-clean-5327/release/ivanka   # b71f9729...
+# ON64 clean binaries: b78b17df 420771c3, 532702ca b71f9729,
+# e6077b08 2d2a195d, 02aa0a2e f95e23b4, c8b48215 07b6ffe9, 360fa1e0 07b6ffe9.
+# OFF clean binaries: b78b17df 0e73a87b, 532702ca de9c579b, 360fa1e0 19de0dd4.
+
+## Declared matrix (13 arms, attempt 2)
+python3 evidence/scripts/run_bisect.py \
+    --bin-dir evidence/bin-verified --out evidence/out --contingent-off 532702ca
+# Phases: run ON64 at all six commits; OFF at b78b17df, 360fa1e0 and the
+# contingent 532702ca; OFF/ON64 on control 1083 at both endpoints; seal every
+# output by sha256 (sha256sum -c); only then open truth and score with
+# benchmarks.raw_multitruth_alignment.score_panel.
+sha256sum -c evidence/out/SEAL.sha256      # 13/13 OK
+
+## Attempt 1 invalidation (kept as disclosed evidence, not scored)
+# The first matrix shared one CARGO_TARGET_DIR across worktrees; cargo served
+# a stale b78b17df artifact for 532702ca (binary 420771c3, output 4417f356),
+# while a clean 532702ca build is b71f9729 and outputs 4619de32.
+# Preserved under evidence/out-invalid-attempt1-shared-target/ with NOTE.txt.
+
+## Determinism (validity check, two fresh runs per binary)
+env -i evidence/bin-verified/ivanka-<commit>-on64 \
+  --reads1 data/pcr_jackpot-jackpot-m520-s18059/reads/R1.fastq.gz \
+  --reads2 data/pcr_jackpot-jackpot-m520-s18059/reads/R2.fastq.gz \
+  --output evidence/determinism/<commit>-<rep>.fasta
+
+## Evidence seal
+cd evidence && sha256sum $(find . -type f | sort) > SHA256SUMS && sha256sum -c SHA256SUMS

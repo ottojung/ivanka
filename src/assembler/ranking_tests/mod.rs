@@ -12,6 +12,8 @@ mod end_snv_negatives;
 mod exact_duplicate;
 #[cfg(not(feature = "exact-duplicate-minimality-experiment"))]
 mod exact_duplicate_default;
+#[cfg(feature = "exact-duplicate-minimality-experiment")]
+mod m7_verify;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
 

@@ -23,7 +23,11 @@ when it satisfies all of:
 2. **Never lowers a conservative default**: a lower bound may raise
    `H/W/A/T` above the design's defaults but may never reduce them.
 3. **Never uses a censored measurement**: an absent, aborted or partial
-   Stage 0 yields exactly the defaults, never a partial `P/V/S0`.
+   Stage 0 yields exactly the defaults only when every observed component is
+   below the corresponding default, never a partial `P/V/S0`. A censored run
+   is still a lower bound: if it already observed RSS >= `W` or VSZ >= `A`,
+   the defaults are below what was observed and no pilot profile is returned
+   (`censored_lower_bound_excess` / `derive_or_fallback` refuse).
 4. **No sufficiency claim**: the rule chooses a pilot profile; only the
    pilot measures the container need. Failure at `H` or `W` is an honest
    result, not a rule violation.
@@ -57,8 +61,13 @@ complete, or is missing any of `P/V/S0`, use exactly
 H = 8_000_000_000; W = 7_200_000_000; A = 16 GiB; T = 3_600
 ```
 
-and never a partial profile. `bounded_stitcher.derive_or_fallback` implements
-this; `DEFAULT_PROFILE` is that exact tuple.
+and never a partial profile, **unless** the censored run already observed a
+component at or above the matching default. In that case the exact defaults
+are below the observed lower bound, so no profile is returned and the pilot
+is refused; re-measure or take an explicit owner override.
+`bounded_stitcher.derive_or_fallback` implements this;
+`DEFAULT_PROFILE` is the exact tuple above and
+`censored_lower_bound_excess` names the offending component.
 
 Grant precondition (new, section 9):
 

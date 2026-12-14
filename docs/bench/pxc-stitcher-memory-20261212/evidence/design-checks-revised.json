@@ -196,6 +196,11 @@
       "detail": "points where the Stage-0 rule yields H<8GB default: ['stitcher-20', 'stitcher-50', 'stitcher-100-abort9g', 'stitcher-100', 'stitcher-full'], host P=[793300992, 1661792256, 2725310464, 2901581824, 2613616640], known container need >4000051200"
     },
     {
+      "check": "censored_fallback_not_below_observed_lower_bound",
+      "holds": false,
+      "detail": "censored attempt-2 observed RSS=6215901184 VSZ=22684151808 vs fallback W=7200000000 A=17179869184: the address-space lower bound already exceeds the fallback"
+    },
+    {
       "check": "stage0_measurement_actually_shapes_H",
       "holds": false,
       "detail": "all measured points yield H=6GB, i.e. the 6GB floor, not 1.25*P; Stage 0 changes nothing unless P>4.8GB"
@@ -248,6 +253,12 @@
       "holds": true,
       "class": "parameter rule",
       "detail": "revised H<8GB at: none (H values [8000000000])"
+    },
+    {
+      "check": "censored_fallback_not_below_observed_lower_bound",
+      "holds": true,
+      "class": "parameter rule",
+      "detail": "derive_or_fallback refuses when a censored lower bound is at or above a conservative default; it never returns a profile below an observed component"
     },
     {
       "check": "stage0_measurement_actually_shapes_H",
@@ -303,6 +314,7 @@
     "parameter_rules": "do not hold as written",
     "failed_checks": [
       "stage0_never_lowers_conservative_default",
+      "censored_fallback_not_below_observed_lower_bound",
       "stage0_measurement_actually_shapes_H",
       "T_derived_from_stage0",
       "stage0_as_bound_not_censoring",
@@ -315,6 +327,7 @@
       "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
       "fixed": [
         "stage0_never_lowers_conservative_default",
+        "censored_fallback_not_below_observed_lower_bound",
         "T_derived_from_stage0",
         "stage0_as_bound_not_censoring",
         "A_headroom_claim",

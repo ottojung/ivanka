@@ -46,6 +46,10 @@ MEASURED_VSZ_100 = 10_282_639_360
 # The aborted 9 GiB attempt: RSS at abort was only this fraction of the bound.
 ABORT9_RSS = 2_725_310_464
 ABORT9_AS_BOUND = 9 * GIB
+# Attempt 2 of the exact-input Stage 0: externally killed, so censored, but
+# its sampled peaks are still lower bounds on the need.
+ABORT2_RSS = 6_215_901_184
+ABORT2_VSZ = 22_684_151_808
 
 REVISED_RULE = (
     "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); "
@@ -166,6 +170,26 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
                   not revised_lowered, "parameter rule",
                   f"revised H<8GB at: {revised_lowered or 'none'} "
                   f"(H values {sorted({r['corrected']['H'] for r in rows})})")
+
+    # 2b. A censored Stage 0 is still a lower bound.  Its exact fallback may
+    #     not be below a component it already observed.
+    fallback = {"H": 8 * GB, "W": 7_200_000_000, "A": 16 * GIB}
+    check("censored_fallback_not_below_observed_lower_bound",
+          ABORT2_RSS < fallback["W"] and ABORT2_VSZ < fallback["A"],
+          f"censored attempt-2 observed RSS={ABORT2_RSS} VSZ={ABORT2_VSZ} "
+          f"vs fallback W={fallback['W']} A={fallback['A']}: the address-space "
+          f"lower bound already exceeds the fallback")
+    try:
+        bs.derive_or_fallback(ABORT2_RSS, ABORT2_VSZ, None, completed=False)
+    except ValueError:
+        censored_refused = True
+    else:
+        censored_refused = False
+    revised_check("censored_fallback_not_below_observed_lower_bound",
+                  censored_refused, "parameter rule",
+                  "derive_or_fallback refuses when a censored lower bound is "
+                  "at or above a conservative default; it never returns a "
+                  "profile below an observed component")
 
     # 3. The 1.25x term is inactive in the plausible range: floor dominates.
     floor_dominates = all(r["orig"]["H"] == 6 * GB for r in rows)

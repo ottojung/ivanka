@@ -15,9 +15,10 @@ import bounded_stitcher as bs
 
 CURVE = json.loads((HERE / "inputs" / "stitcher-scaling.json").read_text())
 
-# The eight failures established against the design's original rule.
+# The failures established against the design's original rule.
 EXPECTED_ORIG_FAILURES = {
     "stage0_never_lowers_conservative_default",
+    "censored_fallback_not_below_observed_lower_bound",
     "stage0_measurement_actually_shapes_H",
     "T_derived_from_stage0",
     "stage0_as_bound_not_censoring",
@@ -28,6 +29,7 @@ EXPECTED_ORIG_FAILURES = {
 }
 PARAMETER_RULE_FIXES = {
     "stage0_never_lowers_conservative_default",
+    "censored_fallback_not_below_observed_lower_bound",
     "T_derived_from_stage0",
     "stage0_as_bound_not_censoring",
 }
@@ -46,10 +48,10 @@ class AnalyzeDesignTests(unittest.TestCase):
         cls.orig = {c["check"]: c["holds"] for c in cls.result["checks"]}
         cls.revised = {c["check"]: c for c in cls.result["revised_checks"]}
 
-    def test_original_rule_reproduces_the_eight_failures(self):
+    def test_original_rule_reproduces_the_established_failures(self):
         self.assertEqual({n for n, holds in self.orig.items() if not holds},
                          EXPECTED_ORIG_FAILURES)
-        self.assertEqual(len(self.orig), 10)
+        self.assertEqual(len(self.orig), 11)
 
     def test_revised_rule_fixes_every_parameter_rule_failure(self):
         for name in PARAMETER_RULE_FIXES:

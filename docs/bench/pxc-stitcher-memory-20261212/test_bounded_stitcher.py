@@ -49,6 +49,23 @@ class DeriveProfileTests(unittest.TestCase):
         self.assertEqual(p.soft_limit, 7_200_000_000)
         self.assertEqual(p.wall_seconds, 3600)
 
+    def test_corrected_rule_is_monotone_and_never_below_the_observed_peak(self):
+        # A lower bound may only raise the profile: across the whole admitted
+        # range H/W are nondecreasing, W stays above the observed peak, and no
+        # point goes below the conservative defaults.
+        points = list(range(0, 8 * GB + 1, 100_000_000))
+        profiles = [
+            bs.derive_profile(p, 0, 1000, rule="corrected") for p in points
+        ]
+        for before, after in zip(profiles, profiles[1:]):
+            self.assertLessEqual(before.hard_limit, after.hard_limit)
+            self.assertLessEqual(before.soft_limit, after.soft_limit)
+        for p, profile in zip(points, profiles):
+            self.assertGreaterEqual(profile.hard_limit, 8 * GB)
+            self.assertGreaterEqual(profile.soft_limit, 7_200_000_000)
+            if p <= 8 * GB:
+                self.assertGreater(profile.soft_limit, p)
+
     def test_corrected_rule_extends_wall_from_stage0(self):
         p = bs.derive_profile(2_613_616_640, stage0_seconds=4000, rule="corrected")
         self.assertEqual(p.wall_seconds, 5300)
@@ -122,17 +139,38 @@ class DeriveOrFallbackTests(unittest.TestCase):
         stage0_seconds=2685.2,
     )
 
-    def test_incomplete_never_yields_a_partial_profile(self):
+    def test_incomplete_below_defaults_yields_exact_defaults(self):
         cases = [
-            dict(completed=False, **self.EXACT),
-            dict(peak_rss=self.EXACT["peak_rss"], stage0_seconds=2685.2),
-            dict(peak_rss=self.EXACT["peak_rss"], peak_vsz=22_914_629_632),
-            dict(peak_vsz=22_914_629_632, stage0_seconds=2685.2),
+            dict(completed=False),
+            dict(peak_rss=2_000_000_000, stage0_seconds=100),
+            dict(peak_vsz=2_000_000_000),
+            dict(peak_rss=6_451_040_256, stage0_seconds=2685.2),
             dict(),
         ]
         for kwargs in cases:
             with self.subTest(kwargs=sorted(kwargs)):
                 self.assertEqual(bs.derive_or_fallback(**kwargs), bs.DEFAULT_PROFILE)
+
+    def test_incomplete_above_defaults_never_falls_back_below_them(self):
+        # A censored run is still a lower bound.  When it already observed a
+        # component at or above the conservative default, returning that
+        # default would use the measurement to lower the profile.
+        cases = [
+            dict(completed=False, **self.EXACT),
+            dict(peak_rss=7_200_000_000),        # exactly the soft default
+            dict(peak_vsz=16 * GIB),             # exactly the AS default
+            dict(peak_rss=self.EXACT["peak_rss"], peak_vsz=self.EXACT["peak_vsz"]),
+            dict(peak_vsz=22_684_151_808, stage0_seconds=2555.951),
+        ]
+        for kwargs in cases:
+            with self.subTest(kwargs=sorted(kwargs)), self.assertRaises(ValueError):
+                bs.derive_or_fallback(**kwargs)
+
+    def test_censored_lower_bound_excess_is_explicit(self):
+        self.assertIsNone(bs.censored_lower_bound_excess())
+        self.assertIsNone(bs.censored_lower_bound_excess(1, 1))
+        self.assertIn("RSS", bs.censored_lower_bound_excess(7_200_000_000, None))
+        self.assertIn("VSZ", bs.censored_lower_bound_excess(None, 16 * GIB))
 
     def test_completed_uses_the_corrected_rule(self):
         derived = bs.derive_or_fallback(**self.EXACT)

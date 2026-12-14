@@ -282,3 +282,25 @@ The host was not idle (a podman PX arm was active), so both runs used
 container was started and no PX state was written. The earlier exact
 544-contig input remains absent, so these are different real inputs, not a
 substitute for the pilot profile.
+
+## Follow-up 2026-12-14: a censored Stage 0 may not fall back below what it observed
+
+The fallback rule said "an aborted or partial Stage 0 yields exactly the
+defaults". That is only conservative while every observed component is below
+the matching default. Attempt 2 of the exact-input Stage 0 was externally
+killed (censored) but had already sampled RSS 6,215,901,184 B and VSZ
+22,684,151,808 B; the exact fallback would have returned A = 16 GiB =
+17,179,869,184 B, *below* the observed address-space lower bound. Using a
+measurement to lower the profile is exactly what a host lower bound must
+never do.
+
+`bounded_stitcher.derive_or_fallback` now refuses that case: if a censored run
+observed RSS >= W or VSZ >= A, it raises instead of returning
+`DEFAULT_PROFILE`; `censored_lower_bound_excess` names the offending
+component. A censored run with all observed components below the defaults
+still yields exactly `DEFAULT_PROFILE`. `analyze_design.py` gained
+`censored_fallback_not_below_observed_lower_bound` (original rule fails,
+revised rule holds), and `test_bounded_stitcher.py` gained three focused tests
+including a monotonicity/never-below-peak property over the whole admitted
+range (36 tests). The watchdog wall clamp (T > 2,400 s) remains an owner
+decision, unchanged by this numeric-rule fix.

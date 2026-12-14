@@ -147,6 +147,27 @@ def derive_profile(
     return Profile(hard, soft, address, wall)
 
 
+def censored_lower_bound_excess(
+    peak_rss: int | None = None,
+    peak_vsz: int | None = None,
+) -> str | None:
+    """Return why a censored Stage-0 lower bound already exceeds the defaults.
+
+    A partial measurement is still a *lower bound* on the resource need.  If
+    that bound is at or above a conservative default, returning the default
+    would silently use a measurement to lower the profile below what was
+    already observed.  ``None`` means the observed components are all below
+    the defaults, so the exact fallback is still conservative.
+    """
+    if peak_rss is not None and peak_rss >= DEFAULT_PROFILE.soft_limit:
+        return (f"observed peak RSS {peak_rss} >= conservative soft limit "
+                f"{DEFAULT_PROFILE.soft_limit}")
+    if peak_vsz is not None and peak_vsz >= DEFAULT_PROFILE.address_space:
+        return (f"observed peak VSZ {peak_vsz} >= conservative address-space "
+                f"default {DEFAULT_PROFILE.address_space}")
+    return None
+
+
 def derive_or_fallback(
     peak_rss: int | None = None,
     peak_vsz: int | None = None,
@@ -159,14 +180,25 @@ def derive_or_fallback(
 
     A lower-bound measurement may raise the conservative defaults but never
     lower them, and a censored (aborted, incomplete or partially recorded)
-    measurement yields no profile at all: every missing input falls back to
-    ``DEFAULT_PROFILE`` rather than mixing measured and default values.
+    measurement is never mixed with defaults to make a partial profile.
+
+    If every observed component of a censored run is below its default, the
+    result is exactly ``DEFAULT_PROFILE``.  If a component was already
+    observed at or above its default, the defaults would be *below* the
+    observed lower bound, so no pilot profile is returned: the caller must
+    re-measure or request an explicit owner override.
     """
     if peak_rss is not None and peak_rss > 8 * GB:
         # The stop rule is independent of completion: an over-limit peak is
         # never turned into a profile.
         raise ValueError("Stage-0 peak above 8 GB: no pilot may be requested")
     if not completed or peak_rss is None or peak_vsz is None or stage0_seconds is None:
+        excess = censored_lower_bound_excess(peak_rss, peak_vsz)
+        if excess is not None:
+            raise ValueError(
+                "censored Stage-0 lower bound already exceeds the "
+                f"conservative default: {excess}; no pilot profile"
+            )
         return DEFAULT_PROFILE
     return derive_profile(peak_rss, peak_vsz, stage0_seconds, rule=rule)
 

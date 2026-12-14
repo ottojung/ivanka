@@ -1,9 +1,12 @@
 test_default_profile_is_exactly_the_conservative_defaults (test_bounded_stitcher.DefaultProfileTests.test_default_profile_is_exactly_the_conservative_defaults) ... ok
+test_censored_lower_bound_excess_is_explicit (test_bounded_stitcher.DeriveOrFallbackTests.test_censored_lower_bound_excess_is_explicit) ... ok
 test_completed_uses_the_corrected_rule (test_bounded_stitcher.DeriveOrFallbackTests.test_completed_uses_the_corrected_rule) ... ok
 test_eight_gb_stop_is_preserved (test_bounded_stitcher.DeriveOrFallbackTests.test_eight_gb_stop_is_preserved) ... ok
-test_incomplete_never_yields_a_partial_profile (test_bounded_stitcher.DeriveOrFallbackTests.test_incomplete_never_yields_a_partial_profile) ... ok
+test_incomplete_above_defaults_never_falls_back_below_them (test_bounded_stitcher.DeriveOrFallbackTests.test_incomplete_above_defaults_never_falls_back_below_them) ... ok
+test_incomplete_below_defaults_yields_exact_defaults (test_bounded_stitcher.DeriveOrFallbackTests.test_incomplete_below_defaults_yields_exact_defaults) ... ok
 test_address_space_uses_measured_vsz (test_bounded_stitcher.DeriveProfileTests.test_address_space_uses_measured_vsz) ... ok
 test_corrected_rule_extends_wall_from_stage0 (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_extends_wall_from_stage0) ... ok
+test_corrected_rule_is_monotone_and_never_below_the_observed_peak (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_is_monotone_and_never_below_the_observed_peak) ... ok
 test_corrected_rule_never_below_conservative_default (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_never_below_conservative_default) ... ok
 test_corrected_rule_requires_stage0_time (test_bounded_stitcher.DeriveProfileTests.test_corrected_rule_requires_stage0_time) ... ok
 test_original_rule_is_floor_dominated (test_bounded_stitcher.DeriveProfileTests.test_original_rule_is_floor_dominated) ... ok
@@ -13,7 +16,7 @@ test_profile_allows_unlimited_address_space (test_bounded_stitcher.DeriveProfile
 test_profile_rejects_soft_above_hard (test_bounded_stitcher.DeriveProfileTests.test_profile_rejects_soft_above_hard) ... ok
 test_cli_records_verified_identity (test_bounded_stitcher.InputIdentityTests.test_cli_records_verified_identity) ... ok
 test_cli_refuses_before_creating_output (test_bounded_stitcher.InputIdentityTests.test_cli_refuses_before_creating_output) ... usage: python3 -m unittest [-h] {derive,run,stage0} ...
-python3 -m unittest: error: input identity mismatch: /tmp/tmpw64yjqu0/input.fasta is ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b, expected 0000000000000000000000000000000000000000000000000000000000000000
+python3 -m unittest: error: input identity mismatch: /tmp/tmp_ubggehy/input.fasta is ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b, expected 0000000000000000000000000000000000000000000000000000000000000000
 ok
 test_malformed_expected_hash_raises (test_bounded_stitcher.InputIdentityTests.test_malformed_expected_hash_raises) ... ok
 test_matching_hash_returns_the_actual_digest (test_bounded_stitcher.InputIdentityTests.test_matching_hash_returns_the_actual_digest) ... ok
@@ -35,7 +38,7 @@ test_requested_wall_at_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTes
 test_requested_wall_below_clamp_is_unchanged (test_bounded_stitcher.WatchdogWallTests.test_requested_wall_below_clamp_is_unchanged) ... ok
 
 ----------------------------------------------------------------------
-Ran 33 tests in 17.927s
+Ran 36 tests in 17.930s
 
 OK
 {
@@ -51,12 +54,12 @@ OK
   "elapsed_seconds": 0.024,
   "samples": 2,
   "sampler_interval_seconds": 0.02,
-  "sampled_tree_peak_rss_bytes": 868352,
+  "sampled_tree_peak_rss_bytes": 606208,
   "sampled_tree_peak_vsz_bytes": 10129408,
   "max_tree_processes": 1,
-  "child_ru_maxrss_bytes": 13901824,
+  "child_ru_maxrss_bytes": 13963264,
   "input_identity": {
-    "path": "/tmp/tmp36oyt5q9/input.fasta",
+    "path": "/tmp/tmp7tp69r6_/input.fasta",
     "sha256": "ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b",
     "expected_sha256": "ec93753459551ffadb17f616d5e6bd45de641c045083fac84c4fa223987b232b",
     "verified": true

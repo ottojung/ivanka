@@ -35,6 +35,9 @@ TADPOLE_ADMISSION_REQUEST = (_REPO / "docs" / "bench"
 MINIA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
                            / "minia-frozen-8458f9e5"
                            / "oci-admission-request.json")
+IDBA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
+                          / "idba-ud-kmax512"
+                          / "oci-admission-request.json")
 RAY_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
                          / "ray-frozen-8458f9e5"
                          / "oci-admission-request.json")
@@ -412,6 +415,76 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # The same no-reference rule that guards the plan guards this packet.
         self.assertIsNone(plan.FORBIDDEN.search(
             MINIA_ADMISSION_REQUEST.read_text()))
+
+    def test_idba_admission_request_binds_the_plan_and_donor(self):
+        # This packet predates the other PX-A requests, so its bindings are
+        # checked here rather than trusted from a one-off review.
+        request = json.loads(IDBA_ADMISSION_REQUEST.read_text())
+        row = self.rows["idba-ud"]
+        lineage = json.loads(plan.FROZEN_LINEAGE["idba-ud"].read_text())
+        self.assertEqual(request["requested_tool"], "idba-ud")
+        self.assertFalse(request["attempted"])
+        self.assertEqual(request["host"], "marceline-dev")
+        donor = request["digest_inputs"]
+        self.assertRegex(donor["donor_image_digest"],
+                         r"\Asha256:[a-f0-9]{64}\Z")
+        self.assertEqual(donor["target_tag"], row["image_tag"])
+        self.assertEqual(donor["adapter_commit"], row["adapter_commit"])
+        self.assertEqual(donor["source_commit"], row["tool_source_commit"])
+        self.assertEqual(donor["native_binary_sha256"],
+                         row["attested_binary_sha256"])
+        self.assertEqual(donor["native_binary_sha256"],
+                         lineage["native_binary_sha256"])
+        self.assertEqual(donor["native_helper_sha256"],
+                         lineage["native_helper_sha256"])
+        # The request repackages the pinned adapter over the preserved donor
+        # image: that donor is the parent of the later measured overlay, not
+        # the overlay itself, so the two identities must not be conflated.
+        donor_id = donor["donor_image_digest"].split(":", 1)[1]
+        self.assertEqual(donor_id,
+                         lineage["later_overlay"]["parent_image_sha256"])
+        self.assertNotEqual(
+            donor_id, lineage["existing_image_evidence"]["image_sha256"])
+        # A donor named in a packet is not an attested final lineage.
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
+        # The historical patch attestation is explicitly not reproducible.
+        self.assertFalse(donor["historical_attested_patch_reproducible"])
+        tokens = request["relocatable_tokens"]
+        command = plan.render(
+            self.document, "idba-ud", None, donor["native_binary_sha256"],
+            tokens["adapter checkout / build context"],
+            tokens["--registry value"],
+            {"ASSEMBLER_TOOL_IMAGE": donor["donor_image_digest"],
+             "TOOL_IMAGE_ID": donor_id})
+        self.assertEqual(request["resolved_command_example"], command)
+        receipt = request["expected_receipt"]
+        self.assertEqual(receipt["schema"],
+                         "ivanka.exploratory.image.receipt.v1")
+        required = receipt["required_fields"]
+        self.assertEqual(required["tool_id"], "idba-ud")
+        self.assertEqual(required["source_commit"], row["tool_source_commit"])
+        self.assertEqual(required["adapter_commit"], row["adapter_commit"])
+        self.assertEqual(required["native_binary_sha256"],
+                         row["attested_binary_sha256"])
+        self.assertIs(required["pilot"], False)
+        self.assertIs(required["benchmark"], False)
+        canary = request["minimal_physical_canary"]
+        self.assertTrue(canary["plan_only"])
+        self.assertFalse(canary["executed"])
+        self.assertFalse(canary["qualifying"])
+        self.assertTrue(canary["gated_on_parent_global_admission_receipt"])
+        self.assertTrue(canary["no_reference_or_truth_input"])
+        self.assertTrue(canary["no_score"])
+        self.assertTrue(canary["not_a_benchmark"])
+        policy = json.loads(plan.REGISTRY.read_text())["policy"]
+        self.assertEqual(canary["resource_bounds"]["rss_bytes_max"],
+                         policy["max_sampled_process_tree_rss_bytes"])
+        self.assertEqual(canary["resource_bounds"]["wall_seconds_max"],
+                         policy["max_container_wall_seconds"])
+        # The same no-reference rule that guards the plan guards this packet.
+        self.assertIsNone(plan.FORBIDDEN.search(
+            IDBA_ADMISSION_REQUEST.read_text()))
 
     def test_ray_admission_request_binds_the_plan_and_donor(self):
         # The request is plan-only, but its exact argv and donor identity must

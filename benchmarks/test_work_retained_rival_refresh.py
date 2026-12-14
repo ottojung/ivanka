@@ -387,6 +387,15 @@ class RetainedRivalRefresh(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "log changed"):
                     resource_contract_failure_records({}, report, "caps")
 
+    def test_contract_cap_duplicate_row_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, report, _ = self.resource_fixture(Path(tmp))
+            report["rows"].append(copy.deepcopy(report["rows"][0]))
+            with patch("benchmarks.work_retained_rival_refresh.manifest",
+                       return_value={"real": run}), self.assertRaisesRegex(
+                    ValueError, "duplicate or non-rival resource failure"):
+                resource_contract_failure_records({}, report, "caps")
+
     def test_cross_agent_resolution_schema_fails_closed(self):
         record = {"kind": "resolution", "sample": "R001", "tool": "velvet",
                   "metric": "execution", "reason": "irreducible_assembler_failure",

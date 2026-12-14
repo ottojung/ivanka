@@ -176,7 +176,7 @@
   "host": "marceline-dev",
   "independent_image_verification": {
     "donor_image_present": true,
-    "donor_layers_are_exact_suffix_of_final": true,
+    "donor_layers_are_exact_prefix_of_final": true,
     "final_image_present": true,
     "final_image_size_bytes": 4376791630,
     "in_image_sha256": {
@@ -185,8 +185,8 @@
       "unicycler/cpp_functions.so": "293f840641afaf17ef8b73858ecc7418553c453958bfece305f658223f2dc668"
     },
     "layer_counts": {
-      "donor": 34,
-      "final": 39
+      "donor": 35,
+      "final": 40
     },
     "method": "read-only OCI layer inspection with the dedicated storage config; no container was created or run"
   },

@@ -13,8 +13,8 @@ named by the private pilot registry, so no pilot can be admitted for it.
   built from the frozen cohort with the ordinary PX launcher;
 - the image identities independently re-derived from the OCI layer store
   (`spades-core` `c3cb44db…`, `spades.py` `66626872…`, Unicycler
-  `cpp_functions.so` `293f8406…`; the donor's 34 layers are the exact suffix
-  of the final image's 39);
+  `cpp_functions.so` `293f8406…`; the donor's 35 layers are an exact prefix
+  of the final image's 40);
 - the current admission state: the live armed PX supervisor holds shared
   locks on the one global worker lock, there is no STOP or boundary claim,
   and no grant names a window;

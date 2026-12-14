@@ -1,9 +1,12 @@
 # Tadpole donor recipe (BBTools fb1a2727 + headless JRE)
 
-Status: **source-only, unexecuted.** This directory is a preparation
-artifact for the next granted exclusive build window; it is not an image,
-a receipt or a pilot. It changes no lineage file and is not wired into
-`build_plans.json`.
+Status: **donor executed 2026-12-13; final adapter image and lineage
+attestation pending.** The committed donor recipe built
+`localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de` (image ID
+`2f20c908…`, manifest `sha256:322049b5…`). This directory is still not a
+benchmark image, receipt or pilot: `frozen_tadpole_lineage.json` keeps
+`donor_image_id` and `final_image_sha256` null, and the final adapter image
+from that donor and adapter `3fd7f695` has not been built.
 
 ## Verified source identity
 

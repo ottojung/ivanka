@@ -64,8 +64,8 @@ The donor's native smoke does not cover this: it ran in the donor image
 directly, not after the adapter's sync.
 
 The current recipe avoids the pruning by installing both tools outside the
-venv. It has not been built as an image, so its donor identity is not
-recorded; the Unicycler install leg was executed in a chroot of the frozen
+venv. It produced the 2026-12-13 donor and final adapter images recorded
+above; the Unicycler install leg was also executed in a chroot of the frozen
 parent and reproduced the pinned `cpp_functions.so` hash (see
 [`PREFLIGHT.md`](PREFLIGHT.md)).
 
@@ -93,9 +93,9 @@ Done 2026-12-13:
 Still needed:
 
 6. One physical and one synthetic canary from the frozen input manifest.
-   Blocked: the pilot registry does not name this image, and the shared
-   watchdog is withdrawn by unrelated core P1 canary leases
-   (`teardown_unverified`), so launcher admission is refused.
+   Blocked: the pilot registry does not name this image, so launcher admission
+   is refused until build-mode registry authority (or an armed supervisor
+   dispatch) is available.
 7. Cut the adapter pin over to the diagnostic `--verbosity 2` branch
    (`df3f960e`, parent `5ad7874f`) with its own image rebuild, if desired.
 
@@ -147,11 +147,11 @@ frozen-MiCall state was written.
 
 ## What still needs a window
 
-A donor rebuild from the current recipe, then the final adapter image from
-that donor and `5ad7874f` on a fresh tag (the plan's tag already names the old
-pilot image), then `final_image_sha256`, the canaries and registry migration.
-The parallel launcher path is pilot-only and a pilot of a new image needs the
-registry to name it, so the adapter step still needs build-mode registry
-authority.
+One physical and one synthetic canary from the frozen input manifest, then
+registry migration. The pilot registry does not name this image and the
+parallel launcher path is pilot-only, so the canary still needs build-mode
+registry authority (or supervisor dispatch under an armed watchdog). Adopting
+the diagnostic `--verbosity 2` pin `df3f960e` would need its own image rebuild
+first.
 
 See `Containerfile.donor-spades-896694ce` in this directory.

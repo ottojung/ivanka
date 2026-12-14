@@ -1,0 +1,36 @@
+{
+  "schema": "ivanka.exploratory.tadpole-donor-attestation.v1",
+  "scope": "native donor image and tool smoke only; no final adapter image, canary, benchmark arm, registry or frozen-data write",
+  "donor_image_tag": "localhost/ivanka-exploratory-tadpole-donor:bbtools-7eaa09de",
+  "donor_image_id": "2f20c908b01303adbded6cb605389e8bedb8aceca7dec3a5fb03e00698e5671d",
+  "donor_image_sha256": "sha256:322049b56d9ea6fb0d7f2973916bb2e4c2c3abb011ebb9fdbfde5cfd84f07a61",
+  "donor_image_size_bytes": 3905534804,
+  "donor_image_created": "2026-12-13T21:54:05.888759742Z",
+  "recipe": "Containerfile.donor-bbtools",
+  "frozen_parent_image_id": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
+  "frozen_parent_image_sha256": "sha256:52e6bed1b52e2cb4c21cdde850b86e82caa96f05b82271978e9cae34305d5eff",
+  "tool_source_repo": "https://github.com/bbushnell/BBTools",
+  "tool_source_commit": "fb1a2727b7b4994ecae0ddc362d4ed8148307b20",
+  "tool_archive_sha256": "7eaa09de4cdab334fb7ed8d11c0ebb802cd5cab660a30bd48da0b94572b8a6fe",
+  "tool_script_sha256": "2653ea21505d735443b5456b51bc1bab05f75b872f560044f3e255b7299cbff1",
+  "class_manifest_sha256": "1c7117859b6a08735f0bebfcdbc8ebfaa501d85941e2dfbd7bce533b484618db",
+  "java_version": "openjdk version \"17.0.21.1\" 2026-11-17 (OpenJDK Runtime Environment Debian 17.0.21.1+2-1-deb12u1)",
+  "jre_packages": {
+    "default-jre-headless": "2:1.17-74",
+    "openjdk-17-jre-headless": "17.0.21.1+2-1~deb12u1"
+  },
+  "native_smoke": {
+    "argv": "tadpole.sh in=R1.fastq,R2.fastq out=/tmp/tadpole.fa mode=contig k=62",
+    "guard": "podman run --rm --network=none --memory=2000000000 under a shared flock on .global-worker.lock",
+    "input": "120 paired 100bp reads from a 600bp deterministic random ACGT genome (seed 20261214); no reference, truth or score",
+    "exit_status": 0,
+    "contigs": 1,
+    "longest_contig_bp": 585,
+    "output_sha256": "96cadfad050fa374e17e753064bd56d900fff44dc0741d9f9c13864e2e0a173f"
+  },
+  "final_adapter_image": {
+    "image_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695c378",
+    "final_image_sha256": null,
+    "remaining_admission": "one bounded exclusive guarded build window plus build-mode registry authority (or supervisor dispatch under an armed watchdog)"
+  }
+}

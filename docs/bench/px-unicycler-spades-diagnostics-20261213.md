@@ -61,8 +61,12 @@ donor/adapter rebuild.
 
 ## Remaining work
 
-One bounded exclusive guarded build window plus build-mode registry authority
-is still required: donor two-pass build, `spades_core_sha256` and donor
-identity attestation, final adapter image, `final_image_sha256`, one physical
-and one synthetic canary, then registry migration. VICUNA remains blocked on
-the founder licence and contig-FASTA decisions.
+The donor and final adapter image are no longer missing: the 2026-12-13 build
+attested donor `12ae8f12…` / `sha256:871c90d2…` and final image `865b3924…` /
+`sha256:1259ca8e…` in `frozen_unicycler_lineage.json`, and
+`frozen_unicycler_canary_plan.json` binds those identities. What remains is
+admission, not a source or donor artifact: one physical and one synthetic
+canary, which need build-mode registry authority (or supervisor dispatch
+under an armed watchdog), then registry migration. Adopting the diagnostic
+`--verbosity 2` pin `df3f960e` would need its own final-image rebuild first.
+VICUNA remains blocked on the founder licence and contig-FASTA decisions.

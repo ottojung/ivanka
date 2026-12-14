@@ -38,6 +38,9 @@ MINIA_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
 RAY_ADMISSION_REQUEST = (_REPO / "docs" / "bench" / "px-experimental-recipes"
                          / "ray-frozen-8458f9e5"
                          / "oci-admission-request.json")
+TADPOLE_DONOR_ATTESTATION = (_REPO / "docs" / "bench"
+                             / "px-tadpole-donor-20261212"
+                             / "donor-attestation.json")
 UNICYCLER_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
                         / "frozen_unicycler_canary_plan.json")
 FROZEN_TEN_ATTESTATION = (_REPO / "benchmarks" / "assembler_bench"
@@ -451,6 +454,45 @@ class TestFrozenBuildLineages(unittest.TestCase):
         # The same no-reference rule that guards the plan guards this packet.
         self.assertIsNone(plan.FORBIDDEN.search(
             RAY_ADMISSION_REQUEST.read_text()))
+
+    def test_tadpole_donor_attestation_binds_the_verified_image(self):
+        # The donor was built and smoke-tested before the final adapter
+        # image. Bind its recorded identity to the pinned inputs so an edit
+        # cannot claim a different tool distribution, and keep the unbuilt
+        # final image explicitly null rather than promoting the donor.
+        lineage = json.loads(plan.FROZEN_LINEAGE["tadpole"].read_text())
+        parent = json.loads(FROZEN_TEN_ATTESTATION.read_text())
+        recipe = dict(DONOR_ARG.findall(TADPOLE_DONOR_RECIPE.read_text()))
+        record = json.loads(TADPOLE_DONOR_ATTESTATION.read_text())
+        self.assertEqual(record["schema"],
+                         "ivanka.exploratory.tadpole-donor-attestation.v1")
+        self.assertEqual(record["tool_source_repo"],
+                         lineage["tool_source_repo"])
+        self.assertEqual(record["tool_source_commit"],
+                         lineage["tool_source_commit"])
+        self.assertEqual(record["tool_archive_sha256"],
+                         lineage["tool_archive_sha256"])
+        self.assertEqual(record["tool_script_sha256"],
+                         lineage["tool_script_sha256"])
+        self.assertEqual(record["class_manifest_sha256"],
+                         recipe["BBTOOLS_CLASS_MANIFEST_SHA256"])
+        self.assertEqual(record["frozen_parent_image_id"],
+                         parent["frozen_parent_image_sha256"])
+        self.assertRegex(record["donor_image_id"], r"\A[0-9a-f]{64}\Z")
+        self.assertRegex(record["donor_image_sha256"],
+                         r"\Asha256:[0-9a-f]{64}\Z")
+        self.assertNotEqual(record["donor_image_id"],
+                            record["donor_image_sha256"].removeprefix("sha256:"))
+        smoke = record["native_smoke"]
+        self.assertEqual(smoke["exit_status"], 0)
+        self.assertEqual(smoke["contigs"], 1)
+        self.assertEqual(smoke["longest_contig_bp"], 585)
+        self.assertRegex(smoke["output_sha256"], r"\A[0-9a-f]{64}\Z")
+        self.assertIsNone(record["final_adapter_image"]["final_image_sha256"])
+        # The attestation is evidence about a donor, not a lineage claim
+        # about a final image that has not been built.
+        self.assertIsNone(lineage["donor_image_id"])
+        self.assertIsNone(lineage["final_image_sha256"])
 
     def test_frozen_lineage_records_preserve_existing_image_evidence(self):
         for tool in EXPECTED:

@@ -14,6 +14,11 @@ from . import px_source_pins
 SCHEMA = "ivanka.px.scorer.v1"
 PHYSICAL_METHOD = "best_final_max_contig_local_alignment_over_reference_panel"
 SYNTHETIC_METHOD = "micall_final_max_abundant_truths_balanced_v2"
+# Content identity of the frozen MiCall reference catalog. The catalog is
+# reference material for posthoc scoring only; it is never mounted into an
+# assembler. A different catalog would silently change every physical score.
+PROJECTS_JSON_SHA256 = (
+    "f5a5cfeb99c1b8f5b497cd7f416846b49141640de2a6b4b12293a3307c1790cd")
 
 
 def source_sha256():
@@ -23,16 +28,50 @@ def source_sha256():
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def projects_candidates(repo):
+    """Frozen catalog locations, most authoritative first.
+
+    The first path is the frozen MiCall source tree; the second is the
+    runtime location earlier PX images already used. The repository copy is
+    last so a vendored catalog cannot override the frozen one.
+    """
+    return (
+        Path("/workspace/micall-frozen-seven-20261117/ivanka/micall/"
+             "projects.json"),
+        Path("/workspace/micall-px-skesa-zero-20261123/micall/projects.json"),
+        Path(repo) / "benchmarks" / "projects.json",
+    )
+
+
+def resolve_projects(candidates, expected_sha256=PROJECTS_JSON_SHA256):
+    """Return the first catalog with the expected content digest.
+
+    Absence returns None so non-physical work still runs; an existing but
+    different catalog fails closed rather than scoring against a silently
+    substituted reference panel.
+    """
+    observed = []
+    for path in candidates:
+        path = Path(path)
+        if not path.is_file():
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest == expected_sha256:
+            return path
+        observed.append("%s=%s" % (path, digest))
+    if observed:
+        raise ValueError(
+            "frozen MiCall reference catalog drift: " + ", ".join(observed))
+    return None
+
+
 def build_default_scorer(projects_path=None, hxb2_path=None):
     """Build a scorer from canonical reference assets when available."""
     repo = Path(__file__).resolve().parents[2]
     hxb2 = Path(hxb2_path) if hxb2_path else (
         repo / "benchmarks/expanded/references/K03455.1.fasta")
-    candidates = [Path(projects_path)] if projects_path else [
-        Path("/workspace/micall-px-skesa-zero-20261123/micall/projects.json"),
-        repo / "benchmarks" / "projects.json",
-    ]
-    projects = next((p for p in candidates if p.is_file()), None)
+    projects = (Path(projects_path) if projects_path
+                else resolve_projects(projects_candidates(repo)))
     panel = None
     panel_sha = None
     if projects and hxb2.is_file():

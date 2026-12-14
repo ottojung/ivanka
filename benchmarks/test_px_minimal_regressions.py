@@ -416,6 +416,24 @@ class PxMinimalRegressions(unittest.TestCase):
             self.assertEqual({v["score"] for v in remap["multitruth"]["per_truth"].values()},
                              {0.0})
 
+    def test_default_scorer_catalog_resolution_is_content_bound(self):
+        from assembler_bench import px_posthoc
+
+        self.assertRegex(px_posthoc.PROJECTS_JSON_SHA256, r"^[a-f0-9]{64}$")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            absent = root / "absent.json"
+            self.assertIsNone(px_posthoc.resolve_projects([absent]))
+            catalog = root / "projects.json"
+            catalog.write_text("{}")
+            digest = sched.sha256_file(catalog)
+            self.assertEqual(
+                px_posthoc.resolve_projects([absent, catalog],
+                                            expected_sha256=digest),
+                catalog)
+            with self.assertRaisesRegex(ValueError, "reference catalog drift"):
+                px_posthoc.resolve_projects([catalog])
+
     def test_retry_archive_waits_for_owned_resource_to_be_absent(self):
         from assembler_bench.px_execution import classify
         from fail_closed_guard import lease, store

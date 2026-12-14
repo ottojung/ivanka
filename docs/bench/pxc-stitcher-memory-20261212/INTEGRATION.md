@@ -87,3 +87,41 @@ added to the reviewed grant-bound change surface.
    (keep-blocked is the default).
 
 All ten PX assemblers remain NONQUALIFYING. SAVAGE remains P3-deferred.
+
+## Continuation 2026-12-14: check-harness correctness
+
+Owner: `agent-Ykr4otf7ZYBKXHbyLQlu4u-congress`
+Policy base: origin/main `47341aae6dace33465204d4cba9360c6493b0af9`
+
+The tl8bPg continuation bundle
+(`/workspace/tl8bPgFBfqaA1XObGEoMui-annual-pxc-20261214/artifact`,
+SHA256SUMS 47/47) is the source of the exact-millisecond wall helper and
+the opt-in `--require-realizable-wall` refusal adopted here. Independent
+re-runs found and fixed six check-harness defects; no measurement was
+reinterpreted:
+
+- the T check truncated `S0` instead of using the implementation's exact
+  milliseconds (a correct 3601 s profile was reported FAIL at S0 = 2454.6);
+- the revised A check re-used the original rule's A instead of the corrected A;
+- peak-monotonicity checks were hard-coded `False` instead of computed;
+- the 2x container-need check passed only because 1.999974 rounded to 2.0 -
+  the exact comparison is now separate and honestly fails;
+- the full-curve host peak was a literal and `ceil(S0)` was truncated
+  (required wall 3586 s, deficits 1186 s / 286 s);
+- `check_exact_input` hard-coded two data-dependent results and could not
+  recognise a restored input; it now computes them and accepts an optional
+  `--exact-input PATH`.
+
+Re-run results: `test_bounded_stitcher` 45/45, `test_analyze_design` 13/13,
+`test_make_dispositions` 5/5, design checks 43 = 36/7, exact-input checks
+16 = 8/8, dispositions 59 = 44 PASS / 15 WAIVED / 0 UNEXPLAINED,
+`reconcile_profile` v2 = 5 hold / 6 fail. A fresh bounded 5-contig smoke under
+the exact corrected profile succeeded with the sealed output hash
+`5687bc2c...`; the guard negative tripped at 26,566,656 B; the 3,854 s wall
+was refused before output. The shared pool was active, so these runs used
+`--no-idle-gate` at low priority and took no exclusive lock or STOP.
+
+No benchmark resource profile, guard ceiling, admission path, registry row,
+receipt, lease, image or frozen MiCall source changed. SAVAGE remains
+P3-deferred; all ten PX arms remain NONQUALIFYING. The owner decisions listed
+above are unchanged.

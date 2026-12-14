@@ -1,0 +1,90 @@
+{
+  "attempt1_backend_SIGKILL": {
+    "samples": 29824,
+    "last_t": 608.7,
+    "peak_rss": 807727104,
+    "peak_vsz": 2438766592,
+    "rss_over_5.4GB_W_at": null,
+    "rss_over_6.0GB_H_at": null,
+    "vsz_over_12GiB_A_at": null,
+    "vsz_over_16GiB_A_at": null
+  },
+  "attempt2": {
+    "argv_sha256": "d834db1c78fc8f07a3d381ce2415e8f091767c58fc3649fa10240443cae7998f",
+    "profile": {
+      "hard_limit": 8589934593,
+      "soft_limit": 8589934592,
+      "address_space": 0,
+      "wall_seconds": 5400
+    },
+    "classification": "child_error",
+    "exit_code": -9,
+    "elapsed_seconds": 2555.951,
+    "samples": 123751,
+    "sampler_interval_seconds": 0.02,
+    "sampled_tree_peak_rss_bytes": 6215901184,
+    "sampled_tree_peak_vsz_bytes": 22684151808,
+    "max_tree_processes": 1,
+    "child_ru_maxrss_bytes": 6216028160,
+    "last_t": 2555.7,
+    "peak_rss": 6215901184,
+    "peak_vsz": 22684151808,
+    "rss_over_5.4GB_W_at": 2294.1,
+    "rss_over_6.0GB_H_at": 2361.2,
+    "vsz_over_12GiB_A_at": 2192.1,
+    "vsz_over_16GiB_A_at": 2271.0
+  },
+  "design_bounds": {
+    "H": 6000000000,
+    "W": 5400000000,
+    "A_floor_GiB": 12,
+    "A_default_GiB": 16,
+    "T": 3600
+  },
+  "conclusion": "Attempt2 lower bounds already exceed design H, W and A before completion; run externally SIGKILLed at 2555.951s (not our 8GiB RSS guard, peak 6.216GB; not wall 5400s). Cause not directly observed (no dmesg access); host had 8GiB available of 62GiB with high memory pressure, consistent with host OOM selection of this large RSS tree.",
+  "corrected_lower_bound_profile": {
+    "H_at_least_GB": 8,
+    "note": "1.25*P with P>=6.216GB gives >=7.77GB so H=8GB floor; true peak unknown (incomplete)",
+    "A_at_least": "ceil(1.2*22.68GB)=27.2GB",
+    "T_at_least_s": 3711
+  },
+  "attempt3": {
+    "measure": {
+      "argv_sha256": "a74c486d670e82d80c5f0d1add435c8859b7719e8a5c33e0fbd6512f1ed1c429",
+      "profile": {
+        "hard_limit": 8589934593,
+        "soft_limit": 8589934592,
+        "address_space": 0,
+        "wall_seconds": 5400
+      },
+      "classification": "success",
+      "exit_code": 0,
+      "elapsed_seconds": 2685.2,
+      "samples": 130165,
+      "sampler_interval_seconds": 0.02,
+      "sampled_tree_peak_rss_bytes": 6451040256,
+      "sampled_tree_peak_vsz_bytes": 22914629632,
+      "max_tree_processes": 1,
+      "child_ru_maxrss_bytes": 6451040256
+    },
+    "crossings": {
+      "vsz_over_12GiB_at": 2026.1,
+      "vsz_over_16GiB_at": 2114.9,
+      "rss_over_5.4GB_at": 2132.4,
+      "rss_over_6.0GB_at": 2175.5
+    },
+    "stitched_contigs": 76,
+    "stitched_sha256": "d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe"
+  },
+  "applied_profiles_attempt3": {
+    "orig_H": 8063800320,
+    "orig_W": 7257420288,
+    "orig_A": 27497555559,
+    "orig_T": 3600,
+    "corrected_H": 8063800320,
+    "corrected_W": 7257420288,
+    "corrected_A": 27497555559,
+    "corrected_T": 3854,
+    "note": "With true exact-input P=6,451,040,256 the 1.25P term activates (P>4.8GB), so orig and corrected H/W/A coincide; they differ only in T. The 6GB floor result holds for every scaling-curve point and would have failed on this input (P=6.451GB>6.0GB, W=5.4GB)."
+  }
+}

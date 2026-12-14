@@ -282,3 +282,72 @@ The host was not idle (a podman PX arm was active), so both runs used
 container was started and no PX state was written. The earlier exact
 544-contig input remains absent, so these are different real inputs, not a
 substitute for the pilot profile.
+
+## Correctness continuation 2026-12-14: exact check arithmetic and honest 2x verdict
+
+Owner: `agent-Ykr4otf7ZYBKXHbyLQlu4u-congress`
+Host: marceline-dev
+Policy base: origin/main `47341aae6dace33465204d4cba9360c6493b0af9`
+(2026-12-14T16:41Z); `AGENTS.md` sha256 `75d6965d...`; Intent 021
+`9205af50...` (unchanged)
+Frozen MiCall `8458f9e5...`; stitcher `4ad49cba...` (independent clone)
+
+The newest durable handoff was recovered first:
+`/workspace/tl8bPgFBfqaA1XObGEoMui-annual-pxc-20261214/artifact`,
+`sha256sum -c SHA256SUMS` 47/47 OK. Its results were re-run here rather than
+trusted. The board's newest message is still `2026-12-12T00:34:02Z` (300
+messages over five pages; pages 6+ empty). The tl8bPg bundle's exact
+millisecond wall helper and its opt-in `--require-realizable-wall` refusal
+were not yet in this tree and are adopted here.
+
+### Defects found in the check harness and fixed
+
+| defect | demonstration | fix |
+|---|---|---|
+| `analyze_design` T check truncated S0 (`int(S0)`) while `bounded_stitcher` uses exact milliseconds | S0 = 2454.6 s: implementation T = 3601, truncated check expects 3600, so a correct profile is reported FAIL | one shared `bounded_stitcher.pilot_wall_seconds`; the check imports it |
+| `analyze_design` revised A check re-used the *original* rule's A | replacing the corrected A with 1 B still passed the check | the check evaluates every corrected A: `>= 12 GiB` and `>= ceil(1.2 V)` when V was measured |
+| peak-monotonicity checks hard-coded `False` | a curve with full > 100 would still report FAIL | computed from the curve in `analyze_design`, `check_exact_input` and `make_design_checks` |
+| `reconcile_profile` 2x container-need check compared rounded floats | H = 8,000,000,000 vs 2 x 4,000,051,200 = 8,000,102,400: exact ratio 1.999974 is below 2, but `round(...,3)` displayed 2.0 and the check passed | exact integer comparison; the nominal 4 GB-cap check and the censored-need check are now separate, and the latter honestly FAILS |
+| `reconcile_profile` hard-coded the full-curve host peak and truncated S0 | `2_613_616_640` literal; required wall 3585 instead of ceil(2685.2)+900 = 3586 | peak read from the curve; millisecond-exact ceil; deficits corrected to 1186 s / 286 s |
+| `check_exact_input` hard-coded two data-dependent results and could never recognise a restored input | AS-censoring and monotonicity were literal `False`; retention had no path | both computed; optional `--exact-input PATH` hashes a supplied input (tested on a disposable file, not applied to the record) |
+
+The Stage-0 measurement itself is unchanged and not reinterpreted. These
+fixes change what the checks prove, not the measured peak, profile or
+watchdog facts.
+
+### Re-run results in this tree
+
+| record | result |
+|---|---|
+| `test_bounded_stitcher` | 45/45 OK |
+| `test_analyze_design` | 13/13 OK |
+| `test_make_dispositions` | 5/5 OK |
+| `make_design_checks.py` | 43 checks: 36 hold / 7 fail |
+| `check_exact_input.py` | 16 checks: 8 hold / 8 fail |
+| `make_dispositions.py` | 59 checks: 44 PASS / 15 WAIVED / 0 UNEXPLAINED |
+| `reconcile_profile.py` | 5 hold / 6 fail (v2; the previous record had 5/5 with one false pass) |
+
+The seven corrected-rule failures remain the same named checks: watchdog
+realizability and coverage (owner decision), the historical 16 GiB AS bound
+(superseded), the assumed 1.53x container projection for H and W (owner
+decision), non-monotone peak (data property), and the absent exact input
+(blocked input). No waiver was relabelled as a pass.
+
+### Fresh bounded real-input smoke
+
+The shared PX pool was active throughout (podman PX arms running;
+`.global-worker.lock` held), so the idle gate could not pass and no
+exclusive STOP or lock was taken. The low-resource frozen-stitcher runs used
+`--no-idle-gate` at `nice 19` / `ionice -c3`, as in the preceding record; no
+arm was touched and no container or PX state was created.
+
+| run | result |
+|---|---|
+| positive, exact corrected profile H=8,063,800,320 / W=7,257,420,288 / A=27,497,555,559 / T=3,854 s | `success`, exit 0, 1.061 s, peak RSS 66,244,608 B, output sha256 `5687bc2c...` (identical to the sealed smoke) |
+| guard negative, soft limit 20,000,000 B | `soft_limit`, exit -15, peak RSS 26,566,656 B |
+| wall refusal, `--require-realizable-wall`, T=3,854 s | exit 2 before creating the output directory: "requested wall 3854 s exceeds the watchdog clamp 2400 s" |
+
+No benchmark resource profile, guard ceiling, admission path, registry row,
+receipt, lease, STOP, image or frozen MiCall source was changed. SAVAGE was
+not touched (P3 deferral). All ten PX assemblers remain NONQUALIFYING. The
+owner decisions in `INTEGRATION.md` are unchanged.

@@ -200,8 +200,7 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
           f"T is fixed at 3600 s while Stage 0 has a {s0_timeout}s timeout; "
           f"a Stage-0 run in (3600, {s0_timeout}] s would pre-doom the pilot")
     revised_check("T_derived_from_stage0",
-                  all(r["corrected"]["T"] ==
-                      max(3600, -(-11 * int(r["seconds"]) // 10) + 900)
+                  all(r["corrected"]["T"] == bs.pilot_wall_seconds(r["seconds"])
                       for r in rows),
                   "parameter rule",
                   "revised T is derived from the measured S0 (1.1x + 900 s reserve)")
@@ -226,21 +225,31 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
           abs(a_orig / MEASURED_VSZ_100 - 1.2) < 0.01,
           f"A={a_orig} is {a_orig/MEASURED_VSZ_100:.3f}x measured VSZ, not 1.20x; "
           f"the 1.2V term only activates above V={12*GIB/1.2:.0f} (minor)")
+    # The revised prose is "at least 1.2x or the 12 GiB floor", so evaluate
+    # the implemented A for every point, not the original rule's A.
+    a_revised_ok = all(
+        r["corrected"]["A"] >= 12 * GIB
+        and (r["sampled_peak_vsz"] is None
+             or r["corrected"]["A"] >= -(-6 * r["sampled_peak_vsz"] // 5))
+        for r in rows
+    )
     revised_check("A_headroom_claim",
-                  a_orig / MEASURED_VSZ_100 >= 1.2, "documentation",
-                  f"revised prose says 'at least 1.2x or the 12 GiB floor'; "
-                  f"A/measured VSZ={a_orig/MEASURED_VSZ_100:.3f} satisfies 'at least'")
+                  a_revised_ok, "documentation",
+                  "revised prose says 'at least 1.2x or the 12 GiB floor'; every "
+                  "corrected A is >= 12 GiB and >= ceil(1.2 V) where V was measured")
 
     # 7. Peak is path dependent: 100 contigs > full.
+    monotone = hundred["sampled_tree_peak_rss_bytes"] <= full["sampled_tree_peak_rss_bytes"]
     check("peak_monotone_in_contigs",
-          False,
-          f"100 contigs {hundred['sampled_tree_peak_rss_bytes']} > full "
-          f"{full['sampled_tree_peak_rss_bytes']}; contig count does not "
-          f"predict the peak")
+          monotone,
+          f"100 contigs {hundred['sampled_tree_peak_rss_bytes']} vs full "
+          f"{full['sampled_tree_peak_rss_bytes']}; contig count does "
+          f"{'not ' if not monotone else ''}predict the peak")
     revised_check("peak_monotone_in_contigs",
                   None, "data property",
-                  "path-dependent peak; no rule makes it monotone. The "
-                  "response is the input-identity grant precondition.")
+                  f"path-dependent peak (monotone={monotone}); no rule makes it "
+                  "monotone. The response is the input-identity grant "
+                  "precondition.")
 
     # 8. Host sampled P vs the container cgroup evidence.
     check("host_P_bounds_container_need",

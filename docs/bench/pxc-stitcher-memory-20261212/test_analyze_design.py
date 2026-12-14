@@ -2,10 +2,12 @@
 """Focused tests for analyze_design's original-vs-revised check evaluation."""
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -114,6 +116,37 @@ class AnalyzeDesignTests(unittest.TestCase):
         )
         self.assertEqual(set(verdict["classified_not_proved"]), INTRINSIC)
         self.assertEqual(verdict["still_failing"], [])
+
+    def test_T_check_uses_exact_millisecond_arithmetic(self):
+        # S0 = 2454.6 s: exact 1.1x is 2700.06 -> ceil 2701 -> T 3601.
+        # Truncating first (int(S0)=2454 -> 2699.4 -> ceil 2700) gives 3600,
+        # so the old check falsely failed a correct profile.
+        curve = copy.deepcopy(CURVE)
+        point = next(r for r in curve if r["name"] == "stitcher-50")
+        point["elapsed_seconds"] = 2454.6
+        result = ad.analyze(curve)
+        row = next(r for r in result["rows"] if r["name"] == "stitcher-50")
+        self.assertEqual(row["corrected"]["T"], 3601)
+        revised = {c["check"]: c for c in result["revised_checks"]}
+        self.assertIs(revised["T_derived_from_stage0"]["holds"], True)
+
+    def test_A_check_evaluates_the_corrected_A_not_the_original(self):
+        # A corrected profile whose A is implausibly small must fail the
+        # revised A check; the old check passed it because it re-used the
+        # original rule's 12 GiB A.
+        bogus = bs.Profile(8 * 10 ** 9, 72 * 10 ** 8, 1, 3600)
+        with mock.patch.object(ad.bs, "derive_profile", return_value=bogus):
+            result = ad.analyze(CURVE)
+        revised = {c["check"]: c for c in result["revised_checks"]}
+        self.assertIs(revised["A_headroom_claim"]["holds"], False)
+
+    def test_peak_monotone_check_is_computed_from_the_data(self):
+        curve = copy.deepcopy(CURVE)
+        full = next(r for r in curve if r["name"] == "stitcher-full")
+        full["sampled_tree_peak_rss_bytes"] = 4_000_000_000
+        result = ad.analyze(curve)
+        orig = {c["check"]: c["holds"] for c in result["checks"]}
+        self.assertIs(orig["peak_monotone_in_contigs"], True)
 
     def test_output_is_json_serialisable(self):
         json.dumps(self.result)

@@ -143,3 +143,49 @@ cd $D/continuation-20261212
 find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
+
+## 2026-12-14 continuation: correctness checks
+
+Run from this directory at origin/main `47341aae` with the frozen MiCall
+clone at `8458f9e5` (`micall/utils/referenceless_contig_stitcher.py`
+`4ad49cba...`).
+
+```sh
+# Unit suites (no arm, no container).
+python3 -m unittest -v test_bounded_stitcher      # 45 tests
+python3 -m unittest -v test_analyze_design        # 13 tests
+python3 -m unittest -v test_make_dispositions     # 5 tests
+
+# Design records and exact dispositions.
+python3 make_design_checks.py                     # 43: 36 hold / 7 fail
+python3 check_exact_input.py \
+  --curve inputs/stitcher-scaling.json --stage0-summary stage0-summary.json \
+  --measure stage0-attempt3/measure.json --journal stage0-attempt3/status.jsonl \
+  --stitched stage0-attempt3/stitched.fasta \
+  --expected-curve-sha256 09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3 \
+  --expected-input-sha256 088a26ed1d46520cbfae7a5433a316154fd04b265e8b200359309a3eb9e62c61 \
+  --expected-stitched-sha256 d73e395688bd928c94f2a4ab4d93b908ebbe0b4732e7ea4d1edd00d7cba048fe \
+  --json-out evidence/exact-input-checks.json
+# Add --exact-input PATH only when the 544-contig input is actually retained.
+python3 make_dispositions.py                     # 59: 44 PASS / 15 WAIVED / 0
+python3 reconcile_profile.py --curve inputs/stitcher-scaling.json \
+  --json-out evidence/profile-reconciliation-v2.json
+
+# Real frozen-stitcher smoke. The shared pool is active, so --no-idle-gate is
+# used at low priority; no arm is touched and no STOP or exclusive lock is taken.
+M=/workspace/Ykr4otf7ZYBKXHbyLQlu4u-congress-pxc-20261214/micall-pin
+S=/workspace/qai-repo/repos/MiCall/.venv/lib/python3.12/site-packages
+PY=/home/lubko/.local/bin/python3.12
+PYTHONPATH=$M:$S $PY bounded_stitcher.py run \
+  --out evidence/smoke-corrected-20261214/run \
+  --soft-limit 7257420288 --hard-limit 8063800320 \
+  --address-space 27497555559 --wall-seconds 3854 --no-idle-gate -- \
+  $PY -m micall.core.contig_stitcher without-references \
+  inputs/first5.fasta evidence/smoke-corrected-20261214/stitched.fasta
+# guard negative: --soft-limit 20000000 --hard-limit 1000000000
+# wall refusal: --wall-seconds 3854 --require-realizable-wall (exit 2, no out dir)
+
+# Seal.
+find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+sha256sum -c SHA256SUMS
+```

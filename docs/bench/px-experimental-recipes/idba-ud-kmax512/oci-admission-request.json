@@ -13,6 +13,7 @@
   "dependency_donors_sha256": "4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
   "donor_image_digest": "sha256:36ae5c23a20e86cf1f93ef9e85fe9fee8b89b38c405f133e800aecc86a094a94",
   "donor_image_receipt_sha256": "90cd9eb2c0a1e94e504835fa3e823c0e43266c64743b69e6d7fbed11ae08180a",
+  "donor_provenance_note": "this build repackages the pinned adapter over donor 36ae5c23; it does not rebuild IDBA-UD. The new image receipt should record the donor image ID and the donor receipt hash explicitly.",
   "frozen_parent_image": "da795bbdbfbdd3c735c59d0ee008dae1781c68268b24298235e6b2cfe50a23ad",
   "frozen_seven_manifest_sha256": "9db6e1b569b17aed8b7e96abea495b09374e609478834371e2943b16df36884f",
   "historical_attested_patch_reproducible": false,
@@ -24,6 +25,18 @@
   "source_patch_sha256": "09f27a8e431fe00cbeaf4ee6a0f74b176d0134394072784394dc21a0ed68a13a",
   "target_tag": "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
   "target_tag_absence_check": "not queried via podman in this read-only increment; registry row image_sha256 is null and lineage final_image_sha256 is null; parent must re-check immediately before build"
+ },
+ "unused_build_args": {
+  "note": "CONTAINERFILE_SHA256 and DEPENDENCY_DONORS_SHA256 are recorded prose provenance; the pinned Containerfile.assembler-bench declares neither as an ARG and consumes neither.",
+  "enforced_in_recipe": [
+   "MICALL_ADAPTER_SHA256",
+   "MICALL_DENOVO_SHA256",
+   "TOOL_BINARY_SHA256"
+  ],
+  "recorded_only": [
+   "CONTAINERFILE_SHA256",
+   "DEPENDENCY_DONORS_SHA256"
+  ]
  },
  "expected_receipt": {
   "acceptance": [
@@ -43,7 +56,8 @@
    "promotion": "image-pinned only; nonqualifying",
    "qualifying": false,
    "seven_way_psi_release_inclusion": false,
-   "source_patch_sha256": "09f27a8e431fe00cbeaf4ee6a0f74b176d0134394072784394dc21a0ed68a13a"
+   "source_patch_sha256": "f501a433b4a15611686d6a226758aa61928ba8fdddbef1b3ae1dfcc3edb56a10",
+   "source_patch_sha256_note": "f501a433 is the historical attestation recorded by the donor receipt and is NOT reproducible. 09f27a8e is a reproducible equivalent patch that produces a behaviorally equal but byte-different binary (4d40e0aa); the in-image binary comes from the donor, so the receipt must not claim 09f27a8e as the provenance of cf59219b."
   },
   "required_fields": {
    "adapter_commit": "ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9",
@@ -128,7 +142,7 @@
   "WATCHDOG_ARMED unset (require_supported_mode('build'); watchdog supports only pilot/copy_overlay)",
   "budget-baseline.json active_job is null",
   "registry row status is source-pinned (main checkout registry, not the live pilot registry)",
-  "measure free space immediately before; abort on real ENOSPC (Intent 018)",
+  "handle a real ENOSPC I/O error explicitly; no free-space measurement or threshold may gate admission (Intent 018)",
   "podman build --pull=never exits 0 and the new image is inspected"
  ],
  "relocatable_tokens": {
@@ -137,15 +151,19 @@
   "rule": "Only these paths may be relocated; every digest-bearing token must stay byte-identical."
  },
  "render": {
-  "build_plans_sha256": "84bf275139ff4512b3ae98cf537bf662ac97f1cb709556935d2c4b5e846d01a7",
+  "build_plans_sha256": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
+  "build_plans_sha256_at_review_3dda3a3a": "84bf275139ff4512b3ae98cf537bf662ac97f1cb709556935d2c4b5e846d01a7",
   "command_equals_predecessor_a23857eb_render_except_paths": true,
-  "ivanka_commit": "3dda3a3ad60c4da6ab34f436d05023bf388d413d",
+  "ivanka_commit": "620dc5c189ed0cdcebd2201be4b1a3098fb0bfbd",
+  "ivanka_commit_at_review": "3dda3a3ad60c4da6ab34f436d05023bf388d413d",
+  "note": "plan inputs advanced after the reviewed commit but the IDBA-UD rendered argv is byte-identical (re-checked 2026-12-14)",
   "prepare_preflight": {
    "live_registry_status_pilot": "REFUSED (not an admissible bounded nonqualifying job)",
    "source_registry_status_source_pinned": "PASS"
   },
   "registry_and_build_plans_unchanged_since_predecessor_render_at_f5306f3f": true,
-  "registry_sha256": "b9c6cb359b91375fe39d0296d3d957166751244e44eb6327aec5ff9ef913c4ac"
+  "registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6",
+  "registry_sha256_at_review_3dda3a3a": "b9c6cb359b91375fe39d0296d3d957166751244e44eb6327aec5ff9ef913c4ac"
  },
  "requested_tool": "idba-ud",
  "resolved_command_example": [

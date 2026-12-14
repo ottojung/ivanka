@@ -41,7 +41,7 @@ Static checks at the pin (my own clone, HEAD `a1bafe6b...`):
 |---|---|
 | `git diff` after apply vs patch file | byte-identical |
 | change | 1 file, 1 insertion, 1 deletion |
-| pre/post git blobs | `59bf08c` / `53c1fe0` |
+| pre/post git blobs | `59bf08c` / `53c1fe930c0cc8ab14aa2005b0a13fee2807765e` |
 | patched file | `458342e84078c0233954dec1fcf6d6cfec447c96b9ba76f1bbfbe8f9398527d6` |
 | `kMaxShortSequence`/`kNumBytes` references | 10, all inside `short_sequence.h` |
 | `kNumBytes` at 512 | `(512+3)/4+2 = 130` = 2 size bytes + 128 base bytes = exactly 512 bases |
@@ -85,15 +85,22 @@ is **not reproducible** from preserved material; the reproducible patch is
 
 ## Admission request
 
-Rendered with `exploratory_builds.plan.render` at the reviewed main commit;
-`exploratory_candidates.json` (`b9c6cb35...`) and `build_plans.json`
-(`84bf2751...`) are unchanged from earlier renders. The exact argv is in the
+Rendered with `exploratory_builds.plan.render`. At the reviewed main
+`3dda3a3a` the plan inputs were `exploratory_candidates.json`
+(`b9c6cb35...`) and `build_plans.json` (`84bf2751...`); at current main
+`620dc5c1` they are `9af4b9da...` and `ffa4d575...`, and the IDBA-UD rendered
+argv is byte-identical (the JSON packet records both sets). The exact argv is in the
 JSON packet. Only `--registry` and the MiCall adapter checkout are
 path-relocatable; every digest-bearing token is pinned:
 donor image `sha256:36ae5c23...`, tool binary `cf59219b...`, helper
 `bdea4ad1...`, adapter `ea51b503...` (`benchmark_assembler.py` `fb38bfde...`,
 `denovo.py` `7cfac4f3...`), `Containerfile.assembler-bench` `413e3d63...`,
 dependency donors `4c43127e...`, MiCall base `8458f9e5...`.
+
+`CONTAINERFILE_SHA256` and `DEPENDENCY_DONORS_SHA256` are recorded prose
+provenance: the pinned `Containerfile.assembler-bench` declares neither as an
+`ARG` and consumes neither. The in-recipe guards it does enforce are
+`MICALL_ADAPTER_SHA256`, `MICALL_DENOVO_SHA256` and `TOOL_BINARY_SHA256`.
 
 Read-only launcher preflight with the exact argv:
 
@@ -108,6 +115,15 @@ non-canonical `STOP.<token>` sentinels need reconciliation; watchdog
 `WATCHDOG_ARMED=1` and it supports only `pilot`/`copy_overlay`, so a build is
 unsupported while armed; `budget-baseline.json` `active_job` is null. The
 parent-owned arm-free window is therefore the exact blocker.
+
+Retried 2026-12-14 against main `620dc5c1` with the exact rendered argv: the
+launcher failed closed at `launch._exclusive` with
+`BlockingIOError: [Errno 11] Resource temporarily unavailable` because the
+live parallel supervisor (pid 2371771, `--supervise --armed --parallel`)
+holds shared READ locks on `.global-worker.lock` (inode 6343237); no build,
+container run, lease or registry write followed. The watchdog remains armed,
+so build mode is also refused as `watchdog_unsupported_mode` even if the lock
+were free.
 
 ## Minimal physical canary (plan only; gated on the parent admission receipt)
 
@@ -131,3 +147,21 @@ Expected (measured host-side with the preserved donor binary at one thread,
 (10 contigs, 4,154 B); in-image binaries `cf59219b...` and `bdea4ad1...`.
 Resource policy: 2,400 s wall / 4,000,000,000 B sampled RSS. This is not a
 benchmark: no truth, no score, no qualification, no promotion.
+
+## Post-packet observation: integrated real case on the deployed overlay
+
+2026-12-14, read-only attestation of the live pool (no write of any kind): the
+deployed later overlay `25787095...` (receipt `8141b660...`; native
+`edf3d1fb...`, recorded `kmax512` patch `52673198...`, parent receipt
+`90cd9eb2...`) completed the real synthetic benchmark case
+`idba-ud-synthetic-PX-H407` against frozen MiCall at adapter `ea51b503...`:
+attempt 1, outcome success, receipt sha256 `2ac65eb3...`, final MAX consensus
+`conseq.csv` sha256 `c9bd01e6...` = the receipt `output_sha256`, covered score
+`9286.158309158724`, 131.4 s, whole-container sampled peak RSS 435,769,344 B.
+The arm receipt, receipt index, per-sample results sidecar, image and pilot
+evidence hashes and the registry row all agree (18/18 independent checks).
+
+This attests that the IDBA-UD adapter integration works end-to-end against
+frozen MiCall. It is **later overlay provenance, not this committed recipe**
+(donor `36ae5c23...` with binary `cf59219b...`), so it does not substitute for
+the admitted OCI build receipt above.

@@ -27,6 +27,9 @@ PRELAUNCH = frozenset((
 ))
 
 
+RETRY_PRESERVATION_DEFERRED = "retry preservation needs exact arm proof or idle boundary"
+
+
 def request_key(arm):
     # Opaque canonical output identity, not an assembler preference.
     return "px:" + sched.receipt_id(arm)
@@ -214,7 +217,7 @@ def execute_arm(supervisor, arm, plan, request, fingerprint):
                     return "already"
                 if (not prepare_parallel_retry(supervisor,arm,prior,request,fingerprint)
                         and not supervisor._prepare_retry(arm,prior,prior.get("attempt",1))):
-                    raise Deferred("retry preservation needs exact arm proof or idle boundary")
+                    raise Deferred(RETRY_PRESERVATION_DEFERRED)
             with resource_pool.locked(root / ".global-worker.lock",
                                       shared=True, blocking=False):
                 if sup.eligibility_fingerprint(root, supervisor.registry) != fingerprint:
@@ -360,6 +363,14 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
         profile = ResourceProfile(budget.threads, budget.arm_memory_bytes, True)
         completed, deferred, retry_deferred = [], set(), set()
         draining, status = False, "advanced"
+        # This is only a scheduling hint. execute_arm still independently
+        # verifies receipts and every admission/teardown prerequisite.
+        first_attempts = {
+            key for key, arm in pending.items()
+            if arm["tool_id"] == sched.REMAP_TOOL_ID
+            or not os.path.lexists(sched.receipt_path(root, arm))
+        }
+        initial_fill = True
 
         def execute(req):
             return execute_arm(supervisor, pending[req.key], plan, req, fingerprint)
@@ -378,10 +389,24 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                     unavailable = deferred | set(dispatch.inflight)
                     queue = (a for a in sup.balanced_pending(plan, list(pending.values()))
                              if request_key(a) not in unavailable)
+                    if initial_fill:
+                        # Fill the first batch with ordinary work before
+                        # paying historical retry-preservation costs. Keep
+                        # the neutral catch-up order within each class.
+                        fresh, fallback = [], []
+                        for arm in queue:
+                            if request_key(arm) in first_attempts:
+                                fresh.append(arm)
+                                if len(fresh) == slots:
+                                    break
+                            elif len(fallback) < slots:
+                                fallback.append(arm)
+                        queue = iter(fresh + fallback)
                     chosen = dispatch.dispatch(
                         Request(request_key(a), PX, profile)
                         for a in islice(queue, slots))
                     if chosen:
+                        initial_fill = False
                         logging.info("parallel PX dispatch %s", [r.key for r in chosen])
                 if not dispatch.inflight:
                     if draining or not pending:
@@ -401,6 +426,12 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                         draining, status = True, "error"
                     elif kind == "deferred":
                         deferred.add(req.key)
+                        if value == RETRY_PRESERVATION_DEFERRED:
+                            # An unrelated terminal receipt proves neither
+                            # the exact arm's history nor an exclusive idle
+                            # boundary. Reconsider on the next drained pass,
+                            # not after every peer completion.
+                            retry_deferred.add(req.key)
                         logging.info("parallel PX deferred %s: %s", req.key, value)
                     elif value == "retry":
                         retire_superseded_after_completion(supervisor, pending[req.key])

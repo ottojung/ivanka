@@ -12,6 +12,96 @@ from fail_closed_guard import resource_pool
 
 
 class SupervisorTests(unittest.TestCase):
+    def test_initial_fill_and_preservation_deferral_keep_peers_productive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "state").mkdir()
+            (root / "receipts").mkdir()
+            resource_pool.initialize(
+                root, Budget(10, 10*GIB, 1, 1, 10, 4_000_000_000))
+            arms = [{"tool_id": "opaque", "alias": f"PX-R{i:03d}",
+                     "cohort": "physical"} for i in range(1, 5)]
+            retry = parallel.request_key(arms[0])
+            sched.receipt_path(root, arms[0]).touch()
+            plan = {"tools": ["opaque"],
+                    "expected_counts": {"physical": 4, "synthetic": 0},
+                    "remap_all_ids": []}
+            supervisor = MagicMock()
+            supervisor.root = root
+            supervisor.registry = root / "registry.json"
+            supervisor.remap_runner = None
+            supervisor._stopped.return_value = False
+            calls = []
+
+            def execute(_supervisor, arm, _plan, req, _fingerprint):
+                calls.append(req.key)
+                if req.key == retry:
+                    raise parallel.Deferred("retry preservation needs exact arm proof or idle boundary")
+                return "finished"
+
+            with patch.object(parallel.sup.terminal_recovery, "consume_records"), \
+                 patch.object(parallel.sup, "eligibility_fingerprint", return_value="pin"), \
+                 patch.object(sched, "build_plan", return_value=plan), \
+                 patch.object(sched, "resume", return_value=arms) as resume, \
+                 patch.object(parallel.sup, "verify_handoff", return_value=True), \
+                 patch.object(parallel, "execute_arm", side_effect=execute), \
+                 patch.object(parallel, "retire_superseded_after_completion"), \
+                 patch.object(sched, "write_checkpoint"):
+                result = parallel.start_parallel(supervisor)
+                self.assertEqual(calls, [parallel.request_key(arms[1]), retry,
+                                         parallel.request_key(arms[2]),
+                                         parallel.request_key(arms[3])])
+                self.assertEqual(result["deferred"], [retry])
+                self.assertEqual(result["remaining"], 1)
+                self.assertEqual(len(result["completed"]), 3)
+                resume.return_value = arms[:1]
+                result = parallel.start_parallel(supervisor)
+                self.assertEqual(calls.count(retry), 2)
+                self.assertEqual(result["deferred"], [retry])
+
+    def test_initial_slots_fill_from_both_cohorts_before_historical_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "state").mkdir()
+            (root / "receipts").mkdir()
+            resource_pool.initialize(
+                root, Budget(20, 20*GIB, 1, 1, 10, 4_000_000_000))
+            arms = [{"tool_id": "opaque", "alias": alias, "cohort": cohort}
+                    for alias, cohort in [("PX-R001", "physical"),
+                                          ("PX-R002", "physical"),
+                                          ("PX-H001", "synthetic")]]
+            sched.receipt_path(root, arms[0]).touch()
+            plan = {"tools": ["opaque"],
+                    "expected_counts": {"physical": 2, "synthetic": 1},
+                    "remap_all_ids": []}
+            supervisor = MagicMock()
+            supervisor.root = root
+            supervisor.registry = root / "registry.json"
+            supervisor.remap_runner = None
+            supervisor._stopped.return_value = False
+            entered = threading.Barrier(2, timeout=3)
+            started = []
+
+            def execute(_supervisor, arm, _plan, _req, _fingerprint):
+                started.append(arm["alias"])
+                entered.wait()
+                supervisor._stopped.return_value = True
+                return "finished"
+
+            with patch.object(parallel.sup.terminal_recovery, "consume_records"), \
+                 patch.object(parallel.sup, "eligibility_fingerprint", return_value="pin"), \
+                 patch.object(sched, "build_plan", return_value=plan), \
+                 patch.object(sched, "resume", return_value=arms), \
+                 patch.object(parallel.sup, "verify_handoff", return_value=True), \
+                 patch.object(parallel, "execute_arm", side_effect=execute), \
+                 patch.object(parallel, "retire_superseded_after_completion"), \
+                 patch.object(sched, "write_checkpoint"):
+                result = parallel.start_parallel(supervisor)
+            self.assertCountEqual(started, ["PX-R002", "PX-H001"])
+            self.assertEqual(result["status"], "stopped")
+            self.assertEqual(result["remaining"], 1)
+
+
     def test_dispatch_concurrent_drain_and_checkpoint(self):
         self._check_drain(False)
 

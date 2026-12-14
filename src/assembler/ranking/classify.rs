@@ -22,13 +22,14 @@ pub(super) fn suppressed(
 pub(crate) fn nearest<'a>(seq: &[u8], retained: &'a [Vec<u8>]) -> (usize, usize, Option<&'a [u8]>) {
     let mut best = (usize::MAX, 0, None);
     for prior in retained.iter().filter(|prior| prior.len() == seq.len()) {
-        let position = prior.iter().zip(seq).position(|(a, b)| a != b).unwrap_or(0);
         let distance = prior.iter().zip(seq).filter(|(a, b)| a != b).count();
         if distance < best.0 {
-            best = (distance, position, Some(prior.as_slice()));
-        }
-        if distance <= 1 {
-            break;
+            let position = prior.iter().zip(seq).position(|(a, b)| a != b).unwrap_or(0);
+            best = (
+                distance,
+                position,
+                (distance == 1).then_some(prior.as_slice()),
+            );
         }
     }
     best
@@ -43,9 +44,8 @@ pub(crate) fn alternate_witnesses(
     reads: &[Vec<u8>],
 ) -> usize {
     let original: HashSet<u64> = prior.windows(K).filter_map(canonical_kmer).collect();
-    let first = position.saturating_sub(K - 1);
-    let last = (position + 1).min(seq.len().saturating_sub(K - 1));
-    let alternate: HashSet<u64> = (first..last)
+    let range = position.saturating_sub(K - 1)..(position + 1).min(seq.len().saturating_sub(K - 1));
+    let alternate: HashSet<u64> = range
         .filter_map(|i| seq.get(i..i + K))
         .filter_map(canonical_kmer)
         .filter(|k| !original.contains(k))

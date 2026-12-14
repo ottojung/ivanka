@@ -160,9 +160,9 @@ fragments, repeats, exact duplicates, two variants, low depth, reverse
 complement, unmapped/foreign reads, ambiguous bases and quality, absent
 artifacts versus empty assemblies versus no reads, and report tampering. It
 also cross-checks the molecule revision against the frozen v1 public k-mer
-oracle on the same inputs: without exact duplicate pairs every shared count
-and fraction must agree exactly, and duplicated observations may widen the
-v1 reliable set but never the molecule one.
+oracle on the same inputs: without exact duplicate pairs each compared shared
+count and fraction must agree exactly, and duplicated observations may widen
+the v1 reliable set but never the molecule one.
 
 ## Publication integration
 

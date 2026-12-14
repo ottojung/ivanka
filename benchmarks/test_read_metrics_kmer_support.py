@@ -341,7 +341,7 @@ class KmerSupportOracleCrossCheckTests(unittest.TestCase):
     CONFIGS = (
         Config(k=5, min_q=15, min_pairs=1, max_pairs=64,
                max_assembly_bases=4096, adapter_trim_min=0),
-        Config(k=7, min_q=20, min_pairs=2, max_pairs=64,
+        Config(k=7, min_q=10, min_pairs=2, max_pairs=64,
                max_assembly_bases=4096, adapter_trim_min=12),
     )
 
@@ -387,7 +387,10 @@ class KmerSupportOracleCrossCheckTests(unittest.TestCase):
                                      v1["values"]["read_kmer_precision"])
                     for old, new in (("reliable_kmers", "reliable_read_kmers"),
                                      ("assembly_kmers", "assembly_kmers"),
-                                     ("shared_kmers", "shared_kmers")):
+                                     ("shared_kmers", "shared_kmers"),
+                                     ("pairs", "pairs"),
+                                     ("adapter_trimmed_mates",
+                                      "adapter_trimmed_mates")):
                         self.assertEqual(v1["counts"][old], v3["counts"][new])
                     if v3["counts"]["observed_read_kmers"]:
                         self.assertEqual(
@@ -402,32 +405,38 @@ class KmerSupportOracleCrossCheckTests(unittest.TestCase):
                         self.assertIsNone(v3["counts"]["assembly_kmers_low_depth"])
 
     def test_duplicate_pairs_leave_the_molecule_report_unchanged(self):
-        cfg = self.CONFIGS[0]
-        truth, pairs = self.sample(7, adapters=False, count=6)
+        cfg = replace(self.CONFIGS[0], min_pairs=2)
+        truth, pairs = self.sample(7, adapters=False, count=20)
         plain = evaluate([truth], pairs, cfg)
-        duplicated = evaluate([truth], pairs + pairs[:3], cfg)
-        self.assertEqual(duplicated["counts"]["duplicate_pairs"], 3)
+        duplicated = evaluate([truth], pairs + pairs, cfg)
+        self.assertEqual(duplicated["counts"]["duplicate_pairs"], len(pairs))
         self.assertEqual(duplicated["counts"]["pairs"],
-                         plain["counts"]["pairs"] + 3)
+                         plain["counts"]["pairs"] + len(pairs))
+        self.assertEqual(duplicated["counts"]["distinct_molecules"],
+                         plain["counts"]["distinct_molecules"])
         self.assertEqual(duplicated["values"], plain["values"])
         for key in COUNTS:
             if key not in ("pairs", "duplicate_pairs"):
                 self.assertEqual(duplicated["counts"][key],
                                  plain["counts"][key])
         # The frozen v1 oracle counts every read record, so the duplicated
-        # observations can only widen its reliable set: its precision is an
-        # upper bound and the molecule report never gains support from them.
+        # observations widen its reliable set while the molecule report never
+        # gains support from them: its precision is an upper bound.
         v1_plain = read_metrics_oracle.evaluate([truth], pairs, cfg)
         v1_duplicated = read_metrics_oracle.evaluate(
-            [truth], pairs + pairs[:3], cfg)
-        self.assertGreaterEqual(v1_duplicated["counts"]["reliable_kmers"],
-                                duplicated["counts"]["reliable_read_kmers"])
-        self.assertGreaterEqual(v1_duplicated["values"]["read_kmer_precision"],
-                                duplicated["values"]["molecule_kmer_precision"])
+            [truth], pairs + pairs, cfg)
+        self.assertGreater(v1_duplicated["counts"]["reliable_kmers"],
+                           v1_plain["counts"]["reliable_kmers"])
+        self.assertGreater(v1_duplicated["counts"]["reliable_kmers"],
+                           duplicated["counts"]["reliable_read_kmers"])
+        if duplicated["values"]["molecule_kmer_precision"] is None:
+            self.assertIsNotNone(v1_duplicated["values"]["read_kmer_precision"])
+        else:
+            self.assertGreaterEqual(
+                v1_duplicated["values"]["read_kmer_precision"],
+                duplicated["values"]["molecule_kmer_precision"])
         self.assertEqual(v1_duplicated["counts"]["assembly_kmers"],
                          duplicated["counts"]["assembly_kmers"])
-        self.assertLessEqual(v1_plain["counts"]["reliable_kmers"],
-                             v1_duplicated["counts"]["reliable_kmers"])
 
 
 if __name__ == "__main__":

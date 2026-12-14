@@ -659,6 +659,7 @@ class TestFrozenBuildLineages(unittest.TestCase):
         self.assertTrue(verified["final_image_present"])
         self.assertTrue(verified["donor_image_present"])
         self.assertTrue(verified["donor_layers_are_exact_prefix_of_final"])
+        self.assertEqual(verified["layer_counts"], {"donor": 35, "final": 40})
         self.assertEqual(verified["final_image_size_bytes"],
                          attested["final_image_size"])
         self.assertEqual(verified["in_image_sha256"]["/opt/spades/bin/spades-core"],

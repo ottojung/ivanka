@@ -29,6 +29,8 @@ DONOR_RECIPE = (_REPO / "docs" / "bench" / "px-unicycler-donor-20261212"
                 / "Containerfile.donor-spades-896694ce")
 TADPOLE_DONOR_RECIPE = (_REPO / "docs" / "bench" / "px-tadpole-donor-20261212"
                         / "Containerfile.donor-bbtools")
+UNICYCLER_CANARY_PLAN = (_REPO / "benchmarks" / "exploratory_builds"
+                        / "frozen_unicycler_canary_plan.json")
 FROZEN_TEN_ATTESTATION = (_REPO / "benchmarks" / "assembler_bench"
                          / "px_frozen_ten_attestation.json")
 DONOR_ARG = re.compile(r"^ARG ([A-Z0-9_]+)=(.*)$", re.MULTILINE)
@@ -331,6 +333,35 @@ class TestFrozenBuildLineages(unittest.TestCase):
                 else:
                     self.assertIsNone(lineage["donor_image_id"])
                     self.assertIsNone(lineage["final_image_sha256"])
+
+    def test_unicycler_canary_plan_binds_the_attested_image(self):
+        # The canary plan is what a future admitted pilot reads for its image
+        # and guard bounds. Bind every identity to the lineage so a stale tag
+        # or digest cannot silently run the old Debian-SPAdes pilot image.
+        canary = json.loads(UNICYCLER_CANARY_PLAN.read_text())
+        lineage = json.loads(plan.FROZEN_LINEAGE["unicycler"].read_text())
+        attested = lineage["attested_build"]
+        self.assertEqual(canary["lineage_commit"], lineage["adapter_commit"])
+        self.assertEqual(canary["donor_evidence_commit"],
+                         lineage["donor_evidence_commit"])
+        self.assertEqual(canary["image_tag"], attested["final_image_tag"])
+        self.assertEqual(canary["final_image_sha256"],
+                         lineage["final_image_sha256"])
+        self.assertEqual(canary["final_image_id"], attested["final_image_id"])
+        self.assertEqual(canary["donor_image_id"],
+                         lineage["donor_image_id"])
+        self.assertEqual(canary["donor_image_sha256"],
+                         attested["donor_image_sha256"])
+        self.assertEqual(canary["spades_core_sha256"],
+                         lineage["spades_core_sha256"])
+        self.assertEqual(canary["cpp_functions_sha256"],
+                         lineage["cpp_functions_sha256"])
+        # Founder Intent 018: the canary is not an available-space gate.
+        self.assertEqual(canary["reserve_bytes"], 0)
+        self.assertNotIn("min_workspace_free_bytes", canary)
+        # Identifying the candidate image is not admission or measurement.
+        self.assertFalse(canary["pilot_registry_names_this_image"])
+        self.assertFalse(canary["qualifying"])
 
     def test_frozen_pin_baseline_and_recipe_args_drift_is_rejected(self):
         def pin(document, tool):

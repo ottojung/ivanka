@@ -198,10 +198,7 @@ NODES = (
     Node("PX", Fact("px_and_remap_complete"),
          "Run ordinary PX and remap benchmarks until all expected arms have authenticated terminal evidence; preserve failures and publication."),
     Node("Infrastructure", AlwaysWork,
-         "Inspect storage, guard/worker liveness, failures and actual throughput; repair concrete problems. "
-         "Independently check main CI and the public static site on each review cycle. "
-         "Claim unowned failures in those services, verify fixes with non-sequence fixtures, and record outcomes "
-         "on the board without routine founder alerts. Do not launch benchmark workers for CI or static-site repair."),
+         "Inspect storage, guard/worker liveness, failures and actual throughput; repair concrete problems."),
     Node("Publication", AlwaysWork,
          "Check signed version publication and verified terminal receipt progress; recover stalls."),
     Node("EvidenceCollection", EvidenceCollection,

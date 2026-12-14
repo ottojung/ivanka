@@ -116,7 +116,13 @@ def read_evidence(root):
     quarantine replacement, or a later fail-closed teardown would be missed.
     """
     from . import watchdog_frontier
-    lines = watchdog_frontier.raw_journal(root).decode("utf-8").splitlines()
+    raw = watchdog_frontier.raw_journal(root)
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        # The journal is UTF-8. Foreign bytes are journal damage, not a
+        # decoder crash each caller would have to classify separately.
+        raise GuardExceeded("journal_unreadable") from exc
     table = []
     events = None
     for line in lines:

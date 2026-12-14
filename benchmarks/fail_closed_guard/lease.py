@@ -68,6 +68,10 @@ def events(root):
     can name unlinked or superseded bytes, so stale ownership would be parsed
     as current. Revalidate the locked inode against the path and retry on the
     current one; a non-regular inode is refused without blocking on it.
+
+    The journal is UTF-8. Decode it explicitly after the locked read: the
+    locale must not reinterpret valid bytes, and foreign bytes are journal
+    damage, not an unclassified decoder crash.
     """
     journal = path(root)
     if not journal.exists() and not journal.is_symlink():
@@ -77,7 +81,7 @@ def events(root):
             fd = os.open(journal, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except OSError as exc:
             raise GuardExceeded("journal_unavailable") from exc
-        with os.fdopen(fd, "r") as stream:
+        with os.fdopen(fd, "rb") as stream:
             fcntl.flock(stream, fcntl.LOCK_SH)
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode):
@@ -90,8 +94,12 @@ def events(root):
                 if attempt == REPLACE_RETRIES:
                     raise GuardExceeded("journal_replaced")
                 continue
-            lines = stream.read().splitlines()
+            raw = stream.read()
             break
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise GuardExceeded("journal_unreadable") from exc
     table = []
     for line in lines:
         if not line.strip():

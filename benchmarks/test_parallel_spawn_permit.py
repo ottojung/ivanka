@@ -451,6 +451,14 @@ class PermitRecoveryTests(unittest.TestCase):
             f.write(b'{"schema":')
         self.refuse()
 
+    def test_non_utf8_lease_journal_is_one_guard_refusal(self):
+        self.acquire()
+        with lease.path(self.root).open("ab") as f:
+            f.write(b'{"schema": "ivanka.worker-lease.v1", "note": "\xff"}\n')
+        with self.assertRaises(GuardExceeded) as raised:
+            permit._journal(self.root)
+        self.assertEqual(raised.exception.reason, "journal_unreadable")
+
     def test_late_cidfile_and_heartbeat_bind_refused(self):
         self.acquire()
         self.cidfile.write_text(CID+"\n")

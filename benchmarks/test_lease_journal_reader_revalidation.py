@@ -113,6 +113,21 @@ class LeaseReaderRevalidationTests(unittest.TestCase):
                     lease.events(self.root)
                 self.assertEqual(raised.exception.reason, "journal_unreadable")
 
+    def test_non_utf8_journal_bytes_are_one_guard_refusal(self):
+        """The journal is UTF-8; foreign bytes are damage, not a decoder crash."""
+        self.journal.write_bytes(
+            b'{"schema": "ivanka.worker-lease.v1", "note": "\xff"}\n')
+        with self.assertRaises(GuardExceeded) as raised:
+            lease.events(self.root)
+        self.assertEqual(raised.exception.reason, "journal_unreadable")
+
+    def test_utf8_journal_text_is_decoded_exactly(self):
+        """Explicit UTF-8 must not reject a valid non-ASCII record."""
+        row = event("worker-\u00e9", "active", 1000.0)
+        self.journal.write_bytes(
+            (json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n").encode())
+        self.assertEqual(lease.events(self.root), [row])
+
 
 if __name__ == "__main__":
     unittest.main()

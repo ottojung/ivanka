@@ -106,7 +106,12 @@ def _journal(root, *, create=False):
     rows = []
     for line in raw.splitlines():
         if line.strip():
-            row = json.loads(line)
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError) as exc:
+                # The journal is UTF-8 JSON. Foreign bytes or a nested record
+                # are journal damage, not an unclassified decoder crash.
+                raise GuardExceeded("journal_unreadable") from exc
             require(isinstance(row, dict) and row.get("schema") == lease.SCHEMA)
             rows.append(row)
     return {"device": info.st_dev, "inode": info.st_ino, "bytes": len(raw),

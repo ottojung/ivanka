@@ -4,7 +4,13 @@ use super::choose_extension_molecules;
 fn one_molecule_never_qualifies_even_at_many_placements() {
     let overhangs = [b"ACGT".to_vec(), b"ACGTA".to_vec()];
     let (seq, _) = choose_extension_molecules(&overhangs, &[7, 7], 2, 1, 100);
-    assert!(seq.is_empty());
+    if cfg!(feature = "umi-extension-coordinate-sum-experiment") {
+        // The coordinate-sum experiment treats distinct coordinates as
+        // independent fragment evidence whatever the UMI token.
+        assert_eq!(seq, b"ACGT");
+    } else {
+        assert!(seq.is_empty());
+    }
 }
 
 #[test]

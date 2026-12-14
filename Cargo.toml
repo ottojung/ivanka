@@ -43,6 +43,14 @@ umi-decision-trace = ["umi-multimolecule-strand-experiment"]
 # share one coordinate when each was observed exactly once, so a coordinate
 # tie between unamplified fragments is not read as one repeated placement.
 umi-extension-singleton-coordinate = ["umi-multimolecule-strand-experiment"]
+# Experiment: model amplification at the placement-coordinate level. Copies
+# are summed across UMI variants at one coordinate, so error-split copies of
+# one amplified molecule cannot masquerade as independent molecules, and two
+# coordinates are independent evidence whatever UMI token they carry.
+umi-extension-coordinate-sum-experiment = ["umi-multimolecule-strand-experiment"]
+# Diagnostic: record every extension decision, accepted or rejected, on
+# stderr. It changes no decision and no assembled output.
+umi-decision-trace-all = ["umi-multimolecule-strand-experiment"]
 
 [dependencies]
 flate2 = "1.1"

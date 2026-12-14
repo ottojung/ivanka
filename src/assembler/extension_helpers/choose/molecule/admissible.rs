@@ -1,5 +1,5 @@
 //! Extension coordinate admissibility, with an optional stderr-only record of
-//! each rejected decision. The record never changes the decision.
+//! each decision. The record never changes the decision.
 
 /// Copies of one (molecule, coordinate) placement that still count as
 /// independent evidence. The same predeclared design constant as the seed
@@ -23,15 +23,24 @@ pub(super) const COPY_CAP: u32 = if cfg!(feature = "umi-copy-cap-16") {
     64
 };
 
+#[cfg(feature = "umi-extension-coordinate-sum-experiment")]
+mod coordinate_sum;
+#[cfg(not(feature = "umi-extension-coordinate-sum-experiment"))]
 mod gate;
-#[cfg(feature = "umi-decision-trace")]
+#[cfg(any(feature = "umi-decision-trace", feature = "umi-decision-trace-all"))]
 mod trace;
 
-use gate::gate;
-
 pub(super) fn admissible(placements: &mut [(u32, u64)]) -> bool {
-    let accepted = gate(placements);
-    #[cfg(feature = "umi-decision-trace")]
+    #[cfg(feature = "umi-extension-coordinate-sum-experiment")]
+    let accepted = coordinate_sum::gate(placements);
+    #[cfg(not(feature = "umi-extension-coordinate-sum-experiment"))]
+    let accepted = gate::gate(placements);
+    #[cfg(feature = "umi-decision-trace-all")]
+    trace::record_all(placements, accepted);
+    #[cfg(all(
+        feature = "umi-decision-trace",
+        not(feature = "umi-decision-trace-all")
+    ))]
     if !accepted {
         trace::record(placements);
     }

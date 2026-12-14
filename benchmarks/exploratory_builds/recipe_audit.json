@@ -6,12 +6,12 @@
   "common_baseline_commit": "eeca0381808a6e9ba5ef791c80238a0e2940abb0",
   "recipes": {
     "skesa": {
-      "adapter_commands_sha256": "3a6061f8eece3207ed40422d2edf1d9f751eabc87a9866d2674f9d1f9848a5bb",
+      "adapter_commands_sha256": "cd1c6780e5b40fc4d1e9a66194d349c980fdbeef8dad00d4711393eea7294195",
       "adapter_denovo_sha256": "c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
-      "extra_build_args": {"CONTAINERFILE_SHA256": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083", "DEPENDENCY_DONORS_SHA256": "1b0db050585bd9df5ddef690bacf9a3201e57d3b4bec6dd204a6cf57ef49cb1f"},
+      "extra_build_args": {"CONTAINERFILE_SHA256": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083", "DEPENDENCY_DONORS_SHA256": "d659801d0f0f5306dffacbf069b36612ffa1390c27bef41087662b4b4de260fa"},
       "extra_placeholders": ["TOOL_BINARY_SHA256"],
       "attested_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
-      "attestation_provenance": "receipts/image-skesa-frozen-8458f9e5-2fb3cd5a.json (sha256 752b2a6d) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/skesa-context/skesa; the recorded build log run-skesa-1795466384722895715.log shows the pilot image was not built from the committed Containerfile",
+      "attestation_provenance": "receipts/image-skesa-frozen-8458f9e5-2fb3cd5a.json (sha256 752b2a6d) native_binary_sha256 and px_frozen_ten_attestation.json agree for the frozen pin 2fb3cd5a; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/skesa-context/skesa; the recorded build log run-skesa-1795466384722895715.log shows the pilot image was not built from the committed Containerfile; this record pins the vector-retry head bb724833 (adapter cd1c6780) whose image and donor are unattested, so the binary digest is historical frozen-pin evidence only",
       "blockers": ["no build-attested native tool donor image id", "no reproducible image build of the committed frozen recipe", "no final image digest attested for this exact frozen recipe"]
     },
     "idba-ud": {

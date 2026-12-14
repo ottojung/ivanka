@@ -448,9 +448,9 @@
       "tool_source_repo": "https://github.com/HaploConduct/HaploConduct"
     },
     {
-      "adapter_branch": "bench/assembler-skesa-zero-contig-20261123",
-      "adapter_commit": "2fb3cd5af8769f834635b21187738cf90565c349",
-      "attestation_provenance": "receipts/image-skesa-frozen-8458f9e5-2fb3cd5a.json (sha256 752b2a6d) native_binary_sha256 and px_frozen_ten_attestation.json agree; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/skesa-context/skesa; the recorded build log run-skesa-1795466384722895715.log shows the pilot image was not built from the committed Containerfile",
+      "adapter_branch": "bench/assembler-skesa-vector-retry-20261213",
+      "adapter_commit": "bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+      "attestation_provenance": "receipts/image-skesa-frozen-8458f9e5-2fb3cd5a.json (sha256 752b2a6d) native_binary_sha256 and px_frozen_ten_attestation.json agree for the frozen pin 2fb3cd5a; re-verified on preserved artifact /workspace/ivanka-exploratory-ten-20261121/skesa-context/skesa; the recorded build log run-skesa-1795466384722895715.log shows the pilot image was not built from the committed Containerfile; this record pins the vector-retry head bb724833 (adapter cd1c6780) whose image and donor are unattested, so the binary digest is historical frozen-pin evidence only",
       "attested_binary_sha256": "d7d97a95add33476e3b84ad8dab48db7278c3833ef8a9df76b08d1bbd78fb85c",
       "base_image_digest": null,
       "blockers": [
@@ -478,23 +478,23 @@
         "--file",
         "{ADAPTER_CHECKOUT}/Containerfile.assembler-bench",
         "--tag",
-        "localhost/ivanka-exploratory-skesa:2fb3cd5af876",
+        "localhost/ivanka-exploratory-skesa:bb724833fea0",
         "--build-arg",
         "ASSEMBLER_TOOL_IMAGE={ASSEMBLER_TOOL_IMAGE}",
         "--build-arg",
         "MICALL_BASE_COMMIT=8458f9e5d34c39a6694b1fb6a40e055d7ce89553",
         "--build-arg",
-        "MICALL_SOURCE_COMMIT=2fb3cd5af8769f834635b21187738cf90565c349",
+        "MICALL_SOURCE_COMMIT=bb724833fea0fd31706c3a9a9a34abc0549b7db6",
         "--build-arg",
         "TOOL_IMAGE_ID={TOOL_IMAGE_ID}",
         "--build-arg",
-        "MICALL_ADAPTER_SHA256=3a6061f8eece3207ed40422d2edf1d9f751eabc87a9866d2674f9d1f9848a5bb",
+        "MICALL_ADAPTER_SHA256=cd1c6780e5b40fc4d1e9a66194d349c980fdbeef8dad00d4711393eea7294195",
         "--build-arg",
         "MICALL_DENOVO_SHA256=c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230",
         "--build-arg",
         "CONTAINERFILE_SHA256=701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
         "--build-arg",
-        "DEPENDENCY_DONORS_SHA256=1b0db050585bd9df5ddef690bacf9a3201e57d3b4bec6dd204a6cf57ef49cb1f",
+        "DEPENDENCY_DONORS_SHA256=d659801d0f0f5306dffacbf069b36612ffa1390c27bef41087662b4b4de260fa",
         "--build-arg",
         "TOOL_BINARY_SHA256={TOOL_BINARY_SHA256}",
         "{ADAPTER_CHECKOUT}"
@@ -504,15 +504,15 @@
         "TOOL_BINARY_SHA256"
       ],
       "id": "skesa",
-      "image_tag": "localhost/ivanka-exploratory-skesa:2fb3cd5af876",
+      "image_tag": "localhost/ivanka-exploratory-skesa:bb724833fea0",
       "name": "SKESA",
       "nonqualifying": true,
       "qualifying": false,
       "recipe": "Containerfile.assembler-bench",
       "recipe_args": {
         "CONTAINERFILE_SHA256": "701e0e8c2ba8259f0ab27ce2071c3600dbc9acf0a1b42035607ffada54c29083",
-        "DEPENDENCY_DONORS_SHA256": "1b0db050585bd9df5ddef690bacf9a3201e57d3b4bec6dd204a6cf57ef49cb1f",
-        "MICALL_ADAPTER_SHA256": "3a6061f8eece3207ed40422d2edf1d9f751eabc87a9866d2674f9d1f9848a5bb",
+        "DEPENDENCY_DONORS_SHA256": "d659801d0f0f5306dffacbf069b36612ffa1390c27bef41087662b4b4de260fa",
+        "MICALL_ADAPTER_SHA256": "cd1c6780e5b40fc4d1e9a66194d349c980fdbeef8dad00d4711393eea7294195",
         "MICALL_DENOVO_SHA256": "c622f0371901de682b5ea6c2486e2ccedc7793421401ca186d5c9d4938a05230"
       },
       "reference_blind": true,
@@ -772,5 +772,5 @@
     "qualification_admission": "explicit_future_decision_only"
   },
   "schema": "ivanka.exploratory.build-plan.v1",
-  "source_registry_sha256": "b9c6cb359b91375fe39d0296d3d957166751244e44eb6327aec5ff9ef913c4ac"
+  "source_registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6"
 }

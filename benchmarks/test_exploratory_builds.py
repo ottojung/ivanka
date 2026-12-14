@@ -36,9 +36,9 @@ FROZEN_TEN_ATTESTATION = (_REPO / "benchmarks" / "assembler_bench"
 DONOR_ARG = re.compile(r"^ARG ([A-Z0-9_]+)=(.*)$", re.MULTILINE)
 EXPECTED = {
     "skesa": {
-        "branch": "bench/assembler-skesa-zero-contig-20261123",
-        "commit": "2fb3cd5af8769f834635b21187738cf90565c349",
-        "parent": "17a0efa0dcfbbbb0e8b3871d7ec7104aa87f92b0",
+        "branch": "bench/assembler-skesa-vector-retry-20261213",
+        "commit": "bb724833fea0fd31706c3a9a9a34abc0549b7db6",
+        "parent": "2fb3cd5af8769f834635b21187738cf90565c349",
         "hash_args": {
             "MICALL_ADAPTER_SHA256": "benchmark_assembler.py",
             "MICALL_DENOVO_SHA256": "denovo.py",

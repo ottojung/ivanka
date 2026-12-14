@@ -84,6 +84,12 @@
       "branch": "bench/assembler-fermi-lite",
       "id": "fermi-lite"
     },
+    "bb724833fea0fd31706c3a9a9a34abc0549b7db6": {
+      "branch": "bench/assembler-skesa-vector-retry-20261213",
+      "id": "skesa",
+      "method": "git ls-remote --heads; exact adapter commit equality",
+      "observed_utc": "2026-12-14T07:05:53Z"
+    },
     "baaaa082c1c1eb62b203baf80b14031facde4b40": {
       "branch": "bench/minimal-8458f9e5-tadpole-20261123",
       "id": "tadpole"

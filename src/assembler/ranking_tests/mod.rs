@@ -8,6 +8,10 @@ mod cap;
 mod coverage;
 mod end_snv;
 mod end_snv_negatives;
+#[cfg(feature = "exact-duplicate-minimality-experiment")]
+mod exact_duplicate;
+#[cfg(not(feature = "exact-duplicate-minimality-experiment"))]
+mod exact_duplicate_default;
 #[cfg(feature = "u-shadow-experiment")]
 mod pair_shadow;
 

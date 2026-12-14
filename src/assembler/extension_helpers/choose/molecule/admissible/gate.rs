@@ -25,7 +25,12 @@ pub(super) fn gate(placements: &mut [(u32, u64)]) -> bool {
             .any(|(i, &(molecule, at, copies))| {
                 copies <= COPY_CAP
                     && grouped[i + 1..].iter().any(|&(other, there, count)| {
-                        molecule != other && at != there && count <= COPY_CAP
+                        molecule != other
+                            && count <= COPY_CAP
+                            && (at != there
+                                || (cfg!(feature = "umi-extension-singleton-coordinate")
+                                    && copies == 1
+                                    && count == 1))
                     })
             });
     }

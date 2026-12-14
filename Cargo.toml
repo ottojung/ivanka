@@ -34,6 +34,10 @@ umi-copy-cap-1024 = ["umi-multimolecule-strand-experiment"]
 # It implies the strand experiment at the primary cap 64 and changes no
 # assembled output.
 umi-decision-trace = ["umi-multimolecule-strand-experiment"]
+# Experiment: the extension gate may also admit two distinct molecules that
+# share one coordinate when each was observed exactly once, so a coordinate
+# tie between unamplified fragments is not read as one repeated placement.
+umi-extension-singleton-coordinate = ["umi-multimolecule-strand-experiment"]
 
 [dependencies]
 flate2 = "1.1"

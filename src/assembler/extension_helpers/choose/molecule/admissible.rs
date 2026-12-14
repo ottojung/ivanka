@@ -40,3 +40,6 @@ pub(super) fn admissible(placements: &mut [(u32, u64)]) -> bool {
 
 #[cfg(all(test, feature = "umi-extension-coordinate-gate"))]
 mod tests;
+
+#[cfg(all(test, feature = "umi-extension-singleton-coordinate"))]
+mod singleton_tests;

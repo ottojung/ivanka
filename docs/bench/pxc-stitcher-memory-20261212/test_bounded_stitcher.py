@@ -569,6 +569,59 @@ class RunBoundedTests(unittest.TestCase):
         self.assertNotEqual(raised.exception.code, 0)
         self.assertFalse(out.exists())
 
+    def test_require_realizable_rss_refuses_before_start(self):
+        out = self.dir / "rss-refused"
+        with self.assertRaises(ValueError):
+            bs.run_bounded([sys.executable, "-c", "print(1)"],
+                           bs.Profile(8 * GB, 7_200_000_000, GIB, 20), out,
+                           idle_check=self.idle, require_realizable_rss=True)
+        self.assertFalse(out.exists())
+
+    def test_require_realizable_rss_refuses_when_only_hard_exceeds(self):
+        # soft < hard always, so a one-byte hard excess is the boundary case.
+        out = self.dir / "rss-hard-refused"
+        with self.assertRaises(ValueError):
+            bs.run_bounded([sys.executable, "-c", "print(1)"],
+                           bs.Profile(4_000_000_001, 3_600_000_000, GIB, 20),
+                           out, idle_check=self.idle,
+                           require_realizable_rss=True)
+        self.assertFalse(out.exists())
+
+    def test_require_realizable_rss_allows_exact_ceiling(self):
+        record = bs.run_bounded([sys.executable, "-c", "print(1)"],
+                                bs.Profile(4_000_000_000, 3_600_000_000, GIB, 20),
+                                self.dir / "rss-at-ceiling",
+                                sampler_interval=0.01, idle_check=self.idle,
+                                require_realizable_rss=True)
+        self.assertEqual(record["classification"], "success")
+        self.assertFalse(record["rss_clamped_by_watchdog"])
+
+    def test_cli_require_realizable_rss_refuses_before_creating_output(self):
+        out = self.dir / "cli-rss-refused"
+        with self.assertRaises(SystemExit) as raised:
+            bs.main([
+                "run", "--out", str(out), "--no-idle-gate",
+                "--hard-limit", "8000000000", "--soft-limit", "7200000000",
+                "--require-realizable-rss",
+                "--", sys.executable, "-c", "print(1)",
+            ])
+        self.assertNotEqual(raised.exception.code, 0)
+        self.assertFalse(out.exists())
+
+    def test_child_ru_maxrss_is_per_run_not_cumulative(self):
+        # RUSAGE_CHILDREN.ru_maxrss is a process-wide high-water mark.  A
+        # second run must report its own child's peak, not the first run's.
+        big = bs.run_bounded(
+            [sys.executable, "-c", "x=bytearray(200*1024*1024); print(len(x))"],
+            self.profile(address=2 * GIB), self.dir / "ru-big",
+            sampler_interval=0.01, idle_check=self.idle)
+        small = bs.run_bounded(
+            [sys.executable, "-c", "print(1)"],
+            self.profile(address=2 * GIB), self.dir / "ru-small",
+            sampler_interval=0.01, idle_check=self.idle)
+        self.assertGreaterEqual(big["child_ru_maxrss_bytes"], 200 * 1024 * 1024)
+        self.assertLess(small["child_ru_maxrss_bytes"], 100 * 1024 * 1024)
+
     def test_address_space_rlimit(self):
         code = "x=bytearray(1024*1024*1024)\nprint(len(x))\n"
         record = bs.run_bounded([sys.executable, "-c", code],

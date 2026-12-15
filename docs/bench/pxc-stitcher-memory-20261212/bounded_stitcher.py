@@ -416,6 +416,7 @@ def run_bounded(
     idle_check: Callable[[], tuple[bool, str]] | None = None,
     input_identity: Mapping[str, object] | None = None,
     require_realizable_wall: bool = False,
+    require_realizable_rss: bool = False,
 ) -> dict:
     """Run one command under the profile; never retries.
 
@@ -426,8 +427,12 @@ def run_bounded(
 
     ``require_realizable_wall`` is for pilot profiles: it refuses a wall the
     benchmark watchdog would silently clamp (see ``realizable_wall_seconds``).
-    Stage-0 host measurements may legitimately exceed the clamp because the
-    watchdog does not supervise them, so the check is opt-in.
+    ``require_realizable_rss`` is the same fail-closed check for the memory
+    bounds: the watchdog clamps every requested RSS limit to its policy
+    ceiling, so a profile whose hard *or* soft limit is above that ceiling
+    would be silently narrowed (see ``realizable_rss_bytes``).  Stage-0 host
+    measurements may legitimately exceed either clamp because the watchdog
+    does not supervise them, so both checks are opt-in.
 
     Returns the measure record.  Raises RuntimeError if the idle gate
     refuses, so no measurement can start next to a running PX arm.
@@ -436,6 +441,15 @@ def run_bounded(
         raise ValueError(
             f"requested wall {profile.wall_seconds} s exceeds the watchdog clamp "
             f"{WATCHDOG_WALL_CLAMP_SECONDS} s; the pilot would be cut short"
+        )
+    if require_realizable_rss and (
+        profile.hard_limit > WATCHDOG_RSS_CLAMP_BYTES
+        or profile.soft_limit > WATCHDOG_RSS_CLAMP_BYTES
+    ):
+        raise ValueError(
+            f"requested RSS bounds H={profile.hard_limit} B / "
+            f"soft={profile.soft_limit} B exceed the watchdog RSS ceiling "
+            f"{WATCHDOG_RSS_CLAMP_BYTES} B; the pilot would be silently narrowed"
         )
     if idle_check is not None:
         idle, reason = idle_check()
@@ -463,6 +477,7 @@ def run_bounded(
     peak_tree = 0
     samples = 0
     trip: str | None = None
+    child_rusage = None
     try:
         with status_path.open("w") as status:
             while True:
@@ -482,18 +497,36 @@ def run_bounded(
                 if time.monotonic() - started > profile.wall_seconds:
                     trip = "wall_limit"
                     break
-                if child.poll() is not None:
+                # Reap with wait4 so the rusage belongs to THIS child.
+                # RUSAGE_CHILDREN.ru_maxrss is a high-water mark over every
+                # child this process ever reaped, so a second bounded run in
+                # the same interpreter would otherwise inherit the first
+                # run's peak and overstate its own.
+                waited, wait_status, wait_usage = os.wait4(child.pid, os.WNOHANG)
+                if waited == child.pid:
+                    child.returncode = os.waitstatus_to_exitcode(wait_status)
+                    child_rusage = wait_usage
                     break
                 time.sleep(sampler_interval)
     finally:
-        # On a trip or any interrupted caller, never leave the tree running.
-        if child.poll() is None:
-            _terminate_group(child.pid)
-        exit_code = child.wait()
-        # The root is reaped now: only a lingering descendant keeps the
-        # process group alive, and it is still owned by this run.
-        _reap_group(child.pid)
-        stdout_file.close()
+        try:
+            # On a trip or any interrupted caller, never leave the tree running.
+            if child.returncode is None:
+                waited, wait_status, wait_usage = os.wait4(child.pid, os.WNOHANG)
+                if waited == child.pid:
+                    child.returncode = os.waitstatus_to_exitcode(wait_status)
+                    child_rusage = wait_usage
+            if child.returncode is None:
+                _terminate_group(child.pid)
+                _waited, wait_status, wait_usage = os.wait4(child.pid, 0)
+                child.returncode = os.waitstatus_to_exitcode(wait_status)
+                child_rusage = wait_usage
+            # The root is reaped now: only a lingering descendant keeps the
+            # process group alive, and it is still owned by this run.
+            _reap_group(child.pid)
+        finally:
+            stdout_file.close()
+    exit_code = child.returncode
     elapsed = time.monotonic() - started
     if trip == "soft_limit":
         classification = "soft_limit"
@@ -505,9 +538,6 @@ def run_bounded(
         classification = "address_space_abort"
     else:
         classification = "child_error"
-    import resource
-
-    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     record = {
         "argv_sha256": hashlib.sha256("\0".join(argv).encode()).hexdigest(),
         "profile": profile.as_dict(),
@@ -519,7 +549,11 @@ def run_bounded(
         "sampled_tree_peak_rss_bytes": peak_rss,
         "sampled_tree_peak_vsz_bytes": peak_vsz,
         "max_tree_processes": peak_tree,
-        "child_ru_maxrss_bytes": usage.ru_maxrss * 1024,
+        # Per-child rusage from wait4 (kilobytes -> bytes), not the
+        # process-wide RUSAGE_CHILDREN high-water mark.
+        "child_ru_maxrss_bytes": (
+            child_rusage.ru_maxrss * 1024 if child_rusage is not None else 0
+        ),
         # The runner enforces the requested wall, but a benchmark pilot is
         # additionally clamped by the watchdog.  Record both so a measure
         # record can never overstate the wall a pilot would really receive.
@@ -576,6 +610,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         run.add_argument("--no-idle-gate", action="store_true")
         run.add_argument("--require-realizable-wall", action="store_true",
                          help="refuse a wall the benchmark watchdog would clamp")
+        run.add_argument("--require-realizable-rss", action="store_true",
+                         help="refuse RSS bounds the benchmark watchdog would clamp")
         run.add_argument("--input", type=Path,
                          help="input file whose identity the grant binds")
         run.add_argument("--expected-input-sha256",
@@ -629,6 +665,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             idle_check=None if args.no_idle_gate else px_idle,
             input_identity=identity,
             require_realizable_wall=args.require_realizable_wall,
+            require_realizable_rss=args.require_realizable_rss,
         )
     except ValueError as exc:
         parser.error(str(exc))

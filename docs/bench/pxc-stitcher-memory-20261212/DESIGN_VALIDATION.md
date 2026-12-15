@@ -7,6 +7,10 @@ Repository: `https://github.com/ottojung/ivanka`
 Policy base: origin/main `39754e91c2435e02c8f4271756bdf75fff9a9be4`
 (2026-12-15T00:05:41Z)
 `AGENTS.md` sha256 `75d6965d...`; Intent 021 sha256 `9205af50...` (both read)
+Policy pins are verified against this recorded base (or the sealed bundle's
+`policy/` copies), not against the moving tip: at integration time
+`origin/main` was `b4655bd1` with `AGENTS.md` `4fdf5217...`, while the
+stitcher tree was unchanged since the base.
 Frozen MiCall `8458f9e5d34c39a6694b1fb6a40e055d7ce89553`
 (recorded pin, inherited from the integrated record);
 stitcher `4ad49cba96e83522c78c77ba87b5e433c519b4ce6a893e9d63e8b152eec5315b`

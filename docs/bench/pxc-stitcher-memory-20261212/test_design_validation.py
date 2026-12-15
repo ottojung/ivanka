@@ -193,17 +193,31 @@ class RegistryMatchesCode(unittest.TestCase):
 
 
 class DocumentPins(unittest.TestCase):
-    def test_recorded_file_pins_match_the_tree(self):
+    def test_recorded_file_pins_match_the_recorded_policy_base(self):
         import hashlib
+        import subprocess
 
-        def locate(relative: str) -> Path:
-            # The repo checkout, the sealed bundle's own copy, or its policy
-            # copies (the bundle has no repository root above it).
-            for base in (REPO, HERE, HERE / "policy"):
-                candidate = base / relative
+        base = re.search(r"Policy base: origin/main `([0-9a-f]{7,40})`", DOC)
+        self.assertIsNotNone(base, "DESIGN_VALIDATION.md records no policy base")
+        base_commit = base.group(1)
+
+        def recorded_bytes(relative: str) -> bytes | None:
+            # Verify against the recorded policy base, never the moving tip:
+            # AGENTS.md and Intent 021 legitimately advance after the ledger is
+            # written.  A checkout can read the base commit from git; the
+            # sealed evidence bundle has no repository and carries exact
+            # policy copies instead.
+            if (REPO / ".git").exists():
+                shown = subprocess.run(
+                    ["git", "-C", str(REPO), "show",
+                     f"{base_commit}:{relative}"],
+                    capture_output=True)
+                if shown.returncode == 0:
+                    return shown.stdout
+            for candidate in (HERE / "policy" / relative, HERE / relative):
                 if candidate.is_file():
-                    return candidate
-            self.fail(f"cannot locate {relative} to verify its recorded pin")
+                    return candidate.read_bytes()
+            return None
 
         for relative, prefix in (
             ("AGENTS.md", "75d6965d"),
@@ -211,7 +225,10 @@ class DocumentPins(unittest.TestCase):
             ("inputs/stitcher-scaling.json", "09706d46"),
         ):
             with self.subTest(path=relative):
-                digest = hashlib.sha256(locate(relative).read_bytes()).hexdigest()
+                data = recorded_bytes(relative)
+                self.assertIsNotNone(
+                    data, f"cannot locate {relative} at policy base {base_commit}")
+                digest = hashlib.sha256(data).hexdigest()
                 self.assertTrue(digest.startswith(prefix), digest)
                 self.assertIn(prefix, DOC)
 

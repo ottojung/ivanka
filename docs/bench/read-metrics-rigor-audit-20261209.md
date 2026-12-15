@@ -495,3 +495,27 @@ ladder bounds and tampered reports; see
 [the identity contract](read-metrics-duplicate-identity.md). Which identity
 rule to keep remains a Founder policy decision. Synthetic fixtures and five
 bounded samples only, no cohort rerun.
+
+## Follow-up: insert-bin likelihood analysis contract (2026-12-15)
+
+The likelihood family's least-complete stage was the insert-bin cross-fit
+prototype (`benchmarks/read_metrics_insert_crossfit.py`, untouched since
+2026-12-04): it had an experimental schema but no validator, no value/count
+contract, no documentation and six tests. It is now a validated bounded
+analysis at `read-metrics-insert-crossfit-experimental-v2`: three named mean
+NLL upper bounds in nats per sampled original pair (uniform, abundance-only
+held-out, joint held-out), explicit counts (pairs, components, bins, folds),
+three statuses, and missing-versus-zero rules. Validation pins the canonical
+configuration and bin partition, fold coverage and per-fold denominators,
+contig/bin simplex weights, the unfitted abundance-only bins, nonnegative
+finite values, and the fold-weighted value identities. The deterministic
+suite now covers the twelve Founder cases plus every tamper class.
+
+This is not a new published likelihood family: it has no stage identity,
+proof family or signed-snapshot slot, is never ranked, and its values remain
+NLL upper bounds under seed truncation (which can favour fewer-seed contigs).
+The noise fraction stays fixed, fitting stays MAP EM under a Dirichlet(2)
+prior, and no gate, threshold, ranking, default, composite or qualification
+policy changed. See
+[the insert-bin contract](read-metrics-insert-likelihood.md). Synthetic
+fixtures only, no cohort rerun.

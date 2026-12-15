@@ -191,14 +191,20 @@ def _attempts(root, tool, case):
 def _untouched_case(cases, root, tool):
     for case in cases:
         receipt, attempts = _attempts(root, tool, case)
-        if not receipt.exists() and not any(attempts.parent.glob(
-                attempts.name + ".attempt-*.json")):
+        if (not receipt.exists() and not receipt.is_symlink()
+                and not any(attempts.parent.glob(
+                    attempts.name + ".attempt-*.json"))):
             return case
     raise CanaryError("no untouched synthetic case for " + tool)
 
 
 def selection_evidence(selected, *, root, tool, prior_image):
-    """The recorded reason for each selected case, never inferred later."""
+    """The recorded reason for each selected case, never inferred later.
+
+    The physical receipt is verified again here instead of trusting the
+    earlier selection: if a concurrent retry changed it, this fails closed
+    rather than naming a receipt that no longer records the failed attempt.
+    """
     evidence = {}
     for cohort, case in selected.items():
         receipt, _ = _attempts(root, tool, case)
@@ -207,9 +213,17 @@ def selection_evidence(selected, *, root, tool, prior_image):
                   "original_failed_receipt_sha256": None,
                   "original_image_sha256": None}
         if cohort == "physical":
+            arm = _arm(root, tool, case)
+            _require(arm is not None, "selected physical case has no arm")
+            verified = sched.verify_receipt(root, arm)
+            _require(isinstance(verified, dict)
+                     and verified.get("outcome") == "failure"
+                     and verified.get("image_sha256") == prior_image,
+                     "prior physical receipt changed before evidence was "
+                     "recorded")
             record["selection"] = "prior_failed_physical"
             record["original_failed_receipt_sha256"] = sched.sha256_file(receipt)
-            record["original_image_sha256"] = prior_image
+            record["original_image_sha256"] = verified["image_sha256"]
         evidence[cohort] = record
     return evidence
 
@@ -321,6 +335,16 @@ def admission(plan, registry, baseline, source, results_root, *,
                                    prior_image=prior_image)
     pending = []
     for cohort in COHORTS:
+        if cohort == "synthetic":
+            # The physical canary may run for the whole wall bound, so the
+            # synthetic case chosen up front may be touched meanwhile.
+            # Re-select immediately before the run: the recorded reason must
+            # describe the case actually executed.
+            cases[cohort] = _untouched_case(source.cases(cohort), root, tool)
+            rationale = dict(rationale)
+            rationale[cohort] = selection_evidence(
+                {cohort: cases[cohort]}, root=root, tool=tool,
+                prior_image=prior_image)[cohort]
         results = Path(results_root) / ("results-" + cohort)
         results.mkdir(parents=True, exist_ok=True)
         argv = render(plan, cases[cohort], results,
@@ -376,34 +400,53 @@ def _require_fresh_receipts(results_root):
 
 
 def _write_receipts(pending):
-    """Create every receipt exclusively, then write, never replacing bytes."""
-    created = []
+    """Publish every receipt atomically, never replacing existing bytes.
+
+    Each record is written and fsynced to a private temporary file in the
+    destination directory, then hard-linked to its final name. The link is
+    the exclusive create: an existing receipt or a racing writer makes it
+    fail, and a crash can leave only a temporary file, never a truncated
+    receipt at the final path.
+    """
+    prepared = []
+    published = []
     complete = False
     try:
-        for path, _record in pending:
+        for path, record in pending:
+            temp = path.with_name(path.name + ".tmp-"
+                                  + secrets.token_hex(8))
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                         | os.O_NOFOLLOW, 0o644)
+            prepared.append((temp, path))
             try:
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                             | os.O_NOFOLLOW, 0o644)
+                handle = os.fdopen(fd, "wb")
+            except BaseException:
+                os.close(fd)
+                raise
+            with handle:
+                handle.write((json.dumps(record, indent=2, sort_keys=True)
+                              + "\n").encode())
+                handle.flush()
+                os.fsync(handle.fileno())
+        for temp, path in prepared:
+            try:
+                os.link(temp, path, follow_symlinks=False)
             except FileExistsError as exc:
                 raise CanaryError("refusing to overwrite existing canary "
                                   "receipt: " + str(path)) from exc
-            created.append((fd, path))
-        for (fd, _path), (_p, record) in zip(list(created), pending):
-            with os.fdopen(fd, "wb") as handle:
-                handle.write((json.dumps(record, indent=2, sort_keys=True)
-                              + "\n").encode())
+            published.append(path)
         complete = True
         return [record for _path, record in pending]
     except OSError as exc:
         raise CanaryError("canary receipt write failed: " + str(exc)) from exc
     finally:
+        for temp, _path in prepared:
+            try:
+                temp.unlink()
+            except OSError:
+                pass
         if not complete:
-            for fd, _path in created:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-            for _fd, path in created:
+            for path in published:
                 try:
                     path.unlink()
                 except OSError:

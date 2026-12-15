@@ -63,7 +63,7 @@ def _source_path(path, pin):
     return path
 
 
-def _pinned_bytes(path, pin):
+def _pinned_bytes(path, pin, *, max_bytes=None):
     path=_source_path(path,pin)
 
     def identity(info):
@@ -80,8 +80,12 @@ def _pinned_bytes(path, pin):
     try:
         before=os.fstat(fd)
         require(stat.S_ISREG(before.st_mode),"invalid evidence path or pin")
+        require(max_bytes is None or before.st_size <= max_bytes,
+                "metadata size exceeded")
         with os.fdopen(fd,"rb",closefd=False) as stream:
-            raw=stream.read()
+            raw=stream.read() if max_bytes is None else stream.read(max_bytes+1)
+            require(max_bytes is None or len(raw) <= max_bytes,
+                    "metadata size exceeded")
             after=os.fstat(fd)
     finally:
         os.close(fd)
@@ -104,9 +108,10 @@ def _sync_directory(path):
         os.close(fd)
 
 
-def _archive_path(registry, pin):
+def _archive_path(registry, pin, *, directory="source-specs"):
     require(HEX.fullmatch(pin),"invalid archive pin")
-    folder=Path(registry)/"source-specs"
+    require(directory in ("source-specs","metadata-dependencies"),"invalid archive directory")
+    folder=Path(registry)/directory
     require(folder.resolve()==folder and not folder.is_symlink(),"unsafe source archive")
     if folder.exists():
         require(folder.is_dir() and folder.stat().st_mode & 0o077 == 0,
@@ -114,10 +119,10 @@ def _archive_path(registry, pin):
     return folder/(pin+".json")
 
 
-def _archive_source(registry, pin, raw):
-    """Retain exact private manifest bytes, never replace an existing digest."""
+def _archive_source(registry, pin, raw, *, directory="source-specs"):
+    """Retain exact private metadata bytes, never replace an existing digest."""
     require(digest(raw)==pin,"version source digest differs")
-    target=_archive_path(registry,pin)
+    target=_archive_path(registry,pin,directory=directory)
     target.parent.mkdir(mode=0o700,exist_ok=True)
     require(target.parent.is_dir() and not target.parent.is_symlink()
             and target.parent.stat().st_mode & 0o077 == 0,"unsafe source archive")

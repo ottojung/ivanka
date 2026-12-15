@@ -136,8 +136,8 @@ def selected(checks, doc):
                 checks.pair("calibration_plan",batch,"plan_path","plan_sha256")
 
 
-def summarize(req, doc):
-    checks = Checks()
+def inspect(req, doc, *, checks=None):
+    checks = Checks() if checks is None else checks
     bad = False
     try:
         kind = req["kind"]
@@ -161,4 +161,9 @@ def summarize(req, doc):
             bad = True
     except (KeyError, ValueError, TypeError, AttributeError):
         bad = True
+    return checks, bad
+
+
+def summarize(req, doc):
+    checks, bad = inspect(req, doc)
     return checks.summary(structure_error=bad)

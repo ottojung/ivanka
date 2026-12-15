@@ -39,6 +39,22 @@ This is metadata retention, not a measurement backup: all referenced
 plans, baseline matrices, terminal receipts and scientific outputs must
 still be available and independently verified. A lost dependency cannot
 be reconstructed from a published score or a manifest alone.
+
+A separate opt-in metadata preservation command can copy still-present,
+explicitly pinned small JSON planning/manifest dependencies into the private
+`metadata-dependencies/<sha256>.json` directory. It defaults to a read-only
+inventory:
+```sh
+python -m benchmarks.assembler_bench.version_metadata_archive --registry "$REGISTRY"
+```
+`--apply` is required to create copies. Its default new-byte budget
+is 64 MiB per invocation and each document is limited to 16 MiB. Copies are
+content addressed, verified, deduplicated and never overwrite a conflicting
+archive. Executable files, raw inputs, measured outputs and directory trees
+are not copied. This is **preservation only**: the collector does not use
+these copies as substitute paths, and the command does not authorize replay,
+source deletion, or any qualification claim.
+
 The collector re-verifies terminal evidence, preserves prior observations,
 logs failures independently, and writes atomically. All updated collectors,
 including targeted collections, serialize the ready-record read/merge/write

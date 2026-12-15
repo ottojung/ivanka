@@ -1,0 +1,43 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall/micall/core/contig_stitcher.py", line 119, in <module>
+    if __name__ == '__main__': cli()
+                               ^^^^^
+  File "/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall/micall/core/contig_stitcher.py", line 114, in cli
+    sys.exit(main(sys.argv[1:]))
+             ^^^^^^^^^^^^^^^^^^
+  File "/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall/micall/core/contig_stitcher.py", line 102, in main
+    referenceless.referenceless_contig_stitcher(
+  File "/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall/micall/utils/referenceless_contig_stitcher.py", line 1546, in referenceless_contig_stitcher
+    return referenceless_contig_stitcher_with_ctx(input_fasta, output_fasta)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall/micall/utils/referenceless_contig_stitcher.py", line 1507, in referenceless_contig_stitcher_with_ctx
+    contigs = tuple(read_contigs(input_fasta))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall/micall/utils/referenceless_contig_stitcher.py", line 1454, in read_contigs
+    for record in SeqIO.parse(input_fasta, "fasta"):
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/qai-repo/repos/MiCall/.venv/lib/python3.12/site-packages/Bio/SeqIO/__init__.py", line 670, in parse
+    return iterator_generator(handle)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/qai-repo/repos/MiCall/.venv/lib/python3.12/site-packages/Bio/SeqIO/FastaIO.py", line 202, in __init__
+    raise ValueError(
+ValueError: This FASTA file contains comments at the beginning of the file, which are not
+allowed by the 'fasta' parser.
+
+To parse this file, you have three options:
+
+(1) Modify your FASTA file to remove such comments at the beginning of the
+file.
+
+(2) Use SeqIO.parse with the 'fasta-pearson' format instead of 'fasta'. This
+format is consistent with the FASTA format defined by William Pearson's FASTA
+aligner software. This format allows for comments before the first sequence;
+lines starting with the ';' character anywhere in the file are also regarded
+as comment lines and are ignored.
+
+(3) Use the 'fasta-blast' format. This format regards any lines "starting with
+'!', '#', or ';' as comment lines. The 'fasta-blast' format may be safer than
+the 'fasta-pearson' format, as it explicitly indicates which lines are comments.
+

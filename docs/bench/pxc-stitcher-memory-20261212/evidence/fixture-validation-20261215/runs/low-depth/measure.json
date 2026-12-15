@@ -1,0 +1,27 @@
+{
+  "argv_sha256": "c137d512c63367b3bb206115f6fdfc7bbc2f3c8be671988b644883a20739da5e",
+  "profile": {
+    "hard_limit": 2000000000,
+    "soft_limit": 1800000000,
+    "address_space": 4294967296,
+    "wall_seconds": 120
+  },
+  "classification": "success",
+  "exit_code": 0,
+  "elapsed_seconds": 0.478,
+  "samples": 24,
+  "sampler_interval_seconds": 0.02,
+  "sampled_tree_peak_rss_bytes": 66506752,
+  "sampled_tree_peak_vsz_bytes": 1487118336,
+  "max_tree_processes": 1,
+  "child_ru_maxrss_bytes": 72876032,
+  "watchdog_wall_clamp_seconds": 2400,
+  "effective_watchdog_wall_seconds": 120,
+  "wall_clamped_by_watchdog": false,
+  "input_identity": {
+    "path": "/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/low-depth.fasta",
+    "sha256": "fbf0dc8f0ef6b6526d32e2a6cd3a422523d6525f3bd1041af59f2d09573b16a9",
+    "expected_sha256": "fbf0dc8f0ef6b6526d32e2a6cd3a422523d6525f3bd1041af59f2d09573b16a9",
+    "verified": true
+  }
+}

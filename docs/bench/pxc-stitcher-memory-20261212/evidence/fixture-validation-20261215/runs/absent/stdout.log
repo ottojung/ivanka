@@ -1,0 +1,7 @@
+usage: contig_stitcher without-references [-h] [--fastq1 FASTQ1]
+                                          [--fastq2 FASTQ2]
+                                          [--minimum-read-depth MINIMUM_READ_DEPTH]
+                                          [--read-length READ_LENGTH]
+                                          [--verbose | --no-verbose | --debug | --debug2 | --quiet]
+                                          contigs stitched_contigs
+contig_stitcher without-references: error: argument contigs: can't open '/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/absent.fasta': [Errno 2] No such file or directory: '/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/absent.fasta'

@@ -1,0 +1,285 @@
+{
+  "cases": {
+    "absent": {
+      "fixture": {
+        "contigs": null,
+        "sha256": null,
+        "tags": [
+          "absent"
+        ],
+        "total_bases": 0
+      },
+      "identity_refusal": "input is not a regular file: /tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/absent.fasta",
+      "output": {
+        "exists": false
+      },
+      "record": {
+        "argv_sha256": "9ae2e6fe4ccddefb6a98b376b9d859f4c9141d3736f50b21f132965c848fcd0c",
+        "child_ru_maxrss_bytes": 72876032,
+        "classification": "child_error",
+        "effective_watchdog_wall_seconds": 120,
+        "elapsed_seconds": 0.415,
+        "exit_code": 2,
+        "max_tree_processes": 1,
+        "profile": {
+          "address_space": 4294967296,
+          "hard_limit": 2000000000,
+          "soft_limit": 1800000000,
+          "wall_seconds": 120
+        },
+        "sampled_tree_peak_rss_bytes": 64307200,
+        "sampled_tree_peak_vsz_bytes": 1467957248,
+        "sampler_interval_seconds": 0.02,
+        "samples": 21,
+        "wall_clamped_by_watchdog": false,
+        "watchdog_wall_clamp_seconds": 2400
+      }
+    },
+    "ambiguous-repeat": {
+      "fixture": {
+        "contigs": 3,
+        "sha256": "34d0bc64e22097ff003666fe00fbe5b397ab56c735a2e3fbb3a18826492f950b",
+        "tags": [
+          "repeat",
+          "ambiguous"
+        ],
+        "total_bases": 2100
+      },
+      "memory_within_declared_bound": true,
+      "output": {
+        "bytes": 1632,
+        "contigs": 1,
+        "exists": true,
+        "sha256": "03f56d171b821673e51da8063c90e5f43a022e75c5d480423edb6e5a9827dbea",
+        "total_bases": 1600
+      },
+      "record": {
+        "argv_sha256": "7ae1439758da037c274cbd9d33592706b931e9d960213117656efc9b89f52c28",
+        "child_ru_maxrss_bytes": 72876032,
+        "classification": "success",
+        "effective_watchdog_wall_seconds": 120,
+        "elapsed_seconds": 0.493,
+        "exit_code": 0,
+        "input_identity": {
+          "expected_sha256": "34d0bc64e22097ff003666fe00fbe5b397ab56c735a2e3fbb3a18826492f950b",
+          "path": "/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/ambiguous-repeat.fasta",
+          "sha256": "34d0bc64e22097ff003666fe00fbe5b397ab56c735a2e3fbb3a18826492f950b",
+          "verified": true
+        },
+        "max_tree_processes": 1,
+        "profile": {
+          "address_space": 4294967296,
+          "hard_limit": 2000000000,
+          "soft_limit": 1800000000,
+          "wall_seconds": 120
+        },
+        "sampled_tree_peak_rss_bytes": 72433664,
+        "sampled_tree_peak_vsz_bytes": 1530032128,
+        "sampler_interval_seconds": 0.02,
+        "samples": 25,
+        "wall_clamped_by_watchdog": false,
+        "watchdog_wall_clamp_seconds": 2400
+      }
+    },
+    "empty": {
+      "fixture": {
+        "contigs": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tags": [
+          "zero-contigs"
+        ],
+        "total_bases": 0
+      },
+      "memory_within_declared_bound": true,
+      "output": {
+        "bytes": 0,
+        "contigs": 0,
+        "exists": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "total_bases": 0
+      },
+      "record": {
+        "argv_sha256": "63c95bbd1ea756d59a64140570b361ece8b3d1e058b311c19903e07398ca0624",
+        "child_ru_maxrss_bytes": 72876032,
+        "classification": "success",
+        "effective_watchdog_wall_seconds": 120,
+        "elapsed_seconds": 0.452,
+        "exit_code": 0,
+        "input_identity": {
+          "expected_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "path": "/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/empty.fasta",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "verified": true
+        },
+        "max_tree_processes": 1,
+        "profile": {
+          "address_space": 4294967296,
+          "hard_limit": 2000000000,
+          "soft_limit": 1800000000,
+          "wall_seconds": 120
+        },
+        "sampled_tree_peak_rss_bytes": 64155648,
+        "sampled_tree_peak_vsz_bytes": 1467957248,
+        "sampler_interval_seconds": 0.02,
+        "samples": 23,
+        "wall_clamped_by_watchdog": false,
+        "watchdog_wall_clamp_seconds": 2400
+      }
+    },
+    "low-depth": {
+      "fixture": {
+        "contigs": 2,
+        "sha256": "fbf0dc8f0ef6b6526d32e2a6cd3a422523d6525f3bd1041af59f2d09573b16a9",
+        "tags": [
+          "weak-overlap"
+        ],
+        "total_bases": 440
+      },
+      "memory_within_declared_bound": true,
+      "output": {
+        "bytes": 407,
+        "contigs": 1,
+        "exists": true,
+        "sha256": "f9707a41dc868c6bac6dccf4a27559760ee10bbaf4810fb834166f7056447282",
+        "total_bases": 395
+      },
+      "record": {
+        "argv_sha256": "c137d512c63367b3bb206115f6fdfc7bbc2f3c8be671988b644883a20739da5e",
+        "child_ru_maxrss_bytes": 72876032,
+        "classification": "success",
+        "effective_watchdog_wall_seconds": 120,
+        "elapsed_seconds": 0.478,
+        "exit_code": 0,
+        "input_identity": {
+          "expected_sha256": "fbf0dc8f0ef6b6526d32e2a6cd3a422523d6525f3bd1041af59f2d09573b16a9",
+          "path": "/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/low-depth.fasta",
+          "sha256": "fbf0dc8f0ef6b6526d32e2a6cd3a422523d6525f3bd1041af59f2d09573b16a9",
+          "verified": true
+        },
+        "max_tree_processes": 1,
+        "profile": {
+          "address_space": 4294967296,
+          "hard_limit": 2000000000,
+          "soft_limit": 1800000000,
+          "wall_seconds": 120
+        },
+        "sampled_tree_peak_rss_bytes": 66506752,
+        "sampled_tree_peak_vsz_bytes": 1487118336,
+        "sampler_interval_seconds": 0.02,
+        "samples": 24,
+        "wall_clamped_by_watchdog": false,
+        "watchdog_wall_clamp_seconds": 2400
+      }
+    },
+    "malformed": {
+      "fixture": {
+        "contigs": null,
+        "sha256": "ba9b07b7f7a950a14615007e952065af27f3996dd8d70eaaea487333f3c174b3",
+        "tags": [
+          "invalid"
+        ],
+        "total_bases": 0
+      },
+      "memory_within_declared_bound": true,
+      "output": {
+        "bytes": 0,
+        "contigs": 0,
+        "exists": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "total_bases": 0
+      },
+      "record": {
+        "argv_sha256": "df30b7b8ec344d761098ba69b16928b07f8809e675a69e9c3c50ca2b8734df86",
+        "child_ru_maxrss_bytes": 72876032,
+        "classification": "child_error",
+        "effective_watchdog_wall_seconds": 120,
+        "elapsed_seconds": 0.496,
+        "exit_code": 1,
+        "input_identity": {
+          "expected_sha256": "ba9b07b7f7a950a14615007e952065af27f3996dd8d70eaaea487333f3c174b3",
+          "path": "/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/malformed.fasta",
+          "sha256": "ba9b07b7f7a950a14615007e952065af27f3996dd8d70eaaea487333f3c174b3",
+          "verified": true
+        },
+        "max_tree_processes": 1,
+        "profile": {
+          "address_space": 4294967296,
+          "hard_limit": 2000000000,
+          "soft_limit": 1800000000,
+          "wall_seconds": 120
+        },
+        "sampled_tree_peak_rss_bytes": 64737280,
+        "sampled_tree_peak_vsz_bytes": 1468059648,
+        "sampler_interval_seconds": 0.02,
+        "samples": 25,
+        "wall_clamped_by_watchdog": false,
+        "watchdog_wall_clamp_seconds": 2400
+      }
+    },
+    "perfect": {
+      "fixture": {
+        "contigs": 3,
+        "sha256": "debca0d4b9c75c66faf0fe163c4c5d3939ac0df1d827fa7dabf3cffbbcdf0acc",
+        "tags": [
+          "unique",
+          "full-overlap"
+        ],
+        "total_bases": 1900
+      },
+      "memory_within_declared_bound": true,
+      "output": {
+        "bytes": 1530,
+        "contigs": 1,
+        "exists": true,
+        "sha256": "1a2d52354b42617990586888c350d5d55dbc472f2ca4e6dda5445713031d9b38",
+        "total_bases": 1500
+      },
+      "record": {
+        "argv_sha256": "d200cfe68fbed1bd157405281bd9bb560c80b55d12081b9ce4299357e3ec53ad",
+        "child_ru_maxrss_bytes": 68796416,
+        "classification": "success",
+        "effective_watchdog_wall_seconds": 120,
+        "elapsed_seconds": 2.776,
+        "exit_code": 0,
+        "input_identity": {
+          "expected_sha256": "debca0d4b9c75c66faf0fe163c4c5d3939ac0df1d827fa7dabf3cffbbcdf0acc",
+          "path": "/tmp/opencode/pxc-lOL3-satin-20261215/harness/fixtures/perfect.fasta",
+          "sha256": "debca0d4b9c75c66faf0fe163c4c5d3939ac0df1d827fa7dabf3cffbbcdf0acc",
+          "verified": true
+        },
+        "max_tree_processes": 1,
+        "profile": {
+          "address_space": 4294967296,
+          "hard_limit": 2000000000,
+          "soft_limit": 1800000000,
+          "wall_seconds": 120
+        },
+        "sampled_tree_peak_rss_bytes": 68796416,
+        "sampled_tree_peak_vsz_bytes": 1530966016,
+        "sampler_interval_seconds": 0.02,
+        "samples": 135,
+        "wall_clamped_by_watchdog": false,
+        "watchdog_wall_clamp_seconds": 2400
+      }
+    }
+  },
+  "child_python": "/home/lubko/.local/bin/python3.12",
+  "declared_profile": {
+    "address_space": 4294967296,
+    "hard_limit": 2000000000,
+    "soft_limit": 1800000000,
+    "wall_seconds": 120
+  },
+  "declared_profile_effective_wall_seconds": 120,
+  "host": "marceline-dev",
+  "idle_gate": "disabled",
+  "micall": "/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall",
+  "python": "3.11.14 (main, Jan  1 1970, 00:00:01) [GCC 14.3.0]",
+  "site_packages": [
+    "/workspace/qai-repo/repos/MiCall/.venv/lib/python3.12/site-packages"
+  ],
+  "stitcher": {
+    "path": "micall/utils/referenceless_contig_stitcher.py",
+    "sha256": "4ad49cba96e83522c78c77ba87b5e433c519b4ce6a893e9d63e8b152eec5315b"
+  }
+}

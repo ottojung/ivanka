@@ -189,3 +189,23 @@ PYTHONPATH=$M:$S $PY bounded_stitcher.py run \
 find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
+
+## 2026-12-15 continuation: fixture validation
+
+At origin/main `10db915c` (the reviewed Stage-0/teardown fix) with the frozen
+MiCall pin `8458f9e5` (stitcher `4ad49cba...`).
+
+```sh
+# Canonical fixture tests (no MiCall dependency): 11 tests.
+python3 -m unittest -v test_fixture_validation
+
+# Real frozen stitcher through the bounded runner. The shared pool was active,
+# so this ran at nice 19 with --no-idle-gate; no arm, lock or STOP was touched.
+M=/workspace/vo2opqFM-satin-pxc-lOL3-20261215/micall
+S=/workspace/qai-repo/repos/MiCall/.venv/lib/python3.12/site-packages
+nice -n 19 python3 fixture_harness.py \
+  --out evidence/fixture-validation-20261215 \
+  --python /home/lubko/.local/bin/python3.12 \
+  --micall "$M" --site-packages "$S" --no-idle-gate
+sha256sum -c evidence/fixture-validation-20261215/SHA256SUMS
+```

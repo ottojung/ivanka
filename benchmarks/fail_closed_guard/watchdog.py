@@ -163,14 +163,18 @@ def read_heartbeat(path, *, monotonic=None,
     """Read a heartbeat; malformed, future, non-finite or stale ages fail."""
     clock = monotonic if monotonic is not None else time.monotonic
     target = Path(path)
-    if target.is_symlink() or (target.exists() and not target.is_file()):
-        raise GuardExceeded("heartbeat_unreadable")
-    if not target.exists():
-        raise GuardExceeded("heartbeat_missing")
     try:
-        lines = target.read_text().splitlines()
-        event = json.loads(lines[-1])
-    except (OSError, ValueError, IndexError) as exc:
+        target.lstat()
+    except FileNotFoundError as exc:
+        raise GuardExceeded("heartbeat_missing") from exc
+    except OSError as exc:
+        raise GuardExceeded("heartbeat_unreadable") from exc
+    try:
+        # One bounded, inode-current, strict UTF-8 record: an unbounded
+        # read_text could follow a replaced symlink or allocate without
+        # bound on a foreign heartbeat file.
+        event, _raw = heartbeat.read_parsed(target)
+    except GuardExceeded as exc:
         raise GuardExceeded("heartbeat_unreadable") from exc
     finger = event.get("fingerprint") if isinstance(event, dict) else None
     pid = event.get("pid") if isinstance(event, dict) else None

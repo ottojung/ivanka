@@ -98,6 +98,29 @@ def read_record(path, *, limit=RECORD_LIMIT):
     raise GuardExceeded("watchdog_unavailable")
 
 
+def read_parsed(path):
+    """Parse one strict UTF-8 JSON object from the inode currently at ``path``.
+
+    Returns ``(row, raw)`` where ``raw`` is exactly the bounded byte record
+    that was parsed, so a caller digesting the record digests the bytes it
+    decided on. ``read_record`` already refuses symlinks, special files,
+    oversized records and replaced inodes; decoding explicitly keeps
+    ``json.loads(bytes)`` from sniffing UTF-16/32 or UTF-8-sig BOMs that the
+    journal readers refuse as damage. Every damaged shape is one
+    ``heartbeat_unreadable`` refusal.
+    """
+    try:
+        raw = read_record(path)
+        row = json.loads(raw.decode("utf-8"))
+    except GuardExceeded as exc:
+        raise GuardExceeded("heartbeat_unreadable") from exc
+    except (ValueError, RecursionError) as exc:
+        raise GuardExceeded("heartbeat_unreadable") from exc
+    if not isinstance(row, dict):
+        raise GuardExceeded("heartbeat_unreadable")
+    return row, raw
+
+
 def emit(root, worker, *, pid=None, table=None, cid=None, monotonic=None,
          wall=None, target=None):
     """Write one controller heartbeat atomically with fresh liveness times."""

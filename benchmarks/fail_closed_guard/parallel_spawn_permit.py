@@ -82,8 +82,11 @@ def _read_record(path):
 def _parse_record(raw):
     """One JSON object, with foreign bytes/depth classified as a refusal."""
     try:
-        row = json.loads(raw)
-    except (ValueError, RecursionError) as exc:
+        # Decode explicitly: json.loads(bytes) auto-detects UTF-16/32 and
+        # UTF-8-sig BOMs, so it could accept a record the journal readers
+        # refuse as damage. These records are UTF-8 by contract.
+        row = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError, AttributeError) as exc:
         raise GuardExceeded("parallel_spawn_authority_unavailable") from exc
     require(isinstance(row, dict))
     return row

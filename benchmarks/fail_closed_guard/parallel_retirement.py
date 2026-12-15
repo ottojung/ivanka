@@ -399,14 +399,12 @@ def retire_released(root, *, ident, claim_sha, storage_sha, graphroot,
         beat_path = heartbeat.path(root, ident)
         beat, beat_sha = None, None
         if beat_path.exists() or beat_path.is_symlink():
-            beat_sha = digest(beat_path)
             try:
-                beat = json.loads(beat_path.read_bytes())
-            except ValueError as exc:
+                beat, beat_raw = heartbeat.read_parsed(beat_path)
+            except GuardExceeded as exc:
                 raise GuardExceeded(
                     "parallel_retirement_heartbeat_unreadable") from exc
-            require(isinstance(beat, dict),
-                    "parallel_retirement_heartbeat_mismatch")
+            beat_sha = hashlib.sha256(beat_raw).hexdigest()
             observed = beat.get("at_utc")
             require(isinstance(observed, (int, float))
                     and not isinstance(observed, bool),
@@ -554,12 +552,12 @@ def close_dead_unbound(root, *, ident, claim_sha, storage_sha, graphroot,
             require(binding.cidfile_absent(cidfile),
                     "parallel_retirement_cidfile_present")
         beat_path = heartbeat.path(root, ident)
-        beat_sha = digest(beat_path)
         try:
-            beat = json.loads(beat_path.read_bytes())
-        except ValueError as exc:
-            raise GuardExceeded("parallel_retirement_heartbeat_unreadable") from exc
-        require(isinstance(beat, dict), "parallel_retirement_heartbeat_mismatch")
+            beat, beat_raw = heartbeat.read_parsed(beat_path)
+        except GuardExceeded as exc:
+            raise GuardExceeded(
+                "parallel_retirement_heartbeat_unreadable") from exc
+        beat_sha = hashlib.sha256(beat_raw).hexdigest()
         observed = beat.get("at_utc")
         require(isinstance(observed, (int, float))
                 and not isinstance(observed, bool)

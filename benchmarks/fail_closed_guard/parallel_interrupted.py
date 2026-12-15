@@ -5,6 +5,7 @@ the abandoned resource claim, not a claim that the old process never spawned.
 This is not an automatic admission or watchdog recovery path.
 """
 import argparse
+import hashlib
 import json
 import os
 import stat
@@ -158,8 +159,12 @@ def retire(root, *, ident, claim_sha, storage_sha, graphroot, receipt_sha,
             require(len(files) == 1 and files[0] == root / ("pilot-" + ident + ".cid"),
                     "unexpected cidfile")
             beat_path = heartbeat.path(root, ident)
-            beat_sha = digest(beat_path)
-            beat = json.loads(beat_path.read_bytes())
+            try:
+                beat, beat_raw = heartbeat.read_parsed(beat_path)
+            except GuardExceeded as exc:
+                raise GuardExceeded(
+                    "parallel_interrupted_heartbeat_unreadable") from exc
+            beat_sha = hashlib.sha256(beat_raw).hexdigest()
             require(beat.get("schema") == heartbeat.SCHEMA and beat.get("lease") == ident
                     and beat.get("cid") is None
                     and all(beat.get(k) == owner[k] for k in ("pid", "fingerprint", "cmdline_sha"))

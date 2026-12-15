@@ -231,8 +231,12 @@ def retire_authorized(root, *, ident, claim_sha, storage_sha, graphroot,
         if not resume:
             require(beat_path.is_file() and not beat_path.is_symlink(),
                     "operator_retirement_heartbeat_missing")
-            beat_sha = digest(beat_path)
-            beat = json.loads(beat_path.read_bytes())
+            try:
+                beat, beat_raw = heartbeat.read_parsed(beat_path)
+            except GuardExceeded as exc:
+                raise GuardExceeded(
+                    "operator_retirement_heartbeat_unreadable") from exc
+            beat_sha = hashlib.sha256(beat_raw).hexdigest()
             observed_at = beat.get("at_utc")
             require(type(observed_at) in (float, int) and math.isfinite(observed_at),
                     "operator_retirement_heartbeat_mismatch")

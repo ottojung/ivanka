@@ -1,7 +1,6 @@
 """Recover one proven dead, bound parallel claim without disturbing live peers."""
 import argparse
 import hashlib
-import json
 import math
 import os
 from pathlib import Path
@@ -107,7 +106,16 @@ def _recover_pre_spawn(root, path, row, claim_sha, conf, storage_sha, graphroot,
     reservations = parallel_p1_reservation.observe_recovery(root, row, active)
     beat = permit.unbound_heartbeat(root, row, required=active is not None)
     if beat is not None:
-        at = json.loads(heartbeat.path(root, ident).read_bytes()).get("at_utc")
+        # Parse the one bounded record whose digest unbound_heartbeat
+        # returned; a separately re-read path could name different bytes.
+        try:
+            beat_row, beat_raw = heartbeat.read_parsed(
+                heartbeat.path(root, ident))
+        except GuardExceeded as exc:
+            raise GuardExceeded("parallel_recovery_heartbeat_mismatch") from exc
+        require(hashlib.sha256(beat_raw).hexdigest() == beat,
+                "parallel_recovery_heartbeat_mismatch")
+        at = beat_row.get("at_utc")
         require(type(at) in (float, int) and math.isfinite(at)
                 and wall() - at >= 30, "parallel_recovery_heartbeat_mismatch")
 
@@ -230,8 +238,11 @@ def recover(root, *, ident, claim_sha, storage_sha, graphroot,
         require(not any(k != ident and v.get("cid") == cid and v.get("state") not in lease.CLOSED
                         for k, v in latest.items()), "parallel_recovery_duplicate_cid")
         beat_path = heartbeat.path(root, ident)
-        beat_sha = digest(beat_path)
-        beat = json.loads(beat_path.read_bytes())
+        try:
+            beat, beat_raw = heartbeat.read_parsed(beat_path)
+        except GuardExceeded as exc:
+            raise GuardExceeded("parallel_recovery_heartbeat_mismatch") from exc
+        beat_sha = hashlib.sha256(beat_raw).hexdigest()
         age = wall() - beat["at_utc"]
         require(beat.get("schema") == heartbeat.SCHEMA and beat.get("lease") == ident
                 and beat.get("pid") == owner["pid"] and beat.get("fingerprint") == owner["fingerprint"]

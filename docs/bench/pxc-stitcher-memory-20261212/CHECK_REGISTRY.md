@@ -35,7 +35,7 @@ disposition.
 
 | category | meaning | who can resolve |
 |---|---|---|
-| `OWNER_DECISION_WATCHDOG` | The corrected `T` is real, but the deployed watchdog clamps every requested wall to `DEFAULT_WALL_SECONDS = 2400` (`watchdog.py:32`, enforced at `watchdog.py:907`, `watchdog_contract.py:120`, `copy_overlay.py:407,440`). Adding that clamp to the reviewed grant-bound change surface is a resource-policy change, explicitly reserved to the owner. | founder / parent grant |
+| `OWNER_DECISION_WATCHDOG` | The corrected `T` is real, but the deployed watchdog clamps every requested wall to `DEFAULT_WALL_SECONDS = 2400` (`watchdog.py:32`, enforced at `watchdog.py:914`, `watchdog_contract.py:120`, `copy_overlay.py:407,440`). It also clamps every requested RSS limit to `RSS_LIMIT = 4,000,000,000` (`watchdog.py:31,913`), below the necessary `H > P = 6,451,040,256`, so the `H`/`W` profile is unrealizable for the same kind of reason. Adding either clamp to the reviewed grant-bound change surface is a resource-policy change, explicitly reserved to the owner. | founder / parent grant |
 | `OWNER_DECISION_PROFILE` | A container-memory bound derived from an assumed container/host inflation ratio. The ratio is a lower-bound observation from a *different* input, not a measurement of this one; only a pilot measures the container need, and the 10 GB cap itself is a policy choice. | founder / parent grant |
 | `HISTORICAL_SUPERSEDED` | The check evaluates the superseded original design (its 16 GiB Stage-0 address-space bound). The corrected rule sets no Stage-0 AS bound and falls back to the default profile on an invalid measurement. The historical finding is kept, not erased. | none - record only |
 | `DATA_PROPERTY` | The measured peak is path-dependent (100 contigs > full curve). Monotonicity is not a design claim and no rule can make the data monotone; the response is the input-identity grant precondition. | none - record only |
@@ -95,4 +95,7 @@ does not pretend to fix the data:
 Additional enforceability finding not in the original ten:
 `T_within_watchdog_hard_wall` -> `OWNER_DECISION_WATCHDOG`; and
 `H/W cover the assumed 1.53x container projection` ->
-`OWNER_DECISION_PROFILE`.
+`OWNER_DECISION_PROFILE`. The watchdog RSS ceiling
+(`RSS_LIMIT = 4,000,000,000`, `watchdog.py:31,913`) is
+`OWNER_DECISION_WATCHDOG`: it sits below the necessary `H > W > P`, so no
+memory profile in the design's range is realizable until it is reviewed.

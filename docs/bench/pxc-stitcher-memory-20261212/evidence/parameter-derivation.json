@@ -2,6 +2,7 @@
   "generated_by": "derive_parameters.py",
   "policy": {
     "watchdog_wall_clamp_seconds": 2400,
+    "watchdog_rss_clamp_bytes": 4000000000,
     "watchdog_interval_seconds": 0.5,
     "hard_cap_bytes": 10000000000,
     "stage0_wall_allowance_seconds": 5400,
@@ -93,7 +94,8 @@
       "address_space": 27497555559,
       "wall_seconds": 3854
     },
-    "corrected_effective_watchdog_wall": 2400
+    "corrected_effective_watchdog_wall": 2400,
+    "corrected_effective_watchdog_rss": 4000000000
   },
   "bounds": {
     "H": {
@@ -129,6 +131,15 @@
       "measured_vsz_bytes": 22914629632,
       "rule": 27497555559,
       "ratio": 1.2
+    },
+    "RSS_ceiling": {
+      "watchdog_clamp": 4000000000,
+      "necessary_min_exclusive": 6451040256,
+      "rule_H": 8063800320,
+      "rule_W": 7257420288,
+      "policy_cap": 10000000000,
+      "infeasible": true,
+      "deficit_bytes": 2451040256
     }
   },
   "checks": [
@@ -208,6 +219,26 @@
       "arithmetic": "W=floor(0.9*H)=7257420288 is a policy fraction; the journal only requires 92274688 B of separation per 0.5s, so the measured data does not select 0.9"
     },
     {
+      "check": "H.realizable_under_watchdog_rss_ceiling",
+      "holds": false,
+      "arithmetic": "H=8063800320 vs watchdog RSS ceiling 4000000000; excess=4063800320 B"
+    },
+    {
+      "check": "W.realizable_under_watchdog_rss_ceiling",
+      "holds": false,
+      "arithmetic": "W=7257420288 vs watchdog RSS ceiling 4000000000; excess=3257420288 B"
+    },
+    {
+      "check": "H.necessary_lower_bound_is_realizable",
+      "holds": false,
+      "arithmetic": "necessary H > P=6451040256 vs ceiling 4000000000: P-ceiling=2451040256 B, so no H/W on this input is realizable"
+    },
+    {
+      "check": "H.cap_is_realizable_under_watchdog_rss_ceiling",
+      "holds": false,
+      "arithmetic": "cap=10000000000 vs ceiling 4000000000; shortfall=6000000000 B"
+    },
+    {
       "check": "T.covers_stitcher",
       "holds": true,
       "arithmetic": "T=3854 >= S0=2685.2"
@@ -268,6 +299,7 @@
     "H": "unprovable_from_host_data",
     "W": "policy_fraction_not_data_derived",
     "A": "derived_and_covers_measured_vsz",
+    "RSS_ceiling": "infeasible_under_deployed_watchdog",
     "design_as_a_whole": "infeasible",
     "failing_checks": [
       "H.covers_assumed_container_projection",
@@ -278,6 +310,10 @@
       "W.covers_assumed_container_projection",
       "W.cap_minus_projection_covers_two_intervals",
       "W.rule_is_data_derived",
+      "H.realizable_under_watchdog_rss_ceiling",
+      "W.realizable_under_watchdog_rss_ceiling",
+      "H.necessary_lower_bound_is_realizable",
+      "H.cap_is_realizable_under_watchdog_rss_ceiling",
       "T.realizable_under_watchdog",
       "T.sound_T_is_realizable",
       "T.watchdog_covers_stitcher",

@@ -127,6 +127,15 @@ class DerivationTests(unittest.TestCase):
         record = dp.derive(curve, exact, journal, arm)
         self.assertEqual(record["measured"]["arm_wall_times"]["failure_share"], 0.25)
 
+    def test_rss_ceiling_is_independent_of_the_wall(self):
+        curve, exact, journal, arm = tiny_inputs()
+        exact["peak_rss"] = 5_000_000_000
+        record = dp.derive(curve, exact, journal, arm)
+        self.assertEqual(record["verdict"]["T"], "feasible")
+        self.assertEqual(record["verdict"]["RSS_ceiling"],
+                         "infeasible_under_deployed_watchdog")
+        self.assertEqual(record["verdict"]["design_as_a_whole"], "infeasible")
+
 
 class RealEvidenceRegressionTests(unittest.TestCase):
     """Pin the record to the retained evidence, not to a remembered number."""
@@ -179,6 +188,20 @@ class RealEvidenceRegressionTests(unittest.TestCase):
         self.assertEqual(self.record["verdict"]["H"], "unprovable_from_host_data")
         self.assertEqual(self.record["verdict"]["A"],
                          "derived_and_covers_measured_vsz")
+
+    def test_rss_ceiling_parameter_is_provably_infeasible(self):
+        ceiling = self.record["bounds"]["RSS_ceiling"]
+        self.assertTrue(ceiling["infeasible"])
+        self.assertEqual(ceiling["watchdog_clamp"], bs.WATCHDOG_RSS_CLAMP_BYTES)
+        self.assertEqual(ceiling["deficit_bytes"],
+                         6_451_040_256 - bs.WATCHDOG_RSS_CLAMP_BYTES)
+        self.assertEqual(self.record["verdict"]["RSS_ceiling"],
+                         "infeasible_under_deployed_watchdog")
+        checks = {row["check"]: row["holds"] for row in self.record["checks"]}
+        self.assertFalse(checks["H.realizable_under_watchdog_rss_ceiling"])
+        self.assertFalse(checks["W.realizable_under_watchdog_rss_ceiling"])
+        self.assertFalse(checks["H.necessary_lower_bound_is_realizable"])
+        self.assertFalse(checks["H.cap_is_realizable_under_watchdog_rss_ceiling"])
 
 
 if __name__ == "__main__":

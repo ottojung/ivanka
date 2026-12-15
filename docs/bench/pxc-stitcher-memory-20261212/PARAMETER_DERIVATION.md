@@ -29,6 +29,7 @@ from the retained inputs; `test_derive_parameters.py` pins its arithmetic
 | ordinary PX PenguiN wall times `inputs/px-penguin-wall-times.json` | 170 success / 228 failure; success median 127.6 s, p90 698.0 s, max 2,105.0 s | `2f0e8f4d...` |
 | recorded PX-H292 container failure | cgroup peak `4,000,051,200 B`, sampled RSS `3,971,538,944 B`, OOM-killed | sealed receipt `be356621...` |
 | watchdog wall clamp | `2,400 s` (`watchdog.py:32,914`, `watchdog_contract.py:120`, `copy_overlay.py:440`) | `24c3f6fd...` |
+| watchdog RSS clamp | `4,000,000,000 B` (`watchdog.py:31`, enforced at `watchdog.py:913`) | - |
 | watchdog sample interval | `0.5 s` (`watch.py:83`) | - |
 
 Curve points (host, frozen stitcher): 20 contigs P 793,300,992 B / 65.58 s;
@@ -73,6 +74,19 @@ Under the assumed `1.530466x` projection the exact input needs
 an owner decision, and whether it is sufficient is measurable only by the
 pilot.
 
+Independently of inflation, the deployed watchdog clamps every requested
+RSS limit to `4,000,000,000 B` (`watchdog.py:31`, `watchdog.py:913`:
+`rss_limit = min(rss_limit, RSS_LIMIT)`, with the explicit comment "Policy
+ceilings are absolute; a caller cannot relax them by injection"). The pilot is
+supervised in `pilot` mode by that same loop, and `guarded_canary_launcher.py`
+and `remap_runner.py` pin the same `4,000,000,000 B`. Because `H > W > P =
+6,451,040,256 B` is necessary, every admissible H and W lies above the
+ceiling: the host peak alone by `2,451,040,256 B`, the rule's H by
+`4,063,800,320 B`, W by `3,257,420,288 B`, and even the 10 GB cap by
+`6,000,000,000 B`. No pilot on this input can complete under the deployed
+watchdog until the RSS ceiling joins the reviewed change surface, exactly
+like the wall and independently of it.
+
 ## 4. W: a policy fraction, not a measured value
 
 - `W = floor(0.9 H) = 7,257,420,288 B = 1.125 x P`, `806,380,032 B` of
@@ -88,6 +102,12 @@ pilot.
 `0.9` is a policy margin roughly nine times the measured one-interval
 overshoot. It is defensible as conservatism, but it is not derived from the
 data, and at the 10 GB cap it is what makes the assumed projection fail.
+
+The RSS ceiling applies to W as well: `W = 7,257,420,288 B` exceeds
+`4,000,000,000 B` by `3,257,420,288 B`, and at the 10 GB cap `W = 9 GB`
+exceeds it by `5,000,000,000 B`. W is therefore not realizable either; the
+question of the `0.9` fraction only becomes measurable after the ceiling is
+raised.
 
 ## 5. T: exact infeasibility proof
 
@@ -131,14 +151,15 @@ lower-bound-derived guard, not a proof for a future multi-process tree.
 | parameter | verdict |
 |---|---|
 | `T` | **infeasible** under the deployed watchdog: smallest sound T `2,686 s` > largest realizable `2,400 s`. Only an owner-approved change of the reviewed wall ceiling resolves it; no numeric rule can. |
-| `H` | **undecidable from host data**: bounded below by `6,451,040,256 B`, capped at `10,000,000,000 B`, with container inflation unbounded above in the measurements. Rule `8,063,800,320 B`; maximum admissible `10,000,000,000 B`. A pilot is the only measurement. |
-| `W` | **policy, not derived**: `0.9 H` is ~8.7x the measured one-interval overshoot. Under the assumed projection only a separation of at most `126,902,728 B` is admissible, which fits one watchdog interval but not two. |
+| `H` | **infeasible under the deployed watchdog RSS ceiling**: necessary `H > P = 6,451,040,256 B` exceeds `4,000,000,000 B` by `2,451,040,256 B`. Independently, sufficiency is **undecidable from host data**: bounded below by `6,451,040,256 B`, capped at `10,000,000,000 B`, container inflation unbounded above in the measurements. Rule `8,063,800,320 B`; maximum admissible `10,000,000,000 B`. A pilot is the only measurement. |
+| `W` | **infeasible under the same ceiling** (`3,257,420,288 B` excess at the rule, `5,000,000,000 B` at the cap) and **policy, not derived**: `0.9 H` is ~8.7x the measured one-interval overshoot. Under the assumed projection only a separation of at most `126,902,728 B` is admissible, which fits one watchdog interval but not two. |
 | `A` | **decided** by measurement: `27,497,555,559 B` covers V with 1.2x. |
 
-The design is infeasible as a whole because the T interval is empty. The
-memory parameters are not proven infeasible; they are not derivable to
-sufficiency from any host-side measurement, and only a container pilot can
-settle them.
+The design is infeasible as a whole for two independent reasons: the T
+interval is empty, and no H/W in the design's range is realizable under the
+watchdog RSS ceiling. Memory sufficiency is also not derivable from any
+host-side measurement; only a container pilot could settle it, after both
+ceilings are reviewed.
 
 ## 8. Reproduce
 

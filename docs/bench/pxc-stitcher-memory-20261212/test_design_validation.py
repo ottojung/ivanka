@@ -192,6 +192,39 @@ class RegistryMatchesCode(unittest.TestCase):
         self.assertEqual(dict(pairs), make_dispositions.WAIVER_MAP)
 
 
+class RssCeilingAdjudication(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.ceiling = json.loads(
+            (HERE / "evidence" / "parameter-derivation.json").read_text()
+        )["bounds"]["RSS_ceiling"]
+        cls.text = section(DOC, "## 6. Watchdog RSS ceiling")
+
+    def test_every_recorded_bound_appears_in_the_ledger(self):
+        clamp = self.ceiling["watchdog_clamp"]
+        for value in (
+            clamp,
+            self.ceiling["necessary_min_exclusive"],
+            self.ceiling["necessary_min_exclusive"] - clamp,
+            self.ceiling["rule_H"],
+            self.ceiling["rule_H"] - clamp,
+            self.ceiling["rule_W"],
+            self.ceiling["rule_W"] - clamp,
+            self.ceiling["policy_cap"],
+            self.ceiling["policy_cap"] - clamp,
+        ):
+            with self.subTest(value=value):
+                self.assertIn(f"{value:,}", self.text)
+
+    def test_ceiling_is_below_the_necessary_lower_bound(self):
+        self.assertTrue(self.ceiling["infeasible"])
+        self.assertGreater(self.ceiling["necessary_min_exclusive"],
+                           self.ceiling["watchdog_clamp"])
+        self.assertEqual(self.ceiling["deficit_bytes"],
+                         self.ceiling["necessary_min_exclusive"]
+                         - self.ceiling["watchdog_clamp"])
+
+
 class DocumentPins(unittest.TestCase):
     def test_recorded_file_pins_match_the_recorded_policy_base(self):
         import hashlib

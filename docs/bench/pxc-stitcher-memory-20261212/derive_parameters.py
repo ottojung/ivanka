@@ -15,7 +15,10 @@ the interval is empty:
   OOM kill at 4,000,051,200 B, so inflation above the host sample is only
   known to be > 1.007x; it has no measured upper bound.  The 1.53x ratio used
   by the design checks compares a container peak with a *different* input's
-  host peak and is an assumption, recorded as such.
+  host peak and is an assumption, recorded as such.  Independently, the
+  deployed watchdog clamps every requested RSS limit to 4,000,000,000 B,
+  below the necessary ``H > P``, so no profile on this input is realizable
+  until that ceiling is added to the reviewed change surface.
 * ``W``: ``W`` must exceed the exact host peak or the soft guard would have
   fired on the completed Stage-0 trace.  The separation ``H - W`` must cover
   the watchdog's sampling overshoot, computed from the journal's worst
@@ -170,6 +173,7 @@ def derive(
     arm: dict,
     *,
     watchdog_clamp: int = bs.WATCHDOG_WALL_CLAMP_SECONDS,
+    watchdog_rss_clamp: int = bs.WATCHDOG_RSS_CLAMP_BYTES,
     watchdog_interval: float = WATCHDOG_INTERVAL_SECONDS,
     hard_cap: int = DEFAULT_HARD_CAP,
 ) -> dict:
@@ -270,6 +274,24 @@ def derive(
           f"{one} B of separation per {watchdog_interval}s, so the measured data "
           f"does not select 0.9")
 
+    # RSS ceiling: the watchdog clamps any requested RSS limit to RSS_LIMIT
+    # exactly as it clamps the wall, so a profile above the ceiling is not
+    # realizable even if its arithmetic is sound.
+    check("H.realizable_under_watchdog_rss_ceiling", h <= watchdog_rss_clamp,
+          f"H={h} vs watchdog RSS ceiling {watchdog_rss_clamp}; "
+          f"excess={max(0, h - watchdog_rss_clamp)} B")
+    check("W.realizable_under_watchdog_rss_ceiling", w <= watchdog_rss_clamp,
+          f"W={w} vs watchdog RSS ceiling {watchdog_rss_clamp}; "
+          f"excess={max(0, w - watchdog_rss_clamp)} B")
+    check("H.necessary_lower_bound_is_realizable", p < watchdog_rss_clamp,
+          f"necessary H > P={p} vs ceiling {watchdog_rss_clamp}: "
+          f"P-ceiling={p - watchdog_rss_clamp} B, so no H/W on this input "
+          f"is realizable")
+    check("H.cap_is_realizable_under_watchdog_rss_ceiling",
+          hard_cap <= watchdog_rss_clamp,
+          f"cap={hard_cap} vs ceiling {watchdog_rss_clamp}; "
+          f"shortfall={hard_cap - watchdog_rss_clamp} B")
+
     # T: the exact contradiction.
     check("T.covers_stitcher", t >= s0,
           f"T={t} >= S0={s0}")
@@ -309,6 +331,7 @@ def derive(
         "generated_by": "derive_parameters.py",
         "policy": {
             "watchdog_wall_clamp_seconds": watchdog_clamp,
+            "watchdog_rss_clamp_bytes": watchdog_rss_clamp,
             "watchdog_interval_seconds": watchdog_interval,
             "hard_cap_bytes": hard_cap,
             "stage0_wall_allowance_seconds": bs.STAGE0_WALL_SECONDS,
@@ -346,6 +369,7 @@ def derive(
             "orig": profile_orig.as_dict(),
             "corrected": profile.as_dict(),
             "corrected_effective_watchdog_wall": profile.realizable_wall_seconds(),
+            "corrected_effective_watchdog_rss": profile.realizable_rss_bytes(),
         },
         "bounds": {
             "H": {
@@ -377,6 +401,15 @@ def derive(
                 "rule": a,
                 "ratio": round(a / v, 6),
             },
+            "RSS_ceiling": {
+                "watchdog_clamp": watchdog_rss_clamp,
+                "necessary_min_exclusive": p,
+                "rule_H": h,
+                "rule_W": w,
+                "policy_cap": hard_cap,
+                "infeasible": p >= watchdog_rss_clamp,
+                "deficit_bytes": max(0, p - watchdog_rss_clamp),
+            },
         },
         "checks": checks,
         "verdict": {
@@ -385,7 +418,11 @@ def derive(
             "H": "unprovable_from_host_data",
             "W": "policy_fraction_not_data_derived",
             "A": "derived_and_covers_measured_vsz",
-            "design_as_a_whole": ("infeasible" if not wall["feasible"]
+            "RSS_ceiling": ("infeasible_under_deployed_watchdog"
+                            if p >= watchdog_rss_clamp else "feasible"),
+            "design_as_a_whole": ("infeasible"
+                                  if not wall["feasible"]
+                                  or p >= watchdog_rss_clamp
                                   else "undecidable_from_host_data"),
             "failing_checks": failed,
         },
@@ -404,6 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     clamp = bs.WATCHDOG_WALL_CLAMP_SECONDS
+    rss_clamp = bs.WATCHDOG_RSS_CLAMP_BYTES
     watchdog_sha = None
     if args.watchdog_source is not None:
         text = args.watchdog_source.read_text()
@@ -414,6 +452,15 @@ def main(argv: list[str] | None = None) -> int:
         if found != clamp:
             raise SystemExit(
                 f"watchdog source says {found} s but bounded_stitcher records {clamp} s"
+            )
+        rss_match = re.search(r"^RSS_LIMIT\s*=\s*([\d_]+)", text, re.M)
+        if rss_match is None:
+            raise SystemExit(f"no RSS_LIMIT in {args.watchdog_source}")
+        found_rss = int(rss_match.group(1).replace("_", ""))
+        if found_rss != rss_clamp:
+            raise SystemExit(
+                f"watchdog source says RSS limit {found_rss} B but "
+                f"bounded_stitcher records {rss_clamp} B"
             )
         watchdog_sha = sha256(args.watchdog_source)
 
@@ -427,6 +474,7 @@ def main(argv: list[str] | None = None) -> int:
     record = derive(
         load_curve(args.curve), exact, load_journal(args.stage0_journal),
         json.loads(args.arm_wall.read_text()), watchdog_clamp=clamp,
+        watchdog_rss_clamp=rss_clamp,
     )
     record["inputs"] = {
         "curve": {"path": str(args.curve), "sha256": sha256(args.curve)},

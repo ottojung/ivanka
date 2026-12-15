@@ -232,6 +232,52 @@ class WatchdogWallTests(unittest.TestCase):
         self.assertTrue(payload["wall_clamped_by_watchdog"])
 
 
+class WatchdogRssTests(unittest.TestCase):
+    def test_requested_rss_above_clamp_is_not_realizable(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 3854)
+        self.assertEqual(profile.realizable_rss_bytes(), 4_000_000_000)
+
+    def test_requested_rss_below_clamp_is_unchanged(self):
+        profile = bs.Profile(3_000_000_000, 2_700_000_000, 12 * GIB, 1000)
+        self.assertEqual(profile.realizable_rss_bytes(), 3_000_000_000)
+
+    def test_requested_rss_at_clamp_is_unchanged(self):
+        profile = bs.Profile(4_000_000_000, 3_600_000_000, 12 * GIB, 1000)
+        self.assertEqual(profile.realizable_rss_bytes(), 4_000_000_000)
+
+    def test_explicit_clamp_is_honoured(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 1000)
+        self.assertEqual(profile.realizable_rss_bytes(5_000_000_000),
+                         5_000_000_000)
+
+    def test_nonpositive_clamp_is_rejected(self):
+        profile = bs.Profile(8_000_000_000, 7_200_000_000, 12 * GIB, 1000)
+        with self.assertRaises(ValueError):
+            profile.realizable_rss_bytes(0)
+
+    def test_exact_input_profile_is_not_realizable(self):
+        profile = bs.derive_profile(6_451_040_256, 22_914_629_632, 2685.2,
+                                    rule="corrected")
+        self.assertEqual(profile.realizable_rss_bytes(),
+                         bs.WATCHDOG_RSS_CLAMP_BYTES)
+        self.assertLess(profile.realizable_rss_bytes(), 6_451_040_256)
+        # The soft guard is above the ceiling too, so neither guard survives.
+        self.assertLess(bs.WATCHDOG_RSS_CLAMP_BYTES, profile.soft_limit)
+
+    def test_cli_derive_reports_effective_watchdog_rss(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = bs.main([
+                "derive", "--peak-rss", "6451040256", "--peak-vsz", "22914629632",
+                "--stage0-seconds", "2685.2",
+            ])
+        self.assertEqual(rc, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["watchdog_rss_clamp_bytes"], 4_000_000_000)
+        self.assertEqual(payload["effective_watchdog_rss_bytes"], 4_000_000_000)
+        self.assertTrue(payload["rss_clamped_by_watchdog"])
+
+
 class Stage0AllowanceTests(unittest.TestCase):
     def test_exact_input_fits_the_allowance(self):
         self.assertLess(EXACT_INPUT[2], bs.STAGE0_WALL_SECONDS)

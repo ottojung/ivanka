@@ -61,6 +61,13 @@ DOWNSTREAM_RESERVE_SECONDS = 900
 # change surface, so a profile must report its effective wall, not only the
 # requested one.
 WATCHDOG_WALL_CLAMP_SECONDS = 2400
+# The watchdog clamps every requested RSS limit to this ceiling as well
+# (benchmarks/fail_closed_guard/watchdog.py:31,913 at ivanka main).  The
+# ordinary arm policy is the same decimal 4e9 bytes, and the comment there is
+# explicit: a caller cannot relax the policy ceiling by injection.  A grant
+# above it is not realizable until that ceiling joins the reviewed change
+# surface, exactly like the wall clamp.
+WATCHDOG_RSS_CLAMP_BYTES = 4_000_000_000
 
 PX_GLOBAL_LOCK = Path("/workspace/ivanka-exploratory-ten-20261121/.global-worker.lock")
 
@@ -105,6 +112,20 @@ class Profile:
         if watchdog_clamp <= 0:
             raise ValueError("watchdog_clamp must be positive")
         return min(self.wall_seconds, watchdog_clamp)
+
+    def realizable_rss_bytes(
+        self, watchdog_clamp: int = WATCHDOG_RSS_CLAMP_BYTES
+    ) -> int:
+        """Hard RSS limit the benchmark watchdog would actually enforce.
+
+        The watchdog clamps any requested limit to its own policy ceiling, so
+        a profile above it is policy intent, not an enforceable bound.  The
+        soft guard is checked against the same ceiling by callers because the
+        watchdog has one limit, below both values of every derived profile.
+        """
+        if watchdog_clamp <= 0:
+            raise ValueError("watchdog_clamp must be positive")
+        return min(self.hard_limit, watchdog_clamp)
 
 
 # Conservative defaults used when Stage 0 was not run, did not complete, or is
@@ -507,6 +528,13 @@ def run_bounded(
         "wall_clamped_by_watchdog": (
             profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS
         ),
+        # The same policy ceiling applies to the RSS limit, so a measure
+        # record can never overstate the memory bound a pilot would receive.
+        "watchdog_rss_clamp_bytes": WATCHDOG_RSS_CLAMP_BYTES,
+        "effective_watchdog_rss_bytes": profile.realizable_rss_bytes(),
+        "rss_clamped_by_watchdog": (
+            profile.hard_limit > WATCHDOG_RSS_CLAMP_BYTES
+        ),
     }
     if input_identity is not None:
         record["input_identity"] = dict(input_identity)
@@ -565,6 +593,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             "effective_watchdog_wall_seconds": profile.realizable_wall_seconds(),
             "wall_clamped_by_watchdog": (
                 profile.wall_seconds > WATCHDOG_WALL_CLAMP_SECONDS
+            ),
+            "watchdog_rss_clamp_bytes": WATCHDOG_RSS_CLAMP_BYTES,
+            "effective_watchdog_rss_bytes": profile.realizable_rss_bytes(),
+            "rss_clamped_by_watchdog": (
+                profile.hard_limit > WATCHDOG_RSS_CLAMP_BYTES
             ),
         }, indent=2))
         return 0

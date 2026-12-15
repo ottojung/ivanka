@@ -120,6 +120,7 @@ No check in this table can be repaired by an agent in this increment:
    `defer`.
 5. `pehaplo-license`: `keep-blocked` / `pursue-explicit-grant` /
    `approve-private-use` / explicit SPDX.
+6. `watchdog-rss-ceiling`: `approve-grant-bound` / `reject` (section 6).
 
 ## 5. Proven and not proven
 
@@ -139,3 +140,32 @@ exact-input trace the tree was one process (`max_tree_processes: 1`), so
 future multi-process stitcher could exceed `A` in aggregate while every
 process stays below it. This is why the pilot binds the exact input and keeps
 `A` a lower-bound-derived value, not a proof of sufficiency.
+
+## 6. Watchdog RSS ceiling: H and W are not realizable (2026-12-15)
+
+The wall is not the only absolute policy ceiling. `watchdog.py:31` sets
+`RSS_LIMIT = 4_000_000_000`, and `check_once` clamps every requested limit:
+`rss_limit = min(rss_limit, RSS_LIMIT)` (`watchdog.py:913`), with the explicit
+comment "Policy ceilings are absolute; a caller cannot relax them by
+injection". A pilot lease is supervised in `pilot` mode by that same loop, and
+`benchmarks/assembler_bench/guarded_canary_launcher.py` and
+`benchmarks/assembler_bench/remap_runner.py` independently pin the same
+`4_000_000_000 B`.
+
+| quantity | value (B) | above ceiling (B) |
+|---|---|---|
+| watchdog RSS ceiling | 4,000,000,000 | - |
+| necessary lower bound (`H > W > P`) | > 6,451,040,256 | 2,451,040,256 |
+| corrected `H` | 8,063,800,320 | 4,063,800,320 |
+| corrected `W` | 7,257,420,288 | 3,257,420,288 |
+| 10 GB cap (`H`) | 10,000,000,000 | 6,000,000,000 |
+| 10 GB-cap `W` (9 GB) | 9,000,000,000 | 5,000,000,000 |
+
+No `H` or `W` in the design's range can be enforced, so the H floor and the W
+bound are **infeasible under the deployed watchdog**, not merely undecidable
+from host data. Memory sufficiency (does `H` cover the container need) is
+still unmeasurable from the host. Raising the ceiling is the same kind of
+resource-policy owner decision as the wall and must be added to the
+grant-bound change surface before any pilot can run. The machine record is
+`evidence/parameter-derivation.json` (`bounds.RSS_ceiling`), pinned by
+`test_derive_parameters` and `test_design_validation`.

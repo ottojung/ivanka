@@ -40,8 +40,12 @@ plans, baseline matrices, terminal receipts and scientific outputs must
 still be available and independently verified. A lost dependency cannot
 be reconstructed from a published score or a manifest alone.
 The collector re-verifies terminal evidence, preserves prior observations,
-logs failures independently, and writes atomically. New requests without a
-ready record precede rescans. A bounded, in-memory alignment replay cache
+logs failures independently, and writes atomically. All updated collectors,
+including targeted collections, serialize the ready-record read/merge/write
+transaction using the registry's stable `.ready-merge.lock` inode. Source
+verification stays outside this critical section. Do not remove or replace
+the lock, and do not run a legacy writer concurrently during deployment.
+New requests without a ready record precede rescans. A bounded, in-memory alignment replay cache
 keys only the exact ordered DNA strings and reference panel; it does not
 cache evidence verification, file hashes, terminal acceptance, or metrics
 from a receipt. Each sweep discards the cache. The existing signed

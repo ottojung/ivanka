@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -125,6 +126,38 @@ class VersionPublicationTests(unittest.TestCase):
             v.validate([{**a,"cases":[failed]}])
         with self.assertRaisesRegex(ValueError,"unexpected"):
             v.validate([{**a,"cases":[{**a["cases"][0],"private":"/workspace/x"}]}])
+
+    def test_pinned_read_refuses_nonregular_sources(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            fifo=root/"fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError,"invalid evidence path or pin"):
+                v._pinned_bytes(fifo,"a"*64)
+            with self.assertRaisesRegex(ValueError,"invalid evidence path or pin"):
+                v._pinned_bytes(root,"a"*64)
+
+    def test_pinned_read_refuses_replaced_path_even_for_identical_bytes(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            source=root/"source"
+            replacement=root/"replacement"
+            raw=b"identical"
+            source.write_bytes(raw)
+            replacement.write_bytes(raw)
+            actual_fstat=os.fstat
+            calls=0
+            def fstat(fd):
+                nonlocal calls
+                calls+=1
+                result=actual_fstat(fd)
+                if calls==2:
+                    replacement.replace(source)
+                return result
+            with patch.object(v.os,"fstat",side_effect=fstat):
+                with self.assertRaisesRegex(ValueError,"changed during read"):
+                    v._pinned_bytes(source,v.digest(raw))
+            self.assertEqual(source.read_bytes(),raw)
 
     def test_registration_idempotent_and_pinned(self):
         with tempfile.TemporaryDirectory() as t:

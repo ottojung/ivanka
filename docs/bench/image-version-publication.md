@@ -45,7 +45,11 @@ including targeted collections, serialize the ready-record read/merge/write
 transaction using the registry's stable `.ready-merge.lock` inode. Source
 verification stays outside this critical section. Do not remove or replace
 the lock, and do not run a legacy writer concurrently during deployment.
-New requests without a ready record precede rescans. A bounded, in-memory alignment replay cache
+New requests without a ready record precede rescans.
+New request and ready-record replacements sync the file and its containing
+directory before reporting success. A directory-sync error after replacement
+is an uncertain durable commit, not a rollback or proof of missing evidence.
+ A bounded, in-memory alignment replay cache
 keys only the exact ordered DNA strings and reference panel; it does not
 cache evidence verification, file hashes, terminal acceptance, or metrics
 from a receipt. Each sweep discards the cache. The existing signed

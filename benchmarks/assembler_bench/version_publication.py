@@ -224,7 +224,8 @@ def register(kind, path, pin, *, registry=DEFAULT, preferred=False, baseline=Non
     if target.exists():
         require(target.read_bytes()==data,"registry identity drift")
     else:
-        run_storage.atomic_write(target,data)
+        run_storage.atomic_write(target,data,sync_parent=True)
+    _sync_directory(registry)
     print("VERSION_PUBLICATION_REGISTERED",target.stem,flush=True)
     return target.stem
 
@@ -1105,7 +1106,7 @@ def _collection_status(registry,outcomes):
             "error_stages":outcomes["error_stages"],
             "blocked_errors":outcomes["blocked_errors"]}
     try:
-        run_storage.atomic_write(registry/"collection-status.json",encode(status))
+        run_storage.atomic_write(registry/"collection-status.json",encode(status),sync_parent=True)
     except (OSError,ValueError) as exc:
         print("VERSION_COLLECTION_STATUS_ERROR",type(exc).__name__,str(exc)[:200],flush=True)
         return
@@ -1114,6 +1115,7 @@ def _collection_status(registry,outcomes):
 
 def _collect(registry, *, request=None):
     registry=Path(registry);ready=registry/"ready";ready.mkdir(exist_ok=True)
+    _sync_directory(registry)
     paths=sorted((registry/"requests").glob("*.json"))
     # First publication must not wait behind repeated scans of established
     # versions. Within each group retain cheap-before-expensive ordering.
@@ -1161,7 +1163,7 @@ def _collect(registry, *, request=None):
                 stage="merge"
                 result=merge(prior,values)
                 stage="ready_write"
-                run_storage.atomic_write(target,encode(result))
+                run_storage.atomic_write(target,encode(result),sync_parent=True)
             outcomes["verified"]+=1
             print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
         except Exception as exc:

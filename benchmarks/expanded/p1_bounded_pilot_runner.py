@@ -427,7 +427,7 @@ GUARD_COPY_EXIT_AMENDMENT = "76a84510466ab497827e217ecf45600a1a5c69d9"
 GUARD_WATCHDOG_RESAMPLE_AMENDMENT = "92215560abf324e07f9ed6d98f5de92a12efc0ae"
 REVIEWED_GUARD_DIGESTS = {
     "journal_append": ("fail_closed_guard/journal_append.py", "03289d4afe567bb9c74e2b31d73846b85eff05b1ade97beea5532cb4e64dd87e"),
-    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "1c4763e03c65b410a376ab37b2b652c80e51f12f7654c2f9558c83b426b35ab7"),
+    "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "e7f18b5b6c997a65671d7de61ef8b35f2dcf2e253c905ce6a250cb8632ab3476"),
     "lease": ("fail_closed_guard/lease.py", "aa42f2295c21ec3eec5887fe8fe7b64933d59cc81ab5ff5eef9a0eea9bff3511"),
     "watchdog": ("fail_closed_guard/watchdog.py",
                      "28ee4ca0950cd91590a87bc1a7e586925519badfab57e9315724e91a4be193a7"),

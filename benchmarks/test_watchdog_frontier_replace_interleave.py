@@ -113,6 +113,27 @@ class FrontierReplaceInterleaveTests(unittest.TestCase):
         with self.assertRaises(GuardExceeded):
             watchdog_frontier.cursor(self.root)
 
+    def test_cursor_refuses_encodings_the_evidence_reader_rejects(self):
+        """The evidence journal is UTF-8, but json.loads(bytes) sniffs BOMs.
+
+        A frontier bound over bytes that ``watchdog.read_evidence`` refuses
+        would authorize a lease whose own evidence can never be read back.
+        """
+        text = canonical(event("foreign", 1000.0))
+        for label, raw in {
+                "utf-16": text.encode("utf-16") + b"\n",
+                "utf-32": text.encode("utf-32") + b"\n",
+                "utf-8-sig": text.encode("utf-8-sig") + b"\n",
+        }.items():
+            with self.subTest(label):
+                self.journal.write_bytes(raw)
+                with self.assertRaises(GuardExceeded) as reader:
+                    watchdog.read_evidence(self.root)
+                self.assertEqual(reader.exception.reason, "journal_unreadable")
+                with self.assertRaises(GuardExceeded) as frontier:
+                    watchdog_frontier.cursor(self.root)
+                self.assertEqual(frontier.exception.reason, "journal_unreadable")
+
 
 if __name__ == "__main__":
     unittest.main()

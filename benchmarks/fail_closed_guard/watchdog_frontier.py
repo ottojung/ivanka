@@ -150,8 +150,11 @@ def _cursor(root, raw):
 
 
 def complete(line):
+    # Decode explicitly: json.loads(bytes) auto-detects UTF-16/32 and UTF-8-sig
+    # BOMs, so it could accept a record that the evidence reader refuses as
+    # journal damage. The journal is UTF-8 by contract.
     try:
-        row = json.loads(line)
+        row = json.loads(line.decode("utf-8"))
     except (ValueError, UnicodeError) as exc:
         raise GuardExceeded("journal_unreadable") from exc
     require(isinstance(row, dict) and row.get("schema") == EVENT_SCHEMA)

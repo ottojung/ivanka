@@ -1,6 +1,6 @@
-use super::{circle, island, rc, tiling, Entry, Reads, K};
-mod phase_variants;
-pub(super) use phase_variants::{append, append_late};
+use super::{circle, island, mapped_pairs, rc, tiling, Entry, Reads, K};
+mod extra;
+pub(super) use extra::{append, append_late, append_novel, retain_siblings};
 mod orient;
 mod primary;
 pub(super) use primary::select;
@@ -12,6 +12,8 @@ mod repeat_join;
 pub(super) use repeat_join::trim_repeat;
 mod secondary;
 pub(super) use secondary::repair_secondary;
+mod spike;
+pub(super) use spike::split_phase;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 
@@ -38,7 +40,7 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
 /// Append oriented joins of the two leading selected contigs within `cap`.
 pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<Vec<u8>>) {
     repeat_join::pair_join::augment(entries, cap);
-    phase_variants::append_novel(entries, novel, cap);
+    append_novel(entries, novel, cap);
 }
 
 /// Final bounded output shaping: repeat-collapsed joins first, then the

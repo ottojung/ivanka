@@ -11,9 +11,33 @@ mod support;
 mod tests;
 
 pub(super) use super::{fasta_seeds, rc, rolling_canonical_kmers, Reads};
+pub(crate) use extension::phase::mapped_pairs;
 #[cfg(feature = "residual-fragment-emission")]
 pub(crate) use extension::residual;
 pub(crate) use select::retain;
+
+/// Split phase-discordant grown contigs, duplicating parent support counts
+/// onto pieces. Unlike fragment recovery this is not seed-gated: long
+/// main-cycle composites exist in unseeded runs too. Seeds stay protected.
+pub(super) fn phase_split_counted(
+    contigs: &mut Vec<Vec<u8>>,
+    counts: &mut Vec<usize>,
+    reads: &Reads,
+    protected: usize,
+) -> Vec<usize> {
+    extension::phase::split_list(contigs, Some(counts), reads, protected, usize::MAX)
+}
+
+/// Bounded final-list variant: never exceeds the caller's contig limit.
+/// Returns one parent index per piece for sibling retention downstream.
+pub(super) fn phase_split(
+    contigs: &mut Vec<Vec<u8>>,
+    reads: &Reads,
+    protected: usize,
+    limit: usize,
+) -> Vec<usize> {
+    extension::phase::split_list(contigs, None, reads, protected, limit)
+}
 
 /// Preserve the existing seeded-only activation of native fragment recovery.
 pub(super) fn retain_seeded(

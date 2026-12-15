@@ -1,6 +1,7 @@
 """Digest-bound dependency presence is distinct from scientific replay."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -90,6 +91,30 @@ class DependenciesTests(unittest.TestCase):
         self.assertEqual(checks.summary()["statuses"],
                          {"invalid_metadata":1,"unavailable_or_invalid":1,"digest_mismatch":1})
         self.assertTrue(d.summarize({"kind":"selected"}, {})["manifest_structure_error"])
+
+    def test_nonregular_metadata_does_not_leak_open_descriptors(self):
+        from unittest.mock import patch
+        fifo=self.root/"fifo.json"
+        os.mkfifo(fifo)
+        opened=[]
+        closed=[]
+        actual_open=os.open
+        actual_close=os.close
+        def record_open(*args, **kwargs):
+            fd=actual_open(*args, **kwargs)
+            opened.append(fd)
+            return fd
+        def record_close(fd):
+            closed.append(fd)
+            actual_close(fd)
+        checks=d.Checks()
+        with patch.object(d.os,"open",side_effect=record_open), \
+             patch.object(d.os,"close",side_effect=record_close):
+            checks.pinned("directory",self.root,"a"*64,document=True)
+            checks.pinned("fifo",fifo,"a"*64,document=True)
+        self.assertEqual(len(opened),2)
+        self.assertEqual(closed,opened)
+        self.assertEqual(checks.summary()["statuses"],{"unavailable_or_invalid":2})
 
     def test_calibration_and_physical_pin_checks(self):
         campaign, campaign_pin = self.file("campaign.json",{})

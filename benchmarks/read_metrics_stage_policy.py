@@ -2584,10 +2584,12 @@ def _sampling_counts(report, reports=()):
     ``sampled_pairs`` is the v1 pair denominator itself, so it is always a
     measured nonnegative integer (zero is an empty sample, not missing).
     ``original_pairs`` is read only from an explicit bottom-k sampling
-    record; with no record it is None (missing), never zero. Every present
-    sampling record must agree, name bottom-k, and satisfy the bounded-sample
-    identity ``sampled == min(config.max_pairs, original)`` under its own
-    canonical configuration.
+    record; with no record it is None (missing), never zero. Every bound
+    sampling record (the v1 report and each included family report) must
+    agree, name bottom-k, carry no contradictory ``sampled_pairs``
+    subfield when present, and satisfy the bounded-sample identity
+    ``sampled == min(config.max_pairs, original)`` under its own canonical
+    configuration with canonical value types.
     """
     counts = report["counts"]
     sampled = counts.get("pairs")
@@ -2602,13 +2604,24 @@ def _sampling_counts(report, reports=()):
             continue
         if not isinstance(sampling, dict) or sampling.get("method") != "bottom-k":
             raise ValueError("sampling record is not an explicit bottom-k sample")
+        if "sampled_pairs" in sampling:
+            recorded = sampling["sampled_pairs"]
+            if type(recorded) is not int or recorded != sampled:
+                raise ValueError("sampling record sampled_pairs differs from the sample")
         original = sampling.get("original_pair_count")
         if type(original) is not int or original < 0:
             raise ValueError("invalid original pair count")
+        raw_config = source.get("config", asdict(Config()))
         try:
-            config = Config(**source.get("config", asdict(Config())))
+            config = Config(**raw_config)
         except (TypeError, ValueError) as error:
             raise ValueError("invalid sampling configuration") from error
+        if (not isinstance(raw_config, dict)
+                or any(name in raw_config
+                       and type(raw_config[name]) is not type(value)
+                       for name, value in asdict(Config()).items())
+                or type(config.max_pairs) is not int):
+            raise ValueError("sampling configuration is not canonical")
         if sampled != min(config.max_pairs, original):
             raise ValueError("sampled pair count differs from the bounded sample")
         originals.add(original)

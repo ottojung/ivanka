@@ -93,6 +93,33 @@ class SamplingCountTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "original pair count"):
             self.counts(self.record(v1=negative))
 
+    def test_contradictory_sampled_pairs_subfield_is_refused(self):
+        for recorded in (64, "65", None, 999, True):
+            report = copy.deepcopy(self.v1)
+            report["sampling"] = {"method": "bottom-k",
+                                  "sampled_pairs": recorded,
+                                  "original_pair_count": len(self.pairs)}
+            with self.assertRaisesRegex(
+                    ValueError, "sampled_pairs differs"):
+                self.counts(self.record(v1=report))
+        consistent = copy.deepcopy(self.v1)
+        consistent["sampling"] = {"method": "bottom-k",
+                                  "sampled_pairs": len(self.pairs),
+                                  "original_pair_count": len(self.pairs)}
+        values = self.counts(self.record(v1=consistent))
+        self.assertEqual(values["covered_original_pairs"], len(self.pairs))
+
+    def test_mistyped_config_values_are_refused(self):
+        for mistyped in (1000.0, True):
+            report = copy.deepcopy(self.v1)
+            report["config"] = {**self.v1["config"],
+                                "max_pairs": mistyped}
+            report["sampling"] = {"method": "bottom-k",
+                                  "original_pair_count": len(self.pairs)}
+            with self.assertRaisesRegex(
+                    ValueError, "configuration is not canonical"):
+                self.counts(self.record(v1=report))
+
     def test_stages_must_agree_on_the_original_library(self):
         covered = self.truncated()
         uncovered = self.truncated(original=len(self.pairs) + 1)

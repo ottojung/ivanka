@@ -29,6 +29,30 @@ class VersionPublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"immutable"):
             v.merge(actual,[{**two,"cases":[changed]}])
 
+    def test_merge_does_not_normalize_duplicate_prior_inventory(self):
+        first=self.version(cases=[self.case()])
+        second=self.version(cases=[self.case(evidence="4"*64)])
+        with self.assertRaisesRegex(ValueError,"duplicate public version"):
+            v.merge([first,second],[])
+
+    def test_apply_refuses_invalid_prior_without_replacing_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            (root/"data").mkdir()
+            (root/"ready").mkdir()
+            source=root/"source.json"
+            source.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1"}))
+            key=v.register("selected",source,v.digest(source.read_bytes()),registry=root)
+            first=self.version(cases=[self.case()])
+            second=self.version(cases=[self.case(evidence="4"*64)])
+            (root/"ready"/(key+".json")).write_bytes(v.encode([first]))
+            path=root/"data"/"assembler-evidence.json"
+            raw=v.encode({"image_versions":[first,second]})
+            path.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError,"duplicate public version"):
+                v.apply(root,root)
+            self.assertEqual(path.read_bytes(),raw)
+
     def test_identical_overlay_preserves_actual_source_per_receipt(self):
         a={**v.version("ivanka","a"*40,"1"*64,artifact="2"*64),
            "source_epoch":1,"cases":[self.case()]}
@@ -86,9 +110,9 @@ class VersionPublicationTests(unittest.TestCase):
                 v.apply(root,root)
             self.assertEqual(path.read_bytes(),v.encode({"image_versions":expected}))
             self.assertIn("immutable receipt measurement changed",log.getvalue())
-            # All five ready documents, first/changed merged inventories,
-            # and final write; the two exact no-op merges need no recheck.
-            self.assertEqual(validate.call_count,8)
+            # Initial inventory, all five ready documents, changed merged
+            # inventories and final write; exact no-op merges need no recheck.
+            self.assertEqual(validate.call_count,9)
 
     def test_changed_inputs_separate_and_no_fabrication(self):
         a=self.version(cases=[self.case()])

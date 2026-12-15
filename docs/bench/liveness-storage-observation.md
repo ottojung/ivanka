@@ -42,6 +42,13 @@ invalidated. Warnings distinguish unavailable status, a status older than
 15 minutes, and blocked requests. Per-request reasons stay in the collector
 status file. These observations never change worker admission, publication
 or qualification.
+The observer also distinguishes retained-ready errors from requests with
+no ready record. A separate high-water count and clock for requests with
+ready records warn when blocked requests remain but fresh completed
+collection cycles have not increased ready coverage for 15 minutes.
+A new blocked request, repeated status writes or a restored lower count
+do not reset that clock. This is a count of ready request records, not
+a count of validated individual measurements.
 
 ## Optional cgroup memory observation
 

@@ -509,8 +509,9 @@ def memory_observation(path, prior, now):
     return out
 
 
-def version_collection_observation(path, now):
+def version_collection_observation(path, now, prior=None):
     """Observe the last completed collection cycle, not individual proof validity."""
+    identity = path.parent.stat()
     with path.open("rb") as stream:
         doc = json.load(stream)
         updated = int(os.fstat(stream.fileno()).st_mtime)
@@ -521,9 +522,29 @@ def version_collection_observation(path, now):
             or doc["requests"] != doc["verified"] + doc["error_total"]
             or doc["blocked"] > doc["error_total"]):
         raise ValueError("invalid version collection counts")
+    # A fresh cycle timestamp alone is not progress. Previously ready
+    # records with a revalidation error still exist; do not count them
+    # as blocked, or interpret their presence as verified evidence.
+    if not os.path.samestat(identity, path.parent.stat()):
+        raise ValueError("collection registry changed during observation")
+    registry_identity = [identity.st_dev, identity.st_ino]
+    prior = prior_mapping(prior)
+    if prior.get("registry_identity") != registry_identity:
+        prior = {}
+    ready = doc["requests"] - doc["blocked"]
+    high = prior_int(prior, "ready_high_water", -1)
+    if high < -1:
+        high = -1
+    epoch = (now if ready > high else
+             prior_epoch(prior, now, "last_new_ready_epoch"))
     return {"status": "observed", "updated_epoch": updated,
             "age_seconds": max(0, now - updated),
-            **{key: doc[key] for key in fields}}
+            **{key: doc[key] for key in fields},
+            "retained_ready_errors": doc["error_total"] - doc["blocked"],
+            "ready_requests": ready, "ready_high_water": max(ready, high),
+            "registry_identity": registry_identity,
+            "last_new_ready_epoch": epoch,
+            "no_new_ready_seconds": max(0, now - epoch)}
 
 
 def publisher_cycles(path, now):
@@ -841,15 +862,23 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         observations["memory"] = memory
     if version_collection_path is not None:
         try:
-            collection = version_collection_observation(version_collection_path, now)
+            collection = version_collection_observation(
+                version_collection_path, now, prior_mapping(previous.get("version_collection")))
         except (OSError, ValueError, TypeError) as exc:
             collection = {"status": "unavailable", "error_type": type(exc).__name__}
+            old = prior_mapping(previous.get("version_collection"))
+            # Carry only the comparison baseline, not an asserted current count.
+            for key in ("registry_identity", "ready_high_water", "last_new_ready_epoch"):
+                if key in old:
+                    collection[key] = old[key]
             warnings.append("version_collection_unavailable")
         else:
             if collection["age_seconds"] >= COLLECTOR_STALE:
                 warnings.append("version_collection_stale")
             if collection["blocked"]:
                 warnings.append("version_collection_blocked")
+                if collection["no_new_ready_seconds"] >= COLLECTOR_STALE:
+                    warnings.append("version_collection_no_new_ready_request")
         observations["version_collection"] = collection
     if publisher_cycle_status_path is not None:
         try:

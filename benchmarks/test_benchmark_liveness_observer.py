@@ -850,7 +850,11 @@ class ObserverTests(unittest.TestCase):
                                         version_collection_path=status)
             self.assertEqual(observed["version_collection"], {
                 "status": "observed", "updated_epoch": 1000, "age_seconds": 1,
-                "requests": 176, "verified": 108, "error_total": 68, "blocked": 1})
+                "requests": 176, "verified": 108, "error_total": 68, "blocked": 1,
+                "retained_ready_errors": 67, "ready_requests": 175,
+                "ready_high_water": 175,
+                "registry_identity": [root.stat().st_dev, root.stat().st_ino],
+                "last_new_ready_epoch": 1001, "no_new_ready_seconds": 0})
             self.assertEqual(observed["warnings"], ["version_collection_blocked"])
             self.assertFalse(observed["backlog_attention_needed"])
             self.assertFalse(observed["qualification_claim"])
@@ -875,6 +879,41 @@ class ObserverTests(unittest.TestCase):
                                       version_collection_path=status)
             self.assertEqual(absent["warnings"], ["version_collection_unavailable"])
             self.assertEqual(absent["errors"], [])
+
+    def test_collection_progress_clock_survives_fresh_but_blocked_cycles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker, status = (root / name for name in
+                                                ("index", "pub", "worker", "collection"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,'
+                              '"cached_awaiting_publication":0}\n')
+            doc = {"schema": "ivanka.assembler-bench.version-collection-status.v1",
+                   "requests": 10, "verified": 5, "error_total": 5, "blocked": 2}
+            def observe(prior, now):
+                status.write_text(json.dumps(doc))
+                os.utime(status, (now, now))
+                return observer.collect(index, publisher, worker, prior, now,
+                                        version_collection_path=status)
+            first = observe({}, 1000)
+            self.assertEqual(first["version_collection"]["ready_requests"], 8)
+            doc.update(requests=11, error_total=6, blocked=3)  # only new blocked request
+            later = observe(first, 1901)
+            self.assertIn("version_collection_no_new_ready_request", later["warnings"])
+            self.assertNotIn("version_collection_stale", later["warnings"])
+            status.unlink()
+            unavailable = observer.collect(index, publisher, worker, later, 1902,
+                                              version_collection_path=status)
+            self.assertEqual(unavailable["version_collection"]["status"], "unavailable")
+            restored = observe(unavailable, 1903)
+            self.assertEqual(restored["version_collection"]["last_new_ready_epoch"], 1000)
+            doc.update(verified=6, error_total=5, blocked=2)
+            advanced = observe(restored, 1904)
+            self.assertEqual(advanced["version_collection"]["ready_requests"], 9)
+            self.assertEqual(advanced["version_collection"]["last_new_ready_epoch"], 1904)
+            self.assertNotIn("version_collection_no_new_ready_request", advanced["warnings"])
 
     def test_status_write_is_atomic_and_failed_flush_preserves_prior(self):
         import errno

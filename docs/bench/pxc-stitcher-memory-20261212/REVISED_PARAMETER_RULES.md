@@ -50,6 +50,13 @@ A = 16 * GiB                            otherwise  (conservative default)
 T = max(3_600, ceil(1.1 * S0) + 900)
 ```
 
+`S0` is bounded by the Stage-0 allowance (`STAGE0_WALL_SECONDS = 5_400`):
+the runner classifies a run past its own wall as `wall_limit`, so a larger
+number is not a completed measurement. `pilot_wall_seconds` rejects it and
+`derive_or_fallback` treats it as censored. The largest T a completed Stage 0
+can justify is therefore `ceil(1.1 * 5_400) + 900 = 6_840` s, still far above
+the watchdog clamp (an owner decision, not an arithmetic one).
+
 Fallback (section 6 step 5, now mandatory): if Stage 0 was not run, did not
 complete, or is missing any of `P/V/S0`, use exactly
 

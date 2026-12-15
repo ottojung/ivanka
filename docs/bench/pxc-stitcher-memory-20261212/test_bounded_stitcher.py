@@ -7,7 +7,6 @@ import hashlib
 import io
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -20,6 +19,16 @@ import bounded_stitcher as bs
 
 GB = 1_000_000_000
 GIB = 1024 ** 3
+
+HERE = Path(__file__).resolve().parent
+CURVE = json.loads((HERE / "inputs" / "stitcher-scaling.json").read_text())
+# Re-verified measured 20/50/100/full curve; pinning the digest makes a silent
+# edit of the evidence fail the rule tests below.
+MEASURED_CURVE_SHA256 = (
+    "09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3"
+)
+# Completed exact-input Stage-0 attempt 3 (P, V, S0).
+EXACT_INPUT = (6_451_040_256, 22_914_629_632, 2685.2)
 
 
 class DeriveProfileTests(unittest.TestCase):
@@ -143,6 +152,39 @@ class DeriveProfileTests(unittest.TestCase):
         self.assertEqual(profile.soft_limit, hard * 9 // 10)  # 7,257,420,289
         self.assertLess(profile.soft_limit, hard * 9 / 10)
 
+    def test_corrected_H_floor_activation_boundary(self):
+        # 1.25*P beats the 8 GB floor only above P = 6.4 GB.
+        at_boundary = bs.derive_profile(6_400_000_000, stage0_seconds=1,
+                                        rule="corrected")
+        self.assertEqual(at_boundary.hard_limit, 8 * GB)
+        above = bs.derive_profile(6_400_000_001, stage0_seconds=1,
+                                  rule="corrected")
+        self.assertEqual(above.hard_limit, 8_000_000_002)
+
+    def test_corrected_H_is_capped_at_ten_gb(self):
+        profile = bs.derive_profile(8 * GB, stage0_seconds=1, rule="corrected")
+        self.assertEqual(profile.hard_limit, 10 * GB)
+        self.assertEqual(profile.soft_limit, 9 * GB)
+
+    def test_corrected_H_is_monotone_and_never_below_default(self):
+        previous = 0
+        for peak in range(0, 8 * GB + 1, 100_000_000):
+            with self.subTest(peak=peak):
+                hard = bs.derive_profile(peak, stage0_seconds=1,
+                                         rule="corrected").hard_limit
+                self.assertGreaterEqual(hard, 8 * GB)
+                self.assertGreaterEqual(hard, previous)
+                previous = hard
+
+    def test_corrected_T_is_monotone_in_stage0_time(self):
+        previous = 0
+        for s0 in range(0, bs.STAGE0_WALL_SECONDS + 1, 100):
+            with self.subTest(stage0_seconds=s0):
+                wall = bs.derive_profile(2_613_616_640, stage0_seconds=float(s0),
+                                         rule="corrected").wall_seconds
+                self.assertGreaterEqual(wall, previous)
+                previous = wall
+
 
 class WatchdogWallTests(unittest.TestCase):
     def test_requested_wall_above_clamp_is_not_realizable(self):
@@ -188,6 +230,104 @@ class WatchdogWallTests(unittest.TestCase):
         self.assertEqual(payload["watchdog_wall_clamp_seconds"], 2400)
         self.assertEqual(payload["effective_watchdog_wall_seconds"], 2400)
         self.assertTrue(payload["wall_clamped_by_watchdog"])
+
+
+class Stage0AllowanceTests(unittest.TestCase):
+    def test_exact_input_fits_the_allowance(self):
+        self.assertLess(EXACT_INPUT[2], bs.STAGE0_WALL_SECONDS)
+
+    def test_every_measured_curve_point_fits_the_allowance(self):
+        for row in CURVE:
+            with self.subTest(point=row["name"]):
+                self.assertLessEqual(float(row["elapsed_seconds"]),
+                                     bs.STAGE0_WALL_SECONDS)
+
+    def test_wall_at_the_allowance_is_still_derived(self):
+        # 1.1 * 5400 + 900 = 6840 s: the largest T a completed Stage 0 can
+        # justify, still far above the watchdog clamp (an owner decision).
+        self.assertEqual(bs.pilot_wall_seconds(bs.STAGE0_WALL_SECONDS), 6840)
+        profile = bs.derive_profile(2_613_616_640,
+                                    stage0_seconds=float(bs.STAGE0_WALL_SECONDS),
+                                    rule="corrected")
+        self.assertEqual(profile.wall_seconds, 6840)
+
+    def test_derive_profile_rejects_stage0_beyond_the_allowance(self):
+        with self.assertRaises(ValueError):
+            bs.pilot_wall_seconds(bs.STAGE0_WALL_SECONDS + 0.001)
+        with self.assertRaises(ValueError):
+            bs.derive_profile(2_613_616_640, stage0_seconds=6000.0,
+                              rule="corrected")
+
+    def test_derive_or_fallback_censors_stage0_beyond_the_allowance(self):
+        # A wall past the Stage-0 allowance is censored evidence, never a
+        # partial profile, even when P/V look plausible.
+        self.assertEqual(
+            bs.derive_or_fallback(*EXACT_INPUT[:2], 6000.0),
+            bs.DEFAULT_PROFILE,
+        )
+        self.assertNotEqual(
+            bs.derive_or_fallback(*EXACT_INPUT[:2],
+                                  float(bs.STAGE0_WALL_SECONDS)),
+            bs.DEFAULT_PROFILE,
+        )
+
+
+class MeasuredCurveRuleTests(unittest.TestCase):
+    def test_measured_curve_identity_is_pinned(self):
+        digest = hashlib.sha256(
+            (HERE / "inputs" / "stitcher-scaling.json").read_bytes()
+        ).hexdigest()
+        self.assertEqual(digest, MEASURED_CURVE_SHA256)
+
+    def test_every_completed_point_satisfies_the_corrected_rule(self):
+        completed = [row for row in CURVE if row["exit_code"] == 0]
+        self.assertGreaterEqual(len(completed), 4)
+        for row in completed:
+            with self.subTest(point=row["name"]):
+                peak = row["sampled_tree_peak_rss_bytes"]
+                vsz = row.get("sampled_tree_peak_vsz_bytes")
+                s0 = float(row["elapsed_seconds"])
+                profile = bs.derive_profile(peak, vsz, s0, rule="corrected")
+                self.assertGreaterEqual(profile.hard_limit, 8 * GB)
+                self.assertLessEqual(profile.hard_limit, 10 * GB)
+                self.assertEqual(profile.soft_limit, profile.hard_limit * 9 // 10)
+                self.assertGreaterEqual(profile.address_space, 12 * GIB)
+                if vsz:
+                    self.assertGreaterEqual(profile.address_space,
+                                            -(-6 * vsz // 5))
+                self.assertEqual(profile.wall_seconds,
+                                 max(3600, -(-int(round(s0 * 1000)) * 11
+                                             // 10_000) + 900))
+                self.assertGreaterEqual(profile.wall_seconds, 1.1 * s0)
+
+    def test_incomplete_curve_point_is_censored_not_derived(self):
+        incomplete = [row for row in CURVE if row["exit_code"] != 0]
+        self.assertEqual([row["name"] for row in incomplete],
+                         ["stitcher-100-abort9g"])
+        for row in incomplete:
+            with self.subTest(point=row["name"]):
+                self.assertEqual(
+                    bs.derive_or_fallback(
+                        row["sampled_tree_peak_rss_bytes"],
+                        row.get("sampled_tree_peak_vsz_bytes"),
+                        float(row["elapsed_seconds"]),
+                        completed=False,
+                    ),
+                    bs.DEFAULT_PROFILE,
+                )
+
+    def test_exact_input_profile_and_watchdog_residual(self):
+        profile = bs.derive_profile(*EXACT_INPUT, rule="corrected")
+        self.assertEqual(
+            (profile.hard_limit, profile.soft_limit,
+             profile.address_space, profile.wall_seconds),
+            (8_063_800_320, 7_257_420_288, 27_497_555_559, 3854),
+        )
+        # The deployed clamp is below even the measured stitcher time, so the
+        # effective wall is 2400 s: this is the owner-decision residual, not a
+        # property a numeric rule can fix.
+        self.assertEqual(profile.realizable_wall_seconds(), 2400)
+        self.assertLess(profile.realizable_wall_seconds(), EXACT_INPUT[2])
 
 
 class DefaultProfileTests(unittest.TestCase):
@@ -417,6 +557,31 @@ class RunBoundedTests(unittest.TestCase):
             time.sleep(0.05)
         else:
             self.fail(f"grandchild {grandchild} survived process-group teardown")
+
+    def test_success_tears_down_lingering_grandchild(self):
+        # The root exits 0 while its grandchild keeps sleeping: a successful
+        # root exit must not leak the rest of the process group.
+        pidfile = self.dir / "lingering.pid"
+        code = (
+            "import subprocess, sys\n"
+            "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+            f"open({str(pidfile)!r}, 'w').write(str(g.pid))\n"
+        )
+        record = bs.run_bounded([sys.executable, "-c", code],
+                                self.profile(), self.dir / "lingering",
+                                sampler_interval=0.01, idle_check=self.idle)
+        self.assertEqual(record["classification"], "success")
+        grandchild = int(pidfile.read_text())
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                os.kill(grandchild, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            os.kill(grandchild, 9)
+            self.fail(f"grandchild {grandchild} survived after the root exited")
 
     def test_tree_rss_includes_grandchild(self):
         # 60 MB in the child + 60 MB in the grandchild exceeds a 100 MB soft

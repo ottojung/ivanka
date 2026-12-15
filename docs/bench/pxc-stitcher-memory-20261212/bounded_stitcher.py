@@ -19,7 +19,9 @@ Two profile rules are implemented:
 
 ``derive_or_fallback`` never builds a partial profile: an absent,
 incomplete or censored Stage 0 yields exactly ``DEFAULT_PROFILE``, and a
-measured peak above the 8 GB stop is always rejected.  ``verify_input_identity``
+measured peak above the 8 GB stop is always rejected.  A measured wall beyond
+the Stage-0 allowance (``STAGE0_WALL_SECONDS``) is not a completed measurement
+either: the runner classifies such a run as ``wall_limit``.  ``verify_input_identity``
 enforces the grant's ``sha256(pilot combined contigs) == sha256(Stage-0 input)``
 precondition before anything is launched.
 
@@ -135,7 +137,16 @@ def pilot_wall_seconds(stage0_seconds: float) -> int:
     less than the ordinary one-hour default.  This is the single definition
     shared by the profile rule and the design-check evaluators, so a check
     cannot drift from the arithmetic it claims to validate.
+
+    ``S0`` is bounded by the Stage-0 allowance: the runner trips ``wall_limit``
+    once a run passes its own wall, so a larger number cannot come from a
+    completed Stage 0 and must never inflate the pilot profile.
     """
+    if stage0_seconds > STAGE0_WALL_SECONDS:
+        raise ValueError(
+            f"stage0_seconds {stage0_seconds} exceeds the Stage-0 allowance "
+            f"{STAGE0_WALL_SECONDS} s; not a completed measurement"
+        )
     return max(3600, _ceil_1p1_seconds(stage0_seconds) + DOWNSTREAM_RESERVE_SECONDS)
 
 
@@ -190,7 +201,10 @@ def derive_or_fallback(
         # The stop rule is independent of completion: an over-limit peak is
         # never turned into a profile.
         raise ValueError("Stage-0 peak above 8 GB: no pilot may be requested")
-    if not completed or peak_rss is None or peak_vsz is None or stage0_seconds is None:
+    if (not completed or peak_rss is None or peak_vsz is None
+            or stage0_seconds is None or stage0_seconds > STAGE0_WALL_SECONDS):
+        # A wall beyond the Stage-0 allowance is censored evidence: the runner
+        # would have classified that run as ``wall_limit``, not success.
         return DEFAULT_PROFILE
     return derive_profile(peak_rss, peak_vsz, stage0_seconds, rule=rule)
 
@@ -355,6 +369,21 @@ def _terminate_group(pid: int, grace: float = 2.0) -> None:
         pass
 
 
+def _reap_group(pid: int, grace: float = 2.0) -> None:
+    """Terminate descendants left in the child's process group after it exits.
+
+    A successful root exit does not imply that its descendants exited: a
+    daemonizing grandchild would otherwise outlive the measurement.  This runs
+    after the root has been reaped, so the ordinary empty group returns
+    immediately and only a real survivor pays the termination grace.
+    """
+    try:
+        os.killpg(pid, 0)
+    except ProcessLookupError:
+        return
+    _terminate_group(pid, grace)
+
+
 def run_bounded(
     argv: Sequence[str],
     profile: Profile,
@@ -440,6 +469,9 @@ def run_bounded(
         if child.poll() is None:
             _terminate_group(child.pid)
         exit_code = child.wait()
+        # The root is reaped now: only a lingering descendant keeps the
+        # process group alive, and it is still owned by this run.
+        _reap_group(child.pid)
         stdout_file.close()
     elapsed = time.monotonic() - started
     if trip == "soft_limit":

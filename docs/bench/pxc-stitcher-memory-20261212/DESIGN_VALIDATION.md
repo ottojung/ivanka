@@ -131,3 +131,11 @@ reproduced from the implementation.
 Not proven: the container's real memory need; that W is sufficient under
 container inflation (only 1.125x the host peak); that any pilot above 2,400 s
 can run; that the exact input can be fed again.
+
+Address-space semantics: `A` is enforced as an inherited per-process
+`RLIMIT_AS`, while the sampled `V` is a sum over the process tree. On the
+exact-input trace the tree was one process (`max_tree_processes: 1`), so
+`A = max(12 GiB, ceil(1.2 V))` bounds the only address space that existed; a
+future multi-process stitcher could exceed `A` in aggregate while every
+process stays below it. This is why the pilot binds the exact input and keeps
+`A` a lower-bound-derived value, not a proof of sufficiency.

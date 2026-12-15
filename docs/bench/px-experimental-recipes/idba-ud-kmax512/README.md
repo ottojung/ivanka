@@ -14,7 +14,10 @@ a cohort measurement and grants no authority to promote an image.
   `a1bafe6b012912cd9a76926ec75a98aee6213af6` (GPL-2.0-or-later).
 - Adapter commit: `ea51b5030edf6a6c89c36ffa3d48fac15b2cb1c9`.
 - Reviewed at Ivanka main `3dda3a3ad60c4da6ab34f436d05023bf388d413d`
-  (2026-12-12), host `marceline-dev`.
+  (2026-12-12); render provenance refreshed at main
+  `b4655bd1b5fd86378a5e56c23a1649b8902c6c9a` (2026-12-15), host
+  `marceline-dev`. The packet is bound by
+  `test_idba_admission_request_binds_the_plan_and_donor`.
 - All PX arms stay NONQUALIFYING. No build, container run, registry
   promotion or global-worker-lock acquisition happened for this packet.
 
@@ -85,11 +88,13 @@ is **not reproducible** from preserved material; the reproducible patch is
 
 ## Admission request
 
-Rendered with `exploratory_builds.plan.render` at the reviewed main commit;
-`exploratory_candidates.json` (`b9c6cb35...`) and `build_plans.json`
-(`84bf2751...`) are unchanged from earlier renders. The exact argv is in the
-JSON packet. Only `--registry` and the MiCall adapter checkout are
-path-relocatable; every digest-bearing token is pinned:
+Rendered with `exploratory_builds.plan.render` at main `b4655bd1...`;
+`exploratory_candidates.json` is `9af4b9da...` and `build_plans.json` is
+`ffa4d575...`. Both inputs changed since the predecessor render at
+`f5306f3f`, but the rendered argv is byte-identical to the predecessor
+`a23857eb` render except the two relocatable paths (re-verified 2026-12-15).
+The exact argv is in the JSON packet. Only `--registry` and the MiCall
+adapter checkout are path-relocatable; every digest-bearing token is pinned:
 donor image `sha256:36ae5c23...`, tool binary `cf59219b...`, helper
 `bdea4ad1...`, adapter `ea51b503...` (`benchmark_assembler.py` `fb38bfde...`,
 `denovo.py` `7cfac4f3...`), `Containerfile.assembler-bench` `413e3d63...`,
@@ -101,13 +106,14 @@ Read-only launcher preflight with the exact argv:
 - live pilot registry (`57091afd...`, row `pilot` at `25787095...`):
   **REFUSED** (`not an admissible bounded nonqualifying job`).
 
-Admission snapshot 2026-12-12T08:20Z: `.global-worker.lock` non-blocking
-`LOCK_EX` probe **BLOCKED** (errno 11) by shared READ locks of the live armed
-parallel supervisor; canonical `STOP` and `P1_BOUNDARY_CLAIM` absent; four
-non-canonical `STOP.<token>` sentinels need reconciliation; watchdog
-`WATCHDOG_ARMED=1` and it supports only `pilot`/`copy_overlay`, so a build is
-unsupported while armed; `budget-baseline.json` `active_job` is null. The
-parent-owned arm-free window is therefore the exact blocker.
+Admission snapshot 2026-12-15T06:55Z: `.global-worker.lock` non-blocking
+`LOCK_EX` probe **BLOCKED** (errno 11) by the live armed parallel supervisor
+(pid 469, started 06:43Z); canonical `STOP` and `P1_BOUNDARY_CLAIM` absent; 70
+non-canonical `STOP.*` entries remain unreconciled; watchdog pid 1553 has
+`WATCHDOG_ARMED=1` and supports only `pilot`/`copy_overlay`, so a build is
+unsupported while armed; every live registry row for the four PX-A tools is
+`pilot`; `budget-baseline.json` `active_job` is null; no parent grant exists.
+The parent-owned arm-free window is therefore the exact blocker.
 
 ## Minimal physical canary (plan only; gated on the parent admission receipt)
 

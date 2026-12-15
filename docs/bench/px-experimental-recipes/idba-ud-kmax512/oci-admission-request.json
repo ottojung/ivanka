@@ -1,6 +1,6 @@
 {
  "admission_authority": "parent V9roZ0y80gjXs7WrOCgNbH-moral (exclusive global worker)",
- "at_utc": "2026-12-12T08:30Z",
+ "at_utc": "2026-12-15T07:10Z",
  "attempted": false,
  "digest_inputs": {
   "adapter_benchmark_assembler_sha256": "fb38bfded362ec773e9a09252216b16fb8ba63cf99060a9b79573b533eccd750",
@@ -131,21 +131,24 @@
   "measure free space immediately before; abort on real ENOSPC (Intent 018)",
   "podman build --pull=never exits 0 and the new image is inspected"
  ],
+ "refreshed_at_utc": "2026-12-15T07:10Z",
+ "refreshed_by_agent": "agent-LXZw0FDPTFwarOJBbZKVzr-nobles",
  "relocatable_tokens": {
-  "--registry value": "/workspace/1MKak2b0kDOkYTV1rzgr0J-ufDF-20261212/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
-  "adapter checkout / build context": "/workspace/FAvuC24WReD0qiwjXbI7h2-ufDF-20261211/work/micall-checkouts/idba-ud",
+  "--registry value": "/workspace/LXZw0FDPTFwarOJBbZKVzr-nobles-ufDF-20261215/ivanka-main/benchmarks/assembler_bench/exploratory_candidates.json",
+  "adapter checkout / build context": "/workspace/OANcy1UJ-ufDF-20261215/micall-idba",
   "rule": "Only these paths may be relocated; every digest-bearing token must stay byte-identical."
  },
  "render": {
-  "build_plans_sha256": "84bf275139ff4512b3ae98cf537bf662ac97f1cb709556935d2c4b5e846d01a7",
+  "argv_unchanged_except_relocatable_paths": true,
+  "build_plans_sha256": "ffa4d5752803a041947893dfae2b6e7a7e85736ecb6a148705aefd9276704a4c",
   "command_equals_predecessor_a23857eb_render_except_paths": true,
-  "ivanka_commit": "3dda3a3ad60c4da6ab34f436d05023bf388d413d",
+  "ivanka_commit": "b4655bd1b5fd86378a5e56c23a1649b8902c6c9a",
   "prepare_preflight": {
    "live_registry_status_pilot": "REFUSED (not an admissible bounded nonqualifying job)",
    "source_registry_status_source_pinned": "PASS"
   },
-  "registry_and_build_plans_unchanged_since_predecessor_render_at_f5306f3f": true,
-  "registry_sha256": "b9c6cb359b91375fe39d0296d3d957166751244e44eb6327aec5ff9ef913c4ac"
+  "registry_and_build_plans_unchanged_since_predecessor_render_at_f5306f3f": false,
+  "registry_sha256": "9af4b9da3c24408a4cc0dca9c74d788dbbac822fcef75509da44e4f9377535b6"
  },
  "requested_tool": "idba-ud",
  "resolved_command_example": [
@@ -153,7 +156,7 @@
   "-m",
   "assembler_bench.exploratory_runtime.cli",
   "--registry",
-  "/workspace/1MKak2b0kDOkYTV1rzgr0J-ufDF-20261212/ivanka/benchmarks/assembler_bench/exploratory_candidates.json",
+  "/workspace/LXZw0FDPTFwarOJBbZKVzr-nobles-ufDF-20261215/ivanka-main/benchmarks/assembler_bench/exploratory_candidates.json",
   "--baseline",
   "/workspace/ivanka-exploratory-ten-20261121/budget-baseline.json",
   "--tool",
@@ -165,7 +168,7 @@
   "build",
   "--pull=never",
   "--file",
-  "/workspace/FAvuC24WReD0qiwjXbI7h2-ufDF-20261211/work/micall-checkouts/idba-ud/Containerfile.assembler-bench",
+  "/workspace/OANcy1UJ-ufDF-20261215/micall-idba/Containerfile.assembler-bench",
   "--tag",
   "localhost/ivanka-exploratory-idba-ud:ea51b5030edf",
   "--build-arg",
@@ -186,7 +189,7 @@
   "DEPENDENCY_DONORS_SHA256=4c43127e62949ca1dcdb0b9ca46dc4ebdc32c4cac416d7574864cd0bdb4b69c0",
   "--build-arg",
   "TOOL_BINARY_SHA256=cf59219b9b27631acb21679cf830d26d4861f7b67eba7c8c0370b6877885d725",
-  "/workspace/FAvuC24WReD0qiwjXbI7h2-ufDF-20261211/work/micall-checkouts/idba-ud"
+  "/workspace/OANcy1UJ-ufDF-20261215/micall-idba"
  ],
  "schema": "ivanka.px-a.oci-build-admission-request.v2"
 }

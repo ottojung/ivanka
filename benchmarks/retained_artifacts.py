@@ -178,8 +178,9 @@ def _shared_zstd_sha256(path):
     either the optional backports.zstd module or its explicit zstd CLI backend.
     Retention must not carry a private decoder, so a compressed table with a
     proof sidecar is verified here even when the module is absent from the
-    runtime. A table without a sidecar returns None so the caller keeps the
-    existing fail-closed stream path.
+    runtime. Without a sidecar the same shared frame reader still enforces the
+    single-frame/checksum contract; the returned digest is only meaningful
+    because every caller compares it with recorded provenance.
     """
     try:
         from benchmarks import compressed_tables as codec
@@ -189,7 +190,13 @@ def _shared_zstd_sha256(path):
     try:
         digest, _ = codec.logical_digest(logical)
     except codec.MissingProof:
-        return None
+        hasher = hashlib.sha256()
+        try:
+            for chunk in codec.frame_chunks(Path(path)):
+                hasher.update(chunk)
+        except codec.TableError as exc:
+            raise RetentionGateError(str(exc)) from exc
+        return hasher.hexdigest()
     except codec.TableError as exc:
         raise RetentionGateError(str(exc)) from exc
     return digest

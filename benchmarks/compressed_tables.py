@@ -361,6 +361,17 @@ def logical_digest(path, *, format=FORMAT):
     raise FileNotFoundError(str(plain))
 
 
+def frame_chunks(path):
+    """Yield one zstd frame's uncompressed bytes without requiring a proof.
+
+    The frame contract (single frame, checksum, no trailing bytes) is still
+    enforced by the shared codec's module or CLI backend. A caller that uses
+    this reader must compare the result with separately recorded provenance;
+    it is not a substitute for :func:`logical_digest` when a proof exists.
+    """
+    yield from _decompress_chunks(Path(path))
+
+
 def open_scratch_binary(path):
     """Read the original scratch bytes through the existing verified codec."""
     plain, compressed, meta = _paths(path)

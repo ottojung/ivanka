@@ -161,6 +161,34 @@ class RetentionContentHashTests(unittest.TestCase):
             with self.assertRaises(retention.RetentionGateError):
                 retention.content_sha256(compressed)
 
+    def test_proofless_zstd_table_hashes_through_shared_frame_reader(self):
+        """A frame without a sidecar still hashes via the shared codec."""
+        content = _content(BLOCK + 17)
+        with tempfile.TemporaryDirectory() as td:
+            table = Path(td) / "genome_coverage.csv"
+            table.write_bytes(content)
+            codec.compress_table(table)
+            compressed = table.with_name(table.name + codec.ZST_SUFFIX)
+            compressed.with_name(
+                compressed.name + ".meta.json").unlink()
+            expected = hashlib.sha256(content).hexdigest()
+            self.assertEqual(retention._shared_zstd_sha256(compressed),
+                             expected)
+            self.assertEqual(retention.content_sha256(compressed), expected)
+
+    def test_truncated_proofless_zstd_frame_is_refused_by_retention(self):
+        content = _content(BLOCK)
+        with tempfile.TemporaryDirectory() as td:
+            table = Path(td) / "nuc.csv"
+            table.write_bytes(content)
+            codec.compress_table(table)
+            compressed = table.with_name(table.name + codec.ZST_SUFFIX)
+            compressed.with_name(
+                compressed.name + ".meta.json").unlink()
+            compressed.write_bytes(compressed.read_bytes()[:-4])
+            with self.assertRaises(retention.RetentionGateError):
+                retention.content_sha256(compressed)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -410,6 +410,58 @@ def storage_observation(path, prior, now):
 MEMORY_EVENTS = ("low", "high", "max", "oom", "oom_kill")
 
 
+def mount_view_observation(path, pidfile, now, *, proc_root=Path("/proc")):
+    """Compare an operator-selected path with a peer process's mount view.
+
+    No namespace entry, mount modification, signals, or admission decisions.
+    A missing or changing peer is an unavailable observation, not a mismatch.
+    """
+    path, pidfile, proc_root = Path(path), Path(pidfile), Path(proc_root)
+    if not path.is_absolute() or path.resolve() != path:
+        raise ValueError("mount view needs an absolute canonical path")
+
+    def pid_record():
+        def pin(st):
+            return (st.st_dev, st.st_ino, st.st_ctime_ns, st.st_mtime_ns, st.st_size)
+
+        fd = os.open(pidfile, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size > 32:
+                raise ValueError("invalid peer PID file")
+            raw = stream.read(33)
+            after = os.fstat(stream.fileno())
+        if pin(before) != pin(after) or pin(before) != pin(pidfile.lstat()):
+            raise ValueError("peer PID file changed")
+        if not re.fullmatch(rb"[1-9][0-9]{0,9}\n?", raw):
+            raise ValueError("invalid peer PID")
+        pid = int(raw)
+        if pid <= 1:
+            raise ValueError("invalid peer PID")
+        return pid, pin(before)
+
+    def identity(target):
+        st = target.stat()
+        return st.st_dev, st.st_ino
+
+    record = pid_record()
+    peer = proc_root / str(record[0])
+    namespace = identity(peer / "ns/mnt")
+    process = identity(peer)
+    host = identity(path)
+    other = identity(peer / "root" / path.relative_to("/"))
+    if (record != pid_record() or process != identity(peer)
+            or namespace != identity(peer / "ns/mnt") or host != identity(path)
+            or other != identity(peer / "root" / path.relative_to("/"))):
+        raise ValueError("peer mount view changed during observation")
+    return {
+        "status": "match" if host == other else "mismatch",
+        "observed_epoch": now, "pid": record[0],
+        "host_identity": list(host), "peer_identity": list(other),
+        "peer_mount_namespace": list(namespace),
+    }
+
+
 def memory_observation(path, prior, now):
     """Read cgroup v2 memory counters; never control a workload."""
     before = path.stat()
@@ -564,7 +616,8 @@ def carried_section(previous, name):
 def collect(index, publisher, worker, previous, now, *, boundary_root=None, boundary_probe=None,
             require_likelihood_coverage=False, require_support_coverage=False,
             storage_path=None, storage_probe=None, version_collection_path=None,
-            memory_cgroup=None, publisher_cycle_status_path=None):
+            memory_cgroup=None, publisher_cycle_status_path=None,
+            mount_view_pidfile=None):
     observations = {}
     errors = []
     previous = prior_mapping(previous)
@@ -756,6 +809,17 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             observations["storage"] = {"status": "unavailable", "observed_epoch": now,
                                        "error_type": type(exc).__name__}
             warnings.append("storage_observation_unavailable")
+    if mount_view_pidfile is not None:
+        try:
+            view = mount_view_observation(storage_path, mount_view_pidfile, now)
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            view = {"status": "unavailable", "observed_epoch": now,
+                    "error_type": type(exc).__name__}
+            warnings.append("peer_mount_view_unavailable")
+        else:
+            if view["status"] == "mismatch":
+                warnings.append("peer_mount_view_mismatch")
+        observations["mount_view"] = view
     if memory_cgroup is not None:
         try:
             memory = memory_observation(memory_cgroup, previous.get("memory", {}), now)
@@ -855,6 +919,8 @@ def main():
     parser.add_argument("--boundary-root", type=Path, default=None)
     parser.add_argument("--storage-path", type=Path, default=None,
                         help="optional read-only capacity telemetry; never controls workers")
+    parser.add_argument("--mount-view-pidfile", type=Path, default=None,
+                        help="optional peer PID file; compare --storage-path from /proc")
     parser.add_argument("--memory-cgroup", type=Path, default=None,
                         help="optional cgroup v2 memory observation; never controls workers")
     parser.add_argument("--version-collection-path", type=Path, default=None,
@@ -867,6 +933,8 @@ def main():
                         help="warn even on first observation without a support marker")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
+    if args.mount_view_pidfile is not None and args.storage_path is None:
+        parser.error("--mount-view-pidfile requires --storage-path")
     while True:
         prior = read_previous(args.status)
         report = collect(args.index, args.publisher, args.worker, prior, int(time.time()),
@@ -876,7 +944,8 @@ def main():
                          storage_path=args.storage_path,
                          version_collection_path=args.version_collection_path,
                          memory_cgroup=args.memory_cgroup,
-                         publisher_cycle_status_path=args.publisher_cycle_status)
+                         publisher_cycle_status_path=args.publisher_cycle_status,
+                         mount_view_pidfile=args.mount_view_pidfile)
         try:
             write_status(args.status, report)
         except (OSError, ValueError) as exc:

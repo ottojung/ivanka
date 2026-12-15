@@ -409,6 +409,43 @@ class RetainedRivalRefresh(unittest.TestCase):
                                     aligner_version="test",
                                     reader=lambda _, r={**report, **bad}: r)
 
+    def test_contract_cap_report_rejects_unbound_or_duplicate_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run, report, _ = self.resource_fixture(Path(tmp))
+            pins = run["samples"][0]["recovery"]["velvet"]
+            with patch("benchmarks.work_retained_rival_refresh.manifest",
+                       return_value={"real": run}):
+                guard = Path(report["sources"]["guard_log"])
+                raw = guard.read_bytes()
+                guard.write_bytes(raw + b"\n")
+                with self.assertRaisesRegex(ValueError, "memory guard log changed"):
+                    resource_contract_failure_records({}, report, "caps")
+                guard.write_bytes(raw)
+
+                for mutation, message in (
+                        (lambda r: r["rows"].append(copy.deepcopy(r["rows"][0])),
+                         "duplicate or non-rival"),
+                        (lambda r: r["rows"][0].update(tool="remap"),
+                         "duplicate or non-rival"),
+                        (lambda r: r["rows"][0].update({"class": "resource_other"}),
+                         "unknown resource failure class"),
+                        (lambda r: r.update(rows=[]), "empty resource failure report")):
+                    bad = copy.deepcopy(report)
+                    mutation(bad)
+                    with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                        resource_contract_failure_records({}, bad, "caps")
+
+                # The retry is pinned to this row but did not run on its inputs.
+                art = Path(report["rows"][0]["retry"]["artifact_dir"])
+                checkpoint = next((art.parents[3] / "velvet" / "checkpoints").glob("abcdef123456*.json"))
+                doc = json.loads(checkpoint.read_bytes())
+                doc["input_sha256"] = "f"*64
+                checkpoint.write_bytes(json.dumps(doc).encode())
+                pins["retry_checkpoint_sha256"] = hashlib.sha256(
+                    checkpoint.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError, "retry is not bound"):
+                    resource_contract_failure_records({}, report, "caps")
+
     def test_omit_only_missing_candidate_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

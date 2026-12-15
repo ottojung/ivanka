@@ -195,6 +195,34 @@ class ObserverTests(unittest.TestCase):
         new = observer.publication_observation([a, done, report(7), b, done, report(8)])
         self.assertEqual(new["reported_metric_coverage"]["px"]["covered_measured"], 8)
 
+    def test_cycle_boundaries_never_attach_incomplete_or_stale_markers(self):
+        def report(measured):
+            return "READ_METRICS_PUBLICATION_PROGRESS " + json.dumps({
+                k: {"successful": 9, "covered_measured": measured,
+                    "uncovered_measured": measured, "unbound": 0}
+                for k in ("archive", "px")})
+        a = "VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+        b = "VERIFIED_BENCHMARK_DATA_BRANCH " + "b" * 40
+        done = "NEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z"
+        boundaries = ["NEUTRAL_PUBLICATION_RETRY rc=1 2026-12-04T00:01:00Z",
+                      "NEUTRAL_PUBLICATION_BEGIN 2026-12-04T00:02:00Z"]
+        for boundary in boundaries:
+            with self.subTest(boundary=boundary):
+                old = [a, done, report(7)]
+                for extra in ([b, boundary, done, report(9)],
+                              [boundary, report(9)]):
+                    observed = observer.publication_observation(old + extra)
+                    self.assertEqual(observed["reported_verified_sha"], "a" * 40)
+                    self.assertEqual(
+                        observed["reported_metric_coverage"]["px"]["covered_measured"], 7)
+                observed = observer.publication_observation(
+                    old + [b, boundary, b, done, report(8)])
+                self.assertEqual(observed["reported_verified_sha"], "b" * 40)
+                self.assertEqual(
+                    observed["reported_metric_coverage"]["px"]["covered_measured"], 8)
+                with self.assertRaisesRegex(ValueError, "marker unavailable"):
+                    observer.publication_observation([b, boundary, done])
+
     def test_individual_metric_counts_are_bound_to_stage_coverage(self):
         from benchmarks.assembler_bench.metric_catalog_read import catalog
         counts=dict.fromkeys(catalog(),4)

@@ -87,3 +87,10 @@ An absent, malformed, inaccessible or changing peer produces
 `peer_mount_view_unavailable`, not an asserted mismatch. A match does not
 prove the entire store is writable or the watchdog ready. No worker control,
 new resource gate, or automatic mount repair follows from these observations.
+
+The publisher marks the beginning of a locked publication cycle with
+`NEUTRAL_PUBLICATION_BEGIN`. The observer discards incomplete marker
+associations at that boundary or at `NEUTRAL_PUBLICATION_RETRY`, while
+retaining any earlier completed verification and its associated counts.
+An incomplete or failed cycle must not attach a later verification time
+or metrics report to an older pending snapshot.

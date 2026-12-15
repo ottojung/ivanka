@@ -119,6 +119,7 @@ while :; do
   (
     set -eu
     flock -n 9 || exit 0
+    echo "NEUTRAL_PUBLICATION_BEGIN $(date -u +%FT%TZ)"
     # Never execute recovery code from a modified source checkout. Only
     # the generated data allowlist may be dirty, and the journal must prove
     # those changes belong to an interrupted, previously clean transaction.

@@ -1,0 +1,61 @@
+# Commands for issue x0KsvfS2hPqfj2ZTQlaQW7-cunning, coordinate-sum experiment
+# Host marceline-dev (hostname verified).  Repository
+# https://github.com/ottojung/ivanka.git, isolated clone
+# /workspace/8lBvfy2bpZJRXKZ3uF4RB0-wage-x0Ksvf-pcr-jackpot-20261214/ivanka.
+# No shared checkout was edited.
+
+git clone https://github.com/ottojung/ivanka.git ivanka
+cd ivanka
+git fetch origin main
+git switch -c work/x0Ksvf-coordinate-sum-20261214 640c5780
+
+# Read AGENTS.md and Intent 021 at origin/main (7b980678).
+git show origin/main:AGENTS.md | sha256sum
+git show origin/main:docs/intents/021-alignment-ram-qualification.md | sha256sum
+
+# Rust structural checks and suites (all features default-off).
+export CARGO_TARGET_DIR=/workspace/8lBvfy2bpZJRXKZ3uF4RB0-wage-x0Ksvf-pcr-jackpot-20261214/target
+export CARGO_INCREMENTAL=0
+cargo fmt --all -- --check
+cargo test
+cargo test --features umi-multimolecule-strand-experiment
+cargo test --features umi-extension-coordinate-sum-experiment
+cargo test --features umi-decision-trace-all
+cargo test --features umi-extension-coordinate-sum-experiment,umi-decision-trace-all
+
+# Release binaries, each copied to evidence/bin and hashed.
+cargo build --release --locked
+cargo build --release --locked --features umi-multimolecule-strand-experiment
+cargo build --release --locked --features umi-extension-coordinate-sum-experiment
+cargo build --release --locked --features umi-decision-trace-all
+sha256sum bin/ivanka-off bin/ivanka-current bin/ivanka-coordsum bin/ivanka-trace-all
+# off 5f12627c..., current fa3e170f..., coordsum 7def6534..., trace-all 948e919f...
+
+# Predeclaration v2 was hashed and pushed (b882cb8a) before any v2 case or arm.
+sha256sum PREDECLARATION-v2.md
+# 3891014fb6b9669f13869f97c35bb22f7853ab8259cec9c7c6139831dcf8287f
+
+# Runner phases from evidence/scripts.  Cases are generated from the active
+# HXB2-derived generator; derived variants change only the UB:Z token.
+python3 run_coordinate_sum.py prepare
+python3 run_coordinate_sum.py run
+python3 run_coordinate_sum.py seal
+(cd ../out && sha256sum -c SEAL.sha256)   # rc 0, 60/60, before truth was opened
+python3 run_coordinate_sum.py score       # opens hidden truth after sealing
+python3 analyze_coordinate_sum.py
+python3 probe_umi_adjacency.py            # post hoc, outside the binding rule
+
+# Every arm invocation was exactly, with an empty environment and
+# RLIMIT_AS 4e9 / RLIMIT_CPU 2400 / wall 900 s:
+#   ivanka --reads1 reads/R1.fastq.gz --reads2 reads/R2.fastq.gz --output OUT
+
+# Source and predeclaration commits (Otto-signed, declared agent co-author).
+git log --oneline 640c5780..HEAD
+# b882cb8a Predeclare coordinate-sum v2 on fresh seeds after the runner defect
+# 3279e520 Fix the coordinate-sum runner to arm the derived label variants
+# fd1c19bc Predeclare coordinate-sum amplification versus UMI-level molecule admissibility
+# b9dc3045 Experiment: coordinate-sum extension admissibility and full decision trace
+verify-otto-commit --repo . b9dc3045
+verify-otto-commit --repo . fd1c19bc
+verify-otto-commit --repo . 3279e520
+verify-otto-commit --repo . b882cb8a

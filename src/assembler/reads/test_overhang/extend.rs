@@ -16,6 +16,7 @@ fn internal_seed_overhang_can_extend() {
         max_read_len,
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
         overlength_rejections: Default::default(),
     };
     let ov = reads.overhangs_with_ids(seed).0;

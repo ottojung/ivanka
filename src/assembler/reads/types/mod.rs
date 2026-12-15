@@ -29,4 +29,10 @@ pub(crate) struct Reads {
     // one agreeing UB:Z token on both mates.
     #[cfg_attr(not(feature = "umi-molecule-experiment"), allow(dead_code))]
     pub(crate) molecules: Vec<u32>,
+    // Representative UB:Z token per dense molecule id, indexed by that id.
+    #[cfg_attr(
+        not(feature = "umi-extension-umi-collapse-experiment"),
+        allow(dead_code)
+    )]
+    pub(crate) molecule_umis: Vec<String>,
 }

@@ -8,7 +8,7 @@ fn copies(molecule: u32, at: u64, count: usize) -> Vec<(u32, u64)> {
 fn one_copy_past_the_cap_cannot_vouch() {
     let mut placements = copies(3, 10, COPY_CAP as usize + 1);
     placements.push((4, 11));
-    assert!(!admissible(&mut placements));
+    assert!(!admissible(&mut placements, &[]));
 }
 
 #[cfg(feature = "umi-copy-cap-16")]
@@ -16,10 +16,10 @@ fn one_copy_past_the_cap_cannot_vouch() {
 fn cap_16_sweep_admits_16_copies_and_rejects_17() {
     let mut placements = copies(3, 10, 16);
     placements.push((4, 11));
-    assert!(admissible(&mut placements));
+    assert!(admissible(&mut placements, &[]));
     let mut over = copies(3, 10, 17);
     over.push((4, 11));
-    assert!(!admissible(&mut over));
+    assert!(!admissible(&mut over, &[]));
 }
 
 #[cfg(feature = "umi-copy-cap-96")]
@@ -27,10 +27,10 @@ fn cap_16_sweep_admits_16_copies_and_rejects_17() {
 fn cap_96_sweep_admits_96_copies_and_rejects_97() {
     let mut placements = copies(3, 10, 96);
     placements.push((4, 11));
-    assert!(admissible(&mut placements));
+    assert!(admissible(&mut placements, &[]));
     let mut over = copies(3, 10, 97);
     over.push((4, 11));
-    assert!(!admissible(&mut over));
+    assert!(!admissible(&mut over, &[]));
 }
 
 #[cfg(feature = "umi-copy-cap-128")]
@@ -38,5 +38,5 @@ fn cap_96_sweep_admits_96_copies_and_rejects_97() {
 fn cap_128_sweep_admits_100_copies() {
     let mut placements = copies(3, 10, 100);
     placements.push((4, 11));
-    assert!(admissible(&mut placements));
+    assert!(admissible(&mut placements, &[]));
 }

@@ -12,6 +12,7 @@ fn reads(molecules: Vec<u32>) -> Reads {
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
         molecules,
+        molecule_umis: Vec::new(),
     }
 }
 

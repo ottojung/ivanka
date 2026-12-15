@@ -9,6 +9,7 @@ pub(crate) use consensus::choose_extension_forked;
 pub(crate) fn choose_with_molecules(
     overhangs: &[impl AsRef<[u8]>],
     molecules: &[u32],
+    molecule_umis: &[String],
     min_cov: usize,
     min_ratio: usize,
     max_extension: usize,
@@ -18,12 +19,13 @@ pub(crate) fn choose_with_molecules(
         return molecule::choose_extension_molecules(
             overhangs,
             molecules,
+            molecule_umis,
             min_cov,
             min_ratio,
             max_extension,
         );
     }
-    let _ = molecules;
+    let _ = (molecules, molecule_umis);
     choose_extension_forked(overhangs, min_cov, min_ratio, max_extension)
 }
 

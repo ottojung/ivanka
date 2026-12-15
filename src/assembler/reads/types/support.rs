@@ -16,6 +16,12 @@ fn pair_of_read(read: u32) -> usize {
 }
 
 impl Reads {
+    /// Representative UB:Z token per dense molecule id, indexed by that id.
+    /// Empty when the library carries no valid UMI tokens.
+    pub(crate) fn molecule_umis(&self) -> &[String] {
+        &self.molecule_umis
+    }
+
     /// Distinct-molecule ids for read ids, one per input entry. Empty when the
     /// library carries no valid UMI tokens or the experiment feature is off.
     pub(crate) fn molecule_ids(&self, reads: &[u32]) -> Vec<u32> {

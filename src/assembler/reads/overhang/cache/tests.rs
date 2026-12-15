@@ -12,6 +12,7 @@ fn exact_suffix_cache_matches_fresh_query() {
         seed_counts: Default::default(),
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
         overlength_rejections: Default::default(),
     };
     let original = reads.cached_overhangs(&contig);
@@ -32,6 +33,7 @@ fn short_sequences_have_distinct_keys_and_cache_stays_bounded() {
         seed_counts: Default::default(),
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
         overlength_rejections: Default::default(),
     };
     let first = reads.cached_overhangs(b"ACGTACGT");

@@ -15,6 +15,7 @@ fn stable_suffix_overhangs_ignore_left_prepend() {
         max_read_len,
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
         overlength_rejections: Default::default(),
     };
     assert!(contig.len() >= reads.max_read_len);

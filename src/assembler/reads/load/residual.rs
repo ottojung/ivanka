@@ -13,6 +13,7 @@ impl Reads {
             max_read_len,
             overhang_cache: Default::default(),
             molecules: Vec::new(),
+            molecule_umis: Vec::new(),
             overlength_rejections: Default::default(),
         }
     }

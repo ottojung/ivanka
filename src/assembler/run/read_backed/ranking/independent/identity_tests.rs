@@ -28,8 +28,7 @@ fn pair(a: &[u8], b: &[u8]) -> [Vec<u8>; 4] {
 fn duplicates_and_mate_swaps_are_one_original_sequence_pair() {
     let contigs = vec![sequence(713), sequence(918)];
     let (a, b) = (&contigs[0][10..70], rc(&contigs[0][150..210]));
-    let c = &contigs[1][20..80];
-    let d = rc(&contigs[1][160..220]);
+    let (c, d) = (&contigs[1][20..80], rc(&contigs[1][160..220]));
     let mut seqs = Vec::new();
     for _ in 0..25 {
         seqs.extend(pair(a, &b));
@@ -44,6 +43,7 @@ fn duplicates_and_mate_swaps_are_one_original_sequence_pair() {
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
     };
     let mut masks = evidence::masks(&contigs, &reads, &[true, true], None);
     masks.sort_unstable();

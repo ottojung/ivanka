@@ -6,7 +6,7 @@ use super::types::Reads;
 use std::collections::HashMap;
 use std::io;
 
-type LoadedPairs = (Vec<Vec<u8>>, usize, Vec<u32>);
+type LoadedPairs = (Vec<Vec<u8>>, usize, Vec<u32>, Vec<String>);
 mod pairs;
 mod residual;
 pub(super) mod seed_counts;
@@ -24,7 +24,7 @@ impl Reads {
         max_pairs: Option<usize>,
         audit: bool,
     ) -> io::Result<Self> {
-        let (seqs, pairs, molecules) = pairs::parse_pairs(fq1, fq2, max_pairs)?;
+        let (seqs, pairs, molecules, molecule_umis) = pairs::parse_pairs(fq1, fq2, max_pairs)?;
         let seed_counts = umi::seed_counts(&seqs, audit, &molecules);
         eprintln!(
             "building index for {} read pairs ({} oriented sequences)",
@@ -44,6 +44,7 @@ impl Reads {
             seed_counts,
             max_read_len,
             molecules,
+            molecule_umis,
             overhang_cache: Default::default(),
             overlength_rejections: Default::default(),
         })

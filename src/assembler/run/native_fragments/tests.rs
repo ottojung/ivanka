@@ -22,6 +22,7 @@ pub(super) fn reads() -> Reads {
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
     }
 }
 

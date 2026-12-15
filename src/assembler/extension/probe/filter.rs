@@ -28,5 +28,12 @@ pub(super) fn choose(
     min_ratio: usize,
 ) -> (Vec<u8>, Option<Fork>) {
     let molecules = reads.molecule_ids(&view.1);
-    choose_with_molecules(&view.0, &molecules, min_cov, min_ratio, MAX_EXTENSION)
+    choose_with_molecules(
+        &view.0,
+        &molecules,
+        reads.molecule_umis(),
+        min_cov,
+        min_ratio,
+        MAX_EXTENSION,
+    )
 }

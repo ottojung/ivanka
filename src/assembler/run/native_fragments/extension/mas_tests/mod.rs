@@ -31,6 +31,7 @@ pub(super) fn reads(seqs: Vec<Vec<u8>>) -> Reads {
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
     }
 }
 

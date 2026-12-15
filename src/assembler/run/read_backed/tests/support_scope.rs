@@ -11,6 +11,7 @@ fn alternative_path_count_does_not_change_local_read_support() {
         overlength_rejections: Default::default(),
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
     };
     for _ in 0..3 {
         reads

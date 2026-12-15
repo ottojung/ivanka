@@ -13,6 +13,7 @@ use admissible::admissible;
 pub(crate) fn choose_extension_molecules(
     overhangs: &[impl AsRef<[u8]>],
     molecules: &[u32],
+    molecule_umis: &[String],
     min_cov: usize,
     min_ratio: usize,
     max_extension: usize,
@@ -44,7 +45,7 @@ pub(crate) fn choose_extension_molecules(
         let rank = counts.iter().position(|n| *n == sorted[0]).unwrap();
         if sorted[0].max(SOLID * mols[rank].len()) < min_cov
             || sorted[0] < min_ratio.saturating_mul(sorted[1])
-            || !admissible(&mut placements[rank])
+            || !admissible(&mut placements[rank], molecule_umis)
         {
             break;
         }

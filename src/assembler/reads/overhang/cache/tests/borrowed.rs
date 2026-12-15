@@ -13,6 +13,7 @@ fn suffix_views_survive_cache_eviction_and_preserve_oriented_identity() {
         seed_counts: Default::default(),
         overhang_cache: Default::default(),
         molecules: Vec::new(),
+        molecule_umis: Vec::new(),
         overlength_rejections: Default::default(),
     };
     let hit = reads.cached_overhangs(&contig);

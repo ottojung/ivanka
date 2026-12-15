@@ -537,6 +537,18 @@ def version_collection_observation(path, now, prior=None):
         high = -1
     epoch = (now if ready > high else
              prior_epoch(prior, now, "last_new_ready_epoch"))
+    # A blocked request is a permanent-looking failure with no ready output.
+    # The documented historical block keeps the ordinary warning permanently
+    # present, so a new block is invisible without an independent high-water
+    # mark. Establish the baseline silently on first observation (or after a
+    # registry replacement) and alert only on growth.
+    blocked_high = prior_int(prior, "blocked_high_water", doc["blocked"])
+    if blocked_high < 0:
+        # A corrupt durable prior must not fabricate growth on the next read.
+        blocked_high = doc["blocked"]
+    blocked_grew = doc["blocked"] > blocked_high
+    blocked_epoch = (now if blocked_grew else
+                     prior_epoch(prior, now, "last_blocked_growth_epoch"))
     # Older collectors lack this optional breakdown. Never copy the
     # private per-request reasons or identifiers into the observer status.
     breakdown = {}
@@ -564,7 +576,10 @@ def version_collection_observation(path, now, prior=None):
             "ready_requests": ready, "ready_high_water": max(ready, high),
             "registry_identity": registry_identity,
             "last_new_ready_epoch": epoch,
-            "no_new_ready_seconds": max(0, now - epoch)}
+            "no_new_ready_seconds": max(0, now - epoch),
+            "blocked_high_water": max(doc["blocked"], blocked_high),
+            "last_blocked_growth_epoch": blocked_epoch,
+            "blocked_grew": blocked_grew}
 
 
 def publisher_cycles(path, now):
@@ -888,7 +903,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
             collection = {"status": "unavailable", "error_type": type(exc).__name__}
             old = prior_mapping(previous.get("version_collection"))
             # Carry only the comparison baseline, not an asserted current count.
-            for key in ("registry_identity", "ready_high_water", "last_new_ready_epoch"):
+            for key in ("registry_identity", "ready_high_water", "last_new_ready_epoch",
+                        "blocked_high_water", "last_blocked_growth_epoch"):
                 if key in old:
                     collection[key] = old[key]
             warnings.append("version_collection_unavailable")
@@ -899,6 +915,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
                 warnings.append("version_collection_error_stages_invalid")
             if collection["blocked"]:
                 warnings.append("version_collection_blocked")
+                if collection.get("blocked_grew"):
+                    warnings.append("version_collection_blocked_grew")
                 if collection["no_new_ready_seconds"] >= COLLECTOR_STALE:
                     warnings.append("version_collection_no_new_ready_request")
         observations["version_collection"] = collection

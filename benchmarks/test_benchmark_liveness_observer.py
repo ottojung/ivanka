@@ -854,7 +854,9 @@ class ObserverTests(unittest.TestCase):
                 "retained_ready_errors": 67, "ready_requests": 175,
                 "ready_high_water": 175,
                 "registry_identity": [root.stat().st_dev, root.stat().st_ino],
-                "last_new_ready_epoch": 1001, "no_new_ready_seconds": 0})
+                "last_new_ready_epoch": 1001, "no_new_ready_seconds": 0,
+                "blocked_high_water": 1, "last_blocked_growth_epoch": 1001,
+                "blocked_grew": False})
             self.assertEqual(observed["warnings"], ["version_collection_blocked"])
             self.assertFalse(observed["backlog_attention_needed"])
             self.assertFalse(observed["qualification_claim"])
@@ -942,6 +944,71 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(advanced["version_collection"]["ready_requests"], 9)
             self.assertEqual(advanced["version_collection"]["last_new_ready_epoch"], 1904)
             self.assertNotIn("version_collection_no_new_ready_request", advanced["warnings"])
+
+    def test_new_blocked_request_is_distinct_from_a_steady_blocked_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker, status = (root / name for name in
+                                                ("index", "pub", "worker", "collection"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,'
+                              '"cached_awaiting_publication":0}\n')
+            doc = {"schema": "ivanka.assembler-bench.version-collection-status.v1",
+                   "requests": 10, "verified": 5, "error_total": 5, "blocked": 2}
+            def observe(prior, now):
+                status.write_text(json.dumps(doc))
+                os.utime(status, (now, now))
+                return observer.collect(index, publisher, worker, prior, now,
+                                        version_collection_path=status)
+            # The first cycle establishes a baseline: an already blocked
+            # request is visible through version_collection_blocked only.
+            first = observe({}, 1000)
+            self.assertEqual(first["version_collection"]["blocked_high_water"], 2)
+            self.assertFalse(first["version_collection"]["blocked_grew"])
+            self.assertEqual(first["warnings"], ["version_collection_blocked"])
+            steady = observe(first, 1001)
+            self.assertFalse(steady["version_collection"]["blocked_grew"])
+            self.assertNotIn("version_collection_blocked_grew", steady["warnings"])
+            # A request that newly becomes blocked must not be hidden behind
+            # the permanently present warning for the documented block.
+            doc.update(requests=11, error_total=6, blocked=3)
+            grew = observe(steady, 1002)
+            self.assertTrue(grew["version_collection"]["blocked_grew"])
+            self.assertEqual(grew["version_collection"]["blocked_high_water"], 3)
+            self.assertEqual(grew["version_collection"]["last_blocked_growth_epoch"], 1002)
+            self.assertIn("version_collection_blocked_grew", grew["warnings"])
+            # Recovery keeps the high-water mark; re-blocking the same count
+            # is not new evidence, and a fresh count above it is.
+            doc.update(blocked=1)
+            recovered = observe(grew, 1003)
+            self.assertFalse(recovered["version_collection"]["blocked_grew"])
+            self.assertEqual(recovered["version_collection"]["blocked_high_water"], 3)
+            doc.update(blocked=3)
+            again = observe(recovered, 1004)
+            self.assertFalse(again["version_collection"]["blocked_grew"])
+            doc.update(requests=12, error_total=7, blocked=4)
+            regrown = observe(again, 1005)
+            self.assertTrue(regrown["version_collection"]["blocked_grew"])
+            self.assertEqual(regrown["version_collection"]["blocked_high_water"], 4)
+            # A transient unreadable cycle must not discard the baseline and
+            # silently re-baseline the next larger count.
+            status.unlink()
+            unavailable = observer.collect(index, publisher, worker, regrown, 1006,
+                                           version_collection_path=status)
+            self.assertEqual(unavailable["version_collection"]["status"], "unavailable")
+            doc.update(requests=13, error_total=8, blocked=5)
+            restored = observe(unavailable, 1007)
+            self.assertTrue(restored["version_collection"]["blocked_grew"])
+            self.assertEqual(restored["version_collection"]["blocked_high_water"], 5)
+            # A corrupt negative prior cannot fabricate growth.
+            corrupt = observer.version_collection_observation(
+                status, 1008,
+                {"registry_identity": restored["version_collection"]["registry_identity"],
+                 "blocked_high_water": -1})
+            self.assertFalse(corrupt["blocked_grew"])
+            self.assertEqual(corrupt["blocked_high_water"], 5)
 
     def test_status_write_is_atomic_and_failed_flush_preserves_prior(self):
         import errno

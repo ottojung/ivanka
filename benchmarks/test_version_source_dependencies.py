@@ -166,4 +166,14 @@ class DependenciesTests(unittest.TestCase):
         self.assertEqual(report["requests_with_source_errors"],0)
         self.assertEqual(report["requests_with_dependency_issues"],1)
         self.assertEqual(report["requests"][0]["replay_dependencies"]["statuses"],{"missing":1})
+        self.assertEqual(report["dependency_reference_counts_by_role"],
+                         {"overlay_plan":{"missing":1}})
+        summary=r.summarize([version()],registry,include_requests=False)
+        self.assertNotIn("requests",summary)
+        self.assertNotIn("orphaned_ready_request_sha256",summary)
+        self.assertEqual(summary["dependency_reference_counts_by_role"],
+                         report["dependency_reference_counts_by_role"])
+        self.assertEqual(summary["projected_publication_backlog"],
+                         report["projected_publication_backlog"])
+        self.assertNotIn(request,json.dumps(summary))
         self.assertEqual(before,{str(p):p.read_bytes() for p in self.root.rglob("*.json")})

@@ -479,6 +479,19 @@ a preflight is not permission to launch a container. Retire disposable
 transfer archives after verified import and preserve source-image identities.
 Never retire an archived store while a consumer references it.
 
+
+**Historical evidence replay:** never mount, bind-mount, remount or unmount
+paths under plain `podman unshare`. It joins a persistent shared mount
+namespace; even read-only backup mounts can obstruct all benchmark
+containers. For historical path-view reconstruction, invoke
+`scripts/with_private_replay_namespace.sh COMMAND [ARG ...]` instead.
+It creates a fresh private mount namespace and verifies the initial workspace
+identity before executing the replay. Use read-only backup sources, keep
+results in an explicitly owned evidence directory, and verify the live store
+from the ordinary host afterwards. This is a replay helper, not permission
+to launch an assembler or alter the live namespace. See
+[historical replay isolation](docs/bench/historical-replay-isolation.md).
+
 On an Antonina-managed host with the managed build-cache CLI installed, use
 an explicitly registered per-agent compiler cache for new Rust builds:
 

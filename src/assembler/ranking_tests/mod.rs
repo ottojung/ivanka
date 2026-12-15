@@ -12,6 +12,8 @@ mod end_snv_negatives;
 mod pair_shadow;
 #[cfg(feature = "phase-routed-variants-experiment")]
 mod phase_routed;
+#[cfg(feature = "phase-routed-variants-experiment")]
+mod phase_routed_repeats;
 
 type Pair = (
     Vec<Vec<u8>>,

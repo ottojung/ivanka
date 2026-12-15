@@ -1,12 +1,12 @@
 {
   "generated_by": "make_dispositions.py",
   "registry": "CHECK_REGISTRY.md",
-  "registry_sha256": "e4b918916f202ad62a17367f1b5b94a0d4cc6b4894ff071d77014a48f024c2f4",
-  "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)",
+  "registry_sha256": "0f362ef7a474b997f422b9ee8d6005cb8ca09c5ba33beb26983435f43511fb4d",
+  "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)",
   "sources": {
     "design_checks": {
       "path": "evidence/design-checks.json",
-      "sha256": "a4fa0cf5e384249f218af2cf3c08d12bcf972bc540c19d3fe57a0493eec4964b"
+      "sha256": "e0895c04d7d99769fd15d894a16284571659c4ae9776a757639f42f57af4ddb8"
     },
     "exact_input_checks": {
       "path": "evidence/exact-input-checks.json",
@@ -178,7 +178,7 @@
     },
     {
       "source": "design_checks",
-      "check": "curve[stitcher-100].corrected_A_covers_measured_vsz",
+      "check": "curve[stitcher-100].corrected_A_covers_measured_vsz_and_default",
       "holds": true,
       "disposition": "PASS",
       "category": null,
@@ -298,7 +298,7 @@
     },
     {
       "source": "design_checks",
-      "check": "exact_input.A_covers_measured_vsz",
+      "check": "exact_input.A_covers_measured_vsz_and_default",
       "holds": true,
       "disposition": "PASS",
       "category": null,

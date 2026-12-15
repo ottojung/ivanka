@@ -45,11 +45,11 @@ so the table cannot drift from the code.
 
 | point | contigs | S0 (s) | host P (GB) | orig H | corrected H | corrected W | corrected A | corrected T | effective watchdog T | H / 4 GB need | H / host P |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| stitcher-20 | 20 | 65.6 | 0.793 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 10.08 |
-| stitcher-50 | 50 | 297.7 | 1.662 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 4.81 |
-| stitcher-100-abort9g | 100 | 517.9 | 2.725 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 2.94 |
-| stitcher-100 | 100 | 667.1 | 2.902 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 2.76 |
-| stitcher-full | 526 | 1,960.8 | 2.614 | 6.00 | 8.00 | 7.20 | 12 GiB | 3,600 | 2,400 | 2.00 | 3.06 |
+| stitcher-20 | 20 | 65.6 | 0.793 | 6.00 | 8.00 | 7.20 | 16 GiB | 3,600 | 2,400 | 2.00 | 10.08 |
+| stitcher-50 | 50 | 297.7 | 1.662 | 6.00 | 8.00 | 7.20 | 16 GiB | 3,600 | 2,400 | 2.00 | 4.81 |
+| stitcher-100-abort9g | 100 | 517.9 | 2.725 | 6.00 | 8.00 | 7.20 | 16 GiB | 3,600 | 2,400 | 2.00 | 2.94 |
+| stitcher-100 | 100 | 667.1 | 2.902 | 6.00 | 8.00 | 7.20 | 16 GiB | 3,600 | 2,400 | 2.00 | 2.76 |
+| stitcher-full | 526 | 1,960.8 | 2.614 | 6.00 | 8.00 | 7.20 | 16 GiB | 3,600 | 2,400 | 2.00 | 3.06 |
 | **exact 544** | **544** | **2,685.2** | **6.451** | **8.064** | **8.064** | **7.257** | **27.498 GB** | **3,854** | **2,400** | **2.02** | **1.250** |
 
 Findings:
@@ -61,9 +61,11 @@ Findings:
   exact input is the only point where `1.25 P` activates. The exact input's
   host peak (6.451 GB) is 2.47x the full-curve host peak (2.614 GB), so the
   curve alone would have under-set H.
-- A is the 12 GiB floor for every curve point (the 100-contig VSZ is
-  10.283 GB, so `1.2 V` = 12.339 GB still loses); on the exact input
-  `1.2 V` = 27.498 GB wins and gives exactly 1.200x headroom.
+- A is the 16 GiB conservative default for every curve point (the 100-contig
+  VSZ is 10.283 GB, so `1.2 V` = 12.339 GB still loses); on the exact input
+  `1.2 V` = 27.498 GB wins and gives exactly 1.200x headroom. A host VSZ
+  sample never lowers A below the default, so a completed Stage 0 is never
+  less conservative than the incomplete-measurement fallback.
 
 ## Reconcile 2: T against the watchdog's hard 2,400 s clamp
 
@@ -171,7 +173,7 @@ pilot's assembly output is re-measured with the input-hash precondition.
 
 `analyze_design.py` (diff in `diffs/analyze_design.diff`): its `corrected_rule`
 used a 120 s reserve and a 16 GiB A default while the implemented rule uses
-900 s and a 12 GiB floor; both are now aligned with `bounded_stitcher`. The
+900 s and a 16 GiB A floor; both are now aligned with `bounded_stitcher`. The
 published exact-input table was already derived from `bounded_stitcher`, so no
 prior conclusion changes, but the script no longer disagrees with the code.
 
@@ -305,7 +307,7 @@ were not yet in this tree and are adopted here.
 | defect | demonstration | fix |
 |---|---|---|
 | `analyze_design` T check truncated S0 (`int(S0)`) while `bounded_stitcher` uses exact milliseconds | S0 = 2454.6 s: implementation T = 3601, truncated check expects 3600, so a correct profile is reported FAIL | one shared `bounded_stitcher.pilot_wall_seconds`; the check imports it |
-| `analyze_design` revised A check re-used the *original* rule's A | replacing the corrected A with 1 B still passed the check | the check evaluates every corrected A: `>= 12 GiB` and `>= ceil(1.2 V)` when V was measured |
+| `analyze_design` revised A check re-used the *original* rule's A | replacing the corrected A with 1 B still passed the check | the check evaluates every corrected A: `>= 16 GiB` conservative default and `>= ceil(1.2 V)` when V was measured |
 | peak-monotonicity checks hard-coded `False` | a curve with full > 100 would still report FAIL | computed from the curve in `analyze_design`, `check_exact_input` and `make_design_checks` |
 | `reconcile_profile` 2x container-need check compared rounded floats | H = 8,000,000,000 vs 2 x 4,000,051,200 = 8,000,102,400: exact ratio 1.999974 is below 2, but `round(...,3)` displayed 2.0 and the check passed | exact integer comparison; the nominal 4 GB-cap check and the censored-need check are now separate, and the latter honestly FAILS |
 | `reconcile_profile` hard-coded the full-curve host peak and truncated S0 | `2_613_616_640` literal; required wall 3585 instead of ceil(2685.2)+900 = 3586 | peak read from the curve; millisecond-exact ceil; deficits corrected to 1186 s / 286 s |

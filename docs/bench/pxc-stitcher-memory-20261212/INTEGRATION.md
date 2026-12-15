@@ -51,7 +51,7 @@ step 4 of `STITCHER_MEMORY_RESOURCE_DESIGN.md`; it is copied verbatim.
 | `T_derived_from_stage0` | parameter rule | fixed: `T = max(3600, ceil(1.1 S0) + 900)` |
 | `stage0_as_bound_not_censoring` | parameter rule | fixed: no Stage-0 AS bound; censored measurement falls back to exactly the defaults |
 | `stage0_input_bound_to_pilot_input` | protocol precondition | gate implemented (`verify_input_identity`); must be wired into the named grant |
-| `A_headroom_claim` | documentation | fixed in the revised prose: "at least 1.2x or the 12 GiB floor" |
+| `A_headroom_claim` | documentation | fixed in the revised prose: "at least 1.2x or the 16 GiB conservative default" |
 | `stage0_measurement_actually_shapes_H` | host lower bound | intrinsic; `1.25 P` activates only above P = 6.4 GB, which the exact input does (H = 8.064 GB) |
 | `host_P_bounds_container_need` | host lower bound | intrinsic and unmeasurable from the host; the pilot measures the container need |
 | `peak_monotone_in_contigs` | data property | path-dependent peak; input-identity binding is the response |

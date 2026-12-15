@@ -31,15 +31,15 @@
         "H_below_default": true
       },
       "corrected": {
-        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
         "stop_requested": false,
         "H": 8000000000,
         "W": 7200000000,
-        "A": 12884901888,
+        "A": 17179869184,
         "T": 3600,
         "H_over_known_need": 2.0,
         "W_over_known_need": 1.8,
-        "A_over_measured_vsz": 1.253,
+        "A_over_measured_vsz": 1.671,
         "effective_watchdog_T": 2400
       }
     },
@@ -66,15 +66,15 @@
         "H_below_default": true
       },
       "corrected": {
-        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
         "stop_requested": false,
         "H": 8000000000,
         "W": 7200000000,
-        "A": 12884901888,
+        "A": 17179869184,
         "T": 3600,
         "H_over_known_need": 2.0,
         "W_over_known_need": 1.8,
-        "A_over_measured_vsz": 1.253,
+        "A_over_measured_vsz": 1.671,
         "effective_watchdog_T": 2400
       }
     },
@@ -101,15 +101,15 @@
         "H_below_default": true
       },
       "corrected": {
-        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
         "stop_requested": false,
         "H": 8000000000,
         "W": 7200000000,
-        "A": 12884901888,
+        "A": 17179869184,
         "T": 3600,
         "H_over_known_need": 2.0,
         "W_over_known_need": 1.8,
-        "A_over_measured_vsz": 1.253,
+        "A_over_measured_vsz": 1.671,
         "effective_watchdog_T": 2400
       }
     },
@@ -136,15 +136,15 @@
         "H_below_default": true
       },
       "corrected": {
-        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
         "stop_requested": false,
         "H": 8000000000,
         "W": 7200000000,
-        "A": 12884901888,
+        "A": 17179869184,
         "T": 3600,
         "H_over_known_need": 2.0,
         "W_over_known_need": 1.8,
-        "A_over_measured_vsz": 1.253,
+        "A_over_measured_vsz": 1.671,
         "effective_watchdog_T": 2400
       }
     },
@@ -171,15 +171,15 @@
         "H_below_default": true
       },
       "corrected": {
-        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
         "stop_requested": false,
         "H": 8000000000,
         "W": 7200000000,
-        "A": 12884901888,
+        "A": 17179869184,
         "T": 3600,
         "H_over_known_need": 2.0,
         "W_over_known_need": 1.8,
-        "A_over_measured_vsz": 1.253,
+        "A_over_measured_vsz": 1.671,
         "effective_watchdog_T": 2400
       }
     }
@@ -223,7 +223,7 @@
     {
       "check": "peak_monotone_in_contigs",
       "holds": false,
-      "detail": "100 contigs 2901581824 > full 2613616640; contig count does not predict the peak"
+      "detail": "100 contigs 2901581824 vs full 2613616640; contig count does not predict the peak"
     },
     {
       "check": "host_P_bounds_container_need",
@@ -276,14 +276,14 @@
     {
       "check": "A_headroom_claim",
       "holds": true,
-      "class": "documentation",
-      "detail": "revised prose says 'at least 1.2x or the 12 GiB floor'; A/measured VSZ=1.253 satisfies 'at least'"
+      "class": "parameter rule",
+      "detail": "every corrected A is >= the 16 GiB conservative default (never lowered by a host sample) and >= ceil(1.2 V) where V was measured"
     },
     {
       "check": "peak_monotone_in_contigs",
       "holds": null,
       "class": "data property",
-      "detail": "path-dependent peak; no rule makes it monotone. The response is the input-identity grant precondition."
+      "detail": "path-dependent peak (monotone=False); no rule makes it monotone. The response is the input-identity grant precondition."
     },
     {
       "check": "host_P_bounds_container_need",
@@ -312,7 +312,7 @@
       "stage0_input_bound_to_pilot_input"
     ],
     "revised_rule": {
-      "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+      "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
       "fixed": [
         "stage0_never_lowers_conservative_default",
         "T_derived_from_stage0",

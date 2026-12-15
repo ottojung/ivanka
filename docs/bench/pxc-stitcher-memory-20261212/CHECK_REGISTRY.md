@@ -5,7 +5,7 @@ Issue: lOL3vqAAfepDN53KggHDNO-guest
 Host: marceline-dev (verified)
 Date: 2026-12-14
 Rule under test: `H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H);
-A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound;
+A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound;
 grant binds sha256(pilot combined contigs) == sha256(Stage-0 input)`.
 
 This registry was written before the records were regenerated in this
@@ -86,7 +86,7 @@ does not pretend to fix the data:
 | `stage0_never_lowers_conservative_default` | fixed by the 8 GB floor |
 | `T_derived_from_stage0` | fixed by `T=max(3600,ceil(1.1*S0)+900)` |
 | `stage0_as_bound_not_censoring` | fixed by removing the Stage-0 AS bound |
-| `A_headroom_claim` | fixed in prose ("at least 1.2x or the 12 GiB floor") |
+| `A_headroom_claim` | fixed in prose ("at least 1.2x or the 16 GiB conservative default") |
 | `stage0_input_bound_to_pilot_input` | fixed in code (`verify_input_identity`); must still be wired into the named grant |
 | `stage0_measurement_actually_shapes_H` | `INTRINSIC_LOWER_BOUND` (the exact input does activate `1.25P`: H = 8,063,800,320) |
 | `peak_monotone_in_contigs` | `DATA_PROPERTY` |

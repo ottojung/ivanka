@@ -15,7 +15,9 @@ Two profile rules are implemented:
   a host-sampled peak is a lower bound, so it may not reduce the conservative
   default, and T is derived from the measured Stage-0 wall time:
   ``H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H);
-  A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)``.
+  A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)``.  The 16 GiB A floor
+  is the same conservative default the fallback profile uses, so a completed
+  measurement can never lower A below an incomplete one.
 
 ``derive_or_fallback`` never builds a partial profile: an absent,
 incomplete or censored Stage 0 yields exactly ``DEFAULT_PROFILE``, and a
@@ -167,7 +169,19 @@ def derive_profile(
     else:
         raise ValueError(f"unknown rule {rule!r}")
     soft = hard * 9 // 10
-    address = max(12 * GIB, _ceil_mul(peak_vsz, 6, 5) if peak_vsz else 0)
+    if rule == "orig":
+        # Verbatim historical rule: its 12 GiB floor is part of the design
+        # being evaluated, not something this module may silently change.
+        address = max(12 * GIB, _ceil_mul(peak_vsz, 6, 5) if peak_vsz else 0)
+    else:
+        # A host VSZ sample is a lower bound on the container need, so it may
+        # raise the conservative default but never lower it (criterion 2 in
+        # REVISED_PARAMETER_RULES.md).  A smaller measured-V floor would make a
+        # completed Stage 0 less conservative than the incomplete-measurement
+        # fallback, which uses DEFAULT_PROFILE.
+        address = max(
+            DEFAULT_ADDRESS_SPACE, _ceil_mul(peak_vsz, 6, 5) if peak_vsz else 0
+        )
     return Profile(hard, soft, address, wall)
 
 

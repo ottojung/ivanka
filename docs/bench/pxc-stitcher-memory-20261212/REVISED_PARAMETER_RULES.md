@@ -45,7 +45,7 @@ registry rows and every other case are unchanged.
 #         on the exact pilot input.  Stop if P > 8,000,000,000.
 H = min(10_000_000_000, max(8_000_000_000, ceil(1.25 * P)))
 W = floor(0.90 * H)
-A = max(12 * GiB, ceil(1.20 * V))        if V was measured
+A = max(16 * GiB, ceil(1.20 * V))        if V was measured
 A = 16 * GiB                            otherwise  (conservative default)
 T = max(3_600, ceil(1.1 * S0) + 900)
 ```
@@ -59,6 +59,12 @@ H = 8_000_000_000; W = 7_200_000_000; A = 16 GiB; T = 3_600
 
 and never a partial profile. `bounded_stitcher.derive_or_fallback` implements
 this; `DEFAULT_PROFILE` is that exact tuple.
+
+The A floor is the same 16 GiB conservative default in both the measured and
+the fallback path. A host VSZ sample is a lower bound, so it may raise A but
+never lower it below the default (section 1, criterion 2); a smaller
+measured-V floor would make a completed Stage 0 less conservative than an
+incomplete one.
 
 Grant precondition (new, section 9):
 
@@ -104,7 +110,7 @@ re-evaluates them under the revised rule. Classification:
 | `stage0_measurement_actually_shapes_H` | host lower-bound artifact | no: 1.25 P only beats the 8 GB floor above P = 6.4 GB; it does on the exact input (H = 8.064 GB) |
 | `host_P_bounds_container_need` | host lower-bound artifact | no: fundamental; the floor plus the pilot is the response |
 | `peak_monotone_in_contigs` | data property | no: path-dependent peak; input identity binding is the response |
-| `A_headroom_claim` | documentation claim | no: the formula is fine; the prose must say "at least 1.2x or the 12 GiB floor" |
+| `A_headroom_claim` | documentation claim | no: the formula is fine; the prose must say "at least 1.2x or the 16 GiB conservative default" |
 
 Additional enforceability finding (`T_realizable_under_watchdog_clamp`):
 `benchmarks/fail_closed_guard/watchdog.py:32` sets

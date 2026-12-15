@@ -1,8 +1,8 @@
 {
   "generated_by": "make_design_checks.py",
-  "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)",
+  "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)",
   "curve": {
-    "source": "/workspace/Ykr4otf7ZYBKXHbyLQlu4u-congress-pxc-20261214/ivanka/docs/bench/pxc-stitcher-memory-20261212/inputs/stitcher-scaling.json",
+    "source": "/workspace/6oN9idL4FeGM7gfQuiOjpu-rolling-pxc-lOL3-20261215/repo/docs/bench/pxc-stitcher-memory-20261212/inputs/stitcher-scaling.json",
     "sha256": "09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3",
     "canonical_checks": [
       {
@@ -100,8 +100,8 @@
       {
         "check": "A_headroom_claim",
         "holds": true,
-        "class": "documentation",
-        "detail": "revised prose says 'at least 1.2x or the 12 GiB floor'; every corrected A is >= 12 GiB and >= ceil(1.2 V) where V was measured"
+        "class": "parameter rule",
+        "detail": "every corrected A is >= the 16 GiB conservative default (never lowered by a host sample) and >= ceil(1.2 V) where V was measured"
       },
       {
         "check": "peak_monotone_in_contigs",
@@ -136,7 +136,7 @@
         "stage0_input_bound_to_pilot_input"
       ],
       "revised_rule": {
-        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
+        "rule": "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); no Stage-0 AS bound; grant binds sha256(input)",
         "fixed": [
           "stage0_never_lowers_conservative_default",
           "T_derived_from_stage0",
@@ -248,9 +248,9 @@
         "arithmetic": "W=floor(0.9*8000000000)=7200000000 vs P=2901581824; margin=4298418176"
       },
       {
-        "check": "curve[stitcher-100].corrected_A_covers_measured_vsz",
+        "check": "curve[stitcher-100].corrected_A_covers_measured_vsz_and_default",
         "holds": true,
-        "arithmetic": "A=max(12,884,901,888,ceil(1.2*10282639360))=max(12,884,901,888,12339167232)=12884901888 vs V=10282639360; ratio=1.2531x"
+        "arithmetic": "A=max(16GiB=17179869184,ceil(1.2*10282639360))=max(17179869184,12339167232)=17179869184 vs V=10282639360; ratio=1.6708x; A-default=0"
       },
       {
         "check": "curve[stitcher-100].corrected_T_covers_stitcher_plus_reserve",
@@ -351,9 +351,9 @@
         "note": "THIN: 806,380,032 B over the host peak is only 1.125x; the one observed container/host inflation is 1.53047x (different input)"
       },
       {
-        "check": "exact_input.A_covers_measured_vsz",
+        "check": "exact_input.A_covers_measured_vsz_and_default",
         "holds": true,
-        "arithmetic": "A=max(12,884,901,888,ceil(1.2*22914629632))=max(12,884,901,888,27497555559)=27497555559 vs V=22914629632; A/V=1.200000000x"
+        "arithmetic": "A=max(16GiB=17179869184,ceil(1.2*22914629632))=max(17179869184,27497555559)=27497555559 vs V=22914629632; A/V=1.200000000x; A-default=10317686375"
       },
       {
         "check": "exact_input.T_covers_stitcher_plus_reserve",

@@ -102,10 +102,11 @@ def curve_checks(curve: list[dict]) -> list[dict]:
         if v:
             c12v = ceil_div(v * 6, 5)
             rows.append(check(
-                f"{prefix}.corrected_A_covers_measured_vsz",
-                a >= v,
-                f"A=max(12,884,901,888,ceil(1.2*{v}))=max(12,884,901,888,{c12v})={a} vs V={v};"
-                f" ratio={a / v:.4f}x",
+                f"{prefix}.corrected_A_covers_measured_vsz_and_default",
+                a >= v and a >= bs.DEFAULT_ADDRESS_SPACE,
+                f"A=max(16GiB={bs.DEFAULT_ADDRESS_SPACE},ceil(1.2*{v}))"
+                f"=max({bs.DEFAULT_ADDRESS_SPACE},{c12v})={a} vs V={v};"
+                f" ratio={a / v:.4f}x; A-default={a - bs.DEFAULT_ADDRESS_SPACE}",
             ))
         rows.append(check(
             f"{prefix}.corrected_T_covers_stitcher_plus_reserve",
@@ -164,9 +165,11 @@ def exact_input_checks(curve: list[dict]) -> tuple[list[dict], dict]:
               note=("THIN: 806,380,032 B over the host peak is only 1.125x; the one observed "
                     f"container/host inflation is {CONTAINER_RATIO_NUM / CONTAINER_RATIO_DEN:.5f}x "
                     "(different input)")),
-        check("exact_input.A_covers_measured_vsz", a >= v,
-              f"A=max(12,884,901,888,ceil(1.2*{v}))=max(12,884,901,888,{c12v})={a} vs V={v};"
-              f" A/V={a / v:.9f}x"),
+        check("exact_input.A_covers_measured_vsz_and_default",
+              a >= v and a >= bs.DEFAULT_ADDRESS_SPACE,
+              f"A=max(16GiB={bs.DEFAULT_ADDRESS_SPACE},ceil(1.2*{v}))"
+              f"=max({bs.DEFAULT_ADDRESS_SPACE},{c12v})={a} vs V={v};"
+              f" A/V={a / v:.9f}x; A-default={a - bs.DEFAULT_ADDRESS_SPACE}"),
         check("exact_input.T_covers_stitcher_plus_reserve", t == t_need,
               f"ceil(1.1*{millis}ms)=ceil({millis * 11}/10000)={ceil_1p1_ms(millis)};"
               f" +900={t_need}; max(3600,{t_need})={t}"),
@@ -219,7 +222,7 @@ def main() -> int:
     result = {
         "generated_by": "make_design_checks.py",
         "rule": ("H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); "
-                 "A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)"),
+                 "A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900)"),
         "curve": {
             "source": str(CURVE),
             "sha256": curve_sha,

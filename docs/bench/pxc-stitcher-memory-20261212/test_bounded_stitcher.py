@@ -127,10 +127,34 @@ class DeriveProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bs.derive_profile(8_000_000_001, rule="orig")
 
-    def test_corrected_rule_without_vsz_keeps_12GiB_address_space(self):
-        # Uncovered rule: an absent VSZ must fall back to the 12 GiB floor,
-        # never to a zero or partial address-space bound.
+    def test_corrected_rule_without_vsz_keeps_conservative_address_space(self):
+        # An absent VSZ must fall back to the conservative 16 GiB default,
+        # never to a zero, partial or lower address-space bound.
         profile = bs.derive_profile(6_451_040_256, None, 2685.2, rule="corrected")
+        self.assertEqual(profile.address_space, bs.DEFAULT_ADDRESS_SPACE)
+        self.assertEqual(profile.address_space, 16 * GIB)
+
+    def test_corrected_A_never_below_conservative_default(self):
+        # A host VSZ sample is a lower bound: it may raise A above the
+        # conservative default but never lower it (criterion 2 in
+        # REVISED_PARAMETER_RULES.md), for any measured or absent VSZ.
+        for vsz in (None, 1 * GIB, 10 * GIB, bs.DEFAULT_ADDRESS_SPACE * 5 // 6):
+            with self.subTest(vsz=vsz):
+                profile = bs.derive_profile(6_451_040_256, vsz, 2685.2,
+                                            rule="corrected")
+                self.assertGreaterEqual(profile.address_space,
+                                        bs.DEFAULT_ADDRESS_SPACE)
+
+    def test_corrected_A_tracks_1_2x_vsz_above_default(self):
+        vsz = 22_914_629_632
+        profile = bs.derive_profile(6_451_040_256, vsz, 2685.2, rule="corrected")
+        self.assertEqual(profile.address_space, -(-vsz * 6 // 5))
+        self.assertGreater(profile.address_space, bs.DEFAULT_ADDRESS_SPACE)
+
+    def test_original_rule_keeps_verbatim_12GiB_floor(self):
+        # The historical rule is evaluated as written; only the corrected rule
+        # is charged with the never-lower criterion.
+        profile = bs.derive_profile(2_901_581_824, 5 * GIB, rule="orig")
         self.assertEqual(profile.address_space, 12 * GIB)
 
     def test_soft_limit_is_exact_floor_of_90_percent(self):

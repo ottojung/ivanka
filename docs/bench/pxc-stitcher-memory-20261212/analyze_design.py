@@ -49,7 +49,7 @@ ABORT9_AS_BOUND = 9 * GIB
 
 REVISED_RULE = (
     "H=min(10GB,max(8GB,ceil(1.25P))); W=floor(0.9H); "
-    "A=max(12GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); "
+    "A=max(16GiB,ceil(1.2V)); T=max(3600,ceil(1.1*S0)+900); "
     "no Stage-0 AS bound; grant binds sha256(input)"
 )
 
@@ -219,24 +219,25 @@ def analyze(curve: list[dict], *, curve_source: str = "<memory>",
                   "guard is the safety); an AS abort invalidates the "
                   "measurement and yields DEFAULT_PROFILE, never a partial one")
 
-    # 6. A claims 20% headroom; actual is 25.3% because 12GiB > 1.2V.
+    # 6. A claims 20% headroom; the original 12GiB floor is 25.3% over V.
     a_orig = orig_rule(full["sampled_tree_peak_rss_bytes"], MEASURED_VSZ_100)["A"]
     check("A_headroom_claim",
           abs(a_orig / MEASURED_VSZ_100 - 1.2) < 0.01,
           f"A={a_orig} is {a_orig/MEASURED_VSZ_100:.3f}x measured VSZ, not 1.20x; "
           f"the 1.2V term only activates above V={12*GIB/1.2:.0f} (minor)")
-    # The revised prose is "at least 1.2x or the 12 GiB floor", so evaluate
-    # the implemented A for every point, not the original rule's A.
+    # The revised prose is "at least 1.2x or the 16 GiB conservative default",
+    # so evaluate the implemented A for every point, not the original rule's A.
     a_revised_ok = all(
-        r["corrected"]["A"] >= 12 * GIB
+        r["corrected"]["A"] >= bs.DEFAULT_ADDRESS_SPACE
         and (r["sampled_peak_vsz"] is None
              or r["corrected"]["A"] >= -(-6 * r["sampled_peak_vsz"] // 5))
         for r in rows
     )
     revised_check("A_headroom_claim",
-                  a_revised_ok, "documentation",
-                  "revised prose says 'at least 1.2x or the 12 GiB floor'; every "
-                  "corrected A is >= 12 GiB and >= ceil(1.2 V) where V was measured")
+                  a_revised_ok, "parameter rule",
+                  "every corrected A is >= the 16 GiB conservative default "
+                  "(never lowered by a host sample) and >= ceil(1.2 V) where V "
+                  "was measured")
 
     # 7. Peak is path dependent: 100 contigs > full.
     monotone = hundred["sampled_tree_peak_rss_bytes"] <= full["sampled_tree_peak_rss_bytes"]

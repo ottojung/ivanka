@@ -1036,6 +1036,100 @@ class TestBlockedSourceDispositions(unittest.TestCase):
         self.assertNotRegex(self.doc, r"\b[a-f0-9]{65}\b")
 
 
+class TestVicunaExecutablePlan(unittest.TestCase):
+    """The VICUNA plan stays a plan: verified pin, no invented build or contig.
+
+    The plan records source identity that can be re-derived from upstream, the
+    exhaustive history result that closes the re-pin option, and the two
+    founder decisions that alone can unblock a build. Bind it to the registry
+    pin and to the decision memo so neither can drift silently.
+    """
+
+    PLAN_DIR = _REPO / "docs" / "bench" / "px-vicuna-plan-20261215"
+    README = PLAN_DIR / "README.md"
+    MEMO = _REPO / "docs" / "bench" / "px-vicuna-license-contract-decision-20261211.md"
+
+    def setUp(self):
+        self.plan = json.loads((self.PLAN_DIR / "plan.json").read_text())
+        self.text = ((self.PLAN_DIR / "plan.json").read_text()
+                     + self.README.read_text())
+        registry = json.loads(plan.REGISTRY.read_text())
+        self.vicuna = next(row for row in registry["blocked_original_candidates"]
+                           if row["id"] == "vicuna")
+
+    def test_plan_identity_is_the_registry_pin_and_blocker(self):
+        self.assertEqual(self.plan["schema"],
+                         "ivanka.exploratory.vicuna-plan.v1")
+        self.assertTrue(self.plan["status"].startswith("source-only"))
+        self.assertEqual(self.plan["claim"], "plan-only-no-build-no-run")
+        source = self.plan["source"]
+        self.assertEqual(source["commit"], self.vicuna["source_commit"])
+        self.assertEqual(source["repo"], self.vicuna["source_repo"])
+        registry = self.plan["registry"]
+        self.assertEqual(registry["current_status"], self.vicuna["status"])
+        self.assertEqual(registry["replacement"], self.vicuna["replacement"])
+
+    def test_digests_are_complete_and_distinct(self):
+        source = self.plan["source"]
+        for value in (source["commit"], source["tree"]):
+            self.assertRegex(value, r"\A[a-f0-9]{40}\Z")
+        self.assertNotEqual(source["commit"], source["tree"])
+        digests = [source["tarball_sha256"],
+                   *source["key_file_sha256"].values()]
+        for value in digests:
+            self.assertRegex(value, r"\A[a-f0-9]{64}\Z")
+        self.assertEqual(len(set(digests)), len(digests))
+        # The bioconda recipe must ship the same tarball this plan pins.
+        self.assertEqual(source["bioconda_recipe"]["source_sha256"],
+                         source["tarball_sha256"])
+        self.assertEqual(source["file_count"], 30)
+        # No truncated digest may read like evidence anywhere in the plan.
+        self.assertNotRegex(self.text, r"\b[a-f0-9]{63}\b")
+        self.assertNotRegex(self.text, r"\b[a-f0-9]{65}\b")
+
+    def test_history_scan_leaves_no_contig_writer(self):
+        scan = self.plan["history_scan"]
+        self.assertEqual(scan["contig_fasta_writer_revisions"], [])
+        self.assertGreaterEqual(scan["commits"], 12)
+        self.assertIn("re-pin", scan["conclusion"])
+        behavior = self.plan["native_behavior_at_pin"]
+        self.assertIs(behavior["contig_writer"], False)
+        self.assertTrue(all("FASTQ" in item for item in behavior["final_outputs"]))
+        self.assertEqual(set(behavior["fasta_inputs_not_to_be_supplied"]),
+                         {"-fa", "-trm_vecfa"})
+        self.assertIsNone(self.plan["adapter_plan"]["contig_output"])
+
+    def test_build_plan_invents_no_binary_or_dependency(self):
+        build = self.plan["build_plan"]
+        self.assertEqual(build["external_libraries"], [])
+        self.assertIn("g++", build["recommended_command"])
+        self.assertIn("-fopenmp", build["recommended_command"])
+        self.assertIsNone(build["binary_sha256"])
+
+    def test_founder_questions_are_exact_and_still_open(self):
+        decisions = {item["id"]: item
+                     for item in self.plan["founder_decisions"]}
+        self.assertEqual(set(decisions), {"Q1", "Q2"})
+        # The memo hard-wraps prose, so compare on normalized whitespace.
+        memo = " ".join(self.MEMO.read_text().split())
+        for item in decisions.values():
+            self.assertEqual(item["status"], "open")
+            self.assertGreaterEqual(len(item["options"]), 2)
+            # The memo is the prose authority; the plan must quote it exactly.
+            self.assertIn(" ".join(item["question"].split()), memo)
+
+    def test_registry_advancement_needs_a_roster_decision(self):
+        registry = self.plan["registry"]
+        self.assertEqual(registry["stages"], ["source-pinned", "image-pinned",
+                                              "pilot", "benchmarked"])
+        self.assertIs(registry["candidate_roster_change_required"], True)
+        self.assertEqual(set(registry["stage_evidence"]),
+                         set(registry["stages"]))
+
+    def test_plan_is_portable(self):
+        self.assertNotRegex(self.text, r"/workspace/|/home/|/tmp/opencode/")
+
+
 class TestRenderCommandLine(unittest.TestCase):
     """The admitted adapter build is rendered from real donor identity only."""
 

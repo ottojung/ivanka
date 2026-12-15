@@ -1,0 +1,105 @@
+{
+  "schema": "ivanka.exploratory.vicuna-plan.v1",
+  "status": "source-only-blocked-founder-license-and-contract",
+  "claim": "plan-only-no-build-no-run",
+  "source": {
+    "repo": "https://github.com/broadinstitute/mvicuna",
+    "commit": "437843110f5e6b63087f57ded9b9c93654391451",
+    "tree": "6131689bccba514a5c11cbd0d02ac168abf5bd4c",
+    "file_count": 30,
+    "tarball_sha256": "83bc56848a000e0fbaa3e934205d9b888ecf8c32612a98b54159efd11e284933",
+    "key_file_sha256": {
+      "README.md": "66eb7cbb5dd274e4953dc3f37cd77b9c946bfeb0db4d31ce23d1dd429be2a6d3",
+      "mvicuna/src/Parameter.h": "aac5a3c5908814cdd8a60ee25693b67d3ac357f521b0e3db4ba20b0904519c8c",
+      "mvicuna/src/main.cpp": "6cde7677f7b399023196f686870bcf5a638d108f334819a073f43937c7a31e6c",
+      "mvicuna/linux64/mvicuna": "f6bdf94554affc50bbfc4883f72c9ceb3b669162fb4b2921ffd50bfc4c7d3c44",
+      "mvicuna/MacOSX/mvicuna": "3725e0ebc726b38ed17f152ff2f3aef1360796b9826ea9c97fdca79c1d7884bc"
+    },
+    "bioconda_recipe": {
+      "name": "mvicuna",
+      "version": "1.0",
+      "build_number": 11,
+      "source_sha256": "83bc56848a000e0fbaa3e934205d9b888ecf8c32612a98b54159efd11e284933",
+      "license_url": "https://www.broadinstitute.org/node/4238"
+    }
+  },
+  "history_scan": {
+    "scope": "every ref and every commit of the upstream repository",
+    "commits": 12,
+    "files_ever_tracked": 31,
+    "contig_fasta_writer_revisions": [],
+    "only_fasta_output_token": "mvicuna/src/Trim.h:43 std::ofstream& ofhfa (a stream parameter; no .fa or .fasta output literal exists in any revision)",
+    "conclusion": "no revision of this upstream writes contig or consensus FASTA, and bioconda ships only this commit, so a re-pin within mvicuna cannot satisfy the MiCall contig contract"
+  },
+  "native_behavior_at_pin": {
+    "tasks": ["DupRm", "Trim", "PairedReadMerge", "SFrqEst"],
+    "final_outputs": [
+      "-opfq: exactly two paired FASTQ files (required)",
+      "-osfq: one singleton FASTQ file (required)"
+    ],
+    "contig_writer": false,
+    "fasta_inputs_not_to_be_supplied": ["-fa", "-trm_vecfa"],
+    "failure": "abording() exits nonzero when a required output is missing; the adapter must propagate it"
+  },
+  "build_plan": {
+    "makefile": "mvicuna/src/makefile",
+    "makefile_command": "g++ -std=c++0x -O3 *.cpp -o ../bin/mvicuna",
+    "makefile_note": "the makefile defines OMP=-fopenmp but its all target does not use it, so that command builds a serial binary",
+    "recommended_command": "g++ -std=c++11 -O3 -fopenmp *.cpp -o ../bin/mvicuna",
+    "cmake": "mvicuna/CMakeLists.txt selects C++11 and adds OpenMP when found",
+    "external_libraries": [],
+    "toolchain_packages": ["g++", "make"],
+    "expected_binary": "mvicuna/bin/mvicuna",
+    "binary_sha256": null
+  },
+  "adapter_plan": {
+    "entry_point": "assemble(first, second, seeds) -> Path",
+    "reference_blind": true,
+    "seeds_forwarded": false,
+    "contig_output": null,
+    "q2_no": "raise a documented error: the pinned tool emits FASTQ only",
+    "q2_yes_disclosed": "wrap merged reads as FASTA with merged-read headers and a method label disclosing a read preprocessor; MiCall would genotype them as contigs"
+  },
+  "validation_plan": [
+    "mvicuna -h exits 0 and prints Parameters (the bioconda smoke test)",
+    "a minimal paired FASTQ run writes only the required FASTQ outputs and no FASTA/contig file",
+    "the adapter propagates a nonzero exit instead of writing an empty FASTA",
+    "the adapter forwards no -fa or -trm_vecfa input",
+    "python benchmarks/reference_isolation.py passes"
+  ],
+  "registry": {
+    "current_status": "source-only-infeasible",
+    "replacement": "soapdenovo2",
+    "candidate_roster_change_required": true,
+    "roster_note": "the registry validator requires exactly ten candidates and a blocked set of exactly vicuna and pehaplo, so recording any VICUNA progress needs a founder-approved roster or policy change",
+    "stages": ["source-pinned", "image-pinned", "pilot", "benchmarked"],
+    "stage_evidence": {
+      "source-pinned": "source commit plus adapter commit, image_sha256 null",
+      "image-pinned": "64-hex image sha256 plus a verified image evidence receipt",
+      "pilot": "verified paired-FASTQ pilot receipt in both cohorts",
+      "benchmarked": "verified nonqualifying benchmark evidence receipt"
+    }
+  },
+  "founder_decisions": [
+    {
+      "id": "Q1",
+      "question": "May this project use VICUNA under Broad's single-user, academic, non-commercial license, and if so how?",
+      "options": [
+        "keep blocked; do not build or redistribute (recommended)",
+        "private local-only image under the Broad single-user academic non-commercial terms",
+        "seek Broad prior written permission for redistribution",
+        "re-pin to a different distribution with a clear license and contig output (none identified)"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "Q2",
+      "question": "If VICUNA is ever unblocked, should the adapter be allowed to emit a non-contig FASTA derived from merged reads?",
+      "options": [
+        "no (recommended): refuse rather than emit reads as contigs",
+        "yes only with explicit disclosure that the tool is a read preprocessor, not an assembler"
+      ],
+      "status": "open"
+    }
+  ]
+}

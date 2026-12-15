@@ -309,8 +309,12 @@ def evaluate(contigs, pairs, cfg=None):
 
 
 def _number(value):
-    return (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value))
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, ValueError):
+        return False
 
 
 def _simplex(weights, size):
@@ -378,6 +382,8 @@ def validate(report):
         return
     if len(folds) != FOLDS or counts["folds"] != FOLDS:
         raise ValueError("insert-crossfit fold count differs")
+    if any(not isinstance(fold, dict) for fold in folds):
+        raise ValueError("invalid insert-crossfit fold")
     expected = [sum(1 for i in range(n) if i % FOLDS == fold)
                 for fold in range(FOLDS)]
     if [fold.get("heldout_pairs") for fold in folds] != expected:
@@ -393,8 +399,10 @@ def validate(report):
             raise ValueError("insert-crossfit fold denominator differs")
         for label in ("abundance_only", "joint"):
             info = fold[label]
-            if set(info) != {"iterations", "converged", "heldout_nll_upper_bound",
-                             "contig_weights", "bin_weights"}:
+            if (not isinstance(info, dict)
+                    or set(info) != {"iterations", "converged",
+                                     "heldout_nll_upper_bound",
+                                     "contig_weights", "bin_weights"}):
                 raise ValueError("invalid insert-crossfit fit")
             if (type(info["iterations"]) is not int
                     or not 1 <= info["iterations"] <= 100

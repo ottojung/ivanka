@@ -49,6 +49,13 @@ collection cycles have not increased ready coverage for 15 minutes.
 A new blocked request, repeated status writes or a restored lower count
 do not reset that clock. This is a count of ready request records, not
 a count of validated individual measurements.
+The collector's private status also includes exact error totals by processing
+stage (request, manifest, adapter, validation, ready read, merge, ready write),
+partitioned by whether a ready file already exists. A separately bounded
+`blocked_errors` map keeps current blockers visible when the general
+error sample fills. A stage count or an existing ready file is not a new
+validation result. Keep the per-request error details private.
+
 
 ## Optional cgroup memory observation
 

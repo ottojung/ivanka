@@ -265,6 +265,12 @@ class VersionPublicationTests(unittest.TestCase):
             self.assertFalse(status["errors"][bad_ids[0]]["ready"])
             self.assertTrue(status["errors"][bad_ids[1]]["ready"])
             self.assertNotIn(good_id,status["errors"])
+            self.assertEqual(status["error_stages"]["source_manifest"],
+                             {"blocked":1,"retained_ready":1})
+            self.assertEqual(status["blocked_errors"],{
+                bad_ids[0]:status["errors"][bad_ids[0]]})
+            self.assertEqual(sum(x["blocked"]+x["retained_ready"]
+                                 for x in status["error_stages"].values()),2)
 
     def test_collection_status_error_map_is_bounded(self):
         with tempfile.TemporaryDirectory() as t:
@@ -281,3 +287,19 @@ class VersionPublicationTests(unittest.TestCase):
             status=json.loads((root/"collection-status.json").read_bytes())
             self.assertEqual((status["error_total"],status["blocked"]),(3,3))
             self.assertEqual(len(status["errors"]),2)
+            self.assertEqual(len(status["blocked_errors"]),2)
+            self.assertEqual(status["error_stages"]["source_manifest"],
+                             {"blocked":3,"retained_ready":0})
+
+    def test_collection_error_stage_identifies_adapter_failure(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            p=root/"spec.json"
+            p.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1"}))
+            key=v.register("selected",p,v.digest(p.read_bytes()),registry=root)
+            with patch.object(v,"selected_versions",side_effect=ValueError("fixture")):
+                v.collect(root)
+            status=json.loads((root/"collection-status.json").read_bytes())
+            self.assertEqual(status["blocked_errors"][key]["stage"],"adapter")
+            self.assertEqual(status["error_stages"]["adapter"],
+                             {"blocked":1,"retained_ready":0})

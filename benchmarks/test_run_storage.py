@@ -18,6 +18,35 @@ class RunStorageTests(unittest.TestCase):
         self.raw = b'{"runs": [], "x": true}\n'
         self.plain.write_bytes(self.raw)
 
+    def test_durable_atomic_write_syncs_file_then_parent(self):
+        import os
+        import stat
+        from unittest.mock import patch
+        events=[]
+        real_sync=os.fsync
+        def record(fd):
+            events.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+            real_sync(fd)
+        with patch.object(run_storage.os,"fsync",side_effect=record):
+            run_storage.atomic_write(self.plain,b"new",sync_parent=True)
+        self.assertEqual(events,[False,True])
+        self.assertEqual(self.plain.read_bytes(),b"new")
+
+    def test_durable_atomic_write_reports_uncertain_directory_commit(self):
+        import os
+        import stat
+        from unittest.mock import patch
+        real_sync=os.fsync
+        def fail_directory(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError("directory sync fixture")
+            real_sync(fd)
+        with patch.object(run_storage.os,"fsync",side_effect=fail_directory):
+            with self.assertRaisesRegex(OSError,"directory sync"):
+                run_storage.atomic_write(self.plain,b"new",sync_parent=True)
+        self.assertEqual(self.plain.read_bytes(),b"new")
+        self.assertEqual(list(self.plain.parent.glob("*.pending")),[])
+
     def test_exact_roundtrip_and_idempotence(self):
         self.assertTrue(run_storage.migrate(self.site))
         self.assertFalse(self.plain.exists())

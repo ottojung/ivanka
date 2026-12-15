@@ -49,7 +49,12 @@ def encode(payload,target):
     return gzip.compress(payload,compresslevel=4,mtime=0) if Path(target).name==COMPRESSED else payload
 
 
-def atomic_write(target,payload):
+def atomic_write(target,payload,*,sync_parent=False):
+    """Atomically replace a file, optionally committing the directory entry.
+
+    A directory sync failure is reported even though the replacement may
+    already be visible. It must not be interpreted as a rollback.
+    """
     if target.is_symlink():
         raise ValueError("unsafe run snapshot destination")
     fd,tmp=tempfile.mkstemp(prefix="."+target.name+".",suffix=".pending",dir=target.parent)
@@ -61,6 +66,12 @@ def atomic_write(target,payload):
             stream.flush()
             os.fsync(stream.fileno())
         temp.replace(target)
+        if sync_parent:
+            fd=os.open(target.parent,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
     finally:
         temp.unlink(missing_ok=True)
 

@@ -243,7 +243,8 @@ class NativeSupportCountTests(unittest.TestCase):
         self.assertIn("assembly_kmers_absent", counts_policy["counts"])
         published = (set(stage.CONTINUITY_BREAK_COUNT_KEYS)
                      | set(stage.PAIRED_REASON_COUNT_KEYS)
-                     | set(stage.KMER_STRATA_COUNT_KEYS))
+                     | set(stage.KMER_STRATA_COUNT_KEYS)
+                     | set(stage.SAMPLING_COUNT_KEYS))
         self.assertEqual(set(counts_policy["counts"]), published)
         # catalogues are standalone and never merged into the signed catalogue
         from benchmarks.assembler_bench import public_metrics
@@ -287,7 +288,8 @@ class NativeSupportCountTests(unittest.TestCase):
         # technical entry; the module's get() throws when either is missing.
         count_keys = (set(stage.KMER_STRATA_COUNT_KEYS)
                       | set(stage.CONTINUITY_BREAK_COUNT_KEYS)
-                      | set(stage.PAIRED_REASON_COUNT_KEYS))
+                      | set(stage.PAIRED_REASON_COUNT_KEYS)
+                      | set(stage.SAMPLING_COUNT_KEYS))
         keys = sorted(set(catalog)
                       | {"native_" + key for key in count_keys})
         if shutil.which("node"):

@@ -65,7 +65,14 @@ Continuity `unsupported_joins`/`repeat_breaks`/`variant_segments`,
 paired reason classes and the distinct-molecule denominator, and k-mer
 absent/low-depth/reliable strata including ambiguous-window and
 short-contig counts are computed by the v2 evaluators but were not
-published as snapshot values. Widening the public value surface is additive
+published as snapshot values. The shared sampling provenance is published
+the same way: `sampled_pairs` is the v1 pair denominator, and
+`original_pairs` is the full library size only when an explicit bottom-k
+sampling record is bound (`None` otherwise: missing, never zero). Every
+present sampling record must name bottom-k, satisfy
+`sampled == min(config.max_pairs, original)`, and agree across stages and
+families. The sample is finite, so arm differences inherit sampling
+variance. Widening the public value surface is additive
 here and diagnostic-only. The continuity v3 junction counts
 (`observed_junctions`/`supported_junctions`, the denominator and numerator
 of `junction_supported_fraction`) are published the same way: unit
@@ -81,7 +88,8 @@ evidence, on both the final-stage and native surfaces.
   better; segment totals and denominators are informational), denominator,
   and missing semantics (None distinct from zero).
 - `support_count_snapshot_values(stages, include_v2=False,
-  include_v2_continuity=False, include_v2_paired_consistency=False)`
+  include_v2_continuity=False, include_v2_paired_consistency=False,
+  include_sampling=False)`
   accepts the same record shape as `snapshot_values` and returns
   `{stage_<count_key>: int-or-None}`. An unavailable stage yields None.
   Present evidence must share one pair denominator across stages and with

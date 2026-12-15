@@ -519,3 +519,20 @@ prior, and no gate, threshold, ranking, default, composite or qualification
 policy changed. See
 [the insert-bin contract](read-metrics-insert-likelihood.md). Synthetic
 fixtures only, no cohort rerun.
+
+## Follow-up: sampling provenance on the support-count surface (2026-12-15)
+
+The per-arm sampled/original pair counts recorded in note 9 are now published
+additively on the support-count diagnostic surface (final covered/uncovered
+and native), never in the signed snapshot. `sampled_pairs` is exactly the v1
+pair denominator every sampled-pair fraction already uses.
+`original_pairs` is read only from an explicit bottom-k sampling record and
+is `None` when no record is bound: missing, never zero. A present record must
+name bottom-k, satisfy `sampled == min(config.max_pairs, original)` under its
+own canonical configuration, agree across stages and across families, and an
+absent stage maps both counts to `None`. The website states the finite-sample
+sampling-variance limitation next to both counts. This closes the
+pair-count display part of note 9; exact production-config pinning at the
+snapshot boundary is still not imposed because retained v2 proofs may predate
+the current policy, and every remaining Founder-policy item is unchanged.
+Synthetic fixtures only, no cohort rerun.

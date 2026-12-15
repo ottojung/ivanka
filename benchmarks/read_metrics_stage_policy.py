@@ -2096,6 +2096,15 @@ NATIVE_DIAGNOSTIC_SCHEMA = "read-metrics-native-diagnostic-v1"
 # qualification input and no composite is formed.
 SUPPORT_COUNT_DIAGNOSTIC_SCHEMA = "read-metrics-support-counts-v1"
 
+# Shared sampling provenance for every family. ``sampled_pairs`` is the
+# denominator already used by every sampled-pair fraction; ``original_pairs``
+# is the full library size when a sampling record is bound. They are counts,
+# not new metrics: no threshold, gate or ranking consumes them.
+SAMPLING_COUNT_KEYS = (
+    "sampled_pairs",
+    "original_pairs",
+)
+
 CONTINUITY_BREAK_COUNT_KEYS = (
     "unsupported_joins",
     "repeat_breaks",
@@ -2369,7 +2378,9 @@ def describe_support_count_policy():
     """Human-readable break/support-count diagnostic policy; never a gate.
 
     Documents the additive integer counts already computed by the v2
-    evaluators: continuity unsupported joins, repeat breaks and variant /
+    evaluators (plus the shared sampling provenance: sampled original pairs
+    and, when a sampling record is bound, the full original pair count):
+    continuity unsupported joins, repeat breaks and variant /
     credited / distinct segment totals, plus the v3 junction counts (the
     observed and read-link-supported junction totals behind
     ``junction_supported_fraction``; retained v2 reports map them to
@@ -2384,6 +2395,28 @@ def describe_support_count_policy():
         "schema": SUPPORT_COUNT_DIAGNOSTIC_SCHEMA,
         "config": asdict(Config()),
         "counts": {
+            "sampled_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": (
+                    "original read pairs retained by the deterministic "
+                    "bottom-k sample; the shared denominator of every "
+                    "sampled-pair fraction"),
+                "missing": (
+                    "unavailable only for an absent stage; zero is a "
+                    "measured empty sample. The sample is finite, so "
+                    "differences between arms inherit sampling variance"),
+            },
+            "original_pairs": {
+                "unit": "count", "direction": "informational",
+                "denominator": (
+                    "all original read pairs before bottom-k sampling, when "
+                    "a sampling record is bound; shows the fraction of the "
+                    "library represented by the sample"),
+                "missing": (
+                    "unavailable when no bound evidence carries a sampling "
+                    "record (missing, never zero); zero means an empty "
+                    "library"),
+            },
             "unsupported_joins": {
                 "unit": "count", "direction": "lower",
                 "denominator": "assembly junctions where a reliable link is absent",
@@ -2545,6 +2578,59 @@ def describe_support_count_policy():
     }
 
 
+def _sampling_counts(report, reports=()):
+    """Return the shared sampled/original pair counts, or None when unbound.
+
+    ``sampled_pairs`` is the v1 pair denominator itself, so it is always a
+    measured nonnegative integer (zero is an empty sample, not missing).
+    ``original_pairs`` is read only from an explicit bottom-k sampling
+    record; with no record it is None (missing), never zero. Every bound
+    sampling record (the v1 report and each included family report) must
+    agree, name bottom-k, carry no contradictory ``sampled_pairs``
+    subfield when present, and satisfy the bounded-sample identity
+    ``sampled == min(config.max_pairs, original)`` under its own canonical
+    configuration with canonical value types.
+    """
+    counts = report["counts"]
+    sampled = counts.get("pairs")
+    if type(sampled) is not int or sampled < 0:
+        raise ValueError("sampled pair count is not a nonnegative integer")
+    originals = set()
+    for source in (report, *reports):
+        if not isinstance(source, dict):
+            continue
+        sampling = source.get("sampling")
+        if sampling is None:
+            continue
+        if not isinstance(sampling, dict) or sampling.get("method") != "bottom-k":
+            raise ValueError("sampling record is not an explicit bottom-k sample")
+        if "sampled_pairs" in sampling:
+            recorded = sampling["sampled_pairs"]
+            if type(recorded) is not int or recorded != sampled:
+                raise ValueError("sampling record sampled_pairs differs from the sample")
+        original = sampling.get("original_pair_count")
+        if type(original) is not int or original < 0:
+            raise ValueError("invalid original pair count")
+        raw_config = source.get("config", asdict(Config()))
+        try:
+            config = Config(**raw_config)
+        except (TypeError, ValueError) as error:
+            raise ValueError("invalid sampling configuration") from error
+        if (not isinstance(raw_config, dict)
+                or any(name in raw_config
+                       and type(raw_config[name]) is not type(value)
+                       for name, value in asdict(Config()).items())
+                or type(config.max_pairs) is not int):
+            raise ValueError("sampling configuration is not canonical")
+        if sampled != min(config.max_pairs, original):
+            raise ValueError("sampled pair count differs from the bounded sample")
+        originals.add(original)
+    if len(originals) > 1:
+        raise ValueError("original pair count differs across evidence")
+    return {"sampled_pairs": sampled,
+            "original_pairs": next(iter(originals)) if originals else None}
+
+
 def _support_counts_from_kmer(report):
     """Extract published k-mer strata counts; None stays missing, never zero."""
     counts = report["counts"]
@@ -2593,16 +2679,20 @@ def support_count_snapshot_values(
     include_v2=False,
     include_v2_continuity=False,
     include_v2_paired_consistency=False,
+    include_sampling=False,
 ):
     """Map validated stage evidence onto additive integer-count display keys.
 
     ``stages`` uses the same record shape as ``snapshot_values``. Returns
     ``{stage_<count_key>: int-or-None}`` for the requested count families:
-    k-mer strata (``include_v2``), continuity breaks (``include_v2_continuity``)
-    and paired reasons (``include_v2_paired_consistency``). An unavailable
-    stage yields None for every requested key. Present evidence must share
-    one pair denominator across stages and with the v1 sample when a v1
-    report is present. Fail-closed on shape or denominator mismatch.
+    k-mer strata (``include_v2``), continuity breaks (``include_v2_continuity``),
+    paired reasons (``include_v2_paired_consistency``) and the shared
+    sampling provenance ``sampled_pairs``/``original_pairs``
+    (``include_sampling``). An unavailable stage yields None for every
+    requested key. Present evidence must share one pair denominator across
+    stages and with the v1 sample when a v1 report is present; sampling
+    records must agree on the original library size and satisfy the bounded
+    bottom-k identity. Fail-closed on shape or denominator mismatch.
     """
     if not isinstance(stages, dict) or not stages:
         raise ValueError("stages must be a non-empty mapping")
@@ -2612,8 +2702,10 @@ def support_count_snapshot_values(
     wanted_kmer = list(KMER_STRATA_COUNT_KEYS) if include_v2 else []
     wanted_continuity = list(CONTINUITY_BREAK_COUNT_KEYS) if include_v2_continuity else []
     wanted_paired = list(PAIRED_REASON_COUNT_KEYS) if include_v2_paired_consistency else []
+    wanted_sampling = list(SAMPLING_COUNT_KEYS) if include_sampling else []
     values = {}
     denominators = set()
+    original_counts = set()
     for name, record in stages.items():
         if name not in PRODUCTION_STAGES:
             raise ValueError(f"stage {name!r} is not a snapshot production stage")
@@ -2630,7 +2722,7 @@ def support_count_snapshot_values(
                     or (key == "v2_paired_consistency" and include_v2_paired_consistency)
                 ):
                     raise ValueError(f"unavailable stage {name!r} carries count evidence")
-            for key in wanted_kmer + wanted_continuity + wanted_paired:
+            for key in wanted_kmer + wanted_continuity + wanted_paired + wanted_sampling:
                 values[f"{name}_{key}"] = None
             continue
         if status != "measured":
@@ -2642,8 +2734,10 @@ def support_count_snapshot_values(
         if type(pairs) is not int or pairs < 0:
             raise ValueError(f"measured stage {name!r} lacks a pair denominator")
         denominators.add(pairs)
+        family_reports = []
         if include_v2:
             rep = _v2_report(record.get("v2"))
+            family_reports.append(rep)
             denominators.add(rep["counts"]["pairs"])
             for key, value in _support_counts_from_kmer(rep).items():
                 out_key = f"{name}_{key}"
@@ -2652,6 +2746,7 @@ def support_count_snapshot_values(
                 values[out_key] = value
         if include_v2_continuity:
             rep = _v2_continuity_report(record.get("v2_continuity"))
+            family_reports.append(rep)
             denominators.add(rep["counts"]["pairs"])
             for key, value in _support_counts_from_continuity(rep).items():
                 out_key = f"{name}_{key}"
@@ -2660,14 +2755,23 @@ def support_count_snapshot_values(
                 values[out_key] = value
         if include_v2_paired_consistency:
             rep = _v2_paired_consistency_report(record.get("v2_paired_consistency"))
+            family_reports.append(rep)
             denominators.add(rep["counts"]["pairs"])
             for key, value in _support_counts_from_paired(rep).items():
                 out_key = f"{name}_{key}"
                 if out_key in values and values[out_key] != value:
                     raise ValueError("support-count denominator differs across families")
                 values[out_key] = value
+        if include_sampling:
+            sampling = _sampling_counts(report, family_reports)
+            for key in wanted_sampling:
+                values[f"{name}_{key}"] = sampling[key]
+            if sampling["original_pairs"] is not None:
+                original_counts.add(sampling["original_pairs"])
     if len(denominators) > 1:
         raise ValueError("support-count stage denominators differ; use one shared pair sample")
+    if len(original_counts) > 1:
+        raise ValueError("support-count original pair counts differ across stages")
     return values
 
 
@@ -2676,6 +2780,7 @@ def native_support_count_values(
     include_v2=False,
     include_v2_continuity=False,
     include_v2_paired_consistency=False,
+    include_sampling=False,
     reference_pairs=None,
 ):
     """Report one native record's break/support counts with a native_ prefix.
@@ -2687,6 +2792,9 @@ def native_support_count_values(
     record must carry a v1 report with a pair denominator; present
     evidence must share one pair denominator across families and with
     that v1 denominator, and with ``reference_pairs`` when given.
+    With ``include_sampling`` the shared ``sampled_pairs``/
+    ``original_pairs`` provenance is reported too, under the same
+    bottom-k identity and missing-versus-zero rules as the final stages.
     Fail-closed on shape or denominator mismatch: a duplicate pair that
     changes the sampled-pair count while leaving the distinct-molecule
     count unchanged is still a different sample and is refused.
@@ -2697,6 +2805,7 @@ def native_support_count_values(
     wanted_kmer = list(KMER_STRATA_COUNT_KEYS) if include_v2 else []
     wanted_continuity = list(CONTINUITY_BREAK_COUNT_KEYS) if include_v2_continuity else []
     wanted_paired = list(PAIRED_REASON_COUNT_KEYS) if include_v2_paired_consistency else []
+    wanted_sampling = list(SAMPLING_COUNT_KEYS) if include_sampling else []
     out = {}
     if status == "unavailable":
         if native_record.get("report") is not None:
@@ -2712,7 +2821,7 @@ def native_support_count_values(
             type(reference_pairs) is not int or reference_pairs < 0
         ):
             raise ValueError("invalid native reference denominator")
-        for key in wanted_kmer + wanted_continuity + wanted_paired:
+        for key in wanted_kmer + wanted_continuity + wanted_paired + wanted_sampling:
             out[f"native_{key}"] = None
         return out
     if status != "measured":
@@ -2724,8 +2833,10 @@ def native_support_count_values(
     if type(pairs) is not int or pairs < 0:
         raise ValueError("measured native stage lacks a pair denominator")
     denominators = {pairs}
+    family_reports = []
     if include_v2:
         rep = _v2_report(native_record.get("v2"))
+        family_reports.append(rep)
         denominators.add(rep["counts"]["pairs"])
         for key, value in _support_counts_from_kmer(rep).items():
             out_key = f"native_{key}"
@@ -2734,6 +2845,7 @@ def native_support_count_values(
             out[out_key] = value
     if include_v2_continuity:
         rep = _v2_continuity_report(native_record.get("v2_continuity"))
+        family_reports.append(rep)
         denominators.add(rep["counts"]["pairs"])
         for key, value in _support_counts_from_continuity(rep).items():
             out_key = f"native_{key}"
@@ -2742,12 +2854,17 @@ def native_support_count_values(
             out[out_key] = value
     if include_v2_paired_consistency:
         rep = _v2_paired_consistency_report(native_record.get("v2_paired_consistency"))
+        family_reports.append(rep)
         denominators.add(rep["counts"]["pairs"])
         for key, value in _support_counts_from_paired(rep).items():
             out_key = f"native_{key}"
             if out_key in out and out[out_key] != value:
                 raise ValueError("native support-count denominator differs across families")
             out[out_key] = value
+    if include_sampling:
+        sampling = _sampling_counts(report, family_reports)
+        for key in wanted_sampling:
+            out[f"native_{key}"] = sampling[key]
     if len(denominators) > 1:
         raise ValueError(
             "native support-count denominators differ; use one shared pair sample"

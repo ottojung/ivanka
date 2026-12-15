@@ -5,12 +5,15 @@ only neutral numeric values, anonymous cohort aliases, exact identities and
 receipt digests. It never changes the canonical archive or invents scores.
 """
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import tempfile
 
@@ -1051,6 +1054,25 @@ def _merge(before,after,*,validated_before=False):
     return result
 
 
+@contextmanager
+def _ready_transaction(registry):
+    """Serialize cooperating ready-record writers, not source verification.
+
+    A targeted manual collector can overlap the supervised full sweep.
+    Both must read the current ready record under the same stable lock,
+    or a later atomic replacement can discard the other's observations.
+    """
+    path = Path(registry) / ".ready-merge.lock"
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        require(stat.S_ISREG(os.fstat(fd).st_mode), "invalid ready merge lock")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        require(os.path.samestat(os.fstat(fd), path.lstat()), "ready merge lock replaced")
+        yield
+    finally:
+        os.close(fd)
+
+
 def _collection_status(registry,outcomes):
     """Persist the newest cycle so permanent request failures stay visible."""
     status={"schema":COLLECTION_STATUS,"requests":outcomes["requests"],
@@ -1109,11 +1131,13 @@ def _collect(registry, *, request=None):
             validate(values)
             target=ready/path.name
             stage="ready_read"
-            prior=json.loads(target.read_bytes()) if target.exists() else []
-            stage="merge"
-            result=merge(prior,values)
-            stage="ready_write"
-            run_storage.atomic_write(target,encode(result))
+            with _ready_transaction(registry):
+                require(not target.is_symlink(), "unsafe ready file")
+                prior=json.loads(target.read_bytes()) if target.exists() else []
+                stage="merge"
+                result=merge(prior,values)
+                stage="ready_write"
+                run_storage.atomic_write(target,encode(result))
             outcomes["verified"]+=1
             print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
         except Exception as exc:

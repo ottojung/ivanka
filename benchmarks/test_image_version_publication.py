@@ -1,8 +1,10 @@
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from benchmarks.assembler_bench import version_publication as v
@@ -271,6 +273,41 @@ class VersionPublicationTests(unittest.TestCase):
                 bad_ids[0]:status["errors"][bad_ids[0]]})
             self.assertEqual(sum(x["blocked"]+x["retained_ready"]
                                  for x in status["error_stages"].values()),2)
+
+    def test_ready_transaction_preserves_both_concurrent_writers(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            (root/"ready").mkdir()
+            p=root/"spec.json"
+            p.write_bytes(v.encode({"schema":"ivanka.p1.selected-readback.v1"}))
+            key=v.register("selected",p,v.digest(p.read_bytes()),registry=root)
+            ready=root/"ready"/(key+".json")
+            barrier=threading.Barrier(2)
+            counter=iter(("3"*64,"4"*64))
+            mutex=threading.Lock()
+            def read(*args, **kwargs):
+                with mutex:
+                    pin=next(counter)
+                barrier.wait(timeout=5)
+                return [self.version(cases=[self.case(evidence=pin)])]
+            with patch.object(v,"selected_versions",side_effect=read):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    futures=[pool.submit(v.collect,root,request=key) for _ in range(2)]
+                    for future in futures:
+                        future.result(timeout=10)
+            result,=json.loads(ready.read_bytes())
+            pins={c["evidence_sha256"] for c in result["cases"]+result["other_attempts"]}
+            self.assertEqual(pins,{"3"*64,"4"*64})
+
+    def test_ready_transaction_refuses_symlink_lock(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t).resolve()
+            outside=root/"outside"
+            outside.write_bytes(b"untouched")
+            (root/".ready-merge.lock").symlink_to(outside)
+            with self.assertRaises(OSError), v._ready_transaction(root):
+                self.fail("must not enter a foreign lock")
+            self.assertEqual(outside.read_bytes(),b"untouched")
 
     def test_collection_status_error_map_is_bounded(self):
         with tempfile.TemporaryDirectory() as t:

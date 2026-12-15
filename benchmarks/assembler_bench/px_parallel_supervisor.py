@@ -30,6 +30,20 @@ PRELAUNCH = frozenset((
 
 RETRY_PRESERVATION_DEFERRED = "retry preservation needs exact arm proof or idle boundary"
 
+# A retry whose preservation proof is unavailable is reconsidered after a
+# bounded number of peer completions, doubling up to a cap. Excluding it for
+# the lifetime of one long-lived coordinator starves it while fresh work never
+# drains; reconsidering it after every completion churns on arms whose proof is
+# still unavailable.
+RETRY_RECONSIDER_INITIAL = 16
+RETRY_RECONSIDER_MAX = 512
+
+
+def retry_reconsider_step(previous):
+    """Next cooldown for a repeatedly unpreservable retry, in completions."""
+    return min(RETRY_RECONSIDER_MAX,
+               max(RETRY_RECONSIDER_INITIAL, 2 * previous))
+
 
 def request_key(arm):
     # Opaque canonical output identity, not an assembler preference.
@@ -574,7 +588,10 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
             return {"status": "idle", "completed": [], "deferred": [],
                     "blocked": plan.get("blocked", [])}
         profile = ResourceProfile(budget.threads, budget.arm_memory_bytes, True)
-        completed, deferred, retry_deferred = [], set(), set()
+        completed, deferred = [], set()
+        # Retry keys stay unavailable until their cooldown of peer completions
+        # expires; the last step doubles on each repeated deferral.
+        retry_cooldown, retry_backoff = {}, {}
         draining, status = False, "advanced"
         # This is only a scheduling hint. execute_arm still independently
         # verifies receipts and every admission/teardown prerequisite.
@@ -632,6 +649,7 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                 if not results:
                     continue
                 progressed = False
+                advances = 0
                 for req, kind, value in results:
                     if kind == "error":
                         arm = pending.get(req.key)
@@ -662,29 +680,40 @@ def start_parallel(supervisor, *, dispatch_cls=Dispatcher):
                     elif kind == "deferred":
                         deferred.add(req.key)
                         if value == RETRY_PRESERVATION_DEFERRED:
-                            # An unrelated terminal receipt proves neither
-                            # the exact arm's history nor an exclusive idle
-                            # boundary. Reconsider on the next drained pass,
-                            # not after every peer completion.
-                            retry_deferred.add(req.key)
+                            # Reconsider after a bounded number of peer
+                            # completions: an unrelated terminal receipt proves
+                            # neither this arm's history nor an idle boundary,
+                            # but permanent exclusion would starve the retry.
+                            step = retry_reconsider_step(
+                                retry_backoff.get(req.key, 0))
+                            retry_backoff[req.key] = step
+                            retry_cooldown[req.key] = step
                         logging.info("parallel PX deferred %s: %s", req.key, value)
                     elif value == "retry":
                         # The worker has released its arm lock. Attempt to
                         # retire the failed working tree before a retry moves it.
                         retire_superseded_after_completion(supervisor, pending[req.key])
                         deferred.add(req.key)
-                        retry_deferred.add(req.key)
+                        retry_cooldown[req.key] = retry_reconsider_step(
+                            retry_backoff.get(req.key, 0))
+                        retry_backoff[req.key] = retry_cooldown[req.key]
                         progressed = True
                     else:
                         arm = pending.pop(req.key)
+                        retry_backoff.pop(req.key, None)
                         if value == "finished":
                             completed.append(sched.receipt_id(arm))
                             retire_superseded_after_completion(supervisor, arm)
                         progressed = True
+                        advances += 1
                 if progressed:
-                    # Defer retries needing the exclusive boundary until
-                    # the current batch drains; keep normal catch-up active.
-                    deferred = set(retry_deferred)
+                    # Age the bounded retry cooldowns by the peer completions
+                    # in this batch; expired keys become dispatchable again.
+                    for key in list(retry_cooldown):
+                        retry_cooldown[key] -= advances
+                        if retry_cooldown[key] <= 0:
+                            del retry_cooldown[key]
+                    deferred = set(retry_cooldown)
                     sched.write_checkpoint(root, plan, completed)
         return {"status": status, "completed": completed,
                 "deferred": sorted(deferred), "remaining": len(pending),

@@ -270,6 +270,59 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(result["status"], "stopped")
             self.assertEqual(result["remaining"], 1)
 
+    def test_retry_preservation_deferral_is_reconsidered_after_bounded_peers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "state").mkdir()
+            (root / "receipts").mkdir()
+            resource_pool.initialize(
+                root, Budget(10, 10*GIB, 1, 1, 10, 4_000_000_000))
+            arms = [{"tool_id": "opaque", "alias": f"PX-R{i:03d}",
+                     "cohort": "physical"} for i in range(1, 10)]
+            retry = parallel.request_key(arms[0])
+            sched.receipt_path(root, arms[0]).touch()
+            plan = {"tools": ["opaque"],
+                    "expected_counts": {"physical": 9, "synthetic": 0},
+                    "remap_all_ids": []}
+            supervisor = MagicMock()
+            supervisor.root = root
+            supervisor.registry = root / "registry.json"
+            supervisor.remap_runner = None
+            supervisor._stopped.return_value = False
+            calls = []
+
+            def execute(_supervisor, arm, _plan, req, _fingerprint):
+                calls.append(req.key)
+                if req.key == retry:
+                    raise parallel.Deferred(parallel.RETRY_PRESERVATION_DEFERRED)
+                return "finished"
+
+            with patch.object(parallel, "RETRY_RECONSIDER_INITIAL", 1), \
+                 patch.object(parallel, "RETRY_RECONSIDER_MAX", 1), \
+                 patch.object(parallel.sup.terminal_recovery, "consume_records"), \
+                 patch.object(parallel.sup, "eligibility_fingerprint", return_value="pin"), \
+                 patch.object(sched, "build_plan", return_value=plan), \
+                 patch.object(sched, "resume", return_value=arms), \
+                 patch.object(parallel.sup, "verify_handoff", return_value=True), \
+                 patch.object(parallel, "execute_arm", side_effect=execute), \
+                 patch.object(parallel, "retire_superseded_after_completion"), \
+                 patch.object(sched, "write_checkpoint"):
+                result = parallel.start_parallel(supervisor)
+            # The retry is not excluded for the whole coordinator lifetime:
+            # peer completions age its cooldown and it is dispatched again.
+            self.assertGreaterEqual(calls.count(retry), 2)
+            self.assertEqual(result["deferred"], [retry])
+            self.assertEqual(result["remaining"], 1)
+
+    def test_retry_reconsider_step_doubles_to_a_cap(self):
+        self.assertEqual(parallel.retry_reconsider_step(0),
+                         parallel.RETRY_RECONSIDER_INITIAL)
+        self.assertEqual(parallel.retry_reconsider_step(
+            parallel.RETRY_RECONSIDER_INITIAL),
+            2 * parallel.RETRY_RECONSIDER_INITIAL)
+        self.assertEqual(parallel.retry_reconsider_step(
+            parallel.RETRY_RECONSIDER_MAX), parallel.RETRY_RECONSIDER_MAX)
+
     def test_existing_boundary_refuses_new_work_before_plan_or_retry(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

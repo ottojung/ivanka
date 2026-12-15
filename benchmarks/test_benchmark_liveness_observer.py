@@ -13,6 +13,67 @@ SPEC.loader.exec_module(observer)
 
 
 class ObserverTests(unittest.TestCase):
+    def test_peer_mount_view_match_mismatch_and_invalid_pidfile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            workspace = root / "workspace"
+            workspace.mkdir()
+            proc = root / "proc"
+            peer = proc / "42"
+            (peer / "ns").mkdir(parents=True)
+            (peer / "ns/mnt").touch()
+            pidfile = root / "pause.pid"
+            pidfile.write_text("42")
+            (peer / "root").symlink_to("/")
+            result = observer.mount_view_observation(workspace, pidfile, 10,
+                                                      proc_root=proc)
+            self.assertEqual(result["status"], "match")
+            self.assertEqual(result["host_identity"], result["peer_identity"])
+            self.assertEqual(result["pid"], 42)
+            (peer / "root").unlink()
+            (peer / "root" / workspace.relative_to("/")).mkdir(parents=True)
+            result = observer.mount_view_observation(workspace, pidfile, 11,
+                                                      proc_root=proc)
+            self.assertEqual(result["status"], "mismatch")
+            self.assertNotEqual(result["host_identity"], result["peer_identity"])
+            pidfile.write_text("1")
+            with self.assertRaises(ValueError):
+                observer.mount_view_observation(workspace, pidfile, 12, proc_root=proc)
+            pidfile.write_text("42 malformed")
+            with self.assertRaises(ValueError):
+                observer.mount_view_observation(workspace, pidfile, 12, proc_root=proc)
+            pidfile.unlink()
+            pidfile.symlink_to(peer / "ns/mnt")
+            with self.assertRaises(OSError):
+                observer.mount_view_observation(workspace, pidfile, 13, proc_root=proc)
+            pidfile.unlink()
+            os.mkfifo(pidfile)
+            with self.assertRaises(ValueError):
+                observer.mount_view_observation(workspace, pidfile, 14, proc_root=proc)
+
+    def test_peer_mount_view_telemetry_does_not_control_workers(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index, publisher, worker = (root / name for name in ("index", "pub", "worker"))
+            index.write_text('{"entries": {}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a" * 40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued": 0, '
+                              '"pending_compute": 0, "cached_awaiting_publication": 0}\n')
+            for status in ("match", "mismatch", "unavailable"):
+                with self.subTest(status=status):
+                    with patch.object(observer, "mount_view_observation",
+                                      return_value={"status": status},
+                                      side_effect=OSError("missing") if status == "unavailable" else None):
+                        result = observer.collect(index, publisher, worker, {}, 0,
+                                                  storage_path=root, mount_view_pidfile=root/"pid")
+                    self.assertEqual(result["mount_view"]["status"], status)
+                    self.assertEqual(result["warnings"],
+                                     [] if status == "match" else ["peer_mount_view_" + status])
+                    self.assertFalse(result["qualification_claim"])
+                    self.assertFalse(result["backlog_attention_needed"])
+
     def test_progress_and_stalls(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

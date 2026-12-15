@@ -70,3 +70,15 @@ non-signal failure. A supervisor process can stay alive while every
 cycle it launches is killed; these observations make that difference
 visible instead of reporting only an unchanged signed snapshot. They are
 telemetry only and never admit, retry, stop or reclassify a workload.
+
+## Optional peer mount-view observation
+
+Pass `--mount-view-pidfile /run/user/1001/libpod/tmp/pause.pid` together with
+`--storage-path /workspace` to compare the workspace's device/inode in the
+ordinary observer and the persistent rootless Podman process. The observer
+uses read-only procfs metadata; it does not enter the namespace or change
+mounts. A verified difference produces `peer_mount_view_mismatch`.
+An absent, malformed, inaccessible or changing peer produces
+`peer_mount_view_unavailable`, not an asserted mismatch. A match does not
+prove the entire store is writable or the watchdog ready. No worker control,
+new resource gate, or automatic mount repair follows from these observations.

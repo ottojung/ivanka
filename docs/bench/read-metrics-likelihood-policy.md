@@ -49,6 +49,15 @@ paired-read consistency.
      publishes it as a metric alongside the fitted values, and it is also
      exposed through the stage-policy snapshot slot below.
 
+A separate **experimental** insert-bin analysis
+(`benchmarks/read_metrics_insert_crossfit.py`) fits contig and insert-bin
+weights by cross-fitted MAP EM. It is not one of the published families
+above, is never published as an arm score, and carries no stage identity or
+signed provenance; see
+[the insert-bin contract](read-metrics-insert-likelihood.md). Its values are
+NLL upper bounds under seed truncation and are not comparable with the
+exact or abundance values.
+
 ## Common semantics
 
 - Denominator: all sampled original pairs in the common deterministic bottom-k

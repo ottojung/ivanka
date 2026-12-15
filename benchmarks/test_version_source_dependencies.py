@@ -101,6 +101,31 @@ class DependenciesTests(unittest.TestCase):
         self.assertEqual(d.summarize(req,{"baseline_sha256":plan_pin})["statuses"],{"verified":1})
         self.assertTrue(d.summarize(req,{"baseline_sha256":"a"*64})["manifest_structure_error"])
 
+    def test_core_calibration_is_a_known_metadata_source(self):
+        registry = self.root/"registry"
+        (registry/"ready").mkdir(parents=True)
+        campaign, campaign_pin = self.file("campaign.json", {})
+        plan, plan_pin = self.file("plan.json", {})
+        spec, pin = self.file("source.json", {
+            "schema": v.CORE_CALIBRATION,
+            "campaign_path": campaign, "campaign_sha256": campaign_pin,
+            "plan_path": plan, "plan_sha256": plan_pin})
+        request = v.register("core-calibration", Path(spec), pin, registry=registry)
+        report = r.summarize([],registry)
+        self.assertEqual(report["requests"][0]["request_sha256"],request)
+        self.assertEqual(report["request_statuses"],{"awaiting_collection":1})
+        self.assertEqual(report["requests_with_source_errors"],0)
+        deps=report["requests"][0]["replay_dependencies"]
+        self.assertEqual(deps["by_role"],{
+            "core_campaign":{"verified":1},"calibration_plan":{"verified":1}})
+        self.assertFalse(deps["full_replay_verified"])
+        self.assertFalse(deps["deletion_authorized"])
+        Path(plan).unlink()
+        report=r.summarize([],registry)
+        self.assertEqual(report["requests_with_dependency_issues"],1)
+        self.assertEqual(report["requests"][0]["replay_dependencies"]["by_role"]
+                         ["calibration_plan"],{"missing":1})
+
     def test_reconciliation_keeps_signed_receipts_with_missing_nested_source(self):
         registry = self.root/"registry"
         registry.mkdir()

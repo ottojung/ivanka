@@ -67,7 +67,8 @@ def _require(condition, message):
 
 
 def _schema_tool(plan):
-    match = SCHEMA.fullmatch(plan.get("schema") or "")
+    schema = plan.get("schema")
+    match = SCHEMA.fullmatch(schema) if isinstance(schema, str) else None
     if match is None:
         raise CanaryError("unexpected canary schema")
     return match.group(1)
@@ -86,11 +87,11 @@ def _identity_fields(plan):
     fields = plan.get("lineage_identity_fields")
     _require(isinstance(fields, list) and bool(fields),
              "canary declares no lineage identity fields")
-    _require(len(set(fields)) == len(fields),
-             "canary repeats a lineage identity field")
     for field in fields:
         _require(isinstance(field, str) and IDENTITY.fullmatch(field),
                  "canary lineage identity field is not a plain name")
+    _require(len(set(fields)) == len(fields),
+             "canary repeats a lineage identity field")
     return tuple(fields)
 
 
@@ -169,6 +170,11 @@ def _bind_lineage(plan, lineage):
         _require(plan.get("donor_evidence_commit") ==
                  lineage.get("donor_evidence_commit"),
                  "canary names different donor evidence")
+    if plan.get("schema") == LEGACY_SCHEMA:
+        _require(all(plan.get(field) is not None for field in (
+            "donor_image_id", "donor_image_sha256",
+            "donor_evidence_commit")),
+            "the Unicycler canary must bind its donor identities")
 
 
 def select_cases(source, *, root, tool, prior_image, source_commit,

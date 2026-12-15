@@ -129,6 +129,33 @@ class TestCanaryPlan(unittest.TestCase):
                                     "no lineage identity fields"):
             self._load_packet(plan, lineage)
 
+    def test_identity_field_names_are_validated(self):
+        for fields in ([], ["tool_script_sha256", "tool_script_sha256"],
+                       [["tool_script_sha256"]], [None],
+                       "tool_script_sha256"):
+            plan, lineage = self._tool_packet()
+            plan["lineage_identity_fields"] = fields
+            with self.subTest(fields=fields):
+                with self.assertRaises(px_canary.CanaryError):
+                    self._load_packet(plan, lineage)
+
+    def test_legacy_plan_still_requires_donor_identities(self):
+        plan = json.loads(CANARY.read_text())
+        lineage = json.loads(LINEAGE.read_text())
+        for field in ("donor_image_id", "donor_image_sha256",
+                      "donor_evidence_commit"):
+            plan.pop(field, None)
+        lineage.pop("donor_image_id", None)
+        lineage.pop("donor_evidence_commit", None)
+        lineage["attested_build"].pop("donor_image_sha256", None)
+        plan_path = Path(self.tmp.name) / "legacy-plan.json"
+        lineage_path = Path(self.tmp.name) / "legacy-lineage.json"
+        plan_path.write_text(json.dumps(plan))
+        lineage_path.write_text(json.dumps(lineage))
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "must bind its donor identities"):
+            px_canary.load_plan(plan_path, lineage_path=lineage_path)
+
     def test_donor_identities_are_bound_only_when_attested(self):
         plan, lineage = self._tool_packet()
         plan["donor_image_id"] = "4" * 64

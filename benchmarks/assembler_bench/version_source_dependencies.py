@@ -150,6 +150,9 @@ def summarize(req, doc):
             checks.pair("calibration_plan",doc,"plan_path","plan_sha256")
         elif kind == "core-campaign":
             checks.pair("core_campaign",doc,"campaign_path","campaign_sha256")
+        elif kind == "core-calibration":
+            checks.pair("core_campaign",doc,"campaign_path","campaign_sha256")
+            checks.pair("calibration_plan",doc,"plan_path","plan_sha256")
         elif kind == "physical-pair":
             v.require(req["baseline_sha256"] == doc["baseline_sha256"],
                       "physical baseline pin differs")

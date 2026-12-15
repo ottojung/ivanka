@@ -21,7 +21,8 @@ SCHEMAS = {"selected":"ivanka.p1.selected-readback.v1",
            "overlay":"ivanka.p1.development-campaign.v1",
            "physical-pair":"ivanka.p0.paired-guarded-diagnostic.v1",
            "frozen-calibration":v.CALIBRATION,
-           "core-campaign":v.CORE_CAMPAIGN}
+           "core-campaign":v.CORE_CAMPAIGN,
+           "core-calibration":v.CORE_CALIBRATION}
 
 
 def safe_directory(path):
@@ -270,7 +271,7 @@ def summarize(public, registry):
             req=v.pinned(path,path.stem)
             v.require(req["schema"]==v.REQUEST and req["kind"] in SCHEMAS
                       and type(req["preferred"]) is bool
-                      and (req["kind"] not in ("overlay","frozen-calibration","core-campaign")
+                      and (req["kind"] not in ("overlay","frozen-calibration","core-campaign","core-calibration")
                            or req["preferred"] is False),
                       "invalid publication request")
             row["kind"]=req["kind"]

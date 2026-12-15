@@ -361,6 +361,28 @@ The command emits a proposal and before/after digests; a coordinator
 checks that the publication and original bundle have not advanced
 before atomically adopting it.
 
+For a **snapshot-only** refresh with no changed records, omissions or
+supersessions, use the cooperative adoption helper. Copy the exact two
+digests from the preparation readback:
+
+```sh
+python -m benchmarks.work_snapshot_adoption \
+  --existing-root "$EVIDENCE_ROOT" --proposal "$PROPOSAL_DIRECTORY" \
+  --expected-old-sha256 "$OLD_SHA" --expected-proposed-sha256 "$PROPOSED_SHA" \
+  --adopt
+```
+
+Without `--adopt` it is a read-only check. With it, cooperating writers
+serialize using the stable `.current-adoption.lock` file, check both
+digests and the live publication ref, preserve an exact content-addressed
+backup, fsync and replace the bundle atomically. It refuses changes to any
+non-snapshot field, record or JSON scalar type. It does not perform the
+scientific revalidation itself: use only a proposal from the canonical
+refresh command. A refresh that changes or removes records still needs
+explicit reconciliation. Other writers of `current.json` should take the
+same lock; legacy scripts that ignore it cannot receive the same
+concurrency guarantee.
+
 ### Retain candidate diagnostic sources
 
 New candidate diagnostic reports keep the exact small original

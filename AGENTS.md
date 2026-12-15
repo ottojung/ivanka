@@ -25,7 +25,11 @@ work checks. Do not claim full evidence or release qualification from
 a vacuous pass. EvidenceCollection lists unresolved obligations;
 P5 accepts only verified terminal outcomes and documented irreducible
 evidence gaps. The live adapter reads the signed public snapshot and
-ordinary private evidence records. Follow [Intent 023](docs/intents/023-cooperative-benchmark-development.md):
+ordinary private evidence records.
+For snapshot-only refresh proposals whose canonical readback preserves all
+records, use the [cooperative snapshot adoption helper](docs/bench/work-evidence.md)
+rather than an ad hoc digest-check-and-replace script. Other writers of the
+shared bundle should hold the same adoption lock across compare and replace. Follow [Intent 023](docs/intents/023-cooperative-benchmark-development.md):
 assume honest cooperating agents and benchmark optimizers; do not design
 against malicious collaborators. Keep coordination simple. Record actual
 scientific evidence and source/input identities, not security attestations. Historical certificates and

@@ -1,7 +1,8 @@
 """Diagnostic break/support-count catalogue, separate from the signed snapshot.
 
 These integer counts are already computed by the evaluators but were not
-published as snapshot values: continuity unsupported joins, repeat breaks,
+published as snapshot values: the shared sampling provenance (sampled and
+original pair counts), continuity unsupported joins, repeat breaks,
 segment totals and the v3 junction numerator/denominator counts;
 paired-read reason classes and the distinct-molecule denominator; k-mer
 absent / low-depth / reliable strata plus ambiguous-window and
@@ -16,6 +17,17 @@ STAGES = (
 )
 
 METRICS = (
+    ("sampled_pairs", "sampled pairs", "count", "informational",
+     "Original read pairs retained by the deterministic bottom-k sample: the "
+     "shared denominator of every sampled-pair fraction. The sample is "
+     "finite, so differences between arms inherit sampling variance.",
+     "Counted pairs; zero is a measured empty sample and is unavailable only "
+     "for an absent stage."),
+    ("original_pairs", "original pairs", "count", "informational",
+     "All original read pairs before bottom-k sampling, when a sampling "
+     "record is bound: how large the library is relative to the sample.",
+     "Counted pairs; unavailable when no bound evidence carries a sampling "
+     "record (missing, never zero); zero means an empty library."),
     ("unsupported_joins", "unsupported joins", "count", "lower",
      "Number of assembly junctions where a reliable link is absent, ending a "
      "supported segment. Fewer breaks means fewer unsupported joins.",

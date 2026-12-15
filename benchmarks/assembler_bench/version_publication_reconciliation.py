@@ -256,7 +256,7 @@ def presence_label(request,seal):
     return "seal_present_request_missing" if seal else "neither_present"
 
 
-def summarize(public, registry):
+def summarize(public, registry, *, include_requests=True):
     signed=rows_by_identity(public)
     signed_versions=versions_by_identity(public)
     registry=safe_directory(registry)
@@ -327,7 +327,11 @@ def summarize(public, registry):
             row["preferred"] and not signed_versions.get(k,{}).get("preferred",False)
             for k,row in projected_versions.items()),
     }
-    return {"schema":"ivanka.version-publication-reconciliation.v1",
+    role_counts = {}
+    for row in report:
+        for role, statuses in row.get("replay_dependencies", {}).get("by_role", {}).items():
+            role_counts.setdefault(role, Counter()).update(statuses)
+    result = {"schema":"ivanka.version-publication-reconciliation.v1",
             "projected_publication_backlog":backlog,
             "qualification_claim":False,"signed_versions":len(public),
             "signed_receipts":len(signed),"request_statuses":dict(Counter(r["status"] for r in report)),
@@ -337,8 +341,13 @@ def summarize(public, registry):
                 d["manifest_structure_error"] or any(
                     status not in ("verified","present_unverified") for status in d["statuses"])
                 for r in report if (d:=r.get("replay_dependencies")) is not None),
-            "orphaned_ready_request_sha256":orphaned,"requests":report,
-            "limitations":"read-only observed registry; ready bytes may advance during observation; no independent terminal readback or execution authority; receipt counts across requests can overlap"}
+            "dependency_reference_counts_by_role":{
+                role:dict(counts) for role,counts in sorted(role_counts.items())},
+            "orphaned_ready_requests":len(orphaned),
+            "limitations":"read-only observed registry; ready bytes may advance during observation; no independent terminal readback or execution authority; receipt and dependency reference counts across requests can overlap"}
+    if include_requests:
+        result.update(orphaned_ready_request_sha256=orphaned, requests=report)
+    return result
 
 
 def main():
@@ -346,6 +355,8 @@ def main():
     p.add_argument("--registry",type=Path,default=v.DEFAULT)
     p.add_argument("--snapshot-repository",type=Path)
     p.add_argument("--snapshot")
+    p.add_argument("--summary-only", action="store_true",
+                   help="omit per-request rows and orphan request identities")
     a=p.parse_args()
     v.require((a.snapshot_repository is None)==(a.snapshot is None),
               "both local signed repository and exact snapshot are required")
@@ -355,7 +366,7 @@ def main():
     else:
         tip=a.snapshot;frame=branch_data.read_local_commit(a.snapshot_repository,tip)
     public=json.loads(branch_data.unpack(frame)["assembler-evidence.json"])["image_versions"]
-    result=summarize(public,a.registry)
+    result=summarize(public,a.registry,include_requests=not a.summary_only)
     print(json.dumps({"snapshot_commit":tip,**result},sort_keys=True,allow_nan=False))
 
 

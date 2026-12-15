@@ -483,6 +483,16 @@ a preflight is not permission to launch a container. Retire disposable
 transfer archives after verified import and preserve source-image identities.
 Never retire an archived store while a consumer references it.
 
+Before retiring disposable work directories, preserve necessary pinned
+metadata and evidence in their durable stores. The
+[private metadata preservation utility](docs/bench/image-version-publication.md)
+can deduplicate still-present small JSON planning metadata by its exact
+digest. Its copies are preservation-only: they do not replace the original
+source path, establish replayability, or authorize deletion of other
+referenced artifacts. Do not treat a published numeric record as a backup
+of its source files. Keep private source and metadata archives protected.
+
+
 
 **Historical evidence replay:** never mount, bind-mount, remount or unmount
 paths under plain `podman unshare`. It joins a persistent shared mount

@@ -880,6 +880,34 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(absent["warnings"], ["version_collection_unavailable"])
             self.assertEqual(absent["errors"], [])
 
+    def test_collection_stage_totals_are_checked_without_copying_private_details(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            index,publisher,worker,status=(root/name for name in ("index","pub","worker","collection"))
+            index.write_text('{"entries":{}}')
+            publisher.write_text("VERIFIED_BENCHMARK_DATA_BRANCH " + "a"*40
+                                 + "\nNEUTRAL_DATA_BRANCH_VERIFIED 2026-12-04T00:00:00Z\n")
+            worker.write_text('READ_METRICS_QUEUE_PROGRESS {"queued":0,"pending_compute":0,'
+                              '"cached_awaiting_publication":0}\n')
+            stages={name:{"blocked":0,"retained_ready":0} for name in (
+                "request","source_manifest","adapter","validation","ready_read","merge","ready_write")}
+            stages["adapter"]={"blocked":1,"retained_ready":3}
+            doc={"schema":"ivanka.assembler-bench.version-collection-status.v1",
+                 "requests":5,"verified":1,"error_total":4,"blocked":1,
+                 "error_stages":stages,"blocked_errors":{"private-request":{"reason":"private-path"}}}
+            status.write_text(json.dumps(doc))
+            result=observer.collect(index,publisher,worker,{},1000,version_collection_path=status)
+            self.assertEqual(result["version_collection"]["error_stages"],stages)
+            self.assertNotIn("private-request",json.dumps(result))
+            self.assertNotIn("private-path",json.dumps(result))
+            stages["adapter"]["retained_ready"]=2
+            status.write_text(json.dumps(doc))
+            invalid=observer.collect(index,publisher,worker,result,1001,version_collection_path=status)
+            self.assertEqual(invalid["version_collection"]["status"],"observed")
+            self.assertEqual(invalid["version_collection"]["error_stage_status"],"invalid")
+            self.assertNotIn("error_stages",invalid["version_collection"])
+            self.assertIn("version_collection_error_stages_invalid",invalid["warnings"])
+
     def test_collection_progress_clock_survives_fresh_but_blocked_cycles(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

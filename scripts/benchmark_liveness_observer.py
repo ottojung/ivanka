@@ -537,9 +537,29 @@ def version_collection_observation(path, now, prior=None):
         high = -1
     epoch = (now if ready > high else
              prior_epoch(prior, now, "last_new_ready_epoch"))
+    # Older collectors lack this optional breakdown. Never copy the
+    # private per-request reasons or identifiers into the observer status.
+    breakdown = {}
+    if "error_stages" in doc:
+        stages = doc["error_stages"]
+        names = {"request", "source_manifest", "adapter", "validation",
+                 "ready_read", "merge", "ready_write"}
+        valid = (isinstance(stages, dict) and set(stages) == names
+                 and all(isinstance(row, dict)
+                         and set(row) == {"blocked", "retained_ready"}
+                         and all(type(n) is int and n >= 0 for n in row.values())
+                         for row in stages.values()))
+        if valid:
+            valid = (sum(row["blocked"] for row in stages.values()) == doc["blocked"]
+                     and sum(row["retained_ready"] for row in stages.values())
+                     == doc["error_total"] - doc["blocked"])
+        if valid:
+            breakdown = {"error_stage_status": "observed", "error_stages": stages}
+        else:
+            breakdown = {"error_stage_status": "invalid"}
     return {"status": "observed", "updated_epoch": updated,
             "age_seconds": max(0, now - updated),
-            **{key: doc[key] for key in fields},
+            **{key: doc[key] for key in fields}, **breakdown,
             "retained_ready_errors": doc["error_total"] - doc["blocked"],
             "ready_requests": ready, "ready_high_water": max(ready, high),
             "registry_identity": registry_identity,
@@ -875,6 +895,8 @@ def collect(index, publisher, worker, previous, now, *, boundary_root=None, boun
         else:
             if collection["age_seconds"] >= COLLECTOR_STALE:
                 warnings.append("version_collection_stale")
+            if collection.get("error_stage_status") == "invalid":
+                warnings.append("version_collection_error_stages_invalid")
             if collection["blocked"]:
                 warnings.append("version_collection_blocked")
                 if collection["no_new_ready_seconds"] >= COLLECTOR_STALE:

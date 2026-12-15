@@ -193,8 +193,15 @@ class TestCanaryPlan(unittest.TestCase):
         (root / "receipts" / "attempts").mkdir(parents=True)
         receipt = root / "receipts" / "unicycler-physical-PX-R001.json"
         receipt.write_text('{"prior": true}')
-        evidence = px_canary.selection_evidence(
-            self.cases, root=root, tool="unicycler", prior_image="a" * 64)
+        with mock.patch.object(px_canary, "_arm",
+                               side_effect=lambda _r, _t, case: {
+                                   "alias": case.alias}), \
+                mock.patch.object(px_canary.sched, "verify_receipt",
+                                  return_value={
+                                      "outcome": "failure",
+                                      "image_sha256": "a" * 64}):
+            evidence = px_canary.selection_evidence(
+                self.cases, root=root, tool="unicycler", prior_image="a" * 64)
         self.assertEqual(evidence["physical"]["selection"],
                          "prior_failed_physical")
         self.assertEqual(evidence["physical"]["original_failed_receipt_sha256"],
@@ -207,6 +214,24 @@ class TestCanaryPlan(unittest.TestCase):
                           ["original_failed_receipt_sha256"])
         self.assertIsNone(evidence["synthetic"]["original_image_sha256"])
 
+    def test_selection_evidence_refuses_a_changed_prior_receipt(self):
+        root = Path(self.tmp.name) / "changed-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        receipt = root / "receipts" / "unicycler-physical-PX-R001.json"
+        receipt.write_text('{"now": "success"}')
+        with mock.patch.object(px_canary, "_arm",
+                               side_effect=lambda _r, _t, case: {
+                                   "alias": case.alias}), \
+                mock.patch.object(px_canary.sched, "verify_receipt",
+                                  return_value={
+                                      "outcome": "success",
+                                      "image_sha256": "a" * 64}):
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "changed before evidence"):
+                px_canary.selection_evidence(
+                    {"physical": self.cases["physical"]}, root=root,
+                    tool="unicycler", prior_image="a" * 64)
+
     def test_contract_selection_fails_closed_without_a_prior_failure(self):
         root = Path(self.tmp.name) / "empty-pool"
         (root / "receipts" / "attempts").mkdir(parents=True)
@@ -217,6 +242,17 @@ class TestCanaryPlan(unittest.TestCase):
                                 "synthetic": [self.cases["synthetic"]]}),
                     root=root, tool="unicycler", prior_image="a" * 64,
                     source_commit="c" * 40, adapter_commit="d" * 40)
+
+    def test_untouched_case_skips_a_dangling_receipt_symlink(self):
+        root = Path(self.tmp.name) / "dangling-pool"
+        (root / "receipts" / "attempts").mkdir(parents=True)
+        first = FakeCase("PX-H001", "synthetic", self.tmp.name)
+        second = FakeCase("PX-H002", "synthetic", self.tmp.name)
+        (root / "receipts" / "unicycler-synthetic-PX-H001.json").symlink_to(
+            root / "absent")
+        self.assertEqual(
+            px_canary._untouched_case([first, second], root,
+                                      "unicycler").alias, "PX-H002")
 
     def test_render_is_the_guarded_foreground_command(self):
         argv = px_canary.render(self.plan, self.cases["physical"],
@@ -372,12 +408,34 @@ class TestCanaryPlan(unittest.TestCase):
         self.assertFalse(
             (results / "results-synthetic" / "canary-receipt.json").exists())
 
+    def test_link_failure_withdraws_the_already_published_receipt(self):
+        results = Path(self.tmp.name) / "partial-link"
+        real_link = os.link
+        racing = results / "results-synthetic" / "canary-receipt.json"
+
+        def link(src, dst, **kwargs):
+            if Path(dst) == racing:
+                racing.parent.mkdir(parents=True, exist_ok=True)
+                racing.write_text('{"winner": "other"}\n')
+                raise FileExistsError(17, "File exists", str(dst))
+            return real_link(src, dst, **kwargs)
+
+        with mock.patch.object(px_canary.os, "link", side_effect=link):
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "refusing to overwrite"):
+                self._admission(results,
+                                lambda *args: {"status": "finished"},
+                                self._evidence())
+        self.assertFalse((results / "results-physical"
+                          / "canary-receipt.json").exists())
+        self.assertEqual(racing.read_text(), '{"winner": "other"}\n')
+
     def test_receipt_write_failure_leaves_no_partial_pair(self):
         results = Path(self.tmp.name) / "io-failure"
         real_open = os.open
 
         def fail_open(path, flags, mode=0o777):
-            if str(path).endswith("results-synthetic/canary-receipt.json"):
+            if "results-synthetic/canary-receipt.json.tmp-" in str(path):
                 raise OSError(28, "No space left on device")
             return real_open(path, flags, mode)
 
@@ -425,9 +483,16 @@ class TestCanaryPlan(unittest.TestCase):
                          ["unicycler", "unicycler"])
         self.assertEqual({mode for _, mode, _ in seen}, {"pilot"})
         self.assertEqual(set(receipts), {"physical", "synthetic"})
+        executed = dict(zip(("physical", "synthetic"), seen))
         for cohort in receipts:
             record = json.loads((results / ("results-" + cohort)
                                  / "canary-receipt.json").read_text())
+            tool_seen, mode_seen, argv_seen = executed[cohort]
+            self.assertEqual(tool_seen, "unicycler")
+            self.assertEqual(mode_seen, "pilot")
+            self.assertEqual(record["argv"], argv_seen)
+            self.assertEqual(record["launcher_state"],
+                             {"status": "finished", "peak_rss": 1})
             hashes = self.cases[cohort].input_hashes()
             self.assertFalse(record["qualifying"])
             self.assertFalse(record["grants_promotion"])
@@ -444,8 +509,48 @@ class TestCanaryPlan(unittest.TestCase):
             self.assertEqual(record["original_image_sha256"],
                              evidence[cohort]["original_image_sha256"])
             self.assertEqual(record["raw_argv_sha256"], hashlib.sha256(
-                repr(record["argv"]).encode()).hexdigest())
+                repr(argv_seen).encode()).hexdigest())
             self.assertNotIn("argv_sha256", record)
+
+    def test_synthetic_case_is_reselected_immediately_before_its_run(self):
+        results = Path(self.tmp.name) / "reselect"
+        physical = self.cases["physical"]
+        first = self.cases["synthetic"]
+        second = FakeCase("PX-H999", "synthetic", self.tmp.name)
+        source = FakeSource({"physical": [physical],
+                             "synthetic": [first, second]})
+        baseline = Path(self.tmp.name) / "baseline.json"
+        baseline.write_text(json.dumps({"root": self.tmp.name}))
+        operated = []
+
+        def operate(registry, baseline, tool, mode, argv, reserve):
+            operated.append(list(argv))
+            if len(operated) == 1:
+                receipts = Path(self.tmp.name) / "receipts"
+                receipts.mkdir(exist_ok=True)
+                (receipts / "unicycler-synthetic-PX-H001.json").write_text(
+                    "{}")
+            return {"status": "finished"}
+
+        def evidence(selected, **_kwargs):
+            return {cohort: {"selection": "recorded",
+                             "original_failed_receipt_sha256": None,
+                             "original_image_sha256": None}
+                    for cohort in selected}
+
+        with mock.patch.object(px_canary, "_prior_binding",
+                               return_value=("a" * 64, "c" * 40, "d" * 40)), \
+                mock.patch.object(px_canary, "select_cases",
+                                  return_value={"physical": physical,
+                                                "synthetic": first}), \
+                mock.patch.object(px_canary, "selection_evidence",
+                                  side_effect=evidence):
+            px_canary.admission(
+                self.plan, "registry", baseline, source, results,
+                lineage_path=LINEAGE, operate=operate)
+
+        self.assertIn(str(second.r1.parent) + ":/reads:ro", operated[1])
+        self.assertNotIn(str(first.r1.parent) + ":/reads:ro", operated[1])
 
 
 if __name__ == "__main__":

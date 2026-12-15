@@ -32,3 +32,18 @@ pub(crate) fn append_late(
         contigs.push((format!(">ivanka_late_append len={}", seq.len()), seq));
     }
 }
+
+/// Append independently supported novel paths after ordinary shaping.
+pub(super) fn append_novel(
+    contigs: &mut Vec<(String, Vec<u8>)>,
+    variants: Vec<Vec<u8>>,
+    cap: usize,
+) {
+    for seq in variants {
+        if contigs.len() >= cap {
+            break;
+        }
+        eprintln!("IVANKA_NOVEL_APPEND len={}", seq.len());
+        contigs.push((format!(">ivanka_novel len={}", seq.len()), seq));
+    }
+}

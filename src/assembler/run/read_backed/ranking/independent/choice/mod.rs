@@ -1,15 +1,7 @@
 use super::{Entry, Statistics, K};
 
-// A non-primary path needs read-covered breadth to count as an independent
-// witness; the primary is always eligible so its own evidence is reported.
-pub(super) fn eligible_paths(contigs: &[Vec<u8>], stats: &Statistics, primary: usize) -> Vec<bool> {
-    let breadth = |i: usize| {
-        contigs[i].len() >= 500 && stats.coverage[i] * 5 >= (contigs[i].len() - K + 1) * 4
-    };
-    (0..contigs.len())
-        .map(|i| i == primary || breadth(i))
-        .collect()
-}
+mod paths;
+pub(super) use paths::{eligible_paths, primary_supported};
 // Condition on assignable original pairs only when most pairs are assignable.
 // This is an experimental abundance estimator, not a proof of abundance:
 // placement success may differ by genome, read error and contig length.
@@ -49,11 +41,7 @@ pub(super) fn additional(
     result
 }
 
-// Require distinct pair support for the already emitted sequence, too.
-pub(super) fn primary_supported(masks: &[u16], primary: usize) -> bool {
-    !masks.is_empty()
-        && masks.iter().filter(|&&m| m == 1 << primary).count() * 100 >= masks.len() * 15
-}
-
 mod cover;
 pub(super) use cover::replace;
+mod novel;
+pub(crate) use novel::collect as collect_novel;

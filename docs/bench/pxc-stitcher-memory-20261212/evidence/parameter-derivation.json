@@ -1,0 +1,312 @@
+{
+  "generated_by": "derive_parameters.py",
+  "policy": {
+    "watchdog_wall_clamp_seconds": 2400,
+    "watchdog_interval_seconds": 0.5,
+    "hard_cap_bytes": 10000000000,
+    "stage0_wall_allowance_seconds": 5400,
+    "downstream_reserve_seconds": 900
+  },
+  "measured": {
+    "curve": {
+      "points": 5,
+      "max_host_peak_rss_bytes": 2901581824,
+      "max_seconds": 1960.79,
+      "max_vsz_bytes": 10282639360,
+      "full_host_peak_rss_bytes": 2613616640,
+      "full_seconds": 1960.79
+    },
+    "exact_stage0": {
+      "peak_rss_bytes": 6451040256,
+      "peak_vsz_bytes": 22914629632,
+      "seconds": 2685.2
+    },
+    "journal": {
+      "samples": 130165,
+      "first_t": 0.0167,
+      "last_t": 2685.1998,
+      "max_single_sample_growth_bytes": 47185920,
+      "max_single_sample_growth_at_seconds": 2671.3871,
+      "max_window_growth": [
+        {
+          "window_seconds": 0.5,
+          "max_growth_bytes": 92274688,
+          "span": {
+            "from_seconds": 2190.0317,
+            "to_seconds": 2190.5205,
+            "from_rss": 6194475008,
+            "to_rss": 6286749696
+          }
+        },
+        {
+          "window_seconds": 1.0,
+          "max_growth_bytes": 146276352,
+          "span": {
+            "from_seconds": 2671.3668,
+            "to_seconds": 2672.3633,
+            "from_rss": 6304763904,
+            "to_rss": 6451040256
+          }
+        },
+        {
+          "window_seconds": 2.0,
+          "max_growth_bytes": 150290432,
+          "span": {
+            "from_seconds": 921.0007,
+            "to_seconds": 922.8943,
+            "from_rss": 922935296,
+            "to_rss": 1073225728
+          }
+        }
+      ]
+    },
+    "arm_wall_times": {
+      "successes": 170,
+      "failures": 228,
+      "failure_share": 0.572864,
+      "success_seconds": {
+        "min": 6.637821371,
+        "median": 127.5755457675,
+        "p90": 697.999660446,
+        "max": 2104.972004072,
+        "over_1800": 1,
+        "over_2000": 1
+      }
+    },
+    "container_arm": {
+      "recorded_cgroup_peak_bytes": 4000051200,
+      "sampled_rss_at_kill_bytes": 3971538944,
+      "same_arm_ratio_lower_bound": 1.007179,
+      "cross_input_ratio_assumed": 1.530466
+    }
+  },
+  "profiles": {
+    "orig": {
+      "hard_limit": 8063800320,
+      "soft_limit": 7257420288,
+      "address_space": 27497555559,
+      "wall_seconds": 3600
+    },
+    "corrected": {
+      "hard_limit": 8063800320,
+      "soft_limit": 7257420288,
+      "address_space": 27497555559,
+      "wall_seconds": 3854
+    },
+    "corrected_effective_watchdog_wall": 2400
+  },
+  "bounds": {
+    "H": {
+      "necessary_min_exclusive": 6451040256,
+      "rule": 8063800320,
+      "policy_cap": 10000000000,
+      "max_inflation_covered_by_rule": 1.25,
+      "max_inflation_covered_by_cap": 1.550138,
+      "assumed_projection": 9873097272
+    },
+    "W": {
+      "necessary_min_exclusive": 6451040256,
+      "rule": 7257420288,
+      "sampling_separation_required": 92274688,
+      "sampling_max_at_rule_H": 7971525632,
+      "sampling_max_at_cap": 9907725312,
+      "assumed_projection": 9873097272
+    },
+    "T": {
+      "measured_stitcher_seconds": 2685.2,
+      "measured_seconds": 2685.2,
+      "min_sound_seconds": 2686,
+      "max_realizable_seconds": 2400,
+      "feasible": false,
+      "deficit_seconds": 286,
+      "interval": "empty",
+      "reserve_seconds": 900,
+      "min_sound_with_reserve": 3586,
+      "curve_min_sound": 1961,
+      "curve_min_sound_with_reserve": 2861
+    },
+    "A": {
+      "measured_vsz_bytes": 22914629632,
+      "rule": 27497555559,
+      "ratio": 1.2
+    }
+  },
+  "checks": [
+    {
+      "check": "H.exceeds_exact_host_peak",
+      "holds": true,
+      "arithmetic": "H=8063800320 > P=6451040256; margin=1612760064 B (1.250000x)"
+    },
+    {
+      "check": "H.exceeds_censored_container_need",
+      "holds": true,
+      "arithmetic": "H=8063800320 > recorded cgroup peak 4000051200 (2.015924x); the peak is censored, need is greater"
+    },
+    {
+      "check": "H.covers_assumed_container_projection",
+      "holds": false,
+      "arithmetic": "assumed projection ceil(6451040256*4000051200/2613616640)=9873097272; H=8063800320; shortfall=1809296952 B"
+    },
+    {
+      "check": "H.cap_covers_assumed_container_projection",
+      "holds": true,
+      "arithmetic": "cap=10000000000 vs projection=9873097272; margin=126902728 B"
+    },
+    {
+      "check": "H.curve_1.25x_covers_exact_host_peak",
+      "holds": false,
+      "arithmetic": "ceil(1.25*max curve P=2901581824)=3626977280 < exact P=6451040256; shortfall=2824062976 B"
+    },
+    {
+      "check": "H.contig_count_predicts_peak",
+      "holds": false,
+      "arithmetic": "completed curve points [(20, 793300992), (50, 1661792256), (100, 2901581824), (526, 2613616640)]: monotone=False; exact 544 contigs P=6451040256 vs full 526 P=2613616640 is 2.468x RSS for +3.42% contigs"
+    },
+    {
+      "check": "H.inflation_has_measured_upper_bound",
+      "holds": false,
+      "arithmetic": "only lower bounds: same-arm cgroup/sampled=1.007179x (censored); cross-input 4000051200/2613616640=1.530466x is an assumption; no upper bound exists"
+    },
+    {
+      "check": "H.sufficient_value_provable",
+      "holds": false,
+      "arithmetic": "no H <= 10000000000 can be proven sufficient: cap/P=1.550138x and inflation is unbounded above"
+    },
+    {
+      "check": "W.exceeds_exact_host_peak",
+      "holds": true,
+      "arithmetic": "W=7257420288 > P=6451040256; margin=806380032 B (1.125000x)"
+    },
+    {
+      "check": "W.covers_assumed_container_projection",
+      "holds": false,
+      "arithmetic": "W=7257420288 vs projection=9873097272; shortfall=2615676984 B"
+    },
+    {
+      "check": "W.separation_covers_one_watchdog_interval",
+      "holds": true,
+      "arithmetic": "H-W=806380032 >= max 0.5s growth 92274688 (8.739x)"
+    },
+    {
+      "check": "W.separation_covers_two_watchdog_intervals",
+      "holds": true,
+      "arithmetic": "H-W=806380032 vs 2*92274688=184549376"
+    },
+    {
+      "check": "W.cap_minus_projection_covers_one_interval",
+      "holds": true,
+      "arithmetic": "cap-projection=126902728 >= 92274688 (spare 34628040 B)"
+    },
+    {
+      "check": "W.cap_minus_projection_covers_two_intervals",
+      "holds": false,
+      "arithmetic": "cap-projection=126902728 < 184549376 (short 57646648 B)"
+    },
+    {
+      "check": "W.rule_is_data_derived",
+      "holds": false,
+      "arithmetic": "W=floor(0.9*H)=7257420288 is a policy fraction; the journal only requires 92274688 B of separation per 0.5s, so the measured data does not select 0.9"
+    },
+    {
+      "check": "T.covers_stitcher",
+      "holds": true,
+      "arithmetic": "T=3854 >= S0=2685.2"
+    },
+    {
+      "check": "T.realizable_under_watchdog",
+      "holds": false,
+      "arithmetic": "T=3854 > watchdog clamp 2400; shortfall=1454 s"
+    },
+    {
+      "check": "T.sound_T_is_realizable",
+      "holds": false,
+      "arithmetic": "smallest sound T=2686 vs max realizable 2400: interval empty, deficit=286 s"
+    },
+    {
+      "check": "T.watchdog_covers_stitcher",
+      "holds": false,
+      "arithmetic": "watchdog=2400 vs S0=2685.2; deficit=285.2 s"
+    },
+    {
+      "check": "T.curve_stitcher_alone_realizable",
+      "holds": true,
+      "arithmetic": "full-curve S=1960.79 -> min sound T=1961 vs clamp 2400"
+    },
+    {
+      "check": "T.curve_plus_reserve_realizable",
+      "holds": false,
+      "arithmetic": "full-curve min sound T=1961 + reserve 900 = 2861 vs clamp 2400"
+    },
+    {
+      "check": "T.fixed_design_T_realizable",
+      "holds": false,
+      "arithmetic": "design T=3600 vs clamp 2400"
+    },
+    {
+      "check": "T.arm_success_max_1.1x_realizable",
+      "holds": true,
+      "arithmetic": "arm success max=2104.972004072s -> ceil(1.1*S)=2316 vs clamp 2400"
+    },
+    {
+      "check": "T.fixed_design_T_covers_stage0_allowance",
+      "holds": false,
+      "arithmetic": "design T=3600 vs Stage-0 allowance 5400 s"
+    },
+    {
+      "check": "A.covers_exact_vsz",
+      "holds": true,
+      "arithmetic": "A=27497555559 >= V=22914629632 (1.200000x)"
+    },
+    {
+      "check": "A.curve_A_covers_exact_vsz",
+      "holds": false,
+      "arithmetic": "curve-derived A=max(12GiB,1.2*10282639360)=12884901888 vs exact V=22914629632; shortfall=10029727744 B"
+    }
+  ],
+  "verdict": {
+    "T": "infeasible_under_deployed_watchdog",
+    "H": "unprovable_from_host_data",
+    "W": "policy_fraction_not_data_derived",
+    "A": "derived_and_covers_measured_vsz",
+    "design_as_a_whole": "infeasible",
+    "failing_checks": [
+      "H.covers_assumed_container_projection",
+      "H.curve_1.25x_covers_exact_host_peak",
+      "H.contig_count_predicts_peak",
+      "H.inflation_has_measured_upper_bound",
+      "H.sufficient_value_provable",
+      "W.covers_assumed_container_projection",
+      "W.cap_minus_projection_covers_two_intervals",
+      "W.rule_is_data_derived",
+      "T.realizable_under_watchdog",
+      "T.sound_T_is_realizable",
+      "T.watchdog_covers_stitcher",
+      "T.curve_plus_reserve_realizable",
+      "T.fixed_design_T_realizable",
+      "T.fixed_design_T_covers_stage0_allowance",
+      "A.curve_A_covers_exact_vsz"
+    ]
+  },
+  "inputs": {
+    "curve": {
+      "path": "inputs/stitcher-scaling.json",
+      "sha256": "09706d46d950863417706dcff0db52011c8f1c109933b4df383f0f6337a5cea3"
+    },
+    "stage0_measure": {
+      "path": "stage0-attempt3/measure.json",
+      "sha256": "8e619a84356aa0efa8ae9936c3e8aa6e5c6cb2d62cf5000ecab322bc89c23e78"
+    },
+    "stage0_journal": {
+      "path": "stage0-attempt3/status.jsonl",
+      "sha256": "d37f4b548d0f961b0de7e5fda6df9b2609bda17f6def66577a578f597ea81f59"
+    },
+    "arm_wall": {
+      "path": "inputs/px-penguin-wall-times.json",
+      "sha256": "2f0e8f4dff5c7f2ae501b25f13711eb3f31492ccbbcc87cc77113fba7e8404aa"
+    },
+    "watchdog_source": {
+      "path": "../../../benchmarks/fail_closed_guard/watchdog.py",
+      "sha256": "24c3f6fddba3ca218df6b302d1a24f41868db176c44bc5cc37468dbe5588090a"
+    }
+  }
+}

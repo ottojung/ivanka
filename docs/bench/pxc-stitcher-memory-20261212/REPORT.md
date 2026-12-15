@@ -351,3 +351,18 @@ No benchmark resource profile, guard ceiling, admission path, registry row,
 receipt, lease, STOP, image or frozen MiCall source was changed. SAVAGE was
 not touched (P3 deferral). All ten PX assemblers remain NONQUALIFYING. The
 owner decisions in `INTEGRATION.md` are unchanged.
+
+## Parameter derivation and wall infeasibility (2026-12-15)
+
+Owner: `agent-bXybPV5VPGMKb297ZrG8fL-relapses`
+Policy base: origin/main `4e41f558e76ac0a0df1949913cf38edd03345bf2`
+
+`PARAMETER_DERIVATION.md` derives H/W/T/A from the retained measurements
+instead of assuming the rule. Result: T is exactly infeasible under the
+deployed watchdog (smallest sound T 2,686 s > clamp 2,400 s); H is bounded
+but not derivable to sufficiency (6,451,040,256 < H <= 10,000,000,000 B,
+container inflation unbounded above in the measurements); W = 0.9 H is
+policy, not data; A = 1.2 V is decided. The machine record is
+`evidence/parameter-derivation.json` (`derive_parameters.py`, 18 tests in
+`test_derive_parameters.py`). No benchmark resource profile, registry,
+receipt, image, frozen MiCall source or PX arm changed.

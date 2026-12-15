@@ -22,7 +22,15 @@ fn canonical(sequence: &[u8]) -> Vec<u8> {
 }
 
 pub(in super::super) fn augment(entries: &mut Vec<Entry>, cap: usize) {
-    if entries.len() < 2 || entries.len() >= cap {
+    if entries.len() < 2 {
+        return;
+    }
+    join(entries, cap);
+    recombine::augment(entries, cap);
+}
+
+fn join(entries: &mut Vec<Entry>, cap: usize) {
+    if entries.len() >= cap {
         return;
     }
     let (left, right) = (entries[0].1.clone(), entries[1].1.clone());
@@ -52,6 +60,8 @@ pub(in super::super) fn augment(entries: &mut Vec<Entry>, cap: usize) {
     variant(3, &left_rc, &right, entries);
     variant(4, &left_rc, &right_rc, entries);
 }
+
+mod recombine;
 
 #[cfg(test)]
 mod tests;

@@ -46,6 +46,7 @@ def archive_registry(registry, *, apply=False, max_new_bytes=DEFAULT_MAX_NEW_BYT
               "invalid metadata archive budget")
     counts = Counter()
     seen = set()
+    unavailable_pins = set()
     new_bytes = 0
     for path in sorted(requests.glob("*.json")):
         counts["requests"] += 1
@@ -62,6 +63,8 @@ def archive_registry(registry, *, apply=False, max_new_bytes=DEFAULT_MAX_NEW_BYT
         for (_role, source, pin, _document), status in checks.rows.items():
             if status != "verified":
                 counts["unavailable_metadata_references"] += 1
+                if v.HEX.fullmatch(pin):
+                    unavailable_pins.add(pin)
                 continue
             if pin in seen:
                 continue
@@ -84,6 +87,19 @@ def archive_registry(registry, *, apply=False, max_new_bytes=DEFAULT_MAX_NEW_BYT
                 seen.add(pin)
             except (OSError, ValueError, TypeError, RuntimeError):
                 counts["archive_errors"] += 1
+    # Verify preservation separately even when the source path has gone.
+    # This is not an alternative input for the evidence reader.
+    for pin in sorted(unavailable_pins):
+        try:
+            target = v._archive_path(registry, pin, directory=DIRECTORY)
+            if not target.exists() and not target.is_symlink():
+                counts["unavailable_source_archive_missing_digests"] += 1
+            else:
+                raw = v._pinned_bytes(target, pin, max_bytes=dependencies.MAX_METADATA_BYTES)
+                v.require(isinstance(json.loads(raw), dict), "expected metadata object")
+                counts["unavailable_source_archive_verified_digests"] += 1
+        except (OSError, ValueError, TypeError, RuntimeError):
+            counts["unavailable_source_archive_invalid_digests"] += 1
     return {"schema": "ivanka.version-metadata-archive.v1",
             "applied": apply, "new_bytes": new_bytes,
             "counts": dict(sorted(counts.items())),

@@ -29,14 +29,20 @@ from . import px_cohort_scheduler as sched
 from .exploratory_runtime import launch, pilot
 from .px_execution import TIMER, assert_reference_blind
 
-SCHEMA = "ivanka.exploratory.frozen-unicycler-canary.v1"
+SCHEMA = re.compile(
+    r"ivanka\.exploratory\.frozen-([a-z0-9-]+)-canary\.v1\Z")
 COHORTS = ("physical", "synthetic")
 ALIAS = re.compile(r"PX-[RH][0-9]{3}\Z")
 TAG = re.compile(r"localhost/ivanka-exploratory-([a-z0-9-]+):[A-Za-z0-9._-]+\Z")
 SHA64 = re.compile(r"[a-f0-9]{64}\Z")
 COMMIT = re.compile(r"[a-f0-9]{40}\Z")
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}\Z")
+IDENTITY = re.compile(r"[a-z][a-z0-9_]*\Z")
 RAM_LIMIT = pilot.RAM_LIMIT
+# The first committed canary packet predates the self-describing identity
+# list; its schema is the only one allowed to omit lineage_identity_fields.
+LEGACY_SCHEMA = "ivanka.exploratory.frozen-unicycler-canary.v1"
+LEGACY_IDENTITY_FIELDS = ("spades_core_sha256", "cpp_functions_sha256")
 
 
 class CanaryError(ValueError):
@@ -60,10 +66,40 @@ def _require(condition, message):
         raise CanaryError(message)
 
 
+def _schema_tool(plan):
+    match = SCHEMA.fullmatch(plan.get("schema") or "")
+    if match is None:
+        raise CanaryError("unexpected canary schema")
+    return match.group(1)
+
+
+def _identity_fields(plan):
+    """The lineage fields this tool's canary must attest, named by the plan.
+
+    A canary binds only the identities that matter for its assembler: SPAdes
+    core and Unicycler's shared object for Unicycler, the BBTools script for
+    Tadpole. The plan names them so a new tool needs no change here, while the
+    first committed Unicycler packet keeps its exact historical shape.
+    """
+    if plan.get("schema") == LEGACY_SCHEMA:
+        return LEGACY_IDENTITY_FIELDS
+    fields = plan.get("lineage_identity_fields")
+    _require(isinstance(fields, list) and bool(fields),
+             "canary declares no lineage identity fields")
+    _require(len(set(fields)) == len(fields),
+             "canary repeats a lineage identity field")
+    for field in fields:
+        _require(isinstance(field, str) and IDENTITY.fullmatch(field),
+                 "canary lineage identity field is not a plain name")
+    return tuple(fields)
+
+
 def load_plan(path, *, lineage_path):
     """Read one canary plan and bind every identity to its frozen lineage."""
     plan = json.loads(Path(path).read_text())
-    _require(plan.get("schema") == SCHEMA, "unexpected canary schema")
+    lineage = json.loads(Path(lineage_path).read_text())
+    _require(_schema_tool(plan) == tool_name(plan),
+             "canary schema names a different tool than its image tag")
     _require(plan.get("launcher") == "assembler_bench.exploratory_runtime.cli",
              "canary launcher is not the bounded exploratory CLI")
     _require(plan.get("mode") == "pilot",
@@ -82,13 +118,16 @@ def load_plan(path, *, lineage_path):
              "a canary plan must record that the registry does not name it")
     _require(plan.get("max_sampled_process_tree_rss_bytes") == RAM_LIMIT,
              "canary RSS bound differs from the fixed PX policy")
-    for field in ("final_image_id", "donor_image_id",
-                  "spades_core_sha256", "cpp_functions_sha256",
-                  "final_image_sha256"):
+    for field in ("final_image_id", "final_image_sha256",
+                  *_identity_fields(plan)):
         _require(SHA64.fullmatch(plan.get(field) or ""),
                  "canary %s is not a 64-hex identity" % field)
-    _require(DIGEST.fullmatch(plan.get("donor_image_sha256") or ""),
-             "canary donor_image_sha256 is not a sha256 digest")
+    if lineage.get("donor_image_id") is not None:
+        _require(SHA64.fullmatch(plan.get("donor_image_id") or ""),
+                 "canary donor_image_id is not a 64-hex identity")
+    if (lineage.get("attested_build") or {}).get("donor_image_sha256") is not None:
+        _require(DIGEST.fullmatch(plan.get("donor_image_sha256") or ""),
+                 "canary donor_image_sha256 is not a sha256 digest")
     _require(isinstance(plan.get("max_wall_seconds"), int)
              and plan["max_wall_seconds"] > 0, "invalid canary wall bound")
     _require(plan.get("forbidden_cidfile_prefix") == "--cidfile",
@@ -99,7 +138,7 @@ def load_plan(path, *, lineage_path):
     _require(set(plan.get("required_native_flags") or ()) ==
              {"--cidfile", "--memory=%d" % RAM_LIMIT, "--network=none"},
              "canary does not require exactly the launcher-injected flags")
-    _bind_lineage(plan, json.loads(Path(lineage_path).read_text()))
+    _bind_lineage(plan, lineage)
     return plan
 
 
@@ -111,18 +150,25 @@ def _bind_lineage(plan, lineage):
              "canary final image digest drifted from the lineage")
     _require(plan["final_image_id"] == attested.get("final_image_id"),
              "canary final image id drifted from the lineage")
-    for field in ("donor_image_id", "spades_core_sha256",
-                  "cpp_functions_sha256"):
+    for field in _identity_fields(plan):
         _require(plan[field] == lineage.get(field),
                  "canary %s drifted from the lineage" % field)
-    _require(plan["donor_image_sha256"] ==
-             attested.get("donor_image_sha256"),
-             "canary donor digest drifted from the lineage")
+    if plan.get("donor_image_id") is not None or \
+            lineage.get("donor_image_id") is not None:
+        _require(plan.get("donor_image_id") == lineage.get("donor_image_id"),
+                 "canary donor_image_id drifted from the lineage")
+    if plan.get("donor_image_sha256") is not None or \
+            attested.get("donor_image_sha256") is not None:
+        _require(plan.get("donor_image_sha256") ==
+                 attested.get("donor_image_sha256"),
+                 "canary donor digest drifted from the lineage")
     _require(plan.get("lineage_commit") == lineage.get("adapter_commit"),
              "canary names a different adapter commit")
-    _require(plan.get("donor_evidence_commit") ==
-             lineage.get("donor_evidence_commit"),
-             "canary names different donor evidence")
+    if plan.get("donor_evidence_commit") is not None or \
+            lineage.get("donor_evidence_commit") is not None:
+        _require(plan.get("donor_evidence_commit") ==
+                 lineage.get("donor_evidence_commit"),
+                 "canary names different donor evidence")
 
 
 def select_cases(source, *, root, tool, prior_image, source_commit,

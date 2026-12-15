@@ -78,6 +78,8 @@ def load_plan(path, *, lineage_path):
              "canary must not consume truth or hidden evidence")
     _require(plan.get("canaries") == {"physical": 1, "synthetic": 1},
              "exactly one canary per cohort is the bounded plan")
+    _require(plan.get("pilot_registry_names_this_image") is False,
+             "a canary plan must record that the registry does not name it")
     _require(plan.get("max_sampled_process_tree_rss_bytes") == RAM_LIMIT,
              "canary RSS bound differs from the fixed PX policy")
     for field in ("final_image_id", "donor_image_id",
@@ -299,12 +301,18 @@ def admission(plan, registry, baseline, source, results_root, *,
     any CID file, lease, claim, container or receipt is created. The pair of
     canary records is written only after both launcher states report
     ``finished``, so a failed or refused run leaves no canary receipt behind.
+    Each receipt is created exclusively: the pre-run check is advisory, but a
+    concurrent admission can never replace existing evidence.
     The records are canary evidence, not pilot-registry records.
     """
+    _require(plan.get("pilot_registry_names_this_image") is False,
+             "a canary plan must record that the registry does not name it")
     _bind_lineage(plan, json.loads(Path(lineage_path).read_text()))
     tool = tool_name(plan)
     root = Path(json.loads(Path(baseline).read_text())["root"])
-    prior_image, source_commit, adapter_commit = _prior_binding(registry, tool)
+    prior_image, source_commit, adapter_commit = _prior_binding(
+        registry, tool, canary_image=plan["final_image_sha256"])
+    _require_fresh_receipts(results_root)
     cases = select_cases(source, root=root, tool=tool,
                          prior_image=prior_image,
                          source_commit=source_commit,
@@ -350,13 +358,59 @@ def admission(plan, registry, baseline, source, results_root, *,
         }
         pending.append((results / "canary-receipt.json", record))
     receipts = {}
-    for path, record in pending:
-        path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    for record in _write_receipts(pending):
         receipts[record["cohort"]] = record
     return receipts
 
 
-def _prior_binding(registry, tool):
+def _receipt_path(results_root, cohort):
+    return Path(results_root) / ("results-" + cohort) / "canary-receipt.json"
+
+
+def _require_fresh_receipts(results_root):
+    for cohort in COHORTS:
+        receipt = _receipt_path(results_root, cohort)
+        _require(not receipt.exists() and not receipt.is_symlink(),
+                 "refusing to overwrite existing canary receipt: "
+                 + str(receipt))
+
+
+def _write_receipts(pending):
+    """Create every receipt exclusively, then write, never replacing bytes."""
+    created = []
+    complete = False
+    try:
+        for path, _record in pending:
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                             | os.O_NOFOLLOW, 0o644)
+            except FileExistsError as exc:
+                raise CanaryError("refusing to overwrite existing canary "
+                                  "receipt: " + str(path)) from exc
+            created.append((fd, path))
+        for (fd, _path), (_p, record) in zip(list(created), pending):
+            with os.fdopen(fd, "wb") as handle:
+                handle.write((json.dumps(record, indent=2, sort_keys=True)
+                              + "\n").encode())
+        complete = True
+        return [record for _path, record in pending]
+    except OSError as exc:
+        raise CanaryError("canary receipt write failed: " + str(exc)) from exc
+    finally:
+        if not complete:
+            for fd, _path in created:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            for _fd, path in created:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+
+
+def _prior_binding(registry, tool, *, canary_image=None):
     data = exploratory_policy.checked(registry)
     row = next((item for item in data["candidates"]
                 if item["id"] == tool), None)
@@ -369,6 +423,10 @@ def _prior_binding(registry, tool):
              "live registry source commit is not a 40-hex commit")
     _require(COMMIT.fullmatch(adapter_commit),
              "live registry adapter commit is not a 40-hex commit")
+    if canary_image is not None:
+        _require(all(item.get("image_sha256") != canary_image
+                     for item in data["candidates"]),
+                 "the live pilot registry already names the canary image")
     return image, source_commit, adapter_commit
 
 
@@ -403,7 +461,8 @@ def main(argv=None):
     if args.command == "check":
         from .px_execution import load_cohort
         prior_image, source_commit, adapter_commit = _prior_binding(
-            args.registry, tool_name(plan))
+            args.registry, tool_name(plan),
+            canary_image=plan["final_image_sha256"])
         cases = select_cases(load_cohort(), root=args.root,
                              tool=tool_name(plan), prior_image=prior_image,
                              source_commit=source_commit,

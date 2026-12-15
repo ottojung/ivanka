@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -88,6 +89,59 @@ class TestCanaryPlan(unittest.TestCase):
             handle.flush()
             with self.assertRaises(px_canary.CanaryError):
                 px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+
+    def test_plan_must_record_the_registry_absence(self):
+        for value in (True, None):
+            document = copy.deepcopy(self.plan)
+            if value is None:
+                document.pop("pilot_registry_names_this_image")
+            else:
+                document["pilot_registry_names_this_image"] = value
+            with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+                json.dump(document, handle)
+                handle.flush()
+                with self.subTest(value=value):
+                    with self.assertRaises(px_canary.CanaryError):
+                        px_canary.load_plan(handle.name, lineage_path=LINEAGE)
+
+    def test_registry_naming_the_canary_image_is_refused(self):
+        def registry(image, alias="unicycler"):
+            return {
+                "candidates": [{"id": "unicycler", "image_sha256": "a" * 64,
+                                "source_commit": "c" * 40},
+                               {"id": alias, "image_sha256": image,
+                                "source_commit": "c" * 40}],
+                "adapter_branch_commits": {"unicycler": "d" * 40},
+            }
+
+        canary = self.plan["final_image_sha256"]
+        for alias in ("unicycler", "tadpole"):
+            with mock.patch.object(px_canary.exploratory_policy, "checked",
+                                   return_value=registry(canary, alias)):
+                with self.assertRaisesRegex(px_canary.CanaryError,
+                                            "already names the canary"):
+                    px_canary._prior_binding("registry", "unicycler",
+                                             canary_image=canary)
+        prior = "b" * 64
+        with mock.patch.object(px_canary.exploratory_policy, "checked",
+                               return_value=registry(prior)):
+            self.assertEqual(
+                px_canary._prior_binding("registry", "unicycler",
+                                         canary_image=canary),
+                ("a" * 64, "c" * 40, "d" * 40))
+
+    def test_render_matches_the_ordinary_arm_argv(self):
+        from assembler_bench import px_execution
+
+        case = self.cases["physical"]
+        rendered = px_canary.render(self.plan, case, self.tmp.name,
+                                    container_name="px-unicycler-fixture")
+        ordinary = px_execution.micall_argv(
+            "unicycler", self.plan["final_image_sha256"], case, self.tmp.name,
+            timeout=self.plan["max_wall_seconds"], threads=2,
+            image_resolver=lambda _image: self.plan["final_image_id"])
+        ordinary[ordinary.index("--name") + 1] = "px-unicycler-fixture"
+        self.assertEqual(rendered, ordinary)
 
     def test_case_selection_needs_the_pool_binding(self):
         with self.assertRaises(TypeError):
@@ -270,6 +324,92 @@ class TestCanaryPlan(unittest.TestCase):
         for cohort in ("physical", "synthetic"):
             self.assertFalse((results / ("results-" + cohort)
                               / "canary-receipt.json").exists())
+
+    def test_admission_refuses_to_overwrite_an_existing_receipt(self):
+        for cohort in ("physical", "synthetic"):
+            results = Path(self.tmp.name) / ("existing-" + cohort)
+            receipt = results / ("results-" + cohort) / "canary-receipt.json"
+            receipt.parent.mkdir(parents=True)
+            receipt.write_text('{"prior": true}\n')
+            seen = []
+
+            def operate(*args, seen=seen, **kwargs):
+                seen.append(args)
+                return {"status": "finished"}
+
+            with self.subTest(cohort=cohort):
+                with self.assertRaisesRegex(px_canary.CanaryError,
+                                            "refusing to overwrite"):
+                    self._admission(results, operate, self._evidence())
+                self.assertEqual(seen, [])
+                self.assertEqual(receipt.read_text(), '{"prior": true}\n')
+
+    def test_admission_refuses_a_linked_receipt_path(self):
+        results = Path(self.tmp.name) / "linked"
+        receipt = results / "results-physical" / "canary-receipt.json"
+        receipt.parent.mkdir(parents=True)
+        receipt.symlink_to(results / "absent")
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "refusing to overwrite"):
+            self._admission(results, lambda *args: {"status": "finished"},
+                            self._evidence())
+
+    def test_racing_receipt_is_never_replaced(self):
+        results = Path(self.tmp.name) / "racing"
+
+        def operate(*args, **kwargs):
+            receipt = results / "results-physical" / "canary-receipt.json"
+            receipt.parent.mkdir(parents=True, exist_ok=True)
+            receipt.write_text('{"winner": "other"}\n')
+            return {"status": "finished"}
+
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "refusing to overwrite"):
+            self._admission(results, operate, self._evidence())
+        self.assertEqual(
+            (results / "results-physical" / "canary-receipt.json").read_text(),
+            '{"winner": "other"}\n')
+        self.assertFalse(
+            (results / "results-synthetic" / "canary-receipt.json").exists())
+
+    def test_receipt_write_failure_leaves_no_partial_pair(self):
+        results = Path(self.tmp.name) / "io-failure"
+        real_open = os.open
+
+        def fail_open(path, flags, mode=0o777):
+            if str(path).endswith("results-synthetic/canary-receipt.json"):
+                raise OSError(28, "No space left on device")
+            return real_open(path, flags, mode)
+
+        with mock.patch.object(px_canary.os, "open", side_effect=fail_open):
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "write failed"):
+                self._admission(results,
+                                lambda *args: {"status": "finished"},
+                                self._evidence())
+        for cohort in ("physical", "synthetic"):
+            self.assertFalse((results / ("results-" + cohort)
+                              / "canary-receipt.json").exists())
+
+    def test_admission_binds_the_live_registry_image(self):
+        baseline = Path(self.tmp.name) / "baseline.json"
+        baseline.write_text(json.dumps({"root": self.tmp.name}))
+        registry = {
+            "candidates": [{"id": "unicycler",
+                            "image_sha256": self.plan["final_image_sha256"],
+                            "source_commit": "c" * 40}],
+            "adapter_branch_commits": {"unicycler": "d" * 40},
+        }
+        with mock.patch.object(px_canary.exploratory_policy, "checked",
+                               return_value=registry):
+            with self.assertRaisesRegex(px_canary.CanaryError,
+                                        "already names the canary"):
+                px_canary.admission(
+                    self.plan, "registry", baseline,
+                    FakeSource({cohort: [case] for cohort, case
+                                in self.cases.items()}),
+                    Path(self.tmp.name) / "bound", lineage_path=LINEAGE,
+                    operate=lambda *args: {"status": "finished"})
 
     def test_admission_records_both_cohorts(self):
         seen = []

@@ -361,6 +361,11 @@ def held_bound(root, bound):
     _require_bound(bound)
     with _snapshot(root) as raw:
         _bound_offset(raw, bound)
+        # read_bound refuses a torn final line after the frontier. Binding
+        # durable authority here would strand the lease, so apply the same
+        # rule: a concurrent appender holds the exclusive flock, so under this
+        # snapshot an unfinished tail can only come from a crashed writer.
+        require(not raw or raw.endswith(b"\n"))
         yield
 
 

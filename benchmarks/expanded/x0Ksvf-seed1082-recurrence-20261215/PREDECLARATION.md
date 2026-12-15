@@ -1,0 +1,166 @@
+# PREDECLARATION: execution of the unrun dense-jackpot recurrence design (v7) with its mandated seed-window correction, plus the v4 seed-1082 identity anchor
+
+Agent: `kjD9Vqc1yujiHMnZ1KkhQN-cheeks` (SubQ Savant 1.4 Free).
+Host: `marceline-dev` (`hostname` verified; this Ivanka P1 issue places the work
+there and no board comment directs another host).
+Issue: `x0KsvfS2hPqfj2ZTQlaQW7-cunning` (Ivanka P1, PCR jackpot).
+Repository: <https://github.com/ottojung/ivanka.git>.
+Base tip: `e4868e7e` (`work/x0Ksvf-gate-attribution-20261213`, the v12 tip;
+`origin/main` fetched separately). No shared checkout is edited.
+
+This is a native-only, reference-blind, default-off experiment. It is not an
+integration, enablement, qualification or MiCall-panel proposal.
+
+## Board-write status
+
+The board post of this predeclaration is attempted before any declared arm.
+Since 2026-12-11 board POSTs have returned Skrynia HTTP 507 (storage service)
+while board reads work. If the POST fails again, the pushed predeclaration
+commit is the durable pre-arm record, exactly as in the disclosed Dec 12-15
+continuation. The failure output is retained; no successful post is claimed.
+
+## What is new and what is recovered, not repeated
+
+The v4 cap-boundary matrix is sealed and delivered NO-GO. Its B2 dense failure
+was carried by seed 1082 (-1798.472021474293). Independent, hash-verified
+bundles have since resolved 1082 itself as a content-preserving linearization
+rotation produced by the coordinate admissibility rule, with the copy cap
+provably non-binding (max placement copies 56; caps 64/96/128/256
+byte-identical):
+
+- v4 bundle `a8b86889` (this invocation re-verified `SHA256SUMS` 1348/1348 and
+  `out-v4/SEAL.sha256` 655/655 from the read-only backup mount; the delegated
+  path is absent under `/workspace`).
+- v6 recurrence bundle `nFYEETvhNtomfifURuBT5Q-x0Ksvf-cap64-mechanism-20261212`
+  (re-verified `SHA256SUMS` 475/475): 96 dense seeds 1116-1211, k = 2
+  negatives, b = 0 cap-binding, outcome `inconclusive`.
+- The 2026-12-15 adjudication `ely6XcU5GeISnjtwoAameQ-x0Ksvf-1082-adjudication-20261215`
+  (re-verified `SHA256SUMS` 10/10) predeclared the v7 recurrence extension but
+  did not run it: `PREDECLARATION-v7.md` sha256
+  `920c875ee3decb9c047440ca44c45923068cea6fc55fd2919dcf33f2300678ba`.
+
+This invocation executes that unrun v7 design. It does not rerun or rescore any
+sealed arm except the two seed-1082 anchor arms named below, which are identity
+controls, not evidence.
+
+## Seed window: v7's rule applied, because 1212-1307 is no longer free
+
+v7 fixed seeds 1212-1307 and required a re-check before running: "if any overlap
+is found, shift the window upward by 100 and record the shift".
+
+Scan method: every object reachable from every ref of this clone (728 remote
+refs at scan time), filtered to predeclaration/report/handoff/verdict/summary/
+x0Ksvf/pcr_jackpot/evidence/board paths, with seed ranges extracted from their
+text. Result:
+
+| window | overlap | source |
+|---|---|---|
+| 1212-1307 | 1212-1227 | `benchmarks/expanded/PREDECLARATION-v7.md` (cap causality), `pcr_jackpot_umi_cap_causality.py` `FRESH_SEEDS` |
+| 1312-1407 | 1400-1407 | `pcr_jackpot_signature.py` `SEEDS`, molecule-majority preregistration |
+| **1412-1507** | **none** | declared window of this experiment |
+
+Two +100 shifts are therefore required and recorded (1212 -> 1312 -> 1412).
+Seeds 1412-1507 are the declared fresh panel. No seed is replaced after seeing
+a result.
+
+## Pinned inputs
+
+Source tip `e4868e7e` (all hashes sha256):
+
+| file | sha256 |
+|---|---|
+| `benchmarks/expanded/synthetic.py` | `4e1b380b1442164052213f93b9bc7b5cdb8c7792a412a5b3857434249bcae919` |
+| `benchmarks/raw_multitruth_alignment.py` | `59d4ed55903934f8cb4ee51aa70068088e6c49c3bd81fc24cc9970bdf032e973` |
+| `benchmarks/expanded/pcr_jackpot_umi_molecule.py` | `c557560a644eb62468edaf3875bc7d9a096696ca1e46bae67e036a70621e1590` |
+| `benchmarks/expanded/pcr_jackpot_umi_cap.py` | `c259319efdcd3f0b300fed3afd6ff020b64229c83f26e08eaa3ac40a11092cee` |
+| `AGENTS.md` | `552756a84f93dc22c36ce59244f6e1e27c8f214b640ed2471334db399c4d7e0d` |
+| `docs/intents/021-alignment-ram-qualification.md` | `9205af5026c9ea514da49920c5df528c945310be70f961b926ebe315bcada747` |
+
+Assembler binaries are the sealed v4 bundle binaries, re-hashed in this
+invocation (the v4 `SHA256SUMS` verifies them):
+
+| arm | binary | sha256 |
+|---|---|---|
+| `base` | `ivanka-base` | `7211e21ae4d0185420283f8ffa963178e0afc5ce0af327abd1ed8ff02eec3258` |
+| `off` | `ivanka-off` | `3013ed382266dad413b12f3aeaab0d59c8e9886b9271872566d7daddd8d9d7bd` |
+| `on64` | `ivanka-on64` | `bcc07bd548273aee3f1aa0dc6568acd3404743dc08763730e909750ba82aab83` |
+| `on96` | `ivanka-on96` | `5b6ce6571a7e45f3e9ff78b936177aeebb5b730d6807c0d92af998ebe4391664` |
+
+## Cases
+
+- Dense jackpot panel: `pcr_jackpot` UMI mode, pool `jackpot`, 520 molecules,
+  20000 pairs, fixed 270-base inserts, seeds 1412-1507 (96 cases), generated by
+  `synthetic.generate_case` at the pinned generator hash.
+- No-UMI identity: ordinary `pcr_jackpot`, 2000 pairs, seeds 11412-11413.
+- Anchor: dense jackpot seed 1082, regenerated; its four manifest digests must
+  equal the sealed v4 entry exactly:
+  R1 `7e29e0cfd945b95f8a131011a394dc00a78d1d295369377360b2a3cc473f51c6`,
+  R2 `f937c3ad1620bfbfb95544d75bd3cc45c9dd8571ad98395f6bb661f5af08def8`,
+  truth `3c02ee0371d2accc4cb5513362d41a7bba8505888604866cbe1195fb3fbad51e`,
+  labels `6c0b4b5c982fbda8531ed7aaf875d298e8e5f0b3066aee6b5a6a3f2a8c146e8e`.
+
+## Arms
+
+Every invocation is exactly `--reads1 R1 --reads2 R2 --output OUT` with an
+empty environment, 900 s wall, `RLIMIT_AS` 4e9, `RLIMIT_CPU` 2400 and no retry.
+The assembler never receives a truth, label, seed, audit or reference path.
+
+| part | case | arms | count |
+|---|---|---|---|
+| A anchor (identity only) | dense 1082 | `off`, `on64` (v4 binaries) | 2 |
+| B panel (binding) | dense 1412-1507 | `off`, `on64` | 192 |
+| B conditional | dense seed where ON64 != OFF | `on96` | 0 or more |
+| C1 identity | dense 1412, 1413 | `base` (`off` already in part B) | 2 |
+| C2 identity | no-UMI 11412, 11413 | `base`, `off`, `on64` | 6 |
+
+Fixed arms: 202, plus the conditional `on96` arms. No sealed v6 arm, case or
+run record is reused.
+
+## Sealing and scoring
+
+Generate all cases, verify every manifest digest, run all arms, write
+`SEAL.sha256` over every FASTA, and only then open hidden truth. Each arm is
+scored with the canonical single-truth `score_panel` at `e4868e7e`;
+`D64 = S_on64 - S_off` and `D96 = S_on96 - S_off` on the same case.
+Per-molecule pair counts are read post hoc from evaluation-only labels; labels
+never enter assembly.
+
+## Integrity gates (checked before the binding rule)
+
+- **A1 anchor**: v4 `off` output = `d904e6093f6f1e96beb570faf9140deb9e0b053794be257343f63f670be81367`,
+  v4 `on64` output = `cf8754ac56aac02a08d14b6286579012b76fd40734744cba807303ec9cb82a31`,
+  and `|delta + 1798.472021474293| <= 0.01`.
+- **I1**: `base` = `off` byte-exactly on dense 1412 and 1413.
+- **I2**: `base` = `off` = `on64` byte-exactly on no-UMI 11412 and 11413.
+- **I3**: every declared arm exits 0 with output; records are unique; no
+  retry; `SEAL.sha256` verifies.
+- If any of A1/I1/I2/I3 fails: **NO-GO integrity**, no binding classification.
+
+## Binding rule (fixed now, before any arm; v7's rule unchanged)
+
+- `k_new = #{seeds : D64 <= -50}`.
+- `b_new = #{seeds : ON64 != ON96}` (cap binding in (64,96]).
+- Carry the sealed v6 result `k_v6 = 2` unchanged.
+- If `k_new >= 1`: combined `k = 2 + k_new >= 3` -> **`recurring-mechanism`**.
+- If `k_new == 0`: combined `k = 2` -> **`inconclusive`** (never
+  `one-seed-artifact`, because v6 already observed two).
+- Secondary attribution: `cap-level` if `b_new > 0`, otherwise `rule-level`.
+- Report the full `D64` list, every non-zero seed with its ON96 value, and the
+  OFF-score ranks of non-zero seeds. No per-pool mean rule is applied.
+
+## Descriptive predictions (not binding)
+
+- P1: `k_new >= 1` if the v6 rate is real.
+- P2: every non-zero seed has ON96 == ON64 (no cap binding).
+- P3: non-zero seeds concentrate in the low-OFF fragile tail, as in v4/v6.
+
+## Limits
+
+Native-only synthetic, one dense composition, one depth, fixed 270-base
+inserts, one HXB2-derived truth family. Exact UMI equality is the declared
+molecule identity. The rule-level attribution is about the admissibility rule,
+not a specific internal tie-break. The seed-window scan covers repository refs
+and durable bundles readable in this invocation, not every private workspace.
+No MiCall, container, physical data, integrated frozen panel, RAM, timing,
+qualification, Psi, admission, promotion or default-enablement claim is made.
+The feature stays default-off and is not proposed for integration.

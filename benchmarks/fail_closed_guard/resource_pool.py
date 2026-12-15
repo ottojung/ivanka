@@ -415,11 +415,19 @@ class Slot:
                         self.root, self.ident, self.token, p1_stop_token=self.p1_stop_token)
                     from . import parallel_p1_reservation
                     parallel_p1_reservation.paths(self.root, self.record)
-                _create(self.target, self.record)
-                if self.spawn_permit:
-                    guard = claim_lock(self.target)
-                    self.claim_fd = guard.__enter__()
-                    self.claim_guard = guard
+                try:
+                    _create(self.target, self.record)
+                    if self.spawn_permit:
+                        guard = claim_lock(self.target)
+                        self.claim_fd = guard.__enter__()
+                        self.claim_guard = guard
+                except BaseException:
+                    # A claim that became durable but never reached a usable
+                    # lock has no lease identity, so no retirement transaction
+                    # can ever name it. Withdraw exactly our own record while
+                    # the pool lock still serializes the roster.
+                    self._discard_claim()
+                    raise
             return self
         except BaseException:
             if self.claim_guard is not None:
@@ -428,6 +436,44 @@ class Slot:
                 self.claim_fd = None
             self.barrier.__exit__(None, None, None)
             raise
+
+    def _discard_claim(self):
+        """Withdraw the exact claim this admission published, if still ours.
+
+        Called under the pool lock after a failure between claim publication
+        and a usable claim lock. The entry is compared through the opened
+        descriptor with the path's exact inode and with the canonical bytes of
+        this admission's record; a different or damaged entry is never removed.
+        A byte-identical replacement is indistinguishable from our record and
+        is removed as the same claim. Best effort: the admission failure is
+        what the caller must see.
+        """
+        try:
+            fd = os.open(self.target, os.O_RDONLY | os.O_NOFOLLOW |
+                         getattr(os, "O_NONBLOCK", 0))
+        except OSError:
+            return
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > CLAIM_LIMIT:
+                return
+            raw = os.pread(fd, CLAIM_LIMIT + 1, 0)
+            try:
+                named = self.target.lstat()
+            except OSError:
+                return
+            if (not stat.S_ISREG(named.st_mode) or len(raw) != info.st_size
+                    or (named.st_dev, named.st_ino, named.st_size)
+                    != (info.st_dev, info.st_ino, info.st_size)
+                    or raw != canonical(self.record)):
+                return
+        finally:
+            os.close(fd)
+        try:
+            self.target.unlink()
+            _sync(self.target.parent)
+        except OSError:
+            pass
 
     def authorize_spawn(self):
         """The opted-in caller must cross this durable boundary before spawn."""

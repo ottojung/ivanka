@@ -85,13 +85,14 @@ class BoundedFixtureRunTests(unittest.TestCase):
                 wall=fv.DECLARED_WALL_SECONDS):
         return bs.Profile(hard, soft, address, wall)
 
-    def run_consumer(self, name, *, allocate=0, profile=None, input_path=None):
+    def run_consumer(self, name, *, allocate=0, hold=0.0, profile=None, input_path=None):
         out = self.directory / "runs" / name
         summary = out / "summary.json"
         record = bs.run_bounded(
             [sys.executable, str(CONSUMER),
              str(input_path or self.paths[name]), str(summary),
-             "--allocate-bytes", str(allocate)],
+             "--allocate-bytes", str(allocate),
+             "--hold-seconds", str(hold)],
             profile or self.profile(), out,
             sampler_interval=0.01, idle_check=self.idle,
         )
@@ -101,7 +102,9 @@ class BoundedFixtureRunTests(unittest.TestCase):
         return json.loads(path.read_text())
 
     def test_perfect_input_is_transported_and_summarized(self):
-        record, summary_path = self.run_consumer("perfect", allocate=32 * MIB)
+        # Hold the allocation across several sampler intervals so the sampled
+        # tree peak cannot race a short-lived child.
+        record, summary_path = self.run_consumer("perfect", allocate=32 * MIB, hold=0.2)
         self.assertEqual(record["classification"], "success")
         self.assertEqual(record["exit_code"], 0)
         summary = self.read_summary(summary_path)

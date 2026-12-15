@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import time
 from pathlib import Path
 
 from fixture_validation import max_kmer_occurrences, read_fasta, repeated_kmers
@@ -25,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("summary", type=Path)
     parser.add_argument("--allocate-bytes", type=int, default=0,
                         help="hold this many resident bytes until exit")
+    parser.add_argument("--hold-seconds", type=float, default=0.0,
+                        help="keep the allocation resident this long before exit")
     args = parser.parse_args(argv)
 
     raw = args.input.read_bytes()
@@ -35,6 +38,11 @@ def main(argv: list[str] | None = None) -> int:
     held = bytearray(args.allocate_bytes) if args.allocate_bytes else b""
     for offset in range(0, len(held), 4096):
         held[offset] = 1
+    # The sampler runs in the parent at a fixed interval; without a hold a
+    # short-lived child can finish between two samples and the measured peak
+    # would understate a real allocation.
+    if args.hold_seconds > 0:
+        time.sleep(args.hold_seconds)
 
     sequences = [sequence for _name, sequence in records]
     summary = {

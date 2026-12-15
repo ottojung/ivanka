@@ -282,7 +282,14 @@ def publication_observation(lines):
     complete_support = None
     attach_report = False
     for line in lines:
-        if line.startswith("VERIFIED_BENCHMARK_DATA_BRANCH "):
+        if line.startswith(("NEUTRAL_PUBLICATION_BEGIN ",
+                            "NEUTRAL_PUBLICATION_RETRY rc=")):
+            # Discard only the incomplete cycle's pending association.
+            # A signed verification that already finished remains observable
+            # even if subsequent housekeeping failed.
+            pending = pending_likelihood = pending_support = None
+            attach_report = False
+        elif line.startswith("VERIFIED_BENCHMARK_DATA_BRANCH "):
             pending = line.split(" ", 1)[1].strip()
             pending_likelihood = None
             pending_support = None

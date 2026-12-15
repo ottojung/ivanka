@@ -168,9 +168,16 @@ def read_heartbeat(path, *, monotonic=None,
     if not target.exists():
         raise GuardExceeded("heartbeat_missing")
     try:
-        lines = target.read_text().splitlines()
+        # Admission validates peer heartbeats through this reader, so it
+        # shares the bounded, identity-bracketed record read instead of
+        # allocating a foreign or damaged file without bound. Oversized,
+        # replaced or unreadable shapes stay one heartbeat refusal; a
+        # deeply nested record is damage, not a decoder crash.
+        lines = heartbeat.read_record(target).decode("utf-8").splitlines()
         event = json.loads(lines[-1])
-    except (OSError, ValueError, IndexError) as exc:
+    except GuardExceeded as exc:
+        raise GuardExceeded("heartbeat_unreadable") from exc
+    except (OSError, ValueError, IndexError, RecursionError) as exc:
         raise GuardExceeded("heartbeat_unreadable") from exc
     finger = event.get("fingerprint") if isinstance(event, dict) else None
     pid = event.get("pid") if isinstance(event, dict) else None

@@ -89,6 +89,20 @@ def _check(checks: list[dict], name: str, actual: object, expected: object) -> N
     })
 
 
+def attested_parent_image(attestation: dict) -> object:
+    """Return the parent image ID the donor recipe's FROM argument names.
+
+    Attestations record that ID as ``frozen_parent_image_id``; the older
+    frozen-ten record stores the same ID in a field named
+    ``frozen_parent_image_sha256``. That legacy field is the only fallback:
+    a record carrying a real manifest digest cannot satisfy an image-ID pin,
+    and the comparison fails closed instead of accepting it.
+    """
+    if "frozen_parent_image_id" in attestation:
+        return attestation["frozen_parent_image_id"]
+    return attestation.get("frozen_parent_image_sha256")
+
+
 def check_pins(containerfile: Path, lineage: Path, attestation: Path,
                jre_identity: Path) -> list[dict]:
     """Cross-check every content pin the donor recipe declares."""
@@ -100,7 +114,7 @@ def check_pins(containerfile: Path, lineage: Path, attestation: Path,
 
     _check(checks, "parent image",
            args.get("MICALL_PARENT_IMAGE"),
-           attestation_data.get("frozen_parent_image_sha256"))
+           attested_parent_image(attestation_data))
     _check(checks, "BBTools source commit",
            args.get("BBTOOLS_SOURCE_COMMIT"),
            lineage_data.get("tool_source_commit"))

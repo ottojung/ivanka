@@ -430,7 +430,7 @@ REVIEWED_GUARD_DIGESTS = {
     "watchdog_frontier": ("fail_closed_guard/watchdog_frontier.py", "e7f18b5b6c997a65671d7de61ef8b35f2dcf2e253c905ce6a250cb8632ab3476"),
     "lease": ("fail_closed_guard/lease.py", "aa42f2295c21ec3eec5887fe8fe7b64933d59cc81ab5ff5eef9a0eea9bff3511"),
     "watchdog": ("fail_closed_guard/watchdog.py",
-                     "28ee4ca0950cd91590a87bc1a7e586925519badfab57e9315724e91a4be193a7"),
+                     "24c3f6fddba3ca218df6b302d1a24f41868db176c44bc5cc37468dbe5588090a"),
     "evidence_quarantine": ("fail_closed_guard/evidence_quarantine.py",
                             "6979dcd2715520317cee8521edd25362de76b8606e620252ce51f20a02f92c1f"),
     "build": ("fail_closed_guard/build.py",

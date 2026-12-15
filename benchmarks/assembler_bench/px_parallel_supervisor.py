@@ -143,10 +143,27 @@ def _terminal_evidence_proof(root, arm, prior):
     runner = prior.get("runner_receipt_sha256")
     if not isinstance(runner, str) or not sched.SHA256.fullmatch(runner):
         raise ValueError("retry has no launcher log digest")
+    attempt = prior.get("attempt")
+    if type(attempt) is not int or not 1 <= attempt <= sched.AUTHORIZED_EXTRA_ATTEMPT:
+        raise ValueError("retry has no canonical attempt")
     output = arm_output_dir(root, arm)
-    if output.is_symlink() or not output.is_dir():
+    # Default-deny retirement moves a closed attempt's output into the
+    # preserved archive. The seal there still names the exact canonical
+    # receipt, so it is the same proof from a different project-owned path.
+    archive = (root / "outputs" / "attempts"
+               / (arm["tool_id"] + "-" + arm["alias"]
+                  + f".attempt-{attempt:03d}"))
+    sealed = None
+    for base in (output, archive):
+        if base.is_symlink() or (base.exists() and base.resolve() != base):
+            raise ValueError("terminal evidence path is unsafe")
+        candidate = base / "terminal_evidence.json"
+        if base.is_dir() and candidate.is_file():
+            sealed = candidate
+            break
+    if sealed is None:
         raise ValueError("terminal evidence output is unavailable")
-    evidence = sealed_document(output / "terminal_evidence.json")
+    evidence = sealed_document(sealed)
     sources = evidence["source_hashes"]
     cid = evidence.get("launcher_container_id")
     if (not isinstance(cid, str) or not sched.SHA256.fullmatch(cid)
@@ -158,7 +175,7 @@ def _terminal_evidence_proof(root, arm, prior):
     if not _observed_dead(root, cid):
         raise ValueError("terminal launcher container is present")
     return cid, {"terminal_evidence": retention._sha(
-        output / "terminal_evidence.json"), "launcher_container_id": cid}
+        sealed), "launcher_container_id": cid}
 
 
 UNRECORDED_ATTEMPT_SCHEMA = "ivanka.px.unrecorded-attempt.v1"

@@ -458,15 +458,16 @@ class TerminalEvidenceRetryTests(unittest.TestCase):
         digest=hashlib.sha256((output/"terminal_evidence.json").read_bytes()).hexdigest()
         (output/"terminal_evidence.json.sha256").write_text(digest+"\n")
 
-    def prepare(self,root,arm,receipt,*,dead=True):
+    def prepare(self,root,arm,receipt,*,dead=True,preserve=True):
         request=Request(p.request_key(arm),PX,ResourceProfile(10,4_000_000_000,True))
         sup=MagicMock(root=root,registry=root/"registry")
         sup._stopped.return_value=False
         archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
-        def preserve(_arm,_attempt):
-            archive.parent.mkdir(exist_ok=True)
-            (root/"outputs/opaque-PX-R001").rename(archive)
-        sup._preserve_attempt.side_effect=preserve
+        if preserve:
+            def preserve_attempt(_arm,_attempt):
+                archive.parent.mkdir(exist_ok=True)
+                (root/"outputs/opaque-PX-R001").rename(archive)
+            sup._preserve_attempt.side_effect=preserve_attempt
         with patch.object(p.sched,"verify_receipt",return_value=receipt), \
              patch.object(p.sup,"eligibility_fingerprint",return_value="pin"), \
              patch.object(retention,"_bound_report",
@@ -491,6 +492,39 @@ class TerminalEvidenceRetryTests(unittest.TestCase):
             self.assertEqual(audit["container_id"],cid)
             self.assertEqual(audit["launcher_container_id"],cid)
             self.assertEqual(json.loads(path.read_text()),receipt)
+
+    def test_preserved_archive_terminal_evidence_recovers_the_exact_cid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,path,output,cid=self.make_root(tmp)
+            archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+            archive.parent.mkdir(parents=True)
+            output.rename(archive)
+            self.assertFalse(output.exists())
+            self.assertTrue(self.prepare(root,arm,receipt,preserve=False)[0])
+            marker=(root/"state/parallel-retry-preservation"/
+                    (hashlib.sha256(p.request_key(arm).encode()).hexdigest()
+                     +".attempt-001.json"))
+            audit=json.loads(marker.read_text())
+            self.assertEqual(audit["container_id"],cid)
+            self.assertEqual(audit["terminal_evidence"],
+                             hashlib.sha256(
+                                 (archive/"terminal_evidence.json").read_bytes()
+                             ).hexdigest())
+
+    def test_archive_terminal_evidence_must_bind_the_canonical_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root,arm,receipt,path,output,cid=self.make_root(tmp)
+            archive=root/"outputs/attempts/opaque-PX-R001.attempt-001"
+            archive.parent.mkdir(parents=True)
+            output.rename(archive)
+            document=json.loads((archive/"terminal_evidence.json").read_text())
+            document["source_hashes"]["receipt"]="0"*64
+            (archive/"terminal_evidence.json").write_text(json.dumps(document))
+            digest=hashlib.sha256(
+                (archive/"terminal_evidence.json").read_bytes()).hexdigest()
+            (archive/"terminal_evidence.json.sha256").write_text(digest+"\n")
+            self.assertFalse(self.prepare(root,arm,receipt,preserve=False)[0])
+            self.assertFalse((root/"state/parallel-retry-preservation").exists())
 
     def test_unbound_or_changed_terminal_evidence_is_refused(self):
         mutations=(

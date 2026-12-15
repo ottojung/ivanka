@@ -13,6 +13,7 @@ DONOR = ROOT / "docs/bench/px-tadpole-donor-20261212"
 CONTAINERFILE = DONOR / "Containerfile.donor-bbtools"
 LINEAGE = ROOT / "benchmarks/exploratory_builds/frozen_tadpole_lineage.json"
 ATTESTATION = ROOT / "benchmarks/assembler_bench/px_frozen_ten_attestation.json"
+DONOR_ATTESTATION = DONOR / "donor-attestation.json"
 JRE_IDENTITY = DONOR / "pilot-jre-identity.json"
 
 
@@ -21,6 +22,39 @@ def test_measured_pilot_pins_are_consistent():
     assert checks
     assert all(check["ok"] for check in checks), [
         check for check in checks if not check["ok"]]
+
+
+def test_donor_attestation_parent_identity_is_accepted():
+    # The donor attestation records the parent ID and its manifest digest
+    # separately; the recipe's FROM argument names the ID.
+    checks = verify.check_pins(CONTAINERFILE, LINEAGE, DONOR_ATTESTATION,
+                               JRE_IDENTITY)
+    assert all(check["ok"] for check in checks), [
+        check for check in checks if not check["ok"]]
+
+
+def test_parent_image_id_drift_is_refused(tmp_path):
+    text = CONTAINERFILE.read_text().replace(
+        "ARG MICALL_PARENT_IMAGE=da795bbd",
+        "ARG MICALL_PARENT_IMAGE=0a795bbd")
+    tampered = tmp_path / "Containerfile"
+    tampered.write_text(text)
+    checks = verify.check_pins(tampered, LINEAGE, DONOR_ATTESTATION,
+                               JRE_IDENTITY)
+    assert [check["check"] for check in checks if not check["ok"]] == [
+        "parent image"]
+
+
+def test_manifest_digest_never_satisfies_the_parent_id_pin(tmp_path):
+    data = json.loads(DONOR_ATTESTATION.read_text())
+    data.pop("frozen_parent_image_id")
+    # Without the ID field the legacy fallback reads the digest field; a
+    # digest is a different identity and must not match the FROM argument.
+    tampered = tmp_path / "attestation.json"
+    tampered.write_text(json.dumps(data))
+    checks = verify.check_pins(CONTAINERFILE, LINEAGE, tampered, JRE_IDENTITY)
+    assert [check["check"] for check in checks if not check["ok"]] == [
+        "parent image"]
 
 
 def test_recipe_pin_drift_is_refused(tmp_path):

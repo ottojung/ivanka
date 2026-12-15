@@ -37,17 +37,22 @@ class Checks:
                 status = "missing"
             else:
                 fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-                with os.fdopen(fd, "rb") as stream:
-                    before = os.fstat(stream.fileno())
+                try:
+                    before = os.fstat(fd)
                     v.require(stat.S_ISREG(before.st_mode), "dependency is not a regular file")
-                    if document:
-                        v.require(before.st_size <= MAX_METADATA_BYTES, "metadata size exceeded")
-                        raw = stream.read(MAX_METADATA_BYTES+1)
-                        digest = hashlib.sha256(raw).hexdigest()
-                    else:
-                        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-                    after = os.fstat(stream.fileno())
-                v.require(identity(before) == identity(after) == identity(p.lstat()),
+                    with os.fdopen(fd, "rb", closefd=False) as stream:
+                        if document:
+                            v.require(before.st_size <= MAX_METADATA_BYTES, "metadata size exceeded")
+                            raw = stream.read(MAX_METADATA_BYTES+1)
+                            v.require(len(raw) <= MAX_METADATA_BYTES, "metadata size exceeded")
+                            digest = hashlib.sha256(raw).hexdigest()
+                        else:
+                            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                        after = os.fstat(fd)
+                finally:
+                    os.close(fd)
+                v.require(p.resolve() == p and
+                          identity(before) == identity(after) == identity(p.lstat()),
                           "dependency changed during observation")
                 if digest != pin:
                     status = "digest_mismatch"

@@ -2,6 +2,7 @@ use super::ranking_score::{ranked_candidates, supported_snv_alternative};
 use super::reads::{encode, rolling_canonical_kmers, K};
 use std::collections::{HashMap, HashSet};
 mod evaluation;
+mod exact;
 mod kmer;
 mod pair_shadow;
 mod redundancy;

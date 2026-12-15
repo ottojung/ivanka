@@ -477,9 +477,11 @@ compares the production byte-identical (sequence and qualities) molecule rule
 with sequence-only identity and a substitution ladder (`0, 1, 2`, at most
 eight entries and four substitutions), using deterministic union-find with a
 bounded comparison budget. Per row it reports the molecule total, component
-size histogram, merged production components, multi-member pairs, largest
-component, and read k-mer observed/reliable totals with reliable words gained
-and lost against production.
+size histogram, the net reduction against the production total, multi-member
+pairs, largest component, and read k-mer observed/reliable totals where each
+component's words are the union of its members' words, with reliable words
+gained (structurally zero: merging only coarsens the partition) and lost
+against production.
 
 No identity rule was chosen or changed: all three support evaluators still
 count byte-identical trimmed pairs, and no gate, ranking, default or

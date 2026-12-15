@@ -1,8 +1,11 @@
 """Deterministic fixtures for the molecule-identity sensitivity report."""
+from dataclasses import replace
+from unittest import mock
 import unittest
 
 from benchmarks import read_metrics_duplicate_identity as identity
-from benchmarks.read_metrics_oracle import Config, rc
+from benchmarks import read_metrics_kmer_support as kmer
+from benchmarks.read_metrics_oracle import ADAPTERS, Config, rc
 
 QUAL = "I" * 60
 CFG = Config(k=5, min_q=15, min_pairs=2, insert_min=10, insert_max=40,
@@ -133,6 +136,58 @@ class MoleculeIdentityTests(unittest.TestCase):
         self.assertEqual(report["production"]["molecules"], 2)
         self.assertEqual(row(report, 0)["molecules"], 1)
 
+    def test_adapter_tailed_duplicate_merges_after_trimming(self):
+        # The evaluators' exact terminal-adapter policy decides identity:
+        # a pair carrying a 20 nt adapter prefix tail is the same molecule
+        # as the genomic pair once trimmed at the production minimum.
+        cfg = replace(CFG, adapter_trim_min=12)
+        left, right = "ACGTA" * 4, "TTGCA" * 4
+        tailed = pair(left + ADAPTERS[0][:20], right)
+        report = identity.evaluate([pair(left, right), tailed], cfg)
+        identity.validate(report)
+        self.assertEqual(report["production"]["molecules"], 1)
+        self.assertEqual(report["production"]["duplicate_pairs"], 1)
+
+    def test_production_identity_matches_the_kmer_evaluator(self):
+        # The production partition must not drift from the evaluators':
+        # the k-mer evaluator's distinct-molecule count on the same sample
+        # and configuration is the production molecule total.
+        pairs = [pair("ACGTA" * 4, "TTGCA" * 4),
+                 pair("ACGTA" * 4, "TTGCA" * 4, quality="5" * 60),
+                 pair("GGGCC" * 4, "AAATT" * 4),
+                 pair("GGGCC" * 4, "AAATT" * 4)]
+        report = identity.evaluate(pairs, CFG)
+        identity.validate(report)
+        evaluated = kmer.evaluate(["ACGTA" * 4], pairs, CFG)
+        self.assertEqual(report["production"]["molecules"],
+                         evaluated["counts"]["distinct_molecules"])
+        self.assertEqual(report["production"]["molecules"], 3)
+
+    def test_short_and_low_quality_reads_have_no_usable_kmer(self):
+        short = identity.evaluate([pair("ACG", "ACG")], CFG)
+        identity.validate(short)
+        self.assertEqual(short["status"], "no_usable_reads")
+        self.assertIsNone(short["production"]["observed_read_kmers"])
+        self.assertEqual(short["production"]["molecules"], 1)
+        low = identity.evaluate(
+            [pair("ACGTACGTAC", "ACGTACGTAC", quality="!" * 60)], CFG)
+        identity.validate(low)
+        self.assertEqual(low["status"], "no_usable_reads")
+        self.assertIsNone(low["production"]["observed_read_kmers"])
+
+    def test_budgets_refuse_instead_of_truncating(self):
+        one = pair("ACGTA" * 4, "TTGCA" * 4)
+        with self.assertRaises(ValueError):
+            identity.evaluate([one, one], replace(CFG, max_pairs=1))
+        with self.assertRaises(ValueError):
+            identity.evaluate([pair("ACGTA" * 4, "TTGCA" * 4)],
+                              replace(CFG, max_unique_windows=1))
+        with mock.patch.object(identity, "MAX_BASE_COMPARISONS", 1):
+            with self.assertRaises(ValueError):
+                identity.evaluate(
+                    [pair("ACGTA" * 4, "TTGCA" * 4),
+                     pair("GGGCC" * 4, "AAATT" * 4)], CFG, distances=(1,))
+
     def test_sampling_record_must_match_the_sample(self):
         report = identity.evaluate([pair("ACGTA" * 4, "TTGCA" * 4)], CFG)
         report["sampling"] = {"method": "bottom-k", "original_pair_count": 100}
@@ -156,11 +211,24 @@ class MoleculeIdentityTests(unittest.TestCase):
         for mutate in (
             lambda value: value["production"].update(molecules=5),
             lambda value: value["production"].update(duplicate_pairs=7),
+            lambda value: value["production"].update(
+                reliable_read_kmers=value["production"]["observed_read_kmers"] + 1),
+            lambda value: value["production"].update(reliable_read_kmers=5.0),
+            lambda value: value["production"].update(molecules=1.0),
+            lambda value: value["production"].update(component_sizes={"1": 10 ** 9}),
             lambda value: value["variants"]["hamming_0"].update(molecules=5),
             lambda value: value["variants"]["hamming_0"].update(
                 merged_production_molecules=9),
             lambda value: value["variants"]["hamming_0"].update(
                 reliable_gained=1),
+            lambda value: value["variants"]["hamming_0"].update(
+                reliable_gained=1,
+                reliable_shared_with_production=(
+                    value["production"]["reliable_read_kmers"] - 1),
+                reliable_read_kmers=value["production"]["reliable_read_kmers"],
+                reliable_lost=1,
+                support_changed_words=(
+                    value["variants"]["hamming_0"]["support_changed_words"] + 2)),
             lambda value: value["variants"]["hamming_0"].update(distance=2),
             lambda value: value["variants"]["hamming_0"].update(
                 observed_read_kmers=None),
@@ -172,6 +240,12 @@ class MoleculeIdentityTests(unittest.TestCase):
             mutate(broken)
             with self.assertRaises(ValueError):
                 identity.validate(broken)
+        # A missing support count disguised as a measured zero in a no-reads
+        # report is refused by the production-row field checks.
+        empty = identity.evaluate([], CFG)
+        empty["production"]["reliable_read_kmers"] = 0
+        with self.assertRaises(ValueError):
+            identity.validate(empty)
 
     def test_policy_description_stays_diagnostic(self):
         policy = identity.describe_duplicate_identity_policy()

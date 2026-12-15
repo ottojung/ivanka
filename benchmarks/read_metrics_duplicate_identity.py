@@ -48,6 +48,11 @@ LIMITATIONS = (
     "measured merge counts inherit its sampling variance",
     "one fixture set cannot calibrate an absolute identity tolerance for a "
     "library of different depths and error rates",
+    "component support is the union of its members' read words, an upper "
+    "bound on any single member's support, so reliable-word losses are the "
+    "smallest losses consistent with merging",
+    "ambiguous bases compare literally: an N matches an N and differs from "
+    "an A by one substitution",
 )
 
 
@@ -205,7 +210,13 @@ def _kmer_sets(materialized, cfg):
 
 
 def _support(sets, groups):
-    """Support counts when each component contributes one molecule."""
+    """Support counts when each component contributes one molecule.
+
+    A component's words are the union of its members' words, so a word's
+    variant support never exceeds its production support: merging can only
+    coarsen the molecule partition, and a reliable word can be lost but
+    never gained against the production rule.
+    """
     counts = Counter()
     for members in groups:
         words = set()
@@ -315,17 +326,66 @@ def evaluate(pairs, cfg=Config(), distances=DISTANCES):
     return report
 
 
-def _sizes(histogram):
-    """Expand a validated size histogram into a descending size list."""
+def _histogram_totals(histogram):
+    """Validate a size histogram arithmetically, without expanding it.
+
+    Returns ``(components, pairs, largest, multi_member_pairs)`` computed
+    from the size/count pairs alone, so a tampered report naming an absurd
+    component count is refused by the totals check instead of allocating
+    memory proportional to its claims.
+    """
     if not isinstance(histogram, dict):
         raise ValueError("invalid duplicate-identity component histogram")
-    sizes = []
+    components = pairs = largest = multi = 0
     for size, count in histogram.items():
-        if (type(size) is not str or not size.isdigit()
+        if (type(size) is not str or not size.isdigit() or len(size) > 18
                 or type(count) is not int or count < 1 or int(size) < 1):
             raise ValueError("invalid duplicate-identity component histogram")
-        sizes.extend([int(size)] * count)
-    return sorted(sizes, reverse=True)
+        width = int(size)
+        components += count
+        pairs += width * count
+        largest = max(largest, width)
+        if width > 1:
+            multi += width * count
+    return components, pairs, largest, multi
+
+
+SUPPORT_FIELDS = (
+    "observed_read_kmers", "reliable_read_kmers",
+    "reliable_shared_with_production", "reliable_gained",
+    "reliable_lost", "support_changed_words",
+)
+
+
+def _require_support_fields(row, production_row):
+    """Type- and bound-check one row's six support counts.
+
+    Every count is an exact ``int`` or ``None``.  An unavailable observed
+    total makes every other field unavailable too, so missing can never be
+    disguised as a measured zero.  The production row carries no comparison
+    fields; a variant row's gained count is structurally zero because
+    merging can only coarsen the partition (see ``_support``).
+    """
+    for name in SUPPORT_FIELDS:
+        if type(row.get(name)) is not int and row.get(name) is not None:
+            raise ValueError("invalid duplicate-identity support count")
+    if row["observed_read_kmers"] is None:
+        if any(row[name] is not None for name in SUPPORT_FIELDS[1:]):
+            raise ValueError("missing duplicate-identity support claimed")
+        return
+    if (type(row["reliable_read_kmers"]) is not int
+            or not 0 <= row["reliable_read_kmers"] <= row["observed_read_kmers"]):
+        raise ValueError("duplicate-identity reliable words exceed observed words")
+    if production_row:
+        if any(row[name] is not None for name in SUPPORT_FIELDS[2:]):
+            raise ValueError("production duplicate-identity row claims comparison")
+        return
+    if any(type(row[name]) is not int for name in SUPPORT_FIELDS[2:]):
+        raise ValueError("invalid duplicate-identity support count")
+    if row["reliable_gained"] != 0:
+        raise ValueError("duplicate-identity merging cannot gain reliable words")
+    if not 0 <= row["support_changed_words"] <= row["observed_read_kmers"]:
+        raise ValueError("duplicate-identity changed words exceed observed words")
 
 
 def validate(report):
@@ -369,13 +429,17 @@ def validate(report):
             != "byte-identical trimmed sequence+qualities"
             or set(production) != expected_production):
         raise ValueError("invalid duplicate-identity production row")
-    production_sizes = _sizes(production["component_sizes"])
-    pairs = production["pairs"]
-    if (type(pairs) is not int or pairs < 0
-            or production["molecules"] != len(production_sizes)
-            or sum(production_sizes) != pairs
-            or production["duplicate_pairs"] != pairs - production["molecules"]):
+    _require_support_fields(production, production_row=True)
+    components, pairs, _, _ = _histogram_totals(production["component_sizes"])
+    sampled = production["pairs"]
+    if (type(sampled) is not int or sampled < 0
+            or type(production["molecules"]) is not int
+            or type(production["duplicate_pairs"]) is not int
+            or production["molecules"] != components
+            or pairs != sampled
+            or production["duplicate_pairs"] != sampled - production["molecules"]):
         raise ValueError("duplicate-identity production total differs")
+    pairs = sampled
     if "sampling" in report:
         original = report["sampling"]["original_pair_count"]
         if pairs != min(cfg.max_pairs, original):
@@ -386,34 +450,28 @@ def validate(report):
     previous_molecules = production["molecules"]
     for distance in report["distances"]:
         row = report["variants"][f"hamming_{distance}"]
-        sizes = _sizes(row["component_sizes"])
-        if (row.get("distance") != distance
-                or row.get("molecules") != len(sizes)
-                or sum(sizes) != pairs
+        _require_support_fields(row, production_row=False)
+        components, total, largest, multi = _histogram_totals(
+            row["component_sizes"])
+        if (type(row.get("distance")) is not int
+                or type(row.get("molecules")) is not int
+                or type(row.get("merged_production_molecules")) is not int
+                or type(row.get("multi_member_pairs")) is not int
+                or type(row.get("largest_component")) is not int
+                or row.get("distance") != distance
+                or row.get("molecules") != components
+                or total != pairs
                 or row.get("merged_production_molecules")
                 != production["molecules"] - row["molecules"]
-                or row.get("multi_member_pairs")
-                != sum(size for size in sizes if size > 1)
-                or row.get("largest_component") != max(sizes, default=0)):
+                or row.get("multi_member_pairs") != multi
+                or row.get("largest_component") != largest):
             raise ValueError("duplicate-identity component arithmetic differs")
         if row["molecules"] > previous_molecules:
             raise ValueError("duplicate-identity variant splits production groups")
         previous_molecules = row["molecules"]
         if row["observed_read_kmers"] != production["observed_read_kmers"]:
             raise ValueError("duplicate-identity support universe differs")
-        for name in ("observed_read_kmers", "reliable_read_kmers",
-                     "reliable_shared_with_production",
-                     "reliable_gained", "reliable_lost",
-                     "support_changed_words"):
-            if type(row.get(name)) not in (int, type(None)):
-                raise ValueError("invalid duplicate-identity support count")
         if row["observed_read_kmers"] is None:
-            if any(row[name] is not None for name in (
-                    "reliable_read_kmers",
-                    "reliable_shared_with_production",
-                    "reliable_gained", "reliable_lost",
-                    "support_changed_words")):
-                raise ValueError("missing duplicate-identity support claimed")
             continue
         if production["observed_read_kmers"] is None:
             raise ValueError("variant support without production support")
@@ -459,11 +517,13 @@ def describe_duplicate_identity_policy():
                    "maximum_distance": MAX_DISTANCE,
                    "exact_point_always_evaluated": True},
         "reported": (
-            "per tolerance: molecule total, components merged into the "
-            "production groups, pairs in multi-member components, largest "
-            "component, the component-size histogram, and read k-mer "
-            "observed/reliable totals with reliable words gained and lost "
-            "against the production molecule rule"),
+            "per tolerance: molecule total, the net reduction against the "
+            "production molecule total, pairs in multi-member components, "
+            "largest component, the component-size histogram, and read "
+            "k-mer observed/reliable totals where each component's words "
+            "are the union of its members' words, with reliable words "
+            "gained and lost against the production molecule rule (gained "
+            "is structurally zero: merging cannot add independent support)"),
         "units": "counts (molecules, pairs, words); no fraction is chosen",
         "direction": (
             "informational: more merging means fewer independent molecules, "

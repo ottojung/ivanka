@@ -32,12 +32,18 @@ policy. It then compares three identity notions:
 | `hamming_0` | distinct trimmed mate-sequence pair | ignores qualities |
 | `hamming_1`, `hamming_2` | transitive closure of equal-mate-length pairs with at most the stated total substitutions across both mates | indels and different mate lengths never merge |
 
-For every row it reports the molecule total, the component-size histogram, how
-many production components were merged, how many pairs sit in multi-member
-components and the largest component. It also recomputes read k-mer support
-where each component counts once, and reports observed/reliable word totals
-plus reliable words gained and lost against the production rule. All values
-are counts; no fraction is chosen.
+For every row it reports the molecule total, the component-size histogram, the
+net reduction against the production molecule total (not the number of
+production molecules involved; `multi_member_pairs` counts the pairs sitting
+in multi-member components), how many pairs sit in multi-member components
+and the largest component. It also recomputes read k-mer support where each
+component counts once and a component's words are the union of its members'
+words, and reports observed/reliable word totals plus reliable words gained
+and lost against the production rule. Because merging can only coarsen the
+partition, variant support never exceeds production support word for word, so
+the gained count is structurally zero and the union rule makes the reported
+losses the smallest losses consistent with merging. All values are counts;
+no fraction is chosen.
 
 * Default ladder: `0, 1, 2`. The exact point `0` is always evaluated. At most
   eight entries, each at most four substitutions.
@@ -85,8 +91,8 @@ duplicates while the sequence-only view has 266 components (largest 38), one
 substitution gives 107 (largest 44) and two give 56 (largest 46). At two
 substitutions 292 words drop below the three-molecule reliability threshold
 and none gain it, so error-tolerant duplicate collapsing would *lower* the
-reliable k-mer set there. At zero and one substitution every word's support
-changed but no word crossed the threshold. The other four cases have no
+reliable k-mer set there. At zero and one substitution 2,545 words changed
+support but none crossed the reliability threshold. The other four cases have no
 near-duplicate pairs in their sample, so all rows agree exactly; that is a
 property of these samples, not a general guarantee.
 
@@ -119,7 +125,11 @@ above and only small aggregate reports are retained. No artifact is written.
 * Sequence-only clustering ignores qualities, so distance zero already merges
   pairs that production keeps apart when only their quality strings differ.
 * Hamming distance permits substitutions only; indels, error correction and
-  different mate lengths are not modelled.
+  different mate lengths are not modelled. Ambiguous bases compare literally:
+  an `N` matches an `N` and differs from an `A` by one substitution.
+* Component support is the union of its members' words, an upper bound on any
+  single member's support, so reliable-word losses are the smallest losses
+  consistent with merging and the gained count is structurally zero.
 * Transitive closure can merge a chain whose endpoints exceed the tolerance.
   Component sizes are reported so that is visible, but they are not a proof of
   common ancestry.

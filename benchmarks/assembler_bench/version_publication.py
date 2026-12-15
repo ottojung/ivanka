@@ -31,6 +31,10 @@ REQUEST = "ivanka.assembler-bench.version-source.v1"
 COLLECTION_STATUS = "ivanka.assembler-bench.version-collection-status.v1"
 # Keep the durable failure view small even when many stale requests persist.
 MAX_COLLECTION_ERRORS = 200
+# Fixed stage vocabulary: unlike exception messages, it cannot grow with
+# private paths, input identities or the number of registered requests.
+COLLECTION_STAGES = ("request", "source_manifest", "adapter", "validation",
+                     "ready_read", "merge", "ready_write")
 CALIBRATION = "ivanka.assembler-bench.frozen-calibration-source.v1"
 CORE_CAMPAIGN = "ivanka.assembler-bench.core-campaign-source.v1"
 CORE_CALIBRATION = "ivanka.assembler-bench.core-calibration-source.v1"
@@ -1051,7 +1055,9 @@ def _collection_status(registry,outcomes):
     """Persist the newest cycle so permanent request failures stay visible."""
     status={"schema":COLLECTION_STATUS,"requests":outcomes["requests"],
             "verified":outcomes["verified"],"error_total":outcomes["error_total"],
-            "blocked":outcomes["blocked"],"errors":outcomes["errors"]}
+            "blocked":outcomes["blocked"],"errors":outcomes["errors"],
+            "error_stages":outcomes["error_stages"],
+            "blocked_errors":outcomes["blocked_errors"]}
     try:
         run_storage.atomic_write(registry/"collection-status.json",encode(status))
     except (OSError,ValueError) as exc:
@@ -1078,14 +1084,20 @@ def _collect(registry, *, request=None):
             large=True
         return (age!=-1,large,age,path.name)
     paths.sort(key=order)
-    outcomes={"requests":0,"verified":0,"error_total":0,"blocked":0,"errors":{}}
+    outcomes={"requests":0,"verified":0,"error_total":0,"blocked":0,"errors":{},
+              "blocked_errors":{},
+              "error_stages":{name:{"blocked":0,"retained_ready":0}
+                              for name in COLLECTION_STAGES}}
     for path in paths:
         if request is not None and path.stem!=request:continue
         outcomes["requests"]+=1
+        stage="request"
         try:
             req=pinned(path,path.stem)
             require(req["schema"]==REQUEST,"unknown version request")
+            stage="source_manifest"
             doc=_request_document(registry,req)
+            stage="adapter"
             adapter={"selected":selected_versions,"physical-pair":physical_pair_versions,
                      "overlay":overlay_versions,"frozen-calibration":frozen_calibration_versions,
                      "core-campaign":core_campaign_versions,
@@ -1093,10 +1105,14 @@ def _collect(registry, *, request=None):
             values=(adapter(req,doc,mixture_registry=registry)
                     if req["kind"] in ("selected","overlay","frozen-calibration","core-campaign",
                                        "core-calibration") else adapter(req,doc))
+            stage="validation"
             validate(values)
             target=ready/path.name
+            stage="ready_read"
             prior=json.loads(target.read_bytes()) if target.exists() else []
+            stage="merge"
             result=merge(prior,values)
+            stage="ready_write"
             run_storage.atomic_write(target,encode(result))
             outcomes["verified"]+=1
             print("VERSION_SOURCE_VERIFIED",path.stem,sum(len(v["cases"]) for v in result),flush=True)
@@ -1104,10 +1120,15 @@ def _collect(registry, *, request=None):
             published=(ready/path.name).is_file()
             outcomes["error_total"]+=1
             outcomes["blocked"]+=not published
+            outcomes["error_stages"][stage]["retained_ready" if published else "blocked"]+=1
+            error={"type":type(exc).__name__,"reason":str(exc)[:500],
+                   "ready":published,"stage":stage}
             if len(outcomes["errors"])<MAX_COLLECTION_ERRORS:
-                outcomes["errors"][path.stem]={"type":type(exc).__name__,
-                                               "reason":str(exc)[:500],
-                                               "ready":published}
+                outcomes["errors"][path.stem]=error
+            # Reserve a separate sample for blocked requests. A large
+            # historical error population must not hide current blockers.
+            if not published and len(outcomes["blocked_errors"])<MAX_COLLECTION_ERRORS:
+                outcomes["blocked_errors"][path.stem]=error
             print("VERSION_SOURCE_ERROR",path.stem,type(exc).__name__,str(exc)[:500],flush=True)
     if request is None:
         _collection_status(registry,outcomes)

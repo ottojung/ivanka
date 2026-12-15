@@ -65,8 +65,29 @@ def _source_path(path, pin):
 
 def _pinned_bytes(path, pin):
     path=_source_path(path,pin)
-    require(path.is_file(),"invalid evidence path or pin")
-    raw=path.read_bytes()
+
+    def identity(info):
+        return (info.st_dev, info.st_ino, info.st_size,
+                info.st_mtime_ns, info.st_ctime_ns)
+
+    # Open without following the final symlink or blocking on a FIFO.
+    # Check the opened file and the path again after the read: the
+    # cleanup process can move or retire source files concurrently.
+    try:
+        fd=os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError as exc:
+        raise ValueError("invalid evidence path or pin") from exc
+    try:
+        before=os.fstat(fd)
+        require(stat.S_ISREG(before.st_mode),"invalid evidence path or pin")
+        with os.fdopen(fd,"rb",closefd=False) as stream:
+            raw=stream.read()
+            after=os.fstat(fd)
+    finally:
+        os.close(fd)
+    require(path.resolve()==path and
+            identity(before)==identity(after)==identity(path.lstat()) and
+            len(raw)==before.st_size,"version source changed during read")
     require(digest(raw)==pin,"version source digest differs")
     return raw
 

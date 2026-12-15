@@ -140,12 +140,16 @@ class BranchServiceAttributionTests(unittest.TestCase):
             self.assertIsNone(service.memory_observation(Path(root)))
 
     def test_oom_kill_delta_requires_same_cgroup_and_monotone_counter(self):
-        before = {"cgroup": "/a", "events": {"oom_kill": 4}}
-        self.assertEqual(service.oom_kill_delta(before, {"cgroup": "/a", "events": {"oom_kill": 5}}), 1)
-        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a", "events": {"oom_kill": 3}}))
-        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/b", "events": {"oom_kill": 5}}))
-        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a", "events": {}}))
+        before = {"cgroup": "/a", "device": 1, "inode": 2, "events": {"oom_kill": 4}}
+        self.assertEqual(service.oom_kill_delta(before, {"cgroup": "/a", "device": 1, "inode": 2, "events": {"oom_kill": 5}}), 1)
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a", "device": 1, "inode": 2, "events": {"oom_kill": 3}}))
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/b", "device": 1, "inode": 2, "events": {"oom_kill": 5}}))
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a", "device": 1, "inode": 2, "events": {}}))
         self.assertIsNone(service.oom_kill_delta(None, before))
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a",
+            "device": 1, "inode": 3, "events": {"oom_kill": 5}}))
+        self.assertIsNone(service.oom_kill_delta(before, {"cgroup": "/a",
+            "events": {"oom_kill": 5}}))
 
     def test_signal_identity_distinguishes_kill_from_ordinary_failure(self):
         self.assertEqual(service.signal_identity(137), (9, "SIGKILL"))
@@ -154,8 +158,8 @@ class BranchServiceAttributionTests(unittest.TestCase):
         self.assertEqual(service.signal_identity(0), (None, None))
 
     def test_cycle_record_attributes_sigkill_to_kernel_oom_delta(self):
-        before = {"cgroup": "/a", "events": {"oom_kill": 4}}
-        after = {"cgroup": "/a", "events": {"oom_kill": 5}}
+        before = {"cgroup": "/a", "device": 1, "inode": 2, "events": {"oom_kill": 4}}
+        after = {"cgroup": "/a", "device": 1, "inode": 2, "events": {"oom_kill": 5}}
         killed = service.cycle_record(137, 12.34, before, after, "STAGE_MARKER")
         self.assertEqual(killed["outcome"], "killed")
         self.assertEqual(killed["signal_name"], "SIGKILL")
@@ -207,8 +211,8 @@ class BranchServiceAttributionTests(unittest.TestCase):
                     "--memory-cgroup", str(cgroup), "--status", str(status)]
             with patch.object(service, "cycle", return_value=137), \
                     patch.object(service, "memory_observation",
-                                 side_effect=[{"cgroup": str(cgroup), "events": {"oom_kill": 4}},
-                                              {"cgroup": str(cgroup), "events": {"oom_kill": 5}}]), \
+                                 side_effect=[{"cgroup": str(cgroup), "device": 1, "inode": 2, "events": {"oom_kill": 4}},
+                                              {"cgroup": str(cgroup), "device": 1, "inode": 2, "events": {"oom_kill": 5}}]), \
                     patch("sys.argv", argv), patch("builtins.print"):
                 with self.assertRaises(SystemExit) as raised:
                     service.main()

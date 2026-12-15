@@ -66,7 +66,12 @@ and SIGKILL streaks, and the OOM kills retained in the bounded history.
 Warnings distinguish an unreadable status, a status older than the
 publication threshold, a latest cycle killed with positive OOM
 attribution, a latest cycle killed without readable attribution, and a
-non-signal failure. A supervisor process can stay alive while every
+non-signal failure. Both shell-encoded and direct subprocess signal
+statuses are retained. OOM deltas require the same cgroup directory
+device/inode; a positive delta is coincident evidence, not a proof that
+the publisher was the kernel's selected victim. Malformed prior status
+JSON cannot prevent a new cycle from recording its outcome.
+A supervisor process can stay alive while every
 cycle it launches is killed; these observations make that difference
 visible instead of reporting only an unchanged signed snapshot. They are
 telemetry only and never admit, retry, stop or reclassify a workload.

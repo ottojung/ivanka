@@ -69,6 +69,10 @@ def memory_observation(cgroup):
     if cgroup is None:
         return None
     directory = Path(cgroup)
+    try:
+        before = directory.stat()
+    except OSError:
+        return None
 
     def read(name):
         try:
@@ -85,8 +89,15 @@ def memory_observation(cgroup):
         return None
     limit = read("memory.max")
     current = read("memory.current")
+    try:
+        after = directory.stat()
+    except OSError:
+        return None
+    if not os.path.samestat(before, after):
+        return None
     return {
         "cgroup": str(directory),
+        "device": before.st_dev, "inode": before.st_ino,
         "current_bytes": int(current) if current and current.isdigit() else None,
         "limit_bytes": int(limit) if limit and limit.isdigit() else None,
         "events": events,
@@ -94,8 +105,11 @@ def memory_observation(cgroup):
 
 
 def oom_kill_delta(before, after):
-    """Attribute a kernel OOM kill only across a same-cgroup monotone pair."""
-    if not before or not after or before["cgroup"] != after["cgroup"]:
+    """Observe a cgroup OOM delta, not the identity of a killed process."""
+    if not before or not after:
+        return None
+    if any(before.get(key) is None or before.get(key) != after.get(key)
+           for key in ("cgroup", "device", "inode")):
         return None
     old = before["events"].get("oom_kill")
     new = after["events"].get("oom_kill")
@@ -106,9 +120,12 @@ def oom_kill_delta(before, after):
 
 def signal_identity(returncode):
     """Return (number, name) for a signal-terminated wait status, else (None, None)."""
-    if not 128 < returncode < 256:
+    if -127 <= returncode < 0:
+        number = -returncode  # direct subprocess termination
+    elif 128 < returncode < 256:
+        number = returncode - 128  # shell convention
+    else:
         return None, None
-    number = returncode - 128
     try:
         return number, signal.Signals(number).name
     except ValueError:
@@ -154,7 +171,9 @@ def write_status(path, record):
     path = Path(path)
     try:
         previous = json.loads(path.read_text())
-        history = previous.get("cycles", [])
+        history = (previous.get("cycles", [])
+                   if isinstance(previous, dict) and previous.get("schema") == STATUS_SCHEMA
+                   else [])
         if not isinstance(history, list):
             history = []
     except (OSError, ValueError):
@@ -246,7 +265,7 @@ def main():
         if args.status is not None:
             write_status(args.status,record)
         if args.once:
-            raise SystemExit(result)
+            raise SystemExit(result if result >= 0 else 128 - result)
         wait_after_cycle(root,before,result,receipt_index=args.receipt_index,
                          receipt_before=receipt_before)
 

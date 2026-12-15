@@ -525,8 +525,9 @@ def publisher_cycles(path, now):
     A supervisor process can stay alive while every cycle it launches is
     killed, so process presence is not progress. The publisher atomically
     records after each cycle the terminating signal, the cgroup oom_kill
-    delta and the stage named by its log; this is the only durable
-    attribution of a kernel kill to publication. Read it as telemetry only:
+    delta and the stage named by its log. A positive cgroup delta and
+    publisher SIGKILL are coincident observations, not proof of the
+    kernel's selected victim. Read it as telemetry only:
     it never admits, retries or stops a workload.
     """
     with path.open("rb") as stream:

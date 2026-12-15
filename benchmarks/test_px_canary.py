@@ -67,6 +67,109 @@ class TestCanaryPlan(unittest.TestCase):
             with self.assertRaises(px_canary.CanaryError):
                 px_canary.load_plan(CANARY, lineage_path=handle.name)
 
+    def _tool_packet(self):
+        """A second tool's packet: identities named by the plan, no donor."""
+        plan = copy.deepcopy(self.plan)
+        plan.update({
+            "schema": "ivanka.exploratory.frozen-tadpole-canary.v1",
+            "image_tag": "localhost/ivanka-exploratory-tadpole:3fd7f695-final",
+            "final_image_sha256": "1" * 64,
+            "final_image_id": "2" * 64,
+            "lineage_identity_fields": ["tool_script_sha256"],
+            "tool_script_sha256": "3" * 64,
+            "lineage_commit": "d" * 40,
+        })
+        for field in ("spades_core_sha256", "cpp_functions_sha256",
+                      "donor_image_id", "donor_image_sha256",
+                      "donor_evidence_commit"):
+            plan.pop(field, None)
+        lineage = {
+            "schema": "ivanka.exploratory.frozen-tadpole-lineage.v1",
+            "adapter_commit": "d" * 40,
+            "tool_script_sha256": "3" * 64,
+            "final_image_sha256": "1" * 64,
+            "attested_build": {
+                "final_image_tag": plan["image_tag"],
+                "final_image_id": "2" * 64,
+            },
+        }
+        return plan, lineage
+
+    def _load_packet(self, plan, lineage):
+        plan_path = Path(self.tmp.name) / "tool-plan.json"
+        lineage_path = Path(self.tmp.name) / "tool-lineage.json"
+        plan_path.write_text(json.dumps(plan))
+        lineage_path.write_text(json.dumps(lineage))
+        return px_canary.load_plan(plan_path, lineage_path=lineage_path)
+
+    def test_a_tool_specific_plan_binds_its_declared_identity(self):
+        plan, lineage = self._tool_packet()
+        loaded = self._load_packet(plan, lineage)
+        self.assertEqual(px_canary.tool_name(loaded), "tadpole")
+        self.assertNotIn("donor_image_id", loaded)
+
+    def test_declared_identity_drift_is_rejected(self):
+        plan, lineage = self._tool_packet()
+        lineage["tool_script_sha256"] = "0" * 64
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "tool_script_sha256 drifted"):
+            self._load_packet(plan, lineage)
+
+    def test_schema_must_name_the_image_tool(self):
+        plan, lineage = self._tool_packet()
+        plan["schema"] = "ivanka.exploratory.frozen-vicuna-canary.v1"
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "schema names a different tool"):
+            self._load_packet(plan, lineage)
+
+    def test_a_non_legacy_plan_must_declare_identity_fields(self):
+        plan, lineage = self._tool_packet()
+        plan.pop("lineage_identity_fields")
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "no lineage identity fields"):
+            self._load_packet(plan, lineage)
+
+    def test_identity_field_names_are_validated(self):
+        for fields in ([], ["tool_script_sha256", "tool_script_sha256"],
+                       [["tool_script_sha256"]], [None],
+                       "tool_script_sha256"):
+            plan, lineage = self._tool_packet()
+            plan["lineage_identity_fields"] = fields
+            with self.subTest(fields=fields):
+                with self.assertRaises(px_canary.CanaryError):
+                    self._load_packet(plan, lineage)
+
+    def test_legacy_plan_still_requires_donor_identities(self):
+        plan = json.loads(CANARY.read_text())
+        lineage = json.loads(LINEAGE.read_text())
+        for field in ("donor_image_id", "donor_image_sha256",
+                      "donor_evidence_commit"):
+            plan.pop(field, None)
+        lineage.pop("donor_image_id", None)
+        lineage.pop("donor_evidence_commit", None)
+        lineage["attested_build"].pop("donor_image_sha256", None)
+        plan_path = Path(self.tmp.name) / "legacy-plan.json"
+        lineage_path = Path(self.tmp.name) / "legacy-lineage.json"
+        plan_path.write_text(json.dumps(plan))
+        lineage_path.write_text(json.dumps(lineage))
+        with self.assertRaisesRegex(px_canary.CanaryError,
+                                    "must bind its donor identities"):
+            px_canary.load_plan(plan_path, lineage_path=lineage_path)
+
+    def test_donor_identities_are_bound_only_when_attested(self):
+        plan, lineage = self._tool_packet()
+        plan["donor_image_id"] = "4" * 64
+        with self.assertRaises(px_canary.CanaryError):
+            self._load_packet(plan, lineage)
+        plan, lineage = self._tool_packet()
+        lineage["donor_image_id"] = "4" * 64
+        lineage["attested_build"]["donor_image_sha256"] = "sha256:" + "5" * 64
+        with self.assertRaises(px_canary.CanaryError):
+            self._load_packet(plan, lineage)
+        plan["donor_image_id"] = "4" * 64
+        plan["donor_image_sha256"] = "sha256:" + "5" * 64
+        self._load_packet(plan, lineage)
+
     def test_structural_guard_refusals(self):
         for field, value in (("reserve_bytes", 1),
                              ("qualifying", True),

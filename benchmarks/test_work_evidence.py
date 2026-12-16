@@ -559,8 +559,12 @@ class CountedAttempts(unittest.TestCase):
         version, failed = self.version()
         with self.assertRaises(ValueError):
             apply_counted_attempts(version, {("real", "R1"): dict(failed, evidence_sha256="e" * 64)}, decisions)
-        self.assertEqual(set(COUNTED_ATTEMPTS), {(
-            "66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd", "real", "R128")})
+        r128 = ("66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd", "real", "R128")
+        retried = set(COUNTED_ATTEMPTS) - {r128}
+        self.assertIn(r128, COUNTED_ATTEMPTS)
+        self.assertEqual(len(retried), 66)
+        self.assertEqual({(i, c) for i, c, _ in retried}, {(
+            "726384203cfe9eef682a16620b35b5a31204af50a19be3d00dabd62e5716fcff", "real")})
 
 
 if __name__ == "__main__":

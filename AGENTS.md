@@ -181,6 +181,16 @@ preferred failure; the exact pins live in `COUNTED_ATTEMPTS` in
 general "best attempt" rule: every other sample keeps first-attempt semantics,
 and no rival is rerun.
 
+Founder decision, 2026-12-15 UTC ("Retry them"): 66 physical attempts of the
+5b170c6 candidate image
+`726384203cfe9eef682a16620b35b5a31204af50a19be3d00dabd62e5716fcff` all failed on
+2026-12-13 between 14:00 and 19:30 UTC, in one likely outage whose logs were
+lost. Each of those 66 samples was retried with the same image and input, and
+its one later complete success counts instead of the earlier failure,
+as for R128. The exact pins are the 66 entries for that image in
+`COUNTED_ATTEMPTS`. Every other attempt keeps first-attempt semantics, and no
+rival is rerun.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

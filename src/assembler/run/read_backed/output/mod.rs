@@ -35,9 +35,8 @@ pub(super) fn report(count: usize, chosen: usize, statistics: &super::scoring::S
     );
 }
 
-/// Append oriented joins of the two leading selected contigs within `cap`.
+/// Append read-supported novel paths within `cap`.
 pub(super) fn augment(entries: &mut Vec<Entry>, cap: usize, novel: Vec<Vec<u8>>) {
-    repeat_join::pair_join::augment(entries, cap);
     phase_variants::append_novel(entries, novel, cap);
 }
 

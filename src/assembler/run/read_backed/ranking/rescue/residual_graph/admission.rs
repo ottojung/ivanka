@@ -6,9 +6,10 @@ pub(super) fn choose(
     eligible: &[bool],
     masks: &[u16],
 ) -> Option<(usize, Vec<usize>)> {
-    let total = masks.len();
+    // Exact placement rates fall with read error; measure every explained
+    // share over pairs that place on some path, never over all pairs.
     let placed = masks.iter().filter(|&&m| m != 0).count();
-    if total == 0 || placed * 2 < total {
+    if placed == 0 {
         return None;
     }
     let mut hist = BTreeMap::new();
@@ -23,6 +24,8 @@ pub(super) fn choose(
         return None;
     }
     let hist: Vec<_> = hist.into_iter().collect();
+    // The seed source only pre-screens: the residual path itself must later
+    // explain 90% of placed pairs, so the source may explain somewhat less.
     let alt = (1..seqs.len())
         .filter(|&i| {
             eligible[i]
@@ -30,7 +33,7 @@ pub(super) fn choose(
         })
         .filter_map(|i| {
             let f = support::fit(&hist, 0, i);
-            (f.union * 100 >= placed * 90 && f.novel * 100 >= total * 5).then_some((
+            (f.union * 100 >= placed * 85 && f.novel * 100 >= placed * 5).then_some((
                 f.novel,
                 f.union,
                 std::cmp::Reverse(i),

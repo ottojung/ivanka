@@ -3,6 +3,7 @@ use super::{evidence, Reads, Statistics, K};
 use std::collections::HashSet;
 #[path = "primary_choice.rs"]
 mod choice;
+mod contained;
 #[cfg(test)]
 use choice::choose;
 mod decision;
@@ -20,11 +21,7 @@ pub(in super::super::super) fn prefer(
     stats: &Statistics,
     primary: usize,
 ) -> usize {
-    if contigs.len() < 2
-        || contigs.len() > 16
-        || contigs[primary].len() < 2500
-        || !repeated(&contigs[primary])
-    {
+    if contigs.len() < 2 || contigs.len() > 16 || contigs[primary].len() < 2500 {
         return primary;
     }
     let length = contigs[primary].len();
@@ -37,15 +34,15 @@ pub(in super::super::super) fn prefer(
                     && stats.coverage[i] * 100 >= (seq.len() - K + 1) * 95)
         })
         .collect();
-    if eligible.iter().filter(|&&e| e).count() < 2 {
-        return primary;
+    if repeated(&contigs[primary]) && eligible.iter().filter(|&&e| e).count() > 1 {
+        let masks = evidence::masks(contigs, reads, &eligible, None);
+        let best = decision::select(contigs, &masks, &eligible, primary);
+        if best != primary {
+            eprintln!("IVANKA_PRIMARY_COMPLETE_PAIR previous={primary} selected={best}");
+            return best;
+        }
     }
-    let masks = evidence::masks(contigs, reads, &eligible, None);
-    let best = decision::select(contigs, &masks, &eligible, primary);
-    if best != primary {
-        eprintln!("IVANKA_PRIMARY_COMPLETE_PAIR previous={primary} selected={best}");
-    }
-    best
+    contained::prefer(contigs, reads, stats, primary)
 }
 
 #[cfg(test)]

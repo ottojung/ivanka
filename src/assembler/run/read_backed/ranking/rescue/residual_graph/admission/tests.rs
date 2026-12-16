@@ -11,3 +11,15 @@ fn requires_residual_support_and_comparable_lengths() {
     assert_eq!(choose(&seqs, &[true; 3], &masks), None);
     assert_eq!(choose(&seqs, &[true, false, true], &masks), None);
 }
+
+#[test]
+fn shares_count_only_placed_pairs() {
+    // Read errors leave most pairs unplaced; the placed ones still decide.
+    let seqs = vec![vec![b'A'; 1000], vec![b'C'; 990]];
+    let mut masks = vec![1; 60];
+    masks.extend(vec![2; 8]);
+    masks.extend(vec![0; 300]);
+    assert_eq!(choose(&seqs, &[true; 2], &masks), Some((1, vec![0])));
+    masks[60..68].fill(0);
+    assert_eq!(choose(&seqs, &[true; 2], &masks), None);
+}

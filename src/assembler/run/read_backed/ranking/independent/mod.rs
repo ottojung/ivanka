@@ -32,10 +32,7 @@ pub(in super::super) fn append(
     report::support(&masks, &eligible, primary);
     if !choice::primary_supported(&masks, primary) {
         choice::replace(output, contigs, stats, &eligible, primary, &masks);
-        #[cfg(feature = "novel-path-append-experiment")]
         return choice::collect_novel(output, contigs, &eligible, primary, &masks);
-        #[cfg(not(feature = "novel-path-append-experiment"))]
-        return Vec::new();
     }
     let additional = single::choose(
         contigs,
@@ -46,6 +43,9 @@ pub(in super::super) fn append(
         &output[0].1,
         &masks,
     );
+    if additional.is_empty() {
+        return choice::collect_novel(output, contigs, &eligible, primary, &masks);
+    }
     single::emit(output, contigs, additional, reads, stats);
     Vec::new()
 }

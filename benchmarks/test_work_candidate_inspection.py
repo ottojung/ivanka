@@ -94,11 +94,36 @@ class CandidateInspectionTests(unittest.TestCase):
         report = self.root / "report.json"
         report.write_text("{}")
         with patch.object(inspection, "revalidate_records"), \
+                patch.object(inspection, "panel_from_snapshot", return_value=good_panel()), \
                 patch.object(inspection, "records", return_value=[{**prior, "value": "99"}]):
             with self.assertRaisesRegex(ValueError, "conflicting existing metric"):
                 inspection.prepare({}, {"image_versions": [VERSION]}, {}, **{
                     **kwargs, "candidate_root": cr, "reports": [report]})
         self.assertFalse(kwargs["out"].exists())
+
+    def test_adopted_cohort_panel_drops_superseded_batch_members_before_revalidation(self):
+        panel = good_panel()
+        replaced = panel.rows[0].id
+        kept_sample = panel.rows[1].id
+        batch = {"kind": "resolution_batch", "metric": "peak_ram", "reason": "historical_unrecoverable",
+                 "evidence": "/fixture/ram.json",
+                 "members": [{"sample": replaced, "tool": "iva"},
+                             {"sample": kept_sample, "tool": "iva"}]}
+        rr = self.bundle("rivals", [batch])
+        kwargs = {"snapshot": SNAPSHOT, "identity": VERSION["identity"], "rival_root": rr,
+                  "aligner_sha": "a"*64, "aligner_version": "test", "out": self.root / "out"}
+        with patch.object(inspection, "revalidate_records") as verify, \
+                patch.object(inspection, "read_cohort", return_value={replaced: "f"*64}), \
+                patch.object(inspection, "load_bundle", return_value=(set(), {}, {}, panel, None)), \
+                patch.object(inspection, "panel_from_snapshot", return_value=panel) as build:
+            result = inspection.prepare({}, {"image_versions": [VERSION]}, {}, **kwargs)
+        self.assertEqual(build.call_args.args[3], {replaced: "f"*64})
+        self.assertEqual(verify.call_args.kwargs["cohort"], {replaced: "f"*64})
+        self.assertIs(verify.call_args.kwargs["panel"], panel)
+        reused = verify.call_args.args[1]
+        self.assertEqual([m["sample"] for m in reused[0]["members"]], [kept_sample])
+        self.assertEqual(result["superseded_records"], {"metric_records": 0, "batch_members": 1})
+        self.assertEqual(result["cohort_replaced_parents"], 1)
 
 
 if __name__ == "__main__":

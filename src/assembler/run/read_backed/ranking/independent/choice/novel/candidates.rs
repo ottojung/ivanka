@@ -5,6 +5,12 @@ pub(super) fn ranked(
     primary: usize,
     masks: &[u16],
 ) -> Vec<(usize, usize)> {
+    // Exact pair placement must reach a fifth of distinct pairs before its
+    // counts can stand for the sample; sparser placement ranks nothing.
+    let placed = masks.iter().filter(|&&mask| mask != 0).count();
+    if placed * 5 < masks.len() {
+        return Vec::new();
+    }
     let mut candidates: Vec<(usize, usize)> = (0..contigs.len())
         .filter(|&i| i != primary && eligible[i])
         .filter_map(|i| {

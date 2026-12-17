@@ -44,6 +44,16 @@ class PurgedRerunCountingTests(unittest.TestCase):
         self.assertEqual(pr.counted_cases(self.version, self.decisions)[1]["outcome"],
                          "failure")
 
+    def test_rerun_of_a_published_failure_needs_its_pin(self):
+        failed = dict(self.primary, outcome="failure")
+        version = dict(self.version, cases=[self.other, failed])
+        with self.assertRaisesRegex(ValueError, "published case changed"):
+            pr.counted_cases(version, self.decisions)
+        self.decisions[("b"*64, "synthetic", self.alias)]["replaced_outcome"] = "failure"
+        self.assertEqual(pr.counted_cases(version, self.decisions), [self.other, self.rerun])
+        with self.assertRaisesRegex(ValueError, "published case changed"):
+            pr.counted_cases(self.version, self.decisions)
+
     def test_drift_fails_closed(self):
         for change, message in (
                 ({"evidence_sha256": "9"*64}, "published case changed"),

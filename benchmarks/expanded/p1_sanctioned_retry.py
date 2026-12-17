@@ -56,8 +56,24 @@ UNSEALED_DECISION = {
     "utc": "2026-12-17T19:27:14Z",
     "words": "Rerun the 12",
 }
+# Founder decision 2026-12-17T20:47:14Z ("Rerun them", main chat message
+# cmsg_01HXcEhREUNnAc1NnrFquBucE6h56cnTee3R9GYRsSNc1E): a frozen-rival arm
+# on an adopted replacement input whose published outcome is a failure may
+# be issued once more on the same terms. The decision covers 65 such arms,
+# whose surviving records mostly show measuring-harness faults (lost
+# watchdog or container identity, broken timing). Prior roots may be gone
+# or kept; a kept root must hold its pinned sealed failure. The rerun counts
+# in place of the failure only through the pinned counting table.
+FAILED_SCHEMA = "ivanka.p1.sanctioned-rerun-failed-arm.v1"
+FAILED_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-failed-arm-proof.v1"
+FAILED_DECISION = {
+    "message": "cmsg_01HXcEhREUNnAc1NnrFquBucE6h56cnTee3R9GYRsSNc1E",
+    "utc": "2026-12-17T20:47:14Z",
+    "words": "Rerun them",
+}
 RERUN_SCHEMAS = {PURGED_SCHEMA: (PURGED_PROOF_SCHEMA, PURGED_DECISION),
-                 UNSEALED_SCHEMA: (UNSEALED_PROOF_SCHEMA, UNSEALED_DECISION)}
+                 UNSEALED_SCHEMA: (UNSEALED_PROOF_SCHEMA, UNSEALED_DECISION),
+                 FAILED_SCHEMA: (FAILED_PROOF_SCHEMA, FAILED_DECISION)}
 # The covered-stage table the rival-only unmapped estimator reads.
 WEIGHT_TABLE = "nuc.csv"
 DEFAULT_PUBLICATION = Path("/workspace/ivanka-version-publication-registry")
@@ -344,12 +360,69 @@ def _unsealed_seal(doc, root, case):
     return {"evidence_root": root, "terminal_evidence_sha256": file_sha256(seal)}
 
 
+def _failed_seal(root, case, pin):
+    """A kept prior root holds exactly its pinned, sealed terminal failure."""
+    path = Path(root)
+    _require(path.is_absolute() and path.resolve() == path
+             and path.is_dir() and not path.is_symlink(),
+             "sanctioned rerun kept evidence root differs")
+    seal = path / case / "terminal_evidence.json"
+    _require(seal.is_file() and not seal.is_symlink() and file_sha256(seal) == pin,
+             "sanctioned rerun kept terminal seal differs")
+    try:
+        record = json.loads(seal.read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("sanctioned rerun kept terminal seal is unreadable") from exc
+    record = _mapping(record, "sanctioned rerun kept terminal seal is unreadable")
+    failure = record.get("failure")
+    _require(record.get("sealed") is True and isinstance(failure, dict)
+             and isinstance(failure.get("error"), str) and failure["error"].strip(),
+             "sanctioned rerun kept attempt is not a sealed failure")
+    return {"evidence_root": root, "terminal_evidence_sha256": pin,
+            "error": failure["error"]}
+
+
+def _published_failure(doc, bindings, publication):
+    """Re-read the published failure from the publisher's ready readbacks."""
+    published = _mapping(doc.get("published"), "sanctioned rerun publication differs")
+    wanted = {"canonical_alias": published.get("canonical_alias"),
+              "input_sha256": published.get("input_sha256"),
+              "evidence_sha256": published.get("evidence_sha256"),
+              "outcome": "failure"}
+    _require(all(isinstance(v, str) for v in wanted.values())
+             and SHA.fullmatch(wanted["evidence_sha256"])
+             and SHA.fullmatch(wanted["input_sha256"])
+             and published.get("outcome") == "failure"
+             and published.get("identity") == bindings.get("image"),
+             "sanctioned rerun publication differs")
+    tool = bindings["calibration_rival"].get("tool")
+    found = set()
+    ready = Path(publication) / "ready"
+    for path in sorted(ready.glob("*.json")) if ready.is_dir() else ():
+        try:
+            versions = json.loads(path.read_bytes())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        for version in versions if isinstance(versions, list) else ():
+            if not (isinstance(version, dict) and version.get("tool") == tool
+                    and version.get("identity") == bindings.get("image")):
+                continue
+            for item in version.get("cases", []):
+                if isinstance(item, dict) and all(item.get(k) == v for k, v in wanted.items()):
+                    found.add(path.name)
+    _require(found, "sanctioned rerun published failure differs")
+    return dict(wanted, identity=bindings["image"], readbacks=sorted(found))
+
+
 def verify_purged(doc, matches, bindings, *, case, now,
                   publication=DEFAULT_PUBLICATION):
     """Verify one rerun of a published success whose evidence was purged.
 
     The unsealed-table kind instead keeps the published grant's root, whose
     sealed terminal evidence is pinned and lacks the reliability-weight table.
+    The failed-arm kind binds a published failure instead of a success; any
+    prior root still present must be listed in ``kept_roots`` with the pin of
+    its sealed terminal failure.
 
     Every matching historical grant is pinned and its whole evidence root is
     gone; one of them produced the still-published success, which binds the
@@ -372,6 +445,13 @@ def verify_purged(doc, matches, bindings, *, case, now,
     _require(source in records, "sanctioned rerun published grant differs")
     kept = None
     roots = set()
+    kept_roots = doc.get("kept_roots", {}) if kind == FAILED_SCHEMA else {}
+    _require(isinstance(kept_roots, dict)
+             and all(isinstance(k, str) and isinstance(v, str) and SHA.fullmatch(v)
+                     for k, v in kept_roots.items())
+             and (kind == FAILED_SCHEMA or "kept_roots" not in doc),
+             "sanctioned rerun kept evidence root differs")
+    kept_failures = []
     for pinned in _pinned_grants(doc):
         grant = records[pinned["id"]]
         root = grant.get("evidence_root")
@@ -382,11 +462,14 @@ def verify_purged(doc, matches, bindings, *, case, now,
         path = Path(root)
         if kind == UNSEALED_SCHEMA and pinned["id"] == source:
             kept = _unsealed_seal(doc, root, case)
+        elif root in kept_roots:
+            kept_failures.append(_failed_seal(root, case, kept_roots[root]))
         else:
             _require(path.is_absolute() and not path.exists() and not path.is_symlink(),
                      "sanctioned rerun prior evidence root still exists")
         roots.add(root)
-    _require((kept is not None) == (kind == UNSEALED_SCHEMA),
+    _require((kept is not None) == (kind == UNSEALED_SCHEMA)
+             and set(kept_roots) <= roots,
              "sanctioned rerun kept evidence root differs")
     _require(bindings.get("evidence_root") not in roots,
              "sanctioned retry must use a fresh evidence root")
@@ -395,7 +478,8 @@ def verify_purged(doc, matches, bindings, *, case, now,
              and grant.get("image") == bindings.get("image")
              and grant.get("source_commit") == bindings.get("source_commit"),
              "sanctioned rerun published grant binding differs")
-    published = _published(doc, bindings, publication)
+    published = (_published_failure(doc, bindings, publication) if kind == FAILED_SCHEMA
+                 else _published(doc, bindings, publication))
     proof = {"schema": proof_schema, "case": case,
              "rival": bindings["calibration_rival"]["tool"],
              "decision": decision,
@@ -406,6 +490,8 @@ def verify_purged(doc, matches, bindings, *, case, now,
              "expires_utc": doc["expires_utc"]}
     if kept is not None:
         proof["kept"] = kept
+    if kind == FAILED_SCHEMA:
+        proof["kept_failures"] = kept_failures
     return proof
 
 

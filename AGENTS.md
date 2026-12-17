@@ -216,6 +216,19 @@ seal and requires that it lacks `nuc.csv`; their new result counts in place
 of the kept one through the same table. Arms whose sealed evidence survived
 are measured, not rerun, and no other arm is rerun.
 
+Founder decision, 2026-12-17T20:47:14Z UTC ("Rerun them"): 65 frozen-rival
+arms on intent 024 replacement inputs are published as failures, and P5 can
+resolve a failure only as an irreducible assembler failure. Of the 35 with
+surviving records, 32 show a measuring-harness fault (lost watchdog or
+container identity, broken timing) and 3 hit the 4 GB memory limit, for
+which the rerun is the retry a resource failure needs before it can count
+as irreducible. These 65 run once more on the same terms under
+`ivanka.p1.sanctioned-rerun-failed-arm.v1`, which re-reads the published
+failure from the publisher's ready readbacks and pins the sealed failure of
+any prior root that survived. The new result, success or failure, counts in
+place of the published failure through the same table with
+`replaced_outcome` set to `failure`. No other failed arm is rerun.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

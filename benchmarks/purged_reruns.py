@@ -8,6 +8,10 @@ pinned arms below, the rerun (published as a later attempt of the same version
 and input) counts in place of the published primary success, whatever its
 outcome, so every counted metric of the arm comes from one run.
 
+The kept-root rerun ("Rerun the 12", 19:27:14Z) and the failed-arm rerun
+("Rerun them", 20:47:14Z) count the same way. A failed-arm pin names
+replaced_outcome "failure"; without it the replaced primary must be a success.
+
 Every pin must match exactly; any drift fails closed instead of guessing.
 """
 
@@ -34,7 +38,7 @@ def counted_cases(version, decisions=None):
         current = cases[where[0]]
         variant = pins["input_sha256"]
         _require(current.get("evidence_sha256") == pins["replaced_evidence_sha256"]
-                 and current.get("outcome") == "success"
+                 and current.get("outcome") == pins.get("replaced_outcome", "success")
                  and current.get("input_sha256") == variant
                  and current.get("input_variant") == variant,
                  f"counted rerun {alias}: published case changed")

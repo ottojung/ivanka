@@ -5,11 +5,14 @@ sealed uncovered MAX table. No assembly, new metric policy or shared-state
 mutation. Each report is an ordinary reproducible work-evidence source.
 """
 import argparse
+import base64
 from collections import defaultdict
 from dataclasses import asdict
 import json
 from pathlib import Path
 import subprocess
+import tempfile
+import zlib
 from fractions import Fraction
 
 from benchmarks import (
@@ -29,7 +32,9 @@ from benchmarks.expanded import p1_synthetic_readback as rb
 from benchmarks.kernel_accounting.public import values as kernel_values
 from benchmarks.read_metrics_oracle import Config, original_pair_sample
 from benchmarks.work_evidence import SCHEMA as BUNDLE_SCHEMA, SHA64, integrated_versions, require
-from benchmarks.qualification_dsl import rational
+from benchmarks.qualification_dsl import RIVALS, rational
+from benchmarks.compressed_tables import open_table
+from benchmarks.weighted_alignment import read_evidence as read_unmapped, validate_evidence
 from benchmarks.work_exact_coverage import longest_uncovered
 from benchmarks.work_rival_coverage_bundle import validate_calculated_tracks, validate_counts
 from benchmarks.work_rival_softclip_bundle import histogram
@@ -38,6 +43,35 @@ from benchmarks.work_uncovered_softclips import fasta, measure, FLAGS, METHOD, R
 
 SCHEMA = "ivanka.work-candidate-synthetic-diagnostics.v1"
 PHYSICAL_SCHEMA = "ivanka.work-candidate-physical-diagnostics.v1"
+# A frozen original rival on an adopted intent 024 replacement input. The
+# original-row rival diagnostics are published; replacement arms are not.
+RIVAL_SCHEMA = "ivanka.work-rival-calibration-diagnostics.v1"
+
+
+def arm_tool(version):
+    """The roster tool of a signed image version this module may replay."""
+    image = version["identity"]
+    require(version["kind"] == "image" and version["container_image_id"] == image
+            and version["tool"] in ("ivanka", *RIVALS), "not a signed roster image")
+    return version["tool"]
+
+
+def frozen_rival_versions(evidence):
+    """Signed frozen original-rival image versions (replacement inputs only)."""
+    return [v for v in evidence.get("image_versions", [])
+            if v.get("tool") in RIVALS and v.get("kind") == "image"
+            and v.get("identity") == v.get("container_image_id")
+            and SHA64.fullmatch(v.get("identity", ""))]
+
+
+def version_for(evidence, binding):
+    """The one signed version a diagnostic binding names, by tool and identity."""
+    tool = binding.get("tool", "ivanka")
+    pool = integrated_versions(evidence) if tool == "ivanka" else frozen_rival_versions(evidence)
+    found = [v for v in pool if v["tool"] == tool and v["identity"] == binding["identity"]
+             and v["source_commit"] == binding["source_commit"]]
+    require(len(found) == 1, "diagnostic binding names no unique signed version")
+    return found[0]
 
 
 def published_case(version, alias, *, cohort="synthetic", variant=None):
@@ -75,12 +109,17 @@ def calibration_source(calibration):
 
 
 def calibration_spec(batch):
-    """The registered core-calibration source of an armed candidate batch, if any."""
+    """The registered calibration source of an armed batch, if any.
+
+    Candidate replacement arms use the core-calibration source; frozen rival
+    replacement arms use the frozen-calibration source. The binder checks
+    that the source kind matches the version's tool.
+    """
     path = Path(batch).parent.parent / "version-source.json"
     if not path.is_file():
         return None
     spec = json.loads(path.read_bytes())
-    if spec.get("schema") != vp.CORE_CALIBRATION:
+    if spec.get("schema") not in (vp.CORE_CALIBRATION, vp.CALIBRATION):
         return None
     require(set(spec) == {"schema", "campaign_path", "campaign_sha256", "plan_path", "plan_sha256"}
             and Path(spec["campaign_path"]) == path.parent / "campaign.json",
@@ -96,20 +135,24 @@ def bind_calibration(batch, version, spec):
     """
     from benchmarks.expanded import calibration_readback as crb
     source, image = version["source_commit"], version["identity"]
+    tool = arm_tool(version)
+    require(spec["schema"] == (vp.CORE_CALIBRATION if tool == "ivanka" else vp.CALIBRATION),
+            "calibration source kind differs from tool")
     root = Path(spec["campaign_path"]).parent
     campaign = vp.pinned(root / "campaign.json", spec["campaign_sha256"])
-    require(campaign.get("calibration_rival") is None and campaign.get("armed") is True
+    require(campaign.get("calibration_rival") == (None if tool == "ivanka" else tool)
+            and campaign.get("armed") is True
             and campaign.get("calibration_plan_sha256") == spec["plan_sha256"]
             and campaign["candidate_image"] == image
             and campaign["candidate_source_commit"] == source,
             "calibration campaign identity differs")
     report = crb.collect(root, campaign_sha=spec["campaign_sha256"],
                          plan_path=Path(spec["plan_path"]), plan_sha=spec["plan_sha256"],
-                         parent_root=Path(ctl.DEFAULT_DATA), tool="ivanka", source=source,
+                         parent_root=Path(ctl.DEFAULT_DATA), tool=tool, source=source,
                          image=image, receipt_sha=campaign["receipt_sha256"])
     found = [r for r in report["records"] if Path(r["evidence_root"]).parent == batch]
     require(len(found) == 1 and found[0]["status"] == "verified"
-            and found[0]["tool"] == "ivanka" and found[0]["source_commit"] == source
+            and found[0]["tool"] == tool and found[0]["source_commit"] == source
             and found[0]["image"] == image and found[0]["plan_sha256"] == spec["plan_sha256"],
             "no unique verified calibration observation")
     record = found[0]
@@ -135,14 +178,18 @@ def bind(batch, version):
     """Replay the same exact terminal observation as the version publisher."""
     batch = Path(batch).resolve()
     source, image = version["source_commit"], version["identity"]
-    require(version["kind"] == "image" and version["container_image_id"] == image
-            and version["tool"] == "ivanka", "not an integrated candidate image")
+    tool = arm_tool(version)
     prepared = physical.read_json(batch / "prepared_manifest.json")
     names = prepared["explicit_case_list"]
     require(len(names) == 1, "ordinary singleton case required")
+    spec = calibration_spec(batch)
+    if tool != "ivanka":
+        # Original-row rival diagnostics are published; only adopted
+        # replacement-input arms of frozen rivals are replayed here.
+        require(spec is not None, "rival diagnostics need a frozen calibration arm")
+        return bind_calibration(batch, version, spec)
     if names[0].startswith("physical-canary-"):
         return bind_physical(batch, version)
-    spec = calibration_spec(batch)
     if spec is not None:
         return bind_calibration(batch, version, spec)
     data = Path(ctl.DEFAULT_DATA)
@@ -221,6 +268,10 @@ def bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pin
         # Intent 024 replacement input: the alias names the parent row, the
         # plan case names the exact adopted input, never the original reads.
         binding["calibration"] = dict(calibration)
+    tool = arm_tool(version)
+    if tool != "ivanka":
+        require(calibration is not None, "rival arm requires a replacement input")
+        binding["tool"] = tool
     return binding, reads, raw, arm
 
 
@@ -233,8 +284,42 @@ def capture_retained(binding, raw):
             and vp.digest(seal) == binding["seal_sha256"]
             and vp.digest(raw) == binding["uncovered_sha256"],
             "diagnostic source changed during retention")
-    return {"case": case.decode("utf-8"), "seal": seal.decode("utf-8"),
-            "uncovered": raw.decode("utf-8")}
+    retained = {"case": case.decode("utf-8"), "seal": seal.decode("utf-8"),
+                "uncovered": raw.decode("utf-8")}
+    if "tool" in binding:
+        # The rival-only unmapped estimator reads these two covered-stage tables.
+        retained.update(unmapped_tables(folder))
+    return retained
+
+
+def unmapped_tables(folder):
+    """The logical covered-stage nucleotide and remap tables, compactly."""
+    with open_table(Path(folder) / "nuc.csv") as stream:
+        nuc = stream.read().encode("utf-8")
+    remap = (Path(folder) / "remap_counts.csv").read_bytes()
+    return {"nuc": base64.b64encode(zlib.compress(nuc, 9)).decode("ascii"),
+            "remap_counts": base64.b64encode(remap).decode("ascii")}
+
+
+def rival_unmapped(binding, arm, seal, *, folder=None, retained=None):
+    """Unmapped-to-covered evidence of the sealed covered stage of a rival arm."""
+    covered = arm["final_dominant"]["conseq_csv_sha256"]
+    outputs = seal["metrics"]["outputs"]
+    require(outputs["conseq.csv"]["sha256"] == covered,
+            "covered stage differs from terminal seal")
+    kwargs = {"image": binding["identity"], "input_sha256": binding["input_sha256"],
+              "final_sha256": covered}
+    if retained is None:
+        proof = read_unmapped(folder, **kwargs)
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "nuc.csv").write_bytes(zlib.decompress(base64.b64decode(retained["nuc"])))
+            Path(tmp, "remap_counts.csv").write_bytes(base64.b64decode(retained["remap_counts"]))
+            proof = read_unmapped(tmp, **kwargs)
+    require(proof["nuc_sha256"] == outputs["nuc.csv"]["sha256"],
+            "unmapped nucleotide table differs from terminal seal")
+    validate_evidence(proof, **kwargs)
+    return proof
 
 
 def canonical_source(name):
@@ -265,11 +350,12 @@ def bind_retained(version, binding, retained):
     diagnostic binding, rather than substituting a same-alias execution.
     """
     image, source = version["identity"], version["source_commit"]
-    require(version["kind"] == "image" and version["container_image_id"] == image
-            and version["tool"] == "ivanka", "not an integrated candidate image")
-    require(set(retained) == {"case", "seal", "uncovered"}
+    tool = arm_tool(version)
+    tables = set() if tool == "ivanka" else {"nuc", "remap_counts"}
+    require(set(retained) == {"case", "seal", "uncovered"} | tables
             and all(isinstance(v, str) for v in retained.values()),
             "invalid retained diagnostic source")
+    require(binding.get("tool", "ivanka") == tool, "retained diagnostic tool differs")
     case_bytes, seal_bytes, raw = (retained[k].encode("utf-8")
                                    for k in ("case", "seal", "uncovered"))
     row, seal = json.loads(case_bytes), json.loads(seal_bytes)
@@ -359,7 +445,17 @@ def bind_historical(version, report):
 
 
 def report_schema(binding):
+    if "tool" in binding:
+        return RIVAL_SCHEMA
     return PHYSICAL_SCHEMA if binding["sample"].startswith("R") else SCHEMA
+
+
+def bound_seal(binding, retained=None):
+    """The terminal seal bytes the binding pins, from the batch or its retained copy."""
+    raw = (retained["seal"].encode("utf-8") if retained is not None else
+           (Path(binding["batch"]) / binding["case_id"] / "terminal_evidence.json").read_bytes())
+    require(vp.digest(raw) == binding["seal_sha256"], "terminal seal differs from binding")
+    return json.loads(raw)
 
 
 def base_proof(binding, total, pairs):
@@ -408,6 +504,10 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
             report["clipping"]["calculation_group"] = vp.digest(
                 reference + json.dumps(binding["reads"], sort_keys=True).encode())
         report["instructions"] = kernel_values(arm.get("kernel_accounting")).get("kernel_instructions_user")
+        if "tool" in binding:
+            report["unmapped"] = rival_unmapped(
+                binding, arm, bound_seal(binding),
+                folder=Path(binding["batch"]) / binding["case_id"])
     require(bind(batch, version)[0] == binding, "source changed during calculation")
     report["retained_source"] = capture_retained(binding, raw)
     return report
@@ -415,16 +515,18 @@ def calculate(batch, version, *, aligner, aligner_sha, aligner_version, scratch,
 
 def records(version, report, reference, *, aligner_sha, aligner_version):
     """Revalidate actual version and stage plus the existing metric proofs."""
-    require(report["schema"] in (SCHEMA, PHYSICAL_SCHEMA)
+    require(report["schema"] in (SCHEMA, PHYSICAL_SCHEMA, RIVAL_SCHEMA)
             and report["qualification_claim"] is False,
             "unexpected candidate diagnostic report")
     historical = "historical_source" in report
+    retained = report.get("retained_source")
     if historical:
         binding, raw, signed_case, prior = bind_historical(version, report)
-    elif "retained_source" in report:
-        binding, _, raw, arm = bind_retained(version, report["binding"], report["retained_source"])
+    elif retained is not None:
+        binding, _, raw, arm = bind_retained(version, report["binding"], retained)
     else:
         binding, _, raw, arm = bind(report["binding"]["batch"], version)
+    tool = binding.get("tool", "ivanka")
     require(report["schema"] == report_schema(binding) and report["binding"] == binding,
             "candidate diagnostic source differs")
     base = report["base"]
@@ -490,6 +592,16 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
             require(report["instructions"] == user, "retired instructions differ from sealed accounting")
             if type(user) is int and user > 0:
                 metrics["retired_instructions"] = user
+        if tool != "ivanka":
+            # Recompute from the pinned covered-stage tables; never trust the
+            # report's counts alone.
+            proof = rival_unmapped(binding, arm, bound_seal(binding, retained),
+                                   folder=Path(binding["batch"]) / binding["case_id"],
+                                   retained=retained)
+            require(report["unmapped"] == proof, "unmapped-to-covered evidence differs")
+            metrics["unmapped_to_covered_fraction"] = rational(validate_evidence(proof))
+        else:
+            require("unmapped" not in report, "candidate arms have no unmapped weight")
     if historical:
         expected = [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
                      "metric": name, "value": str(value),
@@ -498,7 +610,7 @@ def records(version, report, reference, *, aligner_sha, aligner_version):
         require(expected == sorted((r for r in prior if r["metric"] != "retired_instructions"),
                                    key=lambda r: r["metric"]),
                 "historical diagnostic differs from previously adopted value")
-    return [{"kind": "metric", "sample": binding["sample"], "tool": "ivanka",
+    return [{"kind": "metric", "sample": binding["sample"], "tool": tool,
              "metric": name, "value": str(value), "evidence": reference}
             for name, value in sorted(metrics.items())]
 
@@ -757,7 +869,10 @@ def parse_args(argv=None):
 def main():
     a = parse_args()
     assets = branch_data.unpack(branch_data.read_local_commit(a.snapshot_repository, a.snapshot))
-    version, = [v for v in integrated_versions(json.loads(assets["assembler-evidence.json"]))
+    evidence = json.loads(assets["assembler-evidence.json"])
+    # A frozen rival identity selects its replacement-input arms; the
+    # binder refuses anything else for a rival.
+    version, = [v for v in integrated_versions(evidence) + frozen_rival_versions(evidence)
                 if v["identity"] == a.identity]
     if a.retain_report:
         a.out.mkdir()

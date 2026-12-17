@@ -69,6 +69,33 @@ class CandidateInspectionTests(unittest.TestCase):
         self.assertFalse(result["qualification_claim"])
         self.assertEqual(before, [(r / "current.json").read_bytes() for r in (rr, cr)])
 
+    def test_rival_report_is_validated_against_its_own_frozen_image(self):
+        rival_version = {"tool": "megahit", "kind": "image", "identity": "e"*64,
+                         "container_image_id": "e"*64, "source_commit": "f"*40}
+        rr = self.bundle("rivals", [], identity="9"*64, source="9"*40)
+        cr = self.bundle("candidate", [])
+        report = self.root / "report.json"
+        report.write_text(json.dumps({"binding": {
+            "tool": "megahit", "identity": "e"*64, "source_commit": "f"*40}}))
+        kwargs = {"snapshot": SNAPSHOT, "identity": VERSION["identity"], "rival_root": rr,
+                  "candidate_root": cr, "reports": [report], "aligner_sha": "a"*64,
+                  "aligner_version": "test", "out": self.root / "out"}
+        evidence = {"image_versions": [VERSION, rival_version]}
+        with patch.object(inspection, "revalidate_records"), \
+                patch.object(inspection, "records", return_value=[]) as rec, \
+                patch.object(inspection, "panel_from_snapshot", return_value=good_panel()):
+            inspection.prepare({}, evidence, {}, **kwargs)
+        self.assertEqual(rec.call_args.args[0], rival_version)
+        bad = self.root / "bad.json"
+        bad.write_text(json.dumps({"binding": {
+            "tool": "megahit", "identity": VERSION["identity"],
+            "source_commit": VERSION["source_commit"]}}))
+        with patch.object(inspection, "revalidate_records"), \
+                patch.object(inspection, "panel_from_snapshot", return_value=good_panel()), \
+                self.assertRaisesRegex(ValueError, "no unique signed version"):
+            inspection.prepare({}, evidence, {}, **{**kwargs, "reports": [bad],
+                                                    "out": self.root / "out2"})
+
     def test_preserve_candidate_counter_absence_only_on_exact_identity(self):
         own = {"kind": "resolution_batch", "metric": "retired_instructions",
                "members": [{"tool": "ivanka", "sample": "p"}]}

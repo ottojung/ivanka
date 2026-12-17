@@ -12,7 +12,7 @@ from pathlib import Path
 from benchmarks.assembler_bench import branch_data
 from benchmarks.evidence_resolution import resolve
 from benchmarks.qualification_dsl import CANDIDATE, RIVALS
-from benchmarks.work_candidate_synthetic_diagnostics import records
+from benchmarks.work_candidate_synthetic_diagnostics import records, version_for
 from benchmarks.work_evidence import (
     SCHEMA, integrated_versions, load_bundle, panel_from_snapshot, profile,
     read_cohort, read_json, require,
@@ -75,7 +75,13 @@ def prepare(report, evidence, public, *, snapshot, identity, rival_root,
     fresh = []
     for path in reports:
         path = Path(path).resolve()
-        fresh.extend(records(version, json.loads(path.read_bytes()), str(path), **kwargs))
+        report = json.loads(path.read_bytes())
+        # A rival report names its frozen replacement-input image; a candidate
+        # report must name the candidate under inspection.
+        named = report.get("binding") if isinstance(report, dict) else None
+        arm = (version_for(evidence, named) if isinstance(named, dict) and "tool" in named
+               else version)
+        fresh.extend(records(arm, report, str(path), **kwargs))
     merged = combine(common + prior, fresh)
     binding = {"schema": SCHEMA, "snapshot": snapshot,
                "source": version["source_commit"], "identity": identity}

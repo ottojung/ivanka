@@ -37,6 +37,11 @@ COMBINED_ENCODING = "combined-samples-reference-v1"
 SIGNER = "08AF2726387BD4A4C87DF1821BEDDF96D7B1BA2B"
 MAX_COMPRESSED = 90 * 1024 * 1024
 MAX_DECODED = 512 * 1024 * 1024
+# The v2 combined run repeats every physical and synthetic row, so the
+# logical runs.json is about twice its transported size. It is rebuilt and
+# checked against its signed length and digest, so it has its own bound
+# (backport of main 551d0c44 for the v2 reader only).
+MAX_LOGICAL = 1024 * 1024 * 1024
 ASSETS = (
     "runs.json", "history.json", "mapping-diagnostics.json",
     "assembler-evidence.json", "container-image-ids.json",
@@ -284,7 +289,8 @@ def _unpack_v2(stream, document, header_bytes, inspect_runs, retain_assets):
         if not isinstance(entry, dict):
             raise ValueError("invalid asset entry: " + name)
         logical = entry.get("bytes")
-        if type(logical) is not int or logical <= 0 or logical > MAX_DECODED:
+        limit = MAX_LOGICAL if name == "runs.json" else MAX_DECODED
+        if type(logical) is not int or logical <= 0 or logical > limit:
             raise ValueError("invalid asset length: " + name)
         if name == "runs.json":
             encoding = entry.get("encoding")

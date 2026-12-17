@@ -32,6 +32,19 @@ from benchmarks.fail_closed_guard.teardown import valid_proof
 
 SCHEMA = "ivanka.p1.sanctioned-retry-authorization.v1"
 PROOF_SCHEMA = "ivanka.p1.sanctioned-retry-proof.v1"
+# Founder decision 2026-12-17T18:44:15Z ("Rerun them", thread message
+# cmsg_01HXcEhREUNnAc1NnrFquBucNdAQUM9iCeiHvJAvW35CZu): a frozen-rival arm
+# whose published success lost its whole local evidence root to the
+# 2026-12-14 disk purge may be issued once more. The later success counts
+# in place of the published one only through a pinned counting table.
+PURGED_SCHEMA = "ivanka.p1.sanctioned-rerun-purged-success.v1"
+PURGED_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-purged-success-proof.v1"
+PURGED_DECISION = {
+    "message": "cmsg_01HXcEhREUNnAc1NnrFquBucNdAQUM9iCeiHvJAvW35CZu",
+    "utc": "2026-12-17T18:44:15Z",
+    "words": "Rerun them",
+}
+DEFAULT_PUBLICATION = Path("/workspace/ivanka-version-publication-registry")
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 # Guard interruptions where no trustworthy execution was established and no
 # scientific outcome exists. Deliberate operator boundaries and ordinary
@@ -82,7 +95,7 @@ def load(path, pin):
         doc = json.loads(pinned_file(path, pin, label="authorization").read_bytes())
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("sanctioned retry authorization is unreadable") from exc
-    _require(isinstance(doc, dict) and doc.get("schema") == SCHEMA,
+    _require(isinstance(doc, dict) and doc.get("schema") in (SCHEMA, PURGED_SCHEMA),
              "unknown sanctioned retry authorization")
     claimed = doc.get("authorization_sha256")
     payload = {key: value for key, value in doc.items()
@@ -217,6 +230,8 @@ def verify(doc, match, bindings, *, case, now, no_spawn=None,
            inspect_absent=None):
     """Verify one authorization against exactly one prior grant."""
     identity, pin, grant = match
+    _require(doc.get("schema") == SCHEMA,
+             "sanctioned retry authorization kind differs")
     _expiry(doc, now)
     _require(doc.get("case") == case, "sanctioned retry case differs")
     _grant(doc, identity, pin, grant, bindings)
@@ -234,14 +249,132 @@ def verify(doc, match, bindings, *, case, now, no_spawn=None,
             "expires_utc": doc["expires_utc"]}
 
 
+def _pinned_grants(doc):
+    pinned = doc.get("prior_grants")
+    _require(isinstance(pinned, list) and pinned
+             and all(isinstance(g, dict) and set(g) == {"id", "sha256", "evidence_root"}
+                     and all(isinstance(g[k], str) for k in g)
+                     and SHA.fullmatch(g["id"]) and SHA.fullmatch(g["sha256"])
+                     for g in pinned)
+             and len({g["id"] for g in pinned}) == len(pinned),
+             "sanctioned rerun prior grant set is malformed")
+    return pinned
+
+
+def accepts_purged(doc, matches):
+    """The pinned set must be exactly every matching historical grant."""
+    pinned = _pinned_grants(doc)
+    return ({(g["id"], g["sha256"]) for g in pinned}
+            == {(identity, pin) for identity, pin, *_ in matches}
+            and len(pinned) == len(matches))
+
+
+def _published(doc, bindings, publication):
+    """Re-read the published success that the purged root once produced."""
+    published = _mapping(doc.get("published"), "sanctioned rerun publication differs")
+    evidence = published.get("evidence_sha256")
+    _require(isinstance(evidence, str) and SHA.fullmatch(evidence),
+             "sanctioned rerun publication differs")
+    path = Path(publication) / "raw-multitruth" / (evidence + ".json")
+    _require(path.is_file() and not path.is_symlink(),
+             "sanctioned rerun published evidence is missing")
+    try:
+        record = json.loads(path.read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("sanctioned rerun published evidence is unreadable") from exc
+    record = _mapping(record, "sanctioned rerun published evidence is unreadable")
+    score = record.get("score")
+    _require(record.get("evidence_sha256") == evidence
+             and record.get("tool") == bindings["calibration_rival"].get("tool")
+             and record.get("identity") == bindings.get("image")
+             and published.get("identity") == bindings.get("image")
+             and record.get("alias") == published.get("canonical_alias")
+             and record.get("input_sha256") == published.get("input_sha256")
+             and isinstance(score, (int, float)) and not isinstance(score, bool)
+             and math.isfinite(score)
+             and isinstance(record.get("per_truth"), dict) and record["per_truth"],
+             "sanctioned rerun published success differs")
+    return {"evidence_sha256": evidence, "canonical_alias": record["alias"],
+            "input_sha256": record["input_sha256"], "identity": record["identity"],
+            "evidence_file_sha256": file_sha256(path)}
+
+
+def verify_purged(doc, matches, bindings, *, case, now,
+                  publication=DEFAULT_PUBLICATION):
+    """Verify one rerun of a published success whose evidence was purged.
+
+    Every matching historical grant is pinned and its whole evidence root is
+    gone; one of them produced the still-published success, which binds the
+    same rival, plan, image and source as the new grant. A later rerun adds a
+    grant outside the pinned set, so this authorization works exactly once.
+    """
+    _require(doc.get("schema") == PURGED_SCHEMA,
+             "sanctioned retry authorization kind differs")
+    _expiry(doc, now)
+    _require(doc.get("decision") == PURGED_DECISION,
+             "sanctioned rerun founder decision differs")
+    _require(doc.get("case") == case, "sanctioned retry case differs")
+    _require(doc.get("rival") == bindings.get("calibration_rival"),
+             "sanctioned retry rival differs")
+    _require(accepts_purged(doc, matches),
+             "sanctioned rerun prior grant set differs")
+    records = {identity: grant for identity, _pin, grant in matches}
+    roots = set()
+    for pinned in _pinned_grants(doc):
+        grant = records[pinned["id"]]
+        root = grant.get("evidence_root")
+        _require(isinstance(root, str) and root == pinned["evidence_root"]
+                 and grant.get("cases_sha256") == bindings.get("cases_sha256")
+                 and grant.get("calibration_rival") == bindings.get("calibration_rival"),
+                 "sanctioned rerun prior grant binding differs")
+        path = Path(root)
+        _require(path.is_absolute() and not path.exists() and not path.is_symlink(),
+                 "sanctioned rerun prior evidence root still exists")
+        roots.add(root)
+    _require(bindings.get("evidence_root") not in roots,
+             "sanctioned retry must use a fresh evidence root")
+    source = doc.get("published_grant_id")
+    _require(source in records, "sanctioned rerun published grant differs")
+    grant = records[source]
+    _require(grant.get("calibration_plan_sha256") == bindings.get("calibration_plan_sha256")
+             and grant.get("image") == bindings.get("image")
+             and grant.get("source_commit") == bindings.get("source_commit"),
+             "sanctioned rerun published grant binding differs")
+    published = _published(doc, bindings, publication)
+    return {"schema": PURGED_PROOF_SCHEMA, "case": case,
+            "rival": bindings["calibration_rival"]["tool"],
+            "decision": PURGED_DECISION,
+            "prior_grants": [{"id": g["id"], "sha256": g["sha256"]}
+                             for g in _pinned_grants(doc)],
+            "published_grant_id": source, "published": published,
+            "authorization_sha256": doc["authorization_sha256"],
+            "expires_utc": doc["expires_utc"]}
+
+
 class SanctionedRetry:
     """One pinned authorization, verified under the caller's slot lock."""
 
     def __init__(self, path, pin, *, case, no_spawn=None,
-                 inspect_absent=None, now=time.time):
+                 inspect_absent=None, now=time.time,
+                 publication=DEFAULT_PUBLICATION):
         self.path, self.pin, self.case = Path(path), pin, case
         self.no_spawn, self.inspect_absent = no_spawn, inspect_absent
-        self.now = now
+        self.now, self.publication = now, Path(publication)
+
+    def accepts(self, matches):
+        """Whether this authorization speaks for exactly these prior grants."""
+        doc = load(self.path, self.pin)
+        if doc["schema"] == PURGED_SCHEMA:
+            return accepts_purged(doc, matches)
+        return len(matches) == 1
+
+    def verify_matches(self, matches, bindings):
+        doc = load(self.path, self.pin)
+        if doc["schema"] == PURGED_SCHEMA:
+            return verify_purged(doc, matches, bindings, case=self.case,
+                                 now=self.now(), publication=self.publication)
+        _require(len(matches) == 1, "sanctioned retry prior grant set differs")
+        return self.verify(matches[0], bindings)
 
     def verify(self, match, bindings):
         return verify(load(self.path, self.pin), match, bindings,

@@ -108,16 +108,26 @@ def require_new_frozen_rival(grant_dir, bindings, *, sanctioned_retry=None):
     evidence directory cannot make the same named calibration case novel.
     A missing rival label with the same frozen source/image is ambiguous.
     No historic grant is deleted, retired or declared a scientific result.
-    An explicit authorization is honored only for exactly one prior grant;
-    a second matching grant is a retry already taken and stays refused.
+    An explicit authorization is honored only for the exact prior grant set it
+    pins: one grant for an interrupted attempt, or every matching grant for a
+    published success whose evidence was purged. Any further matching grant
+    is a retry already taken and stays refused.
     """
-    matches = list(matching_frozen_grants(historical_grants(grant_dir), bindings))
+    records = list(historical_grants(grant_dir))
+    by_id = {identity: previous for identity, _pin, previous in records}
+    matches = [(identity, pin, by_id[identity])
+               for identity, pin in matching_frozen_grants(records, bindings)]
     if not matches:
         if sanctioned_retry is not None:
             raise ValueError("sanctioned retry authorization has no prior grant")
         return None
-    if sanctioned_retry is None or len(matches) != 1:
+    accepts = getattr(sanctioned_retry, "accepts", None)
+    if sanctioned_retry is None or not (accepts(matches) if accepts is not None
+                                        else len(matches) == 1):
         raise PriorCalibrationGrant("prior frozen-rival calibration grant: "+matches[0][0])
+    verify_matches = getattr(sanctioned_retry, "verify_matches", None)
+    if verify_matches is not None:
+        return verify_matches(matches, bindings)
     return sanctioned_retry.verify(matches[0], bindings)
 
 

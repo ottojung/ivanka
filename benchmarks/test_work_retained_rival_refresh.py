@@ -14,6 +14,7 @@ from benchmarks.work_retained_rival_refresh import (
     historical_candidate_counter_records,
     historical_ram_records,
     partition_missing_candidate_sources,
+    input_claims,
     reconcile_superseded,
     resource_contract_failure_records,
     revalidate_records,
@@ -105,24 +106,62 @@ class RetainedRivalRefresh(unittest.TestCase):
     def test_reconcile_superseded_keeps_reader_accepted_records(self):
         panel = Panel.parse({"physical": [], "synthetic": ["H001", "H002"], "rows": [
             {"id": "H001", "arms": {"iva": {"status": "success",
-                                           "metrics": {"retired_instructions": 10}}}},
+                                           "metrics": {"retired_instructions": 10}},
+                                    "abyss": {"status": "failed"}}},
             {"id": "H002", "arms": {"iva": {"status": "success"}}}]})
         cohort = {"H001": "c"*64}
+        reports = {
+            "/bound": {"observations": [{"sample": "H001", "tool": "iva",
+                                         "source": {"input_sha256": "c"*64}}]},
+            "/original": {"observations": [{"sample": "H001", "tool": "iva",
+                                            "source": {"input_sha256": "d"*64}},
+                                           {"sample": "H001", "tool": "abyss",
+                                            "input_sha256": "d"*64}]},
+        }
         accepted = {"kind": "metric", "sample": "H001", "tool": "iva",
-                    "metric": "continuity", "value": "5", "evidence": "e"}
+                    "metric": "continuity", "value": "5", "evidence": "/bound"}
+        original = {**accepted, "evidence": "/original"}
         rejected = {"kind": "metric", "sample": "H001", "tool": "abyss",
-                    "metric": "continuity", "value": "5", "evidence": "e"}
+                    "metric": "continuity", "value": "5", "evidence": "/bound"}
         other = {"kind": "metric", "sample": "H002", "tool": "iva",
-                 "metric": "continuity", "value": "5", "evidence": "e"}
+                 "metric": "continuity", "value": "5", "evidence": "/original"}
+        failure = {"kind": "resolution", "sample": "H001", "tool": "abyss",
+                   "metric": "execution", "reason": "irreducible_assembler_failure",
+                   "evidence": "/original"}
         batch = {"kind": "resolution_batch", "metric": "retired_instructions",
-                 "reason": "historical_unrecoverable", "evidence": "e",
+                 "reason": "historical_unrecoverable", "evidence": "/original",
                  "members": [{"sample": "H001", "tool": "iva"},
                              {"sample": "H002", "tool": "iva"}]}
-        kept, summary = reconcile_superseded([accepted, rejected, other, batch],
-                                             panel, cohort)
+        kept, summary = reconcile_superseded(
+            [accepted, original, rejected, other, failure, batch], panel, cohort,
+            reader=reports.__getitem__)
         self.assertEqual(kept, [accepted, other, {**batch, "members": [
             {"sample": "H002", "tool": "iva"}]}])
-        self.assertEqual(summary, {"metric_records": 1, "batch_members": 1})
+        self.assertEqual(summary, {"metric_records": 2, "resolution_records": 1,
+                                   "batch_members": 1})
+
+    def test_reconcile_superseded_drops_wholly_superseded_batch(self):
+        panel = Panel.parse({"physical": [], "synthetic": ["H001"], "rows": [
+            {"id": "H001", "arms": {"iva": {"status": "success"}}}]})
+        batch = {"kind": "resolution_batch", "metric": "retired_instructions",
+                 "reason": "historical_unrecoverable", "evidence": "/gone",
+                 "members": [{"sample": "H001", "tool": "iva"}]}
+
+        def missing(_):
+            raise FileNotFoundError("gone")
+        kept, summary = reconcile_superseded([batch], panel, {"H001": "c"*64},
+                                             reader=missing)
+        self.assertEqual(kept, [])
+        self.assertEqual(summary["batch_members"], 1)
+
+    def test_input_claims_name_only_stated_inputs(self):
+        self.assertEqual(input_claims({
+            "schema": "ivanka.work-candidate-synthetic-diagnostics.v1",
+            "binding": {"sample": "H003", "input_sha256": "e"*64}}),
+            {("H003", "ivanka", "e"*64)})
+        self.assertEqual(input_claims({"observations": [{"sample": "H003", "tool": "iva",
+                                                         "reads": {"R1": "e"*64}}]}),
+                         frozenset())
 
     def test_candidate_counter_absence_is_not_a_measurement(self):
         with tempfile.TemporaryDirectory() as tmp:

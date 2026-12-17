@@ -40,12 +40,95 @@ SCHEMA = "ivanka.work-candidate-synthetic-diagnostics.v1"
 PHYSICAL_SCHEMA = "ivanka.work-candidate-physical-diagnostics.v1"
 
 
-def published_case(version, alias, *, cohort="synthetic"):
-    rows = [r for r in version["cases"] if r["cohort"] == cohort
-            and r["canonical_alias"] == alias and not r.get("input_variant")]
+def published_case(version, alias, *, cohort="synthetic", variant=None):
+    """The signed arm of an original input, or of one replacement input variant."""
+    if variant is None:
+        rows = [r for r in version["cases"] if r["cohort"] == cohort
+                and r["canonical_alias"] == alias and not r.get("input_variant")]
+    else:
+        rows = [r for r in version["cases"] if r["cohort"] == cohort
+                and r.get("input_variant") == variant == r.get("input_sha256")
+                and r["canonical_alias"] == alias + "-" + variant[:16]]
     require(len(rows) == 1 and rows[0]["outcome"] == "success",
             "no unique successful published candidate arm")
     return rows[0]
+
+
+def calibration_source(calibration):
+    """Replacement (intent 024) input of one pinned calibration-plan case."""
+    from benchmarks.expanded import calibration_execution as execution
+    require(isinstance(calibration, dict)
+            and set(calibration) == {"case_id", "plan_path", "plan_sha256"}
+            and Path(calibration["plan_path"]).is_absolute(),
+            "invalid calibration input binding")
+    name = calibration["case_id"]
+    plan = execution.load_plan(Path(calibration["plan_path"]), calibration["plan_sha256"],
+                               Path(ctl.DEFAULT_DATA), [name])
+    entry = plan["cases"][name]
+    alias, original, _ = vp.canonical()[entry["parent_id"]]
+    hashes = entry["candidate_sha256"]
+    fingerprint = ctl.input_fingerprint(hashes)
+    require(fingerprint != original, "calibration variant equals original input")
+    data = Path(plan["candidate_root"]) / name
+    reads = tuple(data / ("reads/R" + str(n) + ".fastq.gz") for n in (1, 2))
+    return alias, fingerprint, hashes, reads, Path(plan["candidate_root"])
+
+
+def calibration_spec(batch):
+    """The registered core-calibration source of an armed candidate batch, if any."""
+    path = Path(batch).parent.parent / "version-source.json"
+    if not path.is_file():
+        return None
+    spec = json.loads(path.read_bytes())
+    if spec.get("schema") != vp.CORE_CALIBRATION:
+        return None
+    require(set(spec) == {"schema", "campaign_path", "campaign_sha256", "plan_path", "plan_sha256"}
+            and Path(spec["campaign_path"]) == path.parent / "campaign.json",
+            "invalid core calibration source")
+    return spec
+
+
+def bind_calibration(batch, version, spec):
+    """Replay a candidate arm on an adopted replacement input exactly as published.
+
+    The same guarded calibration readback that the version publisher uses
+    decides the terminal observation; the signed input-variant case pins it.
+    """
+    from benchmarks.expanded import calibration_readback as crb
+    source, image = version["source_commit"], version["identity"]
+    root = Path(spec["campaign_path"]).parent
+    campaign = vp.pinned(root / "campaign.json", spec["campaign_sha256"])
+    require(campaign.get("calibration_rival") is None and campaign.get("armed") is True
+            and campaign.get("calibration_plan_sha256") == spec["plan_sha256"]
+            and campaign["candidate_image"] == image
+            and campaign["candidate_source_commit"] == source,
+            "calibration campaign identity differs")
+    report = crb.collect(root, campaign_sha=spec["campaign_sha256"],
+                         plan_path=Path(spec["plan_path"]), plan_sha=spec["plan_sha256"],
+                         parent_root=Path(ctl.DEFAULT_DATA), tool="ivanka", source=source,
+                         image=image, receipt_sha=campaign["receipt_sha256"])
+    found = [r for r in report["records"] if Path(r["evidence_root"]).parent == batch]
+    require(len(found) == 1 and found[0]["status"] == "verified"
+            and found[0]["tool"] == "ivanka" and found[0]["source_commit"] == source
+            and found[0]["image"] == image and found[0]["plan_sha256"] == spec["plan_sha256"],
+            "no unique verified calibration observation")
+    record = found[0]
+    calibration = {"case_id": record["case"], "plan_path": spec["plan_path"],
+                   "plan_sha256": spec["plan_sha256"]}
+    alias, fingerprint, hashes, reads, data = calibration_source(calibration)
+    require(record["candidate_sha256"] == hashes, "calibration candidate identity differs")
+    folder = Path(record["evidence_root"])
+    case_bytes = (folder / "case.json").read_bytes()
+    seal_bytes = (folder / "terminal_evidence.json").read_bytes()
+    require(vp.digest(case_bytes) == record["case_sha256"]
+            and vp.digest(seal_bytes) == record["terminal_sha256"],
+            "calibration case or seal differs")
+    row = json.loads(case_bytes)
+    arm = crb.historical.verify_row(batch, row, source, image, data, hashes)
+    read_pins = {k: hashes[k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
+    return bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pins,
+                          cohort="synthetic", case_bytes=case_bytes, seal_bytes=seal_bytes,
+                          raw=(folder / "conseq_all.csv").read_bytes(), calibration=calibration)
 
 
 def bind(batch, version):
@@ -59,6 +142,9 @@ def bind(batch, version):
     require(len(names) == 1, "ordinary singleton case required")
     if names[0].startswith("physical-canary-"):
         return bind_physical(batch, version)
+    spec = calibration_spec(batch)
+    if spec is not None:
+        return bind_calibration(batch, version, spec)
     data = Path(ctl.DEFAULT_DATA)
     known = {r["id"]: r["sha256"] for r in vp.pinned(
         data / "cohort.json", ctl.PINS["cohort.json"])["cases"]}
@@ -104,11 +190,14 @@ def bind_outputs(batch, version, row, alias, fingerprint, arm, reads, read_pins,
 
 
 def bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pins, *,
-                   cohort, case_bytes, seal_bytes, raw):
+                   cohort, case_bytes, seal_bytes, raw, calibration=None):
     """Rebind the exact signed execution and diagnostic inputs, including retained copies."""
     source, image = version["source_commit"], version["identity"]
     name = row["case_id"]
-    case = published_case(version, alias, cohort=cohort)
+    require(calibration is None or calibration["case_id"] == name,
+            "calibration case differs")
+    case = published_case(version, alias, cohort=cohort,
+                          variant=None if calibration is None else fingerprint)
     require(arm["status"] == "success"
             and vp.digest(vp.encode(arm)) == case["evidence_sha256"]
             and fingerprint == row["input_sha256"] == case["input_sha256"],
@@ -128,6 +217,10 @@ def bind_artifacts(batch, version, row, alias, fingerprint, arm, reads, read_pin
                "case_sha256": vp.digest(case_bytes),
                "seal_sha256": vp.digest(seal_bytes),
                "uncovered_sha256": pin, "reads": read_pins}
+    if calibration is not None:
+        # Intent 024 replacement input: the alias names the parent row, the
+        # plan case names the exact adopted input, never the original reads.
+        binding["calibration"] = dict(calibration)
     return binding, reads, raw, arm
 
 
@@ -181,7 +274,13 @@ def bind_retained(version, binding, retained):
                                    for k in ("case", "seal", "uncovered"))
     row, seal = json.loads(case_bytes), json.loads(seal_bytes)
     arm, name = row["result"], row["case_id"]
-    alias, fingerprint, hashes, reads, cohort = canonical_source(name)
+    calibration = binding.get("calibration")
+    if calibration is None:
+        alias, fingerprint, hashes, reads, cohort = canonical_source(name)
+    else:
+        require(calibration.get("case_id") == name, "retained calibration case differs")
+        alias, fingerprint, hashes, reads, _ = calibration_source(calibration)
+        cohort = "synthetic"
     read_pins = {k: hashes[k] for k in ("reads/R1.fastq.gz", "reads/R2.fastq.gz")}
     require(row["candidate_image"] == image and row["candidate_source_commit"] == source
             and row["case_hashes"] == hashes
@@ -195,9 +294,15 @@ def bind_retained(version, binding, retained):
             and seal["source_hashes"] == arm["source_hashes"]
             and ("case_sha256" not in seal or seal["case_sha256"] == vp.digest(case_bytes)),
             "retained terminal seal differs")
+    if calibration is not None:
+        planned = row.get("calibration") or {}
+        require(planned.get("case_id") == name
+                and planned.get("plan_sha256") == calibration["plan_sha256"]
+                and planned.get("candidate_sha256") == hashes,
+                "retained calibration input differs")
     return bind_artifacts(Path(binding["batch"]), version, row, alias, fingerprint, arm,
                           reads, read_pins, cohort=cohort, case_bytes=case_bytes,
-                          seal_bytes=seal_bytes, raw=raw)
+                          seal_bytes=seal_bytes, raw=raw, calibration=calibration)
 
 
 def bind_historical(version, report):
@@ -207,6 +312,8 @@ def bind_historical(version, report):
     current signed case must still match, and the original read and output
     bytes must be available. No missing case or seal is reconstructed.
     """
+    require("calibration" not in report["binding"],
+            "replacement inputs have no historical reports")
     historical = report["historical_source"]
     require("retained_source" not in report
             and set(historical) == {"prior_bundle", "prior_bundle_sha256",
@@ -439,7 +546,13 @@ def batch_inputs(version, *, campaign=None, batches=None):
         names = prepared["explicit_case_list"]
         require(len(names) == 1, "ordinary singleton case required")
         require(batch not in expected or names[0] == expected[batch], "campaign case differs")
-        alias = case_alias(names[0])
+        spec = calibration_spec(batch)
+        if spec is None:
+            alias = case_alias(names[0])
+        else:
+            # The binder replays the full calibration readback; this only names the row.
+            alias = calibration_source({"case_id": names[0], "plan_path": spec["plan_path"],
+                                        "plan_sha256": spec["plan_sha256"]})[0]
         require(alias not in seen, "duplicate candidate diagnostic case")
         seen.add(alias)
         # Explicit selection permits a signed subset of multiple campaigns.

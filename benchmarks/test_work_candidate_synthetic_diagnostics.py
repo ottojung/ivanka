@@ -615,6 +615,54 @@ class CandidateDiagnostics(unittest.TestCase):
             with self.subTest(cases=cases), self.assertRaises(ValueError):
                 c.published_case({"cases":cases}, "H001")
 
+    def test_replacement_case_is_the_exact_signed_input_variant(self):
+        fp = "f"*64
+        base = {"cohort": "synthetic", "outcome": "success", "evidence_sha256": "e"*64}
+        cases = [{**base, "canonical_alias": "H001", "input_sha256": "a"*64},
+                 {**base, "canonical_alias": "H001-" + fp[:16], "input_sha256": fp,
+                  "input_variant": fp, "evidence_sha256": "d"*64}]
+        self.assertEqual(c.published_case({"cases": cases}, "H001")["input_sha256"], "a"*64)
+        self.assertEqual(c.published_case({"cases": cases}, "H001", variant=fp)["evidence_sha256"],
+                         "d"*64)
+        with self.assertRaisesRegex(ValueError, "no unique successful"):
+            c.published_case({"cases": cases}, "H001", variant="9"*64)
+        renamed = [cases[0], {**cases[1], "canonical_alias": "H002-" + fp[:16]}]
+        with self.assertRaisesRegex(ValueError, "no unique successful"):
+            c.published_case({"cases": renamed}, "H001", variant=fp)
+
+    def test_calibration_source_only_for_registered_core_calibration(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            batch = root / "case" / "result"
+            batch.mkdir(parents=True)
+            self.assertIsNone(c.calibration_spec(batch))
+            spec = {"schema": "ivanka.assembler-bench.core-campaign-source.v1"}
+            (root / "version-source.json").write_text(json.dumps(spec))
+            self.assertIsNone(c.calibration_spec(batch))
+            spec = {"schema": c.vp.CORE_CALIBRATION, "campaign_path": str(root / "campaign.json"),
+                    "campaign_sha256": "a"*64, "plan_path": "/plan.json",
+                    "plan_sha256": "b"*64}
+            (root / "version-source.json").write_text(json.dumps(spec))
+            self.assertEqual(c.calibration_spec(batch), spec)
+            (root / "version-source.json").write_text(json.dumps(
+                {**spec, "campaign_path": "/elsewhere/campaign.json"}))
+            with self.assertRaisesRegex(ValueError, "invalid core calibration source"):
+                c.calibration_spec(batch)
+
+    def test_retained_replacement_rebinds_its_calibration_input(self):
+        binding = {"batch": "/arm", "calibration": {"case_id": "other", "plan_path": "/p",
+                                                    "plan_sha256": "b"*64}}
+        version = {"identity": "a"*64, "source_commit": "c"*40, "kind": "image",
+                   "container_image_id": "a"*64, "tool": "ivanka"}
+        retained = {"case": json.dumps({"result": {}, "case_id": "amp-s000-bg180"}),
+                    "seal": "{}", "uncovered": ""}
+        with self.assertRaisesRegex(ValueError, "retained calibration case differs"):
+            c.bind_retained(version, binding, retained)
+        with self.assertRaisesRegex(ValueError, "no historical reports"):
+            c.bind_historical(version, {"binding": binding, "historical_source": {
+                "prior_bundle": "/b", "prior_bundle_sha256": "", "prior_report": "/r",
+                "prior_report_sha256": "", "uncovered": ""}})
+
 
 if __name__ == "__main__":
     unittest.main()

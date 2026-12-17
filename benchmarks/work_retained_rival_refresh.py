@@ -358,21 +358,61 @@ def resource_contract_failure_records(public, report, reference):
     return records
 
 
-def superseded_batch_members(fresh, panel, cohort):
+def input_claims(report):
+    """(sample, tool, input) triples a cited report states for its arms.
+
+    A field names a sample (``sample`` or ``alias``), a tool or an input
+    (``input_sha256`` or ``input_variant``); enclosing objects supply the
+    names an inner one omits. A candidate diagnostic report names only
+    its candidate arm. Nothing here infers an input the report does not state.
+    """
+    found = set()
+
+    def walk(node, sample, tool):
+        if isinstance(node, dict):
+            for key in ("sample", "alias"):
+                if isinstance(node.get(key), str):
+                    sample = node[key]
+                    break
+            if isinstance(node.get("tool"), str):
+                tool = node["tool"]
+            for key in ("input_sha256", "input_variant"):
+                if isinstance(node.get(key), str) and sample and tool:
+                    found.add((sample, tool, node[key]))
+            for value in node.values():
+                walk(value, sample, tool)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, sample, tool)
+
+    schema = report.get("schema") if isinstance(report, dict) else None
+    walk(report, None, "ivanka" if isinstance(schema, str)
+         and schema.startswith("ivanka.work-candidate-") else None)
+    return frozenset(found)
+
+
+def replacement_bound(claims, cohort, sample, tool):
+    """Only evidence stating the adopted replacement input describes a replaced row."""
+    return (sample, tool, cohort[sample]) in claims
+
+
+def superseded_batch_members(fresh, panel, cohort, claims=frozenset()):
     """Drop regenerated members that an intent 024 replacement supersedes.
 
     A replaced parent is scored only through its replacement input, so a
-    historical resolution of the original input is not an obligation of the
-    live panel. Members for other samples, or still unresolved on the
-    replacement, are preserved.
+    resolution of the original input is not an obligation of the live
+    panel, nor evidence about the replacement (intent 024: the replaced
+    case's results are history, not scored). Members for other samples, or
+    whose report states the adopted replacement input and that remain
+    unresolved on it, are preserved.
     """
     outstanding = dict(obligations(panel))
     result = []
     for record in fresh:
         members = [m for m in record["members"]
-                   if not (m.get("sample") in cohort and
-                           (m.get("sample"), m.get("tool"), record["metric"])
-                           not in outstanding)]
+                   if not (m.get("sample") in cohort and (
+                       (m.get("sample"), m.get("tool"), record["metric"]) not in outstanding
+                       or not replacement_bound(claims, cohort, m["sample"], m.get("tool"))))]
         result.append({**record, "members": members}
                       if len(members) != len(record["members"]) else record)
     return result
@@ -412,7 +452,8 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
                 fresh = (historical_counter_records if metric == "retired_instructions"
                          else historical_ram_records)(public, report, reference)
             if cohort and panel is not None:
-                fresh = superseded_batch_members(fresh, panel, cohort)
+                fresh = superseded_batch_members(fresh, panel, cohort,
+                                                 input_claims(report))
             require(old == fresh, "historical counter resolution changed")
             counts[metric] += len(old[0]["members"])
             continue
@@ -472,38 +513,69 @@ def partition_missing_candidate_sources(records):
     return retained, omitted
 
 
-def reconcile_superseded(records, panel, cohort):
+def reconcile_superseded(records, panel, cohort, reader=None):
     """Remove adopted evidence that an intent 024 replacement supersedes.
 
     The live panel holds only replacement measurements for a replaced parent,
-    so original-input metrics and resolutions no longer describe it. Records
-    the reader still accepts stay. Returns the kept records and explicit
-    counts for the readback; nothing is dropped silently.
+    so original-input metrics and resolutions no longer describe it. A record
+    on a replaced parent stays only if its cited report states the adopted
+    replacement input for that arm and the reader still accepts it. Returns
+    the kept records and explicit counts; nothing is dropped silently.
     """
+    def read_report(reference):
+        path = Path(reference)
+        require(path.is_absolute(), "replayable evidence report path must be absolute")
+        return json.loads(path.read_bytes())
+    reader = reader or read_report
+    cache = {}
+
+    def claims(reference):
+        if reference not in cache:
+            try:
+                cache[reference] = input_claims(reader(reference))
+            except (OSError, ValueError):
+                # An unreadable report cannot show that it measured the replacement.
+                cache[reference] = frozenset()
+        return cache[reference]
+
     rows = {row.id: row for row in panel.rows}
     outstanding = dict(obligations(panel))
-    kept, metrics, members = [], 0, 0
+    kept, metrics, resolutions, members = [], 0, 0, 0
     for record in records:
-        if record.get("kind") == "metric" and record.get("sample") in cohort:
+        kind = record.get("kind")
+        if kind == "metric" and record.get("sample") in cohort:
             row, tool = rows[record["sample"]], record["tool"]
             value = rational(record["value"])
             current = row.value(record["metric"], tool)
-            if not row.success(tool) or (current is not None and current != value):
+            if (not row.success(tool) or (current is not None and current != value)
+                    or not replacement_bound(claims(record["evidence"]), cohort,
+                                             record["sample"], tool)):
                 metrics += 1
                 continue
-        elif record.get("kind") == "resolution_batch":
+        elif kind == "resolution" and record.get("sample") in cohort:
+            if not replacement_bound(claims(record["evidence"]), cohort,
+                                     record["sample"], record.get("tool")):
+                resolutions += 1
+                continue
+        elif kind == "resolution_batch":
             metric = record["metric"]
             retained = []
             for member in record["members"]:
                 key = (member.get("sample"), member.get("tool"), metric)
-                if member.get("sample") in cohort and key not in outstanding:
+                if member.get("sample") in cohort and (
+                        key not in outstanding
+                        or not replacement_bound(claims(record["evidence"]), cohort,
+                                                 member["sample"], member.get("tool"))):
                     members += 1
                     continue
                 retained.append(member)
+            if not retained:
+                continue  # every member superseded; an empty batch resolves nothing
             if len(retained) != len(record["members"]):
                 record = {**record, "members": retained}
         kept.append(record)
-    return kept, {"metric_records": metrics, "batch_members": members}
+    return kept, {"metric_records": metrics, "resolution_records": resolutions,
+                  "batch_members": members}
 
 
 def prepare(report, evidence, public, *, snapshot, existing_root, out,

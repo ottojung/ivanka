@@ -122,7 +122,8 @@ class CandidateInspectionTests(unittest.TestCase):
         self.assertIs(verify.call_args.kwargs["panel"], panel)
         reused = verify.call_args.args[1]
         self.assertEqual([m["sample"] for m in reused[0]["members"]], [kept_sample])
-        self.assertEqual(result["superseded_records"], {"metric_records": 0, "batch_members": 1})
+        self.assertEqual(result["superseded_records"],
+                         {"metric_records": 0, "resolution_records": 0, "batch_members": 1})
         self.assertEqual(result["cohort_replaced_parents"], 1)
 
 

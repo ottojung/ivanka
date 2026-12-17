@@ -205,8 +205,16 @@ further grant for the same arm stays refused. The rerun's result, success or
 failure, counts in place of the published primary success, so every counted
 metric of the arm comes from one run; the exact pins live in
 `COUNTED_PURGED_RERUNS` in `benchmarks/purged_reruns.py` and any drift fails
-closed. Arms whose evidence survived are measured, not rerun, and no other
-arm is rerun.
+closed.
+
+Founder decision, 2026-12-17T19:27:14Z UTC ("Rerun the 12"): twelve of those
+arms kept their evidence root, but their terminal seals pin only the
+consensus outputs and not `nuc.csv`, so their reliability weight cannot be
+recomputed from sealed bytes. They run once more on the same terms under
+`ivanka.p1.sanctioned-rerun-unsealed-table-success.v1`, which pins the kept
+seal and requires that it lacks `nuc.csv`; their new result counts in place
+of the kept one through the same table. Arms whose sealed evidence survived
+are measured, not rerun, and no other arm is rerun.
 
 ## Near-empty rivals set no RAM floor
 

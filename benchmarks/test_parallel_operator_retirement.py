@@ -1,6 +1,7 @@
 """Operator-authorized retirement only after complete independent absence proof."""
 import json
 import tempfile
+import time
 import unittest
 from dataclasses import asdict
 from pathlib import Path
@@ -219,6 +220,49 @@ class OperatorRetirementTests(unittest.TestCase):
         row["heartbeat_sha256"] = "0"*64
         marker.write_text(json.dumps(row, sort_keys=True)+"\n")
         self.refuse()
+
+    def refresh(self, at_utc=None, cid=None):
+        """Rewrite the heartbeat as a controller does after the permit."""
+        heartbeat._write(heartbeat.path(self.root, self.ident), dict(
+            schema=heartbeat.SCHEMA, lease=self.ident, cid=cid,
+            at_utc=time.time()+10 if at_utc is None else at_utc,
+            at_monotonic=950, **self.controller))
+        later = time.time()+100
+        return dict(wall=lambda: later, accept_refreshed_heartbeat=True)
+
+    def test_refreshed_heartbeat_with_option_retires(self):
+        marker, _ = permit.check(self.root, json.loads(self.claim.read_bytes()))
+        permit_beat = json.loads(marker.read_bytes())["heartbeat_sha256"]
+        archive = operator.retire_authorized(self.root, **(self.kw | self.refresh()))
+        self.assertFalse(self.claim.exists())
+        self.assertFalse(self.stop.exists())
+        record = json.loads((archive/"retirement.json").read_bytes())
+        self.assertIs(record["proof"]["heartbeat_refreshed_after_permit"], True)
+        self.assertEqual(record["permit_heartbeat_sha256"], permit_beat)
+        closed = lease.latest(lease.events(self.root)).get(self.ident)
+        self.assertEqual(closed["state"], "reconciled")
+        self.assertEqual(closed["proof"], record["proof"])
+
+    def test_refreshed_heartbeat_without_option_refuses(self):
+        options = self.refresh()
+        self.refuse(wall=options["wall"])
+
+    def test_option_with_unchanged_heartbeat_refuses(self):
+        self.refuse(accept_refreshed_heartbeat=True)
+
+    def test_default_proof_omits_refresh(self):
+        record = operator.retire_authorized(self.root, apply=False, **self.kw)
+        self.assertNotIn("heartbeat_refreshed_after_permit", record["proof"])
+        self.assertNotIn("permit_heartbeat_sha256", record)
+
+    def test_refreshed_heartbeat_with_cid_refuses(self):
+        self.refuse(**self.refresh(cid="e"*64))
+
+    def test_refreshed_heartbeat_older_than_authorization_refuses(self):
+        self.refuse(**self.refresh(at_utc=1500))
+
+    def test_option_must_be_a_bool(self):
+        self.refuse(accept_refreshed_heartbeat="yes")
 
     def test_owner_arm_live_refuses(self):
         other = "p1-"+self.owner+"-"+"ab"*12

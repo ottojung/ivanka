@@ -5,10 +5,10 @@ mod fit;
 
 pub(super) fn choose(seqs: &[&[u8]], paths: &[Candidate], masks: &[u64]) -> Option<(usize, usize)> {
     let n = seqs.len() - paths.len();
-    let total = masks.len();
+    // Shares are over exactly placed pairs, as in admission.
     let placed = masks.iter().filter(|&&m| m != 0).count();
     let baseline = masks.iter().filter(|&&m| m & 1 != 0).count();
-    if baseline == 0 || placed * 2 < total {
+    if baseline == 0 {
         return None;
     }
     let mut hist = BTreeMap::new();
@@ -28,7 +28,7 @@ pub(super) fn choose(seqs: &[&[u8]], paths: &[Candidate], masks: &[u64]) -> Opti
                 continue;
             }
             let f = fit::fit(&hist, a, b);
-            if !fit::accepted(&f, placed, total, baseline, a == 0) {
+            if !fit::accepted(&f, placed, placed, baseline, a == 0) {
                 continue;
             }
             let key = (

@@ -1,3 +1,6 @@
+mod gate;
+use super::{rc, K};
+
 /// Append read-backed phase alternates after ordinary contig selection.
 ///
 /// The exclusive evaluator assigns each distinct contig to at most one
@@ -33,12 +36,17 @@ pub(crate) fn append_late(
     }
 }
 
-/// Append independently supported novel paths after ordinary shaping.
+/// Append independently supported novel paths after ordinary shaping, unless
+/// the selection already holds two distinct full-length haplotypes.
 pub(super) fn append_novel(
     contigs: &mut Vec<(String, Vec<u8>)>,
     variants: Vec<Vec<u8>>,
     cap: usize,
 ) {
+    if gate::two_haplotypes(contigs, &variants) {
+        eprintln!("IVANKA_NOVEL_APPEND skipped={}", variants.len());
+        return;
+    }
     for seq in variants {
         if contigs.len() >= cap {
             break;

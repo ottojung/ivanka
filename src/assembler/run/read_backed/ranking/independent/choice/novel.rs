@@ -11,6 +11,7 @@ const MIN_SUPPORT: usize = 100;
 /// Maximum number of collected novel paths.
 const MAX_NOVEL: usize = 2;
 
+/// Novel paths join the output only when the append experiment is built in.
 pub(crate) fn collect(
     emitted: &[Entry],
     contigs: &[Vec<u8>],
@@ -18,6 +19,9 @@ pub(crate) fn collect(
     primary: usize,
     masks: &[u16],
 ) -> Vec<Vec<u8>> {
+    if !cfg!(feature = "novel-path-append-experiment") {
+        return Vec::new();
+    }
     let mut kept: Vec<Vec<u8>> = Vec::new();
     for (support, i) in ranked(contigs, eligible, primary, masks) {
         if kept.len() == MAX_NOVEL {
@@ -49,5 +53,5 @@ fn near_copy(path: &[u8], other: &[u8]) -> bool {
     shared * 20 >= (path.len() - K + 1) * 19
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "novel-path-append-experiment"))]
 mod tests;

@@ -47,3 +47,10 @@ fn collects_only_novel_supported_paths() {
     let kept = collect(&emitted, &contigs, &[true, true, true], 0, &masks);
     assert_eq!(kept, vec![novel]);
 }
+
+#[test]
+fn sparse_pair_placement_collects_nothing() {
+    let contigs = vec![sequence(600, 29), sequence(600, 31)];
+    let masks: Vec<u16> = [vec![0b10; 120], vec![0; 481]].concat();
+    assert!(collect(&[], &contigs, &[true, true], 0, &masks).is_empty());
+}

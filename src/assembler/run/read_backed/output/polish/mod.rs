@@ -6,11 +6,12 @@
 //! a clear majority keeps this a conservative terminal polish, not a new
 //! assembly path: any competing allele ends the extension immediately.
 //! Only the longest contig is polished, and never into an existing entry,
-//! so the bounded alternate family that represents a second truth is kept
-//! intact.
+//! so the bounded alternate family that represents a second truth is kept;
+//! each alternate is then nested strictly inside it (see the nest module).
 use super::{rc, Entry, Reads};
 
 mod extend;
+mod nest;
 mod select;
 #[cfg(test)]
 mod tests;
@@ -51,10 +52,10 @@ pub(in super::super) fn polish(entries: &mut [Entry], reads: &Reads) {
         joined.append(&mut sequence);
         sequence = joined;
     }
-    if entries.iter().enumerate().any(|(i, (_, other))| {
+    if !entries.iter().enumerate().any(|(i, (_, other))| {
         i != index && select::canonical(other) == select::canonical(&sequence)
     }) {
-        return;
+        entries[index].1 = sequence;
     }
-    entries[index].1 = sequence;
+    nest::nest(entries, index);
 }

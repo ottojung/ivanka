@@ -15,6 +15,7 @@ import tempfile
 import zlib
 from fractions import Fraction
 
+from benchmarks import purged_reruns
 from benchmarks import (
     read_metrics_continuity, read_metrics_kmer_support,
     read_metrics_exact_budget, uncovered_consensus,
@@ -75,12 +76,15 @@ def version_for(evidence, binding):
 
 
 def published_case(version, alias, *, cohort="synthetic", variant=None):
-    """The signed arm of an original input, or of one replacement input variant."""
+    """The signed arm of an original input, or of one replacement input variant.
+
+    A founder-sanctioned rerun of a purged success counts in place of it.
+    """
     if variant is None:
         rows = [r for r in version["cases"] if r["cohort"] == cohort
                 and r["canonical_alias"] == alias and not r.get("input_variant")]
     else:
-        rows = [r for r in version["cases"] if r["cohort"] == cohort
+        rows = [r for r in purged_reruns.counted_cases(version) if r["cohort"] == cohort
                 and r.get("input_variant") == variant == r.get("input_sha256")
                 and r["canonical_alias"] == alias + "-" + variant[:16]]
     require(len(rows) == 1 and rows[0]["outcome"] == "success",

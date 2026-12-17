@@ -191,6 +191,23 @@ as for R128. The exact pins are the 66 entries for that image in
 `COUNTED_ATTEMPTS`. Every other attempt keeps first-attempt semantics, and no
 rival is rerun.
 
+## Counted rerun of a purged success
+
+Founder decision, 2026-12-17T18:44:15Z UTC ("Rerun them"): on 2026-12-14 a
+disk purge deleted the whole local evidence roots of published frozen-rival
+successes on intent 024 replacement inputs, so their output-derived
+diagnostics can no longer be measured. Each such arm whose every matching
+grant's evidence root is gone runs once more, under a pinned
+`ivanka.p1.sanctioned-rerun-purged-success.v1` authorization
+(`benchmarks/expanded/p1_sanctioned_retry.py`) that names this decision, pins
+every matching historical grant and re-reads the published raw evidence. A
+further grant for the same arm stays refused. The rerun's result, success or
+failure, counts in place of the published primary success, so every counted
+metric of the arm comes from one run; the exact pins live in
+`COUNTED_PURGED_RERUNS` in `benchmarks/purged_reruns.py` and any drift fails
+closed. Arms whose evidence survived are measured, not rerun, and no other
+arm is rerun.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

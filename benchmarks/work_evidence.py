@@ -13,6 +13,7 @@ import re
 import subprocess
 import tempfile
 
+from benchmarks import purged_reruns
 from benchmarks.assembler_bench import branch_data
 from benchmarks.evidence_resolution import RESOLUTION_REASONS, obligations
 from benchmarks.performance_tag import TaggedVersion
@@ -928,7 +929,7 @@ def _replacement_cases(evidence, version, replaced):
     sources = [version] + [v for v in evidence.get("image_versions", [])
                            if v.get("tool") in ROSTER and v.get("tool") != "ivanka"]
     for v in sources:
-        for c in v.get("cases", []):
+        for c in purged_reruns.counted_cases(v):
             fingerprint = c.get("input_variant")
             if not fingerprint or c.get("cohort") != "synthetic":
                 continue

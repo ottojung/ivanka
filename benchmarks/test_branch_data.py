@@ -255,9 +255,32 @@ class BranchDataTests(unittest.TestCase):
         frame = branch_data.pack(files, stage=1)
         transported = len(gzip.decompress(frame))
         self.assertLess(transported, len(files["runs.json"]))
-        with patch.object(branch_data, "MAX_DECODED", transported):
+        with patch.object(branch_data, "MAX_LOGICAL", len(files["runs.json"]) - 1):
             with self.assertRaisesRegex(ValueError, "logical asset limit"):
                 branch_data.pack(files, stage=1)
+
+    def test_v2_logical_runs_may_exceed_the_decoded_frame_bound(self):
+        # The combined run doubles the logical runs.json; only the transported
+        # frame is held to MAX_DECODED, the rebuilt runs.json to MAX_LOGICAL.
+        document = self.public_document()
+        for run in document["runs"]:
+            for row in run["samples"]:
+                row["payload"] = "x" * 4000
+        files = self.runs_files(document)
+        transported = len(gzip.decompress(branch_data.pack(files, stage=1)))
+        self.assertLess(transported, len(files["runs.json"]))
+        with patch.object(branch_data, "MAX_DECODED", transported):
+            frame = branch_data.pack(files, stage=1)
+            self.assertEqual(branch_data.unpack(frame), files)
+            site = self.root / "logical-site"
+            site.mkdir()
+            branch_data.restore(frame, site)
+            restored = gzip.decompress((site / "data" / "runs.json.gz").read_bytes())
+            self.assertEqual(restored, files["runs.json"])
+        with patch.object(branch_data, "MAX_DECODED", transported), \
+                patch.object(branch_data, "MAX_LOGICAL", len(files["runs.json"]) - 1):
+            with self.assertRaisesRegex(ValueError, "invalid asset length: runs.json"):
+                branch_data.unpack(frame)
 
     def test_site_validation_reuses_the_decoded_report_and_checks_staged_text(self):
         site = self.root / "site"

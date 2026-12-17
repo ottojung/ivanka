@@ -17,7 +17,9 @@ skew from corruption without weakening the fail-closed default.
 
 Transport bounds are explicit and fail closed: a compressed frame is at most
 MAX_COMPRESSED, a decoded frame at most MAX_DECODED, one transported sample row
-at most MAX_SAMPLE, and the shared scanner retains at most one string
+at most MAX_SAMPLE, the logical runs.json that a v2 reader rebuilds from its
+references at most MAX_LOGICAL (every other asset is stored literally, so it
+stays within MAX_DECODED), and the shared scanner retains at most one string
 (branch_stream.MAX_STRING) or one decoded value (branch_stream.MAX_VALUE).
 Each bound applies to one frame or value, never to the whole document.
 """
@@ -46,6 +48,11 @@ COMBINED_ENCODING = "combined-samples-reference-v1"
 SIGNER = "08AF2726387BD4A4C87DF1821BEDDF96D7B1BA2B"
 MAX_COMPRESSED = 90 * 1024 * 1024
 MAX_DECODED = 512 * 1024 * 1024
+# The v2 combined run repeats every physical and synthetic row, so the logical
+# runs.json is about twice its transported size. It is rebuilt and checked
+# against its signed length and digest, never read from the frame as one
+# literal value, so it has its own bound.
+MAX_LOGICAL = 1024 * 1024 * 1024
 # One transported sample row is a few hundred kilobytes; this only bounds a
 # single decoded row, never the whole document.
 MAX_SAMPLE = 16 * 1024 * 1024
@@ -54,6 +61,11 @@ ASSETS = (
     "assembler-evidence.json", "container-image-ids.json",
     "live-fork-attestation.json", "resource-policy.json",
 )
+
+
+def _logical_limit(name):
+    """Largest logical size a v2 frame may declare for one asset."""
+    return MAX_LOGICAL if name == "runs.json" else MAX_DECODED
 
 
 class UnsupportedSnapshot(ValueError):
@@ -281,7 +293,8 @@ def pack(files, *, stage=0):
                     or entries["runs.json"]["sha256"] != logical_sha):
                 raise ValueError("run snapshot changed during transport")
             if materialized is not None:
-                if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
+                if any(entry["bytes"] > _logical_limit(name)
+                       for name, entry in entries.items()):
                     raise ValueError("benchmark snapshot exceeds logical asset limit")
                 entries["runs.json"].update(
                     {"transport_bytes": materialized[0],
@@ -375,7 +388,7 @@ def _unpack_v2(stream, document, header_bytes, inspect_runs, retain_assets):
         if not isinstance(entry, dict):
             raise ValueError("invalid asset entry: " + name)
         logical = entry.get("bytes")
-        if type(logical) is not int or logical <= 0 or logical > MAX_DECODED:
+        if type(logical) is not int or logical <= 0 or logical > _logical_limit(name):
             raise ValueError("invalid asset length: " + name)
         if name == "runs.json":
             encoding = entry.get("encoding")
@@ -579,7 +592,8 @@ def prepare(site, *, stage=0):
             logical, logical_sha, materialized = result
             entries["runs.json"] = {"bytes": logical, "sha256": logical_sha}
             if materialized is not None:
-                if any(entry["bytes"] > MAX_DECODED for entry in entries.values()):
+                if any(entry["bytes"] > _logical_limit(name)
+                       for name, entry in entries.items()):
                     raise ValueError("benchmark snapshot exceeds logical asset limit")
                 entries["runs.json"].update(
                     {"transport_bytes": materialized[0],
@@ -1134,7 +1148,7 @@ def restore(frame, site):
                         raise ValueError("invalid asset entry: " + name)
                     logical = entry.get("bytes")
                     if (type(logical) is not int or logical <= 0
-                            or logical > MAX_DECODED):
+                            or logical > _logical_limit(name)):
                         raise ValueError("invalid asset length: " + name)
                     target = work / ("runs.json.gz" if name == "runs.json" else name)
                     if name == "runs.json":

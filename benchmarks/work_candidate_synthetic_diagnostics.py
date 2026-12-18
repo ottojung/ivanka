@@ -32,7 +32,8 @@ from benchmarks.expanded import p1_full464_controller as ctl
 from benchmarks.expanded import p1_synthetic_readback as rb
 from benchmarks.kernel_accounting.public import values as kernel_values
 from benchmarks.read_metrics_oracle import Config, original_pair_sample
-from benchmarks.work_evidence import SCHEMA as BUNDLE_SCHEMA, SHA64, integrated_versions, require
+from benchmarks.work_evidence import (
+    SCHEMA as BUNDLE_SCHEMA, SHA64, apply_counted_attempts, integrated_versions, require)
 from benchmarks.qualification_dsl import RIVALS, rational
 from benchmarks.compressed_tables import open_table
 from benchmarks.weighted_alignment import read_evidence as read_unmapped, validate_evidence
@@ -78,11 +79,20 @@ def version_for(evidence, binding):
 def published_case(version, alias, *, cohort="synthetic", variant=None):
     """The signed arm of an original input, or of one replacement input variant.
 
-    A founder-sanctioned rerun of a purged success counts in place of it.
+    A founder-sanctioned rerun of a purged success counts in place of it, and
+    a founder-approved counted later attempt of an original input counts in
+    place of its preferred case, exactly as the comparator panel counts them.
     """
     if variant is None:
-        rows = [r for r in version["cases"] if r["cohort"] == cohort
-                and r["canonical_alias"] == alias and not r.get("input_variant")]
+        cases = {}
+        for r in version["cases"]:
+            if r.get("input_variant"):
+                continue
+            key = (r["cohort"], r["canonical_alias"])
+            require(key not in cases, "duplicate version case")
+            cases[key] = r
+        counted = apply_counted_attempts(version, cases)
+        rows = [counted[(cohort, alias)]] if (cohort, alias) in counted else []
     else:
         rows = [r for r in purged_reruns.counted_cases(version) if r["cohort"] == cohort
                 and r.get("input_variant") == variant == r.get("input_sha256")

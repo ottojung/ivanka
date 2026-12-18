@@ -100,6 +100,16 @@ for each (S,A). K-mer precision is measured and reported but is not scored
 assemblies worse than chance). MET counts directions; MAG averages normalized signed
 differences. Both lie in [-1,1]. MET does not average across competitors.
 
+`maybe_normalized_alignment_score` (requested December 18, 2026 UTC) is a
+reported, unscored value for every successful arm: on synthetic rows, where
+the truth is known, the unweighted hybrid score divided by 10,000 (so 0..1);
+on physical rows, which have no known truth, exactly 0. That physical 0 is a
+declared constant, not a measurement, and never means an assembly aligned
+nothing. Failed, missing or unmeasured arms are unavailable, not 0. It is
+derived from stored hybrid alignment on read, adds no evidence obligation and
+is not part of VAR. `python -m benchmarks.maybe_normalized_alignment_score`
+writes it per row and arm.
+
 The DSL evaluates PSI's explicitly requested nonnegative integer moments
 exactly; Dominate invokes the existing exact rational/outward-rounded dyadic
 all-real-r>=1 proof solver, not an exponent grid. It reports unresolved if

@@ -186,6 +186,34 @@ def Input(name, *, higher=True, full_row=False):
                   lambda row, tool: row.value(name, tool), full_row)
 
 
+HYBRID_SCALE = 10000
+
+
+def MaybeNormalizedAlignmentScore() -> Metric:
+    """Known-truth alignment on a 0..1 scale where truth exists, else 0.
+
+    Synthetic rows declare their truths, so the value is the existing
+    unweighted hybrid alignment (0..10000) divided by 10000. Physical rows
+    have no known truth and every successful arm reports exactly 0: a
+    declared constant, not a measurement and not "aligned nothing". Derived
+    from stored evidence on read; it is never a stored metric, so it adds no
+    evidence obligation. A failed or missing arm, or a synthetic arm without
+    a hybrid alignment, is unavailable (None), not zero.
+    """
+    def value(row, tool):
+        if not row.success(tool):
+            return None
+        if row.scope is not Synthetic:
+            return Fraction(0)
+        score = row.value("hybrid_alignment", tool)
+        if score is None:
+            return None
+        if not 0 <= score <= HYBRID_SCALE:
+            raise ValueError(f"hybrid alignment outside 0..{HYBRID_SCALE}: {row.id}:{tool}")
+        return score / HYBRID_SCALE
+    return Metric("maybe_normalized_alignment_score", 1, value)
+
+
 def Advantage(metric: Metric) -> Delta:
     def value(row, rival):
         if metric.full_row and not metric.comparable(row):

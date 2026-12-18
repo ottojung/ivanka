@@ -1,10 +1,14 @@
 """Canonical executable catalogue; ordinary Python syntax, no eval or parser tricks."""
 from benchmarks.qualification_dsl import (
-    Advantage, ByScope, Dominate, Efficiency, Floor, Input, Maximize, Normalize,
-    Physical, PSI, Q, ScaleByBest, Synthetic, Weighted,
+    Advantage, ByScope, Dominate, Efficiency, Floor, Input, Maximize,
+    MaybeNormalizedAlignmentScore, Normalize, Physical, PSI, Q, ScaleByBest,
+    Synthetic, Weighted,
 )
 
 Alignment = Input("hybrid_alignment")
+# Reported, not scored: 0..1 known-truth alignment on synthetic rows, 0 on
+# physical rows (requested 2026-12-18). Not part of VAR.
+MaybeNormalizedAlignment = MaybeNormalizedAlignmentScore()
 CoveredAlignment = Input("covered_alignment")
 PhysicalAlign = Weighted(ScaleByBest(CoveredAlignment, minimum=100))
 RAM = Input("peak_ram", higher=False, full_row=True)

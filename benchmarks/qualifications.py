@@ -6,8 +6,9 @@ from benchmarks.qualification_dsl import (
 )
 
 Alignment = Input("hybrid_alignment")
-# Reported, not scored: 0..1 known-truth alignment on synthetic rows, 0 on
-# physical rows (requested 2026-12-18). Not part of VAR.
+# 0..1 known-truth alignment on synthetic rows, 0 on physical rows. Scored in
+# VAR (founder decision 2026-12-18T06:20:23Z, "Count in P4 too"); every
+# physical row is a tie on it.
 MaybeNormalizedAlignment = MaybeNormalizedAlignmentScore()
 CoveredAlignment = Input("covered_alignment")
 PhysicalAlign = Weighted(ScaleByBest(CoveredAlignment, minimum=100))
@@ -30,6 +31,7 @@ VAR = (
     Advantage(Normalize(Continuity)),
     Advantage(Normalize(KmerRecall)),
     Advantage(Normalize(SoftClipCount)),
+    Advantage(Normalize(MaybeNormalizedAlignment)),
 )
 MET = Weighted(PSI(0, VAR))
 MAG = Weighted(PSI(1, VAR))

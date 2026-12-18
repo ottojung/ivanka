@@ -249,6 +249,15 @@ published, retained and required as evidence; it is not scored. This
 readback and decision constitute the DiagnosticValidation fact for these
 five pinned uncovered-stage variants.
 
+Founder decision, 2026-12-18T06:20:23Z UTC ("Count in P4 too"): QMET+ and
+QMET! also score `maybe_normalized_alignment_score`, the sixth advantage:
+the unweighted hybrid alignment divided by 10,000 on synthetic rows, where the
+truth is known, and exactly 0 on every physical row, which has no known
+truth. It is derived from stored hybrid alignment, so it adds no stored
+evidence, and it is the known truth itself, so it needs no readback. Every
+physical row is a tie on it; a physical pair can win at most five of six
+directions. That dilution was accepted with the decision.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

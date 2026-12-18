@@ -46,16 +46,16 @@ class MaybeNormalizedAlignmentScoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MaybeNormalizedAlignment.get(p.rows[1], CANDIDATE)
 
-    def test_reported_not_scored_or_stored(self):
-        self.assertFalse(any("maybe_normalized" in a.name for a in VAR))
-        self.assertEqual(len(VAR), 5)
+    def test_scored_in_var_but_never_stored(self):
+        self.assertEqual(sum("maybe_normalized" in a.name for a in VAR), 1)
+        self.assertEqual(len(VAR), 6)
         with self.assertRaises(ValueError):
             panel(arms(**{CANDIDATE: {"status": "success", "metrics": {
                 "maybe_normalized_alignment_score": 1}}}), arms())
 
     def test_report_marks_known_truth_and_physical_zero(self):
         doc = report(panel(arms(), arms()))
-        self.assertFalse(doc["scored"])
+        self.assertTrue(doc["scored"])
         self.assertEqual(doc["rows_by_scope"], {"physical": 1, "synthetic": 1})
         by_id = {r["id"]: r for r in doc["rows"]}
         self.assertFalse(by_id["P1"]["known_truth"])

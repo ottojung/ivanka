@@ -74,6 +74,7 @@ VAR = (
     Advantage(Normalize(Continuity)),
     Advantage(Normalize(KmerRecall)),
     Advantage(Normalize(SoftClipCount)),
+    Advantage(Normalize(MaybeNormalizedAlignment)),
 )
 MET = Weighted(PSI(0, VAR))
 MAG = Weighted(PSI(1, VAR))
@@ -94,21 +95,24 @@ QMET_MAX = Q(Maximize(MAG))
 The string coefficients represent exact rational numbers (20/21 = 1/1.05).
 PhysicalAlign retains the existing common M(S) normalization in addition
 to W(S); it is not per-sample min-max normalization. Alignment is the
-unweighted hybrid score for synthetic inputs. VAR is a five-element vector
+unweighted hybrid score for synthetic inputs. VAR is a six-element vector
 for each (S,A). K-mer precision is measured and reported but is not scored
 (founder decision, December 18, 2026 UTC: against known truth it ordered
 assemblies worse than chance). MET counts directions; MAG averages normalized signed
 differences. Both lie in [-1,1]. MET does not average across competitors.
 
-`maybe_normalized_alignment_score` (requested December 18, 2026 UTC) is a
-reported, unscored value for every successful arm: on synthetic rows, where
+`maybe_normalized_alignment_score` (MaybeNormalizedAlignment; founder
+decision December 18, 2026 UTC, scored in VAR) is defined for every
+successful arm: on synthetic rows, where
 the truth is known, the unweighted hybrid score divided by 10,000 (so 0..1);
 on physical rows, which have no known truth, exactly 0. That physical 0 is a
 declared constant, not a measurement, and never means an assembly aligned
 nothing. Failed, missing or unmeasured arms are unavailable, not 0. It is
-derived from stored hybrid alignment on read, adds no evidence obligation and
-is not part of VAR. `python -m benchmarks.maybe_normalized_alignment_score`
-writes it per row and arm.
+derived from stored hybrid alignment on read and adds no stored evidence
+obligation, but a synthetic pair needs both arms' hybrid alignment. Every
+physical row is a tie on it, so a physical pair can win at most five of six
+directions. `python -m benchmarks.maybe_normalized_alignment_score` writes it
+per row and arm.
 
 The DSL evaluates PSI's explicitly requested nonnegative integer moments
 exactly; Dominate invokes the existing exact rational/outward-rounded dyadic

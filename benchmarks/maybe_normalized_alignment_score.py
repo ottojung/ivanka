@@ -1,8 +1,8 @@
 """Report maybe_normalized_alignment_score for every row and arm.
 
 0..1 known-truth alignment on synthetic rows (hybrid alignment / 10000);
-exactly 0 on physical rows, which have no known truth. Reported only; it is
-not one of the scored QMET advantages. Read-only: writes no evidence.
+exactly 0 on physical rows, which have no known truth. It is the sixth scored
+QMET advantage (a tie on every physical row). Read-only: writes no evidence.
 """
 import argparse
 from decimal import Decimal
@@ -32,7 +32,7 @@ def report(panel):
     counts = {scope.value: sum(1 for r in panel.rows if r.scope is scope)
               for scope in (Physical, Synthetic)}
     return {"schema": SCHEMA, "metric": MaybeNormalizedAlignment.name,
-            "qualification_claim": False, "scored": False,
+            "qualification_claim": False, "scored": True,
             "definition": ("synthetic: hybrid_alignment / 10000 (known truth); "
                            "physical: 0 for every successful arm (no known truth, "
                            "declared constant, not a measurement); failed, missing or "

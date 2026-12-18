@@ -14,7 +14,7 @@ from benchmarks.qualification_dsl import (
 from benchmarks.performance_tag import TaggedVersion, check_performance_tag
 from benchmarks.evidence_resolution import resolve
 from benchmarks.qualifications import (
-    CATALOGUE, QA_PHYSICAL, QA_SYNTHETIC,
+    CATALOGUE, MaybeNormalizedAlignment, QA_PHYSICAL, QA_SYNTHETIC,
 )
 
 
@@ -124,7 +124,16 @@ DIAGNOSTICS = ("exact_coverage", "likelihood", "continuity",
                "kmer_precision", "kmer_recall", "soft_clip_count")
 # The QMET advantages (founder decision 2026-12-18: kmer_precision is
 # reported but not scored). The pair mask follows the scored metrics.
-SCORED_DIAGNOSTICS = tuple(k for k in DIAGNOSTICS if k != "kmer_precision")
+# maybe_normalized_alignment_score is scored too (founder decision
+# 2026-12-18T06:20:23Z); it is derived from hybrid alignment, never stored.
+SCORED_DIAGNOSTICS = tuple(k for k in DIAGNOSTICS if k != "kmer_precision") + (
+    MaybeNormalizedAlignment.name,)
+
+
+def scored_value(row, key, tool):
+    if key == MaybeNormalizedAlignment.name:
+        return MaybeNormalizedAlignment.get(row, tool)
+    return row.value(key, tool)
 
 
 def DiagnosticPanel(context):
@@ -137,15 +146,15 @@ def DiagnosticPanel(context):
     for row in sorted(context.panel.rows, key=lambda r: r.id):
         evidence.append({
             "sample": row.id, "scope": row.scope.value, "weight": str(row.weight),
-            "rivals": {a: {k: str(row.value(k, a)) for k in SCORED_DIAGNOSTICS}
+            "rivals": {a: {k: str(scored_value(row, k, a)) for k in SCORED_DIAGNOSTICS}
                        for a in RIVALS},
         })
         rivals = [a for a in RIVALS
-                  if all(row.value(k, a) is not None for k in SCORED_DIAGNOSTICS)]
+                  if all(scored_value(row, k, a) is not None for k in SCORED_DIAGNOSTICS)]
         if not rivals or row.weight is None:
             continue
         expected[row.id] = rivals
-        absent = [k for k in SCORED_DIAGNOSTICS if row.value(k, CANDIDATE) is None]
+        absent = [k for k in SCORED_DIAGNOSTICS if scored_value(row, k, CANDIDATE) is None]
         if absent:
             missing[row.id] = absent
     report = CATALOGUE["QMET!"].evaluate(context.panel)

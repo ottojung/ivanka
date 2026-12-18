@@ -192,6 +192,8 @@ HYBRID_SCALE = 10000
 def MaybeNormalizedAlignmentScore() -> Metric:
     """Known-truth alignment on a 0..1 scale where truth exists, else 0.
 
+    Scored as the sixth QMET advantage (founder decision 2026-12-18).
+
     Synthetic rows declare their truths, so the value is the existing
     unweighted hybrid alignment (0..10000) divided by 10000. Physical rows
     have no known truth and every successful arm reports exactly 0: a

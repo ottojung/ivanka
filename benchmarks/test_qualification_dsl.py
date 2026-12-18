@@ -82,7 +82,9 @@ class Operators(unittest.TestCase):
             self.assertTrue(Complete(report), name)
             if name == "QMET!":
                 self.assertEqual(report["status"], "objective")
-                self.assertEqual(report["value_exact"], "19/20")
+                # Synthetic: all six advantages won. Physical: five won and the
+                # known-truth alignment tied at 0. W = 19/20 on both rows.
+                self.assertEqual(report["value_exact"], "209/240")
                 self.assertFalse(Pass(report))
             else:
                 self.assertTrue(Pass(report), name)
@@ -164,16 +166,17 @@ class Operators(unittest.TestCase):
         arms = complete_arms(ivanka={"likelihood": 19, "exact_coverage": "0.51"},
                              abyss={"likelihood": 40, "exact_coverage": "0.9"})
         r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
-        # Two of the five scored advantages (k-mer precision is not scored).
-        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 50))
+        # Two of the six scored advantages (k-mer precision is not scored;
+        # the physical known-truth alignment is a tie at 0).
+        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 60))
         # 1/21 of the likelihood range plus 1/40 of the coverage range.
         self.assertEqual(q.MAG.get(r, "iva"),
-                         Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 5)
+                         Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 6)
         # A k-mer precision difference alone moves neither score.
         arms["ivanka"]["metrics"]["kmer_precision"] = "0.01"
         r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
-        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 50))
-        self.assertEqual(len(q.VAR), 5)
+        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 60))
+        self.assertEqual(len(q.VAR), 6)
 
 
 class QualificationTests(unittest.TestCase):
@@ -224,7 +227,9 @@ class QualificationTests(unittest.TestCase):
             synthetic=("s",), rows=(row("s", arms),)))))
 
     def test_missing_rival_floor_vs_resource_row(self):
-        arms = complete_arms(ivanka={"hybrid_alignment": 1100, "peak_ram": 900})
+        # Equal hybrid alignment keeps every scored diagnostic a tie, including
+        # the known-truth alignment advantage.
+        arms = complete_arms(ivanka={"hybrid_alignment": 1000, "peak_ram": 900})
         del arms["velvet"]
         p = panel(synthetic=("s",), rows=(row("s", arms),))
         report = q.QA0.evaluate(p)

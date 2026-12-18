@@ -71,9 +71,32 @@ FAILED_DECISION = {
     "utc": "2026-12-17T20:47:14Z",
     "words": "Rerun them",
 }
+# Founder decision 2026-12-18T19:10:41Z ("Count caps, rerun rest", main chat
+# message cmsg_01HXcEhREUNnAc1NnrFquBucPYNdd4fc1CL77veYPzHctX): of the frozen-
+# rival arms on adopted replacement inputs whose counted outcome is still a
+# failure, those whose own records show the 4 GB container limit reached count
+# as real failures (work_replacement_rival_cap_failures). Every other such
+# failed arm runs once more on the same terms, under the harness-failed kind;
+# its kept roots hold pinned sealed failures, as under the failed-arm kind.
+# A sanctioned purged-success rerun that a restart stopped before it sealed
+# any outcome also runs once more, under the interrupted kind: its stopped
+# root must still exist and hold no terminal evidence at all.
+HARNESS_SCHEMA = "ivanka.p1.sanctioned-rerun-harness-failed-arm.v1"
+HARNESS_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-harness-failed-arm-proof.v1"
+INTERRUPTED_SCHEMA = "ivanka.p1.sanctioned-rerun-interrupted-purged-success.v1"
+INTERRUPTED_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-interrupted-purged-success-proof.v1"
+CAP_DECISION = {
+    "message": "cmsg_01HXcEhREUNnAc1NnrFquBucPYNdd4fc1CL77veYPzHctX",
+    "utc": "2026-12-18T19:10:41Z",
+    "words": "Count caps, rerun rest",
+}
 RERUN_SCHEMAS = {PURGED_SCHEMA: (PURGED_PROOF_SCHEMA, PURGED_DECISION),
                  UNSEALED_SCHEMA: (UNSEALED_PROOF_SCHEMA, UNSEALED_DECISION),
-                 FAILED_SCHEMA: (FAILED_PROOF_SCHEMA, FAILED_DECISION)}
+                 FAILED_SCHEMA: (FAILED_PROOF_SCHEMA, FAILED_DECISION),
+                 HARNESS_SCHEMA: (HARNESS_PROOF_SCHEMA, CAP_DECISION),
+                 INTERRUPTED_SCHEMA: (INTERRUPTED_PROOF_SCHEMA, CAP_DECISION)}
+# Kinds that bind a published failure and may keep pinned sealed failures.
+FAILED_KINDS = frozenset({FAILED_SCHEMA, HARNESS_SCHEMA})
 # The covered-stage table the rival-only unmapped estimator reads.
 WEIGHT_TABLE = "nuc.csv"
 DEFAULT_PUBLICATION = Path("/workspace/ivanka-version-publication-registry")
@@ -382,6 +405,18 @@ def _failed_seal(root, case, pin):
             "error": failure["error"]}
 
 
+def _interrupted_root(root, case):
+    """A stopped rerun root still exists and sealed no outcome anywhere."""
+    path = Path(root)
+    _require(path.is_absolute() and path.resolve() == path
+             and path.is_dir() and not path.is_symlink(),
+             "sanctioned rerun interrupted evidence root differs")
+    sealed = [str(item.relative_to(path)) for item in path.rglob("*")
+              if item.name in ("terminal_evidence.json", "terminal_summary.json")]
+    _require(not sealed, "sanctioned rerun interrupted root holds a terminal outcome")
+    return {"evidence_root": root, "case": case}
+
+
 def _published_failure(doc, bindings, publication):
     """Re-read the published failure from the publisher's ready readbacks."""
     published = _mapping(doc.get("published"), "sanctioned rerun publication differs")
@@ -445,13 +480,19 @@ def verify_purged(doc, matches, bindings, *, case, now,
     _require(source in records, "sanctioned rerun published grant differs")
     kept = None
     roots = set()
-    kept_roots = doc.get("kept_roots", {}) if kind == FAILED_SCHEMA else {}
+    kept_roots = doc.get("kept_roots", {}) if kind in FAILED_KINDS else {}
     _require(isinstance(kept_roots, dict)
              and all(isinstance(k, str) and isinstance(v, str) and SHA.fullmatch(v)
                      for k, v in kept_roots.items())
-             and (kind == FAILED_SCHEMA or "kept_roots" not in doc),
+             and (kind in FAILED_KINDS or "kept_roots" not in doc),
              "sanctioned rerun kept evidence root differs")
-    kept_failures = []
+    stopped = doc.get("interrupted_roots", []) if kind == INTERRUPTED_SCHEMA else []
+    _require(isinstance(stopped, list) and all(isinstance(r, str) for r in stopped)
+             and len(set(stopped)) == len(stopped)
+             and (bool(stopped) if kind == INTERRUPTED_SCHEMA
+                  else "interrupted_roots" not in doc),
+             "sanctioned rerun interrupted evidence root differs")
+    kept_failures, interrupted = [], []
     for pinned in _pinned_grants(doc):
         grant = records[pinned["id"]]
         root = grant.get("evidence_root")
@@ -464,12 +505,14 @@ def verify_purged(doc, matches, bindings, *, case, now,
             kept = _unsealed_seal(doc, root, case)
         elif root in kept_roots:
             kept_failures.append(_failed_seal(root, case, kept_roots[root]))
+        elif root in stopped:
+            interrupted.append(_interrupted_root(root, case))
         else:
             _require(path.is_absolute() and not path.exists() and not path.is_symlink(),
                      "sanctioned rerun prior evidence root still exists")
         roots.add(root)
     _require((kept is not None) == (kind == UNSEALED_SCHEMA)
-             and set(kept_roots) <= roots,
+             and set(kept_roots) <= roots and set(stopped) <= roots,
              "sanctioned rerun kept evidence root differs")
     _require(bindings.get("evidence_root") not in roots,
              "sanctioned retry must use a fresh evidence root")
@@ -478,7 +521,7 @@ def verify_purged(doc, matches, bindings, *, case, now,
              and grant.get("image") == bindings.get("image")
              and grant.get("source_commit") == bindings.get("source_commit"),
              "sanctioned rerun published grant binding differs")
-    published = (_published_failure(doc, bindings, publication) if kind == FAILED_SCHEMA
+    published = (_published_failure(doc, bindings, publication) if kind in FAILED_KINDS
                  else _published(doc, bindings, publication))
     proof = {"schema": proof_schema, "case": case,
              "rival": bindings["calibration_rival"]["tool"],
@@ -490,8 +533,10 @@ def verify_purged(doc, matches, bindings, *, case, now,
              "expires_utc": doc["expires_utc"]}
     if kept is not None:
         proof["kept"] = kept
-    if kind == FAILED_SCHEMA:
+    if kind in FAILED_KINDS:
         proof["kept_failures"] = kept_failures
+    if kind == INTERRUPTED_SCHEMA:
+        proof["interrupted"] = interrupted
     return proof
 
 

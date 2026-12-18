@@ -2,6 +2,8 @@ use super::{polish, rc, Reads};
 
 mod controls;
 mod library;
+mod nested_controls;
+mod nesting;
 use library::reads;
 
 fn haplotype(len: usize) -> Vec<u8> {

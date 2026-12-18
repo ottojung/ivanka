@@ -23,7 +23,11 @@ fn identical_terminal_entries_are_kept_distinct() {
     ];
     polish(&mut entries, &reads);
     assert_eq!(entries.len(), 2, "no clonal entry is fabricated or dropped");
-    assert_eq!(entries[1].1, contig, "the alternate representative is kept");
+    assert_eq!(
+        entries[1].1,
+        contig[20..],
+        "the alternate is kept, nested inside the polished one"
+    );
     assert!(entries[0].1.starts_with(&contig));
     assert!(h.starts_with(&entries[0].1));
 }

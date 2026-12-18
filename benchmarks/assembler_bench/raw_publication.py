@@ -137,18 +137,16 @@ def validate(doc):
                 "raw score revision does not match cohort")
 
 
-def apply(site,registry,base_path):
-    from .mixture_canonical import build
-    path=Path(site)/"data/assembler-evidence.json"
-    evidence=json.loads(path.read_bytes())
-    doc=evidence.get("raw_alignment",{"schema":SCHEMA,"revision":REVISION,"base":{},"versions":{}})
-    doc.pop("canonical",None)
-    if base_path.is_file():
-        new=json.loads(base_path.read_bytes());validate(new)
-        for k,x in new["base"].items():
-            require(doc["base"].get(k,x)==x,"published raw base changed");doc["base"][k]=x
+def version_entries(evidence,registry):
+    """Raw scores for every published attempt that has one.
+
+    A counted later attempt (purged_reruns, counted_attempts) replaces its
+    primary case in the work graph, so its raw score is published with the
+    primary ones; each entry is bound to its own attempt's pins.
+    """
+    found={}
     for v in evidence.get("image_versions",[]):
-        for c in v["cases"]:
+        for c in list(v["cases"])+list(v.get("other_attempts",[])):
             k=c["evidence_sha256"];p=Path(registry)/"raw-multitruth"/(k+".json")
             if not p.is_file():continue
             x=json.loads(p.read_bytes())
@@ -159,7 +157,22 @@ def apply(site,registry,base_path):
                 if "prefix_contract" in src:
                     require(src["prefix_contract"]["image_sha256"]==v["container_image_id"],
                             "raw version CSV prefix image differs")
-            require(doc["versions"].get(k,x)==x,"published raw version changed");doc["versions"][k]=x
+            require(found.get(k,x)==x,"raw version entry differs between attempts");found[k]=x
+    return found
+
+
+def apply(site,registry,base_path):
+    from .mixture_canonical import build
+    path=Path(site)/"data/assembler-evidence.json"
+    evidence=json.loads(path.read_bytes())
+    doc=evidence.get("raw_alignment",{"schema":SCHEMA,"revision":REVISION,"base":{},"versions":{}})
+    doc.pop("canonical",None)
+    if base_path.is_file():
+        new=json.loads(base_path.read_bytes());validate(new)
+        for k,x in new["base"].items():
+            require(doc["base"].get(k,x)==x,"published raw base changed");doc["base"][k]=x
+    for k,x in version_entries(evidence,registry).items():
+        require(doc["versions"].get(k,x)==x,"published raw version changed");doc["versions"][k]=x
     validate(doc)
     evidence["raw_alignment"]=doc
     identities=json.loads((Path(site)/"data/container-image-ids.json").read_bytes())["identities"]

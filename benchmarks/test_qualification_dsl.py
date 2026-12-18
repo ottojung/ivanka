@@ -82,9 +82,9 @@ class Operators(unittest.TestCase):
             self.assertTrue(Complete(report), name)
             if name == "QMET!":
                 self.assertEqual(report["status"], "objective")
-                # Synthetic: all six advantages won. Physical: five won and the
+                # Synthetic: all eight advantages won. Physical: seven won and the
                 # known-truth alignment tied at 0. W = 19/20 on both rows.
-                self.assertEqual(report["value_exact"], "209/240")
+                self.assertEqual(report["value_exact"], "57/64")
                 self.assertFalse(Pass(report))
             else:
                 self.assertTrue(Pass(report), name)
@@ -107,10 +107,8 @@ class Operators(unittest.TestCase):
         del arms["velvet"]["metrics"]["likelihood"]
         r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
         self.assertEqual(Normalize(q.Likelihood).get(r, "iva"), 1)
-        self.assertEqual(q.MET.get(r, "iva"), 0)
         self.assertEqual(q.MAG.get(r, "iva"), 0)
         self.assertIsNone(Normalize(q.Likelihood).get(r, "velvet"))
-        self.assertIsNone(q.MET.get(r, "velvet"))
         self.assertIsNone(q.MAG.get(r, "velvet"))
 
     def test_weight_and_legacy_physical_scale(self):
@@ -162,21 +160,31 @@ class Operators(unittest.TestCase):
         self.assertEqual(signed_power_mean(1, values), Fraction(2, 45))
         self.assertEqual(signed_power_mean(2, values), Fraction(16, 675))
 
-    def test_breadth_and_magnitude_differ(self):
+    def test_magnitude_and_extra(self):
         arms = complete_arms(ivanka={"likelihood": 19, "exact_coverage": "0.51"},
                              abyss={"likelihood": 40, "exact_coverage": "0.9"})
         r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
         # Two of the six scored advantages (k-mer precision is not scored;
         # the physical known-truth alignment is a tie at 0).
-        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 60))
+        self.assertEqual(q.MAG_EXTRA.get(r, "iva"), Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 8)
         # 1/21 of the likelihood range plus 1/40 of the coverage range.
         self.assertEqual(q.MAG.get(r, "iva"),
                          Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 6)
         # A k-mer precision difference alone moves neither score.
         arms["ivanka"]["metrics"]["kmer_precision"] = "0.01"
         r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
-        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 60))
+        self.assertEqual(q.MAG_EXTRA.get(r, "iva"), Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 8)
         self.assertEqual(len(q.VAR), 6)
+
+    def test_extra_resources_do_not_change_quality_gate(self):
+        arms = complete_arms(ivanka={"peak_ram": 500, "retired_instructions": 500})
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertEqual(q.MAG.get(r, "iva"), 0)
+        self.assertEqual(q.MAG_EXTRA.get(r, "iva"), Fraction(19, 80))
+        del arms["iva"]["metrics"]["peak_ram"]
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertEqual(q.MAG.get(r, "iva"), 0)
+        self.assertIsNone(q.MAG_EXTRA.get(r, "iva"))
 
 
 class QualificationTests(unittest.TestCase):

@@ -33,8 +33,9 @@ VAR = (
     Advantage(Normalize(SoftClipCount)),
     Advantage(Normalize(MaybeNormalizedAlignment)),
 )
-MET = Weighted(PSI(0, VAR))
 MAG = Weighted(PSI(1, VAR))
+VAR_EXTRA = (*VAR, Advantage(Normalize(Time)), Advantage(Normalize(RAM)))
+MAG_EXTRA = Weighted(PSI(1, VAR_EXTRA))
 
 QA0 = Q(Floor("0.90", "0.95", Alignment, over=Synthetic))
 QA_PHYSICAL = Dominate(Advantage(PhysicalAlign), over=Physical)
@@ -47,8 +48,8 @@ QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM), built=Built, built_share="1/2"))
 QR_PLUS = Q(Dominate(Advantage(RAM)))
 QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))
 QT_PLUS = Q(Dominate(Advantage(Time)))
-QMET_PLUS = Q(Dominate(MET))
-QMET_MAX = Q(Maximize(MAG))
+QMET_PLUS = Q(Dominate(MAG))
+QMET_MAX = Q(Maximize(MAG_EXTRA))
 
 CATALOGUE = {
     "QA0": QA0, "QA+": QA_PLUS, "QR0": QR0, "QR+": QR_PLUS,

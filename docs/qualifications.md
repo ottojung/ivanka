@@ -76,8 +76,9 @@ VAR = (
     Advantage(Normalize(SoftClipCount)),
     Advantage(Normalize(MaybeNormalizedAlignment)),
 )
-MET = Weighted(PSI(0, VAR))
 MAG = Weighted(PSI(1, VAR))
+VAR_EXTRA = (*VAR, Advantage(Normalize(Time)), Advantage(Normalize(RAM)))
+MAG_EXTRA = Weighted(PSI(1, VAR_EXTRA))
 
 QA0 = Q(Floor("0.90", "0.95", Alignment, over=Synthetic))
 QA_PHYSICAL = Dominate(Advantage(PhysicalAlign), over=Physical)
@@ -88,8 +89,8 @@ QR0 = Q(Floor("0.70", "20/21", Efficiency(RAM), built=Built, built_share="1/2"))
 QR_PLUS = Q(Dominate(Advantage(RAM)))
 QT0 = Q(Floor("0.70", "20/21", Efficiency(Time)))
 QT_PLUS = Q(Dominate(Advantage(Time)))
-QMET_PLUS = Q(Dominate(MET))
-QMET_MAX = Q(Maximize(MAG))
+QMET_PLUS = Q(Dominate(MAG))
+QMET_MAX = Q(Maximize(MAG_EXTRA))
 ```
 
 The string coefficients represent exact rational numbers (20/21 = 1/1.05).
@@ -98,8 +99,8 @@ to W(S); it is not per-sample min-max normalization. Alignment is the
 unweighted hybrid score for synthetic inputs. VAR is a six-element vector
 for each (S,A). K-mer precision is measured and reported but is not scored
 (founder decision, December 18, 2026 UTC: against known truth it ordered
-assemblies worse than chance). MET counts directions; MAG averages normalized signed
-differences. Both lie in [-1,1]. MET does not average across competitors.
+assemblies worse than chance). MAG averages six normalized signed differences; MAG_EXTRA averages eight,
+including retired instructions and peak RAM. Both lie in [-1,1].
 
 `maybe_normalized_alignment_score` (MaybeNormalizedAlignment; founder
 decision December 18, 2026 UTC, scored in VAR) is defined for every
@@ -131,9 +132,10 @@ by the work plan. QA+ deliberately keeps the two cohorts separate.
 No physical alignment floor is introduced. QA0 uses the combined
 hybrid score, not an individual-truth floor.
 
-QMET+ rewards breadth of wins across diagnostic metrics and magnitude of
-that breadth across samples. QMET! rewards mean normalized magnitude:
-for each sample first average VAR, then average over rivals, multiply by
+QMET+ requires dominance of weighted normalized quality magnitude across
+samples separately for each rival. QMET! rewards mean normalized magnitude
+including resource efficiency: for each sample first average VAR_EXTRA,
+then average over rivals, multiply by
 W(S), and finally average over samples. Do not conflate these objectives.
 Per-sample min-max scaling is unit-invariant but magnifies tiny ranges and
 can saturate when Ivanka is already best; retain raw metrics and do not

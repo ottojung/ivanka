@@ -130,7 +130,8 @@ where relevant comparator evidence exists.
   all six scored advantages (k-mer precision is reported, not scored;
   maybe_normalized_alignment_score is hybrid alignment / 10000 on synthetic
   rows and 0 on physical rows)
-  and shared W, not a complete seven-tool row.
+  and shared W for QMET+, not a complete seven-tool row. QMET! additionally
+  requires normalized retired instructions and peak RAM for each pair.
   A missing metric invalidates that pair, not another rival's pair.
   For QMET! average available complete pairs per sample, then average
   nonempty sample means. Report the sample/rival mask. Missing rows

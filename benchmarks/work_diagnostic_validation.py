@@ -20,7 +20,7 @@ from benchmarks.performance_tag import DIAGNOSTICS
 from benchmarks.qualification_dsl import ROSTER, Synthetic, rational
 from benchmarks.work_evidence import (
     SCHEMA as BUNDLE_SCHEMA, integrated_versions, load_bundle, manifest,
-    panel_from_snapshot, read_json, require,
+    panel_from_snapshot, read_cohort, read_json, require,
 )
 from benchmarks.work_retained_rival_refresh import revalidate_records
 
@@ -69,9 +69,15 @@ def stage_scores(run, version):
     return rows
 
 
-def measured_cases(scores, panel):
-    """Keep each metric on the exact selected source and original input."""
+def measured_cases(scores, panel, replaced=frozenset()):
+    """Keep each metric on the exact selected source and original input.
+
+    Under an adopted intent 024 cohort a replaced parent's original input is
+    no longer a panel row; it is left out here, never mapped to its
+    replacement input.
+    """
     observed = {r.id: r for r in panel.select(Synthetic)}
+    scores = {a: v for a, v in scores.items() if a not in replaced}
     require(set(scores) <= observed.keys(), "known-truth roster differs")
     result = {}
     for alias, info in scores.items():
@@ -178,13 +184,16 @@ def audit(assets, *, snapshot, root, aligner_sha, aligner_version):
         module.validate_report(public)
     private = [r for r in bundle["records"]
                if r["kind"] == "metric" and r["metric"] in DIAGNOSTICS]
-    counts = revalidate_records(public, private, version=version,
+    cohort = read_cohort(root, report) or {}
+    base = panel_from_snapshot(report, evidence, version, cohort or None)
+    counts = revalidate_records(public, private, version=version, evidence=evidence,
+                               panel=base, cohort=cohort,
                                aligner_sha=aligner_sha, aligner_version=aligner_version)
-    base = panel_from_snapshot(report, evidence, version)
     _, _, _, panel, _ = load_bundle(root, {branch_data.REF: snapshot}, version, base)
     require(path.read_bytes() == raw, "work bundle changed during diagnostic audit")
     scores = stage_scores(manifest(public)["synthetic"], version)
-    cases = measured_cases(scores, panel)
+    replaced = frozenset(cohort)
+    cases = measured_cases(scores, panel, replaced)
     result = summarize(cases)
     return {"schema": SCHEMA, "snapshot": snapshot, "source": bundle["source"],
             "identity": bundle["identity"], "bundle_sha256": hashlib.sha256(raw).hexdigest(),
@@ -195,6 +204,7 @@ def audit(assets, *, snapshot, root, aligner_sha, aligner_version):
                            "read support is not truth correctness; multi-truth raw alignment excluded",
             "comparison": "exact rational ordering, exact ties, regret in alignment points "
                           "against the best alignment among the same measured arms",
+            "replaced_parents_excluded": len(replaced & set(scores)),
             "qualification_claim": False, "diagnostic_validation_complete": False,
             "revalidated_private_metrics": counts, **result}
 

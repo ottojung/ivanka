@@ -71,6 +71,7 @@ def prepare(report, evidence, public, *, snapshot, identity, rival_root,
     # The old snapshot label need not match. Each reused value must match its
     # cited report and current signed observation, not merely its alias.
     revalidate_records(public, common + prior, version=version, panel=panel, cohort=cohort,
+                       evidence=evidence,
                        **kwargs)
     fresh = []
     for path in reports:

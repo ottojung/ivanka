@@ -649,3 +649,10 @@ coverage. A tie is not a strict correct ordering, and no missing metric or
 alignment is imputed. The audit is descriptive; the canonical cohort is
 not an independent holdout, and it does not set a completion fact, modify
 QMET, or establish a new biological acceptance threshold.
+
+Under an adopted intent 024 cohort the readback uses the same
+replacement-aware panel as the live graph. A replaced parent's original
+input is left out and counted (`replaced_parents_excluded`); it is never
+mapped to its replacement input. A frozen rival's replacement-input
+calibration report in the bundle is revalidated by regenerating its
+records through the signed rival version it names.

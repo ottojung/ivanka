@@ -512,5 +512,35 @@ class RetainedRivalRefresh(unittest.TestCase):
                 revalidate_records({}, [{**r,"members":[{"sample":"R002","tool":"iva"}]}], **kw)
 
 
+class RivalCalibrationRevalidation(unittest.TestCase):
+    def test_calibration_records_regenerate_through_their_signed_rival_version(self):
+        from benchmarks import work_retained_rival_refresh as m
+        binding = {"tool": "iva", "identity": "i" * 64, "source_commit": "s" * 40}
+        report = {"schema": m.RIVAL_SCHEMA, "binding": binding}
+        rows = [{"kind": "metric", "sample": "H002", "tool": "iva", "metric": metric,
+                 "value": "1/2", "evidence": "/r/report.json"}
+                for metric in ("continuity", "exact_coverage")]
+        arm = dict(binding)
+        seen = []
+
+        def regenerate(version, rep, reference, **kw):
+            seen.append((version, reference))
+            return [dict(r) for r in rows]
+        kw = {"aligner_sha": "a" * 64, "aligner_version": "test", "reader": lambda _: report}
+        with patch.object(m, "candidate_records", regenerate), \
+                patch.object(m, "version_for", lambda evidence, b: arm):
+            self.assertEqual(m.revalidate_records({}, rows, evidence={}, **kw),
+                             {"continuity": 1, "exact_coverage": 1})
+            self.assertEqual(seen, [(arm, "/r/report.json")])
+            with self.assertRaisesRegex(ValueError, "differs"):
+                m.revalidate_records({}, [{**rows[0], "value": "9"}], evidence={}, **kw)
+            with self.assertRaisesRegex(ValueError, "signed version evidence"):
+                m.revalidate_records({}, rows, **kw)
+        with patch.object(m, "candidate_records", regenerate), \
+                patch.object(m, "version_for", lambda evidence, b: {**arm, "tool": "megahit"}):
+            with self.assertRaisesRegex(ValueError, "another assembler"):
+                m.revalidate_records({}, rows, evidence={}, **kw)
+
+
 if __name__ == "__main__":
     unittest.main()

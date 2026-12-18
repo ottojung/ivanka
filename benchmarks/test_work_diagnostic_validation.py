@@ -103,6 +103,15 @@ class DiagnosticValidation(unittest.TestCase):
         self.assertIsNone(data["H001"]["arms"]["iva"]["likelihood"])
         self.assertEqual(data["H002"]["arms"]["iva"]["alignment"], 9000)
         self.assertEqual(data["H004"]["arms"], {})
+        # A replaced intent 024 parent leaves the panel; it is excluded, not
+        # mapped to its replacement input.
+        reduced = Panel.parse({"physical": [], "synthetic": ["H001", "H004"], "rows": [
+            {"id": "H001", "arms": {"iva": {"status": "success"},
+                                    "ivanka": {"status": "success"}}}]})
+        with self.assertRaisesRegex(ValueError, "roster differs"):
+            measured_cases(scores, reduced)
+        self.assertEqual(set(measured_cases(scores, reduced, frozenset({"H002"}))),
+                         {"H001", "H004"})
         run["alignment_revision"] = "legacy"
         with self.assertRaisesRegex(ValueError, "canonical uncovered"):
             stage_scores(run, version)

@@ -27,7 +27,7 @@ from benchmarks.work_evidence import (
     require,
 )
 from benchmarks.work_candidate_synthetic_diagnostics import (
-    bind_historical, records as candidate_records,
+    RIVAL_SCHEMA, bind_historical, records as candidate_records, version_for,
 )
 from benchmarks.work_rival_coverage_bundle import proposals as coverage_proposals
 from benchmarks.work_rival_softclip_bundle import proposals as clipping_proposals
@@ -420,15 +420,27 @@ def superseded_batch_members(fresh, panel, cohort, claims=frozenset()):
 
 
 def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=None,
-                       version=None, panel=None, cohort=None):
-    """Every existing record must be justified by its own cited report."""
+                       version=None, panel=None, cohort=None, evidence=None):
+    """Every existing record must be justified by its own cited report.
+
+    A frozen rival's replacement-input calibration report is regenerated
+    through the same signed-version reader that produced it, so its
+    records need the signed assembler evidence.
+    """
     def read_report(reference):
         path = Path(reference)
         require(path.is_absolute(), "replayable evidence report path must be absolute")
         return json.loads(path.read_bytes())
     reader = reader or read_report
+    cache = {}
+
+    def report_for(reference):
+        if reference not in cache:
+            cache[reference] = reader(reference)
+        return cache[reference]
     grouped = defaultdict(list)
     candidates = defaultdict(list)
+    calibration = defaultdict(list)
     for record in records:
         if record.get("tool") == "ivanka":
             require(record["kind"] == "metric" and version is not None,
@@ -436,6 +448,11 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
             candidates[record["evidence"]].append(record)
             continue
         kind, metric = record["kind"], record.get("metric")
+        if kind == "metric":
+            report = report_for(record["evidence"])
+            if isinstance(report, dict) and report.get("schema") == RIVAL_SCHEMA:
+                calibration[record["evidence"]].append(record)
+                continue
         require((kind, metric) in {("metric", "exact_coverage"), ("metric", "soft_clip_count"),
                                    ("resolution_batch", "retired_instructions"), ("resolution_batch", "peak_ram"),
                                    ("resolution_batch", "likelihood"),
@@ -444,7 +461,7 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
         grouped[(kind, metric, record["evidence"])].append(record)
     counts = defaultdict(int)
     for (kind, metric, reference), old in grouped.items():
-        report = reader(reference)
+        report = report_for(reference)
         if kind == "resolution_batch":
             if metric == "retired_instructions" and all(
                     m["tool"] == "ivanka" for m in old[0]["members"]):
@@ -477,8 +494,22 @@ def revalidate_records(public, records, *, aligner_sha, aligner_version, reader=
             key = record["sample"], record["tool"]
             require(by_arm.get(key) == record, "adopted source/value differs: " + repr(key))
         counts[metric] += len(old)
+    for reference, old in calibration.items():
+        require(evidence is not None, "rival calibration requires signed version evidence")
+        report = report_for(reference)
+        arm = version_for(evidence, report["binding"])
+        require(arm["tool"] in RIVALS and arm["tool"] == report["binding"]["tool"],
+                "rival calibration names another assembler")
+        fresh = candidate_records(arm, report, reference,
+                                  aligner_sha=aligner_sha, aligner_version=aligner_version)
+        by_metric = {(r["sample"], r["tool"], r["metric"]): r for r in fresh}
+        require(len(by_metric) == len(fresh), "duplicate rival calibration metric")
+        for record in old:
+            key = record["sample"], record["tool"], record["metric"]
+            require(by_metric.get(key) == record, "adopted rival calibration differs: " + repr(key))
+            counts[record["metric"]] += 1
     for reference, old in candidates.items():
-        fresh = candidate_records(version, reader(reference), reference,
+        fresh = candidate_records(version, report_for(reference), reference,
                                   aligner_sha=aligner_sha, aligner_version=aligner_version)
         by_metric = {(r["sample"], r["tool"], r["metric"]): r for r in fresh}
         require(len(by_metric) == len(fresh), "duplicate candidate metric")
@@ -599,7 +630,7 @@ def prepare(report, evidence, public, *, snapshot, existing_root, out,
     records, superseded = reconcile_superseded(records, panel, cohort)
     counts = revalidate_records(public, records, aligner_sha=aligner_sha,
                                aligner_version=aligner_version, version=version,
-                               panel=panel, cohort=cohort)
+                               panel=panel, cohort=cohort, evidence=evidence)
     before = resolve(panel, {}, defer_candidate_execution=True)["pending_count"]
     new = {**old, "snapshot": snapshot, "records": records}
     out.mkdir()

@@ -136,28 +136,31 @@ def scored_value(row, key, tool):
     return row.value(key, tool)
 
 
-def DiagnosticPanel(context):
+def DiagnosticPanel(context, *, extra=False):
     """Fixed comparator-derived pair mask, independent of candidate success.
 
     A candidate may not improve its selectable objective by losing a required
     pair. Other available rival observations also set each normalization range.
     """
+    keys = SCORED_DIAGNOSTICS + ("retired_instructions", "peak_ram") if extra else SCORED_DIAGNOSTICS
     expected, missing, evidence = {}, {}, []
     for row in sorted(context.panel.rows, key=lambda r: r.id):
         evidence.append({
             "sample": row.id, "scope": row.scope.value, "weight": str(row.weight),
-            "rivals": {a: {k: str(scored_value(row, k, a)) for k in SCORED_DIAGNOSTICS}
+            "rivals": {a: {k: str(scored_value(row, k, a)) for k in keys}
                        for a in RIVALS},
         })
         rivals = [a for a in RIVALS
-                  if all(scored_value(row, k, a) is not None for k in SCORED_DIAGNOSTICS)]
+                  if all(scored_value(row, k, a) is not None for k in keys)]
         if not rivals or row.weight is None:
             continue
         expected[row.id] = rivals
-        absent = [k for k in SCORED_DIAGNOSTICS if scored_value(row, k, CANDIDATE) is None]
+        absent = [k for k in keys if scored_value(row, k, CANDIDATE) is None]
         if absent:
             missing[row.id] = absent
-    report = CATALOGUE["QMET!"].evaluate(context.panel)
+    from benchmarks.qualifications import MAG, MAG_EXTRA
+    from benchmarks.qualification_dsl import Maximize
+    report = Maximize(MAG_EXTRA if extra else MAG).evaluate(context.panel)
     mask_matches = report["pair_mask"] == expected
     panel_hash = hashlib.sha256(json.dumps(evidence, sort_keys=True,
                                            separators=(",", ":")).encode()).hexdigest()
@@ -165,6 +168,10 @@ def DiagnosticPanel(context):
                   comparator_panel_sha256=panel_hash, missing_candidate_metrics=missing,
                   objective_selectable=bool(expected) and not missing and mask_matches,
                   objective=report)
+
+
+def ExtraDiagnosticPanel(context):
+    return DiagnosticPanel(context, extra=True)
 
 
 def AlignmentDominance(scope):
@@ -257,12 +264,12 @@ NODES = (
          "Improve absolute instruction-count efficiency whenever comparable evidence exists.", ("P2",),
          work_requires=("CandidateSelection",)),
     Node("P4", AllOf(DiagnosticPanel, Qualifications("QMET+")),
-         "Achieve broad weighted diagnostic superiority.", ("P2", "DiagnosticValidation"),
+         "Achieve weighted diagnostic magnitude superiority.", ("P2", "DiagnosticValidation"),
          work_requires=("CandidateSelection",)),
     Node("P5", EvidenceComplete,
          "Complete comparative evidence; recover absent rival data and measurements independently of numerical superiority.",
          ("PX",)),
-    Node("QMET!", AllOf(DiagnosticPanel, AlwaysWork),
+    Node("QMET!", AllOf(ExtraDiagnosticPanel, AlwaysWork),
          "Improve the objective only on identical comparator panels; preserve all attained current checks.",
          ("P4",), work_requires=("CandidateSelection",)),
     Node("Release", Fact("current_full_certificate_verified"),

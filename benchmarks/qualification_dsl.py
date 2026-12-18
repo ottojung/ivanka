@@ -12,7 +12,7 @@ from typing import Callable
 
 from benchmarks.assembler_bench.exact_psi import exact_grouped
 
-REVISION = "qualification-algebra-v2"
+REVISION = "qualification-algebra-v3"
 CANDIDATE = "ivanka"
 RIVALS = ("iva", "abyss", "haploflow", "megahit", "spades", "velvet")
 ROSTER = (CANDIDATE, *RIVALS)

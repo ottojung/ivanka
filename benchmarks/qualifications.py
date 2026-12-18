@@ -17,11 +17,13 @@ KmerPrecision = Input("kmer_precision")
 KmerRecall = Input("kmer_recall")
 SoftClipCount = Input("soft_clip_count", higher=False)
 
+# Founder decision 2026-12-18: k-mer precision ranked assemblies against
+# known truth worse than chance, so it stays a reported diagnostic but is
+# not one of the scored QMET advantages.
 VAR = (
     Advantage(Normalize(ExactCoverage)),
     Advantage(Normalize(Likelihood)),
     Advantage(Normalize(Continuity)),
-    Advantage(Normalize(KmerPrecision)),
     Advantage(Normalize(KmerRecall)),
     Advantage(Normalize(SoftClipCount)),
 )

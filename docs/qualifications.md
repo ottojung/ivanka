@@ -72,7 +72,6 @@ VAR = (
     Advantage(Normalize(ExactCoverage)),
     Advantage(Normalize(Likelihood)),
     Advantage(Normalize(Continuity)),
-    Advantage(Normalize(KmerPrecision)),
     Advantage(Normalize(KmerRecall)),
     Advantage(Normalize(SoftClipCount)),
 )
@@ -95,8 +94,10 @@ QMET_MAX = Q(Maximize(MAG))
 The string coefficients represent exact rational numbers (20/21 = 1/1.05).
 PhysicalAlign retains the existing common M(S) normalization in addition
 to W(S); it is not per-sample min-max normalization. Alignment is the
-unweighted hybrid score for synthetic inputs. VAR is a six-element vector
-for each (S,A). MET counts directions; MAG averages normalized signed
+unweighted hybrid score for synthetic inputs. VAR is a five-element vector
+for each (S,A). K-mer precision is measured and reported but is not scored
+(founder decision, December 18, 2026 UTC: against known truth it ordered
+assemblies worse than chance). MET counts directions; MAG averages normalized signed
 differences. Both lie in [-1,1]. MET does not average across competitors.
 
 The DSL evaluates PSI's explicitly requested nonnegative integer moments

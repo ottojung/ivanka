@@ -239,6 +239,16 @@ reviewed roster (`benchmarks/work_likelihood_budget_resolution.py`) that
 requires each member's signed retry refusal and no published value. No
 number is filled in; a later measured value needs explicit reconciliation.
 
+Founder decision, 2026-12-18T05:47:47Z UTC ("Drop precision"): QMET+ and
+QMET! score five diagnostic advantages: exact coverage, likelihood,
+continuity, k-mer recall and soft-clip count. On the known-truth readback
+(`benchmarks.work_diagnostic_validation`, 283 single-truth canonical cases,
+build 06d1c57) their strict agreement with truth ordering was 72% to 95%,
+while k-mer precision agreed on 39%. K-mer precision is still measured,
+published, retained and required as evidence; it is not scored. This
+readback and decision constitute the DiagnosticValidation fact for these
+five pinned uncovered-stage variants.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

@@ -164,10 +164,16 @@ class Operators(unittest.TestCase):
         arms = complete_arms(ivanka={"likelihood": 19, "exact_coverage": "0.51"},
                              abyss={"likelihood": 40, "exact_coverage": "0.9"})
         r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
-        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 60))
+        # Two of the five scored advantages (k-mer precision is not scored).
+        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 50))
         # 1/21 of the likelihood range plus 1/40 of the coverage range.
         self.assertEqual(q.MAG.get(r, "iva"),
-                         Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 6)
+                         Fraction(19, 20) * (Fraction(1, 21) + Fraction(1, 40)) / 5)
+        # A k-mer precision difference alone moves neither score.
+        arms["ivanka"]["metrics"]["kmer_precision"] = "0.01"
+        r = panel(physical=("p",), rows=(row("p", arms),)).rows[0]
+        self.assertEqual(q.MET.get(r, "iva"), Fraction(19, 50))
+        self.assertEqual(len(q.VAR), 5)
 
 
 class QualificationTests(unittest.TestCase):

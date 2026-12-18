@@ -127,7 +127,8 @@ where relevant comparator evidence exists.
   compatible valid counter provenance. Do not silently use wall time.
 - QMET+/QMET!: normalize each metric over every available comparable
   roster member (candidate and at least one rival). Each pair requires
-  all six advantages and shared W, not a complete seven-tool row.
+  all five scored advantages (k-mer precision is reported, not scored)
+  and shared W, not a complete seven-tool row.
   A missing metric invalidates that pair, not another rival's pair.
   For QMET! average available complete pairs per sample, then average
   nonempty sample means. Report the sample/rival mask. Missing rows

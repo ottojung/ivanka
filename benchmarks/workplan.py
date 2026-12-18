@@ -122,6 +122,9 @@ def CandidateMetrics(scope, *metrics, full_rival_row=False):
 
 DIAGNOSTICS = ("exact_coverage", "likelihood", "continuity",
                "kmer_precision", "kmer_recall", "soft_clip_count")
+# The QMET advantages (founder decision 2026-12-18: kmer_precision is
+# reported but not scored). The pair mask follows the scored metrics.
+SCORED_DIAGNOSTICS = tuple(k for k in DIAGNOSTICS if k != "kmer_precision")
 
 
 def DiagnosticPanel(context):
@@ -134,15 +137,15 @@ def DiagnosticPanel(context):
     for row in sorted(context.panel.rows, key=lambda r: r.id):
         evidence.append({
             "sample": row.id, "scope": row.scope.value, "weight": str(row.weight),
-            "rivals": {a: {k: str(row.value(k, a)) for k in DIAGNOSTICS}
+            "rivals": {a: {k: str(row.value(k, a)) for k in SCORED_DIAGNOSTICS}
                        for a in RIVALS},
         })
         rivals = [a for a in RIVALS
-                  if all(row.value(k, a) is not None for k in DIAGNOSTICS)]
+                  if all(row.value(k, a) is not None for k in SCORED_DIAGNOSTICS)]
         if not rivals or row.weight is None:
             continue
         expected[row.id] = rivals
-        absent = [k for k in DIAGNOSTICS if row.value(k, CANDIDATE) is None]
+        absent = [k for k in SCORED_DIAGNOSTICS if row.value(k, CANDIDATE) is None]
         if absent:
             missing[row.id] = absent
     report = CATALOGUE["QMET!"].evaluate(context.panel)

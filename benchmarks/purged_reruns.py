@@ -12,11 +12,23 @@ The kept-root rerun ("Rerun the 12", 19:27:14Z) and the failed-arm rerun
 ("Rerun them", 20:47:14Z) count the same way. A failed-arm pin names
 replaced_outcome "failure"; without it the replaced primary must be a success.
 
+The founder's single rerun of candidate 6796a50's H017 ("Rerun both",
+2026-12-18T15:58:49Z) counts the same way, with replaced_outcome "failure".
+
 Every pin must match exactly; any drift fails closed instead of guessing.
 """
 
 # (version identity, cohort, canonical alias) -> pins
-COUNTED_PURGED_RERUNS = {}
+COUNTED_PURGED_RERUNS = {
+    # 2026-12-18T15:58:49Z "Rerun both": 6796a50 H017 (intent 024 replacement input).
+    ("5dd0d562e66863b35f5ab3580ee5e44ee265e845f58f743504b37211906e1daa", "synthetic", "H017-513f04851723011c"): {
+        "replaced_evidence_sha256": "9e3942f14750da24b721dee05d8f7dc1bec36481e41801a4aa7d70013ffa2f83",
+        "replaced_outcome": "failure",
+        "counted_evidence_sha256": "fe7359d1d96f7d5966c1195cbf71cd200e11f1fcf6e8f3e52f53b6476173ff9e",
+        "counted_outcome": "success",
+        "input_sha256": "513f04851723011c69d6c564e026fc07129135081363b7177fe63e6b0a728362",
+    },
+}
 
 
 def _require(condition, message):

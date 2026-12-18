@@ -559,8 +559,25 @@ class CountedAttempts(unittest.TestCase):
         version, failed = self.version()
         with self.assertRaises(ValueError):
             apply_counted_attempts(version, {("real", "R1"): dict(failed, evidence_sha256="e" * 64)}, decisions)
+        # A rerun of a measured success counts only with both outcomes pinned.
+        success_first = dict(failed, outcome="success")
+        rerun = {(IMAGE, "real", "R1"): dict(COUNTED_PINS, replaced_outcome="success",
+                                             counted_outcome="failure")}
+        version, _ = self.version(outcome="failure")
+        out = apply_counted_attempts(dict(version, cases=[success_first]),
+                                     {("real", "R1"): success_first}, rerun)
+        self.assertEqual(out[("real", "R1")]["evidence_sha256"], "b" * 64)
+        self.assertEqual(out[("real", "R1")]["outcome"], "failure")
+        with self.assertRaises(ValueError):  # success replaced only when pinned so
+            apply_counted_attempts(dict(version, cases=[success_first]),
+                                   {("real", "R1"): success_first}, decisions)
+        version, _ = self.version()
+        with self.assertRaises(ValueError):  # the rerun's outcome is pinned too
+            apply_counted_attempts(dict(version, cases=[success_first]),
+                                   {("real", "R1"): success_first}, rerun)
         r128 = ("66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd", "real", "R128")
-        retried = set(COUNTED_ATTEMPTS) - {r128}
+        retried = {k for k, v in COUNTED_ATTEMPTS.items()
+                   if k != r128 and v.get("replaced_outcome", "failure") == "failure"}
         self.assertIn(r128, COUNTED_ATTEMPTS)
         self.assertEqual(len(retried), 66)
         self.assertEqual({(i, c) for i, c, _ in retried}, {(

@@ -511,7 +511,18 @@ def _put(metrics, key, value):
 # attempt.  Every pin must match exactly; any drift fails closed instead of
 # guessing.  The 2026-12-15 entries are the 66 physical 5b170c6 attempts that
 # all failed on 2026-12-13 between 14:00 and 19:30 UTC, then were retried.
+# A pin with replaced_outcome "success" is a founder-approved single rerun of a
+# measured success (2026-12-18, "Rerun both"); its counted_outcome pins the
+# rerun's own outcome, success or failure, which counts whatever it is.
 COUNTED_ATTEMPTS = {
+    # 2026-12-18T15:58:49Z "Rerun both": 6796a50 H404, single rerun of a measured success.
+    ("5dd0d562e66863b35f5ab3580ee5e44ee265e845f58f743504b37211906e1daa", "synthetic", "H404"): {
+        "replaced_evidence_sha256": "c4c1138d4f3b4827d53f3e32cf03c4287479a4ac0cbb67aaea607c7292d7ebd3",
+        "replaced_outcome": "success",
+        "counted_evidence_sha256": "61dacf9a485bbf6dc24ee0d78cd63af5120a3f39c2f8779b68095829baba54c5",
+        "counted_outcome": "success",
+        "input_sha256": "a8384553876411508eccf5b6edccbab795e2f6692bc30f95745a885a488403dd",
+    },
     ("66d6acfbdd11e6a6b3e4a02cc147f39d7a896fb9f43a21b69680d4c988d78bdd", "real", "R128"): {
         "replaced_evidence_sha256": "81dc6c20b95fb73de8c80dbba04d20e8597ebf54f2e3333b002908bd5043b708",
         "counted_evidence_sha256": "cf1625bfd8f24e24010be19f770f85483187272a12cb08d9752167cc9d0bf44f",
@@ -859,7 +870,7 @@ def apply_counted_attempts(version, cases, decisions=None):
         current = out.get((cohort, alias))
         require(current is not None, f"counted attempt {alias}: preferred case missing")
         require(current.get("evidence_sha256") == pins["replaced_evidence_sha256"]
-                and current.get("outcome") == "failure"
+                and current.get("outcome") == pins.get("replaced_outcome", "failure")
                 and current.get("input_sha256") == pins["input_sha256"],
                 f"counted attempt {alias}: preferred case changed")
         later = [a for a in version.get("other_attempts", [])
@@ -867,7 +878,9 @@ def apply_counted_attempts(version, cases, decisions=None):
         require(len(later) == 1, f"counted attempt {alias}: later attempt missing")
         later = later[0]
         require(later.get("cohort") == cohort and later.get("canonical_alias") == alias
-                and later.get("outcome") == "success" and not later.get("input_variant")
+                and later.get("outcome") in ("success", "failure")
+                and later.get("outcome") == pins.get("counted_outcome", "success")
+                and not later.get("input_variant")
                 and later.get("input_sha256") == pins["input_sha256"],
                 f"counted attempt {alias}: later attempt is not a matching success")
         out[(cohort, alias)] = later

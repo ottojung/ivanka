@@ -258,6 +258,24 @@ evidence, and it is the known truth itself, so it needs no readback. Every
 physical row is a tie on it; a physical pair can win at most five of six
 directions. That dilution was accepted with the decision.
 
+## Single rerun of two 6796a50 rows
+
+Founder decision, 2026-12-18T15:58:49Z UTC ("Rerun both"), an exception to the
+2026-12-16 one-run rule for the candidate image
+`5dd0d562e66863b35f5ab3580ee5e44ee265e845f58f743504b37211906e1daa` (source
+6796a50) only. Two rows run once more with the same image and input. H017
+(intent 024 replacement input of amplicon_hotspots-s000) was published as a
+failure whose guard error was the measuring harness's memory watchdog, while
+Ivanka built its contig. H404 (strand_bias-s003) succeeded at 372.3 MiB peak
+RAM against a 371.4 MiB P2 limit; source 06d1c57 used 353.9 MiB on the same
+row with the same single contig. Each rerun counts in place of the published
+attempt, whatever its outcome, so every metric of the row comes from one run;
+it is not a median and not a best-of. H017's pins live in
+`COUNTED_PURGED_RERUNS` (`benchmarks/purged_reruns.py`) with `replaced_outcome`
+`failure`; H404's live in `COUNTED_ATTEMPTS` (`benchmarks/work_evidence.py`)
+with `replaced_outcome` `success`. Any drift fails closed. No other row is
+rerun.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of

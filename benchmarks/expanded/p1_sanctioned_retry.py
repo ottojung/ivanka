@@ -90,11 +90,29 @@ CAP_DECISION = {
     "utc": "2026-12-18T19:10:41Z",
     "words": "Count caps, rerun rest",
 }
+# Founder decision 2026-12-18T20:24:32Z ("Rerun them", main chat message
+# cmsg_01HXcEhREUNnAc1NnrFquBuc9BKXq4L2Hitp1ZKvxQQKGz): a frozen-rival arm on an
+# adopted replacement input that was granted but never measured, so it has no
+# published outcome at all (most were refused for capacity right after the
+# grant; others lost the watchdog, failed teardown or lost their folder), runs
+# once more. Every matching grant is pinned; each prior root is gone or, if
+# listed, holds no terminal outcome; and the publication holds no outcome for
+# this rival on this input. That run is the arm's only outcome, so it counts.
+NEVER_SCHEMA = "ivanka.p1.sanctioned-rerun-never-measured-arm.v1"
+NEVER_PROOF_SCHEMA = "ivanka.p1.sanctioned-rerun-never-measured-arm-proof.v1"
+NEVER_DECISION = {
+    "message": "cmsg_01HXcEhREUNnAc1NnrFquBuc9BKXq4L2Hitp1ZKvxQQKGz",
+    "utc": "2026-12-18T20:24:32Z",
+    "words": "Rerun them",
+}
 RERUN_SCHEMAS = {PURGED_SCHEMA: (PURGED_PROOF_SCHEMA, PURGED_DECISION),
                  UNSEALED_SCHEMA: (UNSEALED_PROOF_SCHEMA, UNSEALED_DECISION),
                  FAILED_SCHEMA: (FAILED_PROOF_SCHEMA, FAILED_DECISION),
                  HARNESS_SCHEMA: (HARNESS_PROOF_SCHEMA, CAP_DECISION),
-                 INTERRUPTED_SCHEMA: (INTERRUPTED_PROOF_SCHEMA, CAP_DECISION)}
+                 INTERRUPTED_SCHEMA: (INTERRUPTED_PROOF_SCHEMA, CAP_DECISION),
+                 NEVER_SCHEMA: (NEVER_PROOF_SCHEMA, NEVER_DECISION)}
+# Kinds that may list prior roots which still exist but hold no terminal outcome.
+STOPPED_KINDS = frozenset({INTERRUPTED_SCHEMA, NEVER_SCHEMA})
 # Kinds that bind a published failure and may keep pinned sealed failures.
 FAILED_KINDS = frozenset({FAILED_SCHEMA, HARNESS_SCHEMA})
 # The covered-stage table the rival-only unmapped estimator reads.
@@ -449,6 +467,34 @@ def _published_failure(doc, bindings, publication):
     return dict(wanted, identity=bindings["image"], readbacks=sorted(found))
 
 
+def _unpublished(doc, bindings, publication):
+    """The publisher's ready readbacks hold no outcome for this rival on this input."""
+    wanted = _mapping(doc.get("unpublished"), "sanctioned rerun publication differs")
+    alias, variant = wanted.get("canonical_alias"), wanted.get("input_sha256")
+    _require(set(wanted) == {"identity", "canonical_alias", "input_sha256"}
+             and isinstance(alias, str) and alias
+             and isinstance(variant, str) and SHA.fullmatch(variant)
+             and wanted.get("identity") == bindings.get("image"),
+             "sanctioned rerun publication differs")
+    tool = bindings["calibration_rival"].get("tool")
+    ready = Path(publication) / "ready"
+    _require(ready.is_dir(), "sanctioned rerun publication readbacks are missing")
+    for path in sorted(ready.glob("*.json")):
+        try:
+            versions = json.loads(path.read_bytes())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        for version in versions if isinstance(versions, list) else ():
+            if not (isinstance(version, dict) and version.get("tool") == tool
+                    and version.get("identity") == bindings.get("image")):
+                continue
+            for item in list(version.get("cases", [])) + list(version.get("other_attempts", [])):
+                _require(not (isinstance(item, dict) and item.get("canonical_alias") == alias
+                              and item.get("input_sha256") == variant),
+                         "sanctioned rerun arm already has a published outcome")
+    return dict(wanted)
+
+
 def verify_purged(doc, matches, bindings, *, case, now,
                   publication=DEFAULT_PUBLICATION):
     """Verify one rerun of a published success whose evidence was purged.
@@ -476,8 +522,11 @@ def verify_purged(doc, matches, bindings, *, case, now,
     _require(accepts_purged(doc, matches),
              "sanctioned rerun prior grant set differs")
     records = {identity: grant for identity, _pin, grant in matches}
+    never = kind == NEVER_SCHEMA
     source = doc.get("published_grant_id")
-    _require(source in records, "sanctioned rerun published grant differs")
+    _require((source is None and "published" not in doc) if never else source in records,
+             "sanctioned rerun published grant differs")
+    _require(never or "unpublished" not in doc, "sanctioned rerun publication differs")
     kept = None
     roots = set()
     kept_roots = doc.get("kept_roots", {}) if kind in FAILED_KINDS else {}
@@ -486,11 +535,11 @@ def verify_purged(doc, matches, bindings, *, case, now,
                      for k, v in kept_roots.items())
              and (kind in FAILED_KINDS or "kept_roots" not in doc),
              "sanctioned rerun kept evidence root differs")
-    stopped = doc.get("interrupted_roots", []) if kind == INTERRUPTED_SCHEMA else []
+    stopped = doc.get("interrupted_roots", []) if kind in STOPPED_KINDS else []
     _require(isinstance(stopped, list) and all(isinstance(r, str) for r in stopped)
              and len(set(stopped)) == len(stopped)
              and (bool(stopped) if kind == INTERRUPTED_SCHEMA
-                  else "interrupted_roots" not in doc),
+                  else never or "interrupted_roots" not in doc),
              "sanctioned rerun interrupted evidence root differs")
     kept_failures, interrupted = [], []
     for pinned in _pinned_grants(doc):
@@ -516,6 +565,17 @@ def verify_purged(doc, matches, bindings, *, case, now,
              "sanctioned rerun kept evidence root differs")
     _require(bindings.get("evidence_root") not in roots,
              "sanctioned retry must use a fresh evidence root")
+    if never:
+        proof = {"schema": proof_schema, "case": case,
+                 "rival": bindings["calibration_rival"]["tool"],
+                 "decision": decision,
+                 "prior_grants": [{"id": g["id"], "sha256": g["sha256"]}
+                                  for g in _pinned_grants(doc)],
+                 "unpublished": _unpublished(doc, bindings, publication),
+                 "interrupted": interrupted,
+                 "authorization_sha256": doc["authorization_sha256"],
+                 "expires_utc": doc["expires_utc"]}
+        return proof
     grant = records[source]
     _require(grant.get("calibration_plan_sha256") == bindings.get("calibration_plan_sha256")
              and grant.get("image") == bindings.get("image")

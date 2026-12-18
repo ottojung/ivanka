@@ -292,6 +292,20 @@ rerun. Every other failed rival arm on a replacement input (measuring-harness
 faults, and the three haploflow reruns stopped by the 2026-12-18 container
 restart) runs once more on the same terms, and that run counts in its place.
 
+## Never-measured rival arms on replacement inputs
+
+Founder decision, 2026-12-18T20:24:32Z UTC ("Rerun them"): a frozen-rival arm
+on an adopted intent 024 replacement input that was granted but never
+measured, so the signed publication holds no outcome for that rival on that
+input, runs once more on the same terms, and that run counts as the arm's
+outcome. At the decision 72 such arms were open in P5: most were refused for
+capacity right after their grant, others lost the watchdog, failed teardown
+or lost their whole folder, and three on H165 were blocked by an older grant.
+The authorization (`ivanka.p1.sanctioned-rerun-never-measured-arm.v1` in
+`benchmarks/expanded/p1_sanctioned_retry.py`) pins every matching grant,
+requires each prior root to be gone or to hold no terminal outcome, and
+refuses an arm that already has a published outcome.
+
 ## Near-empty rivals set no RAM floor
 
 Founder decision, 2026-12-12 UTC: in QR0, a rival that built under half of
